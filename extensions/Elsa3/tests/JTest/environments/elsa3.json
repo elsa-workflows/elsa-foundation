@@ -30,6 +30,7 @@
         "status": "Running"
     },
     "xmlRequestBodyStatusCode": 500,
+    "recordedWhileCondition": false,
     "acceptedStatusCode": "Accepted",
     "dispatchOutputName": "Result",
     "workflowOutputValue": "",

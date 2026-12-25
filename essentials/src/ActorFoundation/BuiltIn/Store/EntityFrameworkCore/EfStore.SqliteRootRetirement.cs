@@ -56,13 +56,13 @@ public sealed partial class EfStore
         var terminalRevision = ending ? revision : current.TerminalRevision;
         var terminalAt = ending ? await ReadSqliteParkClockAsync(db, token) : current.TerminalAt;
         FormattableString retired = $"""
-            UPDATE "elsa_engine_actor" SET /*retired*/, "Status" = {(int)status},
+            UPDATE "elsa_engine_actor" AS i SET /*retired*/, "Status" = {(int)status},
                 "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL,
                 "TerminalRevision" = {terminalRevision}, "TerminalAt" = {terminalAt}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {current.Revision}
             """;
         if (await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create(
-                retired.Format.Replace("/*retired*/", RetiredColumns, StringComparison.Ordinal), retired.GetArguments()), token) != 1) return false;
+                retired.Format.Replace("/*retired*/", RetiredColumns(db), StringComparison.Ordinal), retired.GetArguments()), token) != 1) return false;
 
         var waiting = await db.Messages.AsNoTracking().Where(message => message.InboxScope == scope && message.Target == root.Actor &&
             message.Partition == root.Partition && !message.Done && message.ReplyTo != null).OrderBy(message => message.Seq).ToListAsync(token);

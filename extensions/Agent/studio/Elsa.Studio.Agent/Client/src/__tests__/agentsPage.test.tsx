@@ -183,6 +183,19 @@ describe("agents page", () => {
     expect(container.textContent).toContain("No agents match your search");
   });
 
+  it("does not continue the old list after a search failed", async () => {
+    const { context } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, new Error("offline")]);
+    const container = await render(context);
+
+    input(container.querySelector("input[type='search']")!, "moss");
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await settle();
+
+    expect(container.textContent).toContain("Agent a");
+    expect([...container.querySelectorAll("button")].some(x => x.textContent === "Load more")).toBe(false);
+    expect(container.querySelector("footer")?.textContent).toBe("1 of 2 agents");
+  });
+
   it("explains a denied list without showing rows", async () => {
     const { context } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, new StudioHttpError(403, "Forbidden")]);
     const container = await render(context);

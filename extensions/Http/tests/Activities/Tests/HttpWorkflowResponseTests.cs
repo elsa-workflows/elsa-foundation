@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Http.Kernel;
+using Elsa.Activities.Http.Responding;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;
@@ -10,7 +10,7 @@ public sealed class HttpWorkflowResponseTests
     public void Reads_the_response_instruction_of_a_run()
     {
         using var document = JsonDocument.Parse("""{"statusCode":201,"headers":{"X-Registered":["yes"]},"body":"reply","contentType":"text/plain"}""");
-        var response = Assert.IsType<Models.HttpResponseInstruction>(HttpWorkflowResponse.Read(document.RootElement));
+        var response = Assert.IsType<HttpResponseInstruction>(HttpWorkflowResponse.Read(document.RootElement));
 
         Assert.Equal(201, response.StatusCode);
         Assert.Equal("reply", response.Body?.GetString());

@@ -1,5 +1,5 @@
 import { StudioPage, StudioResultState, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
-import React from "react";
+import React, { useRef, useState } from "react";
 import { ClipboardList, FileText } from "lucide-react";
 import { useStudioRouteLocation } from "@elsa-workflows/studio-sdk";
 import type { ElsaStudioModuleApi, StudioActivityPropertyEditorGroupProps } from "@elsa-workflows/studio-sdk";
@@ -8,16 +8,25 @@ import { TaskDetailPage } from "./TaskDetailPage";
 import { FormsPage } from "./FormsPage";
 import { ContributedTaskForm } from "./TaskForm";
 import { builtInTaskFieldControls } from "./fieldControls";
+import { formsPath } from "./taskNavigation";
 import { ActionsEditor, AssignmentEditor, AssignmentGroupEditor, FormEditor } from "./PropertyEditors";
 import { FormPicker } from "./FormPicker";
 import { basicProvider, taskAuthoringCapability, taskCapability, taskFormsCapability, taskInboxCapability } from "./taskApi";
 import "./styles.css";
-function FormRoute({ api, navigate, detail = false }: { api: ElsaStudioModuleApi; navigate(path: string): void; detail?: boolean }) {
-  const location = useStudioRouteLocation();
+function FormRoute({ api, navigate }: { api: ElsaStudioModuleApi; navigate(path: string): void }) {
+  const encodedId = useStudioRouteLocation().pathname.match(/\/user-tasks\/forms\/([^/]+)$/)?.[1];
   let id: string | undefined;
-  try { if (detail) id = decodeURIComponent(location.pathname.split("/").at(-1) ?? ""); }
+  try { id = encodedId && decodeURIComponent(encodedId); }
   catch { return <StudioResultState tone="danger" title="Invalid form address" description="Open Task forms and select a form to continue." />; }
-  return <FormsPage key={id ?? "collection"} api={api} formId={id} navigate={navigate} />;
+  return <AddressedFormsPage api={api} formId={id} navigate={navigate} />;
+}
+/** Mounts a new page for each address, except when the first save of a new form gives its open editor one. */
+function AddressedFormsPage({ api, formId, navigate }: { api: ElsaStudioModuleApi; formId?: string; navigate(path: string): void }) {
+  const createdId = useRef<string | undefined>(undefined);
+  const [page, setPage] = useState({ formId, instance: 0 });
+  if (page.formId !== formId) setPage({ formId, instance: formId && formId === createdId.current ? page.instance : page.instance + 1 });
+  return <FormsPage key={page.instance} api={api} formId={formId} navigate={navigate}
+    onCreated={id => { createdId.current = id; navigate(formsPath(id)); }} />;
 }
 function DetailRoute({ api, navigate }: { api: ElsaStudioModuleApi; navigate(path: string): void }) {
   const location = useStudioRouteLocation();
@@ -29,6 +38,8 @@ function DetailRoute({ api, navigate }: { api: ElsaStudioModuleApi; navigate(pat
   return <TaskDetailPage key={id} api={api} id={id} navigate={navigate} />;
 }
 export function register(api: ElsaStudioModuleApi) {
+  // Both form routes share one component, so that moving between them can keep the page mounted.
+  const Forms = ({ navigate }: { navigate(path: string): void }) => <FormRoute api={api} navigate={navigate} />;
   for (const control of builtInTaskFieldControls) api.userTaskFieldControls?.add(control);
   api.userTaskForms?.add({ id: "user-tasks.basic", provider: basicProvider, component: props => <ContributedTaskForm {...props} controls={api.userTaskFieldControls} /> });
   api.featureAreas.add({ id: "user-tasks", title: "User tasks", order: 30, description: "Assigned work, group queues and reusable forms.", ownedPaths: ["/user-tasks"],
@@ -37,8 +48,8 @@ export function register(api: ElsaStudioModuleApi) {
       { title: "Task forms", icon: FileText, path: "/user-tasks/forms", placement: "operate", order: 21, requiresBackend: taskFormsCapability, requiresPermission: ["user-task-forms:read", "user-task-forms:manage"] }
     ], requiresBackend: taskCapability, requiresPermission: ["user-tasks:read", "user-tasks:manage", "user-task-forms:read", "user-task-forms:manage"] },
     routes: [
-      { id: "user-tasks.forms", path: "/user-tasks/forms", label: "Task forms", requiresBackend: taskFormsCapability, component: ({ navigate }) => <FormRoute api={api} navigate={navigate} /> },
-      { id: "user-tasks.form", path: "/user-tasks/forms/:formId", label: "Task form", requiresBackend: taskFormsCapability, workspace: { resourceKey: location => location.pathname }, component: ({ navigate }) => <FormRoute api={api} navigate={navigate} detail /> },
+      { id: "user-tasks.forms", path: "/user-tasks/forms", label: "Task forms", requiresBackend: taskFormsCapability, component: Forms },
+      { id: "user-tasks.form", path: "/user-tasks/forms/:formId", label: "Task form", requiresBackend: taskFormsCapability, workspace: { resourceKey: location => location.pathname }, component: Forms },
       { id: "user-tasks.detail", path: "/user-tasks/:id", label: "Task", requiresBackend: taskInboxCapability, workspace: { resourceKey: location => { try { return `user-task:${decodeURIComponent(location.pathname.split("/").at(-1) ?? "")}`; } catch { return null; } } }, component: ({ navigate }) => <DetailRoute api={api} navigate={navigate} /> },
       { id: "user-tasks", path: "/user-tasks", label: "User tasks", requiresBackend: taskInboxCapability, component: ({ navigate }) => <TasksPage api={api} navigate={navigate} /> }
     ] });

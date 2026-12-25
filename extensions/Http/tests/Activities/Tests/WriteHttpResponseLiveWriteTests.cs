@@ -1,10 +1,7 @@
 using System.Text;
-using System.Text.Json;
-using Elsa.Activities.Http.Models;
-using Elsa.Activities.Http.Services;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
 using static Elsa.Activities.Http.Tests.HttpResponseInstructionFixture;
+using Elsa.Activities.Http.Responding;
+using Elsa.Http.Core.Content;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 

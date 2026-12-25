@@ -27,8 +27,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         }
         RequireScanScope(state, scope);
         state.SchemaVersion = WriteScanVersion(state.SchemaVersion);
-        // Zero is reserved for the frozen prefix created by the predecessor writer. The same transaction
-        // commits the allocated positive ordinals and pins, so opening a pass cannot miss a late insert.
+        // The same transaction commits the ordinals and the pins, so opening a pass cannot miss a late insert.
         foreach (var pin in pins)
             pin.InsertionOrdinal = state.LastOrdinal = checked(state.LastOrdinal + 1);
     }
@@ -61,9 +60,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
                 RETURNING "LastOrdinal"
             ), inserted AS (
                 INSERT INTO {{pinTable}} ("Id", "ScopeKey", "ScopeKeyHash", "Fingerprint", "ArtifactId", "ContentJson",
-                    "SchemaVersion", "Revision", "InsertionOrdinal", "ReleasedAtUtcTicks")
+                    "SchemaVersion", "InsertionOrdinal")
                 SELECT item.value->>'id', @scope_key, @scope_hash, item.value->>'fingerprint', item.value->>'artifact', item.value->>'content',
-                    @version, 1, allocation."LastOrdinal" - @count + item.ordinal, NULL
+                    @version, allocation."LastOrdinal" - @count + item.ordinal
                 FROM allocation
                 CROSS JOIN jsonb_array_elements(CAST(@payload AS jsonb)) WITH ORDINALITY item(value, ordinal)
                 ORDER BY item.ordinal
@@ -108,34 +107,11 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         var position = state?.Through is not null ? Position(state) : await OpenScanAsync(scope, pins, cancellationToken);
         if (position is null) return null;
 
-        // The release stamp is null for all open pins. Including it in the order lets PostgreSQL
-        // stop at the limit directly from the composite index.
-        var ordered = pins.Where(row => row.InsertionOrdinal <= position.Through)
-            .OrderBy(row => row.ReleasedAtUtcTicks).ThenBy(row => row.InsertionOrdinal).ThenBy(row => row.Id);
-        var allowance = limit + 1;
-        RuntimeKernelExecutablePinEntity[] rows;
-        if (position is { AfterOrdinal: 0, AfterId: { } afterId })
-        {
-            // Only the migrated prefix can share an ordinal. Seek the remaining prefix by id,
-            // then fill any unused allowance with new pins in ordinal order.
-            rows = await ordered.Where(row => row.InsertionOrdinal == 0 && string.Compare(row.Id, afterId) > 0)
-                .Take(allowance).ToArrayAsync(cancellationToken);
-            if (rows.Length < allowance && position.Through > 0)
-                rows = [.. rows, .. await ReadAfterAsync(ordered, 0, allowance - rows.Length, cancellationToken)];
-        }
-        else
-        {
-            rows = position.AfterId is null
-                ? await ordered.Take(allowance).ToArrayAsync(cancellationToken)
-                : await ReadAfterAsync(ordered, position.AfterOrdinal, allowance, cancellationToken);
-        }
-        var next = rows.Length > limit ? (rows[limit - 1].InsertionOrdinal, rows[limit - 1].Id) : ((long, string)?)null;
-        return new ScanPage(scope, rows.Take(limit).Select(row => ReadOpen(row, scope)).ToArray(), position, next);
+        var rows = await pins.Where(row => row.InsertionOrdinal > position.After && row.InsertionOrdinal <= position.Through)
+            .OrderBy(row => row.InsertionOrdinal).Take(limit + 1).ToArrayAsync(cancellationToken);
+        var next = rows.Length > limit ? rows[limit - 1].InsertionOrdinal : (long?)null;
+        return new ScanPage(scope, rows.Take(limit).Select(row => Read(row, scope)).ToArray(), position, next);
     }
-
-    private static Task<RuntimeKernelExecutablePinEntity[]> ReadAfterAsync(IOrderedQueryable<RuntimeKernelExecutablePinEntity> ordered,
-        long ordinal, int allowance, CancellationToken token) =>
-        ordered.Where(row => row.InsertionOrdinal > ordinal).Take(allowance).ToArrayAsync(token);
 
     public async ValueTask<bool> TryAdvanceScanAsync(PersistenceScope scope, IRuntimeKernelExecutablePinScanPage page,
         CancellationToken cancellationToken = default)
@@ -146,14 +122,13 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         var position = selected.Position;
         var next = selected.Next;
         var through = next is null ? (long?)null : position.Through;
-        var afterOrdinal = next?.Ordinal ?? 0;
-        var afterId = next?.Id;
+        var after = next ?? 0;
         var scopeKey = Encode(scope.Value);
         var schemaVersion = WriteScanVersion(position.SchemaVersion);
         var count = await ScanState(scope).Where(state => state.ScopeKey == scopeKey && state.SchemaVersion == position.SchemaVersion && state.Pass == position.Pass &&
-                state.Through == position.Through && state.AfterOrdinal == position.AfterOrdinal && state.AfterId == position.AfterId)
+                state.Through == position.Through && state.AfterOrdinal == position.After)
             .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.Through, through)
-                .SetProperty(state => state.AfterOrdinal, afterOrdinal).SetProperty(state => state.AfterId, afterId)
+                .SetProperty(state => state.AfterOrdinal, after)
                 .SetProperty(state => state.SchemaVersion, schemaVersion), cancellationToken);
         return count == 1;
     }
@@ -184,7 +159,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
                 state = NewState(scope);
                 context.KernelExecutablePinScans.Add(state);
             }
-            if (state.AfterOrdinal != 0 || state.AfterId is not null) throw InvalidScan();
+            if (state.AfterOrdinal != 0) throw InvalidScan();
 
             state.Pass = Guid.NewGuid();
             state.Through = state.LastOrdinal;
@@ -219,17 +194,16 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
     private static ScanPosition Position(RuntimeKernelExecutablePinScanEntity state)
     {
         if (state.Pass == Guid.Empty || state.Through is not { } through || through < 0 || through > state.LastOrdinal ||
-            state.AfterOrdinal < 0 || state.AfterOrdinal > through || state.AfterId is null && state.AfterOrdinal != 0 ||
-            state.AfterId is { } after && (after.Length != 64 || after.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0))
+            state.AfterOrdinal < 0 || state.AfterOrdinal > through)
             throw InvalidScan();
-        return new(state.Pass, through, state.AfterOrdinal, state.AfterId, state.SchemaVersion);
+        return new(state.Pass, through, state.AfterOrdinal, state.SchemaVersion);
     }
 
     private static InvalidDataException InvalidScan() => new("The persisted executable pin scan position is invalid.");
 
-    private sealed record ScanPosition(Guid Pass, long Through, long AfterOrdinal, string? AfterId, string SchemaVersion);
+    private sealed record ScanPosition(Guid Pass, long Through, long After, string SchemaVersion);
     private sealed record ScanPage(PersistenceScope Scope, IReadOnlyList<RuntimeKernelExecutablePin> Items, ScanPosition Position,
-        (long Ordinal, string Id)? Next) : IRuntimeKernelExecutablePinScanPage
+        long? Next) : IRuntimeKernelExecutablePinScanPage
     {
         public bool HasMore => Next is not null;
     }

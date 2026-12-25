@@ -15,10 +15,8 @@ internal sealed class RuntimeKernelExecutablePinEntityConfiguration : IEntityTyp
         builder.Property(row => row.ScopeKeyHash).HasMaxLength(64).IsRequired();
         builder.Property(row => row.Fingerprint).HasMaxLength(64).IsRequired();
         builder.Property(row => row.SchemaVersion).HasMaxLength(32).IsRequired();
-        builder.Property(row => row.Revision).IsConcurrencyToken();
-        builder.HasIndex(row => new { row.ScopeKeyHash, row.ReleasedAtUtcTicks, row.Id }).HasDatabaseName("IX_KernelExecutablePin_Open");
-        builder.HasIndex(row => new { row.ScopeKeyHash, row.ReleasedAtUtcTicks, row.InsertionOrdinal, row.Id })
-            .HasDatabaseName("IX_KernelExecutablePin_Scan");
+        builder.HasIndex(row => new { row.ScopeKeyHash, row.Id }).HasDatabaseName("IX_KernelExecutablePin_Open");
+        builder.HasIndex(row => new { row.ScopeKeyHash, row.InsertionOrdinal }).HasDatabaseName("IX_KernelExecutablePin_Scan");
     }
 }
 
@@ -31,7 +29,6 @@ internal sealed class RuntimeKernelExecutablePinScanEntityConfiguration : IEntit
         builder.Property(row => row.ScopeKeyHash).HasMaxLength(64);
         builder.Property(row => row.ScopeKey).IsRequired();
         builder.Property(row => row.SchemaVersion).HasMaxLength(32).IsRequired();
-        builder.Property(row => row.AfterId).HasMaxLength(64);
         builder.Property(row => row.LastOrdinal).IsConcurrencyToken();
         builder.Property(row => row.Pass).IsConcurrencyToken();
     }

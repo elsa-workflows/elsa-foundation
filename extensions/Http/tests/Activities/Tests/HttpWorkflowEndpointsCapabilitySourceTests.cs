@@ -1,8 +1,6 @@
-using Elsa.Activities.Http;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Models;
-using Elsa.Activities.Http.Options;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -177,7 +175,7 @@ public sealed class HttpWorkflowEndpointsCapabilitySourceTests
         public int WarningCount { get; private set; }
 
         public ILogger CreateLogger(string categoryName) =>
-            categoryName == "Elsa.Activities.Http.Capabilities.HttpWorkflowEndpointsCapabilitySource"
+            categoryName == "Elsa.Activities.Http.Address.HttpWorkflowEndpointsCapabilitySource"
                 ? new CapturingLogger(this)
                 : NullLogger.Instance;
 

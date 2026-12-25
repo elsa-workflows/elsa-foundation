@@ -4092,7 +4092,7 @@ function IncidentDetailsDialog({ incident, context, summary, guidance, onOpenDef
   const [copyStatus, setCopyStatus] = useState("");
 
   return (
-    <StudioDialog open title="Incident details" closeLabel="Close incident details" className="wf-incident-details-dialog"
+    <StudioDialog open title="Incident details" closeLabel="Close incident details" size="wide" className="wf-incident-details-dialog"
       description={getIncidentRootCause(incident, incidentRootCauseProviders)} onClose={onClose} onEscapeKeyDown={event => event.stopPropagation()}>
       <div className="wf-incident-details-body">
         <div className="wf-incident-details-actions">

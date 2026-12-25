@@ -353,14 +353,14 @@ test("definition header actions use the shared button recipe in the custom mater
   const activityReadsBeforeRefresh = activityReads;
   holdActivityRefresh = true;
   const activityRefresh = activityHeader.getByRole("button", { name: "Refresh activity definitions", exact: true });
-  // Activity definitions keeps the control focusable and guards repeated activation while busy.
+  // While it loads, the button keeps its focus and size and ignores another press.
   await activityRefresh.focus();
   const restingBounds = await activityRefresh.boundingBox();
   await activityRefresh.press("Enter");
   await expect.poll(() => activityReads).toBe(activityReadsBeforeRefresh + 1);
   await expect(activityRefresh).toHaveAttribute("aria-busy", "true");
   await expect(activityRefresh).toBeFocused();
-  await expect(activityRefresh).toBeEnabled();
+  await expect(activityRefresh).toBeDisabled();
   await expect(activityRefresh).toHaveText("Refresh");
   expect(await activityRefresh.boundingBox()).toEqual(restingBounds);
   await activityRefresh.press("Enter");
@@ -375,7 +375,6 @@ test("definition header actions use the shared button recipe in the custom mater
   const workflowCreateDialog = page.getByRole("dialog", { name: "New workflow" });
   await expect(workflowCreateDialog).toBeVisible();
   await workflowCreateDialog.getByRole("button", { name: "Cancel" }).click();
-  // Workflow definitions uses the shared button's disabled treatment until refresh finishes.
   const workflowRefresh = page.getByRole("button", { name: "Refresh workflow definitions", exact: true });
   const requestsBeforeRefresh = (await recordedPageRequests(page)).length;
   await page.evaluate(() => (window as BrowseWindow).workflowBrowseTestControl!.deferNext("renewal"));

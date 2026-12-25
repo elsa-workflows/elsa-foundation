@@ -14,22 +14,19 @@ import { moduleCssContractPlugin } from "./vite.module.css-contract";
  *
  * @param root           The module client directory (pass `__dirname`).
  * @param outDir         Build output dir, relative to `root` (e.g. `../wwwroot/studio/modules/x`).
- * @param extraExternals Additional bare specifiers to externalize on top of the shared
- *                       set (e.g. `@tanstack/react-query` for modules that use it).
  */
 export function defineModuleConfig({
   root,
-  outDir,
-  extraExternals = []
+  outDir
 }: {
   root: string;
   outDir: string;
-  extraExternals?: string[];
 }): UserConfig {
   // Shared, import-map-provided dependencies. Externalizing a specifier a module does
   // not import is harmless, so keeping this list uniform is intentional.
   const sharedExternals = [
     "react",
+    "@tanstack/react-query",
     "@elsa-workflows/studio-sdk",
     "@elsa-workflows/studio-ui",
     "lucide-react"
@@ -56,7 +53,7 @@ export function defineModuleConfig({
       rollupOptions: {
         input: resolve(root, "src/module.tsx"),
         preserveEntrySignatures: "strict",
-        external: [...sharedExternals, ...extraExternals],
+        external: sharedExternals,
         output: {
           format: "es",
           entryFileNames: "module.js",

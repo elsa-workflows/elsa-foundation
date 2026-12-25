@@ -16,7 +16,7 @@ public sealed partial class EfStore
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? ParentReference);
 
     // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. Reference has no
-    // index and retired rows stay in Instances, so matching on it would scan every retained run for each listed actor (#6906).
+    // index and the rows of a deleted run stay for a week, so matching on it would scan every retained run for each listed actor (#6906).
     /// <summary>Joins a page <c>l</c> of listed actors to what their own rows hold: <c>own."Header"</c> and <c>parent."Reference"</c>.</summary>
     internal const string ListedActorRows = """
         LEFT JOIN "elsa_engine_root" birth ON birth."Reference" = l."Reference" AND birth."Tenant" = l."Tenant"

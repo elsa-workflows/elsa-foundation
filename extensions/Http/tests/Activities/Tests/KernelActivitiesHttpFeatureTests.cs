@@ -1,10 +1,9 @@
 using CShells.Features;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Http.Middleware;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Sending;
+using Elsa.Activities.Http.TestRuns;
 using Elsa.Api.AspNetCore;
-using Elsa.Http.Core.Options;
-using Elsa.Activities.Http.Options;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;

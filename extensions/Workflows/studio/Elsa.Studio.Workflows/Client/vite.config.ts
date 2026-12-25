@@ -5,8 +5,7 @@ import { mergeConfig } from "vite";
 export default mergeConfig(
   defineModuleConfig({
     root: __dirname,
-    outDir: "../wwwroot/studio/modules/workflows",
-    extraExternals: ["@tanstack/react-query"]
+    outDir: "../wwwroot/studio/modules/workflows"
   }),
   {
     // Appended to the shared Studio setup: a longer default for vi.waitFor in this module's tests only.

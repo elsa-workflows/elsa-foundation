@@ -178,7 +178,7 @@ function WidgetSettings({ api, widget, value, onSave, onClose }: { api: ElsaStud
     onSave(valid);
   }
 
-  return <StudioDialog open title={`${widget.title} settings`} className="dashboard-widget-settings-dialog" onClose={onClose} dismissOnOutsideClick={false}
+  return <StudioDialog open title={`${widget.title} settings`} onClose={onClose} dismissOnOutsideClick={false}
     initialFocusRef={firstField} onSubmit={submit} footer={<StudioDialogFooter onCancel={onClose} confirmLabel="Save" />}>
       <div className="dashboard-widget-settings-fields" ref={element => {
         firstField.current = element?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)") ?? null;

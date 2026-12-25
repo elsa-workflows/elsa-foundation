@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Services;
-using Elsa.Http.Core;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.TestRuns;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.AspNetCore.Http;
 using Xunit;

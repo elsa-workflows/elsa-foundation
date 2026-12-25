@@ -160,7 +160,6 @@
 .named-tile-body > a { font-weight: 600; }
 .named-danger-actions { margin-block-start: 1rem; padding-block-start: 1rem; border-top: 1px solid var(--studio-border); }
 .named-announcement:empty { margin: 0; }
-.studio-dialog.named-dialog { width: min(44rem, calc(100vw - 32px)); }
 .studio-dialog.named-dialog.named-dialog--wide { width: min(74rem, calc(100vw - 32px)); }
 .studio-dialog.named-dialog.named-dialog--expanded { display: flex; flex-direction: column; width: calc(100vw - 32px); max-width: none; height: calc(100dvh - 32px); max-height: calc(100dvh - 32px); }
 .studio-dialog.named-dialog.named-dialog--expanded .named-result { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }

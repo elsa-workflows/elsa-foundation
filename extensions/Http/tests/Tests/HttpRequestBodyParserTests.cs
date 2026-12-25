@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Services;
+using Elsa.Http.Content;
+using Elsa.Http.Core.Content;
 using Xunit;
 
 namespace Elsa.Http.Tests;

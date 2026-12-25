@@ -7,7 +7,7 @@ export function ActivityDefinitionManagementDialogShell({ title, submitting, onC
   onClose(): void;
   children: ReactNode;
 }) {
-  return <StudioDialog open title={title} className="ad-management-dialog" dismissDisabled={submitting} onClose={onClose}>
+  return <StudioDialog open title={title} size="wide" className="ad-management-dialog" dismissDisabled={submitting} onClose={onClose}>
     {children}
   </StudioDialog>;
 }

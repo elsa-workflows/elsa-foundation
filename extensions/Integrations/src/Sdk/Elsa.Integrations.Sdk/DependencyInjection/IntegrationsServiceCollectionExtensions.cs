@@ -1,6 +1,5 @@
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Http.Services;
+using Elsa.Activities.Http.Sending;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Logging;

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.StandaloneTriggers;
-using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

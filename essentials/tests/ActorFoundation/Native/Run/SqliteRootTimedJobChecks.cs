@@ -219,6 +219,7 @@ internal static partial class SqliteHostLifetimeChecks
             WHERE "Id" = {actor};
             UPDATE "elsa_engine_partition" SET "Position" = 1 WHERE "Id" = {home};
             """, token);
+        await EfStore.WriteRootListAsync(db, actor, header, token);
         await tx.CommitAsync(token);
     }
 

@@ -199,6 +199,12 @@ internal static class RootScheduleLineageChecks
         var retiredReplay = await AdmitAsync(nextOccurrence, pinned);
         Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_actor" SET "KeepUntil" = 1 WHERE "Retired" """, token);
+        await new EfStore(open, postgres, fenceInBatch).SweepAsync(token);
+        Require(!await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {nextActor.Id}) AS "Value"
+                """).SingleAsync(token) && await RetiredAsync(nextOccurrence, nextActor.Id),
+            "a scheduled run without any rows still reads as deleted");
 
         if (postgres)
         {

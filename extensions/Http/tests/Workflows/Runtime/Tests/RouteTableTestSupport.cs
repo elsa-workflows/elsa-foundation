@@ -1,46 +1,33 @@
-using System.Collections;
-using Elsa.Http.Core;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
+using Elsa.Http.Core.Routing;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Http.Contracts;
-using Elsa.Workflows.Runtime.Http.Services;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Workflows.Runtime.Http.Tests;
 
-/// <summary>A list of routes that counts its refreshes and can fail one.</summary>
+/// <summary>A list of routes that counts its replacements and can refuse one.</summary>
 internal sealed class FakeRouteTable : IRouteTable
 {
-    private List<HttpRouteData> _routes = [];
+    public IReadOnlyList<HttpRoute> Routes { get; private set; } = [];
+    public IReadOnlyList<string> RouteTemplates => Routes.Select(route => route.Template).ToArray();
+    public int Replacements { get; private set; }
+    public bool RefuseNext { get; set; }
 
-    public IReadOnlyList<string> RouteTemplates => _routes.Select(route => route.Route).ToArray();
-    public int RefreshCount { get; private set; }
-    public bool FailNextRefresh { get; set; }
-
-    public ValueTask Refresh(IEnumerable<HttpRouteData> routes)
+    public void Replace(IReadOnlyCollection<HttpRoute> routes)
     {
-        if (FailNextRefresh)
+        if (RefuseNext)
         {
-            FailNextRefresh = false;
-            throw new InvalidOperationException("Simulated route-table refresh failure.");
+            RefuseNext = false;
+            throw new InvalidOperationException("Simulated route conflict.");
         }
 
-        RefreshCount++;
-        _routes = [.. routes];
-        return ValueTask.CompletedTask;
+        Replacements++;
+        Routes = [.. routes];
     }
 
-    public ValueTask Add(string route) => throw new NotSupportedException();
-    public ValueTask Add(HttpRouteData httpRouteData) => throw new NotSupportedException();
-    public ValueTask Remove(string route) => throw new NotSupportedException();
-    public ValueTask AddRange(IEnumerable<string> routes) => throw new NotSupportedException();
-    public ValueTask RemoveRange(IEnumerable<string> routes) => throw new NotSupportedException();
-    public ValueTask Refresh(IEnumerable<string> routes) => throw new NotSupportedException();
-    public IEnumerator<HttpRouteData> GetEnumerator() => _routes.GetEnumerator();
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    public HttpRouteMatch? Match(string method, string path) => throw new NotSupportedException();
 }
 
 /// <summary>The durable reservations every node shares. Pages hold one row, so readers must follow the continuation.</summary>
@@ -53,7 +40,7 @@ internal sealed class ReservedRoutes : IRuntimeIngressReservationReader, IPersis
     public bool FailNextRead { get; set; }
     public PersistenceAccessContext Current => PersistenceAccessContext.Scoped(Scope);
 
-    public void Reserve(string template, string method = "GET", string sourceAccess = "False", long revision = 1,
+    public void Reserve(string template, string method = "GET", long revision = 1,
         string ownerKind = RuntimeIngressReservation.StandaloneTriggerOwner)
     {
         var id = $"{template}:{method}";
@@ -61,8 +48,7 @@ internal sealed class ReservedRoutes : IRuntimeIngressReservationReader, IPersis
             new Dictionary<string, string>
             {
                 [HttpEndpointRouting.TemplateMetadataKey] = template,
-                [HttpEndpointRouting.MethodMetadataKey] = method.ToLowerInvariant(),
-                [HttpEndpointRouting.AuthorizeMetadataKey] = sourceAccess
+                [HttpEndpointRouting.MethodMetadataKey] = method.ToLowerInvariant()
             });
     }
 
@@ -100,7 +86,6 @@ internal static class Synchronizers
     {
         var services = new ServiceCollection();
         services.AddSingleton(resolver);
-        services.AddSingleton(routeTable);
-        return new HttpEndpointRouteTableSynchronizer(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
+        return new HttpEndpointRouteTableSynchronizer(routeTable, services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
     }
 }

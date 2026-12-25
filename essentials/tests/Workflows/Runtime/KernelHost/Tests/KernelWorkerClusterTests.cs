@@ -244,7 +244,29 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         Assert.Equal(3 * workflows + 2, cluster.Receiver.Calls.Length);
     }
 
-    internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At);
+    /// <summary>The first host dies while a failed job waits for its next attempt. The other host goes on counting.</summary>
+    [SkippableFact]
+    public async Task Another_host_retries_the_failed_job_of_a_killed_host()
+    {
+        await using var cluster = await Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), 0, PersistenceMode.Balanced);
+        await KernelWorkerClusterNode.PublishAsync(new("publisher", cluster.Database),
+            [KernelWorkerClusterNode.ServiceCall("jobs-0", cluster.Receiver.Address, PersistenceMode.Balanced)], cluster.Token);
+        cluster.Receiver.Answer = (_, _) => HttpStatusCode.ServiceUnavailable;
+        cluster.Receiver.ReleaseAll();
+        // Long enough to kill the first host before it starts the second attempt itself.
+        var one = await cluster.StartNodeAsync("one", serviceRetryDelay: TimeSpan.FromSeconds(3));
+        await cluster.ExecuteAsync(one, 0);
+        while (await cluster.CountAsync(""" "FailedAttempts" = 1 AND "AvailableAt" IS NOT NULL """) == 0) await Task.Delay(10, cluster.Token);
+        one.Kill();
+        cluster.Mark("host one killed");
+        await cluster.StartNodeAsync("two");
+        while (await cluster.CountAsync(""" "ReceiptUntil" IS NULL """) > 0) await Task.Delay(50, cluster.Token);
+        await cluster.ReportAsync("failed for good");
+        Assert.Equal(["one", "two", "two"], cluster.Receiver.Calls.Select(call => call.Node));
+        Assert.Single(cluster.Receiver.Calls.Select(call => call.EffectKey).Distinct());
+    }
+
+    internal sealed record Call(string Workflow, string Branch, string Node, TimeSpan At, string? EffectKey);
 
     /// <summary>The service the jobs call. It holds every request until the test releases it.</summary>
     internal sealed class HeldReceiver : IAsyncDisposable
@@ -258,6 +280,9 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         internal string Address => _app.Urls.Single();
         internal Call[] Calls => [.. _calls.Select(item => item.Call)];
 
+        /// <summary>The answer to a call that is released, by the number of earlier calls of its branch.</summary>
+        internal Func<Call, int, HttpStatusCode> Answer { get; set; } = (_, _) => HttpStatusCode.OK;
+
         internal static async Task<HeldReceiver> StartAsync(Func<TimeSpan> clock, CancellationToken token)
         {
             var builder = WebApplication.CreateSlimBuilder();
@@ -268,10 +293,13 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
             app.MapGet("/job/{workflow}/{branch}", async (HttpContext context, string workflow, string branch) =>
             {
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                receiver._calls.Enqueue((new(workflow, branch, context.Request.Headers[KernelWorkerClusterNode.NodeHeader].ToString(), clock()), release));
+                var call = new Call(workflow, branch, context.Request.Headers[KernelWorkerClusterNode.NodeHeader].ToString(), clock(),
+                    context.Request.Headers[CallService.EffectKeyHeader]);
+                var earlier = receiver.Calls.Count(other => other.Workflow == workflow && other.Branch == branch);
+                receiver._calls.Enqueue((call, release));
                 if (receiver._open || branch == "downstream") release.TrySetResult();
                 await release.Task.WaitAsync(token);
-                return Results.Ok();
+                return Results.StatusCode((int)receiver.Answer(call, earlier));
             });
             await app.StartAsync(token);
             return receiver;
@@ -409,9 +437,9 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
 
         internal void Mark(string text) => _output.WriteLine($"{_clock.Elapsed.TotalSeconds,7:0.000} {text}");
 
-        internal async Task<HostProcess> StartNodeAsync(string name, int hostCapacity = 2, int? owners = null)
+        internal async Task<HostProcess> StartNodeAsync(string name, int hostCapacity = 2, int? owners = null, TimeSpan? serviceRetryDelay = null)
         {
-            var host = await HostProcess.StartAsync(new(name, Database, hostCapacity, owners), () => _clock.Elapsed, Token);
+            var host = await HostProcess.StartAsync(new(name, Database, hostCapacity, owners, ServiceRetryDelay: serviceRetryDelay), () => _clock.Elapsed, Token);
             _hosts.Add(host);
             Mark($"host {name} ready");
             return host;

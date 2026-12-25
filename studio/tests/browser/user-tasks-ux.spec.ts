@@ -6,13 +6,10 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
   test(`User Tasks collection and details ${width}px ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/user-tasks-ux.html?empty&theme=${theme}`);
-    await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No tasks yet", exact: true })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", theme);
     await expect(page.locator("aside")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Next page", exact: true })).toHaveCount(0);
     const region = page.locator(".studio-collection-empty");
-    await expect(region).toHaveAttribute("aria-label", "Task inbox");
-    await expect(region).toHaveAttribute("role", "status");
     const frame = (await region.boundingBox())!;
     expect(frame.width).toBeGreaterThan(width - 70);
     expect(frame.height).toBeGreaterThanOrEqual(140);
@@ -24,7 +21,7 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     const link = page.getByRole("link", { name: /^Review purchase request/ });
     await expect(link).toBeVisible();
     await page.getByRole("searchbox", { name: "Search tasks", exact: true }).fill("missing");
-    await expect(page.getByRole("heading", { name: "No matching tasks", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No tasks match your search", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Clear search", exact: true }).last().press("Enter");
     await expect(link).toBeVisible();
     await link.press("Enter");
@@ -34,7 +31,7 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await detail.getByRole("textbox", { name: "Note" }).fill("Reviewed with keyboard");
     await expect(detail.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Task inbox", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "User tasks", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Approve travel request", exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("task-detail.png"), fullPage: true });
@@ -95,19 +92,12 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
   });
 }
 
-test("User Tasks list errors stay distinct from empty results", async ({ page }) => {
-  await page.goto("/user-tasks-ux.html?error");
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.locator(".studio-collection-empty")).toHaveCount(0);
-});
-
 for (const width of [360, 1280]) for (const theme of ["light", "dark"]) {
   test(`empty User Tasks inbox uses the shared panel at ${width}px ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/user-tasks-ux.html?empty&theme=${theme}`);
-    await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No tasks yet", exact: true })).toBeVisible();
     const empty = page.locator(".studio-collection-empty");
-    await expect(empty).toHaveAttribute("aria-label", "Task inbox");
     await expect(empty).toBeVisible();
     expect((await empty.boundingBox())!.width).toBeGreaterThan(width - 64);
     expect((await empty.boundingBox())!.height).toBeGreaterThanOrEqual(140);
@@ -276,10 +266,11 @@ test("a failed older-form page leaves the selected published version available",
 });
 
 test("User Tasks distinguish denied and failed requests from an empty inbox", async ({ page }) => {
-  for (const [query, title] of [["denied", "Task access unavailable"], ["error", "Tasks unavailable"]]) {
+  for (const [query, reason] of [["denied", "You don't have permission to view tasks."], ["error", "The server is unavailable. Please try again."]]) {
     await page.goto(`/user-tasks-ux.html?${query}`);
-    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Tasks could not be loaded", exact: true })).toBeVisible();
+    await expect(page.getByText(reason, { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No tasks yet", exact: true })).toHaveCount(0);
     await expect(page.locator("aside")).toHaveCount(0);
   }
 });
@@ -379,13 +370,4 @@ test("completed task responses remain framed and read-only without response acti
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More forms", exact: true })).toBeVisible();
-});
-
-
-test("an expired task page restarts its collection with the search preserved", async ({ page }) => {
-  await page.goto("/user-tasks-ux.html?cursor-error&after=expired&search=Review");
-  await expect(page.getByRole("heading", { name: "Tasks unavailable", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "First page", exact: true }).click();
-  await expect(page.getByRole("link", { name: /^Review purchase request/ })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveValue("Review");
 });

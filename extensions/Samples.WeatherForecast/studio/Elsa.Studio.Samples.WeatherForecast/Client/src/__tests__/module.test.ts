@@ -8,7 +8,7 @@ describe("weather forecast sample module", () => {
     register(api);
 
     expect(api.navigation.items).toHaveLength(1);
-    expect(api.routes.items).toHaveLength(1);
+    expect(api.routes.items).toHaveLength(2);
   });
 });
 

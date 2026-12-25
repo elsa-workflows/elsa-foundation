@@ -13,7 +13,7 @@ public sealed partial class EfStore
     private Func<string, CreationAddress, string>? _rootChildReference;
     private Func<string, string>? _rootChildMessageHandle;
     private const string RootChildNoticePrefix = "!kernel-child-notice/1:";
-    private const string RootChildInputPrefix = "!kernel-child-input/1:";
+    internal const string RootChildInputPrefix = "!kernel-child-input/1:";
     private sealed record StoredChildNotice(string Id, string Payload, bool Final);
     private sealed record StoredChildInput(string Id, string Kind, string? Payload);
 

@@ -128,7 +128,8 @@ light and dark. High contrast ignores it. In Studio this is `Studio:Branding:Acc
 A page that uses the shared components without the Studio host imports
 `@elsa-workflows/studio-ui/styles.css`, or `tokens.css` for the variables alone. It gets the light mode by
 default. Set the two attributes above for another mode, and set `--studio-brand` together with the attribute
-`data-studio-brand` on `<html>` for a brand color. The page loads the Inter and JetBrains Mono fonts itself;
+`data-studio-brand` on `<html>` for a brand color. The page gives its `body` the background `--studio-bg`
+and the color `--studio-text`. It loads the Inter and JetBrains Mono fonts itself;
 without them the system fonts are used.
 
 ## Changes

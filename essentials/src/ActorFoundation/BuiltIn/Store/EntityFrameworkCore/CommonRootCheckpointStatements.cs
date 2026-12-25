@@ -127,9 +127,6 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
     internal override Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token) =>
         EfStore.BindSqliteFirstRootAsync(db, first, token);
 
-    internal override Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token) =>
-        EfStore.BindSqliteRootTurnAsync(db, turn, token);
-
     internal override Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token) =>
         throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
     internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,

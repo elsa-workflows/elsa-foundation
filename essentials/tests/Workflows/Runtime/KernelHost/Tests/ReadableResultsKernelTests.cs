@@ -1,10 +1,11 @@
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
+using Elsa.Activities.Http.Sending;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Serialization.Core;
 using Elsa.Persistence.Core.Models;

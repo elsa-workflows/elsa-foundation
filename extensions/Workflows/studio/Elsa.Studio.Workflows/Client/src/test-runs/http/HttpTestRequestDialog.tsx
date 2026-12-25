@@ -260,7 +260,7 @@ export function HttpTestRequestDialog({
   const currentRequestPath = path.trim();
 
   return (
-    <StudioDialog open title={standalone ? "Try HTTP trigger" : "Send an HTTP test request"} closeLabel="Close test request" className="wf-http-test-dialog"
+    <StudioDialog open title={standalone ? "Try HTTP trigger" : "Send an HTTP test request"} closeLabel="Close test request" size="wide" className="wf-http-test-dialog"
       description={standalone ? "This sends a live request to the enabled trigger and can start workflows. Review the request before sending." : "Uses the published endpoint’s methods and settings. Publish draft changes before testing them."} onClose={close}
       onEscapeKeyDown={event => {
         if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"], .cm-content')) event.preventDefault();

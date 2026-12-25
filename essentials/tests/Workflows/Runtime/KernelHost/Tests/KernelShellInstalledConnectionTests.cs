@@ -350,7 +350,7 @@ public sealed class KernelShellInstalledConnectionTests
             using var request = new HttpRequestMessage(HttpMethod.Get, Url);
             await connections.ApplyAsync(request, Connection, context.CancellationToken);
             // The named client a connector activity creates, as the Integrations SDK's ConnectorActivity does.
-            using var client = clients.CreateClient(Elsa.Activities.Http.Constants.HttpActivityConstants.HttpClientName);
+            using var client = clients.CreateClient(Elsa.Activities.Http.Sending.HttpActivityConstants.HttpClientName);
             using var response = await client.SendAsync(request, context.CancellationToken);
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException($"The partner refused {request.Headers.Authorization} with {(int)response.StatusCode}.");

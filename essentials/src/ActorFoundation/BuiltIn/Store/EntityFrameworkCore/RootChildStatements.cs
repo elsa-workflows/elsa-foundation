@@ -74,7 +74,8 @@ internal abstract class RootChildStatements
 
     /// <summary>
     /// Proves the issued child birth: 1 when the child's exact birth retired after its terminal delete, 2 when it can never be
-    /// born under <paramref name="epoch"/>, else 0.
+    /// born under <paramref name="epoch"/>, else 0. A missing parent proves nothing, because the first turn of a run pins its
+    /// children before its own rows exist.
     /// </summary>
     internal abstract Task<int> ReadBirthProofAsync(KernelDb db, FoundationChildIssuance birth, string tenant, string child, int partition,
         long epoch, string parent, string creator, CancellationToken token);

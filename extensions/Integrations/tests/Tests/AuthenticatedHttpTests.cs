@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using System.Reflection;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
 using Elsa.Activities;
+using Elsa.Activities.Http.Sending;
 using Elsa.Integrations.Sdk;
 using Elsa.Integrations.Sdk.Testing;
 using Elsa.Integrations.Tests.Support;

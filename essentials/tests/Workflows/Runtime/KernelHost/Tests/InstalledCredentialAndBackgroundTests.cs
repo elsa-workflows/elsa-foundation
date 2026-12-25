@@ -475,6 +475,23 @@ public sealed class InstalledCredentialAndBackgroundTests
             await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), cancelled.Token));
     }
 
+    // Code that reports every timeout as a failure cannot tell a stopping host apart. The attempt must not count.
+    [Fact]
+    public async Task A_cancelled_job_that_reports_a_retryable_fault_has_not_failed()
+    {
+        var workflow = Native.Wf.Workflow("background", HostedBackground(timeout: 60_000));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (_, _) => ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Fault,
+                Fault: new("service.timeout", "The service did not answer.") { IsRetryable = true }))
+        });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), new CancellationToken(canceled: true)));
+    }
+
     // Its code still runs, so giving the job back would run it twice at the same time.
     [Fact]
     public async Task A_cancelled_job_whose_code_runs_past_its_time_limit_times_out()
@@ -587,6 +604,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         public string AttemptId => "attempt-1";
         public int AttemptNumber => 1;
+        public int FailedAttempts => 0;
         public long? Deadline => null;
     }
 

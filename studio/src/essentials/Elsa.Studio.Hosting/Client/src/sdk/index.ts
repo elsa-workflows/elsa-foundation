@@ -1,6 +1,7 @@
 import type { AuthSession } from "../auth/types";
 export * from "./backends";
 export * from "./backendConnection";
+export * from "./collections";
 export * from "./moduleHost";
 export * from "./notifications";
 export * from "./timeZone";

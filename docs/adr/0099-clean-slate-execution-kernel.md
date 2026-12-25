@@ -292,6 +292,16 @@ requirements for GA. [What is built](../architecture/job-workers.md#what-is-buil
     Incompatible readers and writers must refuse before processing, including after a restart. The
     [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
     [schema review](https://github.com/elsa-workflows/elsa-foundation/issues/6906) retain their gates.
+12. Modules register typed jobs, a contract and a handler, without depending on a scheduler. A replaceable worker keeps
+    the identity of each job type. Elsa keeps the authority over assignment, deadline, cancellation, concurrency and
+    result acceptance.
+13. Elsa owns execution retries. A worker provider owns delivery, and a repeated delivery never starts another execution.
+    A lost acknowledgement resubmits the result without running the handler again. A lost worker is recovered apart
+    from a failure that the handler reports. A retry keeps the idempotency key and the original deadline, and stops
+    when the workflow is cancelled.
+14. A module declares which failures are safe to retry, with default settings. Without that declaration a failed job is
+    not run again. A host can tune, limit or turn off retries, but cannot make another failure retryable. Workflow
+    authors get no retry settings for single workflows or activities in 4.0.
 
 The GA evidence must include a third-party runner using the public boundary, actual remote pickup while the workflow
 partition owner stays fixed, and continuation of the same healthy remote attempt through a real owner transfer.
@@ -317,7 +327,9 @@ protocol and storage representation, and migration remain open.
 [decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
 [decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
 [decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770),
-[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058) and
+[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058),
+[decision 12](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7968293292),
+[decisions 13 and 14](https://github.com/elsa-workflows/elsa-foundation/issues/7295) and
 [worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
 
 ### 11. The seven design-now answers

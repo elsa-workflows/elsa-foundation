@@ -1034,7 +1034,7 @@
         {
           "key": "ResponseMode",
           "name": "ResponseMode",
-          "type": "Elsa.Http.Core.ResponseMode",
+          "type": "Elsa.Activities.Http.Receiving.ResponseMode",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
@@ -1135,7 +1135,7 @@
         {
           "key": "Request",
           "name": "Request",
-          "type": "Elsa.Activities.Http.Models.HttpRequestModel",
+          "type": "Elsa.Activities.Http.Receiving.HttpRequestModel",
           "collectionKind": "Single",
           "isRequired": true,
           "isNullable": false,

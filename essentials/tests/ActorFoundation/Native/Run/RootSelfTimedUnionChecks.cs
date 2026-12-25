@@ -70,6 +70,7 @@ internal static class RootSelfTimedUnionChecks
                 Lease = TimeSpan.FromSeconds(60), PassTurnBudget = 1
             });
             Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the qualified owner takes the partition");
+            await using var jobs = CheckJobWorkers.Run(store, worker, adapter, tenant, actor);
             var first = await StartAsync("first");
             var second = await StartAsync("second");
             await DriveAsync(() => Task.FromResult(actor.Invocations == 2 && actor.Count("immediate") == 2));

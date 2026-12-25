@@ -1,0 +1,23 @@
+using System.Text.Json;
+using Elsa.Activities.Http.Receiving;
+
+namespace Elsa.Activities.Http.Routing;
+
+/// <summary>Maps the module's route selection to the workflow request port.</summary>
+internal sealed class HttpWorkflowDelivery(IWorkflowEvents events, HttpWorkflowTriggerIndex index)
+{
+    internal ValueTask<EventReply> RequestAsync(HttpWorkflowMatch match, JsonElement payload,
+        DateTimeOffset deadline, CancellationToken cancellationToken)
+    {
+        var route = match.Route;
+        if (!route.StartsRun && !index.StillServesWait(match))
+            return ValueTask.FromResult(new EventReply(EventReplyStatus.NoReceiver));
+        var key = route.StartsRun ? route.Trigger.Start!.Key : HttpWorkflowKeys.ForRoute(match.Method, route.Template, match.Values);
+        return events.RequestAsync(key, payload,
+            new RequestOptions(Guid.NewGuid().ToString("N"), deadline, ServedStart: route.Trigger.ServedStart)
+            {
+                StartWithoutReply = route.StartsRun && route.Options.ResponseMode == ResponseMode.Async,
+                AllowMultipleWaiters = !route.StartsRun
+            }, cancellationToken);
+    }
+}

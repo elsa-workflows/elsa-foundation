@@ -68,6 +68,14 @@ internal static class PostgresRootRetentionChecks
             "the protected run, the running run and the other tenant's run stay readable");
         Check((await ingress.SendAsync(blue, new Contract.Target.Ref(expired), "late", "signal", cancellationToken: stop)).Outcome ==
             Contract.AdmissionOutcome.Refused, "a deleted run accepts no message");
+        await sweeps.CheckExpiryAsync(cold, expired);
+        // The owner still remembers the run it finished last.
+        var remembered = await EndAsync(blue, "remembered");
+        Check(await sweeps.SweepAsync() is { Deleted: 1 }, "a sweep deletes the run that the owner finished last");
+        await sweeps.CheckExpiryAsync(cold, remembered);
+        var scheduled = await EndAsync(blue, "scheduled");
+        Check(true, "an owner goes on after the last rows of a run that it remembers are gone");
+        await sweeps.CheckScheduledAsync(cold, scheduled);
 
         await sweeps.CheckLeftoversAsync(await EndAsync(blue, "leftovers"));
         var many = new List<Contract.ActorRef>();

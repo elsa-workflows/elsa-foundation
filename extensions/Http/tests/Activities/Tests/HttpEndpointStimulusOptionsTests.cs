@@ -1,5 +1,5 @@
-using Elsa.Activities.Http.Activities;
-using Elsa.Http.Core;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Http.Core.Routing;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;
@@ -44,7 +44,7 @@ public sealed class HttpEndpointStimulusOptionsTests
 
         Assert.Equal(new Dictionary<string, string>
         {
-            [Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey] = "Async"
+            [HttpEndpointRouting.ResponseModeMetadataKey] = "Async"
         }, metadata);
     }
 
@@ -67,8 +67,8 @@ public sealed class HttpEndpointStimulusOptionsTests
     {
         var metadata = new Dictionary<string, string>
         {
-            [Elsa.Http.Core.HttpEndpointRouting.RequestTimeoutMetadataKey] = "not-a-timespan",
-            [Elsa.Http.Core.HttpEndpointRouting.RequestSizeLimitMetadataKey] = "-5"
+            [HttpEndpointRouting.RequestTimeoutMetadataKey] = "not-a-timespan",
+            [HttpEndpointRouting.RequestSizeLimitMetadataKey] = "-5"
         };
 
         var options = HttpEndpointStimulusOptions.FromMetadata(metadata);
@@ -82,11 +82,11 @@ public sealed class HttpEndpointStimulusOptionsTests
     {
         var metadata = new HttpEndpointStimulusOptions(Authorize: true).ToMetadata();
 
-        Assert.True(metadata.ContainsKey(Elsa.Http.Core.HttpEndpointRouting.AuthorizeMetadataKey));
-        Assert.False(metadata.ContainsKey(Elsa.Http.Core.HttpEndpointRouting.PolicyMetadataKey));
-        Assert.False(metadata.ContainsKey(Elsa.Http.Core.HttpEndpointRouting.RequestTimeoutMetadataKey));
-        Assert.False(metadata.ContainsKey(Elsa.Http.Core.HttpEndpointRouting.RequestSizeLimitMetadataKey));
-        Assert.Equal("Async", metadata[Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey]);
+        Assert.True(metadata.ContainsKey(HttpEndpointRouting.AuthorizeMetadataKey));
+        Assert.False(metadata.ContainsKey(HttpEndpointRouting.PolicyMetadataKey));
+        Assert.False(metadata.ContainsKey(HttpEndpointRouting.RequestTimeoutMetadataKey));
+        Assert.False(metadata.ContainsKey(HttpEndpointRouting.RequestSizeLimitMetadataKey));
+        Assert.Equal("Async", metadata[HttpEndpointRouting.ResponseModeMetadataKey]);
     }
 
     // ---- Response-mode round-trip ----
@@ -96,7 +96,7 @@ public sealed class HttpEndpointStimulusOptionsTests
     {
         var metadata = new HttpEndpointStimulusOptions(ResponseMode: ResponseMode.Async).ToMetadata();
 
-        Assert.Equal("Async", metadata[Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey]);
+        Assert.Equal("Async", metadata[HttpEndpointRouting.ResponseModeMetadataKey]);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public sealed class HttpEndpointStimulusOptionsTests
     {
         var metadata = new HttpEndpointStimulusOptions(ResponseMode: ResponseMode.Sync).ToMetadata();
 
-        Assert.Equal("Sync", metadata[Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey]);
+        Assert.Equal("Sync", metadata[HttpEndpointRouting.ResponseModeMetadataKey]);
     }
 
     [Theory]
@@ -115,7 +115,7 @@ public sealed class HttpEndpointStimulusOptionsTests
     {
         var metadata = new Dictionary<string, string>
         {
-            [Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey] = raw
+            [HttpEndpointRouting.ResponseModeMetadataKey] = raw
         };
 
         Assert.Equal(ResponseMode.Async, HttpEndpointStimulusOptions.FromMetadata(metadata).ResponseMode);
@@ -240,7 +240,7 @@ public sealed class HttpEndpointStimulusOptionsTests
         [
             new Dictionary<string, string>
             {
-                [Elsa.Http.Core.HttpEndpointRouting.TemplateMetadataKey] = "callbacks/{id}"
+                [HttpEndpointRouting.TemplateMetadataKey] = "callbacks/{id}"
             }
         ]);
 

@@ -99,7 +99,7 @@ internal static class PostgresRootListChecks
         var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, TestWf.Sequence("approval-flow",
             Wf.SetCorrelationId("list-correlation", CorrelationId), Wf.Node<DirectApprovalWorkflow>("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
-            .Add(Wf.Workflow("terminal", Wf.Node<PostgresFlowchartPreview.Approval>("approval")));
+            .Add(Wf.Workflow("terminal", Wf.Node<PurchaseFlowchart.Approval>("approval")));
         var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "root-list", 0, registry, 16, ct);
         await using (var owner = await prepared.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a fresh partition owner."))
         {
@@ -145,6 +145,10 @@ internal static class PostgresRootListChecks
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
             [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change }], [], []), ct)).Landed,
             "the fenced writer accepts ordinal labels outside PostgreSQL text");
+        Check(await db.Database.SqlQuery<bool>($"""
+            SELECT "DefinitionKey" IS NULL AND "CorrelationKey" IS NULL AS "Value" FROM "elsa_engine_actor_list"
+            WHERE "Tenant" = {blue.Tenant} AND "Reference" = {unusual.Id}
+            """).SingleAsync(ct), "a turn that removes the definition and correlation labels also clears their search keys");
         foreach (var label in odd)
         {
             var asked = new ActorQuery(Labels: new Dictionary<string, string> { [label.Key] = label.Value });

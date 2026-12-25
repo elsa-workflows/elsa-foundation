@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, KernelJobLimits jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, KernelEventPublicationRelay? events = null,
+    BoundScope testTenant, KernelJobSettings jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -97,12 +97,14 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (events is not null) await events.RestoreAsync(token);
 
         var queue = new KernelJobQueue(logs.CreateLogger<KernelJobQueue>());
+        var retries = new KernelJobRetries(jobs, logs.CreateLogger<KernelJobRetries>());
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             RunRegisteredWork = RunRegisteredWorkAsync,
             // One rule with the activities: milliseconds or a time span, at most a day.
             ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
+            RetryDelay = retries.DelayAfterFault,
             DetachedRegisteredWork = true,
             JobQueueIsFull = () => queue.IsFull,
             HostedComposites = new InstalledComposites(scopes),

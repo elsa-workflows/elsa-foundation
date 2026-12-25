@@ -1,11 +1,12 @@
 using Elsa.Activities;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
 using Elsa.Workflows.Testing;
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Workflows.Runtime.Core.Contracts;

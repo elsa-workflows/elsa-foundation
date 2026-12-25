@@ -21,7 +21,7 @@ export function ConnectionDetailDialog({ connection, descriptors, busy, notifica
 
   return <StudioDialog open title={connection.displayName || connection.name} closeLabel="Close connection details"
     description={connection.displayName && connection.displayName !== connection.name ? connection.name : undefined}
-    className="connections-detail-shell" dismissDisabled={!!busy} onClose={onClose} onCloseAutoFocus={event => {
+    size="wide" className="connections-detail-shell" dismissDisabled={!!busy} onClose={onClose} onCloseAutoFocus={event => {
       event.preventDefault();
       if (document.activeElement !== document.body) return;
       if (opener?.isConnected && !opener.matches(":disabled")) opener.focus();

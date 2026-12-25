@@ -1,7 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Kernel;
-using Elsa.Activities.Http.Models;
+using Elsa.Activities.Http.Responding;
 using Xunit;
 using static Elsa.Activities.Http.Tests.HttpResponseInstructionFixture;
 

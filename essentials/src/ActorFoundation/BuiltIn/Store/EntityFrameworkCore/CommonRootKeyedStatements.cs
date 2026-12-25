@@ -21,11 +21,11 @@ internal abstract class CommonRootKeyedStatements : RootKeyedStatements
 
     internal override Task<Predecessor> ReadPredecessorAsync(KernelDb db, string tenant, RootKeyedAdmission.Life prior, int partition, CancellationToken token) =>
         db.Database.SqlQuery<Predecessor>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
-                    ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                        AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
-                    WHERE b."Tenant" = {tenant} AND b."Reference" = {prior.Reference}
-                        AND i."Id" = {prior.Address.Id} AND i."Partition" = {partition} AND i."Retired") AS "Retired",
+            SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_root" b
+                    WHERE b."Tenant" = {tenant} AND b."Reference" = {prior.Reference} AND b."Actor" = {prior.Address.Id}
+                        AND b."Partition" = {partition} AND b."Creation" = 1
+                        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                            AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference" AND i."Retired")) AS "Retired",
                 EXISTS (SELECT 1 FROM "elsa_engine_child_cascade" c
                     WHERE c."Reference" = {prior.Reference}) AS "HasCascadeObligation"
             """).SingleAsync(token);

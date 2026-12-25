@@ -23,6 +23,15 @@ public sealed class BackgroundAttribute : Attribute
 
     /// <summary>The outcome selected when the time limit passes; without one, the activity faults.</summary>
     public string? TimeoutOutcome { get; init; }
+
+    /// <summary>
+    /// How often the activity runs at most when it reports a fault with <see cref="ActivityFault.IsRetryable"/>. One, the default, never
+    /// runs it again. A host can change the number, but it cannot turn retries on for an activity that leaves them off.
+    /// </summary>
+    public int MaxAttempts { get; init; } = 1;
+
+    /// <summary>The milliseconds before the second attempt. The wait doubles with every further attempt.</summary>
+    public int FirstRetryDelayMilliseconds { get; init; } = BackgroundPlacement.DefaultFirstRetryDelayMilliseconds;
 }
 
 /// <summary>Describes whether the activity may be replayed between committed turns.</summary>

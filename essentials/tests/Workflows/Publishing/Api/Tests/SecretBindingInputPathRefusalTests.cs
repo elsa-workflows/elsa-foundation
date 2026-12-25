@@ -1,5 +1,7 @@
 using Elsa.Activities;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
+using Elsa.Activities.Http.Sending;
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;

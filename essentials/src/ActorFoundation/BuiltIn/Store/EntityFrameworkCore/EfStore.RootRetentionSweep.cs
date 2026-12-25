@@ -19,11 +19,18 @@ public sealed partial class EfStore
                 WHERE m."Partition" = i."Partition" AND m."Target" = i."Id" AND NOT m."Done")
         """;
 
-    /// <summary>The columns of a retired run. Only its identity, status and end remain.</summary>
-    internal static readonly string RetiredColumns = $"""
+    // How long the row of a deleted run answers late questions, such as whether a start that nobody confirmed took place.
+    // The Runtime database can be away that long without a second start.
+    private static readonly TimeSpan RetiredRowWindow = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The columns of a retired run <c>i</c>. Only its identity, status and end remain, for one <see cref="RetiredRowWindow"/>.
+    /// </summary>
+    internal static string RetiredColumns(KernelDb db) => $"""
         "State" = 'null', "Header" = NULL, "StateWire" = NULL, "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1,
             "History" = {(int)History.Minimal}, "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true, "Parent" = NULL,
-            "Revision" = "Revision" + 1, "WriteRevision" = "Revision" + 1
+            "Revision" = "Revision" + 1, "WriteRevision" = "Revision" + 1,
+            "KeepUntil" = {JournalStatements.For(db).Clock} + {(long)RetiredRowWindow.TotalMilliseconds}
         """;
 
     internal sealed record RetiredRoot(string Tenant, string Reference, string Actor, int Partition);
@@ -127,7 +134,7 @@ public sealed partial class EfStore
             free = free.FindAll(row => locked.Contains((string)row[0]));
         }
         var retired = await db.Database.SqlQueryRaw<RetiredRoot>($"""
-            UPDATE "elsa_engine_actor" AS i SET {RetiredColumns}
+            UPDATE "elsa_engine_actor" AS i SET {RetiredColumns(db)}
             FROM {rows} WHERE i."Id" = r."vActor" AND i."Revision" = r."vRevision" AND NOT i."Retired" AND {NothingLeftToDo}
             RETURNING "Tenant", "Reference", "Id" AS "Actor", "Partition"
             """, JsonSerializer.Serialize(free)).ToListAsync(token);

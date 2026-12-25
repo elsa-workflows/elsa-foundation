@@ -26,8 +26,8 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
   await openPage(page, "Operate", "User tasks");
   await expect(page).toHaveURL(/\/user-tasks(?:\?|$)/);
   expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
-  await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "User tasks management", exact: true }).getByRole("complementary")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No tasks yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "User tasks", exact: true }).getByRole("complementary")).toHaveCount(0);
   await capture(page, info, "tasks-empty");
   const who = await get("/runtime/user-task-identity");
   const suffix = `${info.project.name}-${Date.now()}`;
@@ -60,9 +60,8 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await expect(row).toBeVisible();
     // #4068: the assignee reads as a person, and no column is clipped or hidden off the side at 360 px.
     const taskRow = page.getByRole("row").filter({ has: row });
-    await expect(taskRow.getByRole("cell").last()).toHaveText("You");
-    const fitsWidth = (region: string) => page.getByRole("region", { name: region, exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth);
-    expect(await fitsWidth("Task inbox")).toBe(true);
+    await expect(taskRow.getByRole("cell").nth(1)).toHaveText("You");
+    expect(await page.getByRole("table", { name: "User tasks", exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await capture(page, info, "tasks-list");
     await page.getByRole("searchbox", { name: "Search tasks", exact: true }).fill("Review purchase");
     // #4068: the search shell draws the only focus ring; the inner input adds none.
@@ -72,7 +71,6 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await row.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/user-tasks/${id}(?:\\?|$)`));
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Task inbox", exact: true })).toHaveCount(0);
     const detail = page.getByRole("region", { name: title, exact: true });
     const taskHeading = detail.getByRole("heading", { name: title, exact: true });
     const note = detail.getByRole("textbox", { name: /^Note/ });
@@ -123,7 +121,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await expect(page.getByRole("region", { name: title, exact: true })).toHaveCount(0);
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveValue("Review purchase");
     await expect(row).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "No matching tasks", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No tasks match your search", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Clear search", exact: true })).toHaveCount(1);
     expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
     await capture(page, info, "tasks-return");

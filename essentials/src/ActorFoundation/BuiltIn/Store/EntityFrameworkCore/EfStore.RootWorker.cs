@@ -194,10 +194,9 @@ public sealed partial class EfStore
         History? History, InstanceStatus? Status, bool? Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
         string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
 
-    private IReadOnlyList<InstanceRow> MaterializeWorkerRoots(WorkerRoots scope,
-        IReadOnlyList<WorkerRootLoad> rows, int requestedCount)
+    // An actor without a birth is absent, as a pending or retired one is: an owner can still remember an actor whose last rows are deleted.
+    private IReadOnlyList<InstanceRow> MaterializeWorkerRoots(WorkerRoots scope, IReadOnlyList<WorkerRootLoad> rows)
     {
-        if (rows.Count != requestedCount) throw RootShape();
         var result = new List<InstanceRow>(rows.Count);
         foreach (var row in rows)
         {
@@ -263,7 +262,7 @@ public sealed partial class EfStore
                          }))
                 {
                     var scope = group.Key;
-                    var ids = group.Select(key => scope is RootJobScope or RootTimedJobScope ? StoredJobId(key) : key.Id).ToArray();
+                    var ids = group.Select(key => scope == RootTimedJobScope ? StoredJobId(key) : key.Id).ToArray();
                     var count = await RootWorkerStatements.For(db).MarkAsync(db, Root, Epoch, trial, scope, ids, cancellationToken);
                     if (count != ids.Length) return false;
                 }
@@ -985,7 +984,6 @@ public sealed partial class EfStore
         // A Terminate, or a Faulted or Finished end, of a root with outstanding timed jobs settles them: its cascade names exactly the root's
         // jobs. The assignment qualification discharges them by page.
         IReadOnlyList<InboxKey> inputKeys = turn.Consumed;
-        string[]? settledJobs = null;
         var jobCascade = supported.FoundationCascade is { Entries.Jobs.IsEmpty: false } jobs ? jobs : null;
         var pagesJobs = jobCascade is not null;
         // The model's own Cancelled end cascades over the children its final notices have not closed, whether any remains.
@@ -1000,13 +998,6 @@ public sealed partial class EfStore
         if (settlesJobs)
         {
             if (current.Jobs is null || !JobRegistry.Read(current.Jobs).SequenceEqual(jobCascade!.Entries.Jobs)) throw RootShape();
-            if (!pagesJobs)
-            {
-                await using var jobsDb = create();
-                settledJobs = [.. await jobsDb.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
-                    m.InboxScope == RootTimedJobScope && !m.Done).Select(m => m.Id).ToListAsync(cancellationToken)];
-                if (settledJobs.Length == 0) throw RootShape();
-            }
         }
         if (pagesJobs)
             childEffects = WithPagedRootJobs(root, row, jobCascade!.Entries, childEffects);
@@ -1026,7 +1017,7 @@ public sealed partial class EfStore
         var messages = RootSelfIssuer is not null ? RootWorkerStatements.For(db).TurnInputs(db) : db.Messages;
         var records = await messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
-        var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer, true)).ToArray();
+        var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
         if (turn.FoundationRootOperator is { } command)
         {
@@ -1038,7 +1029,7 @@ public sealed partial class EfStore
                     row.StateVersion != current.StateVersion || turn.Journal is null) throw RootShape();
                 return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                     row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, operatorTermination: true,
-                    jobState: settlesJobs ? new(null, current.NextJobGeneration) : null, settledJobs: settledJobs,
+                    jobState: settlesJobs ? new(null, current.NextJobGeneration) : null,
                     withheldInputs: AuthoredWithholding(root, current)), childEffects, row.Parent);
             }
             if (row.Status != InstanceStatus.Running ||
@@ -1056,18 +1047,17 @@ public sealed partial class EfStore
                 !turn.Consumed.Any(IsRootJobInput);
             if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
                 recalls is not null && !cancelled && row.Status != InstanceStatus.Finished && !recallsAtFaultedEnd ||
-                row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
-                inputs.Any(input => input.Kind == Kinds.Job)) throw RootShape();
+                row.Jobs is not null || turn.FoundationRootJobCompletion is not null) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                 row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
-                jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth, settledJobs: settledJobs),
+                jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth),
                 childEffects, row.Parent);
         }
         RequireRootTimedIssuance(turn, row);
-        ValidateRootJobChange(current, row, inputs, turn.Sent, turn.FoundationRootJobCompletion);
+        ValidateRootJobChange(current, row, turn.Sent, turn.FoundationRootJobCompletion);
         return WithSends(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
             row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
-            jobState: jobState, jobCompletion: turn.FoundationRootJobCompletion, terminalGrowth: header.TerminalGrowth), wires);
+            jobState: jobState, terminalGrowth: header.TerminalGrowth), wires);
 
         Task<RootImage?> ReadCurrentRootAsync() => pinnedScope is null
             ? ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken)

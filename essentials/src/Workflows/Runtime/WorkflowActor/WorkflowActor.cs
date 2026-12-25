@@ -371,6 +371,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public string? Arguments => arguments;
         public string AttemptId => original.AttemptId;
         public int AttemptNumber => original.AttemptNumber;
+        public int FailedAttempts => original.FailedAttempts;
         public long? Deadline => original.Deadline;
     }
 

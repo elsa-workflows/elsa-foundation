@@ -5,10 +5,9 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
-using CShells.Features;
 using Elsa.Activities.Http;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Options;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Events;
@@ -30,7 +29,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Http;
-using Elsa.Workflows.Runtime.Http.Contracts;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -446,7 +445,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 }.ConfigureServices(services);
                 new RuntimePublicationEntityFrameworkCoreFeature().ConfigureServices(services);
                 new RuntimePreparedStandaloneEntityFrameworkCoreFeature().ConfigureServices(services);
-                new HttpFeature(new ShellFeatureContext(new ShellSettings { Id = new ShellId("qualification") }, [])).ConfigureServices(services);
+                services.AddSingleton(new ShellSettings { Id = new ShellId("qualification") });
+                new HttpFeature().ConfigureServices(services);
                 new StandaloneHttpTriggerAuthoringFeature().ConfigureServices(services);
                 new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
                 var activities = new KernelActivitiesHttpFeature { SyncRequestTimeout = timeout };
@@ -482,7 +482,7 @@ public sealed partial class KernelStandalonePreparedStartTests
 
             async Task ServeAsync(WebApplication host)
             {
-                await host.Services.GetRequiredService<IHttpEndpointRouteTableSynchronizer>().RefreshAsync(token);
+                await host.Services.GetRequiredService<IHttpEndpointRouteTableSynchronizer>().ConvergeAsync(token);
                 await host.StartAsync(token);
             }
 

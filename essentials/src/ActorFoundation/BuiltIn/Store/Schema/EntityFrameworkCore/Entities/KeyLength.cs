@@ -14,6 +14,9 @@ internal static class KeyLength
 
     internal const int Guid = 36;
 
+    /// <summary>The name that a host gives a worker pool.</summary>
+    internal const int Pool = 64;
+
     /// <summary>
     /// An actor's id: its partition, its tenant, a word such as <c>_occurrence_</c> and a digest, at most 163 characters. The key of
     /// an event wait holds an event key, an actor and a name, so 191 is also the most that MySQL leaves room for.

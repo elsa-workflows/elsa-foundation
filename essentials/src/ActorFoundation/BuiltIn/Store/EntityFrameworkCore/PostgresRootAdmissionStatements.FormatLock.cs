@@ -54,7 +54,7 @@ internal sealed partial class PostgresRootAdmissionStatements
     // is sent after the checked result and runs while these exact epoch/position rows remain locked.
     private static NpgsqlBatchCommand LockMarkFences(IReadOnlyList<PartitionFence> fences)
     {
-        var command = new NpgsqlBatchCommand("""
+        var command = new NpgsqlBatchCommand($"""
             WITH locked AS MATERIALIZED (
                 SELECT p."Id"
                 FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS wanted(id, epoch, position)
@@ -62,7 +62,7 @@ internal sealed partial class PostgresRootAdmissionStatements
                 ORDER BY p."Id" FOR UPDATE OF p
             )
             SELECT CASE WHEN (SELECT count(*) FROM locked) = cardinality($1)
-                THEN (extract(epoch from clock_timestamp()) * 1000)::bigint END
+                THEN {EfStore.RootClockMilliseconds} END
             """);
         command.Parameters.Add(new NpgsqlParameter<int[]> { TypedValue = fences.Select(fence => fence.Partition).ToArray() });
         command.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = fences.Select(fence => fence.Epoch).ToArray() });

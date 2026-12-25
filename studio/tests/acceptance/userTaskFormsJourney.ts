@@ -7,8 +7,8 @@ type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export async function userTaskFormsJourney(page: Page, info: TestInfo, capture: Capture) {
   await openPage(page, "Operate", "User tasks");
   await expect(page).toHaveURL(/\/user-tasks(?:\?|$)/);
-  await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
-  await expect(page.getByText(/Task records are read-only on this backend/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No tasks yet", exact: true })).toBeVisible();
+  await expect(page.getByText(/takes no responses/)).toHaveCount(0);
   await capture(page, info, "task-inbox");
 
   await openPage(page, "Operate", "Task forms");

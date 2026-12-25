@@ -4,6 +4,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 import globals from 'globals';
+import studioModule from './ui/src/lint/eslint.mjs';
 
 /**
  * Root flat ESLint config for all workspace packages (issue #185).
@@ -89,6 +90,16 @@ export default tseslint.config(
         message: 'Hash JSON with hashJson, hashJsonText or hashJsonTextAsync from @elsa-workflows/studio-sdk.',
       }))],
     },
+  },
+  {
+    ...studioModule,
+    files: ['studio/src/essentials/**/*.tsx', 'extensions/*/studio/**/*.tsx'],
+    // These screens predate the shared components. Take a module out when its screens are rebuilt.
+    ignores: [
+      ...studioModule.ignores,
+      'studio/src/essentials/{Elsa.Studio.Backends,Elsa.Studio.Hosting}/**',
+      'extensions/{Dashboard,Decisions,Diagnostics.OpenTelemetry,Diagnostics.StructuredLogs,Elsa3,Etl,ExtensionBuilder,Identity,UserTasks,Workflows,Workflows.Dashboard}/**',
+    ],
   },
   {
     // Test files legitimately reach for `any` when stubbing SDK/network shapes;

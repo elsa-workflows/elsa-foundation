@@ -90,7 +90,7 @@ public sealed class ActivitySerializedShapeSourceTests
     public async Task The_HTTP_endpoints_request_offers_its_form_and_not_its_files()
     {
         // #6954: the endpoint gives uploaded files as its Files result and leaves them off its Request.
-        using var host = Host.For<Elsa.Activities.Http.Activities.HttpEndpoint>();
+        using var host = Host.For<Elsa.Activities.Http.Receiving.HttpEndpoint>();
         var version = await host.VersionAsync();
 
         // As an author picks: below the endpoint's Request output.

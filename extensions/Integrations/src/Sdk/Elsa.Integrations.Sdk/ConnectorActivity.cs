@@ -1,6 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
+using Elsa.Activities.Http.Sending;
 
 namespace Elsa.Integrations.Sdk;
 

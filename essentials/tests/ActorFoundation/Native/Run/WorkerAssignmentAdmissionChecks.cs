@@ -487,10 +487,76 @@ internal static class WorkerAssignmentAdmissionChecks
             };
 
             if (stagedCompletion)
+            {
+                await VerifyRetryAsync();
                 return await VerifyCompletionStagingAsync();
+            }
             if (cascadeJobs is { } count)
                 return await VerifyCascadePageAsync(count);
             var rollback = await StartAsync("atomic-birth", "waiting");
+
+            async Task VerifyRetryAsync()
+            {
+                var retryStore = Store();
+                await using var owner = await TakeAsync(retryStore, retryStore, "retry-owner");
+                var siblings = await CreateRetiredOriginAsync(owner, "retry-origin");
+                var workers = retryStore.WorkerJobs;
+                var (job, sibling) = (JobOf(siblings[0]), JobOf(siblings[1]));
+                var result = new JobFinished(JobKey, Json.Write("late value"), null);
+
+                // The only slot of the origin.
+                Task<Grant?> AssignAsync(Identity target, int priorAttempt, TimeSpan lease) =>
+                    retryStore.TryGrantWorkerJobAsync(target, "retry-worker", 1, lease, token, priorAttempt);
+                var first = await AssignAsync(job, 0, TimeSpan.FromMinutes(1)) ?? throw new InvalidOperationException("Missing first grant.");
+                Check(await workers.TryRetryWorkerJobAsync(first, TimeSpan.Zero, token) == RetryWorkerJob.Refused,
+                    "a job that has not started cannot report a failure");
+                Check(await retryStore.TryEnterWorkerJobAsync(first, token) is not null, "the first attempt starts");
+                Check(await workers.TryRetryWorkerJobAsync(first, TimeSpan.FromDays(1), token) == RetryWorkerJob.TooLate &&
+                    await RetryStateAsync(job) is { FailedAttempts: 0, AvailableAt: null, Slot: 1 },
+                    "a failure is not retried past the deadline, and the attempt can still report it as the result");
+
+                txProbe.AbortCommit = true;
+                try
+                {
+                    await workers.TryRetryWorkerJobAsync(first, TimeSpan.FromSeconds(2), token);
+                    throw new InvalidOperationException("The reported failure did not roll back.");
+                }
+                catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal)) { }
+                Check(await workers.TryRetryWorkerJobAsync(first, TimeSpan.FromSeconds(2), token) == RetryWorkerJob.Retried &&
+                    await workers.TryRetryWorkerJobAsync(first, TimeSpan.FromSeconds(2), token) == RetryWorkerJob.Refused &&
+                    await workers.StageWorkerCompletionAsync(first, result, token) == Stage.Refused &&
+                    await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: not null, Slot: null, EnteredAt: null },
+                    "a failure counts once however often it is reported, and its attempt can report nothing else");
+                Check((await workers.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.All(queued => queued.Job != job) &&
+                    await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) is null, "no worker gets the job during the delay");
+                var other = await AssignAsync(sibling, 0, TimeSpan.FromSeconds(30)) ?? throw new InvalidOperationException("The delayed job kept its slot.");
+                Check(await workers.TryReleaseWorkerGrantAsync(other, token), "the sibling used the slot during the delay");
+
+                var available = (await RetryStateAsync(job)).AvailableAt!.Value;
+                while (await retryStore.ReadRootTimedJobPublicationTimeAsync(token) < available) await Task.Delay(20, token);
+                Check((await workers.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Any(queued => queued.Job == job),
+                    "the job waits for a worker again after the delay");
+                var second = await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) ?? throw new InvalidOperationException("Missing second grant.");
+                Check(second.AttemptNumber == 2 && second.Deadline == first.Deadline && await retryStore.TryEnterWorkerJobAsync(second, token) is not null,
+                    "the next attempt keeps the deadline");
+                while (await retryStore.ReadRootTimedJobPublicationTimeAsync(token) <= second.LeaseUntil) await Task.Delay(20, token);
+                Check(await workers.TryRetryWorkerJobAsync(second, TimeSpan.Zero, token) == RetryWorkerJob.Refused &&
+                    await workers.TryExpireWorkerGrantAsync(second, token) &&
+                    await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: null, Slot: null },
+                    "a lost worker is no failure, and the job is available at once");
+                await owner.ReleaseAsync(token);
+
+                static Identity JobOf(AdmissionRow row) => new(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
+
+                async Task<RetryState> RetryStateAsync(Identity target)
+                {
+                    await using var db = Open();
+                    return await db.Database.SqlQuery<RetryState>($"""
+                        SELECT "FailedAttempts", "AvailableAt", "Slot", "EnteredAt" FROM "elsa_engine_worker_assignment"
+                        WHERE "Tenant" = {Tenant} AND "Partition" = {target.Partition} AND "Actor" = {target.Actor}
+                        """).SingleAsync(token);
+                }
+            }
 
             async Task<int> VerifyCompletionStagingAsync()
             {
@@ -816,8 +882,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 }
 
-                Task<JobFinished?> ExecuteAsync(Grant grant) =>
-                    workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
+                async Task<JobFinished?> ExecuteAsync(Grant grant) =>
+                    (await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token))?.Finished;
 
                 async Task VerifyBindingChangedAsync(bool refuseUpdated)
                 {
@@ -2540,6 +2606,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 foreach (var listener in _listeners) listener.Dispose();
         }
     }
+
+    private sealed record RetryState(int FailedAttempts, long? AvailableAt, int? Slot, long? EnteredAt);
 
     private sealed record AdmissionRow(int Partition, string Actor, long Creation, long Generation, string JobKey, long Deadline,
         int OriginPartition, string OriginActor, long OriginCreation, int? Slot, string? Worker, string? Attempt, long? LeaseUntil, int AttemptNumber, long? EnteredAt, long? ReceiptUntil);

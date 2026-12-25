@@ -1,6 +1,4 @@
-using Elsa.Workflows.Runtime.Http.Contracts;
-using Elsa.Workflows.Runtime.Http.Models;
-using Elsa.Workflows.Runtime.Http.Services;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Http.Tests;
@@ -31,17 +29,17 @@ public sealed class HttpEndpointRouteTableConvergenceTests
     public async Task A_check_without_changes_leaves_the_table_alone()
     {
         _reserved.Reserve("orders");
-        await _synchronizer.RefreshAsync();
+        await _synchronizer.ConvergeAsync();
 
         Assert.False(await _synchronizer.ConvergeAsync());
         Assert.False(await _synchronizer.ConvergeAsync());
-        Assert.Equal(1, _routeTable.RefreshCount);
+        Assert.Equal(1, _routeTable.Replacements);
     }
 
     [Fact]
     public async Task A_check_picks_up_added_and_removed_routes()
     {
-        await _synchronizer.RefreshAsync();
+        await _synchronizer.ConvergeAsync();
 
         _reserved.Reserve("orders");
         Assert.True(await _synchronizer.ConvergeAsync());
@@ -52,33 +50,33 @@ public sealed class HttpEndpointRouteTableConvergenceTests
         Assert.Empty(_routeTable.RouteTemplates);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_check_rebuilds_after_a_failed_load_even_without_changes(bool failDuringCheck)
+    [Fact]
+    public async Task A_new_revision_of_the_same_route_leaves_the_table_alone()
     {
         _reserved.Reserve("orders");
-        await _synchronizer.RefreshAsync();
-        if (failDuringCheck)
-            _reserved.Reserve("orders", revision: 2);
+        await _synchronizer.ConvergeAsync();
 
-        _routeTable.FailNextRefresh = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            if (failDuringCheck)
-                await _synchronizer.ConvergeAsync();
-            else
-                await _synchronizer.RefreshAsync();
-        });
+        _reserved.Reserve("orders", revision: 2);
+
+        Assert.False(await _synchronizer.ConvergeAsync());
+    }
+
+    [Fact]
+    public async Task A_check_tries_refused_routes_again()
+    {
+        await _synchronizer.ConvergeAsync();
+        _reserved.Reserve("orders");
+        _routeTable.RefuseNext = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await _synchronizer.ConvergeAsync());
 
         Assert.True(await _synchronizer.ConvergeAsync());
-        Assert.Equal(2, _routeTable.RefreshCount);
+        Assert.Equal(["orders"], _routeTable.RouteTemplates);
     }
 
     [Fact]
     public async Task A_failed_read_reaches_the_caller_and_the_next_check_catches_up()
     {
-        await _synchronizer.RefreshAsync();
+        await _synchronizer.ConvergeAsync();
         _reserved.Reserve("orders");
 
         _reserved.FailNextRead = true;
@@ -87,32 +85,5 @@ public sealed class HttpEndpointRouteTableConvergenceTests
 
         Assert.True(await _synchronizer.ConvergeAsync());
         Assert.Equal(["orders"], _routeTable.RouteTemplates);
-    }
-
-    [Fact]
-    public async Task A_refresh_waits_for_a_running_check()
-    {
-        var checkEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var synchronizer = Synchronizers.Build(new GatedResolver(checkEntered, releaseCheck.Task), _routeTable);
-
-        var check = synchronizer.ConvergeAsync().AsTask();
-        await checkEntered.Task;
-        var refresh = synchronizer.RefreshAsync().AsTask();
-
-        Assert.NotSame(refresh, await Task.WhenAny(refresh, Task.Delay(200)));
-        releaseCheck.SetResult();
-        await Task.WhenAll(check, refresh);
-        Assert.Equal(2, _routeTable.RefreshCount);
-    }
-
-    private sealed class GatedResolver(TaskCompletionSource entered, Task released) : IHttpEndpointRoutesResolver
-    {
-        public async ValueTask<HttpEndpointRouteSet> ResolveRouteSetAsync(CancellationToken cancellationToken = default)
-        {
-            entered.TrySetResult();
-            await released;
-            return new([new("orders")], "orders");
-        }
     }
 }

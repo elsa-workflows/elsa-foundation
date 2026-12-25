@@ -1,6 +1,4 @@
-using Elsa.Workflows.Runtime.Http.Contracts;
-using Elsa.Workflows.Runtime.Http.Options;
-using Elsa.Workflows.Runtime.Http.Tasks;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -91,9 +89,6 @@ public sealed class HttpEndpointRouteTableConvergencePumpTaskTests
     {
         public int Checks { get; private set; }
         public Func<CancellationToken, bool>? Next { get; set; }
-
-        public ValueTask RefreshAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("The pump converges; it never refreshes unconditionally.");
 
         public ValueTask<bool> ConvergeAsync(CancellationToken cancellationToken = default)
         {

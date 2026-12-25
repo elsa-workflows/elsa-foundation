@@ -14,6 +14,8 @@ export interface StudioDialogProps {
   description?: React.ReactNode;
   children?: React.ReactNode;
   footer?: React.ReactNode;
+  /** `wide` fits a form in columns, a table or a review. The default fits a question or a short form. */
+  size?: "default" | "wide";
   className?: string;
   onSubmit?: React.FormEventHandler<HTMLFormElement>;
   initialFocusRef?: React.RefObject<HTMLElement | null>;
@@ -38,6 +40,7 @@ export function StudioDialog({
   description,
   children,
   footer,
+  size = "default",
   className,
   onSubmit,
   initialFocusRef,
@@ -73,6 +76,7 @@ export function StudioDialog({
           asChild
           {...(id ? { id } : {})}
           className={className ? `studio-dialog ${className}` : "studio-dialog"}
+          data-size={size}
           role={role}
           aria-modal="true"
           data-has-close={!hideCloseButton || undefined}

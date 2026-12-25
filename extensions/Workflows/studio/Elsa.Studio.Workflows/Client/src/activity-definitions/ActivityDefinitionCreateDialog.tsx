@@ -111,7 +111,7 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
     }
   };
 
-  return <StudioDialog open title="New activity definition" className="ad-create-dialog" dismissDisabled={submitting} onClose={onClose}
+  return <StudioDialog open title="New activity definition" size="wide" dismissDisabled={submitting} onClose={onClose}
     initialFocusRef={displayNameRef} onEscapeKeyDown={event => {
       if (event.target instanceof HTMLElement && event.target.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
     }}

@@ -2,7 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Net;
 using System.Text;
-using Elsa.Activities.Http.Constants;
+using Elsa.Activities.Http.Sending;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
