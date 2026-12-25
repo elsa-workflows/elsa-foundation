@@ -1,10 +1,9 @@
 using System.Text.Json;
 using Elsa.Agent.Anthropic;
 using Elsa.Agent.AzureOpenAI;
+using Elsa.Agent.Core;
 using Elsa.Agent.OpenAI;
 using Elsa.Agent.Connections;
-using Elsa.Agent.Core.Contracts;
-using Elsa.Agent.Core.Models;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;

@@ -1,4 +1,4 @@
-namespace Elsa.Agent.Core.Models;
+namespace Elsa.Agent.Core;
 
 internal static class AgentInvocationControls
 {

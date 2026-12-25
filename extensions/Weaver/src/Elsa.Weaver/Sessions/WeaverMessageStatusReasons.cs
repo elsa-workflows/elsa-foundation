@@ -1,6 +1,6 @@
 namespace Elsa.Weaver.Sessions;
 
-/// <summary>Why a cancelled message stopped (<see cref="WeaverMessage.StatusReason"/>).</summary>
+/// <summary>Why a cancelled message stopped (<see cref="Core.Sessions.WeaverMessage.StatusReason"/>).</summary>
 internal static class WeaverMessageStatusReasons
 {
     /// <summary>The process stopped while the prompt's turn was streaming.</summary>

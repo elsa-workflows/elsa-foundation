@@ -1,11 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Agent.Core.Models;
+using Elsa.Agent.Core;
 using Elsa.Agent.JsonSchema;
 using Elsa.Primitives.Models;
 
-namespace Elsa.Agent.Design.Services;
+namespace Elsa.Agent.Design;
 
 internal sealed record AgentSchemaCompilation(
     PreparedAgentSchema? Inputs,

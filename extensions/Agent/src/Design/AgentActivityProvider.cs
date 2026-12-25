@@ -4,9 +4,8 @@ using Elsa.Activities;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Stores;
+using Elsa.Agent.Core;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Agent.Core.Contracts;
-using Elsa.Agent.Core.Models;
 using Elsa.Agent.JsonSchema;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -14,7 +13,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 using DesignContract = Elsa.Activities.Design.Core.Models.ActivityContract;
 using RuntimeContract = Elsa.Workflows.Runtime.Core.Models.ActivityContract;
 
-namespace Elsa.Agent.Design.Services;
+namespace Elsa.Agent.Design;
 
 // All durable writes and reviewed-head concurrency remain with the generic publisher.
 internal sealed class AgentActivityProvider(

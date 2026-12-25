@@ -1,6 +1,5 @@
-using Elsa.Agent.Core.Models;
 
-namespace Elsa.Agent.Core.Contracts;
+namespace Elsa.Agent.Core;
 
 /// <summary>
 /// Per-turn authority supplied by the runtime. A qualified provider calls it immediately before

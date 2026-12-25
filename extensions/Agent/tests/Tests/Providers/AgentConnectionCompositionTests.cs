@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using Elsa.Agent.Anthropic;
 using Elsa.Agent.AzureOpenAI;
+using Elsa.Agent.Core;
 using Elsa.Agent.OpenAI;
-using Elsa.Agent.Core.Contracts;
 using Elsa.Connections;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;

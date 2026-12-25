@@ -1,5 +1,5 @@
-using Elsa.Agent.Core.Models;
-using Elsa.Agent.Api.Endpoints;
+using Elsa.Agent.Api.Sources;
+using Elsa.Agent.Core;
 using Elsa.Persistence.Core;
 using System.Text.Json;
 using System.Text.Json.Serialization;

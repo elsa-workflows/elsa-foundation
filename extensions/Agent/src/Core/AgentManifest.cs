@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Elsa.Agent.Core.Models;
+namespace Elsa.Agent.Core;
 
 /// <summary>Implementation settings only; the generic activity contract owns public input/result members.</summary>
 public sealed record AgentManifest(

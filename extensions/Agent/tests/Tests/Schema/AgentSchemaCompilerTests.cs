@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Agent.Core.Models;
-using Elsa.Agent.Design.Services;
+using Elsa.Agent.Core;
+using Elsa.Agent.Design;
 using Elsa.Agent.JsonSchema;
 using Elsa.Primitives.Models;
 using Xunit;

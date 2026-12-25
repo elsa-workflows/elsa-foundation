@@ -1,5 +1,5 @@
 using System.Globalization;
-using Elsa.Agent.Core.Models;
+using Elsa.Agent.Core;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Resolution;
