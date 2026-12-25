@@ -6,6 +6,7 @@ import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDes
 import { formatTypeName } from "./activityProperties";
 import { conversionModeDescriptors, describeInferredSource, isDefaultConversion, readConversionMode } from "./conversionSettings";
 import { ConversionControl, useConversionProfiles } from "./ActivityPropertiesPanel";
+import { SensitiveToggle } from "./SensitiveToggle";
 import { getOutputPropertyName, readOutputCapture, withCaptureConversion, writeOutputCapture, type ActivityOutputCapture } from "./activityOutputCapture";
 import { makeVariableReference } from "../variables/scopedVariables";
 import { selectedOptionKey, VariableTargetSelect } from "../variables/variableTargetPicker";
@@ -122,6 +123,7 @@ function OutputCaptureRow({
               <SlidersHorizontal size={13} />
             </button>
           ) : null}
+          {capture ? <SensitiveToggle label={label} argument={capture} onChange={next => onChange(next)} /> : null}
         </div>
       </div>
       {output.description ? <p className="wf-output-description">{output.description}</p> : null}
