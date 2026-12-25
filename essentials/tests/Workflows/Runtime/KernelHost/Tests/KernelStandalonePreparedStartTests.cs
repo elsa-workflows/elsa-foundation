@@ -32,7 +32,6 @@ public sealed partial class KernelStandalonePreparedStartTests
     private const string Definition = "private-standalone";
     private const string FinishEvent = "private-standalone-complete-v1";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     [Fact]
     public Task Sqlite_reconciles_exact_standalone_birth_after_republication_and_restart() => RunAsync(false);

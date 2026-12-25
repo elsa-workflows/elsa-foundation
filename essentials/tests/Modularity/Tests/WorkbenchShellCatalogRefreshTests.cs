@@ -35,7 +35,6 @@ public sealed class WorkbenchShellCatalogRefreshTests : IDisposable
     private CapturingLogger _log => _fixture.Logger;
     private NuplaneHostTestComposition.RefreshCountingCatalog _catalog => _fixture.Catalog;
     private NuplaneHostTestComposition.ScriptedShellRegistry _registry => _fixture.Registry;
-    private IConfigurationRoot _configuration => _fixture.Configuration;
     private INuplaneObserver _observer => _fixture.Observer;
     private IObserverEventDispatcher _dispatcher => _fixture.Dispatcher;
     private NuplaneHostTestComposition.FollowingObserver _following => _fixture.Following;

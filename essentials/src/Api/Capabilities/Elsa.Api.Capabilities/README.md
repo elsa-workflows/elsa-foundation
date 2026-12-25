@@ -46,5 +46,5 @@ than hide it. One dormant contribution marks the whole capability dormant. An av
 neither member, so a document with nothing dormant is unchanged.
 
 The normative wire shape and multi-shell examples live in the
-[management API contract](../../../../../specs/220-domain-owned-apis/contracts/management-api.openapi.yaml) and
+[management API contract](../../../../tests/Architecture/Tests/Baselines/management-api.openapi.yaml) and
 [quickstart](../../../../../specs/220-domain-owned-apis/quickstart.md).

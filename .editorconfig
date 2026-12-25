@@ -211,6 +211,10 @@ dotnet_diagnostic.CA1727.severity = none
 # driven by an analyzer that cannot tell a contract from an implementation.
 dotnet_diagnostic.CA1515.severity = none
 
+# Private members nothing uses are dead code: delete them.
+dotnet_diagnostic.IDE0051.severity = error
+dotnet_diagnostic.IDE0052.severity = error
+
 #### Retired terms (Elsa.Architecture.Analyzers) ####
 #
 # Each domain's internal-by-default change bans its retired terms by adding a section for its folder, for example:

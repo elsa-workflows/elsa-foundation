@@ -82,7 +82,7 @@ try {
     cases.push({ name: `${kind}-${profile}-${inbound ? "inbound" : "outbound"}`, inbound, expected: loop ? "3" : parameter ? "43" : "42", loop, ownerId: body.nodeId, variables,
       selection: applied.selection, context: { document, scope, referenceContext: [variables], sourceKey: context.sourceKey, canEdit: true }, request, grouped: applied.document, ungrouped: inverse.document });
   }
-  const output = resolve(repository, "specs/1204-named-embedded-blocks/contracts/bpmn-result-transfer-cases.json");
+  const output = resolve(repository, "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/bpmn/__tests__/fixtures/bpmn-result-transfer-cases.json");
   const bytes = JSON.stringify({ formatVersion: 1, kind: "pure-planner-golden-documents-not-runtime-evidence", catalog, versions: {
     [fixtures.sequenceActivity.activityVersionId]: "Elsa.Sequence",
     [fixtures.bpmnActivity.activityVersionId]: "Elsa.BpmnProcess",

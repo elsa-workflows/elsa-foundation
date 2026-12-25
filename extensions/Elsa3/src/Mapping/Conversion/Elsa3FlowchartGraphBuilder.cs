@@ -748,9 +748,6 @@ internal static partial class Elsa3FlowchartGraphBuilder
         private void Error(string code, string path, Elsa3Activity node, string message, string guidance) =>
             Report(Elsa3MigrationDiagnosticSeverity.Error, code, path, node, message, guidance);
 
-        private void Warning(string code, string path, Elsa3Activity node, string message, string guidance) =>
-            Report(Elsa3MigrationDiagnosticSeverity.Warning, code, path, node, message, guidance);
-
         /// <summary>A diagnostic about one connection: the source node, the connection's path, its target and port (FR-014).</summary>
         private void EdgeError(string code, Edge edge, string message, string guidance) =>
             Report(Elsa3MigrationDiagnosticSeverity.Error, code, EdgePath(edge), edge.Source, message, guidance, ConnectionMetadata(NodeId(edge.Target), edge.Port));

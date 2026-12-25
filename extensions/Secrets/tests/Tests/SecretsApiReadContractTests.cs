@@ -16,14 +16,6 @@ namespace Elsa.Secrets.Tests;
 
 public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
 {
-    private static readonly IReadOnlySet<string> ReadEndpoints = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "GET /secrets",
-        "GET /secrets/descriptors",
-        "POST /secrets/picker",
-        "GET /secrets/{param}"
-    };
-
     [Fact]
     public async Task List_preserves_filters_paging_tenant_isolation_and_safe_metadata()
     {

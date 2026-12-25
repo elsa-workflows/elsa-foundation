@@ -230,9 +230,6 @@ public sealed class StreamEndpointTests
 
     private static StructuredLogReplayCursor Cursor(long sequence) => new($"slrc1.test.{sequence}");
 
-    private static StructuredLogEntry Committed(long sequence, string message) =>
-        TestEntries.Create(sequence: sequence, message: message) with { ReplayCursor = Cursor(sequence) };
-
     private static IOptions<StructuredLogsOptions> TailOptions(int pageSize)
     {
         var options = TestOptions.Create().Value;
