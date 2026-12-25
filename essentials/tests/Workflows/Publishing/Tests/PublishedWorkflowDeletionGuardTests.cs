@@ -26,14 +26,17 @@ public sealed class PublishedWorkflowDeletionGuardTests
         Assert.Contains("Unpublish it first", refusal.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>What an interrupted unpublish leaves: unpublishing again changes nothing, publishing again finishes it.</summary>
     [Fact]
-    public async Task A_definition_with_only_a_live_published_executable_is_refused()
+    public async Task A_definition_with_only_a_live_published_executable_is_refused_with_advice_to_publish_it_again()
     {
         await _references.SaveAsync(PublishedReference("orders"));
 
         var refusal = await Assert.ThrowsAsync<WorkflowDefinitionStillPublishedException>(() => Guard().EnsureCanDeleteAsync("orders"));
 
         Assert.Empty(refusal.SlotNames);
+        Assert.Contains("Publish it again in the same slot", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unpublish it first", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
