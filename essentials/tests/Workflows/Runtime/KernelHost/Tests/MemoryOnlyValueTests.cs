@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
@@ -137,6 +138,21 @@ public sealed class MemoryOnlyValueTests
 
         Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain(canary, checkpoint, StringComparison.Ordinal));
         Assert.Equal(Contract.ActorStatus.Finished, (await run.ResumeWaitAsync(payload: "paid")).Status);
+    }
+
+    [Fact]
+    public async Task A_strict_step_that_waits_leaves_no_copy_of_the_inputs_beside_the_one_it_read()
+    {
+        const string canary = "canary-7141";
+        var run = await BurstRun.StartAsync(Modes.Balanced, new()
+            {
+                Input = new JsonObject { ["Event"] = "acme.paid", ["Card"] = canary },
+                Inputs = [new("Event", new("String"), isRequired: true), new("Card", new("String"), isRequired: false) { StorageDriverKey = Memory }]
+            },
+            Sequence("root", Node("wait", Types.Event, [Request("EventName", "Event")], metadata: Strict)));
+
+        Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain(canary, checkpoint, StringComparison.Ordinal));
+        Assert.Equal(Contract.ActorStatus.Finished, (await run.ResumeWaitAsync()).Status);
     }
 
     [Theory]

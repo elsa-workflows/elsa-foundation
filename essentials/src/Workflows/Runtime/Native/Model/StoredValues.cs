@@ -136,7 +136,7 @@ internal sealed partial class Burst
         var stored = new Dictionary<string, NativeValueEncoding>(StringComparer.Ordinal);
         foreach (var place in Places())
         {
-            ForgetReadValue(place.Location);
+            ForgetReadValue(VariableOf(place));
             if (kept is null && place.Storage.Driver is null) ForgetVersion(place.Location);
             if (!place.Holder.TryGetValue(place.Name, out var value)) continue;
             if (place.Storage.Driver is { } driver)
@@ -220,6 +220,10 @@ internal sealed partial class Burst
             foreach (var output in graph.Outputs.Where(output => output.Storage is not null))
                 yield return new($"{AssignedLocation}{frame.Id}/{output.Name}", output.Storage!, assigned, output.Name);
     }
+
+    // A step reads all the workflow's inputs as one variable.
+    private static string VariableOf(Place place) =>
+        place.Location.StartsWith(InputLocation, StringComparison.Ordinal) ? WorkflowLocation + "input" : place.Location;
 
     /// <summary>
     /// Drops the copies a strict step keeps of the value it read (spec 1221 FR-012). Without one, a write whose base another write
