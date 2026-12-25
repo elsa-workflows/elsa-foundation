@@ -14,7 +14,7 @@ export interface WorkspaceTabPanelsProps {
   titleOf(tab: WorkspaceTab): string;
   setTitle(id: string, title: StudioWorkspaceTabTitle | null): void;
   isActive(id: string): boolean;
-  markPendingWork(id: string): void;
+  holdWork(id: string): () => void;
   onCloseTab(id: string): void;
 }
 
@@ -24,7 +24,7 @@ export interface WorkspaceTabPanelsProps {
  * stop polling, drop subscriptions and stop listening to history and navigation guards until they
  * return. Tabs that were restored or released stay unmounted until visited.
  */
-export function WorkspaceTabPanels({ baseId, tabs, activeId, renderScreen, titleOf, setTitle, isActive, markPendingWork, onCloseTab }: WorkspaceTabPanelsProps) {
+export function WorkspaceTabPanels({ baseId, tabs, activeId, renderScreen, titleOf, setTitle, isActive, holdWork, onCloseTab }: WorkspaceTabPanelsProps) {
   return (
     <>
       {tabs.filter(tab => tab.retained || tab.id === activeId).map(tab => (
@@ -37,7 +37,7 @@ export function WorkspaceTabPanels({ baseId, tabs, activeId, renderScreen, title
           renderScreen={renderScreen}
           setTitle={setTitle}
           isActive={isActive}
-          markPendingWork={markPendingWork}
+          holdWork={holdWork}
           onCloseTab={onCloseTab}
         />
       ))}
@@ -45,9 +45,9 @@ export function WorkspaceTabPanels({ baseId, tabs, activeId, renderScreen, title
   );
 }
 
-function WorkspaceTabPanel({ baseId, tab, active, title, renderScreen, setTitle, isActive, markPendingWork, onCloseTab }: { baseId: string; tab: WorkspaceTab; active: boolean; title: string; renderScreen(location: string): React.ReactNode; setTitle(id: string, title: StudioWorkspaceTabTitle | null): void; isActive(id: string): boolean; markPendingWork(id: string): void; onCloseTab(id: string): void }) {
+function WorkspaceTabPanel({ baseId, tab, active, title, renderScreen, setTitle, isActive, holdWork, onCloseTab }: { baseId: string; tab: WorkspaceTab; active: boolean; title: string; renderScreen(location: string): React.ReactNode; setTitle(id: string, title: StudioWorkspaceTabTitle | null): void; isActive(id: string): boolean; holdWork(id: string): () => void; onCloseTab(id: string): void }) {
   const breadcrumbTarget = useContext(StudioShellBreadcrumbTarget);
-  const handle = useMemo<StudioWorkspaceTabHandle>(() => ({ id: tab.id, active, location: tab.location, isActive: () => isActive(tab.id), markPendingWork: () => markPendingWork(tab.id), setTitle: value => setTitle(tab.id, value) }), [active, isActive, markPendingWork, setTitle, tab.id, tab.location]);
+  const handle = useMemo<StudioWorkspaceTabHandle>(() => ({ id: tab.id, active, location: tab.location, isActive: () => isActive(tab.id), holdWork: () => holdWork(tab.id), setTitle: value => setTitle(tab.id, value) }), [active, isActive, holdWork, setTitle, tab.id, tab.location]);
   // Background tabs re-render only for their own state; a new shell render does not reach them.
   const screen = useMemo(() => renderScreen(tab.location), [renderScreen, tab.location]);
   return (

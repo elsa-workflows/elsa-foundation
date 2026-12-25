@@ -39,7 +39,7 @@ afterEach(async () => {
 describe("Activity Definition authoring", () => {
   it.each(["success", "failure"])("retains a clone %s while the workspace Activity is hidden and settles on reactivation", async outcome => {
     let active = true;
-    const workspace: StudioWorkspaceTabHandle = { id: "activity-editor", get active() { return active; }, location: "/workflows/activity-definitions", isActive: () => active, markPendingWork: vi.fn(), setTitle: vi.fn() };
+    const workspace: StudioWorkspaceTabHandle = { id: "activity-editor", get active() { return active; }, location: "/workflows/activity-definitions", isActive: () => active, holdWork: vi.fn(() => () => {}), setTitle: vi.fn() };
     let resolveClone!: (draft: ActivityDefinitionDraftView) => void;
     let rejectClone!: (error: unknown) => void;
     const clone = { ...fullDraft({ payload: { edit: 0 } }), sourceVersionId: "activity-version-1", activityPresentation: publishedVersion().activityPresentation };
@@ -59,7 +59,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
     if (outcome === "success") resolveClone(clone);
     else rejectClone(new StudioHttpError(503, "Unavailable"));
-    await waitFor(() => expect(workspace.markPendingWork).toHaveBeenCalled());
+    await waitFor(() => expect(workspace.holdWork).toHaveBeenCalled());
     expect(onDraftStarted).not.toHaveBeenCalled();
     expect(putJson).not.toHaveBeenCalled();
     active = true;

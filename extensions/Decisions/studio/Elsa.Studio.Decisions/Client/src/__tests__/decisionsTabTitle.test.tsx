@@ -6,10 +6,10 @@ import { beginDecision, asset, button, click, render, stubApi, type } from "./he
 const disposals: Array<() => void> = [];
 afterEach(() => { disposals.splice(0).forEach(dispose => dispose()); });
 function mountInTab(props: Omit<DecisionsPageProps, "navigate">) {
-  const setTitle = vi.fn(), navigate = vi.fn(), markPendingWork = vi.fn();
+  const setTitle = vi.fn(), navigate = vi.fn(), holdWork = vi.fn(() => () => {});
   // Like the host, each in-tab navigation hands the screen a new tab handle, which re-runs its title effect.
   const page = (next: Omit<DecisionsPageProps, "navigate">) => {
-    const tab: StudioWorkspaceTabHandle = { id: "decisions-tab", active: true, location: `/decisions?${next.assetId ?? ""}|${next.versionId ?? ""}|${next.isNew ?? ""}`, isActive: () => true, markPendingWork, setTitle: value => setTitle(value) };
+    const tab: StudioWorkspaceTabHandle = { id: "decisions-tab", active: true, location: `/decisions?${next.assetId ?? ""}|${next.versionId ?? ""}|${next.isNew ?? ""}`, isActive: () => true, holdWork, setTitle: value => setTitle(value) };
     return <StudioWorkspaceTabProvider value={tab}><DecisionsPage {...next} navigate={navigate} /></StudioWorkspaceTabProvider>;
   };
   const result = render(page(props)); disposals.push(result.dispose);

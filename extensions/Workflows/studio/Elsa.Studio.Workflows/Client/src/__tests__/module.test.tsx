@@ -3963,7 +3963,7 @@ describe("workflows module", () => {
     let visible = true, tabLocation = "/workflows/instances/wfexec-1?historyEvent=causal-A";
     const { container, rerender, unmount } = await renderRegisteredRoute(tabLocation, undefined, false, capabilities, {}, false, screen => retained ? (
       <React.Activity mode={visible ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "run-tab", active: visible,
-        location: tabLocation, isActive: () => visible, markPendingWork: () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
+        location: tabLocation, isActive: () => visible, holdWork: () => () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
     ) : screen);
     const eventText = () => container.querySelector('[aria-label="History event details"]')?.textContent;
     await vi.waitFor(() => expect(eventText()).toContain("causal-A"));

@@ -66,7 +66,7 @@ function mount(api: ElsaStudioModuleApi, controller: DashboardAuthoringControlle
   let active = true;
   const manager = permissions ? authenticatedManager(permissions) : undefined;
   const draw = () => {
-    const tab: StudioWorkspaceTabHandle = { id: "question-tab", active, location: path, isActive: () => active, markPendingWork: vi.fn(), setTitle: vi.fn() };
+    const tab: StudioWorkspaceTabHandle = { id: "question-tab", active, location: path, isActive: () => active, holdWork: vi.fn(() => () => {}), setTitle: vi.fn() };
     const content = <NamedDashboardsRoute api={api} kind={kind} view={view} authoring={controller} navigate={navigate} />;
     flushSync(() => root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}>{manager ? <AuthProvider manager={manager}>{content}</AuthProvider> : <AnonymousAuthProvider>{content}</AnonymousAuthProvider>}</StudioWorkspaceTabProvider></Activity>));
   };
