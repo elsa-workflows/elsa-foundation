@@ -2,11 +2,10 @@
 
 Run Elsa Server and Elsa Studio on PostgreSQL, on one machine, from the published images.
 
-> **For testing only.** A preview is not supported in production, and you cannot upgrade from one to the next: a new
-> preview may need an empty database. Don't keep workflows in it that you can't recreate, and don't connect it to
-> production systems.
+> **For testing only.** A preview is not supported in production, and every preview starts with an empty database, because
+> the tables still change. Don't keep workflows in it that you can't recreate, and don't connect it to production systems.
 
-You need Docker with Compose 2.23.1 or newer, `curl`, `openssl` and a Bash shell. On Windows, use WSL or Git Bash. Ports
+You need Docker with Compose 2.23.1 or newer, `curl`, `openssl` and a Bash shell. On Windows, use WSL. Ports
 13000 and 14000 must be free.
 
 ## Install
@@ -56,13 +55,11 @@ Remove the old preview **with all its data**, then install the new one from step
 docker compose down --volumes
 ```
 
-The announcement says when a database can be kept. The workflow engine's tables are still changing, so expect to start
-with an empty database.
-
 ## Add your own activities
 
 The matching packages are on a public feed, `https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json`. They have their
-own version numbers. This lists the ones your server loads, with the versions to build against:
+own version numbers. This lists the ones your server loads, with the versions to build against. Shared packages such as
+`Elsa.Primitives` are not in the list; they come along as dependencies:
 
 ```bash
 docker compose exec server cat /app/nuplane.lock.json

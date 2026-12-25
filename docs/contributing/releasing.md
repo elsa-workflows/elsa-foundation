@@ -9,19 +9,21 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
 A preview is a matching set of the four product images, the Elsa packages and the Studio packages, built from one `main`
 commit. It can be repeated as often as needed until the candidate (step 7 below). It never moves `latest` or publishes to
 NuGet.org or npm, so it needs only the Feedz and Docker Hub keys.
+The environment `release` must require the owner's approval, because nothing else holds back the push to Docker Hub.
 
-1. Pick a number. The images and the Studio packages share it: `4.0.0-preview.4000` is the first, and each next preview
-   takes the next number. Older previews used lower numbers that did not match between Server and Studio. The Elsa
-   packages keep their own numbers, such as `4.0.40-preview`.
+1. Pick a number. The images and the Studio packages share it: `4.0.0-preview.4000` is the first. Each next one is higher
+   than the highest `elsa-studio` tag on Docker Hub and the highest Studio package on Feedz. The Elsa packages keep their
+   own numbers, such as `4.0.40-preview`.
 2. When the `main` commit you want has passed CI, start **Packages** on `main` with `publish: true` and, directly after
    it, **Studio Packages** on `main` with target `feedz-preview` and that number as `preview_version`. Check that both runs
    show the same commit. If something was merged in between, cancel both and start again. After that `main` can move on.
+   If the Packages summary says that no package changed, start again with `force_advance: dotnet-elsa` and a reason: the
+   images are built from the files of a run that published something.
 3. When both have passed, run **Release images** on `main` with the two run ids. It builds the images and checks them as it
    does for a candidate, including the Compose file that customers use, on PostgreSQL. Then it waits.
 4. The owner approves the job **Publish the preview images** in that run. Before the first push it refuses a number that
    already names other images. If it stops part way, run the failed job again.
-5. Announce the number and the commit with a link to [Try a preview](../try-a-preview.md), and say whether the database of
-   the previous preview can be kept. Any change to a migration means it can't.
+5. Announce the number and the commit with a link to [Try a preview](../try-a-preview.md).
 
 ## Before the release branch
 

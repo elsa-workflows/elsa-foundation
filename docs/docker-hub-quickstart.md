@@ -19,8 +19,8 @@ the unpinned `:latest` commands here are not that recorded run.
 > same `main` commit, and Studio with `.github/workflows/studio-docker.yml`, so Hub tags can lag
 > `main`. Neither publishes from a push or a PR. A Studio publish names its
 > preview number, above the highest on Docker Hub, and also publishes a full-SHA tag. The counters are independent:
-> the same preview number does not identify a matching backend/Studio pair. The exception is `4.0.0-preview.4000` and up of
-> `elsa-essentials-host` and `elsa-studio`: that is one tested pair, see [Try a preview](try-a-preview.md). `latest` is promoted
+> the same preview number does not identify a matching backend/Studio pair. The exception is a number from `4000` up that
+> both `elsa-essentials-host` and `elsa-studio` have: that is one tested pair, see [Try a preview](try-a-preview.md). `latest` is promoted
 > only while the source is still the main tip; rapid merges can supersede queued builds.
 > Studio NuGet/npm releases remain manual. There are no `4` / `4.0` / `4.0.0` release tags
 > yet; to pin a version, use a preview or commit tag.

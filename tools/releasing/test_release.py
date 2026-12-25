@@ -136,6 +136,8 @@ class ReleaseTests(unittest.TestCase):
             "is a prerelease": lambda: self.write_set("studio/npm", "studio/npm/npm-subjects.json", [("@elsa/sdk", "4.0.0-rc.1", "sdk.tgz", b"sdk")]),
             "not a release candidate": lambda: self.write_json("foundation/plan.json", {"mode": "publish"}),
             "Studio was built from": lambda: self.write_json("studio/nuget/studio-package-build.json", {"commit": "c" * 40, "version": "4.0.0"}),
+            "host.tar is tagged 4.0.0-preview.1, not 4.0.0": lambda: self.write_json("images/images.json", [
+                {"repository": "elsa/host", "tags": ["4.0.0-preview.1"], "archive": "host.tar", "digest": self.digests["host.tar"]}]),
             "host.tar does not hold": lambda: self.write_archive("host.tar", "sha256:other"),
         }
         for message, change in cases.items():

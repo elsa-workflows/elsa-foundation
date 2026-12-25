@@ -46,6 +46,12 @@ services:
       # The browser calls the server from Studio's address. The image's own shell takes return origins 0 to 3.
       Cors__AllowedOrigins__0: http://localhost:14000
       CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__4: http://localhost:14000
+    healthcheck:
+      # The image's own check passes before the first start has migrated the databases, or when that failed.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 5s
+      retries: 6
+      start_period: 5m
     ports:
       - "127.0.0.1:13000:8080"
     volumes:

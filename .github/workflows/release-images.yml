@@ -53,7 +53,7 @@ jobs:
             [[ "$GITHUB_REF_NAME" != main ]] ||
               gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" | jq -e \
                 'any(.jobs[]; .name == "Publish to feedz.io" and .conclusion == "success")' > /dev/null ||
-              { echo "::error::Run $1 did not publish its packages to Feedz."; exit 1; }
+              { echo "::error::Run $1 published nothing to Feedz. If no package had changed, see releasing.md, Preview for customers."; exit 1; }
           }
           require "$PACKAGES_RUN" packages.yml
           require "$STUDIO_RUN" studio-packages.yml
