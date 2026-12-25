@@ -132,6 +132,71 @@ describe("StudioCollectionPage", () => {
     expect(scrolled).toHaveBeenCalledOnce();
   });
 
+  it("keeps focus in the page when an action removes or disables the row or button that had it, and leaves it alone otherwise", () => {
+    const host = render({ items: secrets, onOpen() {} });
+    const results = host.querySelector("[role=group][tabindex='-1']");
+    update({ items: secrets.slice(1) });
+    expect(document.activeElement).toBe(host.querySelector("section"));
+    update({ items: secrets });
+
+    const selection = { selected: new Set(["2"]), onChange() {}, getLabel: (secret: Secret) => secret.name, actions: null };
+    update({ selection });
+    buttons(host, "Clear selection")[0].focus();
+    update({ selection: { ...selection, selected: new Set() } });
+    expect(document.activeElement).toBe(results);
+
+    host.querySelector<HTMLElement>("tbody tr")!.focus();
+    update({ items: secrets.slice(1) });
+    expect(document.activeElement).toBe(results);
+
+    update({ selection: { ...selection, actions: <button>Delete</button> } });
+    buttons(host, "Delete")[0].focus();
+    update({ selection: { ...selection, actions: <button disabled>Delete</button> } });
+    expect(document.activeElement).toBe(results);
+  });
+
+  it("applies a typed filter on Enter or on leaving the field, and shows a value that changed elsewhere", () => {
+    const owner = { label: "Owner", value: "", input: "text" as const, advanced: true, onChange: vi.fn() };
+    const host = render({ items: secrets, filters: [owner] });
+    flushSync(() => buttons(host, "More filters")[0].click());
+    const input = host.querySelector("input")!;
+    expect(input.labels![0].textContent).toBe("Owner");
+    const type = (value: string) => flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    type(" ann ");
+    expect(owner.onChange).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(owner.onChange).toHaveBeenLastCalledWith("ann");
+    update({ filters: [{ ...owner, value: "ann" }] });
+    expect(input.value).toBe("ann");
+    type("bob");
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(owner.onChange).toHaveBeenLastCalledWith("bob");
+  });
+
+  it("selects one or all items that the actions apply to, without opening them", () => {
+    const onOpen = vi.fn();
+    const onChange = vi.fn();
+    const items = [...secrets, { id: "3", name: "locked", status: "Active" }];
+    const selection = { selected: new Set<string>(), onChange, getLabel: (secret: Secret) => secret.name, canSelect: (secret: Secret) => secret.name !== "locked", actions: <button>Delete</button> };
+    const host = render({ items, onOpen, selection });
+    const box = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+    expect(buttons(host, "Delete")).toHaveLength(0);
+    expect(box("Select locked")).toBeNull();
+    box("Select stripe")!.click();
+    expect(onChange).toHaveBeenLastCalledWith(new Set(["2"]));
+    expect(onOpen).not.toHaveBeenCalled();
+    box("Select all loaded items")!.click();
+    expect(onChange).toHaveBeenLastCalledWith(new Set(["1", "2"]));
+
+    update({ selection: { ...selection, selected: new Set(["2"]) } });
+    expect(host.textContent).toContain("1 secret selected");
+    expect(buttons(host, "Delete")).toHaveLength(1);
+    expect(box("Select all loaded items")!.indeterminate).toBe(true);
+  });
+
   it("keeps focus in the page when Try again disappears, unless the user moved on", () => {
     const search = { value: "", onChange() {} };
     const host = render({ search, error: "The server is not reachable." });

@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioWorkspaceTabProvider, type StudioWeaverRegistry, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
-import { WorkflowInstanceDetailsPage, WorkflowInstancesPage } from "../../pages";
+import { WorkflowInstanceDetailsPage } from "../../pages";
 import {
   clampRunDetailInspectorWidth,
   getRunDetailInspectorMaxWidth,
@@ -12,7 +12,6 @@ import {
 } from "../useRunDetailLayout";
 
 vi.mock("../WorkflowInstances", () => ({
-  WorkflowInstances: () => <div>Runs list</div>,
   WorkflowInstanceDetailsWorkbench: ({ initialInspectorTab, initialActivityExecutionId, initialReturnTo, initialHistorySearch, onRunTitleChange }: {
     initialInspectorTab?: string;
     initialActivityExecutionId?: string | null;
@@ -176,7 +175,7 @@ describe("Run detail page layout", () => {
     expect(container.firstElementChild?.getAttribute("data-narrow-view")).toBe("canvas");
   });
 
-  it("uses a full-bleed workbench root without changing the Runs list page", async () => {
+  it("uses a full-bleed workbench root", async () => {
     window.history.replaceState({}, "", "/workflows/instances/run-1");
     flushSync(() => root.render(
       <WorkflowInstanceDetailsPage
@@ -198,13 +197,6 @@ describe("Run detail page layout", () => {
     expect(page?.querySelector(".wf-status-line")).toBeNull();
     expect(page?.querySelector(".studio-result-state[data-tone='danger']")).toBeNull();
     expect(container.querySelector("[data-initial-inspector-tab]")?.getAttribute("data-initial-inspector-tab")).toBe("timeline");
-
-    flushSync(() => root.render(
-      <WorkflowInstancesPage context={{} as StudioEndpointContext} navigate={() => {}} />
-    ));
-    await vi.waitFor(() => expect(container.textContent).toContain("Runs list"));
-    expect(container.querySelector(".wf-page--run-workbench")).toBeNull();
-    expect(container.querySelector(".wf-page")).toBeTruthy();
   });
 
   it("opens the Issues tab when incident review supplies a tab query", async () => {

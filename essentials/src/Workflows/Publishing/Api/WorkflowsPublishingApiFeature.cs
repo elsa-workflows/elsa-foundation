@@ -109,20 +109,12 @@ public class WorkflowsPublishingApiFeature : IWebShellFeature, IPostConfigureShe
 
     public void PostConfigureServices(IServiceCollection services)
     {
-        var workflowScope = Has<IWorkflowStartDispatcher>() && Has<IWorkflowTestScopeStore>();
-        var legacyWorkflow = workflowScope && Has<IWorkflowExecutionStateStore>();
-        var directWorkflow = workflowScope && Has<IWorkflowDirectTestRunDispatcher>();
-        var legacyWaits = legacyWorkflow && Has<IBookmarkStateStore>() && Has<IActivityExecutionStateStore>() && Has<IBookmarkResumeDispatcher>();
-        var directWaits = directWorkflow && Has<IWorkflowTestRunWaitControl>();
-        var activityStores = Has<IWorkflowExecutionPartitionAccessor>() && Has<IRuntimeExecutionIdGenerator>() && Has<IActivityDefinitionStore>() &&
-            Has<IActivityDefinitionDraftStore>() && Has<IActivityDefinitionLayoutStore>();
-        var legacyActivity = activityStores && legacyWorkflow && Has<IWorkflowExecutionActorProvider>() && Has<IActivityExecutionStateStore>();
-        var directActivity = activityStores && directWorkflow && Has<IPublishedActivityTestRunReader>() &&
-            Has<IWorkflowExecutableInputValidator>() && Has<IActivityDefinitionVersionPublicationStore>();
-
-        var workflow = Select(WorkflowRuns, legacyWorkflow || directWorkflow);
-        var waits = Select(WorkflowWaits, workflow && (legacyWaits || directWaits)) && workflow;
-        var activity = Select(ActivityRuns, legacyActivity || directActivity);
+        var workflow = Select(WorkflowRuns, Has<IWorkflowTestScopeStore>() && Has<IWorkflowDirectTestRunDispatcher>());
+        var waits = Select(WorkflowWaits, workflow && Has<IWorkflowTestRunWaitControl>()) && workflow;
+        var activity = Select(ActivityRuns, workflow && Has<IPublishedActivityTestRunReader>() &&
+            Has<IWorkflowExecutionPartitionAccessor>() && Has<IWorkflowExecutableInputValidator>() &&
+            Has<IActivityDefinitionStore>() && Has<IActivityDefinitionDraftStore>() && Has<IActivityDefinitionLayoutStore>() &&
+            Has<IActivityDefinitionVersionPublicationStore>());
         services.RemoveAll<PublishingTestRunRoutes>();
         services.AddSingleton(new PublishingTestRunRoutes(workflow, waits, activity));
 

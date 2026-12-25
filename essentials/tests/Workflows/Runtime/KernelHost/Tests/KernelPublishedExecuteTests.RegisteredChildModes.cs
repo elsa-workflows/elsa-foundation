@@ -220,7 +220,7 @@ public sealed partial class KernelPublishedExecuteTests
                 correlationId: null, tenantId: scope.Value, partition: test.Partition,
                 authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                     new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-                startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+                dispatchNestingDepth: 0, testScope: test);
             var receipt = await services.GetRequiredService<IWorkflowDirectTestRunDispatcher>().DispatchAsync(request,
                 WorkflowExecutableReferenceScope.TestRun, cancellationToken: token);
             Assert.True(receipt.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted, receipt.CommandDispatch.Reason);

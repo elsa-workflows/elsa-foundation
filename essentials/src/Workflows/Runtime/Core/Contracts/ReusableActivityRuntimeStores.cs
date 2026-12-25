@@ -74,20 +74,6 @@ public interface IExecutableActivityTemplateWriter
 
 public interface IExecutableActivityTemplateStore : IExecutableActivityTemplateReader, IExecutableActivityTemplateWriter;
 
-public interface IActivityExecutionHierarchyReader
-{
-    ValueTask<ActivityExecutionHierarchyPage?> ReadPageAsync(ActivityExecutionHierarchyQuery query, CancellationToken cancellationToken = default);
-    ValueTask<ActivityExecutionBoundary?> FindBoundaryAsync(string workflowExecutionId, string activityExecutionId, CancellationToken cancellationToken = default);
-    ValueTask<ActivityExecutionAttemptNavigation?> FindAttemptNavigationAsync(string workflowExecutionId, string activityExecutionId, CancellationToken cancellationToken = default);
-}
-
-public interface IActivityExecutionHierarchyWriter
-{
-    ValueTask SaveAsync(ActivityExecutionHierarchyRecord record, CancellationToken cancellationToken = default);
-}
-
-public interface IActivityExecutionHierarchyStore : IActivityExecutionHierarchyReader, IActivityExecutionHierarchyWriter;
-
 public interface IWorkflowExecutableSourceReferenceReader
 {
     /// <summary>Exact scope-qualified, bounded consistent source read. Ordinary reads are not a fallback.</summary>

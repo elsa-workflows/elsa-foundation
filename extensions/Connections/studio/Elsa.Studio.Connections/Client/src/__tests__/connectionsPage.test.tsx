@@ -268,7 +268,7 @@ describe("Connections page", () => {
     if (action === "Revoke") expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Revoked");
     else {
       expect(connectionRow(host)).toBeNull();
-      await waitFor(() => document.activeElement === host.querySelector('input[type="search"]'));
+      await waitFor(() => document.activeElement === host.querySelector('[role="group"][tabindex="-1"]'));
     }
   });
 

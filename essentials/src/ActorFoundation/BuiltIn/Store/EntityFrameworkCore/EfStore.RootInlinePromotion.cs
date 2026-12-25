@@ -123,11 +123,11 @@ public sealed partial class EfStore : IInlineRootStore
             return null;
         var parked = turn.FoundationInlinePark is not null;
         // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does, publications included, where
-        // this store's roots end Cancelled and the end has no cascade, send, wait or recall. Otherwise the start is refused,
-        // and nothing is recorded.
+        // this store's roots end Cancelled and the end has no cascade, send, wait or recall. A detached child the turn started
+        // is born with it. Otherwise the start is refused, and nothing is recorded.
         var cancelled = row.Status == InstanceStatus.Cancelled;
         if (cancelled && (parked || turn.FoundationCascade is not null ||
-                turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null || turn.Subscribed.Count != 0 ||
+                turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
                 turn.Unsubscribed.Count != 0 || turn.FoundationSelfRecalls is not null))
             return null;
         var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
@@ -208,7 +208,8 @@ public sealed partial class EfStore : IInlineRootStore
             stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
                 spec.InlineCommitOperation!, fingerprint, cutoff, row.Revision);
             offer = PreparedStartRules.Offer(stage, spec, installed.Key);
-            return new(journal, MakeCheckpoint(stage, offer) with { SharedStart = offer });
+            // The shared commit's own statements complete the row that the ordinary writer adds.
+            return new(journal with { Row = ((FirstRootCheckpoint)first.Checkpoint).Row }, MakeCheckpoint(stage, offer) with { SharedStart = offer });
         }
 
         var remaining = leaseRemaining();
@@ -362,23 +363,11 @@ public sealed partial class EfStore : IInlineRootStore
                 checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
                 return false;
             await AppendRunJournalAsync(db, Stage.Partition, Position, Stage.Actor, JournalRevision, Journal, token);
-            var ended = Park is null && First.Row.Status != InstanceStatus.Running;
-            var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "elsa_engine_actor" SET "Reference" = {Stage.Reference}, "Tenant" = {Stage.Tenant},
-                    "Header" = {First.Header}, "StateWire" = {First.Wire},
-                    "WriteRevision" = {Stage.FirstRevision},
-                    "TerminalRevision" = {(ended ? JournalRevision : (long?)null)},
-                    "TerminalAt" = {(ended ? now : (long?)null)},
-                    "ParkAt" = {(Park is null ? (long?)null : now)},
-                    "ParkRevision" = {(Park is null ? (long?)null : JournalRevision)},
-                    "State" = {RootState.Prefix} || "State"
-                WHERE "Id" = {Stage.Actor} AND "Partition" = {Stage.Partition} AND "Revision" = {First.JournalRevision}
-                    AND "Status" = {(int)First.Row.Status} AND "Reference" IS NULL
-                    AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {Stage.Actor}))
-                """, token);
-            if (updated != 1) return false;
-            // The bound root's list row, before the terminal output and Park bindings that read them.
-            await WriteRootListAsync(db, Stage.Actor, First.Header, token);
+            await using (var engine = EngineDialect.For(db).Open(db))
+            {
+                FirstTurnWriter.AddWorkflow(db, engine, First, now);
+                await engine.SaveChangesAsync(token);
+            }
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
@@ -400,8 +389,7 @@ public sealed partial class EfStore : IInlineRootStore
                 return false;
             var ids = park.Inputs.Select(input => input.Wire.InboxKey.Id).ToArray();
             var kept = await statements.ReadParkInputsAsync(db, Stage.Actor, Stage.Partition, at, ids, token);
-            return kept.Select(row => DecodeRootInput(db, row, Stage.Reference, park.Issuer)).SequenceEqual(park.Inputs.Select(input => input.Input)) &&
-                await VerifyRootParkProjectionAsync(db, Stage.Tenant, Stage.Reference, JournalRevision, First.Row.Fault!, token);
+            return kept.Select(row => DecodeRootInput(db, row, Stage.Reference, park.Issuer)).SequenceEqual(park.Inputs.Select(input => input.Input));
         }
     }
 

@@ -77,6 +77,24 @@ public sealed class InMemoryRecurringTriggerScheduleStoreTests
         Assert.Equal(WorkflowActivationProjectionState.Missing, await _store.FindActivationStateAsync("act-1"));
     }
 
+    [Fact]
+    public async Task Activate_SwitchesTheServingSchedule_AndSwitchesItBack()
+    {
+        await _store.PrepareActivationAsync("old", [Schedule("s-old", Now) with { ActivationId = "old", SlotId = "default", IsActive = false }]);
+        await _store.PrepareActivationAsync("new", [Schedule("s-new", Now) with { ActivationId = "new", SlotId = "default", IsActive = false }]);
+        Assert.Equal((false, false), await ActiveAsync());
+
+        await _store.ActivateAsync("old", replacedActivationId: null);
+        Assert.Equal((true, false), await ActiveAsync());
+        await _store.ActivateAsync("new", "old");
+        Assert.Equal((false, true), await ActiveAsync());
+        await _store.ActivateAsync("old", "new");
+        Assert.Equal((true, false), await ActiveAsync());
+
+        async Task<(bool Old, bool New)> ActiveAsync() =>
+            ((await _store.FindAsync("s-old"))!.IsActive, (await _store.FindAsync("s-new"))!.IsActive);
+    }
+
     private static RecurringTriggerOccurrenceClaimRequest Claim(int limit) => new("pump", Now, TimeSpan.FromMinutes(1), limit);
 
     private static RecurringTriggerSchedule Schedule(string id, DateTimeOffset next, string artifactId = "artifact-1") => new(

@@ -7,8 +7,7 @@ namespace Elsa.Workflows.Runtime.Services.Triggers;
 internal sealed class TestRunTargetCleaner(
     ITestRunTargetStore targets,
     IWorkflowExecutableStore executables,
-    IEnumerable<ITestRunTriggerDriver> drivers,
-    ITestRunRootCanceller? rootCanceller = null) : ITestRunTargetCleaner
+    IEnumerable<ITestRunTriggerDriver> drivers) : ITestRunTargetCleaner
 {
     public async ValueTask StopAsync(string testRunId, CancellationToken cancellationToken = default)
     {
@@ -18,8 +17,6 @@ internal sealed class TestRunTargetCleaner(
             return;
 
         target = await targets.MarkStoppedAsync(testRunId, cancellationToken) ?? target;
-        if (rootCanceller is not null && target.SourceReferenceId != target.Scope.ScopeId)
-            await rootCanceller.RequestCancelAsync(testRunId, target.WorkflowExecutionId, target.Scope.Partition, cancellationToken);
 
         var executable = await executables.FindAsync(target.Executable.ArtifactId, cancellationToken);
         if (executable is not null && executable.NodesById.TryGetValue(target.Binding.ExecutableNodeId, out var node))

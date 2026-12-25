@@ -1,6 +1,7 @@
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Elsa.UserTasks.Durability;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
@@ -27,9 +28,9 @@ public sealed class UserTasksRuntimeFeature : IShellFeature
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddSingleton<ModuleUserTaskRuntime>();
         services.AddSingleton<IActorUserTaskRuntime>(services => services.GetRequiredService<ModuleUserTaskRuntime>());
-        services.AddScoped<Contracts.IActivityWork, OpenUserTaskWork>();
-        services.AddScoped<Contracts.IActivityWork, SettleUserTaskWork>();
-        services.AddScoped<Contracts.IActivityWork, CloseUserTaskWork>();
+        Contracts.JobServiceCollectionExtensions.AddJob<UserTaskCreation, OperationResult<bool>, OpenUserTaskHandler>(services, UserTaskWork.Open.Job);
+        Contracts.JobServiceCollectionExtensions.AddJob<UserTaskSignal, OperationResult<UserTaskResponse?>, SettleUserTaskHandler>(services, UserTaskWork.Settle.Job);
+        Contracts.JobServiceCollectionExtensions.AddJob<UserTaskSignal, Contracts.ActivityUnit, CloseUserTaskHandler>(services, UserTaskWork.Close);
         services.AddSingleton<UserTaskRelay>();
         services.AddShellInitializer<StartUserTasks>(LifecyclePhase.Start, order: 110);
         services.AddShellTerminator<StopUserTasks>(LifecyclePhase.Start, order: 110);

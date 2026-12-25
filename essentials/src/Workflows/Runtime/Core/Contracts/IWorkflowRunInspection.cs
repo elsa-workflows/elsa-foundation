@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// <see cref="WorkflowRunInspectionDetails.ReadAt"/>. An infrastructure failure propagates.
 /// <para>
 /// An incident message is disclosed only when its activity, and the causal child it propagated from (the fault recorder's
-/// causal activity execution, <c>IActivityFaultCausation</c>, a structural parent's completed child, or the child whose
+/// causal activity execution, a structural parent's completed child, or the child whose
 /// parent notification the parent was handling), are established non-sensitive, and so on through that child's own
 /// incidents in this Run, because a propagated message can carry a descendant's text (a nested BPMN process copies its
 /// child's fault message); a chain deeper than a bounded depth (eight in the default implementation) counts as sensitive. An incident a child-control consumer raised,

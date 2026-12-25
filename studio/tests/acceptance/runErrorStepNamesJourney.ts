@@ -17,7 +17,7 @@ type RunIncident = { incidentId: string; activityExecutionId: string | null; exe
  */
 export async function runErrorStepNamesJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
-  const stepName = "Greet the customer", nodeId = "greet";
+  const stepName = "Announce the customer", nodeId = "announce";
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
     const response = await page.request.fetch(`${base}${path}`, { method, data, timeout: 30_000 });
     const text = await response.text();
@@ -38,16 +38,16 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
     expect(found, type).toBeTruthy();
     return found!.definition.headVersionId;
   }
-  const [sequence, line] = await Promise.all([version("Elsa.Sequence"), version("Elsa.WriteLine")]);
-  // The step reads order.customer.name; every run below sends an order whose customer has no name.
+  const [sequence, publishEvent] = await Promise.all([version("Elsa.Sequence"), version("Elsa.PublishEvent")]);
+  // The step requires order.customer.name; every run below sends an order whose customer has no name.
   const state = {
     inputs: [{ referenceKey: "order", name: "order", displayName: "Order", category: null, type: { alias: "Object", collectionKind: "Single" },
       storageDriverType: null, isNullable: false, isRequired: false }],
     outputs: [], variables: [],
     rootActivity: { nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
       structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { variables: [], activities: [
-        { nodeId, activityVersionId: line, outputs: [],
-          inputs: [{ referenceKey: "text", value: { expressionType: "WorkflowRequestMember", value: { memberKey: "order", memberPath: ["customer", "name"] } } }] }
+        { nodeId, activityVersionId: publishEvent, outputs: [],
+          inputs: [{ referenceKey: "EventName", value: { expressionType: "WorkflowRequestMember", value: { memberKey: "order", memberPath: ["customer", "name"] } } }] }
       ] } } }
   };
   const order = { customer: { id: "cust-7" } };
@@ -61,7 +61,7 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const named = (message: string | undefined, executableNodeId: string) => {
     expect(message, "The incident message names the step as authored, beside its node id").toMatch(
-      new RegExp(`^Node '${escaped(stepName)}' \\(${escaped(executableNodeId)}\\), input 'text': VF-SEL-001: `));
+      new RegExp(`^Node '${escaped(stepName)}' \\(${escaped(executableNodeId)}\\), input 'EventName': VF-SEL-001: `));
     expect(message).toContain("'customer.name'");
   };
   async function readFailedStep(workflowExecutionId: string, observed: Observed) {
@@ -74,7 +74,7 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
     expect(step, `The run recorded an execution of ${nodeId}`).toBeTruthy();
     observed.executableNodeId = step!.executableNodeId;
     // The run lists what its steps report, the step that failed first and then the container that failed with it.
-    for (const [index, item] of ["greet", "root"].entries()) {
+    for (const [index, item] of [nodeId, "root"].entries()) {
       const execution = executions.items.find(candidate => candidate.execution.authoredActivityId === item)!.execution;
       const detail = await api<{ incidents: { incidentId: string; message: string }[] }>(`${path}/activity-executions/${encodeURIComponent(execution.activityExecutionId)}`);
       expect(detail.incidents, `${item} reports one incident`).toHaveLength(1);

@@ -66,7 +66,7 @@ public interface IPermissionPolicyCodec
 /// <summary>
 /// The permission grammar, shared with Elsa 3.9: <c>{resource}:{verb}</c>. <c>:</c> separates the resource from the
 /// verb, <c>/</c> separates a parent resource from a child (<c>workflows/runtime</c>), and <c>-</c> joins words inside one
-/// resource segment or verb (<c>execution-evidence</c>). A <c>*</c> has meaning in three places only: the whole
+/// resource segment or verb (<c>activity-executions</c>). A <c>*</c> has meaning in three places only: the whole
 /// resource (<c>*:read</c>), a trailing resource segment (<c>workflows/*:read</c> covers <c>workflows</c> and everything
 /// beneath it), and the whole verb (<c>workflows/runtime:*</c>). A bare <c>*</c> is the superuser grant.
 /// </summary>

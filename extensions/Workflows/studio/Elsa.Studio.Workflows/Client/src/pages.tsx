@@ -12,7 +12,7 @@ import { readRunSelection } from "./runs/runSelectionUrl";
 const WorkflowEditor = lazy(() => import("./editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const WorkflowDefinitions = lazy(() => import("./definitions/WorkflowDefinitions").then(module => ({ default: module.WorkflowDefinitions })));
 const WorkflowExecutables = lazy(() => import("./executables/WorkflowExecutables").then(module => ({ default: module.WorkflowExecutables })));
-const WorkflowInstances = lazy(() => import("./runs/WorkflowInstances").then(module => ({ default: module.WorkflowInstances })));
+const WorkflowRuns = lazy(() => import("./runs/WorkflowRuns").then(module => ({ default: module.WorkflowRuns })));
 const WorkflowInstanceDetailsWorkbench = lazy(() => import("./runs/WorkflowInstances").then(module => ({ default: module.WorkflowInstanceDetailsWorkbench })));
 
 export function WorkflowManagementPage({
@@ -125,11 +125,9 @@ export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrows
 
 export function WorkflowInstancesPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
   return (
-    <WorkflowsPageFrame>
-      <WorkflowLazyBoundary label="workflow runs">
-        <WorkflowInstances context={context} navigate={navigate} />
-      </WorkflowLazyBoundary>
-    </WorkflowsPageFrame>
+    <WorkflowLazyBoundary label="workflow runs">
+      <WorkflowRuns context={context} navigate={navigate} />
+    </WorkflowLazyBoundary>
   );
 }
 

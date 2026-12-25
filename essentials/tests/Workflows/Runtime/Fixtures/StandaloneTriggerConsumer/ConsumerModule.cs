@@ -35,14 +35,6 @@ public static class ConsumerModule
         services.AddStandaloneTriggerIngress<OtherConsumerSource>(Descriptor with { SourceFamily = conflict ? Descriptor.SourceFamily : "Independent.Other" });
     }
 
-    /// <summary>Host supplies its selected Core adapter; the extension never resolves an implementation type.</summary>
-    public static void AddTargetDecorator(IServiceCollection services,
-        Func<IServiceProvider, IStandaloneTriggerRuntimeTarget> selectedTarget)
-    {
-        services.AddSingleton<ConsumerProbe>();
-        services.AddScoped<IStandaloneTriggerRuntimeTarget>(provider => new ConsumerTarget(selectedTarget(provider), provider.GetRequiredService<ConsumerProbe>()));
-    }
-
     public static ValueTask<StandaloneTriggerIngressResult> SubmitAsync(IServiceProvider provider, string triggerId, string key,
         JsonElement payload, CancellationToken cancellationToken = default) =>
         provider.GetRequiredService<IStandaloneTriggerIngress<ConsumerSource>>().AdmitAsync(new(triggerId, key, Schema, payload), cancellationToken);
@@ -102,29 +94,6 @@ public sealed class ConsumerValidator : ITriggerConfigurationValidator
         return ValueTask.FromResult<IReadOnlyList<TriggerFinding>>(schemaVersion == 1 && configuration.ValueKind == JsonValueKind.Object
             ? [] : [new("consumer-schema", "This module requires configuration schema one.")]);
     }
-}
-
-public sealed class ConsumerProbe
-{
-    public int CapabilityChecks { get; private set; }
-    public int PreparedCommands { get; private set; }
-    public void CheckedCapability() => CapabilityChecks++;
-    public void PreparedCommand() => PreparedCommands++;
-}
-
-/// <summary>A normal public target adapter decoration, with no storage or admission shortcut.</summary>
-public sealed class ConsumerTarget(IStandaloneTriggerRuntimeTarget selected, ConsumerProbe probe) : IStandaloneTriggerRuntimeTarget
-{
-    public string ModelKey => selected.ModelKey;
-    public bool Supports(WorkflowExecutable? nativeWorkflow, RuntimeModelMaterial? model)
-    { probe.CheckedCapability(); return selected.Supports(nativeWorkflow, model); }
-    public ValueTask<RuntimeDispatchSeal> PrepareDispatchAsync(RuntimePostCommitOutboxItem source, RuntimeSubscriptionRecipient recipient,
-        CancellationToken cancellationToken = default)
-    { probe.PreparedCommand(); return selected.PrepareDispatchAsync(source, recipient, cancellationToken); }
-    public ValueTask<RuntimeTargetAcceptanceReceipt?> ReconcileAsync(RuntimePostCommitOutboxItem source, RuntimeSubscriptionRecipient recipient,
-        RuntimeDispatchSeal seal, CancellationToken cancellationToken = default) => selected.ReconcileAsync(source, recipient, seal, cancellationToken);
-    public ValueTask DispatchAsync(RuntimePostCommitOutboxItem source, RuntimeSubscriptionRecipient recipient, RuntimeDispatchSeal seal,
-        CancellationToken cancellationToken = default) => selected.DispatchAsync(source, recipient, seal, cancellationToken);
 }
 
 /// <summary>An older third-party participant opts into no new capability by implementing only the original empty contract.</summary>

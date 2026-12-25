@@ -1,47 +1,52 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityTypeKeyRules } from "../activityDefinitionTypes";
-import { describeActivityTypeKeyRules, validateActivityTypeKeyOverride } from "../activityTypeKeyRules";
+import { generateActivityTypeKey, validateActivityTypeKey } from "../activityTypeKeyRules";
 
-const defaultPattern = "^elsa\\.user\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$";
+const defaultPattern = "^elsa\\.user(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$";
 
 describe("Activity Type Key rules", () => {
-  it("describes the default namespace and format", () => {
-    expect(describeActivityTypeKeyRules(keyRules({ pattern: defaultPattern }))).toEqual([
-      "Starts with elsa.user.",
-      "Use two segments after the prefix; each segment uses lowercase letters and digits, with words separated by single hyphens.",
-      "At most 160 characters.",
-      "Must be unique within tenantId + activityTypeKey; Studio never adds a suffix.",
-      "Example: elsa.user.team-name.activity-name"
-    ]);
+  it.each([
+    ["Calculate Total", "elsa.user.calculate-total"],
+    ["  Café: créer & payer (v2) ", "elsa.user.cafe-creer-payer-v2"],
+    ["計算", "elsa.user.activity"],
+    ["total ".repeat(40), `elsa.user.total${"-total".repeat(13)}-to`]
+  ])("generates the key the server gives %j", (displayName, expected) => {
+    const key = generateActivityTypeKey(displayName, keyRules());
+
+    expect(key).toBe(expected);
+    expect(validateActivityTypeKey(key, keyRules())).toBeNull();
+  });
+
+  it("generates nothing without a display name", () => {
+    expect(generateActivityTypeKey("  ", keyRules())).toBe("");
   });
 
   it("accepts a valid key after applying the server normalization", () => {
-    expect(validateActivityTypeKeyOverride(" ELSA.USER.Team-Name.Activity-Name ", keyRules({ pattern: defaultPattern }))).toBeNull();
+    expect(validateActivityTypeKey(" ELSA.USER.Team-Name.Activity-Name ", keyRules())).toBeNull();
   });
 
-  it("leaves an empty override for the server to generate", () => {
-    expect(validateActivityTypeKeyOverride("  ", keyRules())).toBeNull();
+  it("accepts an empty key, which the dialog replaces with the generated one", () => {
+    expect(validateActivityTypeKey("  ", keyRules())).toBeNull();
   });
 
   it("reports a prefix mismatch", () => {
-    expect(validateActivityTypeKeyOverride("elsa.custom.greeter", keyRules())).toBe("Must start with elsa.user.");
+    expect(validateActivityTypeKey("elsa.custom.greeter", keyRules())).toBe("Start with elsa.user. and use lowercase letters, digits and single hyphens, with dots between segments.");
   });
 
   it("checks maximum length before the prefix and pattern", () => {
-    expect(validateActivityTypeKeyOverride("x".repeat(161), keyRules())).toBe("Use at most 160 characters.");
+    expect(validateActivityTypeKey("x".repeat(97), keyRules())).toBe("Use at most 96 characters.");
   });
 
   it("rejects invalid segment characters after normalization", () => {
-    const rules = keyRules({ pattern: defaultPattern });
+    const rules = keyRules();
 
-    expect(validateActivityTypeKeyOverride("ELSA.USER.Team_Name.Greeter", rules)).toBe("Match the displayed key format.");
-    expect(validateActivityTypeKeyOverride("ELSA.USER.Team-Name.Greeter", rules)).toBeNull();
+    expect(validateActivityTypeKey("ELSA.USER.Team_Name.Greeter", rules)).toBe("Start with elsa.user. and use lowercase letters, digits and single hyphens, with dots between segments.");
+    expect(validateActivityTypeKey("ELSA.USER.Team-Name.Greeter", rules)).toBeNull();
   });
 
-  it("describes custom patterns and fails open when a pattern cannot be parsed", () => {
-    const customRules = keyRules({ pattern: "^elsa\\.user\\..+$" });
-    expect(describeActivityTypeKeyRules(customRules)).toContain(`Matches pattern ${customRules.pattern}`);
-    expect(validateActivityTypeKeyOverride("elsa.user.greeter", keyRules({ pattern: "[" }))).toBeNull();
+  it("names a custom pattern and fails open when a pattern cannot be parsed", () => {
+    expect(validateActivityTypeKey("elsa.user.greeter", keyRules({ pattern: "^elsa\\.user\\.acme-" }))).toBe("Start with elsa.user. and match ^elsa\\.user\\.acme-");
+    expect(validateActivityTypeKey("elsa.user.greeter", keyRules({ pattern: "[" }))).toBeNull();
   });
 });
 
@@ -51,8 +56,8 @@ function keyRules(overrides: Partial<ActivityTypeKeyRules> = {}): ActivityTypeKe
     allowsPreCreationOverride: true,
     immutable: true,
     prefix: "elsa.user",
-    pattern: "^elsa\\.user\\..+$",
-    maximumLength: 160,
+    pattern: defaultPattern,
+    maximumLength: 96,
     collisionScope: "tenantId + activityTypeKey",
     ...overrides
   };

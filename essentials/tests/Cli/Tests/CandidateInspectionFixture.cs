@@ -32,7 +32,6 @@ internal sealed class CandidateInspectionFixture : IDisposable
     public const string WorkbenchUserTaskArchiveFeatureId = "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore";
     public const string WorkbenchRuntimeArtifactsFeatureId = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
     public const string WorkbenchTasksFeatureId = "Tasks";
-    public const string WorkbenchRuntimeFaultStackTraceFeatureId = "RuntimeFaultStackTrace";
 
     public static byte[] EnvironmentDocument(params (string Key, string Value)[] entries) =>
         JsonSerializer.SerializeToUtf8Bytes(new
@@ -159,7 +158,6 @@ internal sealed class CandidateInspectionFixture : IDisposable
             [WorkbenchUserTaskArchiveFeatureId] = new JsonObject(),
             [WorkbenchRuntimeArtifactsFeatureId] = new JsonObject(),
             [WorkbenchTasksFeatureId] = new JsonObject(),
-            [WorkbenchRuntimeFaultStackTraceFeatureId] = new JsonObject(),
             [StructuredLogsFeatureId] = new JsonObject(),
             [StructuredLogsEfFeatureId] = new JsonObject()
         };

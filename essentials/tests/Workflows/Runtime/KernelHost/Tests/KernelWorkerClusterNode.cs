@@ -97,6 +97,9 @@ internal static class KernelWorkerClusterNode
         var http = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         http.ConfigureServices(services);
         services.AddActivity<CallService>();
+        services.AddActivity<RequestServiceCall>();
+        services.AddJob<ServiceCall, ServiceAnswer, ServiceCallHandler>(ServiceCallHandler.Job,
+            new(error => error is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable }) { FirstDelay = TimeSpan.FromMilliseconds(200) });
         // Each outgoing workflow request names the process that made it.
         services.ConfigureHttpClientDefaults(clients => clients.ConfigureHttpClient(client =>
             client.DefaultRequestHeaders.Add(NodeHeader, settings.Name)));
@@ -149,7 +152,7 @@ internal static class KernelWorkerClusterNode
             parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
             authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                 new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-            startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+            dispatchNestingDepth: 0, testScope: test);
         var result = await services.GetRequiredService<IWorkflowDirectTestRunDispatcher>()
             .DispatchAsync(start, WorkflowExecutableReferenceScope.TestRun, cancellationToken: token);
         return new(result.WorkflowExecutionId, result.CommandDispatch.Status.ToString(), result.CommandDispatch.Reason);
@@ -204,9 +207,11 @@ internal static class KernelWorkerClusterNode
     internal static WorkflowExecutable SequentialJobs(string id, string receiver, PersistenceMode mode, params string[] branches) =>
         Jobs(id, receiver, mode, call => Sequence("ordered", branches.Select(call).ToArray()));
 
-    /// <summary>One request by <see cref="CallService"/>, then one by Send HTTP Request.</summary>
-    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode) =>
-        Jobs(id, receiver, mode, _ => Node("service", CallService.Type, [Literal("url", $"{receiver}/job/{id}/service", "String")]));
+    /// <summary>One request by <see cref="CallService"/> or <see cref="RequestServiceCall"/>, then one by Send HTTP Request.</summary>
+    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode, string activity = CallService.Type, bool detached = false) =>
+        Jobs(id, receiver, mode, _ => Node("service", activity, activity == CallService.Type
+            ? [Literal("url", $"{receiver}/job/{id}/service", "String")]
+            : [Literal("url", $"{receiver}/job/{id}/service", "String"), Literal("detached", detached, "Boolean")]));
 
     private static WorkflowExecutable Jobs(string id, string receiver, PersistenceMode mode, Func<Func<string, ExecutableNode>, ExecutableNode> work)
     {
@@ -247,6 +252,49 @@ public sealed class CallService(IHttpClientFactory clients) : Activity<ActivityU
         using var response = await client.SendAsync(request, context.CancellationToken);
         return response.IsSuccessStatusCode ? Complete(ActivityUnit.Value)
             : Fault("service." + response.StatusCode, "The service refused the call.", isRetryable: response.StatusCode == HttpStatusCode.ServiceUnavailable);
+    }
+}
+
+/// <summary>Asks for a <see cref="ServiceCall"/> job, and waits for it unless it is detached.</summary>
+[Activity(Type), Elsa.Activities.Version("1.0.0")]
+public sealed class RequestServiceCall : StatefulActivity<ActivityUnit, int, ServiceAnswer>
+{
+    internal const string Type = "Fixture.RequestServiceCall";
+
+    [ActivityInput(Key = "url")]
+    public string Url { get; set; } = "";
+
+    [ActivityInput(Key = "detached")]
+    public bool Detached { get; set; }
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, ServiceAnswer? start) => new(Detached
+        ? Complete(ActivityUnit.Value).With(Effect.StartJob(ServiceCallHandler.Job, new(Url)))
+        : Suspend(0, Wait.ForJob(ServiceCallHandler.Job, new(Url))));
+
+    protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, ServiceAnswer? payload) =>
+        new(Complete(ActivityUnit.Value));
+}
+
+public sealed record ServiceCall(string Url);
+
+public sealed record ServiceAnswer(HttpStatusCode Status)
+{
+    /// <summary>Fails for partial content, so that such an answer cannot be saved, with the error that the job's module calls safe to retry.</summary>
+    public string Text => Status == HttpStatusCode.PartialContent
+        ? throw new HttpRequestException("The rest is missing.", null, HttpStatusCode.ServiceUnavailable) : "";
+}
+
+internal sealed class ServiceCallHandler(IHttpClientFactory clients) : IJobHandler<ServiceCall, ServiceAnswer>
+{
+    internal static readonly JobType<ServiceCall, ServiceAnswer> Job = new("fixture.service-call");
+
+    public async ValueTask<ServiceAnswer> RunAsync(ServiceCall call, JobContext context, CancellationToken cancellationToken)
+    {
+        using var client = clients.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, call.Url) { Headers = { { CallService.EffectKeyHeader, context.EffectKey } } };
+        using var response = await client.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return new(response.StatusCode);
     }
 }
 

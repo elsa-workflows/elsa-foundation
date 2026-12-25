@@ -149,38 +149,6 @@ public sealed class WorkflowTestRunReplyBudget(long startedAtTimestamp, TimeSpan
     public TimeSpan Remaining => Timeout - Stopwatch.GetElapsedTime(StartedAtTimestamp);
 }
 
-public sealed class WorkflowExecutionActorActivationRequest
-{
-    public WorkflowExecutionActorActivationRequest(
-        string workflowExecutionId,
-        WorkflowExecutionActorActivationReason reason,
-        DateTimeOffset requestedAt,
-        string requestedBy,
-        WorkflowExecutionActorCapabilities requiredCapabilities,
-        IReadOnlyDictionary<string, string>? metadata = null,
-        WorkflowExecutionPartition? partition = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(requestedBy);
-
-        WorkflowExecutionId = workflowExecutionId;
-        Reason = reason;
-        RequestedAt = requestedAt;
-        RequestedBy = requestedBy;
-        RequiredCapabilities = requiredCapabilities;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-        Partition = partition ?? new WorkflowExecutionPartition(WorkflowExecutionPartition.DefaultValue);
-    }
-
-    public string WorkflowExecutionId { get; }
-    public WorkflowExecutionActorActivationReason Reason { get; }
-    public DateTimeOffset RequestedAt { get; }
-    public string RequestedBy { get; }
-    public WorkflowExecutionActorCapabilities RequiredCapabilities { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-    public WorkflowExecutionPartition Partition { get; }
-}
-
 public sealed class WorkflowExecutionActorDescriptor
 {
     public WorkflowExecutionActorDescriptor(
@@ -220,35 +188,6 @@ public sealed class WorkflowExecutionActorDescriptor
     public IReadOnlyDictionary<string, string> Metadata { get; }
 }
 
-public sealed class WorkflowExecutionActorPassivationRequest
-{
-    public WorkflowExecutionActorPassivationRequest(
-        string workflowExecutionId,
-        WorkflowExecutionActorPassivationBoundary boundary,
-        DateTimeOffset requestedAt,
-        string reason,
-        IReadOnlyDictionary<string, string>? metadata = null,
-        WorkflowExecutionPartition? partition = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-
-        WorkflowExecutionId = workflowExecutionId;
-        Boundary = boundary;
-        RequestedAt = requestedAt;
-        Reason = reason;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-        Partition = partition ?? new WorkflowExecutionPartition(WorkflowExecutionPartition.DefaultValue);
-    }
-
-    public string WorkflowExecutionId { get; }
-    public WorkflowExecutionActorPassivationBoundary Boundary { get; }
-    public DateTimeOffset RequestedAt { get; }
-    public string Reason { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-    public WorkflowExecutionPartition Partition { get; }
-}
-
 [Flags]
 public enum WorkflowExecutionActorCapabilities
 {
@@ -283,30 +222,10 @@ public enum WorkflowExecutionCommandDispatchStatus
     Deferred
 }
 
-public enum WorkflowExecutionActorActivationReason
-{
-    Start,
-    ResumeBookmark,
-    ContinueVolatileWait,
-    SchedulerWork,
-    ControlPlaneCommand,
-    Recovery,
-    GeneratedEvent
-}
-
 public enum WorkflowExecutionActorStatus
 {
     Active,
     Passivating,
     Passivated,
     Unavailable
-}
-
-public enum WorkflowExecutionActorPassivationBoundary
-{
-    AfterCheckpointCommit,
-    EnteringDurableSuspension,
-    RegisteringVolatileWait,
-    HostDrain,
-    ProviderSafeBoundary
 }

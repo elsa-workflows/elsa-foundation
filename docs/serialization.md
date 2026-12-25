@@ -270,63 +270,20 @@ serializer and versioning as every other runtime kind.
   in-memory `workflowExecutionId` filter, so the full `(workflowExecutionId, parentActivityExecutionId)` semantics
   hold identically across providers without relying on parent activity-execution ids being globally unique.
 
-### Stimulus START idempotency is at-least-once
+### An accepted trigger request starts each workflow once
 
-Stimulus delivery is an at-least-once world (a stimulus can be delivered more than once). The router's START
-path dedups **only when an `idempotencyKey` is supplied**. Each matching start is then a keyed start
-(`KeyedWorkflowStartIdentity`, #2195): the workflow execution id, and the start command and envelope ids, derive
-from the key and the matched artifact, so a repeated delivery names the same execution and the start dispatcher,
-which reads durable execution state, answers it as a duplicate. The guarantee is durable and cross-node: it holds
-when a peer redelivers a PublishStimulus intent whose claim lapsed, and after a restart. When **no**
-`idempotencyKey` is supplied the router makes **no** dedup guarantee — a duplicate delivery **may double-start**.
-Callers that require start-once semantics must supply a stable `idempotencyKey`.
+An HTTP request, a published Event or a schedule occurrence is accepted as one outbox item per trigger. Its id
+(`RuntimeStandaloneIngressSource.BuildOutboxItemId`) derives from the scope, the tenant, the trigger, the source
+family and the source key, so a repeated request finds the accepted item and starts nothing new. Each workflow that
+the item starts has an identity (`RuntimeSubscriptionStartIdentity`) derived from the item id and the subscription,
+so a delivery that is repeated after a crash, or by another node whose claim took over, names the same start.
 
-This replaced the earlier in-process `IStimulusStartDeduplicator`. Besides being scoped to one process, it
-recorded a key before the start was dispatched, so the retry of a start whose first attempt failed was skipped as
-a duplicate and acknowledged although nothing had started.
+The source key of a schedule is its occurrence key, `recurring:{slotId}:{executableNodeId}:{stimulusHash}:{occurrenceTicks}`
+with each id escaped (`%` as `%25`, `:` as `%3A`), as `RecurringTriggerSchedule.BuildOccurrenceKey` builds it. It names
+the trigger and not the publication, so a republish that takes over a due occurrence does not start it a second time.
 
-Two consequences follow from the dedupe being durable. A reused idempotency key on the stimulus API, for the same
-artifact, is answered `SkippedDuplicate` permanently, on every node and after any restart; a caller wanting a second
-start sends a new key. And a recurring-trigger occurrence starts its workflow at most once however often that
-occurrence fires. The recurring-trigger pump relies on that: it fires each occurrence at least once, again after a
-crash or a failed start (#2198), and the repeats converge on the first start.
-
-A start that runtime admission sheds at capacity is the exception to "dispatched means started". It writes nothing
-and leaves its key unconsumed, so the router reports it `Shed`, never `Started`, and a retry under the same key is a
-fresh start (#2548). Each caller retries it instead of acknowledging it: the HTTP endpoint middleware and
-`POST runtime/workflows/stimuli` answer `429` with `Retry-After` when every matched start was shed and nothing
-resumed, the recurring-trigger pump releases the occurrence with backoff, and a `PublishEvent` delivery fails as
-transient so the outbox redelivers it.
-
-A start that its workflow's input contract refuses (#3728) also writes nothing, but a retry would be refused again, so
-the router reports it `Refused` with the reason code and every caller settles instead of retrying. The other starts
-and resumes of the same stimulus still run. The HTTP endpoint middleware and `POST runtime/workflows/stimuli` answer
-`400` when every matched start was refused and nothing resumed, the recurring-trigger pump settles the occurrence, and
-a `PublishEvent` delivery completes.
-
-The keyed start identity is a frozen, persisted format with two versions, side by side. Its ids are
-`wfexec:start:{version}:{digest}`, `command:start:{version}:{digest}` and `envelope:start:{version}:{digest}`; the
-digest is the lowercase hex SHA-256 of the values `"elsa.workflow-start"`, the version and the start key (each
-value's UTF-8 bytes prefixed by its 4-byte big-endian length).
-
-- `v1` (#2195, `KeyedWorkflowStartIdentity.For`) is every keyed start except a recurring occurrence of a publication
-  slot. The router builds its start key as `{idempotencyKey}:start:{artifactId}`, so one keyed stimulus that matches
-  two workflows starts each of them once.
-- `v2` (#2198, `KeyedWorkflowStartIdentity.ForOccurrence`) is a recurring-trigger occurrence of a schedule that
-  serves a publication slot, routed with `StimulusStartKeyScope.Occurrence`. Its start key is
-  `{occurrenceKey}:start`, with no artifact, and the occurrence key is
-  `recurring:{slotId}:{executableNodeId}:{stimulusHash}:{occurrenceTicks}` with each id escaped (`%` as `%25`, `:` as
-  `%3A`), as `RecurringTriggerSchedule.BuildOccurrenceKey` builds it. The key names the trigger, not the publication, so
-  when a republish hands a due occurrence to the new publication (which serves another artifact), the new publication's
-  fire and any fire the replaced publication already made converge on one start; the start dispatcher answers an
-  existing `v2` execution as the duplicate whichever artifact it is pinned to. A router refuses an occurrence-keyed
-  request that matches more than one binding, since the second would silently never start.
-- A recurring schedule without a slot (legacy artifact-scoped indexing) keeps the key
-  `recurring:{scheduleId}:{occurrenceTicks}` under `v1`.
-
-A redelivery is recognized only by deriving the same id again, so any change to a derivation, or to the occurrence
-key, silently starts every redelivered occurrence a second time. Change one by adding a new version beside `v1` and
-`v2`, never by editing either; `KeyedWorkflowStartIdentityTests` pins the literals of both and of the occurrence key.
+These ids are persisted, and a repeat is recognized only by deriving the same id again. A changed derivation starts
+every repeated request a second time, so add a new version beside the old one instead of editing it.
 
 ### Published executables are saved durably
 

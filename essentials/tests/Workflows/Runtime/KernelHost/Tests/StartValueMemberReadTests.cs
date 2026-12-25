@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
@@ -19,10 +21,10 @@ public sealed class StartValueMemberReadTests
     public async Task A_net_start_value_is_read_by_the_names_an_activity_result_uses()
     {
         // The two steps both kernel dispatchers apply to a start's inputs: conversion, then the executable's input contract.
-        var supplied = WorkflowExecutionStartCommandPayload.ToJsonValues(new Dictionary<string, object?>
+        var supplied = new Dictionary<string, JsonElement>
         {
-            ["Order"] = new Order("order-1", new Customer("cust-7", "Ada"))
-        });
+            ["Order"] = JsonConversionContract.SerializeToElement(new Order("order-1", new Customer("cust-7", "Ada")))
+        };
         var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
             [new("Order", new TypeReference("shop.order"), isRequired: true)]);
         var types = new InstalledActivityTests.Registry(("shop.order", typeof(Order)));

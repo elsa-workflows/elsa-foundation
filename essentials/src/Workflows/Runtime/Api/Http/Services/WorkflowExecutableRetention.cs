@@ -25,21 +25,3 @@ internal sealed class WorkflowExecutableRetention
         IsSourcePinned |= pinsSource;
     }
 }
-
-internal sealed class LegacyWorkflowExecutableRetentionReader(IWorkflowExecutionStateStore? executions = null) : IWorkflowExecutableRetentionReader
-{
-    public async ValueTask<WorkflowExecutableRetention> ReadAsync(WorkflowExecutableRetentionQuery query, CancellationToken cancellationToken)
-    {
-        var retention = new WorkflowExecutableRetention();
-        if (executions is null) return retention;
-
-        foreach (var execution in await executions.ListAsync(cancellationToken))
-        {
-            var pinnedArtifact = execution.PinnedExecutable.ArtifactId;
-            if (query.ArtifactId is null || pinnedArtifact == query.ArtifactId)
-                retention.Add(pinnedArtifact, query.Source is { } source && pinnedArtifact == source.ArtifactId &&
-                    execution.PinnedSource?.SourceReferenceId == source.SourceReferenceId);
-        }
-        return retention;
-    }
-}

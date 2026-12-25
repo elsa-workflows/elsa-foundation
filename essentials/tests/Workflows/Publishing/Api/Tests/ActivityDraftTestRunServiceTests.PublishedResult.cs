@@ -137,7 +137,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(1, kernel.DispatchCount);
     }
 
-    private sealed class PublishedTestRuntime(Exception? dispatchFailure = null) : ITestRunDispatcher, IWorkflowDirectTestRunDispatcher,
+    private sealed class PublishedTestRuntime(Exception? dispatchFailure = null) : ITestRunDispatcher,
         IPublishedActivityTestRunReader
     {
         public PublishedActivityTestRunEvidence? Evidence { get; set; }
@@ -178,9 +178,6 @@ public sealed partial class ActivityDraftTestRunServiceTests
             ValueTask.FromResult(Retired);
 
         public ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public ValueTask<bool> IsStoppedAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 }

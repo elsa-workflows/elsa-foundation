@@ -54,8 +54,9 @@ sooner with more jobs than cores, but running 64 at once cost no lease either.
 
 The time limit of a background activity counts from the moment a host starts it, and starts again with a new attempt. A
 run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
-the activity ends, the history shows the first time for both. Work that a module requests with `Wait.ForWork` has a
-deadline instead, which includes its wait in the queue.
+the activity ends, the history shows the first time for both. A job that a module requests with `Wait.ForJob` has a
+deadline instead, which includes its wait in the queue. One that it starts with `Effect.StartJob` can wait in the queue for any
+time, and its timeout, 5 minutes by default, limits each attempt.
 
 Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
 cancelled or its lease is lost.
@@ -63,8 +64,8 @@ cancelled or its lease is lost.
 While the queue is full, workflows wait before they start another background activity. The queue is full when a host has
 always found more work for 2 seconds and at least four jobs wait for each one that runs
 ([JobQueueWatch.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobQueueWatch.cs)). A paused workflow looks again
-after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. Work that a
-module requests with `Wait.ForWork` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
+after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. A job that a
+module requests with `Wait.ForJob` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
 variable, input or output: the value would start over during the pause.
 The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` keeps the queue from filling up.
 
@@ -74,10 +75,46 @@ than once, so its code needs the effect key below. Its result is applied once.
 When a workflow cannot apply the result of a job, it is parked and its other jobs go on. Recovering the workflow drops only
 that result.
 
+### A job of a module
+
+An activity can hand work to a background job and wait for its result. The module declares the job once, by its name and types,
+and registers the code that runs it:
+
+```csharp
+public static class BillingJobs
+{
+    public static readonly JobType<SendInvoice, InvoiceReceipt> SendInvoice = new("acme.send-invoice");
+}
+
+internal sealed class SendInvoiceHandler(IMailer mailer) : IJobHandler<SendInvoice, InvoiceReceipt>
+{
+    public async ValueTask<InvoiceReceipt> RunAsync(SendInvoice arguments, JobContext context, CancellationToken cancellationToken) =>
+        await mailer.SendAsync(arguments, idempotencyKey: context.EffectKey, cancellationToken);
+}
+
+services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.SendInvoice);
+```
+
+An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments)`, and reads the result when it resumes with
+`BillingJobs.SendInvoice.ReadResult(payload)`. With `Effect.StartJob` nothing waits for the job, and it goes on when the workflow
+ends. The name is stored with every job, so a module keeps it when it renames its classes
+([Jobs.cs](../../essentials/src/Activities/Contracts/Jobs.cs)).
+
+When a handler throws, the activity that waits for it faults with `hosted.work-failed`, and the host logs the exception. A job
+whose name no host registers stays in the queue, and every host logs that name once. An activity that waits for it faults at the
+deadline.
+
 ### A job that fails
 
-A failed job does not run again by default: its workflow gets the failure. The module that owns the job can allow retries. For
-a background activity that takes two declarations:
+A failed job does not run again by default: its workflow gets the failure. The module that owns the job can allow retries, for
+the failures that are safe to repeat:
+
+```csharp
+services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.SendInvoice,
+    new JobRetry(error => error is MailServerBusyException) { MaxAttempts = 5, FirstDelay = TimeSpan.FromSeconds(10) });
+```
+
+A background activity does the same with two declarations:
 
 ```csharp
 [Background(MaxAttempts = 3, FirstRetryDelayMilliseconds = 10_000)]
@@ -88,7 +125,7 @@ public sealed class ChargeCard(IPaymentService payments) : Activity<Receipt>
 }
 ```
 
-Only a fault that the activity reports as retryable counts. An exception, or a time limit that passes, ends the job.
+Only a fault that the activity reports as retryable counts. An exception ends its job. A time limit that passes ends either kind of job.
 
 A host tunes this in its settings. It can lower or raise the attempts and change the delay, but it cannot turn retries on for a
 job whose module leaves them off:
@@ -96,7 +133,8 @@ job whose module leaves them off:
 ```json
 "JobAttempts": 5,
 "Jobs": {
-  "Acme.ChargeCard": { "MaxAttempts": 2, "FirstDelay": "00:01:00" }
+  "Acme.ChargeCard": { "MaxAttempts": 2, "FirstDelay": "00:01:00" },
+  "acme.send-invoice": { "MaxAttempts": 1 }
 }
 ```
 
@@ -110,7 +148,7 @@ Cancelling the workflow also cancels a job that waits for its next attempt. When
 activity, the job is not stopped: its attempts go on, and the result is dropped.
 
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
-([KernelJobRetries.cs](../../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelJobRetries.cs)).
+([KernelJobs.cs](../../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelJobs.cs)).
 
 ### The parts
 
@@ -424,13 +462,13 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   capacity is available elsewhere. These rules also apply to local execution and recovery. Pool membership alone
   grants no permission. Worker authorization, tenant scope, compatible handlers and versions, capability checks,
   durable admission before remote pickup, and valid assignments through owner changes still apply.
-- **Detached work starts its execution budget at worker entry.** Enqueue `Effect.Work` durably with no default
+- **Detached work starts its execution budget at worker entry.** Enqueue `Effect.StartJob` durably with no default
   queue expiration. The workflow can continue after that commit, before any worker acquisition or acknowledgement.
   Acquisition assigns an eligible worker. The execution timeout begins at actual execution start, so time between
   acquisition and entry does not use it. This supersedes arming the detached timeout in the internal worker's
   start turn before pickup. Durable ownership continues through settlement after the workflow ends. Restarts and
   retries retain the original idempotency key. For
-  [`Wait.ForWork`](../adr/0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract), the
+  [`Wait.ForJob`](../adr/0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract), the
   existing schedule-to-result deadline includes queue time and downtime and stays fixed on reopening.
   [Detached work ownership decision](https://github.com/elsa-workflows/elsa-foundation/issues/6782#issuecomment-7749819692)
 - **Slots count valid assignments.** Reserve a slot atomically when a worker grant becomes valid. Count it once
@@ -504,7 +542,7 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
     while its selected pool has no worker capacity. Leave it queued beyond the former five-minute budget, restart,
     and verify the original request is still eligible. Observe delayed acquisition in its selected pool and gate
     callback entry after acquisition. Verify the full execution budget starts at worker entry, and the handler receives
-    the originating idempotency key. Under the same queue and restart conditions, a `Wait.ForWork` activity must
+    the originating idempotency key. Under the same queue and restart conditions, a `Wait.ForJob` activity must
     follow its original schedule-to-result deadline.
 11. **Execution slots across pools and nodes.** Race two eligible grants for the last slot of the same originating
     workflow instance across different pools and nodes. Verify only one grant becomes valid. Leave work queued in

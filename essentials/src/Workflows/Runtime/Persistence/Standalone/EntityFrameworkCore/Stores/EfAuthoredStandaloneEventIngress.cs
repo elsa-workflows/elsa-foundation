@@ -8,12 +8,10 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed class EfAuthoredStandaloneEventIngress(IRuntimeIngressDeliveryStore delivery, IStandaloneTriggerStore resources,
-    IPersistenceAccessContextAccessor access, StandaloneTriggerAdmission admission, IRuntimePostCommitOutboxProcessor processor,
-    IRuntimePostCommitIntentDispatcher dispatcher, IEnumerable<StandaloneTriggerSourceCapability> sourceCapabilities) : IRuntimeAuthoredStandaloneEventIngress
+    IPersistenceAccessContextAccessor access, StandaloneTriggerAdmission admission,
+    IEnumerable<StandaloneTriggerSourceCapability> sourceCapabilities) : IRuntimeAuthoredStandaloneEventIngress
 {
-    public bool SupportsAdmission => delivery is EfRuntimeIngressDeliveryStore { SupportsAuthoredEventAdmission: true } &&
-        TriggerSourcePipeline.Supports(processor, dispatcher, RuntimeDeliverySourceKind.StandaloneIngress,
-            RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind);
+    public bool SupportsAdmission => delivery is EfRuntimeIngressDeliveryStore { SupportsAuthoredEventAdmission: true };
 
     public async ValueTask AdmitAsync(RuntimeAuthoredStandaloneEvent source, CancellationToken cancellationToken = default)
     {
@@ -34,7 +32,6 @@ internal sealed class EfAuthoredStandaloneEventIngress(IRuntimeIngressDeliverySt
             throw new NotSupportedException("This host does not own a physical authored Event cohort writer.");
 
         var descriptor = sourceCapabilities.SingleOrDefault(capability => capability.SupportsResourceAuthorization &&
-            capability.WorkflowIntentKind == RuntimeAuthoredStandaloneEvent.BroadcastIntent &&
             capability.Descriptor is { TypeKey: "event", SourceFamily: RuntimeAuthoredStandaloneEvent.BroadcastFamily })?.Descriptor
             ?? throw new NotSupportedException("The composing workflow module did not register its ordinary broadcast Event source.");
         var payload = source.Payload.Clone();

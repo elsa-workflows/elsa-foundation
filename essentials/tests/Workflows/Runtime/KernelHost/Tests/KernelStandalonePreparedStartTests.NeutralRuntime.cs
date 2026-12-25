@@ -80,13 +80,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 await using var operation = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
                 Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
-                Assert.Null(services.GetService<IWorkflowSchedulerWorkQueue>());
                 var directTests = Assert.IsType<KernelDirectTestRunDispatcher>(services.GetRequiredService<IWorkflowDirectTestRunDispatcher>());
                 Assert.Same(directTests, services.GetRequiredService<IWorkflowStartDispatcher>());
-                Assert.Null(services.GetService<IRuntimeIngressWaitTarget>());
-                Assert.Null(services.GetService<IStimulusRouter>());
-                var outbox = Assert.IsType<EfRuntimePostCommitOutboxStorage>(services.GetRequiredService<IRuntimePostCommitOutboxStore>());
-                Assert.Same(outbox, services.GetRequiredService<IPostCommitOutboxLookupStore>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
                 var activation = await PublishAsync(services, material, 0, clock.GetUtcNow(), token);
                 var ingress = services.GetRequiredService<IRuntimeIngressDeliveryStore>();
@@ -98,17 +93,13 @@ public sealed partial class KernelStandalonePreparedStartTests
                 sourceId = accepted.AdmissionId;
                 Assert.False(accepted.Replayed);
                 var item = await ReadAsync(services, sourceId, token);
-                Assert.Equal(material.Identity, Assert.Single(item.SubscriptionDelivery!.Recipients).Material);
+                Assert.Equal(material.Identity, Assert.Single(item.SubscriptionDelivery.Recipients).Material);
                 Assert.Equal(RuntimeRecipientPhase.Pending, Progress(item).Phase);
-                Assert.Contains(material.Identity.ArtifactId, await outbox.ListPinnedExecutableArtifactIdsAsync(token));
                 Assert.True((await Source(services).AdmitAsync(signal, token)).Replayed);
 
                 await Assert.ThrowsAsync<NotSupportedException>(() => services.GetRequiredService<IStandaloneTriggerIngress<UnqualifiedWaitEvent>>()
                     .AdmitAsync(waitsSignal, token).AsTask());
                 Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, SourceId(waitsSignal), token));
-                var processor = services.GetRequiredService<IRuntimePostCommitOutboxProcessor>();
-                Assert.False(processor.SupportsSourceKind(RuntimeDeliverySourceKind.WorkflowCheckpoint));
-                await Assert.ThrowsAsync<NotSupportedException>(() => processor.ProcessAsync(new(1, intentKind: "other"), token).AsTask());
                 var replacement = await PublishAsync(services, current, activation.Revision, clock.GetUtcNow(), token);
                 Assert.NotEqual(activation.ActiveActivationId, replacement.ActiveActivationId);
             }
@@ -132,22 +123,19 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var accepted = Assert.IsType<RuntimePostCommitOutboxItem>(await services.GetRequiredService<IRuntimeIngressDeliveryStore>()
                         .FindDeliveryAsync(DeliveryScope, sourceId, token));
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(accepted).Receipt);
-                    Assert.Equal(RuntimeTargetAcceptanceKind.PreparedActorBirth, receipt.Kind);
                     Assert.Equal(material.Identity, receipt.Material);
                     Assert.Equal(RuntimePostCommitOutboxStatus.Delivered, accepted.Status);
-                    Assert.DoesNotContain(material.Identity.ArtifactId, await services.GetRequiredService<EfRuntimePostCommitOutboxStorage>()
-                        .ListPinnedExecutableArtifactIdsAsync(token));
                     Assert.Contains(material.Identity.ArtifactId, await services.GetRequiredService<IRuntimeKernelExecutablePinStore>()
                         .ListPinnedExecutableArtifactIdsAsync(token));
                     var reads = await shell.ReadAsync(token);
                     var owner = EmbeddedTenant.Bind(Persistence.Value);
-                    var finished = await WaitForAsync(reads, owner, new(receipt.EvidenceId),
+                    var finished = await WaitForAsync(reads, owner, new(receipt.ActorReference),
                         actor => actor.Header.Status == Contract.ActorStatus.Finished, token);
                     var result = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads)
                         .ReadTerminalOutputAsync(owner, finished.Header.Ref, Assert.IsType<long>(finished.Header.EndedAt), includeValues: true, cancellationToken: token);
                     using var output = JsonDocument.Parse(Assert.IsType<byte[]>(result?.Values));
                     Assert.Equal("runner-free", output.RootElement.GetProperty("result").GetString());
-                    Assert.Equal(0, (await services.GetRequiredService<IRuntimePostCommitOutboxProcessor>().ProcessAsync(new(1), token)).AttemptedCount);
+                    Assert.Equal(new RuntimePostCommitOutboxProcessResult(0, 0, 0), await services.GetRequiredService<IRuntimePostCommitOutboxProcessor>().ProcessAsync(1, token));
                     Assert.Equal(finished.Header.Ref, Assert.Single((await reads.ListAsync(owner, new(), cancellationToken: token)).Items).Header.Ref);
                     var recurrence = Assert.Single(tasks.OfType<RecurringTriggerPumpTask>());
                     await AssertResourceRecurrenceAsync(services, reads, owner, recurrence, pump);
@@ -247,7 +235,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                     await context.Database.ExecuteSqlRawAsync("""
                         CREATE TEMP TRIGGER fail_second_authored_event BEFORE INSERT ON elsa_runtime_post_commit_outbox
                         WHEN EXISTS (
-                            SELECT 1 FROM elsa_runtime_post_commit_outbox WHERE "SourceKeyHash" = NEW."SourceKeyHash")
+                            SELECT 1 FROM elsa_runtime_post_commit_outbox WHERE "ContentJson" ->> '$.standaloneIngress.sourceKey' =
+                                NEW."ContentJson" ->> '$.standaloneIngress.sourceKey')
                         BEGIN SELECT RAISE(ABORT, 'fail second authored event resource'); END;
                         """, token);
                     try { await Assert.ThrowsAsync<TriggerOperationException>(() => port.AdmitAsync(firstEvent, token).AsTask()); }
@@ -361,8 +350,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 async Task AssertPinnedAsync(IRuntimeIngressDeliveryStore store, string trigger)
                 {
                     var item = Assert.IsType<RuntimePostCommitOutboxItem>(await FindAsync(store, firstEvent, trigger));
-                    Assert.Equal(current.Identity, Assert.Single(item.SubscriptionDelivery!.Recipients).Material);
-                    Assert.Equal(firstEvent.Authority.RootInitiator, item.StandaloneIngress?.SourceActorAttribution.RootInitiator);
+                    Assert.Equal(current.Identity, Assert.Single(item.SubscriptionDelivery.Recipients).Material);
+                    Assert.Equal(firstEvent.Authority.RootInitiator, item.StandaloneIngress.SourceActorAttribution.RootInitiator);
                 }
 
                 ValueTask<RuntimePostCommitOutboxItem?> FindAsync(IRuntimeIngressDeliveryStore store, RuntimeAuthoredStandaloneEvent authored, string trigger) =>
@@ -407,9 +396,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 {
                     var delivered = await ReadAsync(services, id, token);
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(delivered).Receipt);
-                    Assert.Equal(RuntimeTargetAcceptanceKind.PreparedActorBirth, receipt.Kind);
                     Assert.Equal(current.Identity, receipt.Material);
-                    await WaitForAsync(reads, owner, new(receipt.EvidenceId),
+                    await WaitForAsync(reads, owner, new(receipt.ActorReference),
                         actor => actor.Header.Status == Contract.ActorStatus.Finished, token);
                 }
                 Assert.Equal(3, (await reads.ListAsync(owner, new(), cancellationToken: token)).Items.Count);

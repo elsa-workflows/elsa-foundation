@@ -47,7 +47,6 @@ public sealed class PublicationTriggerFeatureTests
         {
             var provider = scope.ServiceProvider;
             Assert.Null(provider.GetService<IWorkflowExecutionStateStore>());
-            Assert.Null(provider.GetService<IStimulusRouter>());
             Assert.Null(provider.GetService<IBookmarkStimulusIndex>());
             var indexer = provider.GetRequiredService<IWorkflowTriggerIndexer>();
             prepared = Assert.Single(await indexer.PrepareActivationAsync(executable, activationId, slotId));

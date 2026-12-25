@@ -36,8 +36,6 @@ public sealed record RuntimeHistoryEventView(string HistoryEventId, string Workf
         item.Authority.ToString(), item.OccurredAtKnown == false ? null : item.OccurredAt, item.RecordedAt, item.ActivityExecutionId, item.ExecutableNodeId,
         item.CheckpointId, item.CheckpointOrdinal, item.PhysicalCommitId, item.BookmarkId, item.IncidentId,
         item.AttemptId, item.ParentActivityExecutionId, item.ExecutionScopeId, item.IterationId, item.Causation,
-        // The same closed vocabulary governs pre-persistence capture and read-time disclosure of common metadata.
-        item.Metadata.Where(pair => RuntimeHistorySafety.IsSafeMetadataKey(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal))
+        item.Metadata)
         { OccurredAtKnown = item.OccurredAtKnown, ActivityAncestryKnown = item.ActivityAncestryKnown };
 }

@@ -2,12 +2,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
+/// <summary>Delivers accepted trigger requests to the workflows they start.</summary>
 public interface IRuntimePostCommitOutboxProcessor
 {
-    bool SupportsSourceKind(RuntimeDeliverySourceKind sourceKind) => sourceKind == RuntimeDeliverySourceKind.WorkflowCheckpoint;
-    /// <summary>Explicit support for selecting and draining this exact source kind's subscription protocol. Legacy processors refuse.</summary>
-    bool SupportsSubscriptionDelivery(RuntimeDeliverySourceKind sourceKind, string deliveryKind, int protocolVersion) => false;
-    ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(
-        RuntimePostCommitOutboxProcessRequest request,
-        CancellationToken cancellationToken = default);
+    /// <summary>Claims and delivers at most <paramref name="limit"/> requests that are due.</summary>
+    ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(int limit, CancellationToken cancellationToken = default);
 }

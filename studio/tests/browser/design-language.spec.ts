@@ -157,7 +157,7 @@ for (const width of [320, 1440]) {
 for (const url of ["/?mode=workflow-definition-browse", "/workflow-run-deletion.html"]) {
   test(`selected rows retain a visible highlight in ${url}`, async ({ page }) => {
     await page.goto(url);
-    const row = page.locator(".studio-collection-table [role='row'][aria-selected]").first();
+    const row = page.locator("[role='table'] [role='row'][aria-selected]").first();
     await expect(row).toBeVisible();
     const before = await row.evaluate(element => getComputedStyle(element).backgroundColor);
     await row.getByRole("checkbox").check();

@@ -8,8 +8,3 @@ internal sealed class InMemoryPublicationReservationState
     internal object SyncRoot { get; } = new();
     internal Dictionary<string, RuntimeIngressReservation> Reservations { get; } = new(StringComparer.Ordinal);
 }
-
-internal interface IInMemoryPublicationReservationStateSource
-{
-    InMemoryPublicationReservationState? PublicationReservations { get; }
-}

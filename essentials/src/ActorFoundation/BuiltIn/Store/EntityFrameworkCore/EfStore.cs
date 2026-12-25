@@ -343,7 +343,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         public string? BirthTenant { get; set; }
         public string? BirthReference { get; set; }
         public string? BirthFingerprint { get; set; }
-        public long? BirthTableOid { get; set; }
     }
 
     private class PollRow
@@ -923,7 +922,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         """m."ReleasedBy" = target."ParkGeneration" OR """, StringComparison.Ordinal);
     private string PollBirthColumns(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? """, b."Partition" AS "BirthPartition", b."Tenant" AS "BirthTenant", b."Reference" AS "BirthReference", b."Fingerprint" AS "BirthFingerprint" """
-            + RootWorkerStatements.For(db).BirthTableOid
         : "";
     private string PollMessages() => _ordinaryRoots is { Discover: true }
         ? $"""
@@ -972,7 +970,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private string PageColumns => string.Join(", ",
         new[] { "Id", "IssuedWire", "InboxScope", "EventMatch", "Seq", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen",
                 "Attempts", "Trial", "KeepUntil", "ReplyTo", "JobGeneration" }
-            .Concat(_ordinaryRoots is { Discover: true } ? ["BirthPartition", "BirthTenant", "BirthReference", "BirthFingerprint", "BirthTableOid"] : [])
+            .Concat(_ordinaryRoots is { Discover: true } ? ["BirthPartition", "BirthTenant", "BirthReference", "BirthFingerprint"] : [])
             .Select(column => $"page.\"{column}\""));
 
     private Polled ToGeneratedPoll(IReadOnlyList<GeneratedPollRow> page, WorkerRoots scope, KernelDb db)
@@ -1018,9 +1016,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 if (root != bindings.ForInput(message.InboxKey)) throw RootShape();
                 return new Stored(message, r.Seq!.Value, r.Seen!.Value, r.Attempts!.Value, r.Trial!.Value)
                 {
-                    RootCreator = key.Scope == 0 && db?.HoldsRoots == true &&
-                        r is GeneratedPollRow { BirthTableOid: > 0 and var birthTableOid, Seq: > 0 and var creatorSeq }
-                        ? new PostgresCreatorWitness(_creatorWitnessIssuer, root, message, birthTableOid, creatorSeq) : null,
+                    RootCreator = key.Scope == 0 && db?.HoldsRoots == true && r is GeneratedPollRow
+                        ? new StoredCreatorWitness(_creatorWitnessIssuer, root, message) : null,
                     // A held start's caller is the root's tenant's, as a held direct input's is.
                     ReplyTenant = message.ReplyTo is not null ? root.Tenant : null
                 };

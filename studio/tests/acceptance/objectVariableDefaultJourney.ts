@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runRow } from "./runRow";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Binding = { expressionType: string; value: unknown };
@@ -177,10 +178,9 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
 
   const id = run.workflowExecutionId;
   await page.goto(studioBackendLink(page, `/workflows/instances?workflowExecutionId=${encodeURIComponent(id)}`));
-  const runName = new RegExp(`^Inspect workflow run ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `);
-  const row = page.getByRole("row", { name: runName });
+  const row = runRow(page, id);
   await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: runName }).click();
+  await row.getByRole("link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/workflows/instances/${encodeURIComponent(id)}`);
   if (page.viewportSize()!.width < 600) {
     const diagram = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Diagram", exact: true });

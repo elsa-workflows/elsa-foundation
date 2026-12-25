@@ -44,7 +44,7 @@ public sealed class RegisteredWorkIssueTests
             RunRegisteredWork = (_, request, _) =>
             {
                 workInvocations.Add(request.Node);
-                return ValueTask.FromResult<JsonElement?>(null);
+                return ValueTask.FromResult<object?>(null);
             }
         });
 

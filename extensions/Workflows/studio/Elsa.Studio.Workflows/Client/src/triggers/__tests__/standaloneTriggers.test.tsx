@@ -330,7 +330,6 @@ describe("mounted standalone trigger interactions (component evidence)", () => {
     const { container } = mount(<DeliveryDetails api={apiStub()} client={client} deliveryId={delivery.id} navigate={vi.fn()} />);
     await vi.waitFor(() => expect(container.querySelector("dl")).not.toBeNull());
     const value = (label: string) => [...container.querySelectorAll("dt")].find(item => item.textContent === label)?.nextElementSibling?.textContent;
-    expect(value("Accepted at")).toBe(expected);
     expect(value("Accepted trigger revision")).toBe(expected);
   });
   it("names a readable recipient while retaining its exact copyable workflow identity", () => {

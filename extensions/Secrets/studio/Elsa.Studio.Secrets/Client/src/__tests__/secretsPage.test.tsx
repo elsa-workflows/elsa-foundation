@@ -307,7 +307,7 @@ describe("secrets page", () => {
     if (action === "Revoke") expect(container.querySelector(".studio-status-chip")?.textContent).toBe("Revoked");
     else {
       expect(container.textContent).not.toContain("Payments API");
-      expect(document.activeElement).toBe(container.querySelector("input[type=search]"));
+      expect(document.activeElement).toBe(container.querySelector("[role=group][tabindex='-1']"));
     }
   });
 

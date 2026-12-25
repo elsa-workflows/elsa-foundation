@@ -4,7 +4,7 @@ import { message, targets, type TaskTargets } from "./taskApi";
 
 const noTargets: TaskTargets = { users: [], groups: [], moreUsers: false, moreGroups: false };
 
-/** Reads the people and groups that can hold a task, one page at a time. */
+/** Reads the people and groups that can hold a task, one page at a time. After a failure, `loadMore` asks for the same page again. */
 export function useTaskTargets(api: ElsaStudioModuleApi) {
   const [available, setAvailable] = useState(noTargets);
   const [error, setError] = useState("");
@@ -21,11 +21,11 @@ export function useTaskTargets(api: ElsaStudioModuleApi) {
     try {
       const page = await targets(api, offset);
       if (!scope.active) return;
-      setAvailable(previous => offset === 0 ? page : {
+      setAvailable(previous => ({
         ...page,
         users: mergeTargets(previous.users, page.users),
         groups: mergeTargets(previous.groups, page.groups)
-      });
+      }));
       setSkip(offset + 100);
       setError("");
     } catch (failure) {
@@ -48,7 +48,7 @@ export function useTaskTargets(api: ElsaStudioModuleApi) {
     return () => { scope.active = false; };
   }, [load]);
 
-  return { ...available, error, loading, retry: () => void load(0), loadMore: () => void load(skip) };
+  return { ...available, error, loading, loadMore: () => void load(skip) };
 }
 
 function mergeTargets<T extends { id: string }>(current: T[], next: T[]) {

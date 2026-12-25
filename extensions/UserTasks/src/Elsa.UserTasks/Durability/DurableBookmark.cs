@@ -13,7 +13,7 @@ internal enum JournalAction { None, Complete, Cancel, Acknowledge }
 internal sealed class DurableBookmark<TRequest, TSignal, TResponse>(
     DurableOperation<TRequest, bool> open,
     DurableOperation<TSignal, TResponse?> resolve,
-    string closeName, TimeSpan retryDelay, TimeSpan keepFor,
+    Contracts.JobType<TSignal, Contracts.ActivityUnit> close, TimeSpan retryDelay, TimeSpan keepFor,
     Func<string, string> key, Func<string, string?, TSignal> signal,
     Func<TSignal, string, string?> readCompletionId, Func<TResponse, string, string, bool> matches)
     where TRequest : class where TSignal : class where TResponse : class
@@ -25,7 +25,7 @@ internal sealed class DurableBookmark<TRequest, TSignal, TResponse>(
 
     internal Contracts.ActivityTransition Cancel(string id) =>
         new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete)
-            .With(Contracts.Effect.Work(closeName, Signal(id, null)));
+            .With(Contracts.Effect.StartJob(close, signal(id, null)));
 
     internal Contracts.ActivityTransition Resume(BookmarkState<TRequest> state, JsonElement? payload,
         Func<BookmarkState<TRequest>, Contracts.Wait, Contracts.ActivityTransition> suspend,

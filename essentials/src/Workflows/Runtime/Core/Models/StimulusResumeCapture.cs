@@ -84,10 +84,24 @@ internal sealed class StimulusResumeCaptureJsonConverter : JsonConverter<Stimulu
 
     internal static Wire HashProjection(StimulusResumeCapture value) =>
         new Wire(StimulusResumeCapture.CurrentVersion, value.Generation, value.Executable, value.Scope,
-            value.PinnedSource is null ? null : StimulusStartRecipientJsonConverter.ProvenanceWire.From(value.PinnedSource), value.Metadata, value.PayloadFingerprint);
+            value.PinnedSource is null ? null : ProvenanceWire.From(value.PinnedSource), value.Metadata, value.PayloadFingerprint);
 
     internal sealed record Wire([property: JsonRequired] int Version, [property: JsonRequired] long Generation,
         [property: JsonRequired] WorkflowExecutableIdentity Executable, [property: JsonRequired] StimulusDeliveryScope Scope,
-        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] StimulusStartRecipientJsonConverter.ProvenanceWire? PinnedSource,
+        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] ProvenanceWire? PinnedSource,
         [property: JsonRequired] IReadOnlyDictionary<string, string> Metadata, [property: JsonRequired] string PayloadFingerprint);
+
+    internal sealed record ProvenanceWire([property: JsonRequired] string SourceReferenceId,
+        [property: JsonRequired] string SourceKind, [property: JsonRequired] string SourceId,
+        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? SourceVersion, [property: JsonRequired] string DefinitionId,
+        [property: JsonRequired] string DefinitionVersionId, [property: JsonRequired] string ArtifactVersion,
+        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? PublicationId,
+        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? SlotId)
+    {
+        internal WorkflowExecutableSourceProvenance ToProvenance() => new(SourceReferenceId, SourceKind, SourceId,
+            SourceVersion, DefinitionId, DefinitionVersionId, ArtifactVersion, PublicationId, SlotId);
+        internal static ProvenanceWire From(WorkflowExecutableSourceProvenance source) => new(source.SourceReferenceId,
+            source.SourceKind, source.SourceId, source.SourceVersion, source.DefinitionId, source.DefinitionVersionId,
+            source.ArtifactVersion, source.PublicationId, source.SlotId);
+    }
 }

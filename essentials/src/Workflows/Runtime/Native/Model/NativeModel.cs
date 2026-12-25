@@ -151,7 +151,7 @@ public class NativeExecutionOptions
     internal Func<bool>? JobQueueIsFull { get; init; }
     internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
         ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
-    internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
+    internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<object?>>? RunRegisteredWork { get; init; }
     /// <summary>Reads a background activity's timeout input by the activities' own rule; null for a value that rule refuses.</summary>
     internal Func<JsonNode, TimeSpan?>? ReadBackgroundTimeout { get; set; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
@@ -1435,7 +1435,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     // The stores keep a deadline with every job. No run reaches this one: a background activity has a time limit instead.
-    private static readonly TimeSpan NoDeadline = TimeSpan.FromDays(36_500);
+    internal static readonly TimeSpan NoDeadline = TimeSpan.FromDays(36_500);
 
     // The time limit a background activity takes from one of its inputs, else its declared default.
     private long? TimeLimit(NativeBackgroundPlacement background, JsonObject inputs)
@@ -1574,7 +1574,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private void StartDetachedActivityWork(Frame frame, DetachedRegisteredWorkEffect work, string effectKey)
     {
         var id = NewId("work");
-        turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, effectKey + "/work/" + id)));
+        turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, effectKey + "/work/" + id),
+            work.Timeout ?? RegisteredWork.DefaultTimeout));
     }
 
     private void CancelChildren(string frame)

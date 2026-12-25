@@ -270,7 +270,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
     private static Wait CaptureWait(Wait wait) => wait switch
     {
         Wait.Run run => run with { Request = run.Request with { Input = run.Request.Input?.Clone() } },
-        Wait.Work work => work with { Arguments = work.Arguments?.Clone() },
+        Wait.Job job => job with { Arguments = job.Arguments?.Clone() },
         _ => wait
     };
 
@@ -280,7 +280,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         Effect.DetachedRun run => run with { Request = run.Request with { Input = run.Request.Input?.Clone() } },
         Effect.Response response => response with { Item = response.Item?.Clone() },
         Effect.BodyExit exit => exit with { ComputedSelection = exit.ComputedSelection?.Clone() },
-        Effect.BackgroundWork work => work with { Arguments = work.Arguments?.Clone() },
+        Effect.Job job => job with { Arguments = job.Arguments?.Clone() },
         _ => effect
     };
 

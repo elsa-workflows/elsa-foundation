@@ -562,20 +562,6 @@ def generate():
             port=str(port),database=database,user='owner',allowedTables=sorted(tables),ledgerTable=ledger,createLedger=True)
         add('host-sql-binding/' + label,etl_runtime,'Elsa.Etl.Runtime.Bindings.HostSqlBindings','ResolveCurrent',
             [dict(json=binding_scope),dict(text='warehouse'),dict(text='MainOutput'),dict(text='public.orders')],projection,instance=instance,returnProperty='Handle')
-    # Evidence's observable comparand binds canonical inline data even when the value is redacted or truncated.
-    evidence='Elsa.Workflows.ExecutionEvidence'
-    for label,raw in variants:
-        for mode in ['Captured','Sensitive','Truncated']:
-            # DurableValueLifecycle.Instance and DurableValueStorage.Inline are one in the baseline CLR argument profile.
-            policy=dict(lifecycle=1,storage=1,isSensitive=mode=='Sensitive',requiresEncryption=False,redactionMode=None,retentionPolicy=None,metadata={})
-            envelope=dict(constructorArguments=dict(type=dict(json=dict(alias='Any',collectionKind='Single',schema=None,schemaVersion=None)),presence=dict(json=2),
-                inlineValue=dict(rawJson=raw),externalReference=dict(json=None),policy=dict(json=policy),withheldValue=dict(json=None)))
-            instance=dict(constructorArguments=dict(store=dict(clrType='Elsa.Workflows.ExecutionEvidence.Services.InMemoryExecutionEvidenceStore',clrAssembly=evidence,
-                constructorArguments=dict(options=dict(json=None))),options=dict(json=dict(maxInlineValueLength=1 if mode=='Truncated' else 8192,redactSensitiveValues=True)),logger=dict(json=None)))
-            extra=dict(returnProperty='Comparand',instance=instance)
-            if mode=='Captured':extra['returnRawPaths']={'Value':raw.strip(' \t\r\n')}
-            add('evidence-capture/' + mode.lower() + '-' + label,evidence,'Elsa.Workflows.ExecutionEvidence.Services.ExecutionEvidenceCheckpointEnricher','Capture',
-                [envelope],helper.load_json(raw),mode+':',**extra)
     # Publication review binds the explicitly selected draft/review facts, with opaque CLR strings.
     draft=dict(id='draft-é',tenantId=None,definitionId='definition-é',revision=9007199254740993)
     readiness=dict(kind='provider',key='fixture',schemaVersion='1',status='Ready',supportedSchemaVersions=['1','2'])

@@ -171,34 +171,23 @@ export interface ListWorkflowInstancesRequest {
   artifactId?: string;
   from?: string;
   to?: string;
-  incidentHealth?: "active" | "blocking" | "none";
+  incidentHealth?: string;
   take?: number;
   cursor?: string;
 }
 
-export class WorkflowInstanceHealthFilterUnavailableError extends Error {
-  constructor() {
-    super("This host cannot filter by current incident health.");
-    this.name = "WorkflowInstanceHealthFilterUnavailableError";
-  }
-}
-
-export function supportsWorkflowInstanceHealthFilter(context: StudioEndpointContext) {
-  return hasCapabilityLink(context, capabilityIds.runtime, "workflow-instances-health-filter");
-}
-
 export interface WorkflowInstanceListPage {
   items: WorkflowInstanceSummary[];
-  previousCursor: string | null;
-  nextCursor: string | null;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  count: number;
+  nextCursor?: string | null;
 }
 
 export interface DeleteWorkflowInstanceResponse {
   workflowExecutionId: string;
   status: "Deleted";
+}
+
+export function supportsWorkflowInstanceHealthFilter(context: StudioEndpointContext) {
+  return hasCapabilityLink(context, capabilityIds.runtime, "workflow-instances-health-filter");
 }
 
 export function supportsWorkflowInstanceDeletion(context: StudioEndpointContext) {
@@ -250,47 +239,10 @@ export function workflowInstanceListQuery(request: ListWorkflowInstancesRequest 
   return parameters.toString();
 }
 
-export async function listWorkflowInstances(context: StudioEndpointContext, request: ListWorkflowInstancesRequest = {}) {
-  const capability = await getApiCapability(context, capabilityIds.runtime);
-  // Runtime v1 guarantees an array at the legacy relation. The cursor envelope is additive and
-  // must be explicitly advertised so Studio can keep interoperating with older Foundation hosts.
-  const hasHealthFilter = capability?.links.some(link => link.rel === "workflow-instances-health-filter") ?? false;
-  if (request.incidentHealth && !hasHealthFilter) throw new WorkflowInstanceHealthFilterUnavailableError();
-  const relation = request.incidentHealth
-    ? "workflow-instances-health-filter"
-    : capability?.links.some(link => link.rel === "workflow-instances-page")
-      ? "workflow-instances-page"
-      : "workflow-instances";
-  const path = await resolveCapabilityLink(context, capabilityIds.runtime, relation);
+export async function listWorkflowInstances(context: StudioEndpointContext, request: ListWorkflowInstancesRequest = {}, signal?: AbortSignal) {
+  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "workflow-instances-page");
   const query = workflowInstanceListQuery(request);
-  const url = `${path}${query ? `?${query}` : ""}`;
-
-  if (relation === "workflow-instances") {
-    const response = await context.http.getJson<WorkflowInstanceSummary[]>(url);
-    if (!Array.isArray(response)) throw new Error("Legacy workflow instance relation must return an array.");
-    return {
-      items: response,
-      previousCursor: null,
-      nextCursor: null,
-      hasPrevious: false,
-      hasNext: false,
-      count: response.length
-    } satisfies WorkflowInstanceListPage;
-  }
-
-  const response = await context.http.getJson<Partial<WorkflowInstanceListPage>>(url);
-  if (!response || Array.isArray(response) || typeof response !== "object") {
-    throw new Error("Paged workflow instance relation must return a page object.");
-  }
-  const items = response.items ?? [];
-  return {
-    items,
-    previousCursor: response.previousCursor ?? null,
-    nextCursor: response.nextCursor ?? null,
-    hasPrevious: response.hasPrevious ?? Boolean(response.previousCursor),
-    hasNext: response.hasNext ?? Boolean(response.nextCursor),
-    count: response.count ?? items.length
-  } satisfies WorkflowInstanceListPage;
+  return context.http.getJson<WorkflowInstanceListPage>(`${path}${query ? `?${query}` : ""}`, { signal });
 }
 
 export async function getWorkflowInstance(context: StudioEndpointContext, workflowExecutionId: string, signal?: AbortSignal) {

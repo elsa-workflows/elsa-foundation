@@ -25,8 +25,7 @@ public sealed partial class EfStore
         };
     }
 
-    private sealed record PostgresCreatorWitness(object Issuer, WorkerRoot Root, Message Creator, long BirthTableOid, long Sequence)
-        : RootCreatorWitness(Creator);
+    private sealed record StoredCreatorWitness(object Issuer, WorkerRoot Root, Message Creator) : RootCreatorWitness(Creator);
 
     internal sealed class WorkerRoots(int? partition, IReadOnlyList<WorkerRoot> roots, bool discover = false)
     {
@@ -677,7 +676,7 @@ public sealed partial class EfStore
             : batch.Turns;
         foreach (var submitted in ordered)
         {
-            var creator = observed is not null ? (PostgresCreatorWitness)submitted.RootCreator! : null;
+            var creator = observed is not null ? (StoredCreatorWitness)submitted.RootCreator! : null;
             var turn = submitted.RootCreator is null ? submitted : submitted with { RootCreator = null };
             if (submitted.RootCreator is InlineRootCreatorWitness inline)
             {
@@ -768,12 +767,11 @@ public sealed partial class EfStore
 
     private WorkerRoots? RootsFromCreatorWitnesses(WorkerRoots scope, CommitBatch batch)
     {
-        if (!postgres || !scope.Discover || batch.Turns.Count == 0 ||
-            batch.Seen.Count != 0 || batch.Trial.Count != 0) return null;
+        if (!scope.Discover || batch.Turns.Count == 0 || batch.Seen.Count != 0 || batch.Trial.Count != 0) return null;
         var found = new List<WorkerRoot>(batch.Turns.Count);
         foreach (var turn in batch.Turns)
         {
-            if (!IsOrdinaryFirstTurn(turn) || turn.RootCreator is not PostgresCreatorWitness witness ||
+            if (!IsOrdinaryFirstTurn(turn) || turn.RootCreator is not StoredCreatorWitness witness ||
                 !ReferenceEquals(_creatorWitnessIssuer, witness.Issuer) || witness.Root.Actor != turn.Instance || !scope.Includes(witness.Root.Partition) ||
                 turn.Consumed is not [var creator] || creator != witness.Creator.InboxKey) return null;
             found.Add(witness.Root);
@@ -813,7 +811,7 @@ public sealed partial class EfStore
     }
 
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
-        CancellationToken cancellationToken, KernelDb? pinnedScope = null, PostgresCreatorWitness? observedCreator = null)
+        CancellationToken cancellationToken, KernelDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
         if (turn.FoundationParkedJob is { } completion)
         {
@@ -971,8 +969,7 @@ public sealed partial class EfStore
             if (creator is null) return null;
             if (row.Model != creator.Start!.Model || row.Definition != creator.Start.Definition || row.History != creator.Start.History || row.Parent != creator.Start.Parent) throw RootShape();
             return WithSends(PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, state, row.StateVersion,
-                change.TypeData, change.Labels, turn.Journal, jobState, row.Status, header.TerminalGrowth,
-                creatorSource: observedCreator is null ? null : (observedCreator.BirthTableOid, observedCreator.Sequence)),
+                change.TypeData, change.Labels, turn.Journal, jobState, row.Status, header.TerminalGrowth),
                 EncodeRootFirstSends(root, row, turn));
         }
 

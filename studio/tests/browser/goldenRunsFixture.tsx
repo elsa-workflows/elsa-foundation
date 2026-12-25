@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioAiContributionApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowInstanceDetailsWorkbench, WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowInstanceDetailsWorkbench } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowRuns } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
 import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
@@ -102,15 +104,13 @@ function Fixture() {
   const context = useMemo(() => {
     let runs = createRuns();
     let failInitialRunsRequest = new URLSearchParams(window.location.search).get("fixtureError") === "1";
-    const healthSupported = new URLSearchParams(window.location.search).get("health") !== "unsupported";
-    const deletionSupported = new URLSearchParams(window.location.search).get("deletion") !== "unsupported";
     const delayRuns = new URLSearchParams(window.location.search).get("fixtureDelay") === "1";
     const runtimeLinks = [
       { rel: "workflow-instances-page", href: "runtime/workflows/instances/page" },
+      { rel: "workflow-instances-health-filter", href: "runtime/workflows/instances/page" },
       { rel: "workflow-instance", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true },
       { rel: "workflow-executable", href: "runtime/workflows/executables/{artifactId}", templated: true },
-      ...(deletionSupported ? [{ rel: "workflow-instance-delete", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true }] : []),
-      ...(healthSupported ? [{ rel: "workflow-instances-health-filter", href: "runtime/workflows/instances/health" }] : [])
+      { rel: "workflow-instance-delete", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true }
     ];
     const definitionsPage = (path: string) => {
       const parameters = new URL(path, window.location.origin).searchParams;
@@ -133,7 +133,7 @@ function Fixture() {
             ] }
           ] };
 
-          if (path.startsWith("/runtime/workflows/instances/page") || path.startsWith("/runtime/workflows/instances/health")) {
+          if (path.startsWith("/runtime/workflows/instances/page")) {
             (window as Window & { __goldenRunRequests?: string[] }).__goldenRunRequests ??= [];
             (window as Window & { __goldenRunRequests?: string[] }).__goldenRunRequests!.push(path);
             if (delayRuns) await new Promise(resolve => window.setTimeout(resolve, 1_200));
@@ -164,14 +164,7 @@ function Fixture() {
             const offset = secondPage ? pageSize : 0;
             const items = matching.slice(offset, offset + pageSize);
             const hasNext = offset + items.length < matching.length;
-            return {
-              items,
-              previousCursor: secondPage ? "golden-runs-page-1" : null,
-              nextCursor: hasNext ? "golden-runs-page-2" : null,
-              hasPrevious: secondPage,
-              hasNext,
-              count: items.length
-            };
+            return { items, nextCursor: hasNext ? "golden-runs-page-2" : null };
           }
 
           if (path.startsWith("/runtime/workflows/instances/")) {
@@ -246,11 +239,11 @@ function Fixture() {
       workflowExecutionId={route.workflowExecutionId}
       initialReturnTo={route.returnTo}
       navigate={navigate}
-    /> : <WorkflowInstances context={context} navigate={navigate} />}
+    /> : <WorkflowRuns context={context} navigate={navigate} />}
   </main>;
 
   return <div className={new URLSearchParams(window.location.search).get("workbench-shell") === "1" ? "content" : undefined}
     style={{ height: "100dvh" }}>{page}</div>;
 }
 
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>);

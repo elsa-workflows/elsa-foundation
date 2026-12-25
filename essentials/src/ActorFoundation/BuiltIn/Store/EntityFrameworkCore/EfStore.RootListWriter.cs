@@ -3,11 +3,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
-// The writer's actor list on PostgreSQL and shipped SQLite (#6350, owner decision of 2 December).
-// RootTurnWriter updates the list itself. Every other statement that changes a root's checkpoint row (reference, revision,
-// header, status, terminal marks, Park metadata) is followed in its transaction by one statement that projects that row
-// into the list, with its Type and Labels. PostgreSQL takes those from the host when the header changed and parses no header; SQLite reads
-// them with its cheap -> inside the statement, as its readers compare them.
+// FirstTurnWriter and RootTurnWriter write the list themselves. Every other statement that changes a workflow's status, end or park
+// is followed in its transaction by one statement that projects the workflow's row into the list.
 public sealed partial class EfStore
 {
     /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>

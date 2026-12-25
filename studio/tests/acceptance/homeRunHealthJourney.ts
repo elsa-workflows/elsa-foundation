@@ -13,7 +13,7 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   const widgetId = "workflows.run-health";
   const name = `Home run health ${info.project.name} ${Date.now()}`;
 
-  // One completed and one failed run: the step reads order.customer.name, and the second order has no name.
+  // One completed and one failed run: the step requires order.customer.name, and the second order has no name.
   const version = async (type: string) => {
     const { items } = await backend.api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(type)}`);
     const found = items.find(item => item.definition.activityTypeKey === type);
@@ -26,8 +26,8 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
     outputs: [], variables: [],
     rootActivity: { nodeId: "root", activityVersionId: await version("Elsa.Sequence"), inputs: [], outputs: [],
       structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { variables: [], activities: [
-        { nodeId: "greet", activityVersionId: await version("Elsa.WriteLine"), outputs: [],
-          inputs: [{ referenceKey: "text", value: { expressionType: "WorkflowRequestMember", value: { memberKey: "order", memberPath: ["customer", "name"] } } }] }
+        { nodeId: "announce", activityVersionId: await version("Elsa.PublishEvent"), outputs: [],
+          inputs: [{ referenceKey: "EventName", value: { expressionType: "WorkflowRequestMember", value: { memberKey: "order", memberPath: ["customer", "name"] } } }] }
       ] } } }
   } });
   registerCleanup(() => backend.api(`/design/workflows/definitions/${submitted.definition.id}`, "DELETE"));

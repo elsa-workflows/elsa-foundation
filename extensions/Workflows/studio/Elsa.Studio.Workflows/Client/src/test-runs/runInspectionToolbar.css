@@ -5,7 +5,6 @@
   padding: 8px 16px;
 }
 
-.wf-run-identity,
 .wf-run-actions,
 .wf-run-observation-controls,
 .wf-attached-run-actions {
@@ -15,10 +14,6 @@
   flex-wrap: wrap;
   gap: 4px;
 }
-
-.wf-run-identity { flex: 1 1 220px; gap: 8px; }
-.wf-run-identity > strong { min-width: 0; max-width: 32ch; overflow-wrap: anywhere; font-size: var(--studio-body-size); font-weight: 600; }
-.wf-run-identity > svg { flex-shrink: 0; color: var(--studio-text-muted); }
 .wf-run-actions { margin-left: auto; gap: 8px; }
 
 :is(.wf-run-toolbar, .wf-attached-test-run) .wf-run-tool {
@@ -51,7 +46,6 @@
 @media (max-width: 600px) {
   .wf-run-actions { width: 100%; margin-left: 0; }
   .wf-run-actions > .wf-run-observation-controls { padding-left: 0; border-left: 0; }
-  .wf-run-identity > strong { max-width: 100%; }
 }
 
 @media (pointer: coarse) {

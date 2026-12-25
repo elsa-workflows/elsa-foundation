@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { runRow } from "../acceptance/runRow";
 
 test("run detail fills the shell cell and switches responsive inspector modes", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -45,7 +46,7 @@ for (const width of [390, 1440, 2400]) {
     await page.addInitScript(() => localStorage.setItem("elsa-studio-theme-mode", "light"));
     await page.goto("/golden-runs.html?workbench-shell=1");
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
-    await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
+    await runRow(page, "run-01").getByRole("link").click();
     const header = page.locator(".wf-detail-header");
     const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
     // A narrow run page opens on the timeline and shows the canvas in its own tab.
@@ -90,7 +91,7 @@ test("Run workspace hierarchy stays compact in dark mode", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("elsa-studio-theme-mode", "dark"));
   await page.goto("/golden-runs.html?workbench-shell=1");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
-  await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
+  await runRow(page, "run-01").getByRole("link").click();
 
   const header = page.locator(".wf-detail-header");
   const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });

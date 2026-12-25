@@ -65,6 +65,8 @@ internal static class RuntimeSchemaWriteVersion
 
     internal static string Artifact(RuntimeDbContext context, string? storedVersion = null) =>
         For(context, RuntimeArtifactEfModule.SchemaFamily, RuntimeArtifactEfModule.SchemaVersion, storedVersion);
+    internal static string Outbox(RuntimeDbContext context) =>
+        For(context, RuntimePostCommitOutboxEfModule.SchemaFamily, RuntimePostCommitOutboxEfModule.SchemaVersion);
     internal static string Operational(RuntimeDbContext context, string? storedVersion = null) =>
         For(context, RuntimeOperationalStateEfModule.SchemaFamily, RuntimeOperationalStateEfModule.SchemaVersion, storedVersion);
 }

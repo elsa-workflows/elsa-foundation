@@ -27,7 +27,6 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   const currentContextRef = useRef(context);
   const loadRequestRef = useRef(0);
   const operationRef = useRef<object | null>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
   const focusAfterCreate = useRef(false);
   const createOpener = useRef<HTMLElement | null>(null);
   const owner = useMemo(() => ({ context }), [context]);
@@ -84,9 +83,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   useEffect(() => {
     if (!creating && focusAfterCreate.current) {
       focusAfterCreate.current = false;
-      // Creating an item can remove the empty-state button that opened the dialog.
-      if (!document.activeElement || document.activeElement === document.body)
-        (createOpener.current?.isConnected ? createOpener.current : searchInput.current)?.focus();
+      if (!document.activeElement || document.activeElement === document.body) createOpener.current?.focus();
     }
   }, [creating]);
 
@@ -147,7 +144,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       resource={{ singular: "connection", plural: "connections" }} items={visibleItems} getKey={item => item.name}
       loading={loading || !contextIsLoaded} error={contextIsLoaded ? loadError : null} onRefresh={() => load(searchRef.current)}
       create={{ onCreate: openCreate, disabled: !visibleDescriptors }}
-      search={{ value: search, onChange: value => { setSearch(value); void load(value, visibleDescriptors); }, inputRef: searchInput }}
+      search={{ value: search, onChange: value => { setSearch(value); void load(value, visibleDescriptors); } }}
       onOpen={item => { setNotice(null); setSelected(item); }}
       empty={{ icon: <Cable size={20} />, description: "Connect a service to use it in your workflows." }}
       truncated={visibleItems.length === connectionListLimit}
@@ -160,7 +157,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
         { id: "authentication", header: "Authentication", render: item => connectionSchemeLabel(visibleDescriptors, item.authScheme) },
         { id: "lastTested", header: "Last tested", priority: "low", render: item => <StudioTimestamp value={item.lastTestedAt} format="date-time" fallback="Not tested yet" invalidFallback="Unavailable" /> }
       ]} />
-    {selected ? <ConnectionDetailDialog key={selected.name} connection={selected} descriptors={visibleDescriptors} busy={busy} notification={notification} onClose={() => setSelected(null)} onAction={action => void runAction(action, selected)} restoreFocus={() => searchInput.current?.focus()} /> : null}
+    {selected ? <ConnectionDetailDialog key={selected.name} connection={selected} descriptors={visibleDescriptors} busy={busy} notification={notification} onClose={() => setSelected(null)} onAction={action => void runAction(action, selected)} /> : null}
     {creating && visibleDescriptors ? <ConnectionCreateDialog context={context} dialogs={dialogs} descriptors={visibleDescriptors} onCancel={() => setCreating(false)} onCreated={(created, canNotify) => {
       if (currentOwner.current !== owner) return;
       if (canNotify) {

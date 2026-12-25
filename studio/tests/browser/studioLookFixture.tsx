@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@xyflow/react/dist/style.css";
 import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
@@ -50,7 +51,7 @@ function Runs() {
       createdAt: "2026-10-31T10:42:18Z", startedAt: "2026-10-31T10:42:18Z", completedAt: status === "Running" || status === "Suspended" ? null : "2026-10-31T10:42:20Z",
       elapsedMilliseconds: 1800, activityCount: 8, incidentCount: index === 2 || index === 4 ? 1 : 0,
       activeIncidentCount: index === 2 || index === 4 ? 1 : 0, blockingIncidentCount: index === 2 ? 1 : 0
-    })), hasNext: false, nextCursor: null, count: 8 };
+    })), nextCursor: null };
     throw new Error(`Unexpected minimal run read: ${path}`);
   } } } as unknown as StudioEndpointContext), []);
   return <WorkflowInstancesPage context={context} navigate={path => { document.documentElement.dataset.rowDestination = path; }} />;
@@ -65,4 +66,4 @@ function Fixture() {
   </ShellFrame>;
 }
 
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>);

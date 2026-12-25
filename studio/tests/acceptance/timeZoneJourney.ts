@@ -188,18 +188,18 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
   await picker().selectOption("Europe/Amsterdam");
   await page.goto("/workflows/instances");
   await page.getByRole("button", { name: /^More filters/ }).click();
-  await page.getByLabel("Workflow run from", { exact: true }).fill("2026-01-15T09:30");
-  await page.getByLabel("Workflow run to", { exact: true }).fill("2026-07-15T09:30");
-  const filtered = page.waitForRequest(request => request.method() === "GET" && request.url().includes("/runtime/workflows/instances") && new URL(request.url()).searchParams.has("from"));
-  const filteredResponse = page.waitForResponse(response => response.request().method() === "GET" && response.url().includes("/runtime/workflows/instances") && new URL(response.url()).searchParams.has("from"));
-  await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await page.getByLabel("From", { exact: true }).fill("2026-01-15T09:30");
+  const to = page.getByLabel("To", { exact: true });
+  await to.fill("2026-07-15T09:30");
+  const filtered = page.waitForRequest(request => request.method() === "GET" && request.url().includes("/runtime/workflows/instances") && new URL(request.url()).searchParams.has("to"));
+  const filteredResponse = page.waitForResponse(response => response.request().method() === "GET" && response.url().includes("/runtime/workflows/instances") && new URL(response.url()).searchParams.has("to"));
+  await to.press("Enter");
   const query = new URL((await filtered).url()).searchParams;
   expect(query.get("from")).toBe("2026-01-15T08:30:00.000Z");
   expect(query.get("to")).toBe("2026-07-15T07:30:00.000Z");
   const filterResult = await filteredResponse;
   expect(filterResult.ok(), await filterResult.text()).toBe(true);
-  await expect(page.getByRole("status", { name: "Loading workflow runs" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No workflow runs match these filters", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No runs match your filters", exact: true })).toBeVisible();
   await capture(page, info, "date-filters");
 
   await page.goto("/settings/appearance");

@@ -297,17 +297,17 @@ public sealed class StandaloneHttpTriggerTests
             var producer = StandaloneHttpTriggerSource.Descriptor;
             var requestFingerprint = RuntimeStandaloneIngressSource.ComputeRequestFingerprint(scope.Persistence, scope.TenantId, "trigger", "Http", "key",
                 producer.PayloadSchema, payload, actor);
-            var source = new RuntimeStandaloneIngressSource(1, "admission", "dispatch", Now, scope.Persistence, scope.TenantId,
+            var source = new RuntimeStandaloneIngressSource(1, Now, scope.Persistence, scope.TenantId,
                 new(scope.Persistence.Value), "trigger", 1, 1, "Http", "key", requestFingerprint, producer.PayloadSchema, payload,
                 partial ? RuntimeIngressAdmissionPolicy.AcceptAvailable : RuntimeIngressAdmissionPolicy.RequireAll, actor);
-            var recipient = new RuntimeSubscriptionRecipient("recipient", "private-subscription-a", 1, 1, "private-definition", "native", "slot", 1, "publication",
+            var recipient = new RuntimeSubscriptionRecipient("recipient", "private-subscription-a", 1, 1, "private-definition", "slot", 1, "publication",
                 new("artifact", "producer", "producer-version", "1", "hash"),
                 new("reference", "Published", "published", "1", "private-definition", "version", "1", "publication", "slot"),
                 new string('a', 64), 1, 1, new Dictionary<string, JsonElement>(), actor, scope.TenantId, source.Partition,
                 new(1, scope.Persistence, source.OutboxItemId, "private-subscription-a"));
             var selection = new RuntimeSubscriptionDelivery(1, source.OutboxItemId, source.Fingerprint, scope.Persistence, [recipient],
                 partial ? [new("private-subscription-b", 1, "Admission", "target-unavailable")] : [], [new("recipient", RuntimeRecipientPhase.Pending)]);
-            Receipt = new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, selection, RuntimePostCommitRetryPolicy.UntilAcknowledged(TimeSpan.FromSeconds(1))), false);
+            Receipt = new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, selection), false);
             Port = new(Receipt);
             var collection = new ServiceCollection().AddLogging().AddPersistenceCore(scope.Persistence.Value);
             new Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(collection);
@@ -344,17 +344,12 @@ public sealed class StandaloneHttpTriggerTests
         internal int Calls { get; private set; }
         internal Action? OnProcess { get; set; }
 
-        public bool SupportsSourceKind(RuntimeDeliverySourceKind sourceKind) => true;
-        public bool SupportsSubscriptionDelivery(RuntimeDeliverySourceKind sourceKind, string deliveryKind, int protocolVersion) => true;
-
-        public ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(RuntimePostCommitOutboxProcessRequest request,
-            CancellationToken cancellationToken)
+        public ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(int limit, CancellationToken cancellationToken)
         {
-            Assert.Equal(1, request.Limit);
-            Assert.Equal(RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind, request.IntentKind);
+            Assert.Equal(1, limit);
             Calls++;
             OnProcess?.Invoke();
-            return ValueTask.FromResult(new RuntimePostCommitOutboxProcessResult([]));
+            return ValueTask.FromResult(new RuntimePostCommitOutboxProcessResult(0, 0, 0));
         }
     }
 
@@ -386,18 +381,17 @@ public sealed class StandaloneHttpTriggerTests
         internal int Calls; internal StandaloneTriggerSignal? Signal; internal StandaloneTriggerAdmissionRefusedException? Refusal; internal bool Replayed;
         internal Func<ValueTask<StandaloneTriggerInvocationContext>>? ReadContext;
         internal StandaloneTriggerInvocationContext? Invocation;
-        public bool RequiresEmptyHttpWaitCohort => true;
         public async ValueTask<StandaloneTriggerIngressResult> AdmitAsync(StandaloneTriggerSignal signal, CancellationToken cancellationToken = default)
         {
             Calls++; Signal = signal;
             if (ReadContext is not null) Invocation = await ReadContext();
             if (Refusal is not null) throw Refusal;
             return new StandaloneTriggerIngressResult(
-                receipt.Item.StandaloneIngress!.AdmissionId, Replayed, receipt.Item.SubscriptionDelivery!.Recipients.Select(item => item.SubscriptionId).ToArray(),
+                receipt.Item.OutboxItemId, Replayed, receipt.Item.SubscriptionDelivery.Recipients.Select(item => item.SubscriptionId).ToArray(),
                 receipt.Item.SubscriptionDelivery.Refusals.Select(item => new StandaloneTriggerIngressRefusal(item.SubscriptionId, item.ReasonCode)).ToArray());
         }
         public ValueTask<RuntimePostCommitOutboxItem?> FindDeliveryAsync(TriggerScope scope, string sourceId, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<RuntimePostCommitOutboxItem?>(receipt.Item.SourceScope == scope.Persistence && receipt.Item.StandaloneIngress!.TenantId == scope.TenantId &&
+            ValueTask.FromResult<RuntimePostCommitOutboxItem?>(receipt.Item.StandaloneIngress.Scope == scope.Persistence && receipt.Item.StandaloneIngress.TenantId == scope.TenantId &&
                 receipt.Item.OutboxItemId == sourceId ? receipt.Item : null);
     }
     private sealed class Observer : IRuntimeIngressTransportObserver

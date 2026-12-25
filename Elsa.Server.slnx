@@ -529,7 +529,6 @@
     <Project Path="essentials/src/Tasks/Schedules/Elsa.Tasks.Schedules.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Workflows/">
-    <Project Path="essentials/src/Workflows/ExecutionEvidence/Elsa.Workflows.ExecutionEvidence.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Workflows/Dashboard/">
     <Project Path="essentials/src/Workflows/Dashboard/Retained/Elsa.Workflows.Dashboard.Retained.csproj" />
@@ -920,9 +919,6 @@
   <Folder Name="/essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/">
     <Project Path="essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
     <Project Path="essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/ExecutionEvidence/">
-    <Project Path="essentials/tests/Workflows/ExecutionEvidence/Tests/Elsa.Workflows.ExecutionEvidence.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Publishing/">
     <Project Path="essentials/tests/Workflows/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj" />

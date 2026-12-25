@@ -9,7 +9,7 @@ export type TaskTarget = { assigneeId: string; groupId: null } | { assigneeId: n
 export function TaskTargetPicker({ api, value, onChange, disabled, fieldRef }: {
   api: ElsaStudioModuleApi; value: TaskTarget | null; onChange(target: TaskTarget | null): void; disabled: boolean; fieldRef: React.Ref<HTMLSelectElement>;
 }) {
-  const { users, groups, moreUsers, moreGroups, error, loading, retry, loadMore } = useTaskTargets(api);
+  const { users, groups, moreUsers, moreGroups, error, loading, loadMore } = useTaskTargets(api);
   const selected = value ? value.assigneeId !== null ? `person:${value.assigneeId}` : `group:${value.groupId}` : "";
   const choose = (choice: string) => {
     const id = choice.slice(choice.indexOf(":") + 1);
@@ -22,7 +22,7 @@ export function TaskTargetPicker({ api, value, onChange, disabled, fieldRef }: {
       <optgroup label="Groups">{groups.map(item => <option key={item.id} value={`group:${item.id}`}>{item.name}</option>)}</optgroup>
     </select></StudioField>
     {moreUsers || moreGroups ? <StudioButton disabled={loading} onClick={loadMore}>More choices</StudioButton> : null}
-    {error ? <StudioAlert tone="danger"><p>{error}</p><StudioButton disabled={loading} onClick={retry}>Retry loading people and groups</StudioButton></StudioAlert> : null}
+    {error ? <StudioAlert tone="danger"><p>{error}</p><StudioButton disabled={loading} onClick={loadMore}>Retry loading people and groups</StudioButton></StudioAlert> : null}
     {loading && !error ? <p role="status">Loading people and groups…</p> : null}
   </fieldset>;
 }
