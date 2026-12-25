@@ -145,9 +145,7 @@ public sealed partial class EfStore
     }
 
     private static Task RequireNodeStoreFormatAsync(KernelDb db, CancellationToken token) =>
-        !db.HoldsRoots ? LockCompatibleStoreFormatAsync(db, token)
-        : db.Database.IsSqlite() ? RequireSqliteRootAdmissionAsync(db, token)
-        : RootAdmissionStatements.For(db).LockFormatAsync(db, token);
+        !db.HoldsRoots ? LockCompatibleStoreFormatAsync(db, token) : EngineDialect.For(db).HoldFormatAsync(db, token);
 
     /// <summary>The node record's write: <c>SeenAt</c> at database time, <c>LeaseUntil</c> at that time plus the lease. Returns the time.</summary>
     private async Task<long> RenewAsync(KernelDb db, string node, TimeSpan lease, CancellationToken cancellationToken) =>

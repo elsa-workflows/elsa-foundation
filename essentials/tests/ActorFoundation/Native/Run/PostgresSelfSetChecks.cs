@@ -15,7 +15,7 @@ internal static class PostgresSelfSetChecks
         var stop = timeout.Token;
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await ProductStore.PrepareAsync(Open, stop, 2);
-        var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         await store.PrepareOwnerAsync(stop);
         store.BindWorkerNode();
 

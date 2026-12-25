@@ -55,58 +55,49 @@ public sealed partial class EfStore
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(correlation);
 
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginWriteAsync(db, token);
-        await using var engine = dialect.Open(db);
-        if (await HoldRecordedValueAsync(dialect, engine, tenant, reference, activityExecution, revision, ordinal, token) is not { } row) return null;
-        var now = await dialect.ReadTimeAsync(db, token);
+        await using var store = await StoreTransaction.OpenAsync(create, token);
+        if (await HoldRecordedValueAsync(store, tenant, reference, activityExecution, revision, ordinal, token) is not { } row) return null;
+        var now = await store.Dialect.ReadTimeAsync(store.Db, token);
         if (row.ExpiresAt <= now) return new(ActorRecordedValueStatus.Expired, null);
         var status = (ActorRecordedValueStatus)row.Status;
         if (status != ActorRecordedValueStatus.Recorded) return new(status, null);
 
-        engine.Add(new RecordedValueReadEntity
+        store.Engine.Add(new RecordedValueReadEntity
         {
             Id = Guid.NewGuid().ToString("N"), Tenant = tenant, Reference = reference, Revision = revision, Ordinal = ordinal, ReadAt = now,
             Subject = subject, Correlation = correlation
         });
-        await engine.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
+        await store.Engine.SaveChangesAsync(token);
+        await store.CommitAsync(token);
         return new(status, row.Payload);
     }
 
     internal async Task<bool> EraseRecordedValueAsync(string tenant, string reference, string activityExecution, long revision, int ordinal,
         CancellationToken token)
     {
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginWriteAsync(db, token);
-        await using var engine = dialect.Open(db);
-        if (await HoldRecordedValueAsync(dialect, engine, tenant, reference, activityExecution, revision, ordinal, token) is not { } row) return false;
+        await using var store = await StoreTransaction.OpenAsync(create, token);
+        if (await HoldRecordedValueAsync(store, tenant, reference, activityExecution, revision, ordinal, token) is not { } row) return false;
         if (row.Payload is not null)
         {
             (row.Status, row.ExpiresAt, row.Payload) = ((int)ActorRecordedValueStatus.Erased, null, null);
-            await engine.SaveChangesAsync(token);
-            await transaction.CommitAsync(token);
+            await store.Engine.SaveChangesAsync(token);
+            await store.CommitAsync(token);
         }
         return true;
     }
 
-    private static Task<RecordedValueEntity?> HoldRecordedValueAsync(EngineDialect dialect, ActorFoundationDbContext engine, string tenant, string reference,
+    private static Task<RecordedValueEntity?> HoldRecordedValueAsync(StoreTransaction store, string tenant, string reference,
         string activityExecution, long revision, int ordinal, CancellationToken token) =>
-        dialect.Hold<RecordedValueEntity>(engine,
+        store.Dialect.Hold<RecordedValueEntity>(store.Engine,
             "\"Tenant\" = {0} AND \"Reference\" = {1} AND \"Revision\" = {2} AND \"Ordinal\" = {3} AND \"ActivityExecution\" = {4}",
             tenant, reference, revision, ordinal, activityExecution).SingleOrDefaultAsync(token);
 
     internal async Task<int> ExpireRecordedValuesAsync(string tenant, CancellationToken token)
     {
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginWriteAsync(db, token);
-        await using var engine = dialect.Open(db);
-        var now = await dialect.ReadTimeAsync(db, token);
+        await using var store = await StoreTransaction.OpenAsync(create, token);
+        var now = await store.Dialect.ReadTimeAsync(store.Db, token);
         // Only the keys are read: the payloads that go can be large.
-        var expired = await dialect.HoldFree<RecordedValueEntity>(engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
+        var expired = await store.Dialect.HoldFree<RecordedValueEntity>(store.Engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
                 nameof(RecordedValueEntity.ExpiresAt), RecordedValueExpiryBatch, tenant, now)
             .Select(row => new RecordedValueEntity
             {
@@ -114,10 +105,10 @@ public sealed partial class EfStore
                 ExpiresAt = row.ExpiresAt, Payload = Array.Empty<byte>()
             }).ToListAsync(token);
         if (expired.Count == 0) return 0;
-        engine.AttachRange(expired);
+        store.Engine.AttachRange(expired);
         foreach (var row in expired) (row.Status, row.ExpiresAt, row.Payload) = ((int)ActorRecordedValueStatus.Expired, null, null);
-        await engine.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
+        await store.Engine.SaveChangesAsync(token);
+        await store.CommitAsync(token);
         return expired.Count;
     }
 }

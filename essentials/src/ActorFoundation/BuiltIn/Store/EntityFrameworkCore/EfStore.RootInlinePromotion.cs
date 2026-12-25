@@ -265,12 +265,12 @@ public sealed partial class EfStore : IInlineRootStore
             var preparation = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor,
                 fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), fingerprint, deadline,
                 row.Revision);
-            var priorDeadline = witness is null ? null : await PreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var priorDeadline = witness is null ? null : await PreparedStarts.ReadDeadlineAsync(engine, preparation, ct);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
             var pending = PreparedStartRules.Offer(preparation, spec, issuer);
-            if (priorDeadline is null && !await PreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct))
-                throw new StoreFormatException("The inline root preparation no longer names the selected store.");
+            if (priorDeadline is null) await PreparedStarts.RecordAsync(engine, preparation, StartLabels.Executable(spec), ct);
             await transaction.CommitAsync(ct);
             return (preparation, pending, TimeSpan.FromMilliseconds(preparation.Deadline - now));
         }
@@ -281,7 +281,8 @@ public sealed partial class EfStore : IInlineRootStore
             await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
             if (PreparedStartRules.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
-            await PreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct);
+            await using var engine = EngineDialect.For(db).Open(db);
+            await PreparedStarts.TryRemoveAsync(engine, preparation, ct);
             await transaction.CommitAsync(ct);
         }
     }
@@ -353,8 +354,8 @@ public sealed partial class EfStore : IInlineRootStore
             var now = await ReadInlineClockAsync(db, token);
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= now)
                 return false;
-            if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
-                checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
+            if (!await PreparedStarts.TryCreateAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
+                checked(now + ReceiptWindow), requiresPreparation: SharedStart is null, token))
                 return false;
             await AppendRunJournalAsync(db, Stage.Partition, Position, Stage.Actor, JournalRevision, Journal, token);
             await using var engine = EngineDialect.For(db).Open(db);
@@ -385,15 +386,11 @@ public sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.Database.IsNpgsql()) return (await RootAdmissionStatements.For(db).LockFormatAndReadIssuerAsync(db, token)).Key;
-        await RequireSqliteOperationalFormatAsync(db, token);
-        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-    }
+    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(KernelDb db, CancellationToken token) =>
+        ((await EngineDialect.For(db).HoldFormatAsync(db, token)).Issuer ?? throw StoreIssuer.Missing()).Key;
 
     private static Task<long> ReadInlineClockAsync(KernelDb db, CancellationToken token) =>
-        InlineParkStatements.For(db).ReadClockAsync(db, token);
+        EngineDialect.For(db).ReadTimeAsync(db, token);
 
     private static Task<long?> ReadInlineLeaseUntilAsync(KernelDb db, int partition, long epoch, long? position, CancellationToken token) =>
         (from placement in db.Partitions

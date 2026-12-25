@@ -57,13 +57,11 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
                 var start = new StartSpec(_actorType, intent.SetHeader!, History: History.Minimal);
                 FoundationRootCreator.RequireCreator(intent.Key.CreatorOperation, start);
                 var created = RootCreation.ForSchedule(tenant, intent.Key, start, await transaction.ReadIssuerAsync(token));
-                if (!await transaction.TryCreateRootAsync(tenant, intent.Key, _actorType, created, token))
-                    throw new StoreFormatException("The locked schedule control could not create its schedule root.");
+                await transaction.CreateRootAsync(tenant, intent.Key, _actorType, created, token);
                 next = next with { Reference = created.Reference };
             }
 
-            if (!await transaction.TryWriteControlAsync(next, current, token))
-                throw new StoreFormatException("The schedule control changed before its atomic write.");
+            await transaction.WriteControlAsync(next, token);
             return Result(Contract.ScheduleControlOutcome.Applied, next.Reference);
         }, cancellationToken);
 
@@ -102,6 +100,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
 
         async Task<Contract.Admission> AdmitAsync(IRootScheduleTransaction transaction, CancellationToken token)
         {
+            attempt?.RolledBack(); // The store may run this again.
             await transaction.RequireOwnerAsync(_actorType, token);
             if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);

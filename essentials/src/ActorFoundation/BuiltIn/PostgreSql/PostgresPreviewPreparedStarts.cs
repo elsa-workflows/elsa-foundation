@@ -34,6 +34,6 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(scope);
-        return new(new PostgresRootAdmission.StartStore(open), scope);
+        return new(new AdmissionStore(open), scope);
     }
 }

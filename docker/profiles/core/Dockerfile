@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 
-ARG ELSA_VERSION=specify-release
-ARG PROFILE_BUILDER_IMAGE=elsaworkflows/elsa-foundation-host:builder-${ELSA_VERSION}
-ARG FOUNDATION_IMAGE=elsaworkflows/elsa-foundation-host:${ELSA_VERSION}
+ARG PROFILE_BUILDER_IMAGE
+ARG FOUNDATION_IMAGE
 
 FROM ${PROFILE_BUILDER_IMAGE} AS profile-builder
 WORKDIR /profile

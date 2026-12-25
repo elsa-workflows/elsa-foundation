@@ -69,7 +69,7 @@ internal static class PostgresShippedFormatChecks
             new NativeOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
-        var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
         var scope = EmbeddedTenant.Bind("shipped");
         var operators = ProductStore.OpenIngress(Open, WorkflowActor.WorkflowActor.ActorType,
             (bound, _) => ReferenceEquals(bound, scope), (bound, _) => ReferenceEquals(bound, scope));
@@ -94,7 +94,7 @@ internal static class PostgresShippedFormatChecks
         {
             // A held start answered from its own turn; the job it runs afterwards settles and the root finishes.
             var accepted = await foundation.RequestAsync(scope, new Contract.Target.Start(Start("answer-then-fetch")), "answer-1",
-                Contract.Kinds.Start, null, null, new(null, await clock.ReadReplyTimeAsync(stop) + RequestTimeout), stop);
+                Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             Require(accepted is { Error: null, Channel: "response", Item: JsonNode item } && Values.To<HttpResponse>(item) is { StatusCode: 202 },
                 "a held start is answered with the response its first turn writes");
             var answered = await RootOfAsync("answer-then-fetch", "answer-1");
@@ -457,7 +457,7 @@ internal static class PostgresShippedFormatChecks
             }
             await using var next = open();
             await using var waiting = await next.Database.BeginTransactionAsync(token);
-            var pinning = RootAdmissionStatements.For(next).LockFormatAsync(next, token);
+            var pinning = EngineDialect.For(next).HoldFormatAsync(next, token);
             await BlockedByAsync(pinning, next, migrating);
             Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
             await migration.CommitAsync(token);
@@ -469,7 +469,7 @@ internal static class PostgresShippedFormatChecks
             await TakeMigrationLockAsync(migrating, token);
             await using var strict = open();
             await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
-            var pinning = RootAdmissionStatements.For(strict).LockFormatAsync(strict, token);
+            var pinning = EngineDialect.For(strict).HoldFormatAsync(strict, token);
             await BlockedByAsync(pinning, strict, migrating);
             Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
             await migration.RollbackAsync(token);

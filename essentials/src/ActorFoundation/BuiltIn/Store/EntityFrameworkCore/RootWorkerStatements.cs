@@ -44,11 +44,6 @@ internal abstract class RootWorkerStatements
     internal abstract IQueryable<MessageEntity> TurnInputs(KernelDb db);
 
     /// <summary>
-    /// Reads the pending creator of the root <paramref name="reference"/> for a worker turn that holds no pinned scope.
-    /// </summary>
-    internal abstract Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);
-
-    /// <summary>
     /// The nodes whose lease is live at the statement's start, which admission pressure divides its budget by. One on an
     /// engine without a node table.
     /// </summary>
@@ -106,13 +101,6 @@ internal sealed class PostgresRootWorkerStatements : RootWorkerStatements
     internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) =>
         db.Messages;
 
-    internal override async Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
-        CancellationToken token)
-    {
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-        return await PostgresRootAdmission.ReadPendingCreatorAsync(db, tenant, reference, token);
-    }
-
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<int>("""
             SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_node"
@@ -155,9 +143,6 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
         throw new NotSupportedException("The pinned worker root load requires PostgreSQL.");
 
     internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) => db.Messages;
-
-    internal override Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
-        ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
 
     // The SQLite runtime runs one node.
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) => Task.FromResult(1);

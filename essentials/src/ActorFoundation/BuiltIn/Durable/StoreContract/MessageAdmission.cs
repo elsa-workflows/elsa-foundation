@@ -79,7 +79,7 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
             if (!await HasReceiptAsync()) throw;
             return Duplicate();
         }
-        if (await transaction.TryWriteReceiptAsync(reference, digest, windowMs, token) is not { } until) return Duplicate();
+        if (await transaction.TryAddReceiptAsync(reference, digest, windowMs, token) is not { } until) return Duplicate();
         await transaction.EnqueueAsync(new($"{reference}/{digest}/{Guid.NewGuid():N}", partition, root.Id, kind, header, body, message.Due ?? 0,
             until, message.Reply?.Address), token);
         return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(reference));
@@ -99,7 +99,7 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
         var target = await transaction.LockTargetAsync(root, tenant, reference, token);
         if (target is null && !held)
         {
-            if (await transaction.LockPendingCreatorAsync(reference, token)) return (true, true);
+            if (await transaction.LockPendingCreatorAsync(root, token)) return (true, true);
             // Its first turn may have committed since.
             target = await transaction.LockTargetAsync(root, tenant, reference, token);
         }

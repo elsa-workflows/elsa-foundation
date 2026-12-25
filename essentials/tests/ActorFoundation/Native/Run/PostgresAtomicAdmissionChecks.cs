@@ -32,7 +32,7 @@ internal static class PostgresAtomicAdmissionChecks
         await ProductStore.PrepareAsync(db, stop, Defaults.ServerPartitions);
         await db.Database.ExecuteSqlRawAsync("""CREATE TABLE "AtomicPinFixture" ("Actor" text PRIMARY KEY)""", stop);
 
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var spec = PublicActor.Start(NativeExecutionModel.Start("atomic-admission", Modes.Balanced));
         var scope = ContractScopes.Bind("atomic");
         var offers = new ConcurrentDictionary<string, PendingRootStart>();

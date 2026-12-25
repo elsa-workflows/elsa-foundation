@@ -5,8 +5,7 @@ This profile builds the `elsaworkflows/elsa-essentials-host` image. It starts
 management. The shell file stays mountable at `/app/shells.json`. Development and Production keep their
 standard configuration overlays. The default shell includes User Tasks and Forms for workflows that wait for a human response.
 
-The Docker Images workflow qualifies the architecture-specific build before publishing a candidate under
-`elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. In Production, prepare module schemas before
+The image is published as `elsaworkflows/elsa-essentials-host:$ELSA_VERSION`. In Production, prepare module schemas before
 starting the process with its default Validate policy. Use the same preset and connection settings
 for the migration CLI and the running containers. The workflow engine has its own database and needs its own run of
 the CLI. See [Apply the migrations](#apply-the-migrations).
@@ -16,11 +15,11 @@ To run this image with Studio and PostgreSQL on one machine, use [`docker-compos
 
 ## Database presets
 
-Set `ELSA_VERSION` to the release tag suffix and pull the canonical Essentials image.
-Use the preset files from the build artifact for that same release.
+Set `ELSA_VERSION` to the release you want and pull its image. Use the preset files from the commit that the image was
+built from, which its `org.opencontainers.image.revision` label names.
 
 ```sh
-image="elsaworkflows/elsa-essentials-host:profile-${ELSA_VERSION}"
+image="elsaworkflows/elsa-essentials-host:${ELSA_VERSION}"
 docker pull "$image"
 ```
 
@@ -64,7 +63,7 @@ docker run --rm -v "$PWD/elsa-cli:/cli" mcr.microsoft.com/dotnet/sdk:10.0 \
 
 export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<Actor Foundation database>"
 docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
-  --entrypoint sh "elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION" -ec '
+  --entrypoint sh "elsaworkflows/elsa-essentials-host:$ELSA_VERSION" -ec '
     apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
     $apply --restore --all
     $apply --modules ActorFoundation --connection-env ELSA_ENGINE_CONNECTION'
@@ -103,9 +102,7 @@ Start with an empty one. See the
 
 ## Build
 
-To build locally, copy this directory, select the matching released Foundation and builder version, and follow
-the [lock and build steps](../README.md#generate-and-review-locks). Keep the `settings` directory and both shell
-files in the build context. `settings/appsettings.json` and `settings/appsettings.Production.json` layer onto the
+[Build the image from your checkout](../README.md#build-essentials-from-your-checkout). `settings/appsettings.json` and `settings/appsettings.Production.json` layer onto the
 Foundation settings at image build time. The runtime and migration CLI both see them in the standard files.
 
 Nuplane admits each curated archive using its version and SHA-512 lock. The writable watched `/app/packages`

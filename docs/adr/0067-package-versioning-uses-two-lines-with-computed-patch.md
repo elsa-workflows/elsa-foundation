@@ -210,15 +210,11 @@ source of the qualified composition and reproducible installation defaults.
 
 Before any stable-label change can enable ordinary publication, implement explicit candidate and
 promotion gates across all producer workflows. Candidate production writes neither public feeds nor
-publish-state. The guards that exist today and must keep holding are: the `Packages` workflow refuses every
-GitHub Release except the metadata-only contributor checkpoint; `docker.yml` admits only successful
-`Packages` runs from `push` or `workflow_dispatch`; and `studio-docker.yml` has its own admission, which
-for package-backed images requires a `Studio Packages` run whose publish target is `feedz-preview` or
-`public-release` with the repository publishing gate enabled. Two further paths need explicit change
+publish-state. The guard that exists today and must keep holding is that the `Packages` workflow refuses every
+GitHub Release except the metadata-only contributor checkpoint. One further path needs explicit change
 first: `Studio Packages` has a manual `public-release` target that takes a stable `v4.x.y` tag, derives
 the version from it and rebuilds before publishing when `ELSA_STUDIO_CONSOLIDATED_PUBLISHING` is enabled,
-so it must refuse until promotion replaces it; and candidate results of every producer must be ineligible
-for the `Docker` and `Studio Docker` admissions until artifact promotion is separately authorized. Prevent concurrent allocations from invalidating the frozen plan. Promotion requires
+so it must refuse until promotion replaces it. Prevent concurrent allocations from invalidating the frozen plan. Promotion requires
 separate release authorization and validates the manifest, artifact identity, expected state and
 destination versions; partial writes resume from the same approved artifacts with durable
 per-destination outcomes. A matching input fingerprint alone is not sufficient evidence of exact

@@ -193,12 +193,11 @@ through the [Release workflow](../.github/workflows/release.yml).
 
 ## Docker
 
-`.github/workflows/studio-docker.yml` publishes three Studio images to Docker Hub.
+These images are published to Docker Hub with each [release and preview](../docs/contributing/releasing.md). Build the Workbench Studio image from source.
 
 | Image | Studio host or profile | Pairs with |
 | --- | --- | --- |
 | `elsaworkflows/elsa-studio` | [Essentials profile](docker/profiles/essentials/README.md) | `elsaworkflows/elsa-essentials-host` |
-| `elsaworkflows/elsa-studio-workbench` | `Elsa.Studio.Workbench.Host` | `elsaworkflows/elsa-workbench` |
 | `elsaworkflows/elsa-studio-foundation` | `Elsa.Studio.Foundation.Host` | The bare `Elsa.Foundation.Host` |
 
 The images serve installed add-on browser files from verified package archives.

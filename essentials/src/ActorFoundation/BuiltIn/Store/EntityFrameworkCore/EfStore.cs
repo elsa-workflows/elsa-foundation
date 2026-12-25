@@ -754,9 +754,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         try
         {
-            var statements = RootAdmissionStatements.For(db);
-            if (sharedInline) db.SharedInlineIssuerKey = (await statements.LockFormatAndReadIssuerAsync(db, cancellationToken)).Key;
-            else await statements.LockFormatAsync(db, cancellationToken);
+            var store = await EngineDialect.For(db).HoldFormatAsync(db, cancellationToken);
+            if (sharedInline) db.SharedInlineIssuerKey = (store.Issuer ?? throw StoreIssuer.Missing()).Key;
         }
         catch (Exception error) when (error is not OperationCanceledException &&
             Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
@@ -1075,11 +1074,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
         async Task<int> DeleteRetiredRowsAsync()
         {
-            var engineDialect = EngineDialect.For(db);
-            await using var transaction = await engineDialect.BeginWriteAsync(db, cancellationToken);
-            await using var engine = engineDialect.Open(db);
-            var rows = await new RetiredRowSweep(db, engine).DeleteAsync(ExpiredRowSweep.Batch, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await using var store = await StoreTransaction.OpenAsync(create, cancellationToken);
+            var rows = await new RetiredRowSweep(store.Db, store.Engine).DeleteAsync(ExpiredRowSweep.Batch, cancellationToken);
+            await store.CommitAsync(cancellationToken);
             return rows;
         }
 

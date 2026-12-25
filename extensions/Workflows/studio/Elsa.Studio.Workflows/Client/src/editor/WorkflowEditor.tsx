@@ -1908,10 +1908,11 @@ export function WorkflowEditor({
       {saveTemplateOpen ? <React.Suspense fallback={<p role="status">Loading template dialog…</p>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
       {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
         inputs={publishedRun.pending.inputs}
+        requiresCorrelationId={publishedRun.pending.requiresCorrelationId}
         editors={runInputEditors}
         busy={!!publishedRun.runningArtifactId}
         returnFocusTo={publishedRun.pending.opener}
-        onSubmit={inputs => { void publishedRun.confirm(inputs); }}
+        onSubmit={(inputs, correlationId) => { void publishedRun.confirm(inputs, correlationId); }}
         onCancel={publishedRun.cancel}
       /> : null}
 

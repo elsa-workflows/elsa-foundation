@@ -36,7 +36,7 @@ internal static class PostgresShippedHistoryChecks
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the history fixture uses an empty PostgreSQL database");
 
         var cold = Store();
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
 
         // A root of the real store path: started, finished, then retired by a selected Delete.

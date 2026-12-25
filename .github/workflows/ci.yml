@@ -139,18 +139,13 @@ jobs:
       - name: Check Studio asset gate
         run: python3 tools/ci/verify-studio-assets.py --self-test
 
-      - name: Check Studio image publishing guards
-        run: |
-          python3 tools/ci/studio_image_tags.py --self-test
-          python3 tools/ci/test_studio_docker_publish.py
-          python3 -m pip install --no-deps --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/image-evidence-python" -r tools/ci/image_evidence_requirements.txt
-          PYTHONPATH="$RUNNER_TEMP/image-evidence-python" python3 -m unittest discover -s tools/ci -p test_verify_image_evidence.py
+      - name: Check the Studio package inventory
+        run: python3 tools/ci/test_verify_studio_nuget_packages.py
 
       - name: Check the resilient Chromium installer
         run: python3 -m unittest discover -s tools/ci -p 'test_install_playwright_chromium.py'
 
-      # The Core pair producer's tools and smoke logic (#6619), with synthetic archives. Nothing is pulled or built; the
-      # Buildx check that builds runs only when CORE_PAIR_TEST_BUILDER names a builder.
+      # The tools and smoke logic of Release images, with synthetic archives. Nothing is pulled or built.
       - name: Check the Docker profile tools
         run: python3 -m unittest discover -s tools/docker-profiles -p 'test_*.py'
 

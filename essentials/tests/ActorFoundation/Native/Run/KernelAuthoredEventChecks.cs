@@ -247,7 +247,7 @@ internal static partial class KernelAuthoredEventChecks
             ? await PostgresPreviewHosting.OpenFoundationAsync(OpenPostgres, model.Type, requests, cancellationToken: token)
             : await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(OpenPostgres, model.Type, authorizeOperator, requests, cancellationToken: token);
         var hosted = await StartPostgresAsync(token);
-        var admission = new PostgresRootAdmission(OpenPostgres, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(OpenPostgres, TimeSpan.FromHours(1));
         var port = eventStarts ? new EventStartPort(
             (scope, slot, revision, registrations, ct) => admission.ApplyEventStartsAsync(scope.Tenant, slot, revision, registrations, ct),
             (scope, after, ct) => admission.ListEventStartsAsync(scope.Tenant, after, ct),

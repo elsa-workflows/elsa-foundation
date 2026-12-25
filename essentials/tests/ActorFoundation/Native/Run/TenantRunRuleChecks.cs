@@ -43,14 +43,14 @@ internal static class TenantRunRuleChecks
             if (postgres)
             {
                 await ProductStore.PrepareAsync(Open, token);
-                var admission = new PostgresRootAdmission(Open, TimeSpan.Zero);
+                var admission = new RootAdmission(Open, TimeSpan.Zero);
                 reference = (await admission.AdmitAsync(Tenant, "root", new(Waiting.ActorType, "root"), cancellationToken: token)).Reference;
             }
             else
             {
                 await using var db = Open();
                 await ProductStore.PrepareAsync(db, token);
-                reference = (await new SqliteRootAdmission(Open, TimeSpan.Zero)
+                reference = (await new RootAdmission(Open, TimeSpan.Zero)
                     .StartAsync(Tenant, "root", new(Waiting.ActorType, "root"), null, null, token)).Actor!.Value.Id;
             }
 
