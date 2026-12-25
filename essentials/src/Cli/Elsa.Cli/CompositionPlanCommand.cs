@@ -55,7 +55,7 @@ internal static class CompositionPlanCommand
         var authored = SelectionJsonReader.ParseComposition(ReadInput(result.GetRequiredValue(compositionOption)));
         var catalog = result.GetValue(catalogOption) is { } catalogPath
             ? SelectionJsonReader.ParseCatalog(ReadInput(catalogPath))
-            : FoundationSelectionCatalog.LoadFor(authored.Catalog);
+            : FoundationSelectionCatalog.Load();
         var profiles = (result.GetValue(workspaceProfileOption) ?? [])
             .Select(path => SelectionJsonReader.ParseWorkspaceProfile(ReadInput(path)))
             .ToArray();

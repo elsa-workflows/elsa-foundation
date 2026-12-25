@@ -3,8 +3,8 @@ using System.Text.Json;
 using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
-using History = Kernel.Durable.History;
 using IActorType = Kernel.Foundation.Contracts.IActorType;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -17,20 +17,6 @@ public sealed partial class EfStore
             AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id")
             AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" m
                 WHERE m."Partition" = i."Partition" AND m."Target" = i."Id" AND NOT m."Done")
-        """;
-
-    // How long the row of a deleted run answers late questions, such as whether a start that nobody confirmed took place.
-    // The Runtime database can be away that long without a second start.
-    private static readonly TimeSpan RetiredRowWindow = TimeSpan.FromDays(7);
-
-    /// <summary>
-    /// The columns of a retired run <c>i</c>. Only its identity, status and end remain, for one <see cref="RetiredRowWindow"/>.
-    /// </summary>
-    internal static string RetiredColumns(KernelDb db) => $"""
-        "State" = 'null', "Header" = NULL, "StateWire" = NULL, "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1,
-            "History" = {(int)History.Minimal}, "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true, "Parent" = NULL,
-            "Revision" = "Revision" + 1, "WriteRevision" = "Revision" + 1,
-            "KeepUntil" = {JournalStatements.For(db).Clock} + {(long)RetiredRowWindow.TotalMilliseconds}
         """;
 
     internal sealed record RetiredRoot(string Tenant, string Reference, string Actor, int Partition);
@@ -55,7 +41,7 @@ public sealed partial class EfStore
         var (windows, now) = await statements.ReadSweepPolicyAsync(db, scope.Tenant, type, token);
         var page = await ReadExpiredRootsAsync(db, scope.Tenant, windows, now, limit, from, token);
         var (free, unreadable) = await ReadUnprotectedAsync(db, scope.Tenant, actorType, actor, page, now, token);
-        var deleted = free.Count == 0 ? 0 : await RetireExpiredAsync(db, free, token);
+        var deleted = free.Count == 0 ? 0 : await RetireExpiredAsync(db, free, now, token);
         await transaction.CommitAsync(token);
         return new(deleted, unreadable, page.Length == limit ? new(page[^1].EndedAt, page[^1].Reference) : null);
     }
@@ -122,7 +108,7 @@ public sealed partial class EfStore
         }
     }
 
-    private static async Task<int> RetireExpiredAsync(KernelDb db, List<object[]> free, CancellationToken token)
+    private static async Task<int> RetireExpiredAsync(KernelDb db, List<object[]> free, long now, CancellationToken token)
     {
         var rows = JournalStatements.For(db).JsonRows("r", [("vActor", "text"), ("vRevision", "bigint")]);
         // An admission shares the run's row until it commits its message. Lock first, so that the next statement sees that message.
@@ -133,12 +119,15 @@ public sealed partial class EfStore
                 """, JsonSerializer.Serialize(free)).ToListAsync(token)).ToHashSet(StringComparer.Ordinal);
             free = free.FindAll(row => locked.Contains((string)row[0]));
         }
-        var retired = await db.Database.SqlQueryRaw<RetiredRoot>($"""
-            UPDATE "elsa_engine_actor" AS i SET {RetiredColumns(db)}
-            FROM {rows} WHERE i."Id" = r."vActor" AND i."Revision" = r."vRevision" AND NOT i."Retired" AND {NothingLeftToDo}
-            RETURNING "Tenant", "Reference", "Id" AS "Actor", "Partition"
+        var expired = await db.Database.SqlQueryRaw<RetiredRoot>($"""
+            SELECT i."Tenant", i."Reference", i."Id" AS "Actor", i."Partition" FROM "elsa_engine_actor" i JOIN {rows}
+                ON i."Id" = r."vActor" AND i."Revision" = r."vRevision" WHERE NOT i."Retired" AND {NothingLeftToDo}
             """, JsonSerializer.Serialize(free)).ToListAsync(token);
-        if (retired.Count != 0) await RootRetirementStatements.DeleteRootDataAsync(db, retired, token);
-        return retired.Count;
+        if (expired.Count == 0) return 0;
+        await using var engine = EngineDialect.For(db).Open(db);
+        var ids = expired.Select(root => root.Actor).ToArray();
+        await DeletionWriter.RetireAsync(engine.Set<StoredActor>().Where(row => ids.Contains(row.Id)), now, token);
+        await RootRetirementStatements.DeleteRootDataAsync(db, expired, token);
+        return expired.Count;
     }
 }

@@ -1,19 +1,19 @@
 using System.Data.Common;
 using System.Diagnostics;
-using Kernel.EntityFramework;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Kernel.Native.Run;
 
 /// <summary>
-/// Plants one leftover per commit in front of the statement that rereads a run before it ends or retires, inside the engine's own
+/// Plants one leftover per commit in front of the statement that holds a run before it is deleted, inside the engine's own
 /// transaction. SQLite has one writer, so no other owner can get between the engine's first read and this statement. A refused
 /// commit rolls the leftover back with everything else, and the owner reads the command again.
 /// </summary>
 internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
 {
-    /// <summary>What a run cannot have when it ends or retires.</summary>
+    /// <summary>What a run cannot have when it is deleted.</summary>
     internal static readonly string[] Leftovers =
     [
         """UPDATE "elsa_engine_actor" SET "Jobs" = '[]' WHERE "Id" = $actor""",
@@ -37,18 +37,17 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
     private readonly List<IDisposable> _listeners = [];
     private readonly IDisposable _all;
     private readonly string _actor;
-    private readonly string _statement;
     private readonly string[] _leftovers;
     private int _reads;
     private Exception? _failure;
 
-    internal SqliteLeftoverProbe(string actor, string statement, string[]? leftovers = null)
+    internal SqliteLeftoverProbe(string actor, string[]? leftovers = null)
     {
-        (_actor, _statement, _leftovers) = (actor, statement, leftovers ?? Leftovers);
+        (_actor, _leftovers) = (actor, leftovers ?? Leftovers);
         _all = DiagnosticListener.AllListeners.Subscribe(this);
     }
 
-    /// <summary>How often the engine reread the run: once for each refused leftover, and once for the commit that landed.</summary>
+    /// <summary>How often the engine held the run: once for each refused leftover, and once for the commit that landed.</summary>
     internal int Reads => Volatile.Read(ref _failure) is { } failure
         ? throw new InvalidOperationException("The fixture could not leave a row behind.", failure)
         : Volatile.Read(ref _reads);
@@ -61,8 +60,8 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
 
     public void OnNext(KeyValuePair<string, object?> entry)
     {
-        if (entry.Value is not CommandEventData { Context: KernelDb, Command: { Transaction: not null } command } ||
-            !command.CommandText.Contains(_statement, StringComparison.Ordinal) ||
+        if (entry.Value is not CommandEventData { Context: ActorFoundationDbContext, Command: { Transaction: not null } command } ||
+            !command.CommandText.Contains("SELECT * FROM \"elsa_engine_actor\" WHERE \"Id\" =", StringComparison.Ordinal) ||
             !command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, _actor))) return;
         var read = Interlocked.Increment(ref _reads);
         if (read > _leftovers.Length) return;

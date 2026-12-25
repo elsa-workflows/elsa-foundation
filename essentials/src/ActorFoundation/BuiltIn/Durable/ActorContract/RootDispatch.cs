@@ -80,19 +80,15 @@ internal sealed partial class ActorAdapter
                 facts.Mark != command.RootParkMark ? "selection"
             : facts.Clearing is not null ? "clearing"
             : command.RecoverMode == Durable.ParkRecoveryMode.Retry && !retriesFailed ? "failed-delivery"
-            : roots is not null && !facts.FitsPage ? "page"
-            : !CanRecoverRootWaits(row, facts, rearms, subscriptions) ? "plan" : !facts.FitsPage ? "page" : null;
-        var proposed = Outcome(reason, reason is null && rearms.Count != 0 ? rearms.ToArray() : null);
-        if (proposed.FoundationRootTimerRearms is { } recipes && issueSelf?.CheckTimerRearms is { } check)
-            proposed.PrepareCommand = async token =>
-                await check(row.Id, message.Target.Partition, recipes, token) ? proposed : Outcome("plan", null);
-        return proposed;
+            : !facts.Page.Fits ? "page"
+            : !CanRecoverRootWaits(row, facts, rearms, subscriptions) ? "plan" : null;
+        return Outcome(reason, reason is null && rearms.Count != 0 ? rearms.ToArray() : null);
 
         Durable.TurnOutcome Outcome(string? refusal, Durable.ParkTimerRecipe[]? recipes)
         {
             var revision = checked(row.Revision + 1);
             var next = refusal is null ? row with
-                { Status = Durable.InstanceStatus.Running, Fault = null, Jobs = facts.RecoveredJobRegistry, Revision = revision }
+                { Status = Durable.InstanceStatus.Running, Fault = null, Jobs = facts.RemainingJobs, Revision = revision }
                 : row with { Revision = revision };
             return new(input.Actor)
             {
@@ -100,22 +96,17 @@ internal sealed partial class ActorAdapter
                 FoundationRootTimerRearms = recipes,
                 Subscribed = refusal is null ? subscriptions : [],
                 Journal = refusal is null
-                    ? Durable.Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Arrived + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
+                    ? Durable.Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Page.Rows + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
                     : Durable.Json.Write(new { Outcome = "refused", Operation = message.Id, Reason = refusal })
             };
         }
     }
 
-    // S5a: a composed Park set delivers an operator command to a parked root. A Park keeps the row's Suspended flag
-    // (ActorAdapter.Park), so a root parked while suspended is reached the same way. S5b: a Terminate that names the
-    // root's Park ends it in one fenced commit when its kept rows fit one page, as the in-memory drain's Complete does:
-    // Cancelled and no longer suspended, journalled "terminated" with the rows it cleared, and a held caller answered once.
-    // Any other command is consumed and refused with a journalled reason at the next revision, and the Park and checkpoint
-    // stay as they are: "parked" for one that names no Park (admitted before the Park opened), "selection" for a stale
-    // Park, "outstanding" for a row with jobs, children or custom handles (the end cannot cancel or cascade them yet, and
-    // retirement refuses them), "clearing" for one that names a Park being cleared. A held caller of a refused command is
-    // answered with the refusal. S5b-2: a Park larger than one page opens a clearing ("clearing" entry, held caller answered
-    // "started"); each store control clears the next page, and the page that leaves nothing kept ends the root.
+    // What an operator's command does to a failed workflow. A Terminate or Delete that names its park ends the workflow when one commit can
+    // clear everything that the workflow keeps. Otherwise it clears the first page and answers "started", and each reminder to itself clears
+    // the next one. Any other command is refused with a reason in the journal, and the workflow stays as it is: "parked" for one that names no
+    // park, "selection" for one that names an earlier park, "outstanding" while the workflow has work that its end can't settle, and "clearing"
+    // for one that names a park that is being cleared.
     private Durable.TurnOutcome? RefuseOnParkedRoot(Durable.TurnInput input)
     {
         if (roots is null || input.Row is not
@@ -138,19 +129,19 @@ internal sealed partial class ActorAdapter
             {
                 null => null, "Protected" => "protected", _ => "unavailable"
             };
-        if (reason is null && !facts!.FitsPage)
+        if (reason is null && !facts!.Page.Fits)
         {
             var page = new Durable.TurnOutcome(input.Actor)
             {
                 Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [refused],
-                Journal = clear ? null : Durable.Json.Write(new { Outcome = "clearing", Operation = control.Id, Cleared = facts.Page })
+                Journal = clear ? null : Durable.Json.Write(new { Outcome = "clearing", Operation = control.Id, Cleared = facts.Page.Rows })
             };
             page.ReplyTo(refused, "started");
             return page;
         }
         if (reason is null)
         {
-            var cleared = facts!.Cleared + facts.Arrived + facts.Consumed;
+            var cleared = facts!.Cleared + facts.Page.Rows;
             if (control.Kind == Durable.Kinds.Delete) return DeleteParkedRoot(input, row, refused, cleared, clear);
             var ended = row with
             {
@@ -265,7 +256,6 @@ internal sealed partial class ActorAdapter
     private bool CanRecoverRootWaits(Durable.InstanceRow row, Durable.FoundationRootParkFacts facts,
         List<Durable.ParkTimerRecipe> rearms, List<Durable.SubscriptionRow> subscriptions)
     {
-        if (row.Jobs != facts.RecoverableJobRegistry) return false;
         if (roots is not null && row is { FoundationNullState: true, Parent: null })
         {
             if (facts.KeepsInlineRetry)
@@ -319,11 +309,10 @@ internal sealed partial class ActorAdapter
     {
         bytes = 0;
         if (timers.Count == 0) return true;
-        if (roots is null || facts.RestorableTimers is null ||
+        if (roots is null || issueSelf is not { } issuer || facts.Timers is null ||
             timers.Count > Durable.InMemoryStore.MaxRestoreWaits - jobs) return false;
 
-        var saved = Durable.DurableKeyJson.Read<Durable.FoundationRootParkTimer[]>(facts.RestorableTimers)
-            .ToDictionary(timer => timer.Id, StringComparer.Ordinal);
+        var kept = facts.Timers.ToDictionary(timer => timer.Id, StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var timer in timers)
         {
@@ -332,20 +321,14 @@ internal sealed partial class ActorAdapter
             if (!Durable.FoundationSelfSend.IsSelfInput(envelope, row.Id, row.Creation) ||
                 !Durable.FoundationMetadataLimits.FitsComposed(envelope))
                 return false;
-            if (saved.TryGetValue(timer.Id, out var proof))
+            var recipe = new Durable.ParkTimerRecipe(timer.Id, timer.Kind, timer.Payload, timer.Due);
+            bytes += recipe.RestoreBytes;
+            if (kept.TryGetValue(timer.Id, out var pending))
             {
-                if (proof.Envelope != Durable.FoundationRootParkTimer.Digest(envelope)) return false;
-                bytes += Durable.InMemoryStore.RestoreWaitAllowance + proof.Bytes;
+                if (pending != envelope) return false;
             }
-            else
-            {
-                if (issueSelf is not { RearmsTimers: true } issuer ||
-                    !Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Durable.CreationProtocol.Origin(row.Id, row.Creation), timer.Id))
-                    return false;
-                var recipe = new Durable.ParkTimerRecipe(timer.Id, timer.Kind, timer.Payload, timer.Due);
-                bytes += Durable.FoundationRootParkTimer.RearmBytes(recipe);
-                rearms.Add(recipe);
-            }
+            else if (Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Durable.CreationProtocol.Origin(row.Id, row.Creation), timer.Id)) rearms.Add(recipe);
+            else return false;
             if (bytes > Durable.InMemoryStore.MaxRestoreBytes) return false;
         }
         return true;

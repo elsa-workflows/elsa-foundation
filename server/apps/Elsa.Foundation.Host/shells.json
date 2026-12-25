@@ -10,7 +10,6 @@
           "Events": {},
           "Tasks": {},
           "Mediator": {},
-          "MemoryCache": {},
           "Serialization": {},
           "FileSystemDistributedLocking": {},
           "ApiCapabilities": {},

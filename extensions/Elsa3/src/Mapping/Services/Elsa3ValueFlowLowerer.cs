@@ -637,14 +637,16 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         {
             var variableName = accessors.SetVariableNames.GetValueOrDefault(property.Activity) ?? "?";
             if (!expression.Type.Equals("JavaScript", StringComparison.OrdinalIgnoreCase) ||
-                Elsa3StoredValueConversion.Apply(expression.Value, converted.Source, setTarget, variableName) is not { } source)
+                Elsa3ValueConversion.Apply(expression.Value, converted.Source, setTarget, $"variable '{variableName}'") is not { } source)
             {
                 var (message, guidance) = TypedSetFromExpression(property, setTarget, variableName);
                 diagnostics.Add(CreateDiagnostic(input, property, Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression, message, guidance, property.JsonPath));
                 return;
             }
-            converted = new(converted.Language, source, converted.ResultType, converted.Parameters, converted.Options, converted.CapabilityProfile);
+            converted = WithSource(converted, source);
         }
+        else if (InputConversion(definition, property, converted, accessors) is { } source)
+            converted = WithSource(converted, source);
 
         property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
             property.Value,
@@ -712,6 +714,55 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     null,
                     Elsa3MigrationDiagnosticSeverity.Warning));
             }
+        }
+    }
+
+    private static ExpressionDefinition WithSource(ExpressionDefinition expression, string source) =>
+        new(expression.Language, source, expression.ResultType, expression.Parameters, expression.Options, expression.CapabilityProfile);
+
+    /// <summary>
+    /// The script with Elsa 3's conversion to the boolean, string or number input it is bound to, when what it returns
+    /// shows that Elsa 4 would not take it as Elsa 3 did: a value of another kind, or one whose kind can differ, such as a
+    /// loop's current item. Null leaves the script as it is, also when the kind of its result
+    /// does not show; Elsa 4 then fails the activity on a value of another kind.
+    /// </summary>
+    private static string? InputConversion(Elsa3WorkflowDefinition definition, ActivityProperty property, ExpressionDefinition converted, AccessorScope accessors)
+    {
+        var type = converted.ResultType;
+        if (property.InputContract is null || !converted.Language.Equals("JavaScript", StringComparison.OrdinalIgnoreCase) ||
+            type.CollectionKind != CollectionKind.Single || Elsa3ScriptResultKinds.ScalarTarget(type.Alias) is not { } target)
+            return null;
+
+        var kind = Elsa3ScriptResultKinds.Infer(property.Expression!.Value);
+        if (kind == Elsa3ScriptResultKind.Unknown)
+            kind = Elsa3ScriptResultKinds.Infer(converted.Source, ReadKind);
+        return kind is Elsa3ScriptResultKind.Unknown or Elsa3ScriptResultKind.Null || Elsa3ScriptResultKinds.Fits(kind, target)
+            ? null
+            : Elsa3ValueConversion.Convert(converted.Source, type, $"input '{property.PropertyName}'");
+
+        Elsa3ScriptResultKind ReadKind(string surface, string name) =>
+            converted.Parameters.GetValueOrDefault(surface == ExpressionParameterSurfaces.Variables ? ExpressionParameterSurfaces.VariablesKey(name) : name) switch
+            {
+                VariableExpressionParameterBinding { DeclaringScopeNodeId: VariableReference.WorkflowScopeId } read =>
+                    Declared(definition.Variables.FirstOrDefault(variable => variable.Id == read.VariableKey)),
+                VariableExpressionParameterBinding read when accessors.ContainerVariables(property.Activity, name)
+                    .FirstOrDefault(item => item.ScopeNodeId == read.DeclaringScopeNodeId && item.Variable.Id == read.VariableKey).Variable is { } variable => Declared(variable),
+                VariableExpressionParameterBinding { VariableKey: "currentItem" } => Elsa3ScriptResultKind.Any,
+                VariableExpressionParameterBinding { VariableKey: "index" or "currentIndex" } => Elsa3ScriptResultKinds.OfDeclared("Int32"),
+                WorkflowRequestExpressionParameterBinding { Path: null } read when definition.Inputs.FirstOrDefault(item => item.Name == read.MemberKey) is { } item =>
+                    DeclaredKind(item.Type, isArray: false),
+                _ => Elsa3ScriptResultKind.Unknown
+            };
+
+        static Elsa3ScriptResultKind Declared(Elsa3Variable? variable) =>
+            variable is null ? Elsa3ScriptResultKind.Unknown : DeclaredKind(variable.TypeName, variable.IsArray);
+
+        static Elsa3ScriptResultKind DeclaredKind(string? typeName, bool isArray)
+        {
+            var name = SimpleName((typeName ?? string.Empty).Split(',')[0]);
+            return isArray ? Elsa3ScriptResultKind.Array
+                : name.Length == 0 || IsUntypedName(name) ? Elsa3ScriptResultKind.Any
+                : Elsa3ScriptResultKinds.OfDeclared(name);
         }
     }
 
@@ -1916,7 +1967,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// Elsa 4 turns that text into the URI at run time, as Elsa 3 did. Any other typed member
     /// keeps the declared Elsa 3 type, so publication still refuses a real mismatch.
     /// What a Set Variable writes into a typed variable declares the variable's type: a Liquid template into a String
-    /// variable always gives text, and a script converts its value (<see cref="Elsa3StoredValueConversion"/>).
+    /// variable always gives text, and a script converts its value (<see cref="Elsa3ValueConversion"/>).
     /// </summary>
     private static TypeReference ExpressionResultType(ActivityProperty property, AccessorScope accessors)
     {
@@ -1950,7 +2001,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
     /// <summary>
     /// The refusal of a Set Variable whose value Elsa 3 converted to the variable's type in a way the converter cannot
-    /// repeat: a script into a type <see cref="Elsa3StoredValueConversion"/> has no rule for (a date, a list), or a
+    /// repeat: a script into a type <see cref="Elsa3ValueConversion"/> has no rule for (a date, a list), or a
     /// Liquid template into anything but a String.
     /// </summary>
     private static (string Message, string Guidance) TypedSetFromExpression(ActivityProperty property, TypeReference variableType, string name)

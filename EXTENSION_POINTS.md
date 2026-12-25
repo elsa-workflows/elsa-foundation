@@ -56,7 +56,6 @@ not automatic constitution violations.
 | Mediator (command / request pipelines) | [`essentials/src/Mediator/Elsa.Mediator/EXTENSION_POINTS.md`](essentials/src/Mediator/Elsa.Mediator/EXTENSION_POINTS.md) |
 | Pipelines (middleware — Core-only, no feature project) | [`essentials/src/Pipelines/Core/EXTENSION_POINTS.md`](essentials/src/Pipelines/Core/EXTENSION_POINTS.md) |
 | Tasks (startup / recurring / background tasks) | [`extensions/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md`](extensions/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md) |
-| Caching (cache manager + change-token signaling) | [`essentials/src/Caching/Memory/EXTENSION_POINTS.md`](essentials/src/Caching/Memory/EXTENSION_POINTS.md) |
 | Serialization (JSON converter sources) | [`essentials/src/Serialization/SystemText/EXTENSION_POINTS.md`](essentials/src/Serialization/SystemText/EXTENSION_POINTS.md) |
 | Locking (distributed lock provider) | [`essentials/src/Locking/FileSystem/EXTENSION_POINTS.md`](essentials/src/Locking/FileSystem/EXTENSION_POINTS.md) |
 | Cluster (membership provider, member report sources and the shared schema dormancy check) | [`essentials/src/Cluster/Core/EXTENSION_POINTS.md`](essentials/src/Cluster/Core/EXTENSION_POINTS.md) |

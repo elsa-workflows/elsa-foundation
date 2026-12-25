@@ -476,21 +476,22 @@ jobs:
         shell: bash
         run: dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --configuration Debug --no-restore --filter 'FullyQualifiedName~WriteLineBoundInputExecutionTests'
 
-      - name: Test strict result verdict and run the owned backend journey
+      - name: Run the owned backend journey
         id: platform-journey
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
-            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Test-WorkflowFlowVerdict.ps1
-            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Test-SequenceWorkflowVerdict.ps1
             powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Test-SourceEditTrxVerdict.ps1
             powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Invoke-PlatformSourceJourney.ps1
           else
-            pwsh -NoProfile -File e2e-tests/Test-WorkflowFlowVerdict.ps1
-            pwsh -NoProfile -File e2e-tests/Test-SequenceWorkflowVerdict.ps1
             pwsh -NoProfile -File e2e-tests/Test-SourceEditTrxVerdict.ps1
             pwsh -NoProfile -File e2e-tests/Invoke-PlatformSourceJourney.ps1
           fi
+
+      - name: Run every end-to-end script against a Workbench of its own
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./e2e-tests/Invoke-All.ps1
 
       - name: Verify dotnet run failure propagation
         id: run-profile-negative-control

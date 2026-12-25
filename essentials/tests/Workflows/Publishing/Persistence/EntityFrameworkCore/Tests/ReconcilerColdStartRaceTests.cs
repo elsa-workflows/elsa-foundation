@@ -130,6 +130,10 @@ public sealed class ReconcilerColdStartRaceSqliteTests : IAsyncLifetime
         new SourcePublicationRace(PublishingNativeProvider.Sqlite, Databases).LayoutLandingAfterTheAbsenceCheckAsync(landed);
 
     [Fact]
+    public Task An_identical_publication_landing_before_the_type_key_check_is_already_published() =>
+        new SourcePublicationRace(PublishingNativeProvider.Sqlite, Databases).IdenticalLandingBeforeTheTypeKeyCheckAsync();
+
+    [Fact]
     public async Task Two_scopes_reconciling_the_same_source_keep_their_own_version_publication_and_source_reference()
     {
         // The derived version id leaves the scope out, so both scopes store the version under one id. Every record that
@@ -243,6 +247,10 @@ public sealed class ReconcilerColdStartRacePostgreSqlTests(PublishingPostgreSqlC
     [InlineData(LandedPublication.AnotherVersionsLayout)]
     public async Task A_publication_landing_between_the_absence_check_and_the_layout_read_counts_only_when_identical(LandedPublication landed) =>
         await new SourcePublicationRace(PublishingNativeProvider.PostgreSql, await CreateDatabasesAsync()).LayoutLandingAfterTheAbsenceCheckAsync(landed);
+
+    [SkippableFact]
+    public async Task An_identical_publication_landing_before_the_type_key_check_is_already_published() =>
+        await new SourcePublicationRace(PublishingNativeProvider.PostgreSql, await CreateDatabasesAsync()).IdenticalLandingBeforeTheTypeKeyCheckAsync();
 
     /// <summary>Creates this run's database for each module on the server, with its schema.</summary>
     private async Task<ReconcilerDatabases> CreateDatabasesAsync()
@@ -612,10 +620,28 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
         }
     }
 
-    private async Task PublishAsync(ActivityDefinitionVersion version, params IInterceptor[] designInterceptors)
+    /// <summary>
+    /// Another node publishes this version after this node found its definition absent and before it checks that the type
+    /// key is free. The key is then taken by this very activity, which is no reason to refuse it.
+    /// </summary>
+    public async Task IdenticalLandingBeforeTheTypeKeyCheckAsync()
+    {
+        var landing = new BeforeFirstReadInterceptor(
+            "elsa_activity_definitions", () => PublishAsync(Version("a")), filteredOn: nameof(ActivityDefinition.ActivityTypeKey));
+
+        var result = await PublishAsync(Version("a"), landing);
+
+        Assert.True(landing.Fired);
+        Assert.Same(ActivitySourceVersionPublicationResult.Published, result);
+        await using var design = provider.Design(databases.ActivitiesDesign, []);
+        Assert.Single(await design.ActivityDefinitions.AsNoTracking().ToListAsync());
+        Assert.Single(await design.ActivityDefinitionVersionPublications.AsNoTracking().ToListAsync());
+    }
+
+    private async Task<ActivitySourceVersionPublicationResult> PublishAsync(ActivityDefinitionVersion version, params IInterceptor[] designInterceptors)
     {
         await using var scope = OpenScope(designInterceptors);
-        await new SourceOwnedActivityVersionPublisher(
+        return await new SourceOwnedActivityVersionPublisher(
             new ReconcilerColdStartRace.RecordingSourceCommit(scope.SourceCommand, commits),
             scope.DesignStores,
             ReconcilerColdStartRace.CreateNodeCompiler(),

@@ -76,7 +76,7 @@ internal static class QualifiedParkedWorkerResultChecks
             Check(parked.Root is { Status: InstanceStatus.Faulted, ParkAt: not null } &&
                 parked.Root.State == before.Root.State && parked.Root.Jobs == before.Root.Jobs &&
                 parked.A == before.A && parked.B == before.B && parked.Rows.SequenceEqual(before.Rows) &&
-                ProtectedExactly(parked) && parked.Rows.Length == 4 &&
+                parked.Rows.Length == 4 &&
                 firstActor.Entries == 0 && firstActor.Applications == 0, "Park preserves both original generations, grants and four exact protected rows");
             Describe("parked", parked);
 
@@ -89,7 +89,7 @@ internal static class QualifiedParkedWorkerResultChecks
                     "jobs that have started keep their grants and save their results while their workflow is parked");
                 var unchanged = await SnapshotAsync(a, b);
                 Check(SamePark(parked, unchanged) && unchanged.A == (parked.A with { LeaseUntil = renewed!.LeaseUntil }) && unchanged.B == parked.B &&
-                    unchanged.Rows.SequenceEqual(parked.Rows) && unchanged.Protected.SequenceEqual(parked.Protected),
+                    unchanged.Rows.SequenceEqual(parked.Rows),
                     "the renewal preserves both parked slots and protected pairs");
                 await first.Node.StopAsync(token);
                 return 0;
@@ -107,7 +107,7 @@ internal static class QualifiedParkedWorkerResultChecks
                 var expiry = await SnapshotAsync(a, b);
                 Console.WriteLine($"expiry at={expiryAt} leaseUntil={a.LeaseUntil} freed={expired} slots={expiry.A.Slot},{expiry.B.Slot}");
                 Check(expiryAt < b.Deadline && SamePark(parked, expiry) &&
-                    expiry.Rows.SequenceEqual(parked.Rows) && expiry.Protected.SequenceEqual(parked.Protected) &&
+                    expiry.Rows.SequenceEqual(parked.Rows) &&
                     expiry.B == parked.B && (expired ? expiry.A is { Slot: null, LeaseUntil: null, EnteredAt: null } : expiry.A == parked.A),
                     "expiration leaves the parked checkpoint, raw pairs and unrelated B unchanged");
                 await first.Node.StopAsync(token);
@@ -154,12 +154,11 @@ internal static class QualifiedParkedWorkerResultChecks
                 Check(scenario is "timely" or "staged" or "lost-ack" or "receipt-expiry" && after.Clock < b.Deadline &&
                     after.B is { Slot: null, LeaseUntil: null, ReceiptUntil: not null, Receipt: not null } &&
                     after.Rows is [_, _, { Generation: 1, Kind: Kinds.JobFinished, Due: 0, Payload: not null } recorded] &&
-                    Json.Read<JobFinished>(recorded.Payload) == value && ProtectedExactly(after),
-                    "one exact B result and receipt replace only B's protected pair and release only B's slot before the deadline");
+                    Json.Read<JobFinished>(recorded.Payload) == value,
+                    "one exact B result and receipt replace only B's pair and release only B's slot before the deadline");
             else
-                Check((disposition == WorkerResultDisposition.Refused || scenario == "rollback") && after.B == parked.B && after.Rows.SequenceEqual(parked.Rows) &&
-                    after.Protected.SequenceEqual(parked.Protected),
-                    "refusal leaves both protected pairs and active slots intact with no B receipt");
+                Check((disposition == WorkerResultDisposition.Refused || scenario == "rollback") && after.B == parked.B && after.Rows.SequenceEqual(parked.Rows),
+                    "refusal leaves both pairs and active slots intact with no B receipt");
 
             if (scenario is "late" or "stale" or "rollback")
             {
@@ -180,7 +179,7 @@ internal static class QualifiedParkedWorkerResultChecks
                     await store.SweepWorkerReceiptAsync(b.Job.Tenant, token) && !await store.SweepWorkerReceiptAsync(b.Job.Tenant, token),
                     "the expired receipt refuses before cleanup and can be removed exactly once");
                 var cleaned = await SnapshotAsync(a, b);
-                Check(SamePark(after, cleaned) && cleaned.Rows.SequenceEqual(after.Rows) && cleaned.Protected.SequenceEqual(after.Protected) &&
+                Check(SamePark(after, cleaned) && cleaned.Rows.SequenceEqual(after.Rows) &&
                     cleaned.A == after.A && cleaned.B == Assignment.Missing, "receipt cleanup never removes the protected pending result");
                 after = cleaned;
             }
@@ -198,7 +197,7 @@ internal static class QualifiedParkedWorkerResultChecks
             await PassTimeAsync(b.Deadline);
             var cold = await SnapshotAsync(a, b);
             Describe("cold-after-deadline", cold);
-            Check(SamePark(after, cold) && cold.Rows.SequenceEqual(after.Rows) && cold.Protected.SequenceEqual(after.Protected) &&
+            Check(SamePark(after, cold) && cold.Rows.SequenceEqual(after.Rows) &&
                 cold.A == after.A && cold.B == after.B && nextActor.Applications == 0 && nextActor.Entries == 0,
                 "cold reopen preserves the exact disposition, assignment records and protected rows past the original deadline");
             var replay = await nextBinding.SubmitAsync(b, value, retention, token);
@@ -265,14 +264,13 @@ internal static class QualifiedParkedWorkerResultChecks
                 await UntilAsync(first.Node, async () => await RootAsync() is { ParkAt: not null });
                 var broken = await SnapshotAsync(a, b);
                 Describe("broken", broken);
-                Check(broken.Rows is [{ Generation: 0 }, { Generation: 0 }] && ProtectedExactly(broken) && broken.A.Slot == a.Slot,
+                Check(broken.Rows is [{ Generation: 0 }, { Generation: 0 }] && broken.A.Slot == a.Slot,
                     "the Park protects the ticket and deadline of the job that still runs");
                 Check(await store.WorkerJobs.TryRenewWorkerGrantAsync(a, TimeSpan.FromSeconds(45), token) is not null &&
                     await firstBinding.SubmitAsync(a, new(A, Json.Write("value-A"), null), TimeSpan.FromSeconds(45), token) == WorkerResultDisposition.Accepted,
                     "the running job keeps its grant and saves its result in the Park");
                 var saved = await SnapshotAsync(a, b);
-                Check(SamePark(broken, saved) && saved.Rows is [{ Generation: 0, Kind: Kinds.JobFinished }] && ProtectedExactly(saved) &&
-                    firstActor.Applications == 0, "the saved result waits for the Park to end");
+                Check(SamePark(broken, saved) && saved.Rows is [{ Generation: 0, Kind: Kinds.JobFinished }] && firstActor.Applications == 0, "the saved result waits for the Park to end");
 
                 var selection = (await first.Reads.GetAsync(scope, target, token))!.Selection;
                 await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-broken", Contract.Kinds.Recover,
@@ -281,7 +279,7 @@ internal static class QualifiedParkedWorkerResultChecks
                 var recovered = await SnapshotAsync(a, b);
                 Describe("recovered", recovered);
                 Check(recovered.Root is { Status: InstanceStatus.Running, ParkAt: null, Jobs: null } && recovered.Rows.Length == 0 &&
-                    recovered.Protected.Length == 0 && firstActor.Applications == 1 &&
+                    firstActor.Applications == 1 &&
                     Json.Read<State>(recovered.Root.State!).Applied is { Key: A }, "Recover applies A's result once and drops B's broken result");
                 await first.Node.StopAsync(token);
                 return 0;
@@ -291,7 +289,7 @@ internal static class QualifiedParkedWorkerResultChecks
             async Task<long> ClockAsync()
             {
                 await using var clockDb = Open();
-                return await RootSelfStatements.For(clockDb).ReadTimedJobClockAsync(clockDb, token);
+                return await EngineDialect.For(clockDb).ReadTimeAsync(clockDb, token);
             }
 
             async Task UntilAsync(RuntimeNode node, Func<Task<bool>> condition)
@@ -331,16 +329,12 @@ internal static class QualifiedParkedWorkerResultChecks
                     WHERE "Target" = {a.Job.Actor} AND "Partition" = {a.Job.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done"
                     ORDER BY "Seq"
                     """).ToArrayAsync(token);
-                var references = await db.Database.SqlQuery<string>($"""
-                    SELECT "Id" AS "Value" FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {a.Job.Actor}
-                    """).ToArrayAsync(token);
                 var assignments = await db.Database.SqlQuery<AssignmentRead>($"""
                     SELECT "Generation", "Slot", "Worker", "Attempt", "AttemptNumber", "LeaseUntil", "EnteredAt", "Deadline", "ReceiptUntil", "ReceiptResult"
                     FROM "elsa_engine_worker_assignment"
                     WHERE "Tenant" = {Tenant} AND "Actor" = {a.Job.Actor} AND "Partition" = {a.Job.Partition} AND "Creation" = {a.Job.Creation}
                     """).ToArrayAsync(token);
-                return new(image, rows, references.Order(StringComparer.Ordinal).ToArray(),
-                    Find(a.Job.Generation), Find(b.Job.Generation), await ClockAsync());
+                return new(image, rows, Find(a.Job.Generation), Find(b.Job.Generation), await ClockAsync());
 
                 Assignment Find(long generation) => assignments.SingleOrDefault(x => x.Generation == generation) is { } row
                     ? new(row.Slot, row.Worker, row.Attempt, row.AttemptNumber, row.LeaseUntil, row.EnteredAt, row.Deadline,
@@ -358,8 +352,6 @@ internal static class QualifiedParkedWorkerResultChecks
         actual.Root.Actor == expected.Root.Actor && actual.Root.Status == expected.Root.Status &&
         actual.Root.ParkAt == expected.Root.ParkAt && actual.Root.Revision == expected.Root.Revision &&
         actual.Root.State == expected.Root.State && actual.Root.Jobs == expected.Root.Jobs;
-    private static bool ProtectedExactly(Observation snapshot) =>
-        snapshot.Protected.SequenceEqual(snapshot.Rows.Select(row => row.Id).Order(StringComparer.Ordinal));
     private static void Check(bool success, string detail)
     {
         if (!success) throw new InvalidOperationException(detail);
@@ -367,10 +359,10 @@ internal static class QualifiedParkedWorkerResultChecks
     }
     private static void Describe(string phase, Observation value) =>
         Console.WriteLine($"{phase} now={value.Clock} revision={value.Root.Revision} status={value.Root.Status} parked={value.Root.ParkAt.HasValue} " +
-            $"slots={value.A.Slot},{value.B.Slot} receiptB={value.B.ReceiptUntil.HasValue} protection={value.Protected.Length} " +
+            $"slots={value.A.Slot},{value.B.Slot} receiptB={value.B.ReceiptUntil.HasValue} " +
             $"rows={string.Join(",", value.Rows.Select(row => $"{row.Kind}:g{row.Generation}:seq{row.Seq}:due{row.Due}"))}");
 
-    private sealed record Observation(EfStore.RootImage Root, Timed[] Rows, string[] Protected, Assignment A, Assignment B, long Clock);
+    private sealed record Observation(EfStore.RootImage Root, Timed[] Rows, Assignment A, Assignment B, long Clock);
     private sealed record Timed(string Id, string Kind, long Seq, long Generation, long Due, string? Payload);
     private sealed record AssignmentRead(long Generation, int? Slot, string? Worker, string? Attempt, int AttemptNumber,
         long? LeaseUntil, long? EnteredAt, long Deadline, long? ReceiptUntil, byte[]? ReceiptResult);

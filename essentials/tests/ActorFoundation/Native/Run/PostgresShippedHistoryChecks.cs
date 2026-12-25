@@ -70,7 +70,6 @@ internal static class PostgresShippedHistoryChecks
             JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted,
             "a selected Delete of the finished root is admitted");
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
-        await SuppressedListDeleteRollsBack();
         await using (var owner = await Own("second"))
             for (var turn = 0; !(await Inbox(command)).Done; turn++)
             {
@@ -80,7 +79,7 @@ internal static class PostgresShippedHistoryChecks
             }
         Check(await StoredRows(target) == 0 && await StoredRows(kept) > 1 &&
             (await cold.ReadJournalOfAsync(0, finished.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }],
-            "retirement deletes only the retired root's rows, and the residue check admits the deletion marker");
+            "retirement deletes only the retired root's rows and leaves a deletion marker");
         Check(await Listed() is [var left] && left == kept.Id, "the list holds the kept root alone");
 
         // Two seeded runs: one ends and one parks. Their marks show together in the list and in point reads.
@@ -96,7 +95,7 @@ internal static class PostgresShippedHistoryChecks
                 UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {tenant.Tenant}, "Header" = {header},
                     "Revision" = 1, "WriteRevision" = 1 WHERE "Id" = {id};
                 """, stop);
-            await EfStore.WriteRootListAsync(db, id, header, stop);
+            await RootListFixture.WriteAsync(db, id, stop);
         }
         Check((await Seeded(null)) is [{ TerminalRevision: null, ParkAt: null }, { TerminalRevision: null, ParkAt: null }],
             "both seeded runs are listed as running and unmarked");
@@ -108,8 +107,8 @@ internal static class PostgresShippedHistoryChecks
                 "Revision" = 2, "WriteRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked';
             """, stop);
-        await EfStore.WriteRootListAsync(db, "0/ended", null, stop);
-        await EfStore.WriteRootListAsync(db, "0/parked", null, stop);
+        await RootListFixture.WriteAsync(db, "0/ended", stop);
+        await RootListFixture.WriteAsync(db, "0/parked", stop);
         var marked = await Seeded(null);
         Check(marked is [{ Reference: "ref-ended", Status: InstanceStatus.Finished, TerminalRevision: 2, EndedAt: > 0, ParkAt: null, ParkFault: null },
                 { Reference: "ref-parked", Status: InstanceStatus.Faulted, TerminalRevision: null, EndedAt: null, ParkAt: > 0, ParkFault: "parked on purpose" }] &&
@@ -125,40 +124,6 @@ internal static class PostgresShippedHistoryChecks
 
         async Task<string[]> Listed() => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(type), default, 10, stop)).Items
             .Select(item => item.Reference).Order(StringComparer.Ordinal)];
-
-        // A trigger that skips the list delete leaves the row in place, so the residue check refuses the deletion marker
-        // and the whole retirement rolls back: the list row leaves only in the retirement's own commit.
-        async Task SuppressedListDeleteRollsBack()
-        {
-            var store = Store();
-            var stored = await StoredRows(target);
-            _ = await ProductStore.BindOwnerAsync(store, actorType, stop);
-            var lease = (await store.TakeAsync(0, "suppressed-list", Defaults.Lease, stop))!;
-            var instance = new InstanceRow(finished.Actor.Id, finished.Model, finished.Definition, finished.Status, finished.State!, finished.Revision, null,
-                Creation: finished.Actor.Creation);
-            var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), finished.Revision,
-                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true) { FoundationRootOperator = command };
-            try
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE FUNCTION fixture_keep_row() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RETURN NULL; END $fn$;
-                    CREATE TRIGGER fixture_keep_row BEFORE DELETE ON "elsa_engine_actor_list"
-                    FOR EACH ROW EXECUTE FUNCTION fixture_keep_row();
-                    """, stop);
-                var result = await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop);
-                Check(!result.Landed && await StoredRows(target) == stored && !(await Inbox(command)).Done &&
-                    await cold.ReadFirstRootAsync(tenant.Tenant, target.Id, stop) is { Revision: var revision } && revision == finished.Revision,
-                    "a retirement whose list delete is suppressed rolls back the checkpoint, inbox and history");
-            }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_keep_row ON "elsa_engine_actor_list";
-                    DROP FUNCTION IF EXISTS fixture_keep_row();
-                    """, stop);
-                await store.ReleaseAsync(0, lease.Epoch, stop);
-            }
-        }
 
         Task<long> StoredRows(Contract.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
 

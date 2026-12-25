@@ -73,7 +73,7 @@ public sealed class Elsa3JavaScriptConversionTests
     }
 
     [Theory]
-    [InlineData("1 + 1;", "1 + 1")]
+    [InlineData("'a' + 1;", "'a' + 1")]
     [InlineData("'a' /* note */", "'a' /* note */")]
     [InlineData("'a' // note", "'a' // note\n")]
     public async Task One_expression_stays_one_expression(string expression, string expected)

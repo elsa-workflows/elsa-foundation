@@ -110,6 +110,7 @@ internal static class KernelExecutableProtectionContract
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.SupersededAtUtcTicks);
         // Its slot remembers it, because a restore needs it. A slot that only moved on to another artifact does not.
         Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
+        Assert.Equal("three-shared", (await authority.FindAsync("three", "default"))!.UnpublishedActivationId);
         Assert.Null(await UnpublishedAsync("one"));
 
         // A repaired slot protects the artifact it serves.
@@ -165,6 +166,32 @@ internal static class KernelExecutableProtectionContract
         var inKeyOrder = new[] { first.Identity.ArtifactId, second.Identity.ArtifactId }
             .OrderBy(EfRuntimeOperationalStoreSupport.Hash, StringComparer.Ordinal).ToArray();
         Assert.Equal(inKeyOrder, page1.Items.Concat(page2.Items).Select(item => item.ArtifactId));
+        // A publish takes back a deletion that began after its lease ran out, and is refused when the deletion came first.
+        clock.Advance(TimeSpan.FromMinutes(2));
+        var late = await ModelAsync("late");
+        clock.Advance(TimeSpan.FromMinutes(2));
+        var now = clock.GetUtcNow();
+        WorkflowActivationSlotRequest Late(string activation) => new("late", "default", activation, WorkflowActivationSource.Publishing, 0, now);
+        async Task PrepareLateAsync(string activation)
+        {
+            await references.SaveAsync(Command("late", late, activation, 0).Reference with
+            {
+                SourceReferenceId = WorkflowActivationReferenceIdentity.Create(activation), ActivationId = activation,
+                SlotId = WorkflowActivationSlotIdentity.Create("late", "default")
+            });
+            await bindings.PrepareActivationAsync(activation, []);
+            await schedules.PrepareActivationAsync(activation, []);
+        }
+        await PrepareLateAsync("late-gone");
+        await PrepareLateAsync("late-kept");
+        var guard = Assert.IsType<WorkflowExecutableDeletionGuard>(
+            await materials.TryBeginDeletionAsync(late.Identity.ArtifactId, "cleanup", now.AddMinutes(1), now));
+        Assert.True((await activationSwitch.TryActivateAsync(Late("late-kept"))).Succeeded);
+        Assert.False(await materials.DeleteAsync(guard, now));
+        Assert.True(await materials.DeleteAsync(late.Identity.ArtifactId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => activationSwitch.TryActivateAsync(Late("late-gone") with { ExpectedRevision = 1 }).AsTask());
+        Assert.Equal("late-kept", (await authority.FindAsync("late", "default"))!.ActiveActivationId);
+
         var forged = EfRuntimeOperationalStoreSupport.Encode("forged-artifact");
         await context.KernelExecutableProtections.ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ArtifactId, forged));
         await Assert.ThrowsAsync<InvalidDataException>(() => materials.ListMaterialRetentionRootIdsAsync().AsTask());

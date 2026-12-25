@@ -52,8 +52,7 @@ The reference app #4154 supplies the complete host-auth, migration, application 
   and routing integration are composed without requiring shell knowledge. Reuse an existing compatible composition
   rather than registering a second host/shell infrastructure. `shells.json` remains an advanced composition surface;
   the simple builder supplies the defaults in code.
-- The current GA Actor Foundation-backed Design, Publishing and execution feature closure. The [classic profile reference](../reference/embedded-runtime-profile.md)
-  documents `embedded-runtime@1` as immutable classic-runtime evidence. Do not repurpose it for the default kernel.
+- The current GA Actor Foundation-backed Design, Publishing and execution feature closure.
   Use the current composition catalog and #5800 to derive the reviewed GA preset; retain the `dotnet elsa composition`
   CLI for modular hosts and share its feature/resource authority. Host-specific feature IDs remain internal.
 - One ordinary tenant scope, using the fixed-tenant resolver agreed under #4139 and #4156. `default` is the ordinary

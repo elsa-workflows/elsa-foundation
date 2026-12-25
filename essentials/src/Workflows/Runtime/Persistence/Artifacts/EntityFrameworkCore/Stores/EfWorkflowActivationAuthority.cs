@@ -199,7 +199,8 @@ public sealed class EfWorkflowActivationAuthority(
     }
 
     /// <summary>Stages <see cref="TryDeactivateAsync"/>'s transition in the caller's unit of work, as <see cref="StageActivationAsync"/> does.</summary>
-    internal async ValueTask<WorkflowActivationTransition> StageDeactivationAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken)
+    /// <param name="undo">The slot takes back an activation that failed, so it does not remember it as unpublished.</param>
+    internal async ValueTask<WorkflowActivationTransition> StageDeactivationAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken, bool undo = false)
     {
         ValidateRequest(request);
         var scope = RequireScope();
@@ -216,7 +217,8 @@ public sealed class EfWorkflowActivationAuthority(
             ActiveActivationId = null,
             Source = null,
             Revision = checked(current.Revision + 1),
-            UpdatedAt = request.UpdatedAt
+            UpdatedAt = request.UpdatedAt,
+            UnpublishedActivationId = undo ? current.UnpublishedActivationId : current.ActiveActivationId ?? current.UnpublishedActivationId
         }, scope, rowId);
     }
 

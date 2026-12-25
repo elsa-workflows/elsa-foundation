@@ -75,4 +75,22 @@ public static class PublicationRecordRetirement
 
         return retired;
     }
+
+    /// <summary>
+    /// Records that a publication was unpublished. The publication it replaced may still be active, if a process stopped
+    /// after the runtime's switch. The record itself is the last write, so it shows whether an earlier call stopped halfway.
+    /// </summary>
+    public static async ValueTask RetireUnpublishedAsync(
+        IPublicationRecordStore publicationStore,
+        IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
+        PublicationRecord publication,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(publication);
+        await RetireReplacedAsync(publicationStore, sourceReferenceStore, publication.SlotId, publication.PublicationId, now, cancellationToken);
+        if (publication.SourceReferenceId is { } sourceReferenceId)
+            await sourceReferenceStore.RetireAsync(sourceReferenceId, now, "publication-unpublished", cancellationToken);
+        await RetireAsync(publicationStore, publication, now, cancellationToken);
+    }
 }
