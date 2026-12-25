@@ -4,6 +4,7 @@ using Elsa.Activities.Bpmn.Activities;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Delay = Elsa.Activities.Scheduling.Activities.Delay;
 using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;
 using Elsa.Activities.Scripting.Activities;
 using Elsa.Primitives.Models;
@@ -52,6 +53,7 @@ public sealed class BuiltInBackgroundAssessmentTests
     [InlineData(typeof(ReadLine), "does not declare [Background]")]
     [InlineData(typeof(PublishEvent), "does not declare [Background]")]
     [InlineData(typeof(TimerActivity), "does not declare [Background]")]
+    [InlineData(typeof(Delay), "does not declare [Background]")]
     public async Task An_unmarked_built_in_is_refused_naming_why(Type activityType, string expected)
     {
         var refusal = await Assert.ThrowsAnyAsync<Exception>(() => SecretBindingCompilerFixture.CompileAsync(

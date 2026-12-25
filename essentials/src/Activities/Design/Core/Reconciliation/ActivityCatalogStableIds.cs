@@ -9,6 +9,9 @@ namespace Elsa.Activities.Design.Core.Reconciliation;
 /// </summary>
 public static class ActivityCatalogStableIds
 {
+    /// <summary>The longest version id the runtime can store with a published activity.</summary>
+    public const int VersionIdMaximumLength = 128;
+
     /// <summary>
     /// Returns the definition id for an activity type key, or <c>null</c> when the key is blank.
     /// Used when an entry does not carry its own <c>Id</c>.

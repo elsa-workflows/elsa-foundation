@@ -141,7 +141,7 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
     [InlineData("outer-v1")]
     public async Task Each_reusable_is_a_published_graph_activity_at_its_elsa3_version(string sourceVersionId)
     {
-        var versionId = ReusableActivityImportIdentity.ActivityVersion(sourceVersionId, 1);
+        var versionId = ReusableActivityImportIdentity.ActivityVersion(sourceVersionId[..^3], sourceVersionId[^1] - '0', 1);
 
         var version = await Host.ReadAsync(services => services.GetRequiredService<IActivityDefinitionLookup>().FindVersion(versionId));
 

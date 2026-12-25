@@ -587,8 +587,6 @@ Elsa.Activities.Runtime.Core.Models.IActivityTriggerRegistration.ResumeTargetKey
 Elsa.Activities.Runtime.Core.Models.IActivityTriggerRegistration.StimulusHash.get -> string!
 Elsa.Activities.Runtime.Core.Models.IActivityTriggerRegistration.StimulusType.get -> string!
 Elsa.Activities.Runtime.Core.Models.IActivityTriggerRegistration.TriggerType.get -> System.Type!
-Elsa.Activities.Runtime.Core.Models.IOperatorActivitySchedulingCapabilityProvider
-Elsa.Activities.Runtime.Core.Models.IOperatorActivitySchedulingCapabilityProvider.TryDescribe(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext! context, out Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? capability) -> bool
 Elsa.Activities.Runtime.Core.Models.IStatefulActivitySuspensionTransition
 Elsa.Activities.Runtime.Core.Models.IStatefulActivitySuspensionTransition.Registrations.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Runtime.Core.Models.IActivityTriggerRegistration!>!
 Elsa.Activities.Runtime.Core.Models.IStatefulActivitySuspensionTransition.StatePayload.get -> System.Text.Json.JsonElement
@@ -601,26 +599,6 @@ Elsa.Activities.Runtime.Core.Models.IVariableReference.Name.get -> string!
 Elsa.Activities.Runtime.Core.Models.IVariableReference.ScopeId.get -> string!
 Elsa.Activities.Runtime.Core.Models.IVariableReference.ValueType.get -> System.Type!
 Elsa.Activities.Runtime.Core.Models.IVariableReference.VariableKey.get -> string!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.<Clone>$() -> Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.Configuration.get -> System.Text.Json.JsonElement
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.Equals(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? other) -> bool
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.OperatorActivitySchedulingCapability(string! policyKey, int schemaVersion, System.Text.Json.JsonElement configuration) -> void
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.PolicyKey.get -> string!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.SchemaVersion.get -> int
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.<Clone>$() -> Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ChildExecutableNodeIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ChildExecutableNodeIds.init -> void
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ChildSlotName.get -> string!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ChildSlotName.init -> void
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.Deconstruct(out string! ParentActivityType, out string! ParentExecutableNodeId, out string! ChildSlotName, out System.Collections.Generic.IReadOnlyCollection<string!>! ChildExecutableNodeIds) -> void
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.Equals(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext? other) -> bool
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.OperatorActivitySchedulingCapabilityCompilationContext(string! ParentActivityType, string! ParentExecutableNodeId, string! ChildSlotName, System.Collections.Generic.IReadOnlyCollection<string!>! ChildExecutableNodeIds) -> void
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ParentActivityType.get -> string!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ParentActivityType.init -> void
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ParentExecutableNodeId.get -> string!
-Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ParentExecutableNodeId.init -> void
 Elsa.Activities.Runtime.Core.Models.OutcomeSelection
 Elsa.Activities.Runtime.Core.Models.OutcomeSelection.Equals(Elsa.Activities.Runtime.Core.Models.OutcomeSelection? other) -> bool
 Elsa.Activities.Runtime.Core.Models.OutcomeSelection.IsEmpty.get -> bool
@@ -751,12 +729,6 @@ override Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy.ToString() -> s
 override Elsa.Activities.Runtime.Core.Models.ConnectionReference.Equals(object? obj) -> bool
 override Elsa.Activities.Runtime.Core.Models.ConnectionReference.GetHashCode() -> int
 override Elsa.Activities.Runtime.Core.Models.ConnectionReference.ToString() -> string!
-override Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.Equals(object? obj) -> bool
-override Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.GetHashCode() -> int
-override Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.ToString() -> string!
-override Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.Equals(object? obj) -> bool
-override Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.GetHashCode() -> int
-override Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.ToString() -> string!
 override Elsa.Activities.Runtime.Core.Models.OutcomeSelection.Equals(object? obj) -> bool
 override Elsa.Activities.Runtime.Core.Models.OutcomeSelection.GetHashCode() -> int
 override Elsa.Activities.Runtime.Core.Models.OutcomeSelection.ToString() -> string!
@@ -829,10 +801,6 @@ static Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy.operator !=(Elsa.
 static Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy.operator ==(Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy? left, Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy? right) -> bool
 static Elsa.Activities.Runtime.Core.Models.ConnectionReference.operator !=(Elsa.Activities.Runtime.Core.Models.ConnectionReference? left, Elsa.Activities.Runtime.Core.Models.ConnectionReference? right) -> bool
 static Elsa.Activities.Runtime.Core.Models.ConnectionReference.operator ==(Elsa.Activities.Runtime.Core.Models.ConnectionReference? left, Elsa.Activities.Runtime.Core.Models.ConnectionReference? right) -> bool
-static Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.operator !=(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? left, Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? right) -> bool
-static Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability.operator ==(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? left, Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? right) -> bool
-static Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.operator !=(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext? left, Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext? right) -> bool
-static Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext.operator ==(Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext? left, Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapabilityCompilationContext? right) -> bool
 static Elsa.Activities.Runtime.Core.Models.OutcomeSelection.Empty.get -> Elsa.Activities.Runtime.Core.Models.OutcomeSelection!
 static Elsa.Activities.Runtime.Core.Models.OutcomeSelection.Named(System.Collections.Generic.IEnumerable<string!>! names) -> Elsa.Activities.Runtime.Core.Models.OutcomeSelection!
 static Elsa.Activities.Runtime.Core.Models.OutcomeSelection.Named(params string![]! names) -> Elsa.Activities.Runtime.Core.Models.OutcomeSelection!

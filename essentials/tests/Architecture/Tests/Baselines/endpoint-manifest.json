@@ -1911,6 +1911,46 @@
     {
       "authoringModel": "Minimal API",
       "contentTypes": [
+        "*/*",
+        "application/json"
+      ],
+      "displayName": "HTTP: GET /design/activities/versions/{versionId}/export",
+      "methods": [
+        "GET"
+      ],
+      "owner": "Elsa.Activities.Design.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "System.Text.Json.JsonElement",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/design/activities/versions/{param}/export"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:QUNUSVZJVElFUy9ERVNJR046UkVBRA"
+      },
+      "sourceIdentity": "ElsaActivitiesDesignApiEndpointsVersionsExport"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
         "application/json"
       ],
       "displayName": "HTTP: POST /design/activities/versions/{versionId}/restore",
@@ -3671,6 +3711,60 @@
     },
     {
       "authoringModel": "Minimal API",
+      "contentTypes": [],
+      "displayName": "HTTP: DELETE runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload =\u003E EraseAsync",
+      "methods": [
+        "DELETE"
+      ],
+      "owner": "WorkflowsRuntimeKernelApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 204
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/instances/{param}/activity-executions/{param}/value-evidence/{param}/payload"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6TUFOQUdF"
+      },
+      "sourceIdentity": "EraseActivityExecutionValue"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: GET runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload =\u003E ReadAsync",
+      "methods": [
+        "GET"
+      ],
+      "owner": "WorkflowsRuntimeKernelApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Workflows.Runtime.Api.Contracts.ActivityExecutionValuePayloadView",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/instances/{param}/activity-executions/{param}/value-evidence/{param}/payload"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
+      },
+      "sourceIdentity": "ReadActivityExecutionValue"
+    },
+    {
+      "authoringModel": "Minimal API",
       "contentTypes": [
         "application/json"
       ],
@@ -3833,89 +3927,6 @@
         "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
       },
       "sourceIdentity": "ElsaWorkflowsRuntimeApiEndpointsGetRuntimeHistoryOccurrences"
-    },
-    {
-      "authoringModel": "Minimal API",
-      "contentTypes": [
-        "application/json"
-      ],
-      "displayName": "HTTP: GET runtime/workflows/instances/{workflowExecutionId}/history/variable-assignments =\u003E ListAsync",
-      "methods": [
-        "GET"
-      ],
-      "owner": "WorkflowsRuntimeKernelApi",
-      "ownerKind": "Module",
-      "responses": [
-        {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelAssignmentHistory\u002BPage",
-          "contentTypes": [
-            "application/json"
-          ],
-          "statusCode": 200
-        }
-      ],
-      "route": {
-        "value": "/runtime/workflows/instances/{param}/history/variable-assignments"
-      },
-      "securityDisposition": {
-        "kind": "Permission",
-        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
-      },
-      "sourceIdentity": "ListWorkflowRunVariableAssignments"
-    },
-    {
-      "authoringModel": "Minimal API",
-      "contentTypes": [],
-      "displayName": "HTTP: DELETE runtime/workflows/instances/{workflowExecutionId}/history/variable-assignments/{revision:long}/{ordinal:int}/payload =\u003E EraseAsync",
-      "methods": [
-        "DELETE"
-      ],
-      "owner": "WorkflowsRuntimeKernelApi",
-      "ownerKind": "Module",
-      "responses": [
-        {
-          "bodyType": "System.Void",
-          "contentTypes": [],
-          "statusCode": 204
-        }
-      ],
-      "route": {
-        "value": "/runtime/workflows/instances/{param}/history/variable-assignments/{param:long}/{param:int}/payload"
-      },
-      "securityDisposition": {
-        "kind": "Permission",
-        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6TUFOQUdF"
-      },
-      "sourceIdentity": "EraseWorkflowRunVariableAssignmentPayload"
-    },
-    {
-      "authoringModel": "Minimal API",
-      "contentTypes": [
-        "application/json"
-      ],
-      "displayName": "HTTP: GET runtime/workflows/instances/{workflowExecutionId}/history/variable-assignments/{revision:long}/{ordinal:int}/payload =\u003E ReadAsync",
-      "methods": [
-        "GET"
-      ],
-      "owner": "WorkflowsRuntimeKernelApi",
-      "ownerKind": "Module",
-      "responses": [
-        {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelAssignmentHistory\u002BPayload",
-          "contentTypes": [
-            "application/json"
-          ],
-          "statusCode": 200
-        }
-      ],
-      "route": {
-        "value": "/runtime/workflows/instances/{param}/history/variable-assignments/{param:long}/{param:int}/payload"
-      },
-      "securityDisposition": {
-        "kind": "Permission",
-        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
-      },
-      "sourceIdentity": "ReadWorkflowRunVariableAssignmentPayload"
     },
     {
       "authoringModel": "Minimal API",

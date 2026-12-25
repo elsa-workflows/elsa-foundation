@@ -6,7 +6,7 @@
 - **Program:** [#2559](https://github.com/elsa-workflows/elsa-foundation/issues/2559). Decisions: [ADR 0080](../adr/0080-elsa-4-simplification-decisions.md).
 
 Scope, epics, child issues and metrics live on #2559; this file only points there. Runtime persistence work
-(ADR 0080 D2) is delivered under [Runtime Efficiency](runtime-efficiency.md).
+(ADR 0080 D2) is delivered under [Runtime Efficiency](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/runtime-efficiency.md).
 
 ## Active objective
 

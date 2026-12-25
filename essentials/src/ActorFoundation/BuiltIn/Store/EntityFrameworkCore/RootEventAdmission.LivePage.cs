@@ -1,6 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 

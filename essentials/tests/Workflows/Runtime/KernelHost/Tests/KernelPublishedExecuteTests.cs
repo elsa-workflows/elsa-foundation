@@ -743,7 +743,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 }
             }
 
-            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor, Contract.BoundScope owner)
+            async Task SeedRecordedValueAsync(Contract.ActorRef actor, Contract.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
                     ? new Npgsql.NpgsqlConnection(foundation)
@@ -754,22 +754,19 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 await using var command = db.CreateCommand();
                 command.Transaction = tx;
                 command.CommandText = """
-                    INSERT INTO "FoundationAssignmentOccurrences"
-                        ("Tenant", "Reference", "Revision", "Ordinal", "Declaration", "ActivityExecution", "RecordedAt", "Disposition")
-                    SELECT "Tenant", "Reference", 1, 1, 'fixture-declaration', 'fixture-write', "UpdatedAt", 0
-                    FROM "FoundationWorkflowHistory" WHERE "Tenant" = @tenant AND "Reference" = @reference;
-                    INSERT INTO "FoundationAssignmentPayloads" ("Tenant", "Reference", "Revision", "Ordinal", "ExpiresAt", "Payload")
-                    VALUES (@tenant, @reference, 1, 1, @expires, @payload)
+                    INSERT INTO "RecordedValues" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
+                        "RecordedAt", "Status", "Size", "ExpiresAt", "Payload")
+                    SELECT "Tenant", "Reference", 1, 1, 0, 'fixture-input', 'fixture-step', "UpdatedAt", 0, 3, NULL, @payload
+                    FROM "FoundationWorkflowHistory" WHERE "Tenant" = @tenant AND "Reference" = @reference
                     """;
                 foreach (var (name, value) in new (string, object)[]
-                    { ("tenant", owner.Tenant), ("reference", actor.Id),
-                        ("expires", DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds()), ("payload", "110"u8.ToArray()) })
+                    { ("tenant", owner.Tenant), ("reference", actor.Id), ("payload", "110"u8.ToArray()) })
                 {
                     var parameter = command.CreateParameter();
                     (parameter.ParameterName, parameter.Value) = (name, value);
                     command.Parameters.Add(parameter);
                 }
-                Assert.Equal(2, await command.ExecuteNonQueryAsync(token));
+                Assert.Equal(1, await command.ExecuteNonQueryAsync(token));
                 await tx.CommitAsync(token);
             }
 
@@ -835,9 +832,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 var selected = Assert.IsType<string>(park.Selection);
                 if (otherSelection is null)
                 {
-                    timing?.Mark($"{phase}/assignment-fixture");
-                    if (reads is Contract.IActorAssignmentCapture)
-                        await SeedAssignmentReadFixtureAsync(actor, bound);
+                    timing?.Mark($"{phase}/recorded-value-fixture");
+                    await SeedRecordedValueAsync(actor, bound);
                     await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token, timing);
                 }
                 timing?.Mark($"{phase}/park-inspection");

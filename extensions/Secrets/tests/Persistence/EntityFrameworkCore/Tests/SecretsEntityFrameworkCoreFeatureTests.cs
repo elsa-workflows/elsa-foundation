@@ -47,7 +47,6 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
         Assert.Equal("entity-framework", Assert.Single(services
             .Select(descriptor => descriptor.ImplementationInstance)
             .OfType<SecretRepositoryBackend>()).Name);
-        Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
         Assert.IsType<SecretsSqliteDbContext>(first.ServiceProvider.GetRequiredService<SecretsDbContext>());
         Assert.NotSame(repository, second.ServiceProvider.GetRequiredService<ISecretRepository>());
         Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ISecretRepository)).Lifetime);
@@ -116,8 +115,9 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
         public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(false);
 
-        public ValueTask SaveAsync(Secret secret, CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
+        public ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public ValueTask<SecretRepositoryPage> ListPageAsync(string tenantId, SecretRepositoryListRequest request, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new SecretRepositoryPage([], 0));

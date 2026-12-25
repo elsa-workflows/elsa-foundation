@@ -43,7 +43,7 @@ public static partial class SqliteEmbeddedHosting
 
     private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-          Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
+          Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
           Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
     {
         ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
@@ -79,20 +79,21 @@ public static partial class SqliteEmbeddedHosting
             ReadAsync(reads => reads.ReadRetentionQuoteAsync(scope, actorType, previous, proposed, definitionLabel, asOf, cancellationToken),
                 cancellationToken, normalizeLockTimeout: true);
 
-        public ValueTask<IReadOnlyList<Contract.ActorAssignmentOccurrence>> ListAssignmentsAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-            long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
-            ReadAsync(reads => reads.ListAssignmentsAsync(scope, actor, afterRevision, afterOrdinal, limit, token), token, normalizeLockTimeout: true);
+        public ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+            string activityExecution, CancellationToken token) =>
+            ReadAsync(reads => reads.ListRecordedValuesAsync(scope, actor, activityExecution, token), token, normalizeLockTimeout: true);
 
-        public ValueTask<Contract.ActorAssignmentPayload?> ReadAssignmentAsync(Contract.BoundScope scope, Contract.ActorRef actor, long revision,
-            int ordinal, string subject, string correlation, CancellationToken token) =>
-            ReadAsync(reads => reads.ReadAssignmentAsync(scope, actor, revision, ordinal, subject, correlation, token), token, normalizeLockTimeout: true);
+        public ValueTask<Contract.ActorRecordedValuePayload?> ReadRecordedValueAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+            string activityExecution, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>
+            ReadAsync(reads => reads.ReadRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, subject, correlation, token),
+                token, normalizeLockTimeout: true);
 
-        public ValueTask<bool> EraseAssignmentAsync(Contract.BoundScope scope, Contract.ActorRef actor, long revision,
+        public ValueTask<bool> EraseRecordedValueAsync(Contract.BoundScope scope, Contract.ActorRef actor, string activityExecution, long revision,
             int ordinal, CancellationToken token) =>
-            ReadAsync(reads => reads.EraseAssignmentAsync(scope, actor, revision, ordinal, token), token, normalizeLockTimeout: true);
+            ReadAsync(reads => reads.EraseRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, token), token, normalizeLockTimeout: true);
 
-        public ValueTask<int> ExpireAssignmentsAsync(Contract.BoundScope scope, CancellationToken token) =>
-            ReadAsync(reads => reads.ExpireAssignmentsAsync(scope, token), token, normalizeLockTimeout: true);
+        public ValueTask<int> ExpireRecordedValuesAsync(Contract.BoundScope scope, CancellationToken token) =>
+            ReadAsync(reads => reads.ExpireRecordedValuesAsync(scope, token), token, normalizeLockTimeout: true);
 
         public ValueTask<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(Contract.BoundScope scope, Contract.ActorRef actor,
             long endedAt, bool includeValues, CancellationToken cancellationToken = default) =>

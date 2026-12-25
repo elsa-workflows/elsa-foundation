@@ -135,6 +135,20 @@ public class InMemoryReusableActivityStores<TExecutableTemplate, TSourceReferenc
                 string.Equals(x.ActivityTypeKey, activityTypeKey, StringComparison.Ordinal)));
     }
 
+    /// <summary>A key names one activity among those a tenant sees: its own and the global ones.</summary>
+    private bool IsTaken((string? TenantId, string ActivityTypeKey) key) => _definitionKeys.Any(taken =>
+        taken.ActivityTypeKey == key.ActivityTypeKey &&
+        (taken.TenantId is null || key.TenantId is null || taken.TenantId == key.TenantId));
+
+    public void SeedDefinition(ActivityDefinition definition)
+    {
+        lock (_gate)
+        {
+            _definitions.Add(definition.Id, Clone(definition));
+            _definitionKeys.Add((definition.TenantId, definition.ActivityTypeKey));
+        }
+    }
+
     public void SeedPublication(ActivityDefinitionVersionPublication publication, ActivityDefinitionVersionLayout layout)
     {
         lock (_gate)
@@ -412,7 +426,7 @@ public class InMemoryReusableActivityStores<TExecutableTemplate, TSourceReferenc
         lock (_gate)
         {
             var key = (request.Definition.TenantId, request.Definition.ActivityTypeKey);
-            if (_definitions.ContainsKey(request.Definition.Id) || _definitionKeys.Contains(key))
+            if (_definitions.ContainsKey(request.Definition.Id) || IsTaken(key))
                 throw Conflict($"Activity definition '{request.Definition.Id}' or key '{request.Definition.ActivityTypeKey}' already exists.");
             if (_authoring.ContainsKey(request.AuthoringState.DefinitionId) ||
                 _drafts.ContainsKey(request.InitialDraft.Id) ||
@@ -509,7 +523,7 @@ public class InMemoryReusableActivityStores<TExecutableTemplate, TSourceReferenc
             var definition = candidate.ReservedDefinition;
             var key = (definition.TenantId, definition.ActivityTypeKey);
             if (_definitions.ContainsKey(definition.Id) ||
-                _definitionKeys.Contains(key) ||
+                IsTaken(key) ||
                 _authoring.ContainsKey(candidate.ReservedAuthoringState.DefinitionId) ||
                 _drafts.ContainsKey(candidate.ReservedDraft.Id) ||
                 _draftLayouts.ContainsKey(candidate.ReservedLayout.DraftId))

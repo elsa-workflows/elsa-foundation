@@ -202,7 +202,7 @@ The reverse form would force `Elsa.JavaScript` to grow one sub-branch per model-
 
 Historical example: the earlier first-party EF implementation and these interfaces were removed. This
 section explains the original rationale, not currently available APIs; see the current
-[EF Core Persistence scope](../program-goals/ef-core-persistence.md).
+[EF Core Persistence scope](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Instantiates framework §2.6.5.
 

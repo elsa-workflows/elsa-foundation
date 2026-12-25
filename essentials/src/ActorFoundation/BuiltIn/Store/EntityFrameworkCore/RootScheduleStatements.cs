@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -10,10 +11,6 @@ internal abstract class RootScheduleStatements
 {
     internal sealed record LineageMember(string Tenant, string RootReference, bool Retired);
     internal sealed record OwnerMode(string? ScheduleActor);
-    internal sealed record InventoryRow(string Key, string Definition, string Reference, string ActorType,
-        string? BirthTenant, string? BirthActor, int? BirthPartition, long? BirthCreation, string? BirthCreator);
-    internal sealed record OccurrenceBirth(string Tenant, string Actor, int Partition, long Creation, string Creator, string Fingerprint,
-        bool HasLineage, bool Retired);
 
     internal static RootScheduleStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresRootScheduleStatements.Instance
@@ -38,28 +35,22 @@ internal abstract class RootScheduleStatements
     internal abstract Task BindOwnerModeAsync(KernelDb db, string expected, CancellationToken token);
 
     /// <summary>The tenant's schedule root for the key with its birth, if any.</summary>
-    internal abstract Task<InventoryRow?> FindRootAsync(KernelDb db, string tenant, string key, CancellationToken token);
+    internal abstract Task<StoredScheduleRoot?> FindRootAsync(KernelDb db, string tenant, string key, CancellationToken token);
 
-    /// <summary>The tenant's control watermark for the key, if any.</summary>
-    internal abstract Task<RootScheduleControls.Watermark?> ReadControlAsync(KernelDb db, string tenant, string key, CancellationToken token);
+    /// <summary>The last control applied to the tenant's key, if any.</summary>
+    internal abstract Task<ScheduleControlMark?> ReadControlAsync(KernelDb db, string tenant, string key, CancellationToken token);
 
-    /// <summary>Writes the first control watermark for the key. Returns 0 when one exists.</summary>
-    internal abstract Task<int> InsertControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
-        string fingerprint, string? reference, CancellationToken token);
+    /// <summary>Writes the first control of the key. Returns 0 when one exists.</summary>
+    internal abstract Task<int> InsertControlAsync(KernelDb db, ScheduleControlMark next, CancellationToken token);
 
-    /// <summary>
-    /// Moves the control watermark from <paramref name="prior"/> to the intent's later revision. Returns 0 when the watermark has
-    /// changed since <paramref name="prior"/> was read.
-    /// </summary>
-    internal abstract Task<int> AdvanceControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
-        string fingerprint, string? reference, RootScheduleControls.Watermark prior,
-        CancellationToken token);
+    /// <summary>Replaces <paramref name="prior"/> with the later <paramref name="next"/>. Returns 0 when the stored control is no longer <paramref name="prior"/>.</summary>
+    internal abstract Task<int> AdvanceControlAsync(KernelDb db, ScheduleControlMark next, ScheduleControlMark prior, CancellationToken token);
 
     /// <summary>
     /// The birth an accepted occurrence names, if any, with whether its lineage receipt exists and, with
     /// <paramref name="confirmRetirement"/>, whether the birth and its descendants are retired.
     /// </summary>
-    internal abstract Task<OccurrenceBirth?> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement, CancellationToken token);
+    internal abstract Task<StoredWorkflowBirth?> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement, CancellationToken token);
 
     /// <summary>The store's owner mode row, if any.</summary>
     internal abstract Task<OwnerMode?> ReadOwnerModeAsync(KernelDb db, CancellationToken token);

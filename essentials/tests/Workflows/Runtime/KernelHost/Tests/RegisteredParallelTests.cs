@@ -18,21 +18,17 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class RegisteredParallelTests
 {
     [Fact]
-    public void Parallel_registers_its_exact_composite_class_without_the_legacy_bridge()
+    public void Parallel_registers_its_exact_composite_class()
     {
         using var services = Host.BuildServices();
         using var scope = services.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
         var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == "Elsa.Parallel");
-        var previous = Assert.Single(new LegacyActivitySource([new(typeof(Parallel))], services).Activities());
 
-        Assert.Null(LegacyActivitySource.BridgeFor(registration));
         Assert.Contains(registration, services.GetServices<Activities.ActivityRegistration>());
-        Assert.DoesNotContain(services.GetServices<RuntimeActivityRegistration>(), entry => entry.ActivityType == typeof(Parallel));
         Assert.Equal(typeof(Parallel), registration.ImplementationType);
         Assert.Equal(typeof(Parallel), registration.BindingImplementationType);
-        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
-        Assert.Equal(previous.Unavailable, registration.Unavailable);
+        Assert.Null(registration.Unavailable);
         Assert.IsType<Parallel>(registration.Create(scope.ServiceProvider));
     }
 
@@ -46,24 +42,6 @@ public sealed class RegisteredParallelTests
 
         var error = Assert.Throws<ArgumentException>(() => duplicate.GetRequiredService<Activities.IActivityRegistry>());
         Assert.Contains("registered more than once", error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_parallel_factory_resolves_the_optional_store_from_the_current_scope()
-    {
-        IServiceProvider? resolvedFrom = null;
-        var probe = new InvalidOperationException("Resolved scoped state store.");
-        using var services = Host.BuildServices(collection => collection.AddScoped<IActivityExecutionStateStore>(provider =>
-        {
-            resolvedFrom = provider;
-            throw probe;
-        }));
-        using var scope = services.CreateScope();
-        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-        var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == "Elsa.Parallel");
-
-        Assert.Same(probe, Assert.Throws<InvalidOperationException>(() => registration.Create(scope.ServiceProvider)));
-        Assert.Same(scope.ServiceProvider, resolvedFrom);
     }
 
     [Theory]

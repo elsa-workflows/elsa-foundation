@@ -349,9 +349,12 @@ public sealed class Workflow
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
 
-    /// <summary>The optionally selected published root variable, identified independently of its runtime name.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public NativeCapturedVariable? CapturedVariable { get; init; }
+    /// <summary>The published workflow's choice to record its values, or null to record none outside a test run.</summary>
+    public ValueRecording? Recording { get; init; }
+
+    /// <summary>What a run of this workflow can record, worked out when a run first records; null on a workflow that no publication mapped.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Lazy<RecordableValues>? Recordable { get; internal set; }
 
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);

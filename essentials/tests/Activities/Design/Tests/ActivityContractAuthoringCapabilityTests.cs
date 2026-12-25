@@ -58,20 +58,31 @@ public sealed class ActivityContractAuthoringCapabilityTests
         ], diagnostics.Select(x => x.Code).Order(StringComparer.Ordinal));
     }
 
-    [Fact]
-    public void Generated_activity_type_keys_are_stable_collision_safe_and_do_not_require_unique_display_names()
+    [Theory]
+    [InlineData("Calculate Total", "elsa.user.calculate-total")]
+    [InlineData("  Café: créer & payer (v2) ", "elsa.user.cafe-creer-payer-v2")]
+    [InlineData("計算", "elsa.user.activity")]
+    public void A_generated_activity_type_key_comes_from_the_display_name_alone_so_two_hosts_agree_on_it(string displayName, string expected)
     {
         var policy = new DefaultActivityTypeKeyPolicy();
 
-        var first = policy.Generate("Calculate Total", "activity-def-a1");
-        var second = policy.Generate("Calculate Total", "activity-def-b2");
+        var key = policy.Generate(displayName);
 
-        Assert.Equal("elsa.user.calculate-total.activity-def-a1", first);
-        Assert.Equal("elsa.user.calculate-total.activity-def-b2", second);
-        Assert.NotEqual(first, second);
-        Assert.Matches(policy.Rules.Pattern, first);
+        Assert.Equal(expected, key);
+        Assert.Equal(key, policy.NormalizeAndValidateOverride(key));
         Assert.True(policy.Rules.ServerGenerated);
         Assert.True(policy.Rules.Immutable);
+    }
+
+    [Fact]
+    public void A_long_display_name_generates_a_key_within_the_maximum()
+    {
+        var policy = new DefaultActivityTypeKeyPolicy();
+
+        var key = policy.Generate(string.Join(' ', Enumerable.Repeat("total", 40)));
+
+        Assert.InRange(key.Length, policy.Rules.MaximumLength - 5, policy.Rules.MaximumLength);
+        Assert.Equal(key, policy.NormalizeAndValidateOverride(key));
     }
 
     [Fact]
@@ -82,6 +93,7 @@ public sealed class ActivityContractAuthoringCapabilityTests
         var normalized = policy.NormalizeAndValidateOverride("  ELSA.USER.Invoice-TOTAL.Activity-DEF  ");
 
         Assert.Equal("elsa.user.invoice-total.activity-def", normalized);
+        Assert.Equal("elsa.user.invoice-total", policy.NormalizeAndValidateOverride("elsa.user.invoice-total"));
     }
 
     [Fact]
@@ -91,6 +103,8 @@ public sealed class ActivityContractAuthoringCapabilityTests
         var invalid = new[]
         {
             "",
+            "elsa.user",
+            "elsa.user.",
             "elsa.other.invoice-total.activity-def",
             "elsa.user.invoice_total.activity-def",
             $"elsa.user.{new string('a', policy.Rules.MaximumLength)}.activity-def"

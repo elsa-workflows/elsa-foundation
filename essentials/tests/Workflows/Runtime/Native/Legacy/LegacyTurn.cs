@@ -33,6 +33,7 @@ internal sealed class LegacyTurn : INativeTurn
     public bool SavesWaitRecipes => false;
     public string OperationOrigin => CreationProtocol.Origin(Actor.Id, _turn.Instance.Creation);
     public long Now => _turn.Now;
+    public long StepTime => Now;
     public NativeState State => (NativeState)_turn.State;
     public object? Ambient => _turn.Ambient;
     public IReceiptClock Clock { get; }

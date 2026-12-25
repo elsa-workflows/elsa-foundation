@@ -84,7 +84,7 @@ implementation on 2026-10-19.
 | # | Decision | Rationale |
 |---|---|---|
 | D-1 | **Commit, then publish.** The atomic commit writes the activity definitions, their authoring state without a head, and the workflows. A publish phase then takes each reusable version through draft → preflight → reviewed publish, dependencies first. Re-applying the same plan resumes the versions not yet published. | The publisher keeps separate stores and a forward-converging commit on purpose. Making it join the import transaction would be a large cross-lane change. |
-| D-2 | **The publisher accepts a requested version id.** A publish request may name the version id to commit. The import passes the plan's deterministic id. Without one, the publisher generates an id as it does today. | Wrapper and caller references, plan reapply and idempotency stay as spec 236 built them. A caller's draft can name its dependency's final id before that dependency is published. |
+| D-2 | **A version id is the type key and version** ([#7203](https://github.com/elsa-workflows/elsa-foundation/issues/7203)). The publisher makes it for every version, and the plan computes the same id. | Wrapper and caller references, plan reapply and idempotency stay as spec 236 built them. A caller's draft can name its dependency's final id before that dependency is published. |
 | D-3 | **Warnings persist on the import receipt.** The stored receipt keeps the conversion warnings, so a replay and a status read return the same warnings as the first apply. They are not added to the publication, its contract or its facets. | They describe the conversion event, not the published artifact. This matches the scope comment on #2796. |
 | D-4 | **Apply requires both import and publish permission.** `Elsa3ImportPermissions.Manage` and `WorkflowPublishingPermissions.Manage` are both checked before anything is written. | The import must not become a second way to publish that skips the publish permission. |
 | D-5 | **Caller outcomes must match the published contract.** The outcomes a caller routes on and the outcomes the dependency's contract declares come from one source, or the item is refused before commit. *(2026-10-19)* | Faithful or refuse: after publish, the caller compiles against the contract, so a mismatch would fail late or route wrongly. |
@@ -215,7 +215,7 @@ A user with the import permission but not the publish permission tries to apply 
   not published it yet): that item is refused with the publisher's dependency diagnostic, not with an exception.
 - A plan whose version id is already used by a different, non-imported version is refused, as spec 236's collision
   rules refuse it today.
-- A requested version id that already exists for the same draft content is treated as already published, not as a
+- A version id that already exists for the same draft content is treated as already published, not as a
   conflict, so reapply stays idempotent.
 - The authoring head of a definition is not advanced by the commit. Until its first version is published, the
   definition has no head and callers cannot pick it.
@@ -250,10 +250,9 @@ A user with the import permission but not the publish permission tries to apply 
   workflows are still committed atomically as spec 236 left them.
 - **FR-005**: The publish phase MUST publish dependencies before the activities that use them, and versions of one
   definition in ascending version order.
-- **FR-006**: `ActivityDefinitionPublisher` MUST accept an optional requested version id on a publish request and
-  commit under that id. With none, it behaves as today. A requested id already used by another version MUST be
-  refused with the existing version-conflict error.
-- **FR-007**: The import MUST request the plan's deterministic version id for each version it publishes.
+- **FR-006**: `ActivityDefinitionPublisher` MUST commit every version under the id made from its type key and version.
+  An id already used by another version MUST be refused with the existing version-conflict error.
+- **FR-007**: The plan MUST name each version by that same id, so callers can refer to it before it is published.
 - **FR-008**: The publish phase MUST be idempotent per version: a version that is already published with the same
   content is skipped, and its existing publication is reported.
 - **FR-009**: Re-applying the same plan MUST resume publishing any selected version not yet published. Because a
@@ -308,7 +307,6 @@ A user with the import permission but not the publish permission tries to apply 
   layout and the contract. The publisher consumes it.
 - **Import receipt**: the durable record of an apply. It gains the conversion warnings. The apply, replay and status
   responses add each reusable version's publication state, which is never stored.
-- **Requested version id**: an optional field on a publish request naming the id the publisher must commit under.
 
 ## Success Criteria *(mandatory)*
 
@@ -323,8 +321,7 @@ A user with the import permission but not the publish permission tries to apply 
 - **SC-004**: Re-applying an applied plan publishes nothing new and returns the same warnings and publication state as
   the first apply. Re-applying a partly published plan publishes exactly the missing versions.
 - **SC-005**: A caller without the publish permission cannot apply an import, and no row is written.
-- **SC-006**: A Studio or REST publish without a requested version id behaves exactly as before. The existing publisher
-  tests pass unchanged.
+- **SC-006**: An imported version, a Studio version and a file entry with the same type key and version have the same id.
 
 ## Assumptions
 
@@ -349,7 +346,6 @@ A user with the import permission but not the publish permission tries to apply 
 - Graph body nodes reading the activity's inputs, its variables or other body results (D-8,
   [#3027](https://github.com/elsa-workflows/elsa-foundation/issues/3027)).
 - Surfacing conversion warnings in Studio's activity views.
-- Changing how Studio or REST choose version ids.
 - Routing the import through `IElsa3NodeConverter` (#2845).
 - Upgrading stores imported before this change.
 - #2717 (spec 247) and spec 235 (Elsa3JsonReconciliation).

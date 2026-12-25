@@ -43,17 +43,7 @@ internal static class ActivityExecutionProblemDetails
             StatusCodes.Status409Conflict,
             "activity.value-payload.unavailable",
             "Activity execution value payload unavailable",
-            "Runtime did not capture a payload for this value evidence.",
-            cancellationToken);
-
-    /// <summary>Spec 1249 (provisional): the plain format was asked for a snapshot with a truncated, redacted or unreadable part.</summary>
-    public static Task SnapshotIncompleteAsync(HttpContext context, CancellationToken cancellationToken) =>
-        WriteAsync(
-            context,
-            StatusCodes.Status409Conflict,
-            "snapshotIncomplete",
-            "Captured value is not complete",
-            "The captured snapshot of this value is truncated or redacted, so it cannot be returned as plain JSON. Read it without the plain format to see the snapshot.",
+            "The run did not record this value, or it is no longer kept.",
             cancellationToken);
 
     public static Task CursorAsync(

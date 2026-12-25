@@ -23,6 +23,7 @@ namespace Elsa.Activities.Design.Api.Handlers;
 /// operations; persistence adapters own only durable exact reads and the final atomic commit.
 /// </summary>
 public sealed class ActivityForkService(
+    IActivityDefinitionStore definitionStore,
     IActivityDefinitionAuthoringStore authoringStore,
     IActivityDefinitionVersionPublicationStore publicationStore,
     IActivityDefinitionLayoutStore layoutStore,
@@ -70,6 +71,10 @@ public sealed class ActivityForkService(
             migration);
         EnsureAuthorableProvider(targetProvider, targetManifest);
 
+        var activityTypeKey = typeKeyPolicy.Generate(presentation.DisplayName);
+        if (await definitionStore.ExistsByActivityTypeKeyAsync(activityTypeKey, cancellationToken))
+            throw ReusableActivityAuthoringService.KeyConflict(activityTypeKey);
+
         var now = timeProvider.GetUtcNow();
         var definitionId = NewId("activity-def");
         var draftId = NewId("activity-draft");
@@ -81,7 +86,7 @@ public sealed class ActivityForkService(
         {
             Id = definitionId,
             TenantId = context.TenantId,
-            ActivityTypeKey = typeKeyPolicy.Generate(presentation.DisplayName, definitionId),
+            ActivityTypeKey = activityTypeKey,
             Category = presentation.Category,
             DisplayName = presentation.DisplayName,
             Description = presentation.Description,

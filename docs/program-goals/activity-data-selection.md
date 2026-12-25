@@ -31,7 +31,7 @@ before starting the remaining delivery leaves. Keep each leaf in an isolated wor
   relationship and narrower independently deliverable whole-output slice instead of duplicating the feature.
 - [Studio Expression Developer Experience #2310](studio-expression-developer-experience.md) retains text
   code-authoring scope. Share existing SDK, editor adapters, portable bindings and the delivered #3501/#3502 picker.
-- [Native Compensation #3035](native-compensation.md) and its consumers retain their semantics and ownership.
+- [Native Compensation #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) and its consumers retain their semantics and ownership.
   #3094's original "before M3" note is historical: [#3046 is completed](https://github.com/elsa-workflows/elsa-foundation/issues/3046#issuecomment-6297263367).
   Retain compensation regression coverage; closing the still-open compensation program is not a prerequisite here.
 - Accepted [ADR 0045](../adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md)

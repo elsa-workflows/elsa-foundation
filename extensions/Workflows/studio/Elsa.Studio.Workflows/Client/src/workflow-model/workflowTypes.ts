@@ -136,7 +136,14 @@ export type InspectionGranularity = "activity-level" | "boundary-level";
 export interface WorkflowStrategyOptions {
   incidentStrategy?: IncidentStrategyReference | null;
   persistenceMode?: PersistenceMode | null;
+  valueRecording?: WorkflowValueRecording | null;
   [key: string]: unknown;
+}
+
+/** Asks published runs to record their values. Without it they record none. */
+export interface WorkflowValueRecording {
+  /** Absent to keep the values for the host's period, which is also the longest one. */
+  retentionDays?: number | null;
 }
 
 export interface WorkflowDefinitionState {

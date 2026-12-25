@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kernel.Durable;

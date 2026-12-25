@@ -70,6 +70,27 @@ export default tseslint.config(
     },
   },
   {
+    // A hash of JSON comes from the SDK's hashJson functions, which hash one canonical form (docs/serialization.md).
+    // So shipped code reaches no other digest. One that hashes something else says so in a disable directive.
+    files: ['studio/{src,ui}/**/*.{ts,tsx}', 'extensions/*/studio/**/*.{ts,tsx}'],
+    ignores: [
+      '**/__tests__/**',
+      '**/*.{test,spec}.{ts,tsx}',
+      'studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/jsonHashInput.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...[
+        "Identifier[name='subtle']",
+        "MemberExpression > Literal[value='subtle']",
+        ':matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression) > ' +
+          'Literal.source[value=/(^|[^a-z])(crypto|crypto-js|sha\\.?js|sha-?(1|256|512)|hashes|hash-wasm|hash\\.js)([^a-z]|$)/i]',
+      ].map(selector => ({
+        selector,
+        message: 'Hash JSON with hashJson, hashJsonText or hashJsonTextAsync from @elsa-workflows/studio-sdk.',
+      }))],
+    },
+  },
+  {
     // Test files legitimately reach for `any` when stubbing SDK/network shapes;
     // keep it a warning there so the correctness gate stays strict for app code.
     files: ['**/__tests__/**', '**/*.{test,spec}.{ts,tsx}'],

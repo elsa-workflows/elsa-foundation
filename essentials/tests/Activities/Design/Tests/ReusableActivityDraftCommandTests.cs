@@ -135,7 +135,7 @@ public sealed class ReusableActivityDraftCommandTests
 
         Assert.Equal("tenant-a", result.Definition.TenantId);
         Assert.Equal(ActivityContentAuthorityKind.Design, result.Definition.ContentAuthority.Kind);
-        Assert.Equal("elsa.user.calculate.activity-def-tenant-a-1", result.Definition.ActivityTypeKey);
+        Assert.Equal("elsa.user.calculate", result.Definition.ActivityTypeKey);
         Assert.Equal(1, result.Draft.Revision);
         Assert.Single(harness.Stores.Definitions);
         Assert.Single(await ((IActivityDefinitionDraftStore)harness.Stores).ListByDefinitionAsync(result.Definition.DefinitionId));
@@ -304,13 +304,53 @@ public sealed class ReusableActivityDraftCommandTests
         const string activityTypeKey = "elsa.user.shared-activity.custom";
         var first = await tenantA.Service.CreateDefinitionAsync(tenantA.CreateDefinitionCommand() with { ActivityTypeKey = activityTypeKey }, default);
         var second = await tenantB.Service.CreateDefinitionAsync(tenantB.CreateDefinitionCommand() with { ActivityTypeKey = activityTypeKey }, default);
-        var globalResult = await global.Service.CreateDefinitionAsync(global.CreateDefinitionCommand() with { ActivityTypeKey = activityTypeKey }, default);
-
         Assert.Equal("tenant-a", first.Definition.TenantId);
         Assert.Equal("tenant-b", second.Definition.TenantId);
+        Assert.All([first, second], result => Assert.Equal(activityTypeKey, result.Definition.ActivityTypeKey));
+
+        // A tenant also sees the global activities, so a key names one activity across the two.
+        const string globalKey = "elsa.user.global-activity";
+        var globalResult = await global.Service.CreateDefinitionAsync(global.CreateDefinitionCommand() with { ActivityTypeKey = globalKey }, default);
         Assert.Null(globalResult.Definition.TenantId);
-        Assert.All([first, second, globalResult], result => Assert.Equal(activityTypeKey, result.Definition.ActivityTypeKey));
+        await AssertKeyConflict(global, activityTypeKey);
+        await AssertKeyConflict(tenantA, globalKey);
         Assert.Equal(3, stores.Definitions.Count);
+
+        static async Task AssertKeyConflict(Harness harness, string key)
+        {
+            var command = harness.CreateDefinitionCommand() with { ActivityTypeKey = key };
+            var exception = await Assert.ThrowsAsync<ActivityAuthoringException>(() => harness.Service.CreateDefinitionAsync(command, default));
+            Assert.Equal("activity.definition.key-conflict", exception.ErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task A_display_name_whose_key_is_taken_is_refused_and_a_rename_keeps_the_key()
+    {
+        var harness = new Harness();
+        var created = await harness.Service.CreateDefinitionAsync(harness.CreateDefinitionCommand() with { DisplayName = "Send Mail" }, default);
+
+        var exception = await Assert.ThrowsAsync<ActivityAuthoringException>(() =>
+            harness.Service.CreateDefinitionAsync(harness.CreateDefinitionCommand() with { DisplayName = "Send mail!" }, default));
+        var renamed = await harness.Service.UpdateDefinitionAsync(
+            new(created.Definition.DefinitionId, "Custom", "Notify customer", null), default);
+
+        Assert.Equal(409, exception.StatusCode);
+        Assert.Equal("activity.definition.key-conflict", exception.ErrorCode);
+        Assert.Equal("An activity with the type key 'elsa.user.send-mail' already exists. Choose another display name or type key.", exception.Message);
+        Assert.Equal("Notify customer", renamed.DisplayName);
+        Assert.Equal("elsa.user.send-mail", renamed.ActivityTypeKey);
+    }
+
+    [Fact]
+    public async Task A_fork_whose_display_name_gives_a_taken_key_is_refused_at_preview()
+    {
+        var harness = new Harness();
+        await harness.Service.CreateDefinitionAsync(harness.CreateDefinitionCommand() with { DisplayName = "Forked" }, default);
+
+        var exception = await Assert.ThrowsAsync<ActivityAuthoringException>(harness.PreviewForkAsync);
+
+        Assert.Equal("activity.definition.key-conflict", exception.ErrorCode);
     }
 
     [Fact]
@@ -1232,6 +1272,7 @@ public sealed class ReusableActivityDraftCommandTests
                 Stores,
                 Stores,
                 Stores,
+                Stores,
                 decorateSaveCommand?.Invoke(Stores) ?? Stores,
                 Stores,
                 decorateApplyCommand?.Invoke(Stores) ?? Stores,
@@ -1530,7 +1571,7 @@ public sealed class ReusableActivityDraftCommandTests
             160,
             "tenantId + activityTypeKey");
 
-        public string Generate(string displayName, string definitionId) => $"elsa.user.generated.{definitionId}";
+        public string Generate(string displayName) => "elsa.user.generated";
 
         public string NormalizeAndValidateOverride(string activityTypeKey)
         {

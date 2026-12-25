@@ -43,6 +43,7 @@ public static class ActivitiesDesignCompatibilityCases
         Route("Forks.GetStatus", "GET", "/forks/{idempotencyKey}", "read", 200),
         Route("Versions.Dependencies", "GET", "/versions/{versionId}/dependencies", "read", 200, "?direction=inbound&transitive=true&include=definitions&cursor=cursor-dependencies&limit=10"),
         Route("Versions.Diff", "GET", "/versions/{fromVersionId}/diff/{toVersionId}", "read", 200),
+        Route("Versions.Export", "GET", "/versions/{versionId}/export", "read", 200),
         Route("Versions.Get", "GET", "/versions/{versionId}", "read", 200),
         Route("Versions.Retire", "POST", "/versions/{versionId}/retire", "manage", 200),
         Route("Versions.Restore", "POST", "/versions/{versionId}/restore", "manage", 200),

@@ -49,7 +49,8 @@ public sealed class UnknownActivityVersionValidator(
             errors.Add(new ValidationError(
                 Path: node.NodeId,
                 Type: ValidationCategories.UnknownActivityVersion,
-                Message: $"Activity '{node.NodeId}' references activity version '{node.ActivityVersionId}', which does not exist in the activity catalog."
+                Message: $"Activity '{node.NodeId}' uses '{node.ActivityVersionId}', which this host does not have. " +
+                         "Install the package that contains it. If it is a reusable activity, download it in Studio on a host that has it and add the file to this host's JSON activity files, or publish it here with the same type key and version."
             ));
         }
 

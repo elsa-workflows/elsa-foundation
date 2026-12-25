@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Constants;
@@ -30,8 +31,7 @@ public sealed record PublishActivityDefinitionRequest(
     string? ExpectedDefinitionHeadVersionId,
     string Version,
     string ReviewToken = "",
-    string IdempotencyKey = "",
-    string? RequestedVersionId = null);
+    string IdempotencyKey = "");
 
 public sealed record PreflightActivityDefinitionPublicationRequest(
     string DraftId,
@@ -50,10 +50,10 @@ public sealed record PublishActivityDefinitionResult(
     ActivityVersionDiff? Diff,
     IReadOnlyList<ActivityDiagnostic> Diagnostics);
 
-/// <summary>Resolves a trusted identity reserved for a draft referenced before publication.</summary>
+/// <summary>Finds the version reserved for a draft that callers referenced before its publication.</summary>
 public interface IActivityDraftPublicationIdentity
 {
-    ValueTask<(string VersionId, string Version)?> FindReservationAsync(string draftId, CancellationToken cancellationToken);
+    ValueTask<string?> FindReservedVersionAsync(string draftId, CancellationToken cancellationToken);
 
     /// <summary>The earliest active reservation this publication would overtake within the same definition and tenant.</summary>
     ValueTask<(string DraftId, string Version)?> FindPrecedingReservationAsync(
@@ -164,10 +164,10 @@ public sealed class ActivityDefinitionPublisher(
             definition.Id,
             draft.Id,
             draft.Revision);
-        var reservation = reservedIdentities is null ? null : await reservedIdentities.FindReservationAsync(draft.Id, cancellationToken);
-        if (reservation.HasValue && request.Version is not null && request.Version != reservation.Value.Version)
-            throw Reject(ActivityErrorCodes.VersionConflict, $"Imported callers use version {reservation.Value.Version} of this draft.", [], true);
-        var exactVersion = reservation?.Version ?? request.Version;
+        var reservedVersion = reservedIdentities is null ? null : await reservedIdentities.FindReservedVersionAsync(draft.Id, cancellationToken);
+        if (reservedVersion is not null && request.Version is not null && request.Version != reservedVersion)
+            throw Reject(ActivityErrorCodes.VersionConflict, $"Imported callers use version {reservedVersion} of this draft.", [], true);
+        var exactVersion = reservedVersion ?? request.Version;
         var candidateVersion = exactVersion ?? ActivityPublicationReviewPolicy.ProvisionalVersion(context.Head?.Version);
         if (!SemVer.TryParse(candidateVersion, out _))
             throw Reject(
@@ -230,7 +230,7 @@ public sealed class ActivityDefinitionPublisher(
             candidate.Runtime,
             candidate.Diagnostics)
         {
-            ReservedVersion = reservation?.Version,
+            ReservedVersion = reservedVersion,
             ReviewedVersion = candidate.Version
         };
     }
@@ -248,7 +248,7 @@ public sealed class ActivityDefinitionPublisher(
         if (existing is not null)
         {
             EnsureAuthorized(existing.TenantId);
-            return Replay(existing, fingerprint, request.RequestedVersionId);
+            return Replay(existing, fingerprint);
         }
 
         try
@@ -265,7 +265,7 @@ public sealed class ActivityDefinitionPublisher(
             if (concurrentlyCompleted is not null)
             {
                 EnsureAuthorized(concurrentlyCompleted.TenantId);
-                return Replay(concurrentlyCompleted, fingerprint, request.RequestedVersionId);
+                return Replay(concurrentlyCompleted, fingerprint);
             }
             var status = exception.ErrorCode switch
             {
@@ -290,7 +290,7 @@ public sealed class ActivityDefinitionPublisher(
             if (concurrentlyCompleted is not null)
             {
                 EnsureAuthorized(concurrentlyCompleted.TenantId);
-                return Replay(concurrentlyCompleted, fingerprint, request.RequestedVersionId);
+                return Replay(concurrentlyCompleted, fingerprint);
             }
             await StoreTerminalReceiptAsync(
                 request,
@@ -346,12 +346,10 @@ public sealed class ActivityDefinitionPublisher(
         var (definition, draft, layout) = (context.Definition, context.Draft, context.Layout);
         // Publish compiles under the version id it commits. Its evidence must still reproduce the token preflight issued
         // under the stable candidate id, so evidence that shifts with the version id is refused as a stale review.
-        // A caller that already references the version (an import's plan) may name its id; preflight never sees it.
-        var reservation = reservedIdentities is null ? null : await reservedIdentities.FindReservationAsync(draft.Id, cancellationToken);
-        if (reservation is { } reserved && (request.Version != reserved.Version ||
-            request.RequestedVersionId is not null && request.RequestedVersionId != reserved.VersionId))
-            throw Reject(ActivityErrorCodes.VersionConflict, $"Imported callers use the reserved version {reserved.Version} of this draft.", [], true);
-        var versionId = reservation?.VersionId ?? request.RequestedVersionId ?? NewId("activity-ver");
+        var reservedVersion = reservedIdentities is null ? null : await reservedIdentities.FindReservedVersionAsync(draft.Id, cancellationToken);
+        if (reservedVersion is not null && request.Version != reservedVersion)
+            throw Reject(ActivityErrorCodes.VersionConflict, $"Imported callers use the reserved version {reservedVersion} of this draft.", [], true);
+        var versionId = VersionId(definition, request.Version);
         var candidate = await EvaluateCandidateAsync(context, versionId, request.Version, cancellationToken);
         EnsureVersionAccepted(context, candidate);
         if (!StringComparer.Ordinal.Equals(candidate.ReviewToken, request.ReviewToken))
@@ -669,6 +667,18 @@ public sealed class ActivityDefinitionPublisher(
                         ["requestedVersion"] = candidate.Version,
                         ["minimumVersion"] = candidate.MinimumVersion
                     })]);
+        var versionId = VersionId(definition, candidate.Version);
+        if (versionId.Length > ActivityCatalogStableIds.VersionIdMaximumLength)
+            throw Reject(
+                ActivityErrorCodes.PublicationInvalid,
+                "The activity type key and version are too long together.",
+                [new(
+                    "activity.version.id-too-long",
+                    ActivityDiagnosticSeverity.Error,
+                    $"'{versionId}' has {versionId.Length} characters. An activity type key and version may have {ActivityCatalogStableIds.VersionIdMaximumLength - 1} together.",
+                    new("ActivityDraft", draft.Id, definition.Id, Revision: draft.Revision),
+                    Remediation: "Publish under a shorter version.",
+                    Metadata: new Dictionary<string, string>(StringComparer.Ordinal))]);
         if (SemVer.TryParse(candidate.Version, out var selectedVersion) &&
             context.ExistingVersions.Any(x =>
                 SemVer.TryParse(x.Version, out var existingVersion) &&
@@ -900,8 +910,6 @@ public sealed class ActivityDefinitionPublisher(
             request.IdempotencyKey.Length > 200 ||
             request.ExpectedDefinitionHeadVersionId is not null &&
             string.IsNullOrWhiteSpace(request.ExpectedDefinitionHeadVersionId) ||
-            request.RequestedVersionId is not null &&
-            (string.IsNullOrWhiteSpace(request.RequestedVersionId) || request.RequestedVersionId.Length > MaximumRequestedVersionIdLength) ||
             !SemVer.TryParse(request.Version, out _))
             throw Reject(
                 ActivityErrorCodes.RequestInvalid,
@@ -911,15 +919,9 @@ public sealed class ActivityDefinitionPublisher(
 
     private static ActivityPublicationReceipt Replay(
         ActivityPublicationReceipt receipt,
-        string fingerprint,
-        string? requestedVersionId)
+        string fingerprint)
     {
-        // The requested version id is not part of the fingerprint, so receipts written before it existed keep theirs.
-        // An applied replay must still have committed under the id the caller names now.
-        if (!StringComparer.Ordinal.Equals(receipt.RequestFingerprint, fingerprint) ||
-            requestedVersionId is not null &&
-            receipt.Status == ActivityPublicationReceiptStatus.Applied &&
-            !StringComparer.Ordinal.Equals(receipt.Outcome?.DefinitionVersionId, requestedVersionId))
+        if (!StringComparer.Ordinal.Equals(receipt.RequestFingerprint, fingerprint))
             throw Reject(
                 "activity.publication.idempotency-conflict",
                 "The idempotency key is already bound to another publication request.",
@@ -979,10 +981,11 @@ public sealed class ActivityDefinitionPublisher(
                 true);
     }
 
-    private string NewId(string prefix) => $"{prefix}-{identityGenerator.Generate()}";
+    /// <summary>The id every host gives this version, so a workflow file that names it works on each of them.</summary>
+    private static string VersionId(ActivityDefinition definition, string version) =>
+        ActivityCatalogStableIds.VersionId(definition.ActivityTypeKey, version)!;
 
-    // The Activities Design id column length; a longer requested id could never be committed.
-    private const int MaximumRequestedVersionIdLength = 450;
+    private string NewId(string prefix) => $"{prefix}-{identityGenerator.Generate()}";
 
     private static long ComputeLayoutBytes(IEnumerable<ActivityLayoutRecord> records) => records.Sum(x =>
         (long)Encoding.UTF8.GetByteCount(x.NodeId) + Encoding.UTF8.GetByteCount(x.Data.GetRawText()));

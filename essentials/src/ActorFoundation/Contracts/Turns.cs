@@ -65,8 +65,8 @@ public interface IActorTurn
     string Publish(string key, string? payload, TimeSpan keepFor);
     /// <summary>Records activity detail at Full history and an ActorLifecycle entry at every history level.</summary>
     void Record(object entry);
-    /// <summary>Submits independently erasable assignment evidence with this checkpoint.</summary>
-    void CaptureAssignment(ActorAssignmentCapture assignment) { }
+    /// <summary>Records a value that commits with this turn and expires apart from the journal.</summary>
+    void RecordValue(ActorValueRecord value) { }
     void End(ActorStatus status, object? output = null);
     /// <summary>Ends the actor with bounded metadata carried only on its parent's terminal notice.</summary>
     void EndWithChildNotice(ActorStatus status, object? output, string noticeMetadata) => End(status, output);

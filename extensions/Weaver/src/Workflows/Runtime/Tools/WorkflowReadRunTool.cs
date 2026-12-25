@@ -288,7 +288,7 @@ internal sealed class WorkflowReadRunTool(
         activityType = activity.ActivityType, activityTypeVersion = activity.ActivityTypeVersion, status = activity.Status, subStatus = activity.SubStatus,
         executionSequence = activity.ExecutionSequence, scheduledAt = activity.ScheduledAt, startedAt = activity.StartedAt, completedAt = activity.CompletedAt,
         outcomes = activity.OutcomeNames.Take(OutcomeLimit).ToArray(), outcomesTruncated = activity.OutcomeNames.Count > OutcomeLimit,
-        bookmarkCount = activity.BookmarkCount, incidentCount = activity.IncidentCount, valueCount = activity.ValueSnapshotCount
+        bookmarkCount = activity.BookmarkCount, incidentCount = activity.IncidentCount
     };
 
     // A value as its evidence says: a released value (within the bound, otherwise a marked prefix of its JSON text), a

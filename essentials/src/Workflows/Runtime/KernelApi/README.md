@@ -71,9 +71,9 @@ looked up: a named id inside a longer one that has no name is not named.
 
 The kernel run details defer activities. Workbench retains named JSON results at the terminal
 workflow history checkpoint, up to the checkpoint byte and JSON depth limits. Final results are available even when
-optional diagnostic history capture is off. The run details authorize inspection before reading values. Structure-only
+the workflow records no step values. The run details authorize inspection before reading values. Structure-only
 callers see redacted output names. Retirement removes the result with its history. Actor headers and journal reads carry
 no output values.
 
-The shipped store uses [`StoreFormat.RootFailedDeliveryRecovery`](../../../ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs).
+The shipped store uses [`StoreFormat.Shipped`](../../../ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs).
 EF migrations create its tables on PostgreSQL and SQLite.

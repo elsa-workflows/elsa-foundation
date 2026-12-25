@@ -178,6 +178,7 @@ internal sealed class Elsa3ActivityResolver(
                 version.Outputs.ToArray(),
                 structure)
             {
+                Version = version.Version,
                 Outcomes = outcomes,
                 IsTrigger = Elsa3ActivityTriggerRule.IsTrigger(version, wellKnownTypeRegistry)
             });

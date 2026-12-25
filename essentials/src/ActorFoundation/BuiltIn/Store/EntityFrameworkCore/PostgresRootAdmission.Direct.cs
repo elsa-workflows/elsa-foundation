@@ -1,6 +1,7 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
@@ -246,7 +247,7 @@ internal sealed partial class PostgresRootAdmission
             if (!scheduleControls || held || header.EventWait is not null || header.ExplicitZeroDue ||
                 row is not { Due: 0, KeepUntil: not null, Sender: null, InboxScope: InboxKey.FoundationOccurrenceScope, EventMatch: null })
                 throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
-            RootScheduleControls.RequireIntent(control, header.Operation, kind, payload);
+            ScheduleControlIntent.RequireStored(control, header.Operation, kind, payload);
         }
         EventMatch? match = null;
         if (kind == Kinds.Event || header.EventWait is not null || authoredEvent || publicEvent)
