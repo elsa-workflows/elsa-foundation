@@ -143,7 +143,7 @@ internal static class PostgresRootListChecks
             FoundationDispatchHeader = current.FoundationDispatchHeader! with { Header = change }
         };
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
-            [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { FoundationHeader = change }], [], []), ct)).Landed,
+            [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change }], [], []), ct)).Landed,
             "the fenced writer accepts ordinal labels outside PostgreSQL text");
         foreach (var label in odd)
         {
@@ -161,9 +161,9 @@ internal static class PostgresRootListChecks
             var uncommitted = DurableKeyJson.Write(new { image.Model, image.Definition, image.TypeData,
                 Labels = rollbackFilter.Labels!.ToArray(), EscapedState = false });
             Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "FoundationHeader" = {uncommitted}, "Revision" = "Revision" + 1,
-                    "FoundationWriteRevision" = "Revision" + 1
-                WHERE "FoundationTenant" = {blue.Tenant} AND "FoundationReference" = {unusual.Id}
+                UPDATE "elsa_engine_actor" SET "Header" = {uncommitted}, "Revision" = "Revision" + 1,
+                    "WriteRevision" = "Revision" + 1
+                WHERE "Tenant" = {blue.Tenant} AND "Reference" = {unusual.Id}
                 """, ct) == 1, "the database stages a projection change before commit");
             var committed = await api.GetAsync(blue, unusual, ct);
             Check((await api.ListAsync(blue, rollbackFilter, cancellationToken: ct)).Items.Count == 0 &&
@@ -192,14 +192,14 @@ internal static class PostgresRootListChecks
             "a fresh page requires both label values");
         var ready = await api.ListAsync(blue, query, cancellationToken: ct);
         Check(ready is { Items.Count: 2, Next: not null }, "a ready list issues a continuation");
-        await db.Database.ExecuteSqlRawAsync("""UPDATE "KernelStoreVersions" SET "StoreSchema" = "StoreSchema" + 1""", ct);
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_store_version" SET "StoreSchema" = "StoreSchema" + 1""", ct);
         try
         {
             await api.GetAsync(blue, completed, ct);
             throw new InvalidOperationException("Point lookup accepted an incompatible store format.");
         }
         catch (StoreFormatException) { }
-        await db.Database.ExecuteSqlRawAsync("""UPDATE "KernelStoreVersions" SET "StoreSchema" = "StoreSchema" - 1""", ct);
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_store_version" SET "StoreSchema" = "StoreSchema" - 1""", ct);
         Check(await api.GetAsync(blue, completed, ct) is { Header.Status: ActorStatus.Finished },
             "point lookup requires a readable store format");
 
@@ -208,8 +208,8 @@ internal static class PostgresRootListChecks
         Check(page.Items.Count == 2 && page.Next is not null && (await Collect(blue, query)).Count == 5,
             "the list returns every committed approval in pages");
         await db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "Instances" RENAME COLUMN "State" TO "FixtureOwnerState";
-            ALTER TABLE "Journal" RENAME TO "FixtureJournalRows";
+            ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "FixtureOwnerState";
+            ALTER TABLE "elsa_engine_journal" RENAME TO "FixtureJournalRows";
             """, ct);
         Check(await api.GetAsync(blue, neighbor, ct) is null, "a foreign reference is a miss on the point projection");
         await PostgresMultiRootClient.CallSecondaryAsync(ct, "operator-list", neighbor.Id, page.Next!.Value.Value);

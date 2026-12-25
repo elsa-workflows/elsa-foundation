@@ -320,8 +320,7 @@ test("captures Classic light receipt screenshots when asked", async ({ page }) =
   });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/workflows/activity-definitions/import-elsa3?theme=classic");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "classic");
+  await page.goto("/workflows/activity-definitions/import-elsa3");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
   await page.getByRole("button", { name: "Use an existing collection ID" }).click();
   await page.getByPlaceholder("Collection ID").fill("collection");

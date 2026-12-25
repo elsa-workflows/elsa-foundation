@@ -11,18 +11,18 @@ public sealed partial class EfStore
         long? released, CancellationToken token)
     {
         var scope = released is null ? $"""
-                AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Arrived}
+                AND m."Done" AND m."KeptBy" = {(short)ParkKeepReason.Arrived}
                 """ : $"""
-                AND NOT m."Done" AND m."FoundationKeptBy" IS NULL
+                AND NOT m."Done" AND m."KeptBy" IS NULL
                 AND m."InboxScope" IN ({ParkInputScopes()})
-                AND m."FoundationReleasedBy" IS NOT NULL AND m."FoundationReleasedBy" = {"{2}"}
+                AND m."ReleasedBy" IS NOT NULL AND m."ReleasedBy" = {"{2}"}
                 """;
         var discarded = released is null ? $"""
             UNION ALL
-            SELECT m."Id", m."InboxScope", m."Seq", m."FoundationKeptBy", 0, 0,
+            SELECT m."Id", m."InboxScope", m."Seq", m."KeptBy", 0, 0,
                 m."Kind", NULL, NULL, m."Due", NULL, m."KeepUntil", m."JobGeneration", m."Sender"
-            FROM "Messages" m WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."EventMatch" IS NULL
-                AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+            FROM "elsa_engine_message" m WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."EventMatch" IS NULL
+                AND m."Done" AND m."KeptBy" = {(short)ParkKeepReason.Consumed}
                 AND m."InboxScope" <> {RootPublicEventTicket.Scope}
             """ : "";
         // Quote the arrivals before opening their envelopes. Clearing a consumed input needs only its metadata.
@@ -31,7 +31,7 @@ public sealed partial class EfStore
                 SELECT m."Id", m."InboxScope", m."Seq",
                     (octet_length(m."Id") + octet_length(m."Kind") + coalesce(octet_length(m."Start"), 0)
                         + coalesce(octet_length(m."Payload"), 0) + coalesce(octet_length(m."ReplyTo"), 0)) AS "Bytes"
-                FROM "Messages" m WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."EventMatch" IS NULL {scope}
+                FROM "elsa_engine_message" m WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."EventMatch" IS NULL {scope}
                 ORDER BY m."Seq", m."Id", m."InboxScope" LIMIT {InMemoryStore.ParkPageLimit + 1}
             ), quote AS (
                 SELECT arrivals.*, row_number() OVER step AS "Ordinal", sum("Bytes") OVER step AS "QuoteBytes"
@@ -39,7 +39,7 @@ public sealed partial class EfStore
             )
             SELECT q."Id" AS "Id", q."InboxScope" AS "InboxScope", q."Seq" AS "Seq", {(short)ParkKeepReason.Arrived} AS "KeptBy", q."Bytes", 0 AS "TotalRows",
                 m."Kind", m."Start" AS "Header", m."Payload", m."Due", m."ReplyTo", m."KeepUntil", m."JobGeneration", m."Sender"
-            FROM quote q LEFT JOIN "Messages" m ON m."Id" = q."Id" AND m."InboxScope" = q."InboxScope"
+            FROM quote q LEFT JOIN "elsa_engine_message" m ON m."Id" = q."Id" AND m."InboxScope" = q."InboxScope"
                 AND (q."Ordinal" = 1 OR (q."Ordinal" <= {InMemoryStore.ParkPageLimit} AND q."QuoteBytes" <= {ParkRecoveryCredit.LimitBytes}))
             {discarded}
             ORDER BY "Seq", "Id", "InboxScope"
@@ -73,17 +73,17 @@ public sealed partial class EfStore
         var (root, command) = (turn.Root, turn.Command);
         var facts = command.Operator!.RootParkFacts!;
         var prior = await db.Database.SqlQuery<SqliteRecoverCheckpoint>(SelectParkJobPins($"""
-            SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision",
-                i."FoundationParkGeneration" AS "Generation", i."FoundationParkClearing" AS "Clearing", i."NextJobGeneration",
+            SELECT i."ParkAt" AS "At", i."ParkRevision" AS "Revision",
+                i."ParkGeneration" AS "Generation", i."ParkClearing" AS "Clearing", i."NextJobGeneration",
                 /*park-job-result*/ AS "ParkJobResult", /*park-live-job*/ AS "ParkLiveJob"
-            FROM "Instances" i JOIN "FoundationRootBirths" b
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                 ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition} AND i."Revision" = {turn.Expected}
                 AND i."Status" = {(int)turn.Prior} AND NOT i."Suspended" AND NOT i."Retired"
-                AND i."FoundationTenant" = {root.Tenant} AND i."FoundationReference" = {root.Reference} AND b."Fingerprint" = {root.Fingerprint}
+                AND i."Tenant" = {root.Tenant} AND i."Reference" = {root.Reference} AND b."Fingerprint" = {root.Fingerprint}
                 AND (NOT {turn.Recovered} OR i."Jobs" IS NOT DISTINCT FROM {facts.RecoverableJobRegistry}
-                    AND i."FoundationParkClearing" IS NULL)
+                    AND i."ParkClearing" IS NULL)
             """)).SingleOrDefaultAsync(token);
         if (prior is null || (prior.At is null) != (turn.Prior == InstanceStatus.Running)) return false;
         var kept = turn.Recovered ? await ReadSqliteRecoveryRowsAsync(db, root.Actor, root.Partition, null, token) : [];
@@ -127,13 +127,13 @@ public sealed partial class EfStore
         var revision = turn.JournalRevision;
         var generation = turn.Recovered ? checked(prior.Generation + 1) : prior.Generation;
         var update = ClearParkJobPins(db, $"""
-            UPDATE "Instances" SET "Revision" = {revision}, "FoundationWriteRevision" = {revision},
+            UPDATE "elsa_engine_actor" SET "Revision" = {revision}, "WriteRevision" = {revision},
                 "Status" = CASE WHEN {turn.Recovered} THEN {(int)InstanceStatus.Running} ELSE "Status" END,
                 "Fault" = CASE WHEN {turn.Recovered} THEN NULL ELSE "Fault" END,
                 "Jobs" = CASE WHEN {turn.Recovered} THEN {facts.RecoveredJobRegistry} ELSE "Jobs" END,
-                "FoundationParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkAt" END,
-                "FoundationParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkRevision" END,
-                "FoundationParkGeneration" = {generation} /*park-job-result*/
+                "ParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "ParkAt" END,
+                "ParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "ParkRevision" END,
+                "ParkGeneration" = {generation} /*park-job-result*/
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {turn.Expected}
             """, turn.Recovered);
         if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != 1) return false;
@@ -147,10 +147,10 @@ public sealed partial class EfStore
             var ids = Json.Write(scope.Select(row => row.Id).ToArray());
             long? keepUntil = scope.Key == RootSelfScope ? null : until;
             if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Done" = 0, "FoundationKeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
-                    "FoundationReleasedBy" = {generation}, "KeepUntil" = {keepUntil}
+                UPDATE "elsa_engine_message" SET "Done" = 0, "KeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
+                    "ReleasedBy" = {generation}, "KeepUntil" = {keepUntil}
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "EventMatch" IS NULL AND "Done"
-                    AND "InboxScope" = {scope.Key} AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}
+                    AND "InboxScope" = {scope.Key} AND "KeptBy" = {(short)ParkKeepReason.Arrived}
                     AND "Id" IN (SELECT value FROM json_each({ids}))
                 """, token) != scope.Count()) return false;
         }
@@ -159,7 +159,7 @@ public sealed partial class EfStore
                 row.Scope != RootTimedJobScope && (!retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))).ToArray(), until, token))
             return false;
         await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
-            UPDATE "Messages" SET "Seen" = 0 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
+            UPDATE "elsa_engine_message" SET "Seen" = 0 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                 AND "InboxScope" IN (/*park-input-scopes*/) AND "EventMatch" IS NULL AND NOT "Done" AND "Seen" <> 0
             """), token);
         var restored = await ReadSqliteRecoveryRowsAsync(db, root.Actor, root.Partition, generation, token);
@@ -167,10 +167,10 @@ public sealed partial class EfStore
             restored.Where(row => !retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))
                 .Select(row => row.Facts.Envelope).SequenceEqual(arrived.Select(row => row.Facts.Envelope)) &&
             await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
                     AND "Revision" = {revision} AND "Jobs" IS NOT DISTINCT FROM {facts.RecoveredJobRegistry}
                     AND "NextJobGeneration" IS NOT DISTINCT FROM {prior.NextJobGeneration})
-                AND EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
+                AND EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
                     AND "Status" = {(int)InstanceStatus.Running} AND "ParkAt" IS NULL AND "ParkRevision" IS NULL AND "ParkFault" IS NULL
                     AND "ParkResolution" IS NULL AND "EndedAt" IS NULL AND "TerminalRevision" IS NULL) AS "Value"
                 """).SingleAsync(token);

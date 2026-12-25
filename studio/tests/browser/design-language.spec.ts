@@ -9,8 +9,8 @@ const collections = [
 ];
 
 for (const width of [320, 1440]) {
-  for (const theme of ["light", "dark"] as const) for (const workspace of ["flat", "linen"]) for (const item of collections) {
-    test(`${item.name} collection shares typography and containment at ${width}px ${theme} ${workspace}`, async ({ page }, testInfo) => {
+  for (const theme of ["light", "dark"] as const) for (const item of collections) {
+    test(`${item.name} collection shares typography and containment at ${width}px ${theme}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: theme });
       await page.route("**/connections?*", route => route.fulfill({ json: { items: [{
@@ -22,10 +22,6 @@ for (const width of [320, 1440]) {
       await page.goto(item.url(theme));
       const header = page.locator(".studio-page-header").first();
       await expect(header).toBeVisible();
-      await page.evaluate(style => {
-        if (style === "flat") delete document.documentElement.dataset.workspaceStyle;
-        else document.documentElement.dataset.workspaceStyle = style;
-      }, workspace);
       const table = page.getByRole("table").first();
       await expect(table.getByRole("columnheader").first()).toBeVisible();
       const typography = await header.getByRole("heading").evaluate(element => ({
@@ -40,7 +36,7 @@ for (const width of [320, 1440]) {
       const boundary = page.locator(".studio-table-container").first();
       expect(await boundary.evaluate(element => getComputedStyle(element).overflowX), item.name).toBe("auto");
       const ariaTable = page.locator(".studio-collection-table").first();
-      if (await ariaTable.count()) expect(await ariaTable.getByRole("row").nth(1).evaluate(element => getComputedStyle(element).minHeight), item.name).toBe("48px");
+      if (await ariaTable.count()) expect(await ariaTable.getByRole("row").nth(1).evaluate(element => getComputedStyle(element).minHeight), item.name).toBe("36px");
       const search = page.locator(".studio-collection-toolbar .studio-search").first();
       if (await search.count()) await expect.poll(() => search.evaluate(element => element.getBoundingClientRect().height), item.name).toBe(32);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item.name).toBe(true);

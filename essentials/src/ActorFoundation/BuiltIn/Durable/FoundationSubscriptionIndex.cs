@@ -16,7 +16,7 @@ public sealed partial class InMemoryStore
 
     private void AddRegisteredSubscription(SubscriptionRow subscription)
     {
-        if (!_subscriptions.Add(subscription) || subscription.FoundationTenant is not { } tenant) return;
+        if (!_subscriptions.Add(subscription) || subscription.Tenant is not { } tenant) return;
         if (!_foundationWaits.TryGetValue(tenant, out var keys))
             _foundationWaits.Add(tenant, keys = new(_foundationEventEquality));
         if (!keys.TryGetValue(subscription.Key, out var waits))
@@ -28,7 +28,7 @@ public sealed partial class InMemoryStore
     {
         if (!_subscriptions.Remove(subscription)) return;
         RemoveCatchUpCoverage(subscription);
-        if (subscription.FoundationTenant is not { } tenant) return;
+        if (subscription.Tenant is not { } tenant) return;
         var keys = _foundationWaits[tenant];
         var waits = keys[subscription.Key];
         waits.Remove(new(subscription.Instance, subscription.Wait));

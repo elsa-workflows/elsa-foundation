@@ -1,12 +1,6 @@
 import React from "react";
 
-/**
- * Recessed search field. It renders a plain bordered input on flat themes; under
- * `[data-theme-material]` the `.studio-search` shell reads as a sunken well (via the
- * per-theme soft panel recipe + an inset shadow) so it reads as carved into the slab
- * rather than floating on it. `type=search` and `role=searchbox` keep it announced
- * correctly; the visible icon is decorative.
- */
+/** Search field with a decorative icon. `type=search` keeps its role as a search box. */
 export const StudioSearchInput = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   function StudioSearchInput({ className, ...rest }, ref) {
     return (

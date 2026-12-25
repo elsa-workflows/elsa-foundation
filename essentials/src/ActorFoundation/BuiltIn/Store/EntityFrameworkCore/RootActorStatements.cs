@@ -78,17 +78,17 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
         CancellationToken cancellationToken)
     {
         var expected = db.RequiredFormat;
-        var row = await db.Database.SqlQuery<RootPointRow>(WithRootParent($"""
-            SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
-                l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference",
+        var row = await db.Database.SqlQuery<RootPointRow>(FormattableStringFactory.Create($$"""
+            SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", own."Header", l."ParkAt", l."ParkFault",
+                l."ParkRevision", l."ParkResolution", parent."Reference" AS "ParentReference",
                 kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec",
                 floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
             FROM (VALUES (1)) stamp(id)
-            LEFT JOIN "KernelStoreVersions" kernel ON kernel."Id" = {StoreVersionEntity.MarkerId}
-            LEFT JOIN "FoundationActorList" l ON l."Tenant" = {tenant} AND l."Reference" = {reference}
-                AND kernel."StoreSchema" = {expected.StoreSchema} AND kernel."MessageProtocol" = {expected.MessageProtocol}
-                AND kernel."JournalCodec" = {expected.JournalCodec}
-            """, postgres: true)).SingleAsync(cancellationToken);
+            LEFT JOIN "elsa_engine_store_version" kernel ON kernel."Id" = {{StoreVersionEntity.MarkerId}}
+            LEFT JOIN "elsa_engine_actor_list" l ON l."Tenant" = {0} AND l."Reference" = {1}
+                AND kernel."StoreSchema" = {2} AND kernel."MessageProtocol" = {3} AND kernel."JournalCodec" = {4}
+            {{ListedActorRows}}
+            """, tenant, reference, expected.StoreSchema, expected.MessageProtocol, expected.JournalCodec)).SingleAsync(cancellationToken);
         RequireSnapshotFormat(db, row.StoreSchema, row.MessageProtocol, row.JournalCodec);
         return row.Reference is null ? null : (ToRootListItem(row.Reference, row.Status!.Value, row.EndedAt, row.TerminalRevision, row.Header!, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
             with { ParentReference = row.ParentReference }, row.AsOf);
@@ -109,23 +109,23 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
             label => $"EXISTS (SELECT 1 FROM jsonb_array_elements(l.\"Labels\") label(entry) WHERE label.entry = {Json(DurableKeyJson.Write(label))})");
         var sql = $$"""
             WITH marker AS (
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {0}
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "elsa_engine_store_version" WHERE "Id" = {0}
             ), page AS (
-                SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
-                    l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference",
-                    l."SortAt" AS "SortAt"
-                FROM "FoundationActorList" l
+                SELECT l."Tenant", l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."ParkAt", l."ParkFault",
+                    l."ParkRevision", l."ParkResolution", l."SortAt"
+                FROM "elsa_engine_actor_list" l
                 WHERE l."Tenant" = {1}
                     AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {2} AND "MessageProtocol" = {3} AND "JournalCodec" = {4})
                     {{conditions}}
                 ORDER BY {{order}} LIMIT {5}
             )
-            SELECT page.*, marker.*,
+            SELECT l.*, own."Header", parent."Reference" AS "ParentReference", marker.*,
                 floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
-            FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
+            FROM (VALUES (1)) stamp(id) LEFT JOIN page l ON true LEFT JOIN marker ON true
+            {{ListedActorRows}}
             ORDER BY {{order}}
             """;
-        var rows = await db.Database.SqlQuery<RootListRow>(WithRootParent(FormattableStringFactory.Create(sql, [.. arguments]), postgres: true))
+        var rows = await db.Database.SqlQuery<RootListRow>(FormattableStringFactory.Create(sql, [.. arguments]))
             .ToListAsync(cancellationToken);
         var first = rows[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec);

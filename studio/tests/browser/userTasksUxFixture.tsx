@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { StudioHttpError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { TasksPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TasksPage";
 import { TaskDetailPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskDetailPage";
 import { FormsPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormsPage";
@@ -10,11 +8,12 @@ import { BasicTaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.
 import { basicProvider, type FormDefinition, type FormVersion, type TaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/taskApi";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);
 const requests: unknown[] = [];
 Object.assign(window, { taskRequests: requests });
-writeAppearancePreferences({ themeId: "classic", mode: params.get("theme") === "dark" ? "dark" : "light", workspaceStyle: "linen" });
+setAppearanceMode(params.get("theme") === "dark" ? "dark" : "light");
 const task = { id: "purchase", title: "Review purchase request with a long descriptive title", description: "Review the request and record your decision.", assigneeId: "alice", status: "Open", revision: 1,
   actions: ["Approve", "Reject"], optionalFormActions: [], prefill: {}, history: [{ operation: "created", actorId: "workflow", at: "2026-11-04T12:00:00Z" }],
   form: { id: "purchase", version: "1", name: "Purchase response", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false }] } };
@@ -143,4 +142,4 @@ function Fixture() {
   };
   return params.has("forms") ? <FormsPage api={api} /> : taskId ? <TaskDetailPage api={api} id={taskId} navigate={navigate} /> : <TasksPage api={api} navigate={navigate} />;
 }
-createRoot(document.getElementById("root")!).render(<ThemeProvider><main style={{ padding: 24, minWidth: 0 }}><Fixture /></main></ThemeProvider>);
+createRoot(document.getElementById("root")!).render(<main style={{ padding: 24, minWidth: 0 }}><Fixture /></main>);

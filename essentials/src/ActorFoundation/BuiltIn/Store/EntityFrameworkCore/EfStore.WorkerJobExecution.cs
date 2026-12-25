@@ -84,10 +84,10 @@ public sealed partial class EfStore : IWorkerJobStore
         // The exact birth and current checkpoint are joined by the worker lock. Read the bound public
         // reference here so grant/renewal/expiry do not materialize the header.
         var binding = await db.Database.SqlQuery<WorkerExecutionBinding>($"""
-            SELECT b."Reference", i."FoundationHeader" AS "Header", i."Parent", i."Fault", b."Executable", b."Fingerprint", b."Creator"
-            FROM "FoundationRootBirths" b
-            JOIN "Instances" i ON i."Id" = {job.Actor} AND i."Partition" = b."Partition"
-                AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+            SELECT b."Reference", i."Header", i."Parent", i."Fault", b."Executable", b."Fingerprint", b."Creator"
+            FROM "elsa_engine_root" b
+            JOIN "elsa_engine_actor" i ON i."Id" = {job.Actor} AND i."Partition" = b."Partition"
+                AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
             WHERE b."Actor" = {job.Actor} AND b."Partition" = {job.Partition} AND b."Tenant" = {job.Tenant}
                 AND b."Creation" = {job.Creation}
             """).SingleOrDefaultAsync(token);
@@ -105,11 +105,11 @@ public sealed partial class EfStore : IWorkerJobStore
             !CreationProtocol.IsPhysicalAddress(job.Actor)) return null;
         FormattableString sql = $"""
             SELECT b."Reference", b."Fingerprint", p."Children"
-            FROM "Instances" p JOIN "FoundationRootBirths" b ON b."Tenant" = p."FoundationTenant"
-                AND b."Reference" = p."FoundationReference" AND b."Actor" = {parent} AND b."Partition" = p."Partition"
+            FROM "elsa_engine_actor" p JOIN "elsa_engine_root" b ON b."Tenant" = p."Tenant"
+                AND b."Reference" = p."Reference" AND b."Actor" = {parent} AND b."Partition" = p."Partition"
             WHERE p."Id" = {parent} AND p."Partition" = {job.Partition} AND b."Tenant" = {job.Tenant}
                 AND b."Creation" = 1 AND NOT p."Retired" AND p."Status" = {(int)InstanceStatus.Running}
-                AND p."FoundationParkAt" IS NULL AND p."Children" IS NOT NULL
+                AND p."ParkAt" IS NULL AND p."Children" IS NOT NULL
             """;
         if (locked && db.Database.IsNpgsql())
             sql = System.Runtime.CompilerServices.FormattableStringFactory.Create(sql.Format + " FOR SHARE OF p, b", sql.GetArguments());

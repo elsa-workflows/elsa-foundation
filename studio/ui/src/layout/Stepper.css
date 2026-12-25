@@ -15,7 +15,7 @@
 }
 .studio-stepper > li[aria-current="step"] {
   color: var(--studio-text);
-  font-weight: 650;
+  font-weight: 600;
 }
 .studio-stepper-marker {
   display: grid;
@@ -33,6 +33,6 @@
   border-color: var(--studio-action-primary-bg);
 }
 .studio-stepper > li[data-completed] .studio-stepper-marker {
-  color: var(--studio-success);
+  color: var(--studio-success-fg);
   border-color: currentColor;
 }

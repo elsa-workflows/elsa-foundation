@@ -28,22 +28,22 @@ public sealed partial class EfStore
     private static string SqliteRootPollScope(bool recovery, bool authoredCohort)
     {
         var withheld = authoredCohort ? $"""
-            OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" GLOB 'operator/*' AND {SqliteCohortDecision})
+            OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0' AND {SqliteCohortDecision})
             """ : "";
         var cohort = recovery
-            ? $"""AND (i."FoundationParkAt" IS NOT NULL {withheld} OR {NoEarlierReleasedCohort})"""
+            ? $"""AND (i."ParkAt" IS NOT NULL {withheld} OR {NoEarlierReleasedCohort})"""
             : "";
         return $"""
         AND m."EventMatch" IS NULL AND (m."InboxScope" = 0 OR (
             m."InboxScope" IN ({RootTimedJobScope}, {InboxKey.FoundationOccurrenceScope}/*root-self-scope*/) AND EXISTS (
-                SELECT 1 FROM "Instances" i
+                SELECT 1 FROM "elsa_engine_actor" i
                 WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
-                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
-                    AND NOT i."Retired" AND (i."FoundationParkAt" IS NULL OR
-                        m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" GLOB 'operator/*'
-                        OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."FoundationParkClearing" IS NULL AND m."ReplyTo" IS NULL))
+                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
+                    AND NOT i."Retired" AND (i."ParkAt" IS NULL OR
+                        m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0'
+                        OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."ParkClearing" IS NULL AND m."ReplyTo" IS NULL))
                     {cohort} /*root-child-visible*/)
-            AND (m."Id" NOT GLOB 'operator/*' OR ({SqliteSupportedOperator("m.", recovery)}))))
+            AND (NOT (m."Id" >= 'operator/' AND m."Id" < 'operator0') OR ({SqliteSupportedOperator("m.", recovery)}))))
         /*root-child-ledger*/
         """;
     }
@@ -59,7 +59,7 @@ public sealed partial class EfStore
             OR ({columnPrefix}"Kind" = '{Kinds.Recover}' AND {address} IS NULL AND {wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*')
             """ : "";
         return $"""
-        {columnPrefix}"Id" GLOB 'operator/*'
+        {columnPrefix}"Id" >= 'operator/' AND {columnPrefix}"Id" < 'operator0'
         AND ({address} IS NULL OR {header} GLOB '{PostgresRootAdmission.HeldOperatorPrefix}*')
         AND (({columnPrefix}"Kind" = '{Kinds.Terminate}' AND
                 ({wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*' OR {wire} GLOB '{PostgresRootAdmission.TerminateThenDeletePrefix}*'))
@@ -72,7 +72,7 @@ public sealed partial class EfStore
 
     internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, CancellationToken token) =>
         db.Database.SqlQuery<bool>(WithSqliteOperatorPredicate($"""
-            SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT "Done" AND "ReplyTo" IS NOT NULL
                 AND (/*supported-operator*/) LIMIT 1 OFFSET {PostgresRootAdmission.HeldReplyLimit - 1}) AS "Value"
             """)).SingleAsync(token);
@@ -92,15 +92,15 @@ public sealed partial class EfStore
         // still has its birth and returns no checkpoint. A missing birth is a malformed worker request.
         var rows = await db.Database.SqlQuery<WorkerRootLoad>(UseSqliteRootClock($"""
             SELECT b."Tenant", b."Reference", b."Actor", b."Partition", b."Fingerprint",
-                i."Id", b."Creation", i."State", i."FoundationStateWire" AS "Wire", i."StateVersion", i."Revision",
-                i."FoundationHeader" AS "Header", i."History", i."Status", i."Suspended",
-                i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
-                /*sqlite-root-clock*/ AS "AsOf", i."Jobs", i."NextJobGeneration", i."Fault", i."FoundationParkAt" AS "ParkAt",
+                i."Id", b."Creation", i."State", i."StateWire" AS "Wire", i."StateVersion", i."Revision",
+                i."Header", i."History", i."Status", i."Suspended",
+                i."TerminalRevision", i."TerminalAt",
+                /*sqlite-root-clock*/ AS "AsOf", i."Jobs", i."NextJobGeneration", i."Fault", i."ParkAt",
                 i."Parent", i."Children"
             FROM json_each({Json.Write(actors)}) request
-            JOIN "FoundationRootBirths" b ON b."Actor" = request.value AND b."Creation" = 1
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant" AND NOT i."Retired"
+            JOIN "elsa_engine_root" b ON b."Actor" = request.value AND b."Creation" = 1
+            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant" AND NOT i."Retired"
             ORDER BY request.key
             """)).ToListAsync(token);
         return MaterializeWorkerRoots(scope, rows, actors.Length);
@@ -134,7 +134,7 @@ public sealed partial class EfStore
     {
         // A bind adds the readiness and fingerprint check to the same identity used by the prepare read.
         FormattableString sql = $"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
+            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
                 ON b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
                 AND m."InboxScope" = 0 AND NOT m."Done" AND m."KeepUntil" IS NULL
@@ -161,15 +161,15 @@ public sealed partial class EfStore
         var family = RootState.Prefix;
         var revision = checkpoint.JournalRevision;
         FormattableString update = $"""
-            UPDATE "Instances" SET "FoundationReference" = {checkpoint.Reference}, "FoundationTenant" = {checkpoint.Tenant},
-                "FoundationHeader" = {checkpoint.Header}, "FoundationStateWire" = {checkpoint.Wire}, "State" = {family} || "State",
-                "FoundationTerminalRevision" = CASE WHEN {ended} THEN {revision} END,
-                "FoundationTerminalAt" = CASE WHEN {ended} THEN /*sqlite-root-clock*/ END,
-                "FoundationParkAt" = CASE WHEN {parked} THEN /*sqlite-root-clock*/ END,
-                "FoundationParkRevision" = CASE WHEN {parked} THEN {revision} END
+            UPDATE "elsa_engine_actor" SET "Reference" = {checkpoint.Reference}, "Tenant" = {checkpoint.Tenant},
+                "Header" = {checkpoint.Header}, "StateWire" = {checkpoint.Wire}, "State" = {family} || "State",
+                "TerminalRevision" = CASE WHEN {ended} THEN {revision} END,
+                "TerminalAt" = CASE WHEN {ended} THEN /*sqlite-root-clock*/ END,
+                "ParkAt" = CASE WHEN {parked} THEN /*sqlite-root-clock*/ END,
+                "ParkRevision" = CASE WHEN {parked} THEN {revision} END
             WHERE "Id" = {pending.Target} AND "Partition" = {pending.Partition} AND "Revision" = {revision}
-                AND "Status" = {(int)checkpoint.Row.Status} AND "FoundationReference" IS NULL
-                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {pending.Target}))
+                AND "Status" = {(int)checkpoint.Row.Status} AND "Reference" IS NULL
+                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {pending.Target}))
             """;
         if (await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) != 1) return false;
         await WriteRootListAsync(db, pending.Target, checkpoint.Header, token);
@@ -183,11 +183,11 @@ public sealed partial class EfStore
         var creator = checkpoint.Creator;
         // This runs under the write fence. A changed returned envelope refuses the checkpoint and rolls back its deletion.
         var rows = await db.Messages.FromSqlInterpolated(UseSqliteRootClock($"""
-            DELETE FROM "Messages" AS m
+            DELETE FROM "elsa_engine_message" AS m
             WHERE m."Id" = {creator.InboxKey.Id} AND m."Target" = {creator.Target.Id} AND m."Partition" = {creator.Target.Partition}
                 AND m."InboxScope" = 0 AND NOT m."Done" AND m."KeepUntil" IS NULL AND m."EventMatch" IS NULL
                 AND m."Due" <= /*sqlite-root-clock*/
-                AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b
+                AND EXISTS (SELECT 1 FROM "elsa_engine_root" b
                     WHERE b."Tenant" = {checkpoint.Tenant} AND b."Reference" = {checkpoint.Reference}
                         AND b."Creation" = 1 AND b."Fingerprint" = {fingerprint}
                         AND b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition")
@@ -220,13 +220,13 @@ public sealed partial class EfStore
         var actor = turn.Current.Actor;
         var home = new InstanceRef(actor.Id).Partition;
         var prior = await db.Database.SqlQuery<string>($"""
-            SELECT i."FoundationHeader" AS "Value" FROM "Instances" i JOIN "FoundationRootBirths" b
-                ON b."Reference" = i."FoundationReference" AND b."Tenant" = i."FoundationTenant"
+            SELECT i."Header" AS "Value" FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
+                ON b."Reference" = i."Reference" AND b."Tenant" = i."Tenant"
                 AND b."Actor" = i."Id" AND b."Partition" = i."Partition"
             WHERE b."Reference" = {turn.Reference} AND b."Tenant" = {turn.Tenant} AND b."Creation" = {actor.Creation}
                 AND i."Id" = {actor.Id} AND i."Partition" = {home} AND i."Revision" = {turn.Current.Revision}
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."Suspended" = {turn.Current.Suspended}
-                AND i."FoundationParkAt" IS NULL AND i."FoundationTerminalAt" IS NULL AND i."FoundationTerminalRevision" IS NULL
+                AND i."ParkAt" IS NULL AND i."TerminalAt" IS NULL AND i."TerminalRevision" IS NULL
                 AND i."Jobs" IS NOT DISTINCT FROM {turn.Current.Jobs}
                 AND i."NextJobGeneration" IS NOT DISTINCT FROM {turn.Current.NextJobGeneration}
             """).SingleOrDefaultAsync(token);
@@ -242,7 +242,7 @@ public sealed partial class EfStore
         if (!settled) return false;
         if (turn.Recalls is { Length: > 0 } recalls)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "Messages" WHERE "InboxScope" = {RootSelfScope}
+                DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {RootSelfScope}
                     AND "Id" IN (SELECT value FROM json_each({Json.Write(recalls)}))
                     AND "Target" = {actor.Id} AND "Sender" = {actor.Id} AND "Partition" = {home}
                         AND "Kind" IN ({RootSelfWire}, {RootSelfTimerWire})
@@ -254,16 +254,16 @@ public sealed partial class EfStore
             return false;
         var revision = turn.JournalRevision;
         FormattableString update = $"""
-            UPDATE "Instances" SET "State" = {family + turn.State}, "FoundationHeader" = {turn.Header},
-                "FoundationStateWire" = {turn.Wire}, "StateVersion" = {turn.StateVersion}, "Status" = {(int)turn.Status},
-                "Revision" = {revision}, "FoundationWriteRevision" = {revision},
+            UPDATE "elsa_engine_actor" SET "State" = {family + turn.State}, "Header" = {turn.Header},
+                "StateWire" = {turn.Wire}, "StateVersion" = {turn.StateVersion}, "Status" = {(int)turn.Status},
+                "Revision" = {revision}, "WriteRevision" = {revision},
                 "Jobs" = {jobs}, "NextJobGeneration" = {nextGeneration},
                 "Children" = CASE WHEN {turn.ChildEffects is not null} THEN {turn.ChildEffects?.Children} ELSE "Children" END,
-                "FoundationTerminalRevision" = CASE WHEN {ended} THEN {revision} END,
-                "FoundationTerminalAt" = CASE WHEN {ended} THEN /*sqlite-root-clock*/ END
+                "TerminalRevision" = CASE WHEN {ended} THEN {revision} END,
+                "TerminalAt" = CASE WHEN {ended} THEN /*sqlite-root-clock*/ END
             WHERE "Id" = {actor.Id} AND "Partition" = {home} AND "Revision" = {turn.Current.Revision}
-                AND "FoundationTenant" = {turn.Tenant} AND "FoundationReference" = {turn.Reference}
-                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {actor.Id}))
+                AND "Tenant" = {turn.Tenant} AND "Reference" = {turn.Reference}
+                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {actor.Id}))
             """;
         if (await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) != 1) return false;
         await WriteRootListAsync(db, actor.Id, turn.Header, token);
@@ -280,24 +280,24 @@ public sealed partial class EfStore
         var home = new InstanceRef(actor.Id).Partition;
         var includePrivate = issue is not null || parked && !suspended;
         FormattableString ready = $"""
-            SELECT m.* FROM "Messages" m WHERE "Target" = {actor.Id} AND "Partition" = {home}
+            SELECT m.* FROM "elsa_engine_message" m WHERE "Target" = {actor.Id} AND "Partition" = {home}
                 AND ("InboxScope" = {InboxKey.FoundationOccurrenceScope} OR {includePrivate} AND "InboxScope" = {RootSelfScope})
                 AND "EventMatch" IS NULL AND NOT "Done"
-                AND "Due" <= /*sqlite-root-clock*/ AND (NOT {suspended} OR "Id" GLOB 'operator/*' /*root-child-terminate*/)
-                AND (NOT {parked} OR "ReplyTo" IS NULL OR "Id" GLOB 'operator/*')
-                AND ("Id" NOT GLOB 'operator/*' OR (/*supported-operator*/)) /*released-cohort*/ /*root-child-selection*/
+                AND "Due" <= /*sqlite-root-clock*/ AND (NOT {suspended} OR "Id" >= 'operator/' AND "Id" < 'operator0' /*root-child-terminate*/)
+                AND (NOT {parked} OR "ReplyTo" IS NULL OR "Id" >= 'operator/' AND "Id" < 'operator0')
+                AND (NOT ("Id" >= 'operator/' AND "Id" < 'operator0') OR (/*supported-operator*/)) /*released-cohort*/ /*root-child-selection*/
             ORDER BY "Seq" LIMIT {expected.Count}
             """;
         var cohort = !parked && !suspended
-            ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {RootReleasedCohortFilter()})"""
+            ? $"""AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {RootReleasedCohortFilter()})"""
             : "";
         var childTerminate = suspended ? $"""
-            OR EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
+            OR EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                 AND {RootChildTerminatePredicate("m", "i")})
             """ : "";
         var childSelection = expected.Any(key => key.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal)) ? $"AND {RootChildCascadeRow}"
             : parked ? $"""
-                AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
+                AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                     AND {RootChildParkInputs("m", "i")})
                 """ : "";
         var selection = ready.Format.Replace("/*released-cohort*/", cohort, StringComparison.Ordinal)
@@ -313,7 +313,7 @@ public sealed partial class EfStore
         if (ended is not null && !await CloseSqliteEndedChildRegistryAsync(db, ended, messages, token)) return false;
         var self = expected.Where(key => key.Scope == -1).Select(key => key.Id).ToArray();
         if (self.Length > 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {RootSelfScope}
+            DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {RootSelfScope}
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(self)})) AND "Target" = {actor.Id}
                 AND "Partition" = {home} AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
             """, token) != self.Length) return false;
@@ -324,7 +324,7 @@ public sealed partial class EfStore
         if (outside.Length == 0) return true;
         var ids = Json.Write(outside);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Done" = 1, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
+            UPDATE "elsa_engine_message" SET "Done" = 1, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
             WHERE "Target" = {actor.Id} AND "Partition" = {home} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                 AND "Id" IN (SELECT value FROM json_each({ids})) AND "EventMatch" IS NULL AND "KeepUntil" IS NOT NULL
                 AND NOT "Done"

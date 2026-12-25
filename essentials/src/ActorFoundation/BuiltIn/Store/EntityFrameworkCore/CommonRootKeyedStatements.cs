@@ -10,30 +10,30 @@ internal abstract class CommonRootKeyedStatements : RootKeyedStatements
     internal override Task<StoredBinding?> ReadBindingAsync(KernelDb db, string tenant, string keyDigest, CancellationToken token) =>
         db.Database.SqlQuery<StoredBinding>($"""
             SELECT b."KeyBytes", b."Actor", b."Partition", b."Generation", b."Reference", b."ReuseAfter"
-            FROM "FoundationKeyBindings" b WHERE b."Tenant" = {tenant} AND b."KeyDigest" = {keyDigest}
+            FROM "elsa_engine_key_binding" b WHERE b."Tenant" = {tenant} AND b."KeyDigest" = {keyDigest}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<Receipt?> ReadReceiptAsync(KernelDb db, string actor, string operation, CancellationToken token) =>
         db.Database.SqlQuery<Receipt>($"""
             SELECT r."Fingerprint", r."Generation", r."Reference"
-            FROM "FoundationKeyReceipts" r WHERE r."Actor" = {actor} AND r."Operation" = {operation}
+            FROM "elsa_engine_key_receipt" r WHERE r."Actor" = {actor} AND r."Operation" = {operation}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<Predecessor> ReadPredecessorAsync(KernelDb db, string tenant, RootKeyedAdmission.Life prior, int partition, CancellationToken token) =>
         db.Database.SqlQuery<Predecessor>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" b
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                     ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                        AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                        AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
                     WHERE b."Tenant" = {tenant} AND b."Reference" = {prior.Reference}
                         AND i."Id" = {prior.Address.Id} AND i."Partition" = {partition} AND i."Retired") AS "Retired",
-                EXISTS (SELECT 1 FROM "FoundationRootChildCascades" c
+                EXISTS (SELECT 1 FROM "elsa_engine_child_cascade" c
                     WHERE c."Reference" = {prior.Reference}) AS "HasCascadeObligation"
             """).SingleAsync(token);
 
     internal override Task<int> InsertBirthAsync(KernelDb db, string tenant, RootKeyedAdmission.Life life, int partition,
         string creator, string? birth, string? executable, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+            INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
             SELECT {tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator}, {birth},
                 {executable}
             """, token);
@@ -42,7 +42,7 @@ internal abstract class CommonRootKeyedStatements : RootKeyedStatements
         int partition, RootKeyedAdmission.Life life, long reuseAfter,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationKeyBindings" ("Tenant", "KeyDigest", "KeyBytes", "Actor", "Partition", "Generation", "Reference", "ReuseAfter")
+            INSERT INTO "elsa_engine_key_binding" ("Tenant", "KeyDigest", "KeyBytes", "Actor", "Partition", "Generation", "Reference", "ReuseAfter")
             SELECT {tenant}, {keyDigest}, {keyBytes}, {logicalActor}, {partition}, {life.Generation}, {life.Reference}, {reuseAfter}
             """, token);
 
@@ -50,7 +50,7 @@ internal abstract class CommonRootKeyedStatements : RootKeyedStatements
         RootKeyedAdmission.Life current, RootKeyedAdmission.Life life, long reuseAfter,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationKeyBindings" SET "Generation" = {life.Generation}, "Reference" = {life.Reference}, "ReuseAfter" = {reuseAfter}
+            UPDATE "elsa_engine_key_binding" SET "Generation" = {life.Generation}, "Reference" = {life.Reference}, "ReuseAfter" = {reuseAfter}
             WHERE "Tenant" = {tenant} AND "KeyDigest" = {keyDigest} AND "Actor" = {logicalActor}
                 AND "Generation" = {current.Generation} AND "Reference" = {current.Reference}
             """, token);
@@ -58,7 +58,7 @@ internal abstract class CommonRootKeyedStatements : RootKeyedStatements
     internal override Task<int> InsertReceiptAsync(KernelDb db, string actor, string operation, string fingerprint,
         RootKeyedAdmission.Life life, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationKeyReceipts" ("Actor", "Operation", "Fingerprint", "Generation", "Reference")
+            INSERT INTO "elsa_engine_key_receipt" ("Actor", "Operation", "Fingerprint", "Generation", "Reference")
             SELECT {actor}, {operation}, {fingerprint}, {life.Generation}, {life.Reference}
             """, token);
 }
@@ -76,7 +76,7 @@ internal sealed class PostgresRootKeyedStatements : CommonRootKeyedStatements
         string header, string? payload, long? due, long? keepUntil, string? replyTo,
         CancellationToken token) =>
         RootKeyedAdmission.RequireWritten(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Due", "Payload", "Start", "ReplyTo",
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Kind", "Due", "Payload", "Start", "ReplyTo",
                 "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeepUntil")
             SELECT {id}, {scope}, {actor}, {partition}, {kind}, {due ?? 0}, {payload}, {header}, {replyTo},
                 false, 0, 0, 0, 0, {keepUntil}

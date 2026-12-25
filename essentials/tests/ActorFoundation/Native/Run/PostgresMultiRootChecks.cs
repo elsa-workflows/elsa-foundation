@@ -93,8 +93,8 @@ internal static class PostgresMultiRootChecks
             var right = (await Read(1)).Actor.Id;
             await using var db = open();
             var transactions = await db.Database.SqlQuery<string>($"""
-                SELECT xmin::text AS "Value" FROM "Journal"
-                WHERE ("Instance" = {left} AND "Revision" = {a}) OR ("Instance" = {right} AND "Revision" = {b})
+                SELECT xmin::text AS "Value" FROM "elsa_engine_journal"
+                WHERE ("Actor" = {left} AND "Revision" = {a}) OR ("Actor" = {right} AND "Revision" = {b})
                 """).ToListAsync(stop);
             Check(transactions.Count == 2 && transactions[0] == transactions[1], "both journal revisions land in the same PostgreSQL transaction");
         }

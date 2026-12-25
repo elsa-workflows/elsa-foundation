@@ -62,12 +62,12 @@ internal static class RetentionPolicyChecks
         await using var db = open();
         // Restore once both operations below have refused the committed tamper.
         var tag = await db.Database.SqlQuery<byte[]>($"""
-            SELECT "Authentication" AS "Value" FROM "FoundationRetentionPolicies" WHERE "Tenant" = {tenant.Tenant}
+            SELECT "Authentication" AS "Value" FROM "elsa_engine_retention_policy" WHERE "Tenant" = {tenant.Tenant}
             """).SingleAsync(token);
         var forged = tag.ToArray();
         forged[0] ^= 0xff;
         Task<int> SetTagAsync(byte[] value) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationRetentionPolicies" SET "Authentication" = {value} WHERE "Tenant" = {tenant.Tenant}
+            UPDATE "elsa_engine_retention_policy" SET "Authentication" = {value} WHERE "Tenant" = {tenant.Tenant}
             """, token);
         await SetTagAsync(forged);
         try
@@ -115,7 +115,7 @@ internal static class RetentionPolicyChecks
             Require(await db.Instances.AsNoTracking().SingleAsync(row => row.Id == image.Actor.Id, token) is
                 { Retired: false, Status: InstanceStatus.Finished } retained &&
                 retained.Revision == image.Revision && await position.SingleAsync(token) == before &&
-                !await db.Journal.AnyAsync(entry => entry.Instance == image.Actor.Id && entry.Revision < 0, token),
+                !await db.Journal.AnyAsync(entry => entry.Actor == image.Actor.Id && entry.Revision < 0, token),
                 "a restarted owner with a stale immediate window consumes the command without retiring the actor or moving the journal");
 
             Require(await policies.TryApplyRetentionPolicyAsync(tenant, extension.Current.Revision, immediate, long.MaxValue, cancellationToken: token) is
@@ -125,7 +125,7 @@ internal static class RetentionPolicyChecks
                 "the new policy revision admits the same terminal stamp without waiting for the earlier receipt");
             while (!await db.Instances.AnyAsync(row => row.Id == image.Actor.Id && row.Retired, token)) await Task.Delay(20, token);
             Require(await inbox.CountAsync(input => input.Done, token) == 2 && await position.SingleAsync(token) == before + 1 &&
-                await db.Journal.CountAsync(entry => entry.Instance == image.Actor.Id && entry.Revision == -1, token) == 1 &&
+                await db.Journal.CountAsync(entry => entry.Actor == image.Actor.Id && entry.Revision == -1, token) == 1 &&
                 await admit() is { Outcome: Contract.AdmissionOutcome.Duplicate },
                 "the new revision retires once and keeps same-revision duplicates idempotent after retirement");
         });

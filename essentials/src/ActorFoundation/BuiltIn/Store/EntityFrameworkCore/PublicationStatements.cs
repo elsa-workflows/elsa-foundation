@@ -65,5 +65,5 @@ internal abstract class PublicationStatements
     internal abstract Task<int> CloseAsync(KernelDb db, RootPublicEventPublications.CleanupKey target, CancellationToken token);
 
     /// <summary>Deletes the publication. Returns how many it deleted.</summary>
-    internal abstract Task<int> DeleteAsync(KernelDb db, RootPublicEventPublications.CleanupKey target, CancellationToken token);
+    internal abstract Task<int> DeleteAsync(KernelDb db, RootPublicEventPublications.CleanupKey target, string occurrence, CancellationToken token);
 }

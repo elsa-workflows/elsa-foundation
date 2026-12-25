@@ -22,9 +22,6 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
     /// <summary>The first line of <c>cut</c>.</summary>
     private protected abstract string HeaderLine { get; }
 
-    /// <summary>The ordinal collation of self identifiers.</summary>
-    private protected abstract string Collation { get; }
-
     /// <summary>The predicate that <c>k."Id"</c> is in the id list parameter 2.</summary>
     private protected abstract string IdInList { get; }
 
@@ -45,13 +42,13 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
         var sql = $$"""
             WITH candidates AS MATERIALIZED (
                 SELECT "Id", "Kind", "Due", substr("Payload", 1, {{RootSelfHeaderBytes + 1}}) AS cut
-                FROM "Messages" WHERE "Target" = {0} AND "Partition" = {1} AND {{UnkeptRootSelf}} AND "Sender" = {0}
+                FROM "elsa_engine_message" WHERE "Target" = {0} AND "Partition" = {1} AND {{UnkeptRootSelf}} AND "Sender" = {0}
                     AND "Start" IS NULL AND "KeepUntil" IS NULL AND "ReplyTo" IS NULL AND "JobGeneration" = 0
                     AND ("Kind" = {3} OR {6} AND "Kind" = {2}) AND "Payload" IS NOT NULL
-                    AND "Id" COLLATE {{Collation}} > {4} AND "Id" COLLATE {{Collation}} < {5}
-                ORDER BY "Id" COLLATE {{Collation}} LIMIT {{pageSize}} {{LockPage}}
+                    AND "Id" > {4} AND "Id" < {5}
+                ORDER BY "Id" LIMIT {{pageSize}} {{LockPage}}
             )
-            SELECT "Id", "Kind", "Due", {{HeaderLine}} AS "Header" FROM candidates ORDER BY "Id" COLLATE {{Collation}}
+            SELECT "Id", "Kind", "Due", {{HeaderLine}} AS "Header" FROM candidates ORDER BY "Id"
             """;
         return db.Database.SqlQuery<TerminalSelfRow>(FormattableStringFactory.Create(sql,
             actor, partition, RootSelfWire, RootSelfTimerWire, cursor, end, includeImmediate)).ToListAsync(token);
@@ -63,8 +60,8 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
         var sql = $$"""
             WITH selected AS MATERIALIZED (
                 SELECT k."Id", k."Seq", {{KeptBytes()}} AS "Bytes",
-                    (k."Kind" = '{{RootSelfTimerWire}}' AND k."Done" AND k."FoundationKeptBy" IS NULL) AS "Replaceable"
-                FROM "Messages" k WHERE k."Target" = {0} AND k."Partition" = {1}
+                    (k."Kind" = '{{RootSelfTimerWire}}' AND k."Done" AND k."KeptBy" IS NULL) AS "Replaceable"
+                FROM "elsa_engine_message" k WHERE k."Target" = {0} AND k."Partition" = {1}
                     AND k."InboxScope" = {{RootSelfScope}} AND k."EventMatch" IS NULL AND {{IdInList}}
             ), quote AS MATERIALIZED (
                 SELECT NOT EXISTS (SELECT 1 FROM selected WHERE NOT "Replaceable")
@@ -72,7 +69,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
                 FROM selected
             ), bodies AS MATERIALIZED (
                 SELECT k."Id", k."Seq", p."Kind", p."Payload", p."Sender", p."Start", p."Due", p."KeepUntil", p."ReplyTo", p."JobGeneration"
-                FROM quote f CROSS JOIN selected k JOIN "Messages" p ON p."Id" = k."Id"
+                FROM quote f CROSS JOIN selected k JOIN "elsa_engine_message" p ON p."Id" = k."Id"
                     AND p."InboxScope" = {{RootSelfScope}} AND p."EventMatch" IS NULL
                     AND p."Target" = {0} AND p."Partition" = {1}
                 WHERE f."Fits" {{LockBodies(lockRows)}}
@@ -86,8 +83,8 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
         CancellationToken token) =>
         db.Database.SqlQueryRaw<QuotedParkTimer>($"""
             WITH selected AS MATERIALIZED (
-                SELECT k."Id", k."Seq", k."FoundationKeptBy" AS "KeptBy", {KeptBytes()} AS "Bytes"
-                FROM "Messages" k WHERE "Target" = {"{0}"} AND "Partition" = {"{1}"} AND {ParkTimerRowPredicate}
+                SELECT k."Id", k."Seq", k."KeptBy", {KeptBytes()} AS "Bytes"
+                FROM "elsa_engine_message" k WHERE "Target" = {"{0}"} AND "Partition" = {"{1}"} AND {ParkTimerRowPredicate}
                 ORDER BY "Id" LIMIT {InMemoryStore.MaxRestoreWaits + 1}
             ), quote AS MATERIALIZED (
                 SELECT count(*) <= {InMemoryStore.MaxRestoreWaits}
@@ -96,7 +93,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
             ), bodies AS MATERIALIZED (
                 SELECT q."Id", q."Seq", q."KeptBy", q."Bytes", p."Kind", p."Payload", p."Sender", p."Start", p."Due",
                     p."KeepUntil", p."ReplyTo", p."JobGeneration"
-                FROM quote f CROSS JOIN selected q JOIN "Messages" p ON p."Id" = q."Id"
+                FROM quote f CROSS JOIN selected q JOIN "elsa_engine_message" p ON p."Id" = q."Id"
                     AND p."InboxScope" = {RootSelfScope} AND p."EventMatch" IS NULL
                     AND p."Target" = {"{0}"} AND p."Partition" = {"{1}"}
                 WHERE f."Fits" {LockBodies(lockRows)}
@@ -126,7 +123,6 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     private protected override string LockBodies(bool lockRows) => lockRows ? "FOR UPDATE OF p" : "";
     private protected override string LockPage => "FOR UPDATE";
     private protected override string HeaderLine => """split_part(cut, chr(10), 1)""";
-    private protected override string Collation => "\"C\"";
     private protected override string IdInList => """ k."Id" = ANY({2}) """;
     private protected override object IdList(string[] ids) => ids;
 
@@ -135,7 +131,7 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     {
         var home = new InstanceRef(actor.Id).Partition;
         return db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "Target" = {actor.Id} AND "Partition" = {home}
+            SELECT * FROM "elsa_engine_message" WHERE "Target" = {actor.Id} AND "Partition" = {home}
                 AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids}) AND NOT "Done"
             ORDER BY "Seq" FOR UPDATE
             """).AsNoTracking().ToListAsync(token);
@@ -145,7 +141,7 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     {
         var home = new InstanceRef(actor.Id).Partition;
         return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor.Id} AND "Partition" = {home}
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor.Id} AND "Partition" = {home}
                 AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids}) AND NOT "Done"
             """, token);
     }
@@ -153,23 +149,23 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     internal override Task<int> DeleteSelfAsync(KernelDb db, string actor, int partition, IReadOnlyList<string> ids,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
-                AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "FoundationKeptBy" IS NULL
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
+                AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "KeptBy" IS NULL
                 AND "Id" = ANY({ids.ToArray()})
             """, token);
 
     internal override Task<int> DeleteDoneTimersAsync(KernelDb db, string actor, int partition, string[] ids,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
-                AND "InboxScope" = {RootSelfScope} AND "Done" AND "FoundationKeptBy" IS NULL AND "EventMatch" IS NULL
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
+                AND "InboxScope" = {RootSelfScope} AND "Done" AND "KeptBy" IS NULL AND "EventMatch" IS NULL
                 AND "Id" = ANY({ids})
             """, token);
 
     internal override Task<int> InsertRearmsAsync(KernelDb db, string actor, int partition, string[] ids, Message[] wires,
         long priorSequence, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
                 "Done", "Seen", "Attempts", "Trial", "JobGeneration")
             SELECT input.id, {RootSelfScope}, {partition}, {actor}, {RootSelfTimerWire}, input.payload, {actor}, input.due,
                 false, 0, 0, 0, 0
@@ -199,7 +195,6 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
     private protected override string LockBodies(bool lockRows) => "";
     private protected override string LockPage => "";
     private protected override string HeaderLine => """substr(cut, 1, instr(cut || char(10), char(10)) - 1)""";
-    private protected override string Collation => "BINARY";
     private protected override string IdInList => """ k."Id" IN (SELECT value FROM json_each({2})) """;
     private protected override object IdList(string[] ids) => Json.Write(ids);
 
@@ -220,16 +215,16 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
     internal override Task<int> DeleteSelfAsync(KernelDb db, string actor, int partition, IReadOnlyList<string> ids,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
-                AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "FoundationKeptBy" IS NULL
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
+                AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "KeptBy" IS NULL
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)}))
             """, token);
 
     internal override Task<int> DeleteDoneTimersAsync(KernelDb db, string actor, int partition, string[] ids,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
-                AND "InboxScope" = {RootSelfScope} AND "Done" AND "FoundationKeptBy" IS NULL AND "EventMatch" IS NULL
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
+                AND "InboxScope" = {RootSelfScope} AND "Done" AND "KeptBy" IS NULL AND "EventMatch" IS NULL
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)}))
             """, token);
 
@@ -241,8 +236,8 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
         return db.Database.ExecuteSqlInterpolatedAsync($"""
             WITH inputs AS MATERIALIZED (SELECT key, value FROM json_each({rows})),
                 boundary AS MATERIALIZED (
-                    SELECT max({priorSequence}, coalesce((SELECT MAX("Seq") FROM "Messages"), 0)) AS seq)
-            INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
+                    SELECT max({priorSequence}, coalesce((SELECT MAX("Seq") FROM "elsa_engine_message"), 0)) AS seq)
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
                 "Seq", "Done", "Seen", "Attempts", "Trial", "JobGeneration")
             SELECT json_extract(inputs.value, '$.Id'), {RootSelfScope}, {partition}, {actor}, {RootSelfTimerWire},
                 json_extract(inputs.value, '$.Payload'), {actor}, json_extract(inputs.value, '$.Due'),

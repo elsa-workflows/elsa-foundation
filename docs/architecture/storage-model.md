@@ -32,6 +32,9 @@ SQLite has ten physical tables, MySQL eleven, PostgreSQL and SQL Server nine. Mo
 the extra `clocks` collection allocates order keys
 for outside message insertion without writing the owner's partition document.
 Capitalization below is physical: `Messages` is an EF table; `messages` is a MongoDB collection.
+The EF tables are named `elsa_engine_` and a singular noun (#6906): `Partitions`, `Nodes`, `Instances`, `Subscriptions`, `Messages` and
+`Journal` below are `elsa_engine_partition`, `_node`, `_actor`, `_subscription`, `_message` and `_journal`, and their column `Instance` is
+`Actor`. Only the plain store that the tests use has `Events`, `Projections` and `Views`.
 Column types follow each SQL provider's EF mappings; the lists below name columns, not a portable SQL DDL script.
 Logical creation headers, retired high-water marks, pending-start identity and `InstanceRow.CommitTimes` are not
 EF columns or MongoDB fields. Their capabilities remain in-memory only; unsupported physical writes are refused.

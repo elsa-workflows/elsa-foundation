@@ -8,6 +8,7 @@ using Kernel.WorkflowActor;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
+using Elsa.ActorFoundation.TestSupport;
 using Contract = Kernel.Foundation.Contracts;
 using Control = Kernel.Foundation.Contracts.ScheduleControlKind;
 using Outcome = Kernel.Foundation.Contracts.ScheduleControlOutcome;
@@ -34,7 +35,7 @@ internal static class RootScheduleControlChecks
         const string definition = "workflow-with-schedule";
         const string key = "schedule:workflow-with-schedule:timer";
         const string raceKey = "schedule:workflow-with-schedule:race";
-        var scope = EmbeddedTenant.Bind("schedule-fixture");
+        var scope = EmbeddedTenant.Bind(ContractScopes.LongestTenant("schedule-fixture"));
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<KernelDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, WorkflowActor.WorkflowActor.ActorType);
@@ -48,7 +49,7 @@ internal static class RootScheduleControlChecks
         }
         else
         {
-            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ConnectionString);
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ConnectionString);
             await sqlite!.InstallAsync(token);
         }
 
@@ -159,7 +160,7 @@ internal static class RootScheduleControlChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<bool>($"""
-                SELECT NOT EXISTS(SELECT 1 FROM "Messages" m JOIN "FoundationRootBirths" b ON b."Actor" = m."Target"
+                SELECT NOT EXISTS(SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_root" b ON b."Actor" = m."Target"
                     WHERE b."Tenant" = {scope.Tenant} AND b."Reference" = {reference.Id}
                     AND m."Kind" IN ({ScheduleActor.FireKind}, {ScheduleActor.SetKind}, {ScheduleActor.StopKind}) AND NOT m."Done") AS "Value"
                 """).SingleAsync(token);

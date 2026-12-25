@@ -20,7 +20,7 @@ internal sealed partial class PostgresRootAdmissionStatements
         ReadUnderFormatLockAsync(db, genericPlans ? [new("SELECT " + GenericPlans)] : [], static (_, _) => Task.FromResult(true), token);
 
     internal override Task<RootIssuer> LockFormatAndReadIssuerAsync(KernelDb db, CancellationToken token) =>
-        ReadUnderFormatLockAsync(db, [new("""SELECT "Key", "Partitions" FROM "FoundationRootIssuer" """)], static async (reader, ct) =>
+        ReadUnderFormatLockAsync(db, [new("""SELECT "Key", "PartitionCount" FROM "elsa_engine_reference_issuer" """)], static async (reader, ct) =>
             await reader.NextResultAsync(ct) && await reader.ReadAsync(ct)
                 ? new RootIssuer(reader.GetFieldValue<byte[]>(0), reader.GetInt32(1))
                 : throw new StoreFormatException(PostgresRootAdmission.RootIssuerMissing), token);
@@ -29,7 +29,7 @@ internal sealed partial class PostgresRootAdmissionStatements
         string[] actors, string[] references, IReadOnlyList<PartitionFence>? checkedFences, CancellationToken token)
     {
         var bindings = new NpgsqlBatchCommand("""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
             WHERE ($1::integer IS NULL OR "Partition" = $1) AND "Creation" = 1 AND ("Actor" = ANY($2) OR "Reference" = ANY($3))
             """);
         bindings.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)partition ?? DBNull.Value });
@@ -58,7 +58,7 @@ internal sealed partial class PostgresRootAdmissionStatements
             WITH locked AS MATERIALIZED (
                 SELECT p."Id"
                 FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS wanted(id, epoch, position)
-                JOIN "Partitions" p ON p."Id" = wanted.id AND p."Epoch" = wanted.epoch AND p."Position" = wanted.position
+                JOIN "elsa_engine_partition" p ON p."Id" = wanted.id AND p."Epoch" = wanted.epoch AND p."Position" = wanted.position
                 ORDER BY p."Id" FOR UPDATE OF p
             )
             SELECT CASE WHEN (SELECT count(*) FROM locked) = cardinality($1)
@@ -84,9 +84,9 @@ internal sealed partial class PostgresRootAdmissionStatements
             if (transaction.IsolationLevel is IsolationLevel.ReadCommitted or IsolationLevel.ReadUncommitted)
                 batch.BatchCommands.Add(new(StoreFormatLock.SharedSql));
             else
-                batch.BatchCommands.Add(VersionCommand("""SELECT 1 FROM "KernelStoreVersions" WHERE "Id" = $1 FOR SHARE"""));
+                batch.BatchCommands.Add(VersionCommand("""SELECT 1 FROM "elsa_engine_store_version" WHERE "Id" = $1 FOR SHARE"""));
             batch.BatchCommands.Add(VersionCommand("""
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = $1
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "elsa_engine_store_version" WHERE "Id" = $1
                 """));
             foreach (var command in commands) batch.BatchCommands.Add(command);
             if (db.Database.GetCommandTimeout() is { } timeout) batch.Timeout = timeout;

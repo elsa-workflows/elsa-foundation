@@ -47,7 +47,7 @@ const guidance: IncidentNextStepGuidance = {
 };
 
 export function IncidentDiagnosticsFixture() {
-  return <main className="wf-tokens" style={{ width: "min(100%, 720px)", minHeight: "100vh", padding: 16, background: "var(--background)", color: "var(--foreground)" }}>
+  return <main className="wf-tokens" style={{ width: "min(100%, 720px)", minHeight: "100vh", padding: 16, background: "var(--studio-bg)", color: "var(--studio-text)" }}>
     <WorkflowIncidentList incidents={[incident]} summary={summary} guidanceForIncident={() => guidance} />
   </main>;
 }

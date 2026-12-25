@@ -5,10 +5,12 @@ import { basicProvider, type FormDefinition, type FormVersion, type TaskActor, t
 import { builtInTaskFieldControls } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/fieldControls";
 import { createContributionRegistry, studioSlots, type ElsaStudioModuleApi, type StudioUserTaskFieldControlContribution } from "@elsa-workflows/studio-sdk";
 import { StudioField } from "@elsa-workflows/studio-ui";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
 import "./formDesignerFixture.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 const fixtureSearch = new URLSearchParams(window.location.search);
 const existingForm: TaskForm = {
@@ -152,12 +154,10 @@ function Fixture() {
   const onPublish = useCallback((form: TaskForm) => setPublished(form), []);
   const legacy = new URLSearchParams(window.location.search).has("legacy");
   const api = useMemo(() => createFixtureApi(onPublish, legacy), [onPublish, legacy]);
-  return <ThemeProvider>
-    <main className="browser-form-designer">
-      <FormsPage api={api} />
-      <output data-testid="published-form">{published ? JSON.stringify(published) : ""}</output>
-    </main>
-  </ThemeProvider>;
+  return <main className="browser-form-designer">
+    <FormsPage api={api} />
+    <output data-testid="published-form">{published ? JSON.stringify(published) : ""}</output>
+  </main>;
 }
 
 createRoot(document.getElementById("root")!).render(<Fixture />);

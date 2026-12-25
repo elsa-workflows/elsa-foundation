@@ -29,7 +29,7 @@ public sealed partial class InMemoryStore
                 distinct.Add(recipe.Key, waits = new(_foundationEventEquality));
             if (!waits.Add(recipe.Wait)) return null;
             subscriptions.Add(new(tenant + "_" + recipe.Key, row.Id, recipe.Wait, Creation: row.Creation)
-                { FoundationTenant = tenant, FoundationKeepsEvents = recipe.Keep });
+                { Tenant = tenant, FoundationKeepsEvents = recipe.Keep });
         }
         return subscriptions;
     }

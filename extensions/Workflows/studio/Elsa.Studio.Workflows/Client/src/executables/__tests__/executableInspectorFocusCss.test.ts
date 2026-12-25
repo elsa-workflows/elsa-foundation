@@ -7,10 +7,6 @@ const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const styles = stripComments(readFileSync(new URL("../../styles.css", import.meta.url), "utf8"));
 const panelStyles = stripComments(readFileSync(new URL("../../canvas/workbenchPanelStyles.css", import.meta.url), "utf8"));
 const workspaceStyles = stripComments(readFileSync(new URL("../../workspaceAppearance.css", import.meta.url), "utf8"));
-const hostStyles = stripComments(readFileSync(new URL(
-  "../../../../../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css",
-  import.meta.url
-), "utf8"));
 
 const focusRing = /outline:\s*2px solid var\(--studio-focus\)[\s\S]*?outline-offset:\s*2px/;
 
@@ -26,7 +22,6 @@ describe("Executable Inspector keyboard focus", () => {
 
   it("does not let shared toolbar chrome flatten StudioButton, including the primary Run", () => {
     expect(styles).toMatch(/\.wf-toolbar button:where\(:not\(\.studio-button\)\)/);
-    expect(hostStyles).toMatch(/html\[data-theme-material\] \.wf-toolbar button:where\(:not\(\.studio-button\)\)/);
     expect(focusRing.test(styles)).toBe(true);
   });
 });

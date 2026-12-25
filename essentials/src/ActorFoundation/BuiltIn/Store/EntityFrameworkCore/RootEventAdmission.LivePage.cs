@@ -28,7 +28,7 @@ internal static partial class RootEventAdmission
         {
             if (skipped.Contains((wait.Reference, wait.Wait)))
             {
-                through = new(wait.Instance, wait.Wait);
+                through = new(wait.Actor, wait.Wait);
                 examined++;
                 continue;
             }
@@ -39,16 +39,16 @@ internal static partial class RootEventAdmission
             if (!FoundationMetadataLimits.FitsLiveWaitName(wait.Wait) || wireBytes > EfStore.RootContentBytes)
                 throw new StoreFormatException("A publication has a wait outside the committed Event envelope.");
             var id = PublicEventOccurrence(wait.Reference, occurrence, eventId, wait.Wait);
-            var size = wireBytes + Encoding.UTF8.GetByteCount(id) + Encoding.UTF8.GetByteCount(wait.Instance);
+            var size = wireBytes + Encoding.UTF8.GetByteCount(id) + Encoding.UTF8.GetByteCount(wait.Actor);
             if (pending.Count > 0 && bytes + size > ParkRecoveryCredit.LimitBytes) break;
             pending.Add(new MessageEntity
             {
-                Id = id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = wait.Instance, Partition = wait.Partition,
+                Id = id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = wait.Actor, Partition = wait.Partition,
                 Kind = kind, Start = header, Payload = stored
             });
             bytes += size;
             examined++;
-            through = new(wait.Instance, wait.Wait);
+            through = new(wait.Actor, wait.Wait);
         }
 
         var deliveries = await RootPublicEventLiveWaits.ClaimPublishedAsync(db, occurrence,

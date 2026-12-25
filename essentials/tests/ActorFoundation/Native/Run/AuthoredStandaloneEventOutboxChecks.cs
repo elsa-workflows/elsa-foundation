@@ -183,9 +183,9 @@ internal static class AuthoredStandaloneEventOutboxChecks
         await install(publisher);
         var tenant = publisher?.Tenant;
         Require(await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationAuthoredStandaloneEventHost"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_authored_event_host"
                     WHERE "Singleton" = true AND "Tenant" IS NOT DISTINCT FROM {tenant})
-                    AND NOT EXISTS (SELECT 1 FROM "FoundationAuthoredStandaloneEventTransfers") AS "Value"
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_authored_event_transfer") AS "Value"
                 """).SingleAsync(token),
             "the singleton records the configured relay mode and the transfer table has no pending rows");
         await RequireRefusalAsync(() => install(publisher is null ? Scope : null), "an installed store refuses the other relay mode");
@@ -193,16 +193,16 @@ internal static class AuthoredStandaloneEventOutboxChecks
             await RequireRefusalAsync(() => install(Foreign), "an installed relay refuses another publisher scope");
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationAuthoredStandaloneEventHost" SET "Tenant" = {Foreign.Tenant} WHERE "Singleton" = true
+            UPDATE "elsa_engine_authored_event_host" SET "Tenant" = {Foreign.Tenant} WHERE "Singleton" = true
             """, token);
         await RequireRefusalAsync(() => bind(Scope).ReadAsync(cancellationToken: token).AsTask(),
             "the relay transaction rejects drift in the physical publisher scope");
         await RequireRefusalAsync(() => install(publisher), "installation rejects drift in the physical publisher scope");
 
-        await db.Database.ExecuteSqlRawAsync("""DELETE FROM "FoundationAuthoredStandaloneEventHost" """, token);
+        await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_authored_event_host" """, token);
         await RequireRefusalAsync(() => install(publisher), "installation refuses a missing relay singleton");
         Require(!await db.Database.SqlQueryRaw<bool>("""
-                SELECT EXISTS (SELECT 1 FROM "FoundationAuthoredStandaloneEventHost") AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_authored_event_host") AS "Value"
                 """).SingleAsync(token), "the installer did not recreate the missing singleton");
     }
 

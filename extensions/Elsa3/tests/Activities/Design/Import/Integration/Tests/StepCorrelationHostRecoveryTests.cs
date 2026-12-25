@@ -217,9 +217,9 @@ public sealed class StepCorrelationHostRecoveryTests
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT subscription."Wait", subscription."Key"
-            FROM "Instances" actor JOIN "Subscriptions" subscription
-                ON subscription."Instance" = actor."Id" AND subscription."Partition" = actor."Partition"
-            WHERE actor."FoundationReference" = $run AND actor."FoundationTenant" = $tenant
+            FROM "elsa_engine_actor" actor JOIN "elsa_engine_subscription" subscription
+                ON subscription."Actor" = actor."Id" AND subscription."Partition" = actor."Partition"
+            WHERE actor."Reference" = $run AND actor."Tenant" = $tenant
             ORDER BY subscription."Wait", subscription."Key"
             """;
         command.Parameters.AddWithValue("$run", id);

@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ShellFrame } from "../app/App";
-import { ThemeProvider } from "../app/components/ThemeProvider";
 import { StudioAlert, StudioDataGrid, StudioPageHeader, StudioResultState, type StudioTabItem, StudioTabPanel, StudioTabs } from "@elsa-workflows/studio-ui";
 
 let container: HTMLDivElement;
@@ -293,18 +292,16 @@ describe("sidebar search filtering", () => {
 
   function renderShell() {
     render(
-      <ThemeProvider>
-        <ShellFrame
-          navigation={navigation}
-          panels={[]}
-          path="/dashboard"
-          title="Dashboard"
-          backendBaseUrl="https://backend.example/"
-          onNavigate={() => {}}
-        >
-          <div>content</div>
-        </ShellFrame>
-      </ThemeProvider>
+      <ShellFrame
+        navigation={navigation}
+        panels={[]}
+        path="/dashboard"
+        title="Dashboard"
+        backendBaseUrl="https://backend.example/"
+        onNavigate={() => {}}
+      >
+        <div>content</div>
+      </ShellFrame>
     );
   }
 
@@ -351,22 +348,20 @@ describe("sidebar search filtering", () => {
 
   it("marks only the most specific sibling when Workflows and Runs share a /workflows prefix", () => {
     render(
-      <ThemeProvider>
-        <ShellFrame
-          navigation={[
-            { id: "home", label: "Home", path: "/dashboard", placement: "main" },
-            { id: "workflows", label: "Workflows", path: "/workflows/definitions", activePathPrefix: "/workflows", placement: "main" },
-            { id: "workflows-runs", label: "Runs", path: "/workflows/instances", activePathPrefix: "/workflows/instances", placement: "main" }
-          ]}
-          panels={[]}
-          path="/workflows/instances"
-          title="Runs"
-          backendBaseUrl="https://backend.example/"
-          onNavigate={() => {}}
-        >
-          <div>content</div>
-        </ShellFrame>
-      </ThemeProvider>
+      <ShellFrame
+        navigation={[
+          { id: "home", label: "Home", path: "/dashboard", placement: "main" },
+          { id: "workflows", label: "Workflows", path: "/workflows/definitions", activePathPrefix: "/workflows", placement: "main" },
+          { id: "workflows-runs", label: "Runs", path: "/workflows/instances", activePathPrefix: "/workflows/instances", placement: "main" }
+        ]}
+        panels={[]}
+        path="/workflows/instances"
+        title="Runs"
+        backendBaseUrl="https://backend.example/"
+        onNavigate={() => {}}
+      >
+        <div>content</div>
+      </ShellFrame>
     );
     const current = Array.from(container.querySelectorAll('.nav-section a[aria-current="page"]')).map(link => link.textContent?.trim());
     expect(current).toEqual(["Runs"]);

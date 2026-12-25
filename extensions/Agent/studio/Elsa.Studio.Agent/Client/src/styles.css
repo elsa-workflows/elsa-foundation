@@ -1,7 +1,7 @@
 .agent-review__content,
 .agent-review__notes,
 .agent-review__decision {
-  margin-top: var(--studio-space-4, 16px);
+  margin-top: var(--studio-space-4);
 }
 .agent-review__text {
   white-space: pre-wrap;
@@ -9,13 +9,13 @@
 }
 .agent-review__json {
   overflow: auto;
-  padding: var(--studio-space-3, 12px);
-  border-radius: var(--studio-radius-md, 6px);
+  padding: var(--studio-space-3);
+  border-radius: var(--studio-radius-md);
   background: var(--studio-surface-muted);
 }
 .agent-review__decision {
   display: grid;
-  gap: var(--studio-space-2, 8px);
+  gap: var(--studio-space-2);
   max-width: 48rem;
 }
 .agent-review__decision textarea {
@@ -25,26 +25,26 @@
 .agent-review__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--studio-space-2, 8px);
+  gap: var(--studio-space-2);
 }
 .agent-review__receipt {
-  margin-top: var(--studio-space-3, 12px);
+  margin-top: var(--studio-space-3);
 }
 
 .agent-editor fieldset {
   display: grid;
-  gap: var(--studio-space-3, 12px);
+  gap: var(--studio-space-3);
   max-width: 48rem;
-  margin: 0 0 var(--studio-space-4, 16px);
-  padding: var(--studio-space-4, 16px);
+  margin: 0 0 var(--studio-space-4);
+  padding: var(--studio-space-4);
   border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-md, 6px);
+  border-radius: var(--studio-radius-md);
   min-width: 0;
 }
 .agent-create-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--studio-space-2, 8px);
+  gap: var(--studio-space-2);
 }
 .agent-create-form textarea,
 .agent-editor textarea {
@@ -53,12 +53,12 @@
 }
 .agent-editor {
   display: grid;
-  gap: var(--studio-space-4, 16px);
+  gap: var(--studio-space-4);
   min-width: 0;
 }
 .agent-editor legend {
   font-weight: 600;
-  padding: 0 var(--studio-space-1, 4px);
+  padding: 0 var(--studio-space-1);
 }
 .agent-editor select,
 .agent-editor input[type="number"] {
@@ -66,7 +66,7 @@
 }
 .agent-continuity {
   display: flex;
-  gap: var(--studio-space-2, 8px);
+  gap: var(--studio-space-2);
   align-items: flex-start;
   max-width: 48rem;
 }
@@ -109,18 +109,18 @@
 }
 
 .agent-editor__playground {
-  margin: 0 0 var(--studio-space-3, 12px);
+  margin: 0 0 var(--studio-space-3);
 }
 .agent-playground__form,
 .agent-playground__run {
   display: grid;
-  gap: var(--studio-space-3, 12px);
+  gap: var(--studio-space-3);
   max-width: 56rem;
-  margin-top: var(--studio-space-4, 16px);
+  margin-top: var(--studio-space-4);
 }
 .agent-playground__input {
   display: grid;
-  gap: var(--studio-space-1, 4px);
+  gap: var(--studio-space-1);
 }
 .agent-playground__input textarea {
   min-height: 4rem;
@@ -128,19 +128,19 @@
 }
 .agent-playground__conversation {
   display: grid;
-  gap: var(--studio-space-2, 8px);
+  gap: var(--studio-space-2);
 }
 .agent-playground__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--studio-space-2, 8px);
+  gap: var(--studio-space-2);
 }
 .agent-playground__hint {
   color: var(--studio-text-muted);
   margin: 0;
 }
 .agent-playground__error {
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
   margin: 0;
 }
 .agent-playground__text {
@@ -149,14 +149,14 @@
 }
 .agent-playground__json {
   overflow: auto;
-  padding: var(--studio-space-3, 12px);
-  border-radius: var(--studio-radius-md, 6px);
+  padding: var(--studio-space-3);
+  border-radius: var(--studio-radius-md);
   background: var(--studio-surface-muted);
 }
 .agent-playground__facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: var(--studio-space-1, 4px) var(--studio-space-3, 12px);
+  gap: var(--studio-space-1) var(--studio-space-3);
   margin: 0;
 }
 .agent-playground__facts dd {
@@ -172,8 +172,8 @@
   white-space: nowrap;
 }
 .agent-playground__diagnostics {
-  margin: var(--studio-space-2, 8px) 0 0;
-  padding-left: var(--studio-space-4, 16px);
+  margin: var(--studio-space-2) 0 0;
+  padding-left: var(--studio-space-4);
 }
 
 .agent-workspace { min-width: 0; }

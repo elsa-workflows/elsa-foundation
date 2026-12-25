@@ -10,7 +10,7 @@
 .etl-shell h1:not(:where(.studio-page-header *)),
 .etl-shell h2:not(:where(.studio-page-header *)),
 .etl-shell h3 { line-height: 1.3; overflow-wrap: anywhere; }
-.etl-shell h1:not(:where(.studio-page-header *)) { font-size: var(--studio-page-title-size, 1.5rem); }
+.etl-shell h1:not(:where(.studio-page-header *)) { font-size: var(--studio-page-title-size); }
 .etl-shell h2:not(:where(.studio-page-header *)) { font-size: 1.15rem; }
 .etl-shell h3 { font-size: 1rem; }
 .etl-shell p:not(:where(.studio-page-header *)),
@@ -33,7 +33,7 @@
   padding: 0.45rem 0.7rem;
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-sm);
-  background: var(--studio-material-control-bg);
+  background: var(--studio-surface);
   color: var(--studio-text);
   font: inherit;
 }
@@ -42,11 +42,11 @@
 .etl-shell button:not(:where(.studio-button)):disabled,
 .etl-selection-editor button:disabled { cursor: not-allowed; opacity: 0.6; }
 .etl-shell button:not(:where(.studio-button)):hover:not(:disabled),
-.etl-selection-editor button:hover:not(:disabled) { background: var(--studio-material-hover-bg); }
+.etl-selection-editor button:hover:not(:disabled) { background: var(--studio-row-hover); }
 .etl-shell .etl-primary { background: var(--studio-accent); color: var(--studio-accent-text); border-color: var(--studio-accent); }
 .etl-shell :focus-visible,
 .etl-selection-editor :focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 2px; }
-.etl-shell input[type="checkbox"] { min-height: 1.2rem; width: 1.2rem; height: 1.2rem; accent-color: var(--studio-accent); }
+.etl-shell input[type="checkbox"] { min-height: 1.2rem; width: 1.2rem; height: 1.2rem; }
 .etl-editor-section,
 .etl-run-inspection > section { border-top: 1px solid var(--studio-border); padding-block: 1.25rem; }
 .etl-editor-binding-grid,
@@ -56,8 +56,8 @@
 .etl-editor-field input,
 .etl-editor-field select { width: 100%; min-width: 0; box-sizing: border-box; }
 .etl-editor-order { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); list-style: none; padding: 0; margin-block: 1.5rem; gap: 0.5rem; }
-.etl-editor-order li { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.9rem; border: 1px solid var(--studio-border); border-radius: var(--studio-radius-sm); background: var(--studio-material-panel-bg-soft); }
-.etl-editor-order li > span { color: var(--studio-accent); font-weight: 700; }
+.etl-editor-order li { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.9rem; border: 1px solid var(--studio-border); border-radius: var(--studio-radius-sm); background: var(--studio-surface-muted); }
+.etl-editor-order li > span { color: var(--studio-accent); font-weight: 600; }
 .etl-editor-order small { display: block; margin-top: 0.3rem; }
 .etl-table-scroll,
 .etl-editor-table-wrap { position: relative; overflow-x: auto; max-width: 100%; margin-block: 0.75rem; }
@@ -89,7 +89,7 @@
 .etl-run-list { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
 .etl-shell .etl-run-select { display: flex; flex-direction: column; align-items: flex-start; width: 100%; gap: 0.35rem; text-align: left; }
 .etl-run-select small { display: block; overflow-wrap: anywhere; }
-.etl-shell .etl-run-select[aria-pressed="true"] { border-color: var(--studio-accent); background: var(--studio-material-panel-bg-soft); }
+.etl-shell .etl-run-select[aria-pressed="true"] { border-color: var(--studio-accent); background: var(--studio-surface-muted); }
 .etl-run-counts { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
 .etl-run-notice { border-inline-start: 3px solid var(--studio-accent); padding-inline-start: 0.75rem; margin-block: 1rem; }
 @media (max-width: 900px) {

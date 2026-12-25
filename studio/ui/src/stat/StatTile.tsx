@@ -41,7 +41,7 @@ export function StudioSparkline({
       aria-hidden="true"
       focusable="false"
     >
-      <path d={path} fill="none" stroke="var(--chart-1)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={path} fill="none" stroke="var(--studio-chart-1)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

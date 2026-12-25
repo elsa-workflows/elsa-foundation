@@ -5,20 +5,20 @@ public sealed partial class EfStore
     private static string KeptRootCreator(string row) => $"""
         ({row}."InboxScope" = 0 AND {row}."Kind" = '{Kinds.Start}' AND {row}."Id" = 'root:' || {row}."Target"
             
-            AND {row}."FoundationKeptBy" = {(short)ParkKeepReason.Consumed})
+            AND {row}."KeptBy" = {(short)ParkKeepReason.Consumed})
         """;
 
     private async Task<PreparedRoot?> PrepareRootCreatorParkAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken token)
     {
         var key = new InboxKey("root:" + root.Actor);
-        if (turn.Row is not { Fault: { } fault } row || turn.FoundationHeader is not { } header || turn.Journal is null ||
+        if (turn.Row is not { Fault: { } fault } row || turn.Header is not { } header || turn.Journal is null ||
             turn.FoundationKept is not { Count: 1 } kept || !kept.TryGetValue(key, out var reason) || reason != ParkKeepReason.Consumed ||
             turn.Done is not [var consumed] || consumed != key || turn.Consumed.Count != 0 || turn.Sent.Count != 0 ||
             turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             turn != new TurnCommit(root.Actor, row, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
                 turn.Journal, Unsubscribe: true, Held: turn.Held)
-                { OpensPark = true, FoundationHeader = header, FoundationKept = kept, FoundationRootChildSends = turn.FoundationRootChildSends })
+                { OpensPark = true, Header = header, FoundationKept = kept, FoundationRootChildSends = turn.FoundationRootChildSends })
             throw RootShape();
 
         Message? creator;

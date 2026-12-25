@@ -79,7 +79,7 @@ internal static partial class KernelAuthoredEventChecks
                 {
                     await using var transaction = await blocker.Database.BeginTransactionAsync(token);
                     var locked = await blocker.Database.SqlQuery<string>($"""
-                        SELECT "Id" AS "Value" FROM "Instances" WHERE "FoundationReference" = {live.Id} FOR UPDATE
+                        SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Reference" = {live.Id} FOR UPDATE
                         """).ToListAsync(token);
                     if (locked is not [_]) throw new InvalidOperationException("The early reply fixture could not lock the actor.");
                     await CheckEarlyReplyAsync();

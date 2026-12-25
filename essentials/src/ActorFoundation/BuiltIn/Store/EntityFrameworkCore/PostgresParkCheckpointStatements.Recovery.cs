@@ -9,18 +9,18 @@ internal sealed partial class PostgresParkCheckpointStatements
     internal override Task<ParkMarkRow?> ReadParkMarkAsync(KernelDb db, string actor, int partition, bool endsAttachedChild,
         CancellationToken token)
     {
-        var clearing = """ "FoundationParkClearing" AS "Clearing", "FoundationParkCleared" AS "Cleared" """;
-        var jobPin = """ "FoundationParkJobResult" """;
-        var livePin = """ "FoundationParkLiveJob" """;
+        var clearing = """ "ParkClearing" AS "Clearing", "ParkCleared" AS "Cleared" """;
+        var jobPin = """ "ParkJobResult" """;
+        var livePin = """ "ParkLiveJob" """;
         return db.Database.SqlQueryRaw<ParkMarkRow>($"""
-            SELECT "FoundationParkAt" AS "At", "FoundationParkRevision" AS "Revision",
+            SELECT "ParkAt" AS "At", "ParkRevision" AS "Revision",
                 ("Jobs" IS NOT NULL OR "Children" IS NOT NULL) AND NOT ({"{2}"} AND "Parent" IS NOT NULL
                     AND ("Jobs" IS NULL OR {jobPin} IS NOT NULL OR {livePin} IS NOT NULL))
                     OR "CustomHandles" IS NOT NULL
-                    OR EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = "Instances"."Id") AS "Outstanding",
-                EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = "Instances"."Id" AND m."Partition" = "Instances"."Partition"
+                    OR EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = "elsa_engine_actor"."Id") AS "Outstanding",
+                EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = "elsa_engine_actor"."Id" AND m."Partition" = "elsa_engine_actor"."Partition"
                     AND {PendingResidue}) AS "Residue",
-                {clearing}, "Jobs", {jobPin} AS "ParkJobResult", {livePin} AS "ParkLiveJob" FROM "Instances"
+                {clearing}, "Jobs", {jobPin} AS "ParkJobResult", {livePin} AS "ParkLiveJob" FROM "elsa_engine_actor"
             WHERE "Id" = {"{0}"} AND "Partition" = {"{1}"} AND NOT "Retired"
             """, actor, partition, endsAttachedChild).SingleOrDefaultAsync(token);
     }
@@ -38,11 +38,11 @@ internal sealed partial class PostgresParkCheckpointStatements
     internal override Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
         int limit = int.MaxValue) =>
         db.Database.SqlQueryRaw<KeptRow>($"""
-            SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest()} AS "Digest",
+            SELECT k."Id", k."InboxScope" AS "Scope", k."KeptBy", {KeptDigest()} AS "Digest",
                 {KeptEnvelopeDigest()} AS "Envelope", {KeptBytes()} AS "Bytes"
-            FROM "Messages" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
-                AND {PostgresKeptParkInput("k")} AND k."EventMatch" IS NULL AND k."Done" AND k."FoundationKeptBy" IS NOT NULL
-            ORDER BY k."Seq", k."Id" COLLATE "C" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
+            FROM "elsa_engine_message" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
+                AND {PostgresKeptParkInput("k")} AND k."EventMatch" IS NULL AND k."Done" AND k."KeptBy" IS NOT NULL
+            ORDER BY k."Seq", k."Id" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
             """, actor, partition).ToListAsync(token);
 
     /// <summary>
@@ -54,21 +54,21 @@ internal sealed partial class PostgresParkCheckpointStatements
     {
         var facts = turn.Command.Operator!.RootParkFacts!;
         FormattableString query = $"""
-            SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision", i."FoundationParkGeneration" AS "Generation",
+            SELECT i."ParkAt" AS "At", i."ParkRevision" AS "Revision", i."ParkGeneration" AS "Generation",
                 i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion", i."NextJobGeneration",
+                sha256(convert_to(i."Header", 'UTF8')) AS "HeaderDigest", i."StateVersion", i."NextJobGeneration",
                 /*park-job-result*/ AS "ParkJobResult", /*park-live-job*/ AS "ParkLiveJob"
-            FROM "Instances" i JOIN "FoundationRootBirths" b
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                 ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE i."Id" = {turn.Root.Actor} AND i."Partition" = {turn.Root.Partition} AND NOT i."Retired"
                 AND (NOT {turn.Recovered} OR NOT i."Suspended") AND i."Status" = {(int)turn.Prior} AND i."Revision" = {turn.Expected}
                 AND (NOT {turn.Recovered} OR i."Jobs" IS NOT DISTINCT FROM {facts.RecoverableJobRegistry}::text /*clearing*/)
-                AND i."FoundationTenant" = {turn.Root.Tenant} AND i."FoundationReference" = {turn.Root.Reference}
+                AND i."Tenant" = {turn.Root.Tenant} AND i."Reference" = {turn.Root.Reference}
             FOR UPDATE OF i
             """;
         var locked = await db.Database.SqlQuery<LockedRecover>(SelectParkJobPins(FormattableStringFactory.Create(
-            query.Format.Replace("/*clearing*/", """AND i."FoundationParkClearing" IS NULL""",
+            query.Format.Replace("/*clearing*/", """AND i."ParkClearing" IS NULL""",
                 StringComparison.Ordinal), query.GetArguments()))).ToListAsync(token);
         if (locked is not [var prior] || (prior.At is null) != (turn.Prior == InstanceStatus.Running)) return false;
         List<KeptRow> kept = [];
@@ -109,13 +109,13 @@ internal sealed partial class PostgresParkCheckpointStatements
 
         var generation = turn.Recovered ? checked(prior.Generation + 1) : prior.Generation;
         var update = ClearParkJobPins(db, $"""
-            UPDATE "Instances" SET "Revision" = {turn.JournalRevision}, "FoundationWriteRevision" = {turn.JournalRevision},
+            UPDATE "elsa_engine_actor" SET "Revision" = {turn.JournalRevision}, "WriteRevision" = {turn.JournalRevision},
                 "Status" = CASE WHEN {turn.Recovered} THEN {(int)InstanceStatus.Running} ELSE "Status" END,
                 "Fault" = CASE WHEN {turn.Recovered} THEN NULL ELSE "Fault" END,
                 "Jobs" = CASE WHEN {turn.Recovered} THEN {facts.RecoveredJobRegistry}::text ELSE "Jobs" END,
-                "FoundationParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkAt" END,
-                "FoundationParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkRevision" END,
-                "FoundationParkGeneration" = {generation} /*park-job-result*/
+                "ParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "ParkAt" END,
+                "ParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "ParkRevision" END,
+                "ParkGeneration" = {generation} /*park-job-result*/
             WHERE "Id" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition} AND "Revision" = {turn.Expected}
             """, turn.Recovered);
         if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != 1) return false;
@@ -139,7 +139,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         // Pending calls and controls must become visible again even when they were read before the Park.
         if (turn.Recovered)
             await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
-                UPDATE "Messages" SET "Seen" = 0
+                UPDATE "elsa_engine_message" SET "Seen" = 0
                 WHERE "Target" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
                     AND "EventMatch" IS NULL AND NOT "Done" AND "Seen" <> 0
                 """), token);
@@ -148,17 +148,17 @@ internal sealed partial class PostgresParkCheckpointStatements
         var fault = turn.Recovered ? null : prior.Fault;
         var status = turn.Recovered ? InstanceStatus.Running : turn.Prior;
         return await db.Database.SqlQuery<bool>(WithParkInputScopeParameters($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition}
-                    AND "Revision" = {turn.JournalRevision} AND "FoundationWriteRevision" = {turn.JournalRevision} AND "Status" = {(int)status}
-                    AND "Fault" IS NOT DISTINCT FROM {fault}::text AND "FoundationParkAt" IS NOT DISTINCT FROM {at}::bigint
-                    AND "FoundationParkRevision" IS NOT DISTINCT FROM {revision}::bigint AND "FoundationParkGeneration" = {generation}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition}
+                    AND "Revision" = {turn.JournalRevision} AND "WriteRevision" = {turn.JournalRevision} AND "Status" = {(int)status}
+                    AND "Fault" IS NOT DISTINCT FROM {fault}::text AND "ParkAt" IS NOT DISTINCT FROM {at}::bigint
+                    AND "ParkRevision" IS NOT DISTINCT FROM {revision}::bigint AND "ParkGeneration" = {generation}
                     AND (NOT {turn.Recovered} OR "Jobs" IS NOT DISTINCT FROM {facts.RecoveredJobRegistry}::text)
                     AND "NextJobGeneration" IS NOT DISTINCT FROM {prior.NextJobGeneration}::bigint
                     AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                    AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                AND NOT ({turn.Recovered} AND EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {turn.Root.Actor}
-                    AND "Partition" = {turn.Root.Partition} AND "InboxScope" IN (/*park-input-scopes*/) AND "FoundationKeptBy" IS NOT NULL))
-                AND EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {turn.Root.Tenant} AND "Reference" = {turn.Root.Reference}
+                    AND sha256(convert_to("Header", 'UTF8')) = {prior.HeaderDigest})
+                AND NOT ({turn.Recovered} AND EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {turn.Root.Actor}
+                    AND "Partition" = {turn.Root.Partition} AND "InboxScope" IN (/*park-input-scopes*/) AND "KeptBy" IS NOT NULL))
+                AND EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {turn.Root.Tenant} AND "Reference" = {turn.Root.Reference}
                     AND "Status" = {(int)status} AND "ParkAt" IS NOT DISTINCT FROM {at}::bigint
                     AND "ParkFault" IS NOT DISTINCT FROM {fault}::text AND "ParkRevision" IS NOT DISTINCT FROM {revision}::bigint)
             AS "Value"
@@ -171,21 +171,21 @@ internal sealed partial class PostgresParkCheckpointStatements
                 var ids = scope.Select(row => row.Id).ToArray();
                 var isSelf = scope.Key == RootSelfScope;
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Done" = false, "FoundationKeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
-                        "FoundationReleasedBy" = {generation}, "KeepUntil" = CASE WHEN {isSelf} THEN NULL
+                    UPDATE "elsa_engine_message" SET "Done" = false, "KeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
+                        "ReleasedBy" = {generation}, "KeepUntil" = CASE WHEN {isSelf} THEN NULL
                             ELSE floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window} END
                     WHERE "Id" = ANY({ids}) AND "Target" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition}
-                        AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}
+                        AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived}
                     """, token) != ids.Length) return false;
 
                 var digests = await db.Database.SqlQueryRaw<string>($"""
                     SELECT {KeptDigestOf("NULL::bigint", $"{(short)ParkKeepReason.Arrived}::smallint")} AS "Value"
-                    FROM "Messages" k WHERE k."Id" = ANY({"{0}"}) AND k."Target" = {"{1}"} AND k."Partition" = {"{2}"}
-                        AND k."InboxScope" = {"{3}"} AND k."EventMatch" IS NULL AND NOT k."Done" AND k."FoundationKeptBy" IS NULL
-                        AND k."FoundationReleasedBy" = {"{4}"} AND k."Seen" = 0 AND k."Trial" = 0 AND k."Attempts" = 0
+                    FROM "elsa_engine_message" k WHERE k."Id" = ANY({"{0}"}) AND k."Target" = {"{1}"} AND k."Partition" = {"{2}"}
+                        AND k."InboxScope" = {"{3}"} AND k."EventMatch" IS NULL AND NOT k."Done" AND k."KeptBy" IS NULL
+                        AND k."ReleasedBy" = {"{4}"} AND k."Seen" = 0 AND k."Trial" = 0 AND k."Attempts" = 0
                         AND k."KeepUntil" IS NOT DISTINCT FROM CASE WHEN {"{5}"} THEN NULL
                             ELSE floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {"{6}"} END
-                    ORDER BY k."Seq", k."Id" COLLATE "C"
+                    ORDER BY k."Seq", k."Id"
                     """, ids, turn.Root.Actor, turn.Root.Partition, scope.Key, generation, isSelf, window).ToListAsync(token);
                 if (!digests.SequenceEqual(scope.Select(row => row.Envelope))) return false;
             }
@@ -201,33 +201,33 @@ internal sealed partial class PostgresParkCheckpointStatements
         KernelDb db, string actor, int partition, bool lockRows, CancellationToken token)
     {
         var filter = $"""
-            k."Target" COLLATE "C" = {"{0}"} AND k."Partition" = {"{1}"}
+            k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
             AND k."EventMatch" IS NULL AND k."Done"
             """;
         var ordinary = ParkInputPredicate("""k."InboxScope" """.TrimEnd());
-        var arrived = $"""k."FoundationKeptBy" = {(short)ParkKeepReason.Arrived}""";
+        var arrived = $"""k."KeptBy" = {(short)ParkKeepReason.Arrived}""";
         var rows = await db.Database.SqlQueryRaw<PostgresRecoveryRow>($"""
             WITH arrivals AS MATERIALIZED (
                 SELECT {KeptBytes()} AS "Bytes"
-                FROM "Messages" k WHERE {filter} AND {ordinary} AND {arrived}
-                ORDER BY k."Seq", k."Id" COLLATE "C" LIMIT {InMemoryStore.ParkPageLimit + 1}
+                FROM "elsa_engine_message" k WHERE {filter} AND {ordinary} AND {arrived}
+                ORDER BY k."Seq", k."Id" LIMIT {InMemoryStore.ParkPageLimit + 1}
             ), quote AS MATERIALIZED (
                 SELECT count(*) <= {InMemoryStore.ParkPageLimit}
                     AND (count(*) <= 1 OR sum("Bytes") <= {ParkRecoveryCredit.LimitBytes}) AS "Fits"
                 FROM arrivals
             ), kept AS MATERIALIZED (
-                SELECT k."Id", k."InboxScope" AS "Scope", k."Seq", k."FoundationKeptBy" AS "KeptBy",
+                SELECT k."Id", k."InboxScope" AS "Scope", k."Seq", k."KeptBy",
                     CASE WHEN {arrived} THEN {KeptDigest()}
                         ELSE encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Due", k."KeepUntil")::text, 'UTF8')), 'hex') END AS "Digest",
                     CASE WHEN {arrived} THEN {KeptEnvelopeDigest()} ELSE '' END AS "Envelope",
                     CASE WHEN {arrived} THEN {KeptBytes()} ELSE 0 END AS "Bytes"
-                FROM "Messages" k WHERE (SELECT "Fits" FROM quote) AND {filter} AND {PostgresKeptParkInput("k")}
-                    AND k."FoundationKeptBy" IN ({(short)ParkKeepReason.Consumed}, {(short)ParkKeepReason.Arrived})
+                FROM "elsa_engine_message" k WHERE (SELECT "Fits" FROM quote) AND {filter} AND {PostgresKeptParkInput("k")}
+                    AND k."KeptBy" IN ({(short)ParkKeepReason.Consumed}, {(short)ParkKeepReason.Arrived})
                 {(lockRows ? "FOR UPDATE OF k" : "")}
             )
             SELECT quote."Fits", kept."Id", kept."Scope", kept."KeptBy", kept."Digest", kept."Envelope", kept."Bytes"
             FROM quote LEFT JOIN kept ON true
-            ORDER BY kept."Seq", kept."Id" COLLATE "C"
+            ORDER BY kept."Seq", kept."Id"
             """, actor, partition).ToListAsync(token);
         return (rows[0].Fits, rows.Where(row => row.Id is not null).Select(row =>
             new KeptRow(row.Id!, row.Scope!.Value, row.KeptBy!.Value, row.Digest!, row.Envelope!, row.Bytes!.Value)).ToList());
@@ -240,13 +240,13 @@ internal sealed partial class PostgresParkCheckpointStatements
         {
             var ids = scope.Select(row => row.Id).ToArray();
             FormattableString update = scope.Key is 0 or RootSelfScope ? (FormattableString)$"""
-                DELETE FROM "Messages" WHERE "Id" = ANY({ids}) AND "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                    AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IS NOT NULL
+                DELETE FROM "elsa_engine_message" WHERE "Id" = ANY({ids}) AND "Target" = {root.Actor} AND "Partition" = {root.Partition}
+                    AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "KeptBy" IS NOT NULL
                 """ : $"""
-                UPDATE "Messages" SET "FoundationKeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL,
+                UPDATE "elsa_engine_message" SET "KeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL,
                     "KeepUntil" = floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}
                 WHERE "Id" = ANY({ids}) AND "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                    AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IS NOT NULL
+                    AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "KeptBy" IS NOT NULL
                 """;
             if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != ids.Length)
                 return false;
@@ -262,10 +262,10 @@ internal sealed partial class PostgresParkCheckpointStatements
             var ids = scope.Select(row => row.Id).ToArray();
             var expected = scope.Key is 0 or RootSelfScope ? 0 : ids.Length;
             if (!await db.Database.SqlQuery<bool>($"""
-                SELECT count(*) FILTER (WHERE "FoundationKeptBy" IS NULL AND "Done" AND "Payload" IS NULL AND "Start" IS NULL
+                SELECT count(*) FILTER (WHERE "KeptBy" IS NULL AND "Done" AND "Payload" IS NULL AND "Start" IS NULL
                     AND "ReplyTo" IS NULL AND "KeepUntil" = floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}) = {expected}
                     AND count(*) = {expected} AS "Value"
-                FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope.Key}
+                FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope.Key}
                     AND "EventMatch" IS NULL AND "Id" = ANY({ids})
                 """).SingleAsync(token)) return false;
         }

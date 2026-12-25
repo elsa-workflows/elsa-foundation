@@ -6,10 +6,12 @@ import { createWeaverClient } from "../../src/essentials/Elsa.Studio.Hosting/Cli
 import type { subscribeWeaverSessionStream } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/weaverStream";
 import type { WeaverStreamEvent } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/weaverTypes";
 import { WeaverSurface } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/weaverControls.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/weaver.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 // A durable fake Weaver backend (#3441 T022). State lives in localStorage, so a reload behaves like a server that kept
 // running and a second tab in the same browser context sees the same server. Requests go through the real Studio
@@ -228,4 +230,4 @@ function Page() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<ThemeProvider><Page /></ThemeProvider>);
+createRoot(document.getElementById("root")!).render(<Page />);
