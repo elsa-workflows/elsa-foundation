@@ -64,7 +64,9 @@ describe("workflow Input reference Contribution", () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       source: expect.objectContaining({ expression: { type: "Input", value: null } })
     }));
-    expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("");
+    const select = container.querySelector<HTMLSelectElement>("select");
+    expect(select?.value).toBe("");
+    expect(select?.labels[0].textContent).toBe("Source");
   });
 
   it("orders compatible Inputs before visible disabled incompatible Inputs with their types", () => {

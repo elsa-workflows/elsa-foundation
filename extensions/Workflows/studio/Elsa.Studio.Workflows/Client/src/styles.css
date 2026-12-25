@@ -4432,8 +4432,9 @@ button.wf-reference-select {
   background: transparent;
 }
 
+/* A group, such as chosen activity data, can be several lines tall. The picker stays on the first, where a single value has it. */
 .wf-expression-field--outlined .studio-field-group .studio-form-adornment > .wf-syntax-picker.inline {
-  align-self: center;
+  align-self: flex-start;
 }
 
 .wf-expression-field--outlined .studio-form-adornment > .wf-expression-expand-button {

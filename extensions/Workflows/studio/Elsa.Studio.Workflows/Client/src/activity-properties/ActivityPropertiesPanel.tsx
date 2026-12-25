@@ -1358,7 +1358,7 @@ function PropertyRow({
   // A single session must never be mounted into two editor engines at once. While the dialog owns the
   // text document, unmount the compact surface; closing remounts it from the same URI-scoped session.
   const renderedValueEditor = expanded && editingMode === "text"
-    ? <p className="wf-expression-editor-hint">This value is open in the large editor.</p>
+    ? <p className="wf-expression-editor-hint">This value is open in the expanded editor.</p>
     : valueEditor;
   // Scalar editors own the caption on their outline. Keep the row caption for composite,
   // unavailable and third-party editors that have not opted into that presentation contract.

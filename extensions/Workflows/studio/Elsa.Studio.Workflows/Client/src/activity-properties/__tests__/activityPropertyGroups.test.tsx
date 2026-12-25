@@ -2009,7 +2009,7 @@ describe("activity property organization", () => {
 
     expect(document.querySelector("[aria-label='Expanded rich editor']")).not.toBeNull();
     expect(container.querySelector("[aria-label='Expand from editor']")).toBeNull();
-    expect(container.textContent).toContain("This value is open in the large editor.");
+    expect(container.textContent).toContain("This value is open in the expanded editor.");
     const expandedContext = contexts.at(-1)!;
     expect(expandedContext.surface).toBe("expanded");
     expect(expandedContext.document?.id).toBe(inlineContext.document?.id);

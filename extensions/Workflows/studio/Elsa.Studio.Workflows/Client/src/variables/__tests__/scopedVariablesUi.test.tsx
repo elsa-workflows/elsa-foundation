@@ -174,6 +174,7 @@ describe("variable picker", () => {
     ];
     const { container, onChange } = renderPicker({ reference: null, variables });
     const select = container.querySelector<HTMLSelectElement>("select")!;
+    expect(select.labels[0].textContent).toBe("Source");
 
     select.value = "node-c::k2";
     flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));

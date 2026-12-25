@@ -120,6 +120,8 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(reference()).toHaveCount(0);
   // Discoverability: the Choose data action at rest beside the type, and the same choice in the syntax picker.
   const syntaxPicker = page.getByRole("button", { name: /^Text expression syntax/ });
+  const pickerOffset = async () => (await syntaxPicker.boundingBox())!.y - (await page.getByRole("group", { name: "Text property", exact: true }).boundingBox())!.y;
+  const offsetWithLiteral = await pickerOffset();
   await syntaxPicker.click();
   const pickerEntry = page.getByRole("option", { name: "Activity output…", exact: true });
   await expect(pickerEntry).toBeVisible();
@@ -134,6 +136,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(reference().locator(".wf-data-reference-source")).toContainText("Timer");
   await expect(reference().locator(".wf-data-reference-source")).toContainText("Interval");
   await expect(page.getByRole("button", { name: "Replace data for Text", exact: true })).toBeFocused();
+  expect(Math.abs(await pickerOffset() - offsetWithLiteral), "The syntax picker stays in place").toBeLessThanOrEqual(1);
   // The autosaved draft holds the server's binding exactly, as an object.
   await expect.poll(() => storedText(ordered.draftId), { timeout: 30_000 }).toEqual(outputBinding("producer", "Result"));
   await capture(page, info, "output-reference");
