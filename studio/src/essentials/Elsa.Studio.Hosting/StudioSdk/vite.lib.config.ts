@@ -12,9 +12,10 @@ import dts from "vite-plugin-dts";
  * the SDK and compile/bundle against it outside the monorepo.
  *
  * The SDK source imports nothing external except `react` (a handful of type-only `ComponentType`/
- * `ReactNode` imports plus the React hooks/`createContext` used by the auth provider + guards), and
- * `react/jsx-runtime` (implicit under the `react-jsx` transform for the auth `.tsx` files). Both are
- * externalized as peers so the consumer supplies its own single React copy. There are no other runtime
+ * `ReactNode` imports plus the React hooks/`createContext` used by the auth provider + guards),
+ * `react/jsx-runtime` (implicit under the `react-jsx` transform for the auth `.tsx` files) and
+ * `@tanstack/react-query` (the collection hooks). They are externalized as peers so the consumer supplies
+ * its own single copies. There are no other runtime
  * dependencies to bundle or declare.
  *
  * `entryRoot` is the `Elsa.Studio.Hosting` directory — the common ancestor spanning both `StudioSdk/src`
@@ -38,7 +39,7 @@ export default defineConfig({
       fileName: () => "index.js"
     },
     rollupOptions: {
-      external: ["react", "react/jsx-runtime"]
+      external: ["@tanstack/react-query", "react", "react/jsx-runtime"]
     }
   },
   plugins: [releaseInventory("npm"),

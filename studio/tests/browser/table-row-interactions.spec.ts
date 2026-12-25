@@ -165,7 +165,7 @@ for (const theme of ["light", "dark"]) {
 
   test(`task and form rows open their details in ${theme}`, async ({ page }, info) => {
     await page.goto(`/user-tasks-ux.html?theme=${theme}`);
-    let row = page.locator(".user-task-table [data-studio-row-interactive]").first();
+    let row = page.getByRole("table", { name: "User tasks", exact: true }).locator("[data-studio-row-interactive]").first();
     await feedback(page, row, row.locator(".studio-row-link"), info, "task-");
     await row.press("Enter");
     await expect(page.getByRole("region", { name: /^Review purchase request/ })).toBeVisible();

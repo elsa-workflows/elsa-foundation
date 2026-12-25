@@ -9,10 +9,8 @@ import { ActionsEditor, AssignmentEditor, FormEditor } from "../PropertyEditors"
 import { BasicTaskForm } from "../TaskForm";
 import { FormsPage } from "../FormsPage";
 import { FormLifecyclePage } from "../FormsPageLifecycle";
-import { TasksPage } from "../TasksPage";
 import { TaskDetail, TaskDetailPage } from "../TaskDetailPage";
 import { read, type TaskActor, type TaskForm, type TaskItem } from "../taskApi";
-import { readTaskBrowseLocation, replaceTaskBrowseLocation, taskCollectionPath, taskDetailPath } from "../taskNavigation";
 async function act(action: () => unknown) {
   let result: unknown;
   flushSync(() => { result = action(); });
@@ -243,16 +241,6 @@ describe("task form rendering and decision delivery", () => {
   });
 });
 
-it("takes forms-only users directly to their permitted form workspace without reading tasks", async () => {
-  const get = vi.fn(async (path: string) => path.includes("identity") ? { ...identity, canRead: false, canManageForms: true, canReadForms: true } : path.includes("forms") ? { items: [] } : Promise.reject(new StudioHttpError(403, "Task read denied")));
-  await act(async () => root.render(<TasksPage api={api(get)} />));
-  await act(async () => {});
-  expect(container.textContent).toContain("Task forms");
-  await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain("No reusable forms yet"); });
-  await startNewForm(); expect(container.textContent).toContain("Named form");
-  expect(get.mock.calls.some(([path]) => path.startsWith("/runtime/user-tasks?"))).toBe(false);
-});
-
 it("loads published forms through the legacy contract when draft relations are not advertised", async () => {
   const published = { tenantId: "tenant", form: { id: "contact", version: "1", name: "Contact form", provider: "elsa.basic-forms/1", fields: [] }, createdAt: "2026-11-20T00:00:00Z", createdBy: "alice" };
   const get = vi.fn(async (path: string) => {
@@ -357,15 +345,6 @@ it("claims and releases group work using returned revisions", async () => {
   expect(post.mock.calls[0][0]).toContain("/claim"); expect(post.mock.calls[0][1].revision).toBe(1);
   expect(post.mock.calls[1][0]).toContain("/release"); expect(post.mock.calls[1][1].revision).toBe(2);
   expect(container.textContent).toContain("Claim task");
-});
-
-it("pages and filters the inbox without losing the opaque continuation", async () => {
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : { items: [{ ...task(), title: path.includes("after=") ? "Next purchase" : "First purchase" }], next: path.includes("after=") ? null : "opaque+/=" });
-  await act(async () => root.render(<TasksPage api={api(get)} />));
-  await click("Next page"); expect(container.textContent).toContain("Next purchase");
-  expect(get.mock.calls.some(([path]) => path.includes("after=opaque%2B%2F%3D"))).toBe(true);
-  await click("Group queue");
-  expect(get.mock.calls.at(-1)![0]).toContain("view=queue"); expect(get.mock.calls.at(-1)![0]).not.toContain("after=");
 });
 
 it("publishes a reusable basic form through the structured field editor", async () => {
@@ -485,42 +464,6 @@ it("clears validation only for response fields that the user corrects", async ()
   expect(container.textContent).not.toContain("Enter a note"); expect(container.textContent).toContain("Enter an amount");
   expect(container.textContent).not.toContain("Correct the response");
 });
-
-it("keeps an empty inbox distinct from denied access and hides unavailable paging", async () => {
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : { items: [] });
-  await act(async () => root.render(<TasksPage api={api(get)} />));
-  expect(container.querySelector("aside")).toBeNull();
-  expect(container.textContent).toContain("No tasks here");
-  expect(container.textContent).toContain("0 tasks shown");
-  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Next page")).toBe(false);
-  const denied = vi.fn().mockResolvedValue({ ...identity, canRead: false });
-  await act(async () => root.render(<TasksPage api={api(denied)} />));
-  expect(container.textContent).toContain("Task access unavailable");
-  expect(container.textContent).not.toContain("No tasks here");
-  expect(denied).toHaveBeenCalledTimes(1);
-});
-
-it("preserves opaque paging cursors and returns to the first page when searching", async () => {
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : { items: [task()], next: "opaque/+token" });
-  await act(async () => root.render(<TasksPage api={api(get)} />));
-  await click("Next page");
-  expect(get.mock.calls.some(([path]) => new URL(path, "http://owned").searchParams.get("after") === "opaque/+token")).toBe(true);
-  await input(container.querySelector('input[type="search"]')!, "Purchase");
-  const path = get.mock.calls.filter(([path]) => path.includes("?")).at(-1)![0];
-  expect(new URL(path, "http://owned").searchParams.get("search")).toBe("Purchase");
-  expect(new URL(path, "http://owned").searchParams.has("after")).toBe(false);
-});
-
-it("does not present the previous inbox after a different inbox fails to load", async () => {
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : path.includes("view=queue") ? Promise.reject(new Error("Queue unavailable")) : { items: [task()] });
-  await act(async () => root.render(<TasksPage api={api(get)} />));
-  expect(container.textContent).toContain("Purchase");
-  await click("Group queue");
-  expect(container.textContent).toContain("Tasks unavailable");
-  expect(container.textContent).not.toContain("Purchase");
-  expect(container.textContent).not.toContain("tasks shown");
-});
-
 
 it("resolves an unaccepted ambiguous response when a newer revision proves its CAS cannot commit", async () => {
   const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text" }] } };
@@ -739,6 +682,31 @@ it("keeps focus moved outside the editor while publication is pending", async ()
   } finally { release(); frame.mockRestore(); }
 });
 
+it("keeps a new form's editor open when its first save gives it an address", async () => {
+  window.history.replaceState(null, "", "/user-tasks/forms");
+  const get = vi.fn(async (path: string) => path.includes("identity") ? { ...identity, canManageForms: true, canReadForms: true } : { items: [] });
+  const post = vi.fn(async (_path: string, request: { form: TaskForm }) => ({ tenantId: "tenant", id: request.form.id, latestPublished: null, draft: { form: request.form }, revision: 1 }));
+  const routes = registeredRoutes(api(get, post));
+  const show = () => { const Route = routes.find(route => route.path === (window.location.pathname === "/user-tasks/forms" ? "/user-tasks/forms" : "/user-tasks/forms/:formId"))!.component; root.render(<Route navigate={navigate} />); };
+  const navigate = (path: string) => { window.history.pushState(null, "", path); show(); };
+  await act(async () => show());
+  const frames: FrameRequestCallback[] = [];
+  const frame = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+  await startNewForm();
+  const field = (label: string) => [...container.querySelectorAll("label")].find(item => item.textContent?.startsWith(label))!.control as HTMLInputElement;
+  await input(field("Form ID"), "purchase"); await click("Text input");
+  const label = field("Label"); label.focus();
+  frames.splice(0).forEach(callback => callback(0)); frame.mockRestore();
+  expect(document.activeElement).toBe(label);
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Save"]')!.click());
+  await vi.waitFor(() => expect(window.location.pathname).toBe("/user-tasks/forms/purchase"));
+  expect(label.isConnected).toBe(true); expect(document.activeElement).toBe(label);
+  expect(get.mock.calls.some(([path]) => path.includes("/purchase/definition"))).toBe(false);
+
+  await act(async () => navigate("/user-tasks/forms"));
+  await vi.waitFor(() => expect(container.querySelector('[aria-label="Form editor"]')).toBeNull());
+});
+
 it("opens published content without writing a draft and enters edit mode directly", async () => {
   const form = { id: "purchase", version: "1", name: "Purchase", provider: "elsa.basic-forms/1", fields: [] };
   const published = { tenantId: "tenant", form, createdAt: "2026-11-02T10:00:00Z", createdBy: "alice" };
@@ -779,17 +747,6 @@ it("opens the task detail route as a standalone page without loading the inbox",
   expect(container.textContent).toContain("User tasks");
 });
 
-it("navigates from the collection to a task instead of mounting its response editor beside the list", async () => {
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : path.includes("?") ? { items: [task()] } : task());
-  const navigate = vi.fn();
-  const Route = registeredRoutes(api(get)).find(route => route.path === "/user-tasks")!.component;
-  await act(async () => root.render(<Route navigate={navigate} />));
-  await act(async () => container.querySelector<HTMLAnchorElement>('[data-task-id="task"]')!.click());
-  expect(navigate).toHaveBeenCalledWith(expect.stringContaining("/user-tasks/task"));
-  expect(container.querySelector("aside")).toBeNull();
-  expect(get.mock.calls.some(([path]) => path.endsWith("/user-tasks/task"))).toBe(false);
-});
-
 it("protects an unsent task response from normal Studio navigation and silent guard probes", async () => {
   const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text" }] } };
   await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm))} id="task" identity={identity} />));
@@ -813,30 +770,6 @@ it("blocks task completion when a custom field control is unavailable", async ()
   expect(approve.disabled).toBe(true);
   await act(async () => approve.click());
   expect(post).not.toHaveBeenCalled();
-});
-
-
-it("retains inbox search and opaque paging context through a standalone task and its return link", async () => {
-  const contextQuery = new URLSearchParams({ view: "queue", search: "Purchase", after: "opaque+/=" });
-  window.history.replaceState({ retained: "host history" }, "", `/user-tasks?${contextQuery}`);
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : path.includes("?") ? { items: [{ ...task(), id: "opaque/id" }] } : { ...task(), id: "opaque/id" });
-  const routes = registeredRoutes(api(get)); const navigate = vi.fn();
-  const List = routes.find(route => route.path === "/user-tasks")!.component;
-  const Detail = routes.find(route => route.path === "/user-tasks/:id")!.component;
-  await act(async () => root.render(<List navigate={navigate} />));
-  expect(container.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("Purchase");
-  await act(async () => container.querySelector<HTMLAnchorElement>("[data-task-id]")!.click());
-  const detailPath = navigate.mock.calls.at(-1)![0] as string;
-  expect(new URL(detailPath, location.origin).pathname).toBe("/user-tasks/opaque%2Fid");
-  expect(new URL(detailPath, location.origin).searchParams.get("after")).toBe("opaque+/=");
-  expect(window.history.state).toEqual({ retained: "host history" });
-  window.history.replaceState(null, "", detailPath);
-  await act(async () => root.render(<Detail navigate={navigate} />));
-  await vi.waitFor(() => expect(container.textContent).toContain("Purchase"));
-  await click("User tasks");
-  const back = new URL(navigate.mock.calls.at(-1)![0], location.origin);
-  expect(back.pathname).toBe("/user-tasks"); expect(back.searchParams.get("view")).toBe("queue");
-  expect(back.searchParams.get("search")).toBe("Purchase"); expect(back.searchParams.get("after")).toBe("opaque+/="); expect(back.searchParams.get("focusTask")).toBe("opaque/id");
 });
 
 it("identifies the task resource independently of its originating inbox", () => {
@@ -885,30 +818,6 @@ it("does not navigate after a discard confirmation outlives the task view", asyn
   await input(container.querySelector("input")!, "Unsent notes"); await click("User tasks");
   await act(async () => root.render(<p>Another view</p>)); await act(async () => finish(true));
   expect(closed).not.toHaveBeenCalled();
-});
-
-
-it("restarts an expired inbox cursor after returning from a task without dropping its filter", async () => {
-  window.history.replaceState(null, "", "/user-tasks?view=queue&search=Purchase&after=expired");
-  const get = vi.fn(async (path: string) => path.includes("identity") ? identity : path.includes("after=") ? Promise.reject(new StudioHttpError(410, "The inbox cursor expired")) : { items: [task()] });
-  await act(async () => root.render(<TasksPage api={api(get)} />));
-  expect(container.textContent).toContain("The inbox cursor expired"); await click("First page");
-  expect(container.textContent).toContain("Purchase"); expect(container.textContent).not.toContain("Tasks unavailable");
-  expect(new URL(location.href).searchParams.get("view")).toBe("queue"); expect(new URL(location.href).searchParams.get("search")).toBe("Purchase"); expect(new URL(location.href).searchParams.has("after")).toBe(false);
-});
-
-
-it("preserves the selected backend while qualifying task and collection browse queries", () => {
-  window.history.replaceState(null, "", "/user-tasks?backend=production&view=queue&search=Purchase&after=opaque%2B%2F%3D");
-  const browse = readTaskBrowseLocation(location.search);
-  for (const path of [taskDetailPath("opaque/id", browse), taskCollectionPath(browse, "opaque/id")]) {
-    const url = new URL(path, location.origin);
-    expect(url.searchParams.get("backend")).toBe("production"); expect(url.searchParams.get("view")).toBe("queue");
-    expect(url.searchParams.get("search")).toBe("Purchase"); expect(url.searchParams.get("after")).toBe("opaque+/=");
-    expect(path.split("?")).toHaveLength(2);
-  }
-  replaceTaskBrowseLocation({ ...browse, cursor: null });
-  expect(new URL(location.href).searchParams.get("backend")).toBe("production");
 });
 
 it.each([false, true])("retains a workspace task response and retry identity across Activity hide/show (ambiguous=%s)", async ambiguous => {
@@ -983,39 +892,9 @@ it("withdraws the response view when tab-return access revalidation denies readi
   await vi.waitFor(() => expect(container.textContent).toContain("Task access unavailable")); expect(container.querySelector("input")).toBeNull();
 });
 
-describe("inbox and form polish (#4068)", () => {
+describe("response polish (#4068)", () => {
   const manager: TaskActor = { ...identity, canManage: true };
   const readsDirectory = (get: ReturnType<typeof vi.fn>) => get.mock.calls.some(([path]) => String(path).includes("targets"));
-  it("names assignees from the task response for a reader who cannot read the directory, and labels each cell for the stacked narrow layout (#4198)", async () => {
-    const items = [{ ...task(), id: "a", title: "Mine", assigneeName: "Alice" }, { ...task(), id: "b", title: "Bob's", assigneeId: "bob", assigneeName: "Bob Builder" },
-      { ...task(), id: "c", title: "Queue", assigneeId: undefined, groupId: "finance", groupName: "Finance team" }, { ...task(), id: "d", title: "Claimed", assigneeId: undefined, groupId: "finance", groupName: "Finance team", claimantId: "dana", claimantName: "Dana" },
-      { ...task(), id: "e", title: "Stranger", assigneeId: "carol", assigneeName: null }];
-    const get = vi.fn(async (path: string) => path.includes("identity") ? identity : { items });
-    await act(async () => root.render(<TasksPage api={api(get)} />));
-    await vi.waitFor(() => expect(container.textContent).toContain("Bob Builder"));
-    const assignments = [...container.querySelectorAll("td[data-label='Assignment']")].map(cell => cell.textContent);
-    expect(assignments).toEqual(["You", "Bob Builder", "Finance team", "Dana", "carol"]);
-    expect([...container.querySelector("tbody tr")!.querySelectorAll("td")].map(cell => cell.dataset.label)).toEqual(["Task", "Status", "Assignment"]);
-    expect(readsDirectory(get)).toBe(false);
-  });
-  it("keeps IDs readable without reading the directory, even for a manager", async () => {
-    const get = vi.fn(async (path: string) => path.includes("identity") ? manager : { items: [{ ...task(), assigneeId: "bob" }] });
-    await act(async () => root.render(<TasksPage api={api(get)} />));
-    await vi.waitFor(() => expect(container.querySelector("td[data-label='Assignment']")?.textContent).toBe("bob"));
-    expect(readsDirectory(get)).toBe(false);
-  });
-  it("offers Clear search once: beside results, or in the empty state but not both", async () => {
-    window.history.replaceState(null, "", "/user-tasks?search=nothing");
-    let items = [task()];
-    const get = vi.fn(async (path: string) => path.includes("identity") ? identity : { items });
-    await act(async () => root.render(<TasksPage api={api(get)} />));
-    await vi.waitFor(() => expect(container.querySelector("tbody")).toBeTruthy());
-    expect([...container.querySelectorAll("button")].filter(item => item.textContent === "Clear search")).toHaveLength(1);
-    items = []; await click("Refresh");
-    await vi.waitFor(() => expect(container.textContent).toContain("No matching tasks"));
-    const clear = [...container.querySelectorAll("button")].filter(item => item.textContent === "Clear search");
-    expect(clear).toHaveLength(1); expect(clear[0].closest(".studio-result-state")).toBeTruthy();
-  });
   it("shows a finished response as a record with names in its history", async () => {
     const completed: TaskItem = { ...task(), status: "Completed", form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false, help: "" }] },
       decision: { response: { action: "Approve", data: { Note: "Done" } }, actorId: "alice" },

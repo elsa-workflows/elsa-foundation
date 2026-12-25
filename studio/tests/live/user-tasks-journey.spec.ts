@@ -29,7 +29,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`re
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", theme);
   const search = page.getByRole("searchbox", { name: "Search tasks", exact: true });
   await search.fill("no matching task for this acceptance run");
-  await expect(page.getByRole("heading", { name: "No matching tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No tasks match your search", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("no-matches.png") });
   await page.getByRole("button", { name: "Clear search", exact: true }).last().click();
   await expect(row).toBeVisible();
