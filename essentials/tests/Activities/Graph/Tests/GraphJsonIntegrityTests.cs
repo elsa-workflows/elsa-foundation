@@ -46,9 +46,8 @@ public sealed partial class GraphActivityProviderTests
     [Fact]
     public async Task Compiling_scoped_variables_preserves_the_compilers_raw_initial_binding_and_structure_siblings()
     {
-        var variables = JsonSerializer.SerializeToElement(new[] { RawGraphDeclaration() }, JsonBaseline.Options);
         using var services = new ServiceCollection()
-            .AddSingleton<IActivityTemplateInputBindingCompiler>(new RawGraphVariableCompiler(variables))
+            .AddSingleton<IActivityTemplateInputBindingCompiler>(new RawGraphVariableCompiler([RawGraphDeclaration()]))
             .BuildServiceProvider();
         var structures = new TestActivityStructureService
         {
@@ -147,9 +146,9 @@ public sealed partial class GraphActivityProviderTests
             [new("Any", "Any", "Test", "Test", Enum.GetValues<CollectionKind>().ToHashSet(), true, new HashSet<string> { "elsa.json" })];
     }
 
-    private sealed class RawGraphVariableCompiler(JsonElement variables) : IActivityTemplateInputBindingCompiler
+    private sealed class RawGraphVariableCompiler(IReadOnlyList<RuntimeVariableDeclaration> variables) : IActivityTemplateInputBindingCompiler
     {
-        public JsonElement CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> declarations) => variables;
+        public IReadOnlyList<RuntimeVariableDeclaration> CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> declarations) => variables;
         public IReadOnlyDictionary<string, RuntimeInputBinding> CompileGraphInputs(string nodeId, IEnumerable<InputDefinition> definitions, IEnumerable<ArgumentState> states) => throw new NotSupportedException();
         public IReadOnlyDictionary<string, RuntimeInputBinding> CompileGraphIntrinsicInputs(string nodeId, IEnumerable<InputDefinition> definitions, IEnumerable<ArgumentState> states) => throw new NotSupportedException();
         public RuntimeInputBinding PinAssignmentSourceConversion(string nodeId, RuntimeInputBinding binding, TypeReference? sourceType) => throw new NotSupportedException();

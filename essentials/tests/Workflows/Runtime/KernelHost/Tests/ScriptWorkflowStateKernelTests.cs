@@ -279,7 +279,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     [Fact]
     public async Task A_read_of_a_variable_this_host_refuses_faults_the_step_even_when_the_script_catches_it()
     {
-        // 'Temp' is a container's own variable, which this host does not map: the candidate keeps its refusal.
+        // No enclosing container declares 'Temp', so this host does not map it: the candidate keeps its refusal.
         var plan = new ScriptBodyReadPlan("Script", "JavaScript", new Dictionary<string, VariableExpressionParameterBinding>(),
             new VariableReadFallback([new("Temp", "root", "v-temp"), new("Total", WorkflowScope, "v-total")]));
         var script = Node("read", Types.RunJavaScript,

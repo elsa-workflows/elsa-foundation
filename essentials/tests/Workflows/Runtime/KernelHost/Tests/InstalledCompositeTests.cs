@@ -86,7 +86,7 @@ public sealed class InstalledCompositeTests
     {
         var root = Composite("container", InOrder, slots: [Slot("Steps",
                 Node("wait", Types.Event, [Literal("EventName", "continue", "String")]))],
-            // Even a payload indistinguishable from the historical declaration shape belongs to this registration.
+            // Even a payload that looks like variable declarations belongs to the module.
             structure: Structure("tests.in-order.structure", new { variables = new[] { Variable("private", "Private", "module-value") } }));
         var (model, workflow, _) = Model(Executable(root));
 

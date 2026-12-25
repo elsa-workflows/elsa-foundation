@@ -14,8 +14,6 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 public sealed partial class PublishWorkflowRequestHandlerTests
 {
     // Publishing's own descriptor wire form (web defaults, numeric enums); a string-enum payload does not read back.
-    private static readonly JsonSerializerOptions PublishedDeclarationOptions = new(JsonSerializerDefaults.Web);
-
     // A reusable body's native container local is compiled to the canonical declaration (key, policy, initial binding).
     // Placement remaps the owner's child ids through the owner's structure handler; the declaration must survive that
     // rewrite so the placed Set still targets a declared, initialized local of its placed owner.
@@ -53,8 +51,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         {
             var declaringOwner = Assert.Single(nodes, node => node.ExecutableNodeId == setter.IntrinsicVariable!.DeclaringScopeId);
             Assert.Contains(declaringOwner.ChildSlots.SelectMany(slot => slot.Activities), child => child.ExecutableNodeId == setter.ExecutableNodeId);
-            var declarations = declaringOwner.Structure!.Payload.GetProperty("variables").Deserialize<RuntimeVariableDeclaration[]>(PublishedDeclarationOptions)!;
-            var declaration = Assert.Single(declarations);
+            var declaration = Assert.Single(declaringOwner.Structure!.ScopeDeclarations!);
             Assert.Equal("local", declaration.VariableKey);
             Assert.Equal("String", declaration.Type.Alias);
             Assert.Equal(DurableValueStorage.Inline, declaration.Policy.Storage);

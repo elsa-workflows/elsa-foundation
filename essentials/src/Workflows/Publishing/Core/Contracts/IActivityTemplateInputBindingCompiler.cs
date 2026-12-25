@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
@@ -26,17 +25,8 @@ public interface IActivityTemplateInputBindingCompiler
         IEnumerable<InputDefinition> inputDefinitions,
         IEnumerable<ArgumentState> inputStates);
 
-    /// <summary>
-    /// Uses the canonical variable-frame compiler for a native container inside a reusable body. Returns the declarations
-    /// in Publishing's own executable-structure payload form, so a provider stores them without choosing a serializer.
-    /// </summary>
-    JsonElement CompileGraphVariables(
-        string nodeId,
-        IEnumerable<VariableDefinition> variables);
-
-    /// <summary>Compiles typed declarations separately from the module's executable structure.</summary>
-    IReadOnlyList<RuntimeVariableDeclaration> CompileGraphVariableDeclarations(string nodeId, IEnumerable<VariableDefinition> variables) =>
-        CompileGraphVariables(nodeId, variables).Deserialize<RuntimeVariableDeclaration[]>(Elsa.Serialization.Core.JsonBaseline.Options) ?? [];
+    /// <summary>Compiles the variables a native container inside a reusable body declares, as workflow publication does.</summary>
+    IReadOnlyList<RuntimeVariableDeclaration> CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> variables);
 
     /// <summary>Pins the normal assignment conversion using the actual declared source type.</summary>
     RuntimeInputBinding PinAssignmentSourceConversion(string nodeId, RuntimeInputBinding binding, TypeReference? sourceType);

@@ -109,25 +109,6 @@ export function isPredicateOnlySwitch(activity: ActivityNode): boolean {
   return Array.isArray(cases) && cases.every(item => isRecord(item) && item.condition != null);
 }
 
-export function canUpgradeSwitch(activity: ActivityNode): boolean {
-  if (activity.structure?.kind !== "elsa.switch.structure" || activity.structure.schemaVersion !== "1.0.0") return false;
-  if (!isRecord(activity.structure.payload)) return false;
-  const cases = activity.structure.payload.cases;
-  if (!Array.isArray(cases) || !cases.every(item => isRecord(item) && typeof item.match === "string" && item.condition == null && item.caseId == null)) return false;
-  if (isRecord(activity.Value) && isRecord(activity.Value.expression) && typeof activity.Value.expression.type === "string")
-    return activity.Value.expression.type.toLowerCase() !== "secret";
-  return !activity.inputs.some(input => isRecord(input) && input.referenceKey === "Value" && isRecord(input.value) && typeof input.value.expressionType === "string" && input.value.expressionType.toLowerCase() === "secret");
-}
-
-/** One document mutation retains authored Value and descendants; predicates are an explicit per-case choice. */
-export function upgradeSwitch(activity: ActivityNode, target: ActivityCatalogItem): ActivityNode {
-  const facet = readStructureDesignFacet(target);
-  if (!canUpgradeSwitch(activity) || facet?.kind !== "elsa.switch.structure" || facet.schemaVersion !== "2.0.0") return activity;
-  const cases = activity.structure!.payload.cases as Record<string, unknown>[];
-  return { ...activity, activityVersionId: target.activityVersionId, structure: { ...activity.structure!, schemaVersion: facet.schemaVersion,
-    payload: { ...activity.structure!.payload, cases: cases.map(item => ({ ...item, caseId: generateId() })) } } };
-}
-
 function replaceItems(activity: ActivityNode, collection: CollectionSlot, items: Record<string, unknown>[]): ActivityNode {
   return { ...activity, structure: { ...activity.structure!, payload: { ...activity.structure!.payload, [collection.property]: items } } };
 }

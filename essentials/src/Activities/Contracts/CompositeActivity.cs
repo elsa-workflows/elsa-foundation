@@ -166,25 +166,6 @@ internal sealed class CompositePublication(
     }
 }
 
-// Opts a legacy module into the declared scopes embedded by the existing publication compiler.
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-internal sealed class ReadsPublishedScopeDeclarationsAttribute : Attribute;
-
-// Retains the visibility of older publications that projected a disabled value from object syntax.
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-internal sealed class LegacyIterationVisibilityAttribute(string name, string hideWhenFalse) : Attribute
-{
-    public string Name { get; } = name;
-    public string HideWhenFalse { get; } = hideWhenFalse;
-}
-
-// A module may read an older compiled payload without changing the catalog's current descriptor.
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-internal sealed class ReadsCompositeStructureVersionAttribute(string version) : Attribute
-{
-    public string Version { get; } = version;
-}
-
 // Only module-authored, value-free publication diagnostics are carried back to the author.
 internal sealed class CompositeStructureException(string message) : InvalidOperationException(message);
 
@@ -193,4 +174,11 @@ internal interface ICompositeCompletionMutation
 {
     bool AllowsRepeatedCompletion { get; }
     void ReportCompletionWithoutEndingActivation();
+}
+
+// The production context has no flaws. The Native conformance runner alone can perturb a Flowchart's joins.
+internal interface IFlowchartMutation
+{
+    int GraphFlaws { get; }
+    bool TurnLocalJoinOrdinal { get; }
 }

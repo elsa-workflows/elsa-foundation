@@ -14,10 +14,9 @@ import type { ActivityAvailabilityDiagnosticEntry, ActivityCatalogItem, Activity
 import type { ActivityDefinitionVersionView, RecommendedActivityDefinition } from "../activity-definitions/activityDefinitionTypes";
 import type { ScopedVariableAnalysis } from "../workflow-model/workflowDesignApi";
 import { hasSwitchCaseOutgoingConnections, slotCrumbLabel, type ChildSlot } from "../workflow-model/workflowAdapter";
-import { canUpgradeSwitch, getCollectionSlots, isPredicateOnlySwitch, upgradeSwitch } from "../workflow-model/collectionSlots";
+import { getCollectionSlots, isPredicateOnlySwitch } from "../workflow-model/collectionSlots";
 import { CollectionSlotEditor } from "./CollectionSlotEditor";
 import { CaseConditionEditor } from "./CaseConditionEditor";
-import { readStructureDesignFacet } from "../workflow-model/workflowAdapter";
 import { HttpEndpointResponseWarning } from "./HttpEndpointResponseWarning";
 import { withHttpEndpointResponseMode } from "./httpEndpointResponseMode";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
@@ -178,11 +177,6 @@ export function InspectorPanel({
   const selectedCatalogItem = catalogByVersion?.get(selectedNode?.activityVersionId ?? "")
     ?? catalog.find(item => item.activityVersionId === selectedNode?.activityVersionId);
   const collections = selectedNode ? getCollectionSlots(selectedNode, selectedCatalogItem) : [];
-  // The palette can retain a legacy recommendation while the full catalog already offers an upgrade.
-  const switchUpgradeTarget = selectedNode?.structure?.kind === "elsa.switch.structure" && selectedNode.structure.schemaVersion === "1.0.0" ? [...catalog, ...(catalogByVersion?.values() ?? [])].find(item => {
-    const facet = readStructureDesignFacet(item);
-    return item.available !== false && item.activityTypeKey === selectedCatalogItem?.activityTypeKey && facet?.kind === "elsa.switch.structure" && facet.schemaVersion === "2.0.0";
-  }) : undefined;
   const hasSlots = selectedSlots.length > 0 || collections.length > 0;
   const requestedTabId = activeTabId ?? localActiveTabId;
   const effectiveActiveTabId = resolveActivityInspectorTabId(requestedTabId, selectedSupportsScopedVariables, hasSlots);
@@ -368,11 +362,6 @@ export function InspectorPanel({
               onUseSync={() => onSelectedActivityChange(withHttpEndpointResponseMode(selectedNode, selectedCatalogItem, "Sync"))}
             />
           ) : null}
-          {switchUpgradeTarget ? <div className="wf-slot-collection-item">
-            <p className="wf-muted">Use a separate Boolean expression for each case. Existing matches and branches are preserved.</p>
-            {!canUpgradeSwitch(selectedNode) ? <p className="wf-muted" role="note">This Switch cannot be upgraded while Value uses an activation-only Secret reference or its cases have an unsupported shape. Replace the Secret Value binding or correct the case data first.</p> : null}
-            <StudioButton type="button" disabled={readOnly || !canUpgradeSwitch(selectedNode)} onClick={() => (onSelectedStructureChange ?? onSelectedActivityChange)(upgradeSwitch(selectedNode, switchUpgradeTarget))}>Upgrade to case conditions</StudioButton>
-          </div> : null}
           {predicateOnly ? <p className="wf-muted">Set each case condition in the Slots tab.</p> : null}
           {propertiesPanel}
           {bpmnRoutingPanel}

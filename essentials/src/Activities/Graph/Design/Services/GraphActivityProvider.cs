@@ -91,7 +91,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.5.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.6.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -1171,13 +1171,7 @@ public sealed class GraphActivityProvider(
         if (structure is null) return null;
         var variables = activityStructureService.ProjectScopedVariables(node.Activity);
         var iterationValues = activityStructureService.ProjectIterationVariables(node.Activity).Select(value => value.ReferenceKey).ToArray();
-        if (CompiledStructureFields.UsesLegacyScopeEncoding(structure))
-        {
-            // Use Publishing's numeric enum wire format in the historical payload rather than the authored-node serializer.
-            var legacyDeclarations = variables.Count == 0 ? (JsonElement?)null : compiler!.CompileGraphVariables(node.NodeId, variables);
-            return CompiledStructureFields.Compile(structure, [], iterationValues, NodeSerializerOptions, legacyDeclarations);
-        }
-        var declarations = variables.Count == 0 ? [] : compiler!.CompileGraphVariableDeclarations(node.NodeId, variables);
+        var declarations = variables.Count == 0 ? [] : compiler!.CompileGraphVariables(node.NodeId, variables);
         return CompiledStructureFields.Compile(structure, declarations, iterationValues, NodeSerializerOptions);
     }
 

@@ -48,8 +48,7 @@ public class ActivitiesControlFlowFeature : IShellFeature
             typeof(Elsa.Activities.Do.Activities.Do), Loops.RegisteredLoop.RecoveryPosition);
 
         services.AddSingleton<IActivityStructureHandler, IfStructureHandler>();
-        services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler());
-        services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler(SwitchActivity.LegacyStructureSchemaVersion));
+        services.AddSingleton<IActivityStructureHandler, SwitchStructureHandler>();
         services.AddSingleton<IActivityStructureHandler>(new LoopStructureHandler(LoopKind.ForEach));
         services.AddSingleton<IActivityStructureHandler>(new LoopStructureHandler(LoopKind.For));
         services.AddSingleton<IActivityStructureHandler>(new LoopStructureHandler(LoopKind.While));
