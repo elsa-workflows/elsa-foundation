@@ -134,6 +134,21 @@ public sealed class Elsa3ParallelForEachConversionTests
         AssertSharedPassVariable(await ConvertAsync(outer));
     }
 
+    /// <summary>The loop's own variable would hide the workflow's, so the read would change without a word.</summary>
+    [Theory]
+    [InlineData("currentItem")]
+    [InlineData("currentIndex")]
+    public async Task A_body_read_of_a_workflow_variable_named_as_a_loop_variable_is_refused(string name)
+    {
+        var definition = ConversionServices.Definition(Sequence("root", Loop("loop", Sequence("body", Read(name)))),
+            variables: [new Elsa3Variable { Id = "shared", Name = name, TypeName = "Object" }]);
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ResolutionDiffers);
+    }
+
     private static void AssertSharedPassVariable(Elsa3MigrationResult<Elsa3ConvertedDefinition> result)
     {
         Assert.False(result.Succeeded);

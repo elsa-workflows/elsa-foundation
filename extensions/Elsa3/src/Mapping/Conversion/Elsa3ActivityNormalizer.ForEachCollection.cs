@@ -283,7 +283,7 @@ internal sealed partial class Elsa3ActivityNormalizer
             context.Error(ValueOutsideContract, $"Input '{propertyName}' {EscapedHalfMessage}.", ForEachDefinitionGuidance, propertyName);
         else if (!Elsa3TypedValues.IsNullLiteral(value))
             context.Error(ValueOutsideContract,
-                $"Input '{propertyName}' is a value, not an expression that computes the items. Elsa 3 read a value here as text, which is not a list, so the ParallelForEach ran no pass and the workflow went on. Elsa 4 would run a pass for each item.",
+                $"Input '{propertyName}' is a value, not an expression that computes the items. Elsa 3 read a value here as text, which is not a list, so the ParallelForEach ran no pass and the workflow went on. Elsa 4 would read the text itself: a list runs a pass for each item, anything else faults the loop.",
                 "Decide whether the loop should run. If so, set Items in Elsa 3 to a JavaScript expression that returns the items, such as return ['acme-a', 'acme-b'];, and run the migration again. If not, remove the ParallelForEach.",
                 propertyName);
         return null;

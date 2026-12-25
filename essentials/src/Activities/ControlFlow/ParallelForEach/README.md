@@ -13,8 +13,11 @@ and, by default, its zero-based index (`currentIndex`), as in [`ForEach`](../For
 - **Completion.** The loop completes with `Done` when every pass has completed; at once for a null or empty collection
   or an empty body.
 - **Break** ends its own pass. The other passes go on, and the remaining items still get theirs.
-- **Faults.** A faulted pass does not stop the others. The run's incident strategy decides what happens to the run. When
-  the run goes on, the loop waits for the faulted pass, which keeps its place under the degree and can be retried on its own.
+- **Results.** A step that reads the result of an earlier step in the body gets the result of its own pass.
+- **Faults.** The run's incident strategy decides. Under `Fault` the loop faults with the pass and starts no other. The
+  passes in progress still run the steps that are due; the run then ends faulted, without waiting for a pass that waits.
+  Under `ContinueWithIncidents` every item gets its pass and the loop then ends without an outcome. In a run that asks for
+  intervention, the faulted pass keeps its place under the degree and can be retried on its own while the others go on.
 - **Shared variables.** Passes run in no fixed order relative to each other, so a body that writes a variable declared
   outside the loop gets the `ValueFlow/ConcurrentWrite` warning at publication. A variable declared inside the body exists
   once per pass.

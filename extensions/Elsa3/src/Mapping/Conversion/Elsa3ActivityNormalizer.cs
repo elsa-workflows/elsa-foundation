@@ -1654,7 +1654,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         [OutcomeUnreached] = "The reusable workflow declares an outcome that nothing completes with; it is left out of the converted contract.",
         [BulkDispatchCapped] = "Elsa 4 limits a bulk dispatch. It fails when Items holds more than 1,000 items, and it works on at most 16 items at the same time, starting the next when one is done. " +
             "(An item is done when its child has ended and its branch has run or, when the activity does not wait, when its child has been started.) Elsa 3 started a child for every item at once, with no limit.",
-        [ParallelForEachBounded] = "Elsa 4 limits a ParallelForEach. It fails when Items holds more than 1,000 items, and it runs at most 16 passes at the same time, starting the next when one is done. Elsa 3 started a pass for every item at once, with no limit.",
+        [ParallelForEachBounded] = "Elsa 4 limits a ParallelForEach. It fails when Items holds more than 1,000 items, and it runs at most 16 passes at the same time, starting the next when one is done. Elsa 3 started a pass for every item at once, with no limit. It also fails when Items gives something that is not a list, where Elsa 3 ran no pass.",
         [ParallelForEachNoBody] = "This ParallelForEach has no body. With one item or more, Elsa 3 never completed it, so nothing after it ran. Elsa 4 completes it at once and goes on.",
         [LogDestination] = "Elsa 3 queued this entry and a background worker wrote it to the host's default log sinks, with the workflow definition's id, version id and version and the workflow instance id; " +
             "Elsa 4 writes it during the step to the host's own logging under the step's category, with the workflow instance id only.",

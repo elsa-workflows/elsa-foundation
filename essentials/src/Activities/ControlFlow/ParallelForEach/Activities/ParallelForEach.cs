@@ -91,6 +91,9 @@ public sealed class ParallelForEach : CompositeActivity, ICompositePublicationVa
         if (passes.Open.Count == 0 && !context.CompleteIfDescendantFaulted()) context.Complete();
     }
 
+    /// <summary>The loop starts no further pass and leaves the open ones to the run's incident strategy, as Parallel does.</summary>
+    public override void OnChildFaulted(CompositeContext context, ChildFaulted child) => context.PropagateChildFault(child);
+
     public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child) =>
         state is { } current && FindPass(current, child) is not null ? state : null;
 
