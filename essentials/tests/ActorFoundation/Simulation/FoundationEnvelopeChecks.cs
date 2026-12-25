@@ -320,7 +320,7 @@ internal static class FoundationEnvelopeChecks
                         break;
                     case Contract.Kinds.Terminate:
                         turn.State += new string('x', growth);
-                        var labels = Enumerable.Range(0, 5).ToDictionary(index => new string('é', 511) + "x" + index,
+                        var labels = Enumerable.Range(0, HeaderLimits.MaxLabels).ToDictionary(index => new string('é', 511) + "x" + index,
                             _ => new string('é', 512));
                         turn.SetHeader(fullHeader, labels);
                         turn.End(Contract.ActorStatus.Cancelled);
