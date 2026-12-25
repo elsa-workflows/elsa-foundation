@@ -36,7 +36,6 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     private readonly object _gate = new();
     private CommitGroup? _commitGroup;
     private readonly Contract.BoundScope? _additionalScope;
-    private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
     private sealed record Owner(IInlineRootStore Store, Worker Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
     private readonly List<Owner> _owners = [];
     private int _nextCommitOwner;
@@ -44,19 +43,17 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     private int _pendingSettlements;
     private TaskCompletionSource? _settlementsDrained;
 
-    /// <summary>Binds the primary scope and a second host-owned scope to the same inline owner.</summary>
+    /// <summary>Binds the primary scope and a second host-owned scope, whose runs are always recorded, to the same inline owner.</summary>
     /// <remarks>The installed format must explicitly support the additional scope. Configure it once with a distinct isolated tenant.</remarks>
     public InlineRootRequests(Contract.BoundScope scope, string actorType,
         Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect,
-        Contract.BoundScope additionalScope, Func<Contract.ActorStatus, bool> allowAdditionalWriteFreeCompletion)
+        Contract.BoundScope additionalScope)
         : this(scope, actorType, validate, protect)
     {
         ArgumentNullException.ThrowIfNull(additionalScope);
-        ArgumentNullException.ThrowIfNull(allowAdditionalWriteFreeCompletion);
         if (!additionalScope.IsHostIsolated || additionalScope.Tenant == scope.Tenant)
             throw new ArgumentException("The additional inline scope must name a distinct host-isolated tenant.", nameof(additionalScope));
         _additionalScope = additionalScope;
-        _allowAdditionalWriteFreeCompletion = allowAdditionalWriteFreeCompletion;
     }
 
     internal Task PrepareAsync(IInlineRootStore store, CancellationToken token)
@@ -65,8 +62,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlineRootsAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion,
-            AtomicPrimaryProtection,
+            protect, DeduplicationWindow, token, _additionalScope, AtomicPrimaryProtection,
             AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
     }
 

@@ -26,7 +26,17 @@ Choose **Persistence mode** in the workflow's settings in Studio, or set it in t
 }
 ```
 
-A workflow that sets no mode uses the host's default, which is `Balanced` unless the host changes it in code. The choice is part of the published workflow: changing it takes a new published version.
+The choice is part of the published workflow: changing it takes a new published version.
+
+A workflow that sets no mode uses the host's default, which is `Balanced`. To change it, configure the `WorkflowsRuntimeKernel` feature of the shell:
+
+```json
+"WorkflowsRuntimeKernel": {
+  "DefaultPersistenceMode": "Durable"
+}
+```
+
+A test run always keeps its result, also as `Ephemeral`.
 
 ## Where Ephemeral does not apply
 

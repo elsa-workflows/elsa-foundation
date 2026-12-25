@@ -64,7 +64,6 @@ public enum WorkflowDirectTestRunObservation
     Started,
     Ended,
     Retired,
-    CompletedWithoutRecord,
     Unavailable,
     Refused,
     RateLimited

@@ -233,14 +233,12 @@ public sealed partial class KernelPublishedExecuteTests
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             if (testRun) services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy(WorkflowRunKind.TestRun));
-            if (defaultMode != PersistenceMode.Balanced)
-                services.AddSingleton(new PersistenceModeOptions { Mode = defaultMode });
             if (useResolver) services.AddSingleton<IRuntimePersistenceModeResolver, RegisteredChildModeResolver>();
             KernelRuntimeFixture.Add(services, provider, runtime);
             new WorkflowsRuntimeKernelHostingFeature
                 { Provider = provider, SqlitePath = sqlitePath, PostgresConnectionString = sqlitePath is null ? foundation : null }
                 .ConfigureServices(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new WorkflowsRuntimeKernelFeature { DefaultPersistenceMode = defaultMode }.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
             RegisterFixtureActivities(services, projectPrototypeRequests: false);

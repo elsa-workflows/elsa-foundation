@@ -34,7 +34,7 @@ public sealed partial class EfStore
         internal bool Includes(int home) => FixedPartition is null || FixedPartition == home;
         internal bool Discover { get; } = discover;
         internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; set; }
-        internal Func<string, Contract.ActorStatus, bool>? AllowsWriteFreeInlineCompletion { get; set; }
+        internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; set; }
         internal object? InlineIssuer { get; set; }
         internal string? InlineHeldTenant { get; set; }
         internal bool SettlesEndedMailbox { get; init; }
@@ -73,8 +73,8 @@ public sealed partial class EfStore
 
         public bool SettlesEndedMailbox => roots.SettlesEndedMailbox;
         public Func<StartSpec, object, bool>? ValidateInlineMaterial => roots.ValidateInlineMaterial;
-        public bool AllowsWriteFreeInlineCompletion(string tenant, Contract.ActorStatus status) =>
-            roots.AllowsWriteFreeInlineCompletion?.Invoke(tenant, status) != false;
+        public bool AllowsWriteFreeInlineCompletion(string tenant) =>
+            roots.AllowsWriteFreeInlineCompletion?.Invoke(tenant) != false;
         public object? InlineIssuer => roots.InlineIssuer;
         public bool HoldsInlineCaller(string tenant) => roots.InlineHeldTenant == tenant;
 
@@ -135,7 +135,7 @@ public sealed partial class EfStore
                 scope.ValidateInlineMaterial = inline.Validate;
                 scope.AllowsWriteFreeInlineCompletion = inline.AllowsWriteFreeCompletion;
                 scope.InlineIssuer = inline;
-                scope.InlineHeldTenant = inline.HoldsAdditional ? inline.AdditionalScope!.Tenant : null;
+                scope.InlineHeldTenant = inline.AdditionalScope?.Tenant;
             }
             Volatile.Write(ref _ordinaryRoots, scope);
             return scope;

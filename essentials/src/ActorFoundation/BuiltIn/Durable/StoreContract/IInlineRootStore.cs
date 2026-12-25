@@ -14,7 +14,7 @@ internal interface IInlineRootStore
     /// <param name="atomicPrimary">When set, the first turns of <paramref name="scope"/> commit together with their executable protection.</param>
     Task EnableInlineRootsAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
         TimeSpan receiptWindow, CancellationToken token, Contract.BoundScope? additionalScope,
-        Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion, ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup);
+        ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup);
 
     /// <summary>Gives an exact start to the owner's worker. Null when the worker cannot take it now.</summary>
     (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId, StartSpec start,
