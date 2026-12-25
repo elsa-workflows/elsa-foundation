@@ -171,6 +171,7 @@ public sealed class KernelActivationCoordinator(
             if (refresh == PeerRefreshResult.Applied)
                 (publishStarts, refusedStart) = CheckTriggerIndexes(workflow, slotId);
         }
+        refusedStart ??= await AdmitTriggersAsync(workflow, cancellationToken);
         if (refusedStart is { } refusal)
             return new(false, WorkflowActivationOutcome.Failed, occupied ?? EmptySlot(definitionId, command.SlotName),
                 Diagnostic: Truncate($"{refusal.Code}: {refusal.Message}"), FailedStep: WorkflowActivationStep.Mapping);
@@ -1146,6 +1147,14 @@ public sealed class KernelActivationCoordinator(
         CheckTriggerIndexes(Workflow workflow, string slotId) =>
         CheckTriggerIndexes(TriggerIndexes, workflow, serving.Slots
             .Where(slot => !StringComparer.Ordinal.Equals(slot.SlotId, slotId)).ToArray());
+
+    private async ValueTask<Elsa.Activities.ActivityFault?> AdmitTriggersAsync(Workflow workflow, CancellationToken cancellationToken)
+    {
+        foreach (var index in TriggerIndexes)
+            if (await index.AdmitAsync(DescribeTriggers(workflow, index.ActivityTypes), cancellationToken) is { } refusal)
+                return refusal;
+        return null;
+    }
 
     internal static (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
         CheckTriggerIndexes(IEnumerable<Elsa.Activities.ITriggerIndex> indexes, Workflow workflow, IReadOnlyList<KernelServedSlot> servedSlots,

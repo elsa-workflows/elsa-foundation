@@ -319,11 +319,12 @@ from their own credential check (an endpoint filter or the handler) instead.
 **There is no auth off-switch for API routes.** The `ApiSecurity.AllowAnonymous` kill-switch was removed with the
 FastEndpoints surface ([#1405](https://github.com/elsa-workflows/elsa-foundation/pull/1405)), and no setting
 replaces it. An `ApiSecurity` entry left in a shell's feature list names a feature that no longer exists; CShells
-logs a warning and activates the shell without it. The Actor authored HTTP endpoint checks its supported shape at publication and refuses enabled
-`Authorize` and configured `Policy`. Its supported published workflow routes are anonymous. Standalone HTTP
-resources have a separate `sourceAccess` setting and require a saved invocation grant. The
-`WorkflowsRuntimeStandaloneHttp` feature supplies the standalone and TestRun authorization handler.
-See [standalone HTTP management and authorization](../standalone-triggers.md).
+logs a warning and activates the shell without it. 
+**Workflow HTTP routes.** The route that serves HTTP Endpoints is public, because each endpoint decides who may call it.
+An endpoint with `Authorize` or a `Policy` uses the shell's default scheme and policies, as `RequireAuthorization` does.
+See [protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md). Standalone HTTP resources have their own
+`sourceAccess` setting and require a saved invocation grant. See
+[standalone HTTP management and authorization](../standalone-triggers.md).
 
 **Antiforgery on the login form.** The backend login page embeds an antiforgery token (form field
 `__csrf`) and the paired cookie; the `POST /_elsa/identity/login` HTML-form flow validates it before
