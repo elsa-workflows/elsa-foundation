@@ -60,6 +60,16 @@ public sealed class HttpEndpointAuthorizationTests
     }
 
     [Theory]
+    [InlineData(null, "default authorization policy")]
+    [InlineData(ClerksPolicy, "'clerks'")]
+    public async Task A_host_without_sign_in_says_which_policy_it_cannot_enforce(string? policy, string named)
+    {
+        var refusal = await new Edge(canSignIn: false).Index.AdmitAsync([Edge.Endpoint(starts: true, authorize: true, policy)]);
+
+        Assert.Contains(named, refusal?.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(true, null, true, null)]
     [InlineData(true, ClerksPolicy, true, null)]
     [InlineData(false, null, false, null)]

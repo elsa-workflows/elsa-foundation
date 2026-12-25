@@ -47,14 +47,15 @@ internal sealed class HttpEndpointAuthorization(
             return (null, new("http.route.unknown-policy",
                 $"This host has no authorization policy '{protection.Policy}'. Add it to the host, or choose a policy that the host has."));
 
+        var subject = protection.Policy is null ? "The default authorization policy of this host" : $"Authorization policy '{protection.Policy}'";
         foreach (var scheme in named.AuthenticationSchemes)
             if (await schemes.GetSchemeAsync(scheme) is null)
                 return (null, new("http.route.sign-in-unavailable",
-                    $"Authorization policy '{protection.Policy}' uses authentication scheme '{scheme}', which this host does not have."));
+                    $"{subject} uses authentication scheme '{scheme}', which this host does not have."));
         if (named.AuthenticationSchemes.Count == 0 &&
             (await schemes.GetDefaultAuthenticateSchemeAsync() is null || await schemes.GetDefaultChallengeSchemeAsync() is null))
             return (null, new("http.route.sign-in-unavailable",
-                "Callers cannot sign in to this host, because it has no default authentication scheme. Configure authentication, or turn off Authorize and clear Policy."));
+                $"{subject} needs callers to sign in, but this host has no default scheme to authenticate and challenge them. Configure authentication, or turn off Authorize and clear Policy."));
 
         // A policy can permit anonymous callers, for example with an assertion. A protected endpoint never does.
         return (new AuthorizationPolicyBuilder(named).RequireAuthenticatedUser().Build(), null);

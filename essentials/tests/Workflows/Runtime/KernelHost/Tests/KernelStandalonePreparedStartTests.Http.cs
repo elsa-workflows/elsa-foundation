@@ -112,6 +112,9 @@ public sealed partial class KernelStandalonePreparedStartTests
             var asyncWait = ExecutableOf("standalone-async-wait", "standalone-async-wait", Sequence("sequence",
                 Node("wait", Types.HttpEndpoint, [Literal("Path", FanOutRoute), Literal("SupportedMethods", new[] { "POST" }),
                     Literal("CanStartWorkflow", false)])));
+            var protectedWait = ExecutableOf("standalone-protected-wait", "standalone-protected-wait", Sequence("sequence",
+                Node("wait", Types.HttpEndpoint, [Literal("Path", FanOutRoute), Literal("SupportedMethods", new[] { "POST" }),
+                    Literal("CanStartWorkflow", false), Literal("Authorize", true, "Boolean")])));
             var laterStart = ExecutableOf("standalone-later-start", "standalone-later-start", Node("start", Types.HttpEndpoint,
                 [Literal("Path", FanOutRoute), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", true)]));
             var authoredStart = ExecutableOf("standalone-current-start", "standalone-current-start", Node("start", Types.HttpEndpoint,
@@ -131,6 +134,7 @@ public sealed partial class KernelStandalonePreparedStartTests
             var heldSource = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", HeldKey);
             Contract.ActorRef actor;
             Contract.ActorRef? pendingAsyncWait = null;
+            Contract.ActorRef? pendingProtectedWait = null;
             string? pendingAsyncSource = null;
 
             var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
@@ -314,6 +318,15 @@ public sealed partial class KernelStandalonePreparedStartTests
                         Assert.True(removed.Succeeded, removed.Diagnostic);
                     }
 
+                    if (actorWaits)
+                    {
+                        // Two waits with different protection cannot serve one route, so only the run of this one stays.
+                        var protectedSlot = await PublishAuthoredAsync(services, protectedWait);
+                        pendingProtectedWait = await StartAuthoredWaitAsync(shell, host.Services, "protected-before-source", protectedWait);
+                        var removed = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(protectedWait,
+                            protectedSlot.SlotName, WorkflowActivationSource.Publishing, protectedSlot.Revision), token);
+                        Assert.True(removed.Succeeded, removed.Diagnostic);
+                    }
                     var waitSlot = actorWaits ? await PublishAuthoredAsync(services, asyncWait) : null;
                     if (waitSlot is not null)
                         pendingAsyncWait = await StartAuthoredWaitAsync(shell, host.Services, "async-before-source", asyncWait);
@@ -373,6 +386,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                         var receipt = await CompleteSourceAsync(savedOperation.ServiceProvider, saved);
                         Assert.NotEqual(actor.Id, receipt.ActorReference);
                         _ = await WaitForAsync(opened.Reads, owner, historical, state => state.Header.Status == Contract.ActorStatus.Finished, token);
+                        // The same request must not resume a run that waits at a protected endpoint.
+                        Assert.Equal(Contract.ActorStatus.Running, (await opened.Reads.GetAsync(owner, pendingProtectedWait!.Value, token))?.Header.Status);
+                        Assert.Empty((await opened.Reads.InboxAsync(owner, pendingProtectedWait.Value, cancellationToken: token)).Items);
                     }
                     var lateWait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "late-wait") : (Contract.ActorRef?)null;
                     if (lateWait is { })

@@ -4,7 +4,7 @@ By default anyone who can reach the server can call the HTTP Endpoint of a publi
 
 | Setting | Who may call |
 |---|---|
-| **Authorize** | Every caller that is signed in |
+| **Authorize** | Every caller that is signed in, or that meets the host's own default policy |
 | **Policy** | Signed-in callers that meet the named authorization policy |
 
 A policy protects the endpoint on its own, also when **Authorize** is off. Both settings are fixed at publish and cannot be expressions.
@@ -38,7 +38,7 @@ curl -X POST https://elsa.example.com/workflows/http/orders \
 
 A refused request starts nothing, resumes nothing, and its body is not read.
 
-With a sign-in cookie instead of a token, a caller that is not permitted gets the redirect of ASP.NET Core's cookie authentication, not a `403`.
+These answers are for callers with a token. Where the host signs callers in with a cookie, ASP.NET Core redirects them to a sign-in or access-denied page instead.
 
 Send the token in the `Authorization` header. Elsa leaves that header out of the request that the workflow receives and the run history shows. It does not do that for a token in the query string.
 
@@ -60,7 +60,7 @@ Publishing fails when:
 - The host does not have the policy (`http.route.unknown-policy`).
 - Callers cannot sign in to the host, because it lacks the authentication scheme that the policy uses, or any default scheme (`http.route.sign-in-unavailable`).
 
-When a host loses a policy or scheme after the publish, the endpoint closes: it answers `500`, and the log of the host names the policy.
+When a host loses a policy or scheme after the publish, the endpoint closes: it answers `500`, and the log of the host says why. Publishing the version that is already active does not check it again.
 
 ## Endpoints that wait inside a workflow
 
