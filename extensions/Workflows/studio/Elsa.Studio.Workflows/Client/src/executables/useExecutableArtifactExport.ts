@@ -55,7 +55,12 @@ export function useExecutableArtifactExport({
   /** Re-probes after a publish so a freshly published workflow becomes exportable without a reload. */
   publishedArtifactId?: string | null;
   enabled?: boolean;
-}): ExecutableArtifactExportState {
+}): ExecutableArtifactExportState & {
+  /** Looks again at what is published, after something else than a publish changed it. */
+  reload(): void;
+} {
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads(count => count + 1), []);
   const [state, setState] = useState<ExecutableArtifactExportState>({
     status: "loading",
     supported: false,
@@ -98,9 +103,9 @@ export function useExecutableArtifactExport({
     })();
 
     return () => { active = false; };
-  }, [baseUrl, definitionId, publishedArtifactId, enabled]);
+  }, [baseUrl, definitionId, publishedArtifactId, enabled, reloads]);
 
-  return state;
+  return { ...state, reload };
 }
 
 /**

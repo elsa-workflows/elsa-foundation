@@ -372,6 +372,38 @@ describe("workflows module", () => {
     await unmount();
   });
 
+  it("lets the author run the live version again after undoing an unpublish", async () => {
+    stubWorkflowEditorFetch();
+    const originalFetch = globalThis.fetch;
+    const live = publishedSlot("artifact-1");
+    let restored = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/slots/default/restore")) { restored = true; return response({}); }
+      const slotResponse = publicationSlotResponse(url, [restored ? live : { view: activationSlot("default") }]);
+      if (slotResponse) return slotResponse;
+      if (url.includes("/runtime/workflows/executables"))
+        return response(restored ? [executable({ references: [executableReference({ definitionVersionId: "version-1" })] })] : []);
+      return originalFetch(input, init);
+    }));
+    const capabilities = capabilityDocument();
+    capabilities.capabilities.find(capability => capability.id === "elsa.api.publishing")!.links.push({
+      rel: "publication-slot-restore", href: "publishing/workflows/{definitionId}/slots/{slotName}/restore", templated: true
+    });
+    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", undefined, false, capabilities);
+
+    await waitForText(container, "Not published");
+    await click(await waitForButtonByLabel(container, "More workflow actions"));
+    await click(await vi.waitFor(() => {
+      const undo = Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find(item => item.textContent?.startsWith("Undo unpublish"));
+      expect(undo).toBeDefined();
+      return undo!;
+    }));
+
+    await waitForLiveRun(container);
+    await unmount();
+  });
+
   it.each(["Cancel", "Escape"])("returns to the run options after contract loading and %s", async dismiss => {
     stubWorkflowEditorFetch();
     const originalFetch = globalThis.fetch;

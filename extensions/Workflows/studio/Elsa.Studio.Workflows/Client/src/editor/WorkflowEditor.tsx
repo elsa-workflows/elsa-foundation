@@ -450,12 +450,15 @@ export function WorkflowEditor({
   // published version and the server advertises the export relation, so a runtime-less or older server
   // simply renders no button.
   const executableArtifactExport = useExecutableArtifactExport({ context, definitionId, publishedArtifactId });
-  const isUnpublished = publicationStatus.status === "empty";
-  const publishedExecutable = isUnpublished ? null : executableArtifactExport.target;
+  const publishedExecutable = executableArtifactExport.target;
   // Live HTTP requests need only the published runtime artifact; they do not depend on export support.
-  const publishedRuntimeExecutable = isUnpublished ? null : executableArtifactExport.publishedTarget;
+  const publishedRuntimeExecutable = executableArtifactExport.publishedTarget;
   const publicationActions = usePublicationActions({
-    context, definitionId, enabled: !documentAdapter, status: publicationStatus, onChanged: reloadPublicationStatus, setError
+    context, definitionId, enabled: !documentAdapter, busy, status: publicationStatus, setError,
+    onChanged: () => {
+      executableArtifactExport.reload();
+      return reloadPublicationStatus();
+    }
   });
   const publishedRun = useExecutableWorkflowRun({
     context,
@@ -1874,7 +1877,7 @@ export function WorkflowEditor({
           disabledReason: operations?.testRuns.state === "unavailable" ? operations.testRuns.reason ?? "Test runs are unavailable on this server."
             : pinnedReason ?? (!draft.state.rootActivity ? "Add an activity first." : busy ? "Wait until the current action is done." : undefined),
           onAction: run,
-          options: [{ id: "live", label: "Run live version", detail: details.definition.publishedVersion ?? undefined, disabled: !canRunPublished, title: runPublishedTitle, onSelect: () => { void runPublishedWorkflow(); } }]
+          options: [{ id: "live", label: "Run live version", detail: canRunPublished ? details.definition.publishedVersion ?? undefined : undefined, disabled: !canRunPublished, title: runPublishedTitle, onSelect: () => { void runPublishedWorkflow(); } }]
         }}
         primaryAction={documentAdapter ? undefined : {
           label: "Publish",

@@ -83,7 +83,7 @@ function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated
   const executionState = execution && isTerminalExecution(execution.status) ? runtimeStateLabel(execution.status)
     : waits.length > 0 ? "Waiting" : execution ? runtimeStateLabel(execution.status) : null;
   const stoppedWithoutExecution = testRun.view.status === "Stopped" && !testRun.view.workflowExecutionId;
-  const showWaits = !ended && (!isTerminalExecution(execution?.status) && !stoppedWithoutExecution || loading || !!waitsError);
+  const showWaits = !ended && (!isTerminalExecution(execution?.status) && !stoppedWithoutExecution && waits.length > 0 || !!waitsError);
   if (!showExecutionStatus && !canStop && !stopError && !showWaits && !executionError && !deliveryFeedback && observation.status === "connected") return null;
   return (
     <section className="wf-test-run-controls" aria-label="Test Run controls">
@@ -97,8 +97,6 @@ function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated
       {showWaits ? <div className="wf-test-run-waits">
         <header><h4>Waiting triggers</h4><StudioButton size="sm" onClick={() => { observation.refresh(); }} disabled={loading || stopping}>Refresh</StudioButton></header>
         {waitsError ? <p className="wf-test-drive-error" role="alert">{waitsError}</p> : null}
-        {loading ? <p role="status">Loading waiting triggers…</p> : null}
-        {canInteract && !loading && waits.length === 0 ? <p>No supported waits are active on this Test Run.</p> : null}
         {waits.map(wait => <WaitCard
           key={wait.waitId}
           context={context}

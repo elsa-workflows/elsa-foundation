@@ -55,7 +55,7 @@ export function StudioVersionHistory({
         {listFooter !== undefined ? <div className="studio-version-history-footer">{listFooter}</div> : null}
       </div>
       <div className="studio-version-history-preview" role="region" aria-label={`${label} preview`}>
-        {selected ? detail ?? <p className="studio-version-history-hint" role="status">{selectionHint}</p> : <p className="studio-version-history-hint" role="status">{selectionHint}</p>}
+        {selected && detail ? detail : items.length > 0 ? <p className="studio-version-history-hint" role="status">{selectionHint}</p> : null}
       </div>
     </section>
   );

@@ -113,8 +113,9 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
       }
 
       const activeSlots = slotsView.slots.filter(isPublishingActivation);
+      const formerSlotNames = slotsView.slots.filter(slot => !slot.activeActivationId).map(slot => slot.slotName);
       if (!activeSlots.length) {
-        update({ status: "empty", formerSlotNames: slotsView.slots.filter(slot => !slot.activeActivationId).map(slot => slot.slotName) });
+        update({ status: "empty", formerSlotNames });
         return;
       }
 
@@ -134,7 +135,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
         }
         return { slotName: slot.slotName, versionId: publication.versionId, version: await version, revision: slot.revision };
       }));
-      update({ status: "active", slots });
+      update({ status: "active", slots, formerSlotNames });
     } catch (error) {
       update({ status: "unavailable", reason: error instanceof Error ? error.message : String(error) });
     }

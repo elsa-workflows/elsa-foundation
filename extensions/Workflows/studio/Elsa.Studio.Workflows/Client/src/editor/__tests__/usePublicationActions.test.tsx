@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 function Actions({ status }: { status: WorkflowPublicationStatus }) {
-  const items = usePublicationActions({ context, definitionId: "definition-1", enabled: true, status, onChanged, setError });
+  const items = usePublicationActions({ context, definitionId: "definition-1", enabled: true, busy: false, status, onChanged, setError });
   return <>{items.map(item => "id" in item && <button key={item.id} onClick={() => item.onSelect?.()}>{item.label}</button>)}</>;
 }
 
@@ -46,7 +46,7 @@ async function show(status: WorkflowPublicationStatus, labels: string[]) {
 
 it("unpublishes the live version that the author saw, after a confirmation", async () => {
   const unpublish = vi.spyOn(publishingApi, "unpublishReviewedSlot").mockResolvedValue({});
-  await show({ status: "active", slots: [live("default")] }, ["Unpublish…"]);
+  await show({ status: "active", slots: [live("default")], formerSlotNames: [] }, ["Unpublish…"]);
 
   confirm.mockResolvedValueOnce(false);
   host.querySelector("button")!.click();
@@ -60,8 +60,8 @@ it("unpublishes the live version that the author saw, after a confirmation", asy
 });
 
 it("shows what is live now when someone else changed it first", async () => {
-  vi.spyOn(publishingApi, "unpublishReviewedSlot").mockRejectedValue(new StudioHttpError(409, "Conflict"));
-  await show({ status: "active", slots: [live("default")] }, ["Unpublish…"]);
+  vi.spyOn(publishingApi, "unpublishReviewedSlot").mockRejectedValue(new StudioHttpError(409, "Conflict", null, { errorCode: "slot_revision_conflict" }));
+  await show({ status: "active", slots: [live("default")], formerSlotNames: [] }, ["Unpublish…"]);
 
   host.querySelector("button")!.click();
   await vi.waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
@@ -69,16 +69,17 @@ it("shows what is live now when someone else changed it first", async () => {
   expect(notify).not.toHaveBeenCalled();
 });
 
-it("names the slots when the workflow is live in more than one", async () => {
-  await show({ status: "active", slots: [live("default"), live("canary")] }, ["Unpublish in default…", "Unpublish in canary…"]);
+it("names the slots when the workflow has more than one, and can put each one back", async () => {
+  await show({ status: "active", slots: [live("default"), live("canary")], formerSlotNames: ["staging"] },
+    ["Unpublish in default…", "Unpublish in canary…", "Undo unpublish in staging"]);
 });
 
-it("puts an unpublished version back, and reports a refusal", async () => {
-  const restore = vi.spyOn(publishingApi, "restorePublicationSlot").mockRejectedValue(new Error("Slot 'default' has no retired publication to restore."));
+it("puts an unpublished version back, and gives the server's reason for a refusal", async () => {
+  const restore = vi.spyOn(publishingApi, "restorePublicationSlot").mockRejectedValue(new StudioHttpError(409, "Another workflow uses this endpoint."));
   await show({ status: "empty", formerSlotNames: ["default"] }, ["Undo unpublish"]);
 
   host.querySelector("button")!.click();
-  await vi.waitFor(() => expect(setError).toHaveBeenLastCalledWith("Slot 'default' has no retired publication to restore."));
+  await vi.waitFor(() => expect(setError).toHaveBeenLastCalledWith(expect.objectContaining({ message: "Another workflow uses this endpoint." })));
   expect(restore).toHaveBeenCalledWith(context, "definition-1", "default");
   expect(notify).not.toHaveBeenCalled();
 });
@@ -89,7 +90,7 @@ it("offers nothing for a workflow that was never live", async () => {
 
 it("offers nothing on a server that can't unpublish", async () => {
   const support = vi.mocked(publishingApi.getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublishReviewed: false, restore: false });
-  await show({ status: "active", slots: [live("default")] }, []);
+  await show({ status: "active", slots: [live("default")], formerSlotNames: [] }, []);
   await vi.waitFor(() => expect(support).toHaveBeenCalledOnce());
-  await show({ status: "active", slots: [live("default")] }, []);
+  await show({ status: "active", slots: [live("default")], formerSlotNames: [] }, []);
 });

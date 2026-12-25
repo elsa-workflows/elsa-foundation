@@ -77,7 +77,7 @@ describe("executable artifact export availability", () => {
     const fixture = renderAvailability({ advertiseExport: false });
     await flushUpdates();
 
-    expect(fixture.current()).toEqual({
+    expect(fixture.current()).toMatchObject({
       status: "unavailable",
       supported: false,
       target: null,
@@ -103,7 +103,7 @@ describe("executable artifact export availability", () => {
     const fixture = renderAvailability({ failExecutables: true });
     await vi.waitFor(async () => {
       await flushUpdates();
-      expect(fixture.current()).toEqual({ status: "unavailable", supported: false, target: null, publishedTarget: null });
+      expect(fixture.current()).toMatchObject({ status: "unavailable", supported: false, target: null, publishedTarget: null });
     });
   });
 
