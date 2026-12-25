@@ -1,7 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
-import { closeSidePanels, openInspector, reviewPublication, saveWorkflow } from "../workflowEditor";
+import { closeSidePanels, inspectorTab, openInspector, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; structure?: { payload: { mode?: string; cases: { match: string; caseId: string; activity?: Node; condition: unknown }[]; default?: Node } } };
@@ -48,10 +48,8 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   async function selectOwner() {
     await canvas();
     await page.locator('.wf-sequence-step[data-id="switch"]').press("Enter");
-    const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
     await openInspector(page);
-    await inspector.getByRole("tab", { name: "Activity", exact: true }).press("Enter");
-    await page.getByRole("tab", { name: "Slots", exact: true }).click();
+    await inspectorTab(page, "Slots").click();
     await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeVisible();
   }
   async function returnToOwner() {

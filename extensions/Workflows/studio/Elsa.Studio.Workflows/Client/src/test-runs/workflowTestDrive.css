@@ -2,7 +2,6 @@
   display: grid;
   gap: .85rem;
   min-width: 0;
-  padding: 1rem;
   color: var(--studio-text);
 }
 

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { openInspector, saveWorkflow } from "../workflowEditor";
+import { inspectorTab, openInspector, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Expression = { expressionType: string; value: unknown };
@@ -77,7 +77,6 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   const literal = (value: unknown) => ({ expressionType: "Literal", value });
   const editorUrl = new URL(page.url());
   editorUrl.searchParams.set("definition", definitionId);
-  const inspectorSections = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   const assignment = page.getByRole("group", { name: "Assignment", exact: true });
   const assignTo = assignment.getByRole("combobox", { name: "Assign to", exact: true });
   const formPicker = page.locator(".user-task-form-picker");
@@ -88,7 +87,7 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
     await expect(task).toBeAttached();
     await task.press("Enter");
     await openInspector(page);
-    await inspectorSections.getByRole("tab", { name: "Inputs", exact: true }).click();
+    await inspectorTab(page, "Inputs").click();
     await expect(assignment).toBeVisible();
   }
 

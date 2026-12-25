@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
-import { reviewPublication } from "../workflowEditor";
+import { chooseActivityCommand, reviewPublication } from "../workflowEditor";
 
 type Activity = {
   nodeId: string;
@@ -62,7 +62,7 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
   await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
 
   await page.locator('.wf-sequence-step[data-id="endpoint"]').click();
-  await page.getByRole("button", { name: "Send HTTP test request", exact: true }).click();
+  await chooseActivityCommand(page, "Send HTTP test request…");
   const dialog = page.getByRole("dialog", { name: "Send an HTTP test request", exact: true });
   const send = dialog.getByRole("button", { name: "Send request", exact: true });
   await expect(send).toBeEnabled();

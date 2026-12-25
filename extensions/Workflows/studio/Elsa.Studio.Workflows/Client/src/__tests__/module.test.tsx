@@ -7,9 +7,9 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { flowchartActivity } from "./fixtures/workflowCatalog";
 import { authSessionEndedEvent, requestStudioNavigation, StudioWorkspaceTabProvider, type StudioBackendSession, type StudioRuntimeIdentity } from "@elsa-workflows/studio-sdk";
 import { register, type WorkflowDesignerPanelContext } from "../module";
-import { activationSlotReadsUnavailableReason, type Publication } from "../publishing/publishingApi";
+import type { Publication } from "../publishing/publishingApi";
 import type { WorkflowActivationSlot } from "../runs/runtimeApi";
-import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord, versionDetails } from "./fixtures/publicationSlots";
+import { activationSlot, publicationRecord } from "./fixtures/publicationSlots";
 import { createDraftSnapshotId } from "../editor/editorHelpers";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 import { createActivityDefinitionRecoveryStore } from "../activity-definitions/activityDefinitionRecovery";
@@ -657,86 +657,6 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("shows current workflow artifacts in the designer right panel", async () => {
-    vi.stubGlobal("ResizeObserver", class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST" && url.endsWith("/executables/artifact-current/execute")) {
-        return response({ workflowExecutionId: "wfexec-artifacts-1" });
-      }
-      if (url.includes("/design/workflows/versions/version-1")) {
-        const version = workflowDefinitionVersionDetails();
-        return response({ ...version, state: { ...version.state, inputs: [workflowInput()] } });
-      }
-      const slotResponse = publicationSlotResponse(url, [
-        publishedSlot("artifact-current"),
-        publishedSlot("artifact-no-live", "canary")
-      ]);
-      if (slotResponse) return slotResponse;
-      if (url.includes("/runtime/workflows/executables")) return response([
-        executable({
-          artifactId: "artifact-current",
-          definitionId: "definition-1",
-          artifactVersion: "2.0.0",
-          references: [executableReference({
-            sourceReferenceId: "reference-current",
-            artifactId: "artifact-current",
-            definitionVersionId: "version-1"
-          })]
-        }),
-        executable({ artifactId: "artifact-no-live", definitionId: "definition-1", references: [] }),
-        executable({ artifactId: "artifact-other", definitionId: "definition-2", sourceId: "definition-2" })
-      ]);
-      if (url.includes("/activities")) return response({ activities: [
-        activity({
-          activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.WriteLine",
-          category: "Primitives",
-          displayName: "Write Line"
-        })
-      ] });
-      if (url.includes("/definitions/definition-1")) return response({ definition: definition(), draft: workflowDraft(), versions: [] });
-      return response({ items: [definition()] });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
-
-    try {
-      await waitForText(container, "Write Line");
-      await click(buttonByText(container, "Versions"));
-      await waitForText(container, "Version 2.0.0");
-
-      expect(buttonByLabel(container, "Run executable artifact-other")).toBeNull();
-      const unavailableRun = buttonByLabel(container, "Run executable artifact-no-live") as HTMLButtonElement;
-      expect(unavailableRun.disabled).toBe(true);
-      expect(unavailableRun.title).toContain("No live published reference");
-
-      await click(buttonByLabel(container, "Run executable artifact-current"));
-      await waitForText(document.body, "Provide the workflow inputs for this run.");
-      await fill(inputByLabel(document.body, "Greeting"), "Hello from artifacts");
-      await click(buttonByText(document.body, "Run workflow"));
-      await vi.waitFor(() => expect(container.querySelector('.studio-alert a[href$="/workflows/instances/wfexec-artifacts-1"]')).not.toBeNull());
-      expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
-        "https://server.example/design/workflows/versions/version-1"
-      );
-      const executeCall = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/executables/artifact-current/execute") && init?.method === "POST");
-      expect(JSON.parse(String(executeCall?.[1]?.body))).toEqual({
-        inputs: { Greeting: "Hello from artifacts" },
-        sourceReferenceId: "reference-current"
-      });
-
-      await click(buttonByText(container, "Show in Executables"));
-      expect(window.location.pathname).toBe("/workflows/executables");
-      expect(window.location.search).toBe("?definition=definition-1");
-    } finally {
-      await unmount();
-    }
-  });
-
   it("opens the canvas activity picker and inserts an activity into an empty flowchart", async () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
@@ -1249,124 +1169,6 @@ describe("workflows module", () => {
 
     expect(container.querySelector(".wf-connect-menu")?.textContent).toContain("Send Email");
     expect(container.querySelector(".wf-connect-menu")?.textContent).not.toContain("Write Line");
-
-    await unmount();
-  });
-
-  it("scopes an artifact delete to the definition when deleting from the editor's artifacts panel", async () => {
-    const { api, container, fetchMock, unmount } = await renderArtifactsPanel(
-      [publishedSlot("artifact-current")],
-      publicationSlotLifecycleCapabilities());
-
-    await waitForText(container, "artifact-current");
-    await click(buttonByLabel(container, "Unpublish publication slot default"));
-    await flushPromises();
-
-    expect(api.dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Runs that already started continue") }));
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://server.example/publishing/workflows/definition-1/slots/default",
-      expect.objectContaining({ method: "DELETE" })
-    );
-
-    await unmount();
-  });
-
-  it("restores an inactive publication slot through the advertised restore relation", async () => {
-    const { container, fetchMock, unmount } = await renderArtifactsPanel(
-      [{ view: deactivatedActivationSlot("default") }],
-      publicationSlotLifecycleCapabilities());
-
-    await waitForText(container, "Not published");
-    await click(buttonByLabel(container, "Restore publication slot default"));
-    await flushPromises();
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://server.example/publishing/workflows/definition-1/slots/default/restore",
-      expect.objectContaining({ method: "POST" })
-    );
-
-    await unmount();
-  });
-
-  it("says in the header which version is live when a slot is unpublished and restored in the editor", async () => {
-    const active = publishedSlot("artifact-current");
-    const slots = [active];
-    const { container, unmount } = await renderArtifactsPanel(slots, publicationSlotLifecycleCapabilities(), method => {
-      slots[0] = method === "DELETE" ? { view: deactivatedActivationSlot("default") } : active;
-    });
-
-    await waitForText(container, "1.0.0 is live");
-    await click(buttonByLabel(container, "Unpublish publication slot default"));
-    await waitForText(container, "Not published");
-    await waitForText(container, "Restore");
-    await click(buttonByLabel(container, "Restore publication slot default"));
-    await waitForText(container, "1.0.0 is live");
-
-    await unmount();
-  });
-
-  it("surfaces the backend's 404 when a deactivated slot has no retired publication to restore", async () => {
-    const { container, fetchMock, unmount } = await renderArtifactsPanel(
-      [{ view: deactivatedActivationSlot("default") }],
-      publicationSlotLifecycleCapabilities());
-
-    await waitForText(container, "Not published");
-    fetchMock.mockImplementationOnce(async () => response(
-      { title: "No retired publication", detail: "Slot 'default' has no retired publication to restore.", status: 404 },
-      404
-    ));
-    await click(buttonByLabel(container, "Restore publication slot default"));
-    await flushPromises();
-
-    await waitForText(container, "Slot 'default' has no retired publication to restore.");
-    expect(container.textContent).not.toContain("Published version restored");
-
-    await unmount();
-  });
-
-  it("shows slot lifecycle commands as unavailable when the backend does not advertise them", async () => {
-    const { container, fetchMock, unmount } = await renderArtifactsPanel([
-      publishedSlot("artifact-current"),
-      { view: activationSlot("canary") }
-    ]);
-
-    await waitForText(container, "This server can't unpublish or restore a published version.");
-    const unpublish = buttonByLabel(container, "Unpublish publication slot default") as HTMLButtonElement;
-    const restore = buttonByLabel(container, "Restore publication slot canary") as HTMLButtonElement;
-    expect(unpublish.disabled).toBe(true);
-    expect(restore.disabled).toBe(true);
-
-    await click(unpublish);
-    await click(restore);
-
-    expect(fetchMock.mock.calls.some(([url, init]) =>
-      String(url).includes("/slots/") && (init?.method === "DELETE" || init?.method === "POST"))).toBe(false);
-
-    await unmount();
-  });
-
-  it("labels a slot occupied by another activation source without inventing a publication", async () => {
-    const { container, fetchMock, unmount } = await renderArtifactsPanel(
-      [{ view: importedActivationSlot() }],
-      publicationSlotLifecycleCapabilities());
-
-    await waitForText(container, "Occupied by artifact-reconciliation (orders-bundle), not by a Studio publication");
-    expect(buttonByLabel(container, "Unpublish publication slot imported")).toBeNull();
-    expect(buttonByLabel(container, "Restore publication slot imported")).toBeNull();
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/publishing/publications/"))).toBe(false);
-
-    await unmount();
-  });
-
-  it("explains that publication slots are unavailable instead of claiming nothing was published", async () => {
-    const capabilities = capabilityDocument();
-    const runtime = capabilities.capabilities.find(capability => capability.id === "elsa.api.runtime")!;
-    runtime.links = runtime.links.filter(link => !link.rel.startsWith("workflow-activation-slot"));
-    const { container, fetchMock, unmount } = await renderArtifactsPanel([publishedSlot("artifact-current")], capabilities);
-
-    await waitForText(container, activationSlotReadsUnavailableReason);
-    expect(container.textContent).not.toContain("This workflow isn't published yet.");
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/activation-slots/"))).toBe(false);
 
     await unmount();
   });
@@ -2054,7 +1856,6 @@ describe("workflows module", () => {
     });
     const scenarios = [
       { surface: "list", route: "/workflows/executables", artifactId: "artifact-1", versionId: "version-1" },
-      { surface: "artifacts", route: "/workflows/definitions?definition=definition-1", artifactId: "artifact-current", versionId: "version-1" },
       { surface: "inspector", route: "/workflows/executables/artifact-1", artifactId: "artifact-1", versionId: "version-2" }
     ] as const;
 
@@ -2067,8 +1868,6 @@ describe("workflows module", () => {
         if (scenario.surface === "inspector" && url.includes("/runtime/workflows/executables/artifact-1")) {
           return response(executableDetail());
         }
-        const slotResponse = publicationSlotResponse(url, [publishedSlot("artifact-current")]);
-        if (slotResponse) return slotResponse;
         if (url.includes("/runtime/workflows/executables")) {
           return response([executable({
             artifactId: scenario.artifactId,
@@ -2089,18 +1888,12 @@ describe("workflows module", () => {
       const { container, unmount } = await renderRegisteredRoute(scenario.route);
 
       try {
-        if (scenario.surface === "artifacts") {
-          await waitForEditor(container);
-          await click(buttonByText(container, "Versions"));
-        }
         if (scenario.surface === "list") {
           await waitForExecutableRow(container);
           await click(await openExecutableAction(container, "Run"));
         } else {
-          await waitForText(container, scenario.surface === "inspector" ? "Hello World · 2.0.0" : scenario.artifactId);
-          await click(scenario.surface === "artifacts"
-            ? await waitForButtonByLabel(container, `Run executable ${scenario.artifactId}`)
-            : await waitForButtonByText(container, "Run"));
+          await waitForText(container, "Hello World · 2.0.0");
+          await click(await waitForButtonByText(container, "Run"));
         }
         await waitForText(container, "Workflow input definitions unavailable.");
 
@@ -2450,7 +2243,7 @@ describe("workflows module", () => {
 
     await click(manageChoices[0]);
     await waitForEditor(container);
-    await vi.waitFor(() => expect(container.querySelector("[aria-label='Published versions'] [role='listitem']")).not.toBeNull());
+    await vi.waitFor(() => expect(container.querySelector("[aria-label='Workflow version history']")).not.toBeNull());
     expect(window.location.pathname).toBe("/workflows/definitions");
     expect(new URLSearchParams(window.location.search).get("backend")).toBe("selected");
     expect(new URLSearchParams(window.location.search).get("definition")).toBe(definitionId);
@@ -3782,45 +3575,6 @@ interface ActivationSlotFixture {
 function publishedSlot(artifactId: string, slotName = "default"): ActivationSlotFixture {
   const record = publicationRecord(slotName, { artifactId, versionId: "version-1", sourceReferenceId: "reference-1" });
   return { view: activationSlot(slotName, { activeActivationId: record.publicationId, sourceKind: "publishing" }), record };
-}
-
-/** The current capability document plus the slot lifecycle relations proposed in elsa-foundation#1637. */
-function publicationSlotLifecycleCapabilities() {
-  const capabilities = capabilityDocument();
-  capabilities.capabilities.find(capability => capability.id === "elsa.api.publishing")!.links.push(
-    { rel: "publication-slot-unpublish", href: "publishing/workflows/{definitionId}/slots/{slotName}", templated: true },
-    { rel: "publication-slot-restore", href: "publishing/workflows/{definitionId}/slots/{slotName}/restore", templated: true }
-  );
-  return capabilities;
-}
-
-async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities = capabilityDocument(), onMutation?: (method: "DELETE" | "POST") => void) {
-  vi.stubGlobal("ResizeObserver", class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (init?.method === "DELETE" || init?.method === "POST") {
-      onMutation?.(init.method);
-      return response({});
-    }
-    if (url.endsWith("/design/workflows/versions/version-1")) return response(versionDetails("version-1"));
-    const slotResponse = publicationSlotResponse(url, slots);
-    if (slotResponse) return slotResponse;
-    if (url.includes("/runtime/workflows/executables")) return response([
-      executable({ artifactId: "artifact-current", definitionId: "definition-1" })
-    ]);
-    if (url.includes("/activities")) return response({ activities: [] });
-    if (url.includes("/definitions/definition-1")) return response({ definition: definition(), draft: workflowDraft(), versions: [] });
-    return response({ items: [definition()] });
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  const rendered = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", undefined, false, capabilities);
-  await waitForEditor(rendered.container);
-  await click(buttonByText(rendered.container, "Versions"));
-  return { ...rendered, fetchMock };
 }
 
 /** Serves the Runtime slot list and the publication records it joins to; null for every other URL. */

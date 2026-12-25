@@ -228,7 +228,7 @@ describe("workflow Test Run setup", () => {
     expect(workflowInput!.getAttribute("aria-label")).toBe("Order ID");
     expect(workflowInput!.labels?.[0]?.textContent).toContain("Order ID");
     changeValue(workflowInput!, "workflow-order");
-    expect(container.textContent).toContain("Test Run uses the connected environment. Workflow activities can still produce real side effects.");
+    expect(container.textContent).toContain("The activities really run, so they can send messages or change data.");
     expect(container.querySelector<HTMLButtonElement>("button[type='submit']")?.textContent?.trim()).toBe("Send custom event");
     flushSync(() => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     await settle();

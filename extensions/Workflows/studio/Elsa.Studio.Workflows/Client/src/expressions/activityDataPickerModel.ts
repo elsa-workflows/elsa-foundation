@@ -217,7 +217,7 @@ const typesWithoutParts = new Set(["Boolean", "Byte", "SByte", "Int16", "UInt16"
   "Decimal", "Char", "String", "Guid", "Uri", "DateTime", "DateTimeOffset", "DateOnly", "TimeOnly", "TimeSpan"]);
 
 /** The server describes the shape of activity outputs only. For other values the declared type tells whether they can have parts. */
-export function hasActivityDataParts(shape: ActivityDataShape | null | undefined) {
+function hasActivityDataParts(shape: ActivityDataShape | null | undefined) {
   if (shape?.kind === "scalar" || shape?.kind === "collection") return false;
   const type = shape?.type;
   return shape?.state === "known" || !type || (type.collectionKind === "Single" ? !typesWithoutParts.has(formatTypeName(type.alias)) : type.collectionKind === "Dictionary");

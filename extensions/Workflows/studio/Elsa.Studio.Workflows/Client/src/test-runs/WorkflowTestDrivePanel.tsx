@@ -242,7 +242,7 @@ export function WorkflowTestDrivePanel({
     <div className="wf-test-drive-panel">
       <h3 ref={heading} tabIndex={-1}>Test run setup</h3>
       {isStale ? <StudioAlert>The workflow changed. Refresh the setup to test the latest version. {refreshButton}</StudioAlert> : null}
-      <p className="wf-test-drive-environment">Test Run uses the connected environment. Workflow activities can still produce real side effects.</p>
+      <p className="wf-test-drive-environment">The activities really run, so they can send messages or change data.</p>
       {loadError ? <StudioAlert tone="danger">{loadError} {isStale ? null : refreshButton}</StudioAlert> : null}
       {optionDiagnostics.length ? <ul className="wf-test-drive-diagnostics" aria-label="Start diagnostics">{optionDiagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${diagnostic.nodeId ?? index}`}><strong>{diagnostic.code}</strong> {diagnostic.message}{diagnostic.nodeId ? <span> · Node {diagnostic.nodeId}</span> : null}</li>)}</ul> : null}
       {options.some(option => option.isAvailable === false) ? <ul className="wf-test-drive-diagnostics" aria-label="Unavailable starts">{options.filter(option => option.isAvailable === false).map(option => <li key={option.optionId}><strong>{option.label}</strong>{option.nodeId ? ` · Node ${option.nodeId}` : ""}{option.reason ? ` · ${option.reason}` : " · Unavailable"}</li>)}</ul> : null}

@@ -159,7 +159,7 @@ export async function downloadExecutableArtifact(
 }
 
 /**
- * Per-artifact export for the artifact lists (the editor's Versions view and the executables page).
+ * Per-artifact export for the executables page.
  *
  * Each listed artifact already carries the definition version it was compiled from, so this action needs
  * no slot lookup — it exports exactly the row the operator clicked. `supported` is the same capability

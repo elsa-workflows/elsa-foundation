@@ -107,9 +107,10 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
   }
   async function showInspector() {
     await openInspector(page);
-    const tab = page.getByRole("tab", { name: "Activity", exact: true });
-    if (await tab.isVisible()) await tab.click();
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    // The settings of a selected activity have a tab; those of the block around the canvas are shown at once.
+    const settings = page.getByRole("tab", { name: "Settings", exact: true });
+    await expect(settings.or(page.getByRole("textbox", { name: "Display name", exact: true })).first()).toBeVisible();
+    if (await settings.isVisible()) await settings.click();
   }
   async function terminalAffordance() {
     const terminal = row("terminal-inspection");

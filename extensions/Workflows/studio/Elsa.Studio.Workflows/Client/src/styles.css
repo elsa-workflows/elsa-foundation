@@ -2271,36 +2271,60 @@
 }
 
 .wf-versions-view {
-  container: workflow-versions / size;
-  padding-block: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px;
 }
 
-.wf-versions-view > .wf-properties-section:first-child {
-  margin-top: 20px;
+.wf-version-draft-note {
+  margin: 0 0 var(--studio-space-4);
+  color: var(--studio-text-muted);
 }
 
-.wf-versions-view > .wf-properties-section:last-child {
-  margin-bottom: 20px;
+.wf-version-detail {
+  display: grid;
+  gap: var(--studio-space-4);
 }
 
-.wf-versions-view .studio-version-history-entry {
+.wf-version-detail > header {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2);
 }
 
-/* A short pane can fit the history before the dock when the selected tab supplies the visible label. */
-@container workflow-versions (max-height: 7rem) {
-  .wf-versions-view > .wf-properties-section {
-    margin-block: var(--studio-space-2);
-    padding-block: var(--studio-space-1);
-  }
+.wf-version-detail h4 {
+  margin: 0;
+  font-size: var(--studio-body-size);
+}
 
-  .wf-versions-view > .wf-properties-section > h3 {
-    display: none;
-  }
+.wf-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--studio-space-2);
+  margin-inline-start: auto;
+}
 
-  .wf-versions-view .studio-version-history-empty {
-    padding-block: var(--studio-space-1);
-  }
+.wf-version-detail dl {
+  display: grid;
+  gap: var(--studio-space-2);
+  margin: 0;
+}
+
+.wf-version-detail dl > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--studio-space-3);
+}
+
+.wf-version-detail dt {
+  color: var(--studio-text-muted);
+}
+
+.wf-version-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .wf-properties-strategy-field {
@@ -2555,52 +2579,6 @@
   border-color: var(--wf-border);
   color: var(--studio-danger-fg);
   background: var(--wf-panel-muted);
-}
-
-.wf-properties-versions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--studio-body-size);
-}
-
-.wf-properties-versions li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  padding: 8px 12px;
-}
-
-.wf-properties-version-tag {
-  font-weight: var(--wf-label-weight, 600);
-}
-
-.wf-properties-versions time {
-  color: var(--wf-muted-text);
-}
-
-.wf-properties-version-select {
-  border: 0;
-  background: none;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.wf-properties-version-select[aria-pressed="true"] .wf-properties-version-tag {
-  color: var(--wf-accent);
-  text-decoration: underline;
-}
-
-.wf-properties-version-explain {
-  margin-top: 8px;
 }
 
 .wf-palette-version {
@@ -3080,7 +3058,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding: 12px;
 }
 
 .wf-runtime-summary {
@@ -3254,88 +3231,10 @@
   }
 }
 
-.wf-version-snapshot-status {
+.wf-version-status {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--studio-space-1);
-}
-
-.wf-artifacts-panel {
-  display: grid;
-  gap: 10px;
-}
-
-.wf-artifacts-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.wf-artifact-list {
-  display: grid;
-  gap: 10px;
-}
-
-.wf-artifact-card {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius-md);
-  background: var(--wf-panel);
-  padding: 10px;
-}
-
-.wf-artifact-card-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.wf-artifact-card-heading div {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.wf-artifact-card-heading > span {
-  flex: 0 0 auto;
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-}
-
-.wf-artifact-version {
-  font-size: var(--studio-body-size);
-  font-weight: var(--wf-label-weight, 600);
-}
-
-.wf-artifact-card p { margin: 0; }
-
-.wf-artifact-card dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-
-.wf-artifact-card dt {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  font-weight: var(--wf-label-weight, 600);
-  text-transform: var(--wf-label-transform, none);
-  letter-spacing: var(--wf-label-tracking, 0);
-}
-
-.wf-artifact-card dd {
-  margin: 2px 0 0;
-  overflow: hidden;
-  font-size: var(--studio-label-size);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .wf-reference-toggle {

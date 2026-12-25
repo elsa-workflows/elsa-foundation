@@ -48,7 +48,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     }
     const versions = views.getByRole("tab", { name: "Versions", exact: true });
     await versions.click();
-    await expect(page.getByText("No published versions yet.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^No versions yet\./)).toBeVisible();
     for (const item of declarations) {
       await views.getByRole("tab", { name: item.tab, exact: true }).click();
       await expect(page.getByRole("textbox", { name: item.field, exact: true })).toHaveValue(item.value);

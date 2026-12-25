@@ -1,113 +1,43 @@
 import { expect, test } from "@playwright/test";
+import { inspectorTab } from "../workflowEditor";
 
-test("activity Inspector tabs keep fixed context, scroll independently, and survive outer-panel navigation", async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 720 });
-  await page.goto("/?theme=light&mode=activity-inspector-tabs");
+for (const theme of ["light", "dark"]) {
+  test(`the inspector has one row of tabs, for the workflow or for the selected activity (${theme})`, async ({ page, context }, testInfo) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);
+    const canvas = page.getByLabel("Workflow canvas", { exact: true });
+    const node = canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ });
+    const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
+    const tabs = inspector.getByRole("tablist").getByRole("tab");
+    await expect(node).toBeVisible();
+    await expect(inspectorTab(page, "Test run")).toBeVisible();
+    await expect(inspectorTab(page, "Inputs")).toHaveCount(0);
 
-  const inspector = page.getByRole("complementary", { name: "Activity inspector" });
-  const tablist = inspector.locator(".wf-inspector-tabs");
-  const innerTabs = tablist.getByRole("tab");
-  const inputs = tablist.getByRole("tab", { name: "Inputs" });
-  const outputs = tablist.getByRole("tab", { name: "Outputs" });
-  const version = tablist.getByRole("tab", { name: "Version" });
-  const context = inspector.locator(".wf-inspector-context");
+    await node.click();
+    await expect(inspector.getByRole("tablist")).toHaveCount(1);
+    await expect(inspector.getByRole("heading", { name: "Notify buyer", exact: true })).toBeVisible();
+    await expect(tabs).toHaveText([/^Inputs\s*\d+$/, /^Outputs\s*\d+$/, "Settings"]);
+    await expect(inspectorTab(page, "Test run")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("activity.png") });
 
-  await expect(inspector).toBeVisible();
-  await expect(context).toContainText("Long running browser activity");
-  await expect(context).toContainText("Container of this canvas");
-  await expect(context).toContainText("No longer available for new use");
-  await expect(innerTabs).toHaveText(["Inputs", "Outputs", "Variables", "Slots", "Details", "Version"]);
-  await expect(inputs).toHaveAttribute("aria-selected", "true");
-  await expect(inspector.getByText("Node ID", { exact: true })).toBeVisible();
-  await inspector.getByRole("button", { name: "Copy Node ID" }).click();
-  await expect(inspector.getByRole("status")).toHaveText("Node ID copied");
+    // The node ID is for the rare moment that someone needs it.
+    await expect(inspector.getByText("Node ID", { exact: true })).toHaveCount(0);
+    await inspector.getByRole("button", { name: "More actions for Notify buyer", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Copy node ID", exact: true }).click();
+    const nodeId = await node.evaluate(element => element.closest("[data-id]")?.getAttribute("data-id"));
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(nodeId);
 
-  await inspector.getByRole("tab", { name: "Details" }).click();
-  const displayName = inspector.getByLabel("Display name");
-  const description = inspector.getByLabel("Description");
-  await displayName.fill("Notify the buyer");
-  await description.fill("Send the order confirmation after payment.");
-  await expect(displayName).toHaveValue("Notify the buyer");
-  await expect(description).toHaveValue("Send the order confirmation after payment.");
-  await inputs.click();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await inspectorTab(page, "Inputs").focus();
+    await page.keyboard.press("End");
+    await expect(inspectorTab(page, "Settings")).toBeFocused();
+    await expect(inspectorTab(page, "Settings")).toHaveAttribute("aria-selected", "true");
+    await inspector.getByRole("textbox", { name: "Display name", exact: true }).fill("Notify the buyer");
+    await expect(inspector.getByRole("heading", { name: "Notify the buyer", exact: true })).toBeVisible();
 
-  const inputsPanel = inspector.locator("[role='tabpanel']:not([hidden])");
-  expect(await inputsPanel.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-  const contextBeforeScroll = await context.boundingBox();
-  const tablistBeforeScroll = await tablist.boundingBox();
-  await inputsPanel.evaluate(element => { element.scrollTop = element.scrollHeight; });
-  expect(await inputsPanel.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  expect(await context.boundingBox()).toEqual(contextBeforeScroll);
-  expect(await tablist.boundingBox()).toEqual(tablistBeforeScroll);
-
-  await outputs.click();
-  await expect(outputs).toHaveAttribute("aria-selected", "true");
-  await inputs.click();
-  expect(await inputsPanel.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-
-  expect(await tablist.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-  await inputs.focus();
-  await inputs.press("End");
-  await expect(version).toBeFocused();
-  await expect(version).toHaveAttribute("aria-selected", "true");
-  expect(await tablist.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
-  await version.press("Home");
-  await expect(inputs).toBeFocused();
-  await expect(inputs).toHaveAttribute("aria-selected", "true");
-
-  await outputs.click();
-  const outerTabs = page.getByRole("tablist", { name: "Inspector panel tabs" });
-  await expect(outerTabs.getByRole("tab", { name: "Inspector" })).toBeVisible();
-  await expect(outerTabs.getByRole("tab", { name: "Test run" })).toBeVisible();
-  for (const name of ["Inspector", "Test run"] as const) {
-    const tab = outerTabs.getByRole("tab", { name });
-    await expect(tab).toHaveAttribute("title", name);
-    const label = tab.locator("span").last();
-    expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  }
-  await outerTabs.getByRole("tab", { name: "Test run" }).click();
-  await expect(inspector.getByLabel("test-run panel")).toBeVisible();
-  await outerTabs.getByRole("tab", { name: "Test run" }).press("Home");
-  await expect(outerTabs.getByRole("tab", { name: "Inspector" })).toBeFocused();
-  await expect(outerTabs.getByRole("tab", { name: "Inspector" })).toHaveAttribute("aria-selected", "true");
-  await expect(outputs).toHaveAttribute("aria-selected", "true");
-});
-
-test("inspector source links stay in-app without a full reload", async ({ page }) => {
-  await page.goto("/?theme=light&mode=activity-inspector-tabs");
-  const inspector = page.getByRole("complementary", { name: "Activity inspector" });
-  await inspector.getByRole("tab", { name: "Version" }).click();
-  const sourceLink = inspector.getByRole("link", { name: "Open exact source definition" });
-  await expect(sourceLink).toHaveAttribute("href", "/workflows/activity-definitions?definition=browser-definition&section=versions&version=browser-long-running-v1");
-  await expect(inspector.getByRole("link", { name: "Create a separate draft" })).toHaveAttribute(
-    "href",
-    "/workflows/activity-definitions?definition=browser-definition&section=versions&version=browser-long-running-v1&createDraftFrom=browser-long-running-v1"
-  );
-  await page.evaluate(() => {
-    (window as Window & { __elsaStudioNoReload?: string }).__elsaStudioNoReload = "present";
-  });
-  await sourceLink.click();
-  expect(await page.evaluate(() => (window as Window & { __elsaStudioNoReload?: string }).__elsaStudioNoReload)).toBe("present");
-  await expect(page).toHaveURL(/\/workflows\/activity-definitions\?definition=browser-definition/);
-});
-
-for (const theme of ["light", "dark"] as const) {
-  test(`activity Inspector tabs fit normal and minimum widths in ${theme}`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: 1000, height: 760 });
-    await page.goto(`/?theme=${theme}&mode=activity-inspector-tabs`);
-
-    const inspector = page.getByRole("complementary", { name: "Activity inspector" });
-    const inputsPanel = inspector.locator("[role='tabpanel']:not([hidden])");
-    await inspector.evaluate(element => { element.style.width = "360px"; });
-    await page.screenshot({ path: testInfo.outputPath(`${theme}-normal.png`), fullPage: true });
-
-    await inspector.evaluate(element => { element.style.width = "260px"; });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`${theme}-minimum.png`), fullPage: true });
-
-    await inputsPanel.evaluate(element => { element.scrollTop = element.scrollHeight; });
-    await expect(inspector.locator(".wf-inspector-context")).toContainText("Long running browser activity");
-    await page.screenshot({ path: testInfo.outputPath(`${theme}-scrolled.png`), fullPage: true });
+    const bounds = (await canvas.boundingBox())!;
+    await canvas.click({ position: { x: 40, y: bounds.height - 200 } });
+    await expect(inspectorTab(page, "Test run")).toBeVisible();
+    await expect(inspectorTab(page, "Settings")).toHaveCount(0);
   });
 }

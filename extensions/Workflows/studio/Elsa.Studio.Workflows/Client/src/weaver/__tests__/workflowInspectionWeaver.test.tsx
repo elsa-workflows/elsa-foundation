@@ -178,21 +178,21 @@ describe("workflow version history context (spec 1193 FR-026)", () => {
     const host = mount();
     host.render(<WorkflowVersionHistory definitionId="d-1" versions={versions} latestVersionId="v-2" workingDraft workingDraftSourceVersion="1.0.0" loadVersion={loadVersion} weaver={{ ai: weaverRegistry, controller, explainAction }} />);
     expect(await collect(weaverRegistry, "workflows.version-history")).toEqual([]);
-    expect(host.container.textContent).not.toContain("Explain version");
-    expect(host.container.textContent).toContain("Working draft");
+    expect(host.container.textContent).not.toContain("Explain");
+    expect([...host.container.querySelectorAll(".studio-version-history-entry-title")].map(item => item.textContent)).toEqual(["Version 2.0.0", "Version 1.0.0"]);
+    expect(host.container.textContent).toContain("based on version 1.0.0");
 
     const select = host.container.querySelector<HTMLButtonElement>('button[aria-label="Select version 2.0.0"]')!;
     await click(select);
     await vi.waitFor(() => expect(host.container.textContent).toContain("Policy v-2"));
     expect(loadVersion).toHaveBeenCalledWith("v-2");
-    expect(host.container.textContent).toContain("Saved workflow snapshot");
-    expect(host.container.querySelector("details")?.open).toBe(false);
+    expect(host.container.textContent).toContain("0 steps, 0 inputs, 0 outputs, 0 variables");
     expect(select.getAttribute("aria-pressed")).toBe("true");
     const [attachment] = await collect(weaverRegistry, "workflows.version-history");
     expect(attachment).toMatchObject({ id: "workflows.version:v-2", contentType: "workflows.version",
       target: { resourceType: "workflow-version", resourceId: "v-2", revision: "v-2" }, content: { definitionId: "d-1", versionId: "v-2" } });
 
-    const explain = [...host.container.querySelectorAll("button")].find(item => item.textContent === "Explain version v2.0.0")!;
+    const explain = [...host.container.querySelectorAll("button")].find(item => item.textContent?.trim() === "Explain")!;
     await click(explain);
     expect(dispatchPrompt).toHaveBeenCalledWith(expect.objectContaining({ context: { definitionId: "d-1", versionId: "v-2", version: "2.0.0", attached: true } }));
 
@@ -207,9 +207,9 @@ describe("workflow version history context (spec 1193 FR-026)", () => {
     host.render(<WorkflowVersionHistory definitionId="d-1" versions={[{ id: "v-1", version: "1.0.0", createdAt: "2026-06-01T00:00:00Z" }]} loadVersion={async id => versionDetails(id, "1.0.0", "Read-only policy")} />);
     expect(host.container.textContent).toContain("Version 1.0.0");
     expect(host.container.querySelector<HTMLButtonElement>('button[aria-label="Select version 1.0.0"]')).not.toBeNull();
-    expect(host.container.textContent).toContain("Latest saved");
+    expect(host.container.textContent).toContain("Latest");
     host.render(<WorkflowVersionHistory definitionId="d-1" versions={[]} loadVersion={async id => versionDetails(id, "1.0.0", "Empty workflow")} />);
-    expect(host.container.textContent).toContain("No published versions yet.");
+    expect(host.container.textContent).toContain("No versions yet.");
     host.unmount();
   });
 

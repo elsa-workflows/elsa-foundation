@@ -1,6 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
-import { openInspector } from "../workflowEditor";
+import { inspectorTab, openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Contract = { inputs: { referenceKey: string }[] };
@@ -73,11 +73,11 @@ export async function activityVersionChangeJourney(page: Page, info: TestInfo, c
   const openVersion = async () => {
     await page.locator('.wf-sequence-step[data-id="invoice-one"]').click();
     if (phone) await openInspector(page);
-    await page.getByRole("tab", { name: "Version", exact: true }).click();
+    await inspectorTab(page, "Settings").click();
   };
   await page.goto(route);
   await openVersion();
-  const change = page.getByRole("button", { name: "Change exact version", exact: true });
+  const change = page.getByRole("button", { name: "Change version…", exact: true });
   await expect(change).toBeEnabled();
   await capture(page, info, "version-change-available");
 
@@ -116,6 +116,6 @@ export async function activityVersionChangeJourney(page: Page, info: TestInfo, c
 
   await page.goto(route);
   await openVersion();
-  await expect(page.getByRole("region", { name: "Reusable activity identity" })).toContainText(second.definitionVersionId);
+  await expect(page.getByRole("complementary", { name: "Inspector", exact: true })).toContainText(`Version ${second.version}`);
   await capture(page, info, "version-change-reopened");
 }

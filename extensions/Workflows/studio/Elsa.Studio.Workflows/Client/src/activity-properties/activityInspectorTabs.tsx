@@ -35,7 +35,7 @@ import { ActivityVersion } from "./ActivityVersion";
 
 export type ActivityInspectorTabId = "inputs" | "outputs" | "variables" | "slots" | "settings";
 
-export interface ActivityInspectorTab {
+interface ActivityInspectorTab {
   id: ActivityInspectorTabId;
   label: string;
   count?: number;

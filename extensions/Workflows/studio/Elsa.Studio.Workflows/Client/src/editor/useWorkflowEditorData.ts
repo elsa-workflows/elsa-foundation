@@ -1,3 +1,4 @@
+import type { WorkflowPublicationStatus } from "./workflowPublicationStatus";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StudioActivityDescriptor, StudioEndpointContext, StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
@@ -23,12 +24,6 @@ interface WorkflowEditorDataParams {
   markSaved(draft: WorkflowDraft | null): void;
   setError(value: WorkflowErrorInput): void;
 }
-
-export type WorkflowPublicationStatus =
-  | { status: "loading" }
-  | { status: "unavailable"; reason: string }
-  | { status: "empty" }
-  | { status: "active"; slots: { slotName: string; version: string | null }[] };
 
 // Loads (and reloads, after a promote) everything the editor renders around the draft: the definition
 // details, the normalized authoring catalog, and expression metadata. Activity descriptors and
@@ -119,7 +114,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
 
       const activeSlots = slotsView.slots.filter(isPublishingActivation);
       if (!activeSlots.length) {
-        update({ status: "empty" });
+        update({ status: "empty", formerSlotNames: slotsView.slots.filter(slot => !slot.activeActivationId).map(slot => slot.slotName) });
         return;
       }
 
@@ -137,7 +132,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
             .catch(() => null);
           versions.set(publication.versionId, version);
         }
-        return { slotName: slot.slotName, version: await version };
+        return { slotName: slot.slotName, versionId: publication.versionId, version: await version, revision: slot.revision };
       }));
       update({ status: "active", slots });
     } catch (error) {

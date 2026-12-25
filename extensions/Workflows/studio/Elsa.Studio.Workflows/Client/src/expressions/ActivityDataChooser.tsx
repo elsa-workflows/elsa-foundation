@@ -341,6 +341,7 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
     className="wf-data-chooser"
     minWidth={288}
     maxHeight={360}
+    keepAnchorVisible
     onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
   >{panel}</AnchoredPopover> : panel;
 }

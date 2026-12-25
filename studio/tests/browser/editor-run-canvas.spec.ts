@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { editorViews } from "../workflowEditor";
+import { editorViews, inspectorTab } from "../workflowEditor";
 import { openActivityValues } from "./executionDetails";
 
 for (const theme of ["light", "dark"]) {
@@ -184,7 +184,7 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await inspector.getByRole("tab", { name: "Activity", exact: true }).click();
+    await inspectorTab(page, "Inputs").click();
     await expect(inspector.locator("fieldset[disabled]")).toHaveCount(1);
     expect(await page.evaluate(() => (window as unknown as { snapshotNodeHidden: { count: number } }).snapshotNodeHidden.count)).toBe(0);
     const views = editorViews(page);
@@ -233,7 +233,7 @@ for (const theme of ["light", "dark"]) {
     await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
     await expect(rounds.and(page.locator("[aria-current]"))).toHaveText(/4 of 10$/);
     await expect(node).toHaveAccessibleName(/Run state: Completed\. Selected/);
-    await inspector.getByRole("tab", { name: "Activity", exact: true }).click();
+    await inspectorTab(page, "Inputs").click();
     await inspector.getByRole("tab", { name: "Test run", exact: true }).click();
     await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
     await rounds.filter({ hasText: "10 of 10" }).click();
@@ -363,9 +363,9 @@ test("keeps the focus in the panel between the setup and the result, and prepare
   await inspector.getByRole("button", { name: "New test run", exact: true }).click();
   await expect(inspector.getByRole("button", { name: "Start Test Run", exact: true })).toBeEnabled();
 
-  // Editing opens the Activity tab; coming back takes the workflow as it is now.
+  // Selecting an activity opens its tabs; coming back takes the workflow as it is now.
   await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-  await expect(inspector.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(inspectorTab(page, "Inputs")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ControlOrMeta+d");
   await expect(page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer.*Node ID:/ })).toHaveCount(2);
   await inspector.getByRole("tab", { name: "Test run", exact: true }).click();

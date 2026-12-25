@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { inspectorTab } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) {
   test(`keeps the inspector tab when selecting another designer activity (${theme})`, async ({ page }, testInfo) => {
@@ -11,9 +12,8 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     await expect(first).toHaveAccessibleName(/Run state: Completed/);
     await first.click();
-    const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    const configuration = inspector.getByRole("tab", { name: "Activity", exact: true });
-    const testRun = inspector.getByRole("tab", { name: "Test run", exact: true });
+    const configuration = inspectorTab(page, "Inputs");
+    const testRun = inspectorTab(page, "Test run");
     await expect(testRun).toHaveAttribute("aria-selected", "true");
     await configuration.click();
     await second.click();

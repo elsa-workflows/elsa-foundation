@@ -21,8 +21,7 @@ vi.mock("../../publishing/publishingApi", () => ({
   getPublicationSlotLifecycleSupport: vi.fn(),
   listPublicationSlots: vi.fn(),
   restorePublicationSlot: vi.fn(),
-  unpublishReviewedSlot: vi.fn(),
-  unpublishSlot: vi.fn()
+  unpublishReviewedSlot: vi.fn()
 }));
 vi.mock("../../run-workflow/useExecutableWorkflowRun", () => ({
   createExecutableWorkflowRunFeedback: () => ({}),
@@ -43,7 +42,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   queryClient = new QueryClient();
-  vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublish: false, unpublishReviewed: true, restore: false });
+  vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublishReviewed: true, restore: false });
   vi.mocked(listPublicationSlots).mockResolvedValue({ available: true, slots: [] });
   vi.mocked(unpublishReviewedSlot).mockResolvedValue({});
 });
@@ -308,7 +307,7 @@ describe("WorkflowExecutables", () => {
 
   it("hides reviewed unpublish when the backend does not advertise that command", async () => {
     const definitionId = "workflow/legacy";
-    vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublish: true, unpublishReviewed: false, restore: false });
+    vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublishReviewed: false, restore: false });
     const executable = executableSummary({ references: [executableReference({ definitionId })] });
 
     const menu = await openExecutableRowActions(executable);

@@ -115,7 +115,7 @@ import {
 } from "../validation/contributionDraftValidation";
 import { createValidationActivityLabels, humanizeValidationErrors } from "../validation/validationActivityLabels";
 import { parseValidationErrorPath } from "../validation/validationDiagnostics";
-import { WorkflowArtifactsPanel } from "../executables/WorkflowArtifactsPanel";
+import { usePublicationActions } from "./usePublicationActions";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { describeExecutableRunError } from "../run-workflow/executableRunHelpers";
 import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDefinitionRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
@@ -450,9 +450,13 @@ export function WorkflowEditor({
   // published version and the server advertises the export relation, so a runtime-less or older server
   // simply renders no button.
   const executableArtifactExport = useExecutableArtifactExport({ context, definitionId, publishedArtifactId });
-  const publishedExecutable = executableArtifactExport.target;
+  const isUnpublished = publicationStatus.status === "empty";
+  const publishedExecutable = isUnpublished ? null : executableArtifactExport.target;
   // Live HTTP requests need only the published runtime artifact; they do not depend on export support.
-  const publishedRuntimeExecutable = executableArtifactExport.publishedTarget;
+  const publishedRuntimeExecutable = isUnpublished ? null : executableArtifactExport.publishedTarget;
+  const publicationActions = usePublicationActions({
+    context, definitionId, enabled: !documentAdapter, status: publicationStatus, onChanged: reloadPublicationStatus, setError
+  });
   const publishedRun = useExecutableWorkflowRun({
     context,
     onDispatchStart: () => { setStatus(""); setError(""); },
@@ -1646,7 +1650,8 @@ export function WorkflowEditor({
     ...(!documentAdapter && canUseBpmnInterchange ? [
       { id: "import-bpmn", group: "Import and export", label: "Import BPMN…", icon: <Upload size={15} />, disabled: busy, title: "Replaces this process", onSelect: () => bpmnFileInputRef.current?.click() },
       { id: "export-bpmn", group: "Import and export", label: "Export BPMN", icon: <Download size={15} />, onSelect: () => { void exportBpmn(); } }
-    ] : [])
+    ] : []),
+    ...publicationActions
   ];
   const dataViews = ([["variables", "Variables"], ["inputs", "Inputs"], ["outputs", "Outputs"]] as const).map(([id, label]) => ({
     id, label, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
@@ -1916,33 +1921,18 @@ export function WorkflowEditor({
           ) },
           ...dataViews,
           { id: "versions", label: "Versions", content: (
-            <div className="wf-properties-view wf-versions-view">
-              <section className="wf-properties-section">
-                <h3>Versions</h3>
-                <WorkflowVersionHistory
-                  definitionId={details.definition.id}
-                  versions={details.versions ?? []}
-                  latestVersionId={details.definition.latestVersionId}
-                  publishedVersionId={details.definition.publishedVersionId}
-                  workingDraft={Boolean(details.draft) && !editorDoc.pinned}
-                  workingDraftSourceVersion={details.definition.draftSourceVersion}
-                  loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
-                  weaver={documentAdapter ? undefined : versionWeaver}
-                />
-              </section>
-              {/* Mounted again on every visit, so it shows what is published now. */}
-              {!documentAdapter && canvasView === "versions" ? <section className="wf-properties-section">
-                <h3>Published</h3>
-                <WorkflowArtifactsPanel
-                  context={context}
-                  ai={ai}
-                  runInputEditors={runInputEditors}
-                  definitionId={details.definition.id}
-                  definitionName={details.definition.name}
-                  publishedArtifactId={publishedArtifactId}
-                  onPublicationChanged={reloadPublicationStatus}
-                />
-              </section> : null}
+            <div className="wf-versions-view">
+              <WorkflowVersionHistory
+                definitionId={details.definition.id}
+                versions={details.versions ?? []}
+                latestVersionId={details.definition.latestVersionId}
+                publishedVersionIds={publicationStatus.status === "active" ? publicationStatus.slots.map(slot => slot.versionId) : []}
+                workingDraft={Boolean(details.draft) && !editorDoc.pinned}
+                workingDraftSourceVersion={details.definition.draftSourceVersion}
+                catalog={catalog}
+                loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
+                weaver={documentAdapter ? undefined : versionWeaver}
+              />
             </div>
           ) },
           { id: "code", label: "Code", content: (

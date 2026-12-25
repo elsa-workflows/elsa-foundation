@@ -492,6 +492,11 @@ export function getChildSlots(activity: ActivityNode, catalog?: ActivityCatalogL
     }));
 }
 
+/** The steps the author placed inside an activity, at every depth. */
+export function countSteps(activity: ActivityNode, catalog?: ActivityCatalogLookup): number {
+  return getChildSlots(activity, catalog).reduce((sum, slot) => sum + slot.activities.reduce((inner, child) => inner + 1 + countSteps(child, catalog), 0), 0);
+}
+
 export function readStructureDesignFacet(activity: ActivityCatalogItem | null | undefined): StructureDesignFacet | null {
   return readStructureDesignFacetResult(activity).facet;
 }

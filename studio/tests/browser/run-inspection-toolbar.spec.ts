@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { inspectorOpener } from "../workflowEditor";
+import { inspectorOpener, inspectorTab } from "../workflowEditor";
 import { openExecutionInputs, openExecutionOutputs } from "./executionDetails";
 import axe from "axe-core";
 
@@ -82,7 +82,7 @@ for (const theme of ["light", "dark"]) test(`retains expanded evidence through p
   await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
   await expect(runtime.getByText(/^Live updates paused/)).not.toContainText("The workflow keeps running");
   await expect(runtime.getByRole("button", { name: "Resume live updates", exact: true })).toBeEnabled();
-  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await inspectorTab(page, "Inputs").click();
   await page.getByRole("tab", { name: "Test run", exact: true }).click();
   expect(await original!.evaluate(element => element.isConnected)).toBe(true);
   await expect(details).toHaveAttribute("open", "");
@@ -152,8 +152,7 @@ test("keeps configuration input focus when editing makes the attached run stale"
   await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-  await page.getByRole("tab", { name: "Activity", exact: true }).click();
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await inspectorTab(page, "Settings").click();
   const field = page.getByRole("textbox", { name: "Display name", exact: true });
   const original = await field.elementHandle();
   await field.fill("Edited activity");

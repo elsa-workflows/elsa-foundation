@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { editorViews, inspectorCloser, issueList, issuesToggle, openInspector } from "../workflowEditor";
+import { editorViews, inspectorCloser, inspectorTab, issueList, issuesToggle, openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 const cleanupRequestTimeout = 15_000;
@@ -52,9 +52,8 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   if (info.project.name.startsWith("narrow")) {
     await openInspector(page);
   }
-  const inspectorSections = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
-  await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
-  await expect(inspectorSections.getByRole("tab", { name: "Outputs", exact: true })).toHaveAttribute("aria-selected", "true");
+  await inspectorTab(page, "Outputs").click();
+  await expect(inspectorTab(page, "Outputs")).toHaveAttribute("aria-selected", "true");
   // A phone shows the inspector as a sheet over the canvas.
   if (info.project.name.startsWith("narrow")) {
     const collapse = inspectorCloser(page);
@@ -90,8 +89,7 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
 
   await notice.getByRole("button", { name: "Write Line · Text, go to input", exact: true }).click();
   await expect(designerTab).toHaveAttribute("aria-selected", "true");
-  await expect(inspectorSections.getByRole("tab", { name: "Inputs", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Copy Node ID", exact: true })).toBeVisible();
+  await expect(inspectorTab(page, "Inputs")).toHaveAttribute("aria-selected", "true");
   const text = page.getByRole("group", { name: "Text property", exact: true });
   await expect(text).toBeVisible();
   await expect(text).toContainText("variables.purchase.total");
@@ -110,7 +108,7 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
 
   // Keep validation navigation after rename's focus proof: a retained validation request must never supply rename focus.
   // Move to Outputs and focus the footer controls so this second action must itself reopen/focus Inputs.
-  await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
+  await inspectorTab(page, "Outputs").click();
   if (info.project.name.startsWith("narrow")) {
     await inspectorCloser(page).click();
   }
@@ -135,7 +133,7 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   await goToValidationInput.focus();
   await goToValidationInput.press("Enter");
   await expect(designerTab).toHaveAttribute("aria-selected", "true");
-  await expect(inspectorSections.getByRole("tab", { name: "Inputs", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(inspectorTab(page, "Inputs")).toHaveAttribute("aria-selected", "true");
   const validationInput = page.getByRole("group", { name: "Text property", exact: true });
   await expect(validationInput).toBeVisible();
   const validationEditor = validationInput.locator('[data-studio-code-editor-surface="codemirror"] .cm-content');
