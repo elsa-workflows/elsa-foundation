@@ -98,7 +98,7 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
 
   const panel = (side: StudioSidePanel, { title, content }: StudioEditorPanel) => <aside aria-label={title} data-studio-side-panel={side}
     onKeyDown={event => {
-      if (maximizedSidePanel || !isUnusedEscape(event)) return;
+      if (maximizedSidePanel && !phoneWidth || !isUnusedEscape(event)) return;
       event.preventDefault();
       if (phoneWidth) setSheet(null);
       else if (side === "inspector") focusOpener();
