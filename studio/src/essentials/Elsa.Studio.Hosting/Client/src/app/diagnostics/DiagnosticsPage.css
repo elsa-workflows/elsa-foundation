@@ -1,0 +1,5 @@
+.diagnostics-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--studio-space-3); margin: 0; padding: 0; list-style: none; }
+.diagnostics-tools a { display: grid; align-content: start; gap: var(--studio-space-1); height: 100%; padding: var(--studio-space-4); border: 1px solid var(--studio-border); border-radius: var(--studio-radius); background: var(--studio-surface); color: var(--studio-text); text-decoration: none; overflow-wrap: anywhere; }
+.diagnostics-tools a:hover { background: var(--studio-row-hover); }
+.diagnostics-tools strong { font-weight: 600; }
+.diagnostics-tools strong + span { color: var(--studio-text-muted); }

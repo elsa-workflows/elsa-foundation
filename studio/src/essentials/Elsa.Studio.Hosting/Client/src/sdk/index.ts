@@ -232,6 +232,8 @@ export type StudioNavigationRequirement = string | readonly string[];
 export interface StudioNavigationContribution extends StudioBackendAwareContribution {
   id: string;
   label: string;
+  /** What the user can do there, in one sentence. The Diagnostics overview shows it with its links. */
+  description?: string;
   path: string;
   activePathPrefix?: string;
   order?: number;
@@ -468,6 +470,7 @@ export interface StudioDiagnosticsWidgetProps<TSnapshot = unknown> {
 
 export interface StudioDiagnosticsWidgetContribution<TSnapshot = unknown> {
   id: string;
+  /** The Diagnostics overview shows it above the component. */
   title: string;
   order?: number;
   mode?: StudioDiagnosticsWidgetMode;

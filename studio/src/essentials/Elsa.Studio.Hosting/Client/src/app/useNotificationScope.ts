@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { StudioNotificationController } from "../sdk";
+import type { StudioNotificationController } from "@elsa-workflows/studio-sdk";
 import { notificationScopeKey, type LocalNotificationStorage } from "./notificationStorage";
 
 /**

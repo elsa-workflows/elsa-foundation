@@ -185,6 +185,7 @@ that loads its data in another way passes the same props.
 | `aside` | A part of the list chosen from a tree or a longer list, such as a folder. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
 | `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
+| `empty` | What the user sees when nothing exists yet. The title defaults to "No … yet"; give your own only when the list is empty for another reason, such as a server that is not connected. |
 | `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |
 | `notice` | Feedback on the last action on an item, above the list. The page scrolls to it when it appears, so name the item and leave `notice` out while there is none. Clear it when the next action starts, or a second failure stays out of view. |
@@ -239,7 +240,10 @@ export function RetentionPage({ savedDays, onSave }: { savedDays: string; onSave
 | `status` | The state of the item, as a `StatusChip`. |
 | `actions` | Actions on the whole item, beside the title. A section has its own `actions` and `description`. |
 | `breadcrumbs` | The way back to the list, as `StudioShellBreadcrumbs`. |
-| `notice` | Feedback on an action that isn't a save. |
+| `notice` | Feedback on an action that isn't a save. The page scrolls to it when it appears. |
+
+A section that lists entries, such as package feeds, shows them in a `StudioSectionTable`. It takes the `items`,
+`getKey`, `columns` and `rowActions` of a collection page, and its rows stack on a phone in the same way.
 
 Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
 On a page with `save`, when a value prevents the save, pass that field's `error` to its `StudioField`: the page then moves the focus to the first such field.
@@ -493,6 +497,7 @@ such as Overview in Diagnostics. Feature-area navigation forwards the same field
 so list every permission that gives the page a use, such as read and manage.
 
 Declare an `icon` for every page in a list. It sits in front of the page's name and on its workspace tab.
+A page under Diagnostics also needs a `description`: one sentence that the Diagnostics overview shows with its link.
 
 An area without accessible pages isn't shown, and an area with one page opens that page directly. On a screen of up
 to 1024px, or when the user hides the page list, an area opens its pages over the content. On a phone the areas are

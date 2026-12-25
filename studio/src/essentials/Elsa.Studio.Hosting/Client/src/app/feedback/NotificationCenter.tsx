@@ -1,9 +1,8 @@
-import { useStudioTimeZone } from "../../sdk/timeZone";
-import { formatStudioDate } from "../../sdk/timeZone";
+import { useStudioTimeZone, formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, X } from "lucide-react";
-import type { StudioNotificationController, StudioNotificationEntry } from "../../sdk";
+import type { StudioNotificationController, StudioNotificationEntry } from "@elsa-workflows/studio-sdk";
 import { notificationController } from "../notifications";
 import type { ToastDurationPreference } from "../toastDurationPreference";
 import { focusIfConnected, NotificationLevelIcon, notificationLevelLabel, runNotificationAction } from "./notificationShared";

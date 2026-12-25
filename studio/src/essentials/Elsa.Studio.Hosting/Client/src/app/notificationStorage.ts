@@ -1,4 +1,4 @@
-import { maxNotificationEntries, type AuthSession, type StudioNotificationEntry, type StudioNotificationLevel, type StudioNotificationLink, type StudioNotificationStorage } from "../sdk";
+import { maxNotificationEntries, type AuthSession, type StudioNotificationEntry, type StudioNotificationLevel, type StudioNotificationLink, type StudioNotificationStorage } from "@elsa-workflows/studio-sdk";
 
 export const notificationStorageKeyPrefix = "elsa-studio:notifications:v1:";
 

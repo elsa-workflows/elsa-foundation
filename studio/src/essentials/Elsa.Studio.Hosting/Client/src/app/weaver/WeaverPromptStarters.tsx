@@ -1,6 +1,6 @@
 import { StudioButton } from "@elsa-workflows/studio-ui";
 import React from "react";
-import type { StudioWeaverPromptStarterContribution } from "../../sdk";
+import type { StudioWeaverPromptStarterContribution } from "@elsa-workflows/studio-sdk";
 
 export function WeaverPromptStarters({
   prompts,

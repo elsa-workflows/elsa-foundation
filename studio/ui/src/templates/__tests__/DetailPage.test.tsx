@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioDetailPage, StudioPageSection, type StudioDetailPageProps } from "../DetailPage";
+import { StudioDetailPage, StudioPageSection, StudioSectionTable, type StudioDetailPageProps } from "../DetailPage";
 
 let unmount: (() => void) | null = null;
 afterEach(() => { unmount?.(); unmount = null; });
@@ -45,6 +45,30 @@ describe("StudioDetailPage", () => {
     refresh.focus();
     update({ title: "Renamed", onRefresh() {}, children: section });
     expect(document.activeElement).toBe(refresh);
+  });
+
+  it("keeps the focus on the page when the entry that had it is deleted", () => {
+    const table = (names: string[]) => <StudioPageSection title="Feeds"><StudioSectionTable title="Feeds" items={names} getKey={name => name}
+      columns={[{ id: "name", header: "Name", render: name => name }]} rowActions={{ getLabel: name => name, getItems: () => [] }} /></StudioPageSection>;
+    const { host, update } = render({ children: table(["One", "Two"]) });
+    host.querySelector<HTMLButtonElement>("button[aria-label='Actions for Two']")!.focus();
+    update({ children: table(["One"]) });
+    expect(document.activeElement?.className).toBe("studio-detail-sections");
+  });
+
+  it.each([
+    ["moves to", "button", "The test failed."],
+    ["leaves the focus in a field for", "input", ""]
+  ])("%s a notice that appears out of view", (_, focused, expected) => {
+    let top = -100;
+    HTMLElement.prototype.scrollIntoView = () => { top = 0; };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect);
+    const content = <><button>Test</button><input /></>;
+    const { host, update } = render({ children: content });
+    host.querySelector<HTMLElement>(focused)!.focus();
+    update({ children: content, notice: "The test failed." });
+    expect(document.activeElement?.textContent).toBe(expected);
+    vi.restoreAllMocks();
   });
 
   it("keeps the content when a refresh fails", () => {

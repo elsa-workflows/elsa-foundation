@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { StudioHttpClient, StudioModulesResponse } from "../../sdk";
+import type { StudioHttpClient, StudioModulesResponse } from "@elsa-workflows/studio-sdk";
 import { shellKeys } from "../queryKeys";
 
 // The shell boot manifest (`/_elsa/studio/modules`) served by the Studio host. Fetched through

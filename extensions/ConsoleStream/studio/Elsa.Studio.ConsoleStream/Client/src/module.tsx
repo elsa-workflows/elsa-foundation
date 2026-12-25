@@ -163,6 +163,7 @@ export function register(api: ElsaStudioModuleApi) {
   api.navigation.add({
     id: "console",
     label: "Console",
+    description: "Follow what the server and Studio write to their consoles.",
     path: "/diagnostics/console",
     activePathPrefix: "/diagnostics/console",
     parentId: "diagnostics",

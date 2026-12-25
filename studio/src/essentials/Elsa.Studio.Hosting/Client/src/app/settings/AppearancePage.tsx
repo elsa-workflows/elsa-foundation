@@ -1,6 +1,6 @@
 import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import React from "react";
-import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "../../sdk/timeZone";
+import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { appearanceModes, setAppearanceMode, useAppearanceMode, type AppearanceMode } from "../appearance";
 
 const modeLabels: Record<AppearanceMode, { label: string; description: string }> = {

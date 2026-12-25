@@ -92,6 +92,17 @@ export default tseslint.config(
     },
   },
   {
+    // The SDK and Studio's shell are separate bundles. Through a relative import, the shell would get a second copy of
+    // the SDK's classes and state, and `instanceof StudioHttpError` would never match.
+    files: ['studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/**/*.{ts,tsx}'],
+    ignores: ['**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(\\.\\./)+(sdk|auth)(/|$)', message: 'Import from @elsa-workflows/studio-sdk.' }],
+      }],
+    },
+  },
+  {
     ...studioModule,
     files: ['studio/src/essentials/**/*.tsx', 'extensions/*/studio/**/*.tsx'],
     // These screens predate the shared components. Take a module out when its screens are rebuilt.

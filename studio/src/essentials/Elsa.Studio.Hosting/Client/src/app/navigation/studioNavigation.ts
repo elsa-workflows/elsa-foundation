@@ -1,5 +1,5 @@
 import { Activity, PackagePlus, PackageSearch, Paintbrush } from "lucide-react";
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { compareNavigationItems, filterAccessibleNavigation, type NavigationAccess } from "./placement";
 
 const hostNavigation: StudioNavigationContribution[] = [
