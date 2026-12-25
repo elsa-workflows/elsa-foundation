@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pin, Plus, X } from "lucide-react";
-import { WorkspaceMenu, tabLabel, workspaceShortcuts, type WorkspaceMenuItem, type WorkspaceTabView } from "./WorkspaceTabMenu";
+import { ContextMenu, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { tabLabel, workspaceShortcuts, type WorkspaceTabView } from "./WorkspaceTabMenu";
 import "./workspace.css";
 
 export interface WorkspaceTabStripProps {
@@ -35,7 +36,6 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose,
   const [menuTabId, setMenuTabId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const tabRefs = useRef(new Map<string, HTMLElement>());
-  const menuAnchorRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setFocusedId(activeId);
@@ -73,11 +73,6 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose,
     tabRefs.current.get(id)?.querySelector<HTMLElement>('[role="tab"]')?.focus();
   }
 
-  function openTabMenu(id: string) {
-    menuAnchorRef.current = tabRefs.current.get(id) ?? null;
-    setMenuTabId(id);
-  }
-
   function onTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, tab: WorkspaceTabView, index: number) {
     const ids = tabs.map(candidate => candidate.id);
     if (event.altKey && event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
@@ -108,12 +103,12 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose,
         return;
       case "ContextMenu":
         event.preventDefault();
-        openTabMenu(tab.id);
+        setMenuTabId(tab.id);
         return;
       case "F10":
         if (event.shiftKey) {
           event.preventDefault();
-          openTabMenu(tab.id);
+          setMenuTabId(tab.id);
         }
         return;
     }
@@ -122,11 +117,11 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose,
   const menuTab = tabs.find(tab => tab.id === menuTabId);
   const menuTabIndex = menuTab ? tabs.indexOf(menuTab) : -1;
   const groupBounds = menuTab ? tabs.filter(tab => tab.pinned === menuTab.pinned) : [];
-  const menuItems: WorkspaceMenuItem[] = menuTab ? [
-    { id: "pin", label: menuTab.pinned ? "Unpin tab" : "Pin tab", hint: workspaceShortcuts.pinTab, onSelect: () => onPin(menuTab.id, !menuTab.pinned) },
-    { id: "move-left", label: "Move left", hint: "Alt+Shift+←", disabled: groupBounds[0]?.id === menuTab.id, onSelect: () => onMove(menuTab.id, menuTabIndex - 1) },
-    { id: "move-right", label: "Move right", hint: "Alt+Shift+→", disabled: groupBounds[groupBounds.length - 1]?.id === menuTab.id, onSelect: () => onMove(menuTab.id, menuTabIndex + 1) },
-    { id: "close", label: "Close tab", hint: workspaceShortcuts.closeTab, onSelect: () => onClose(menuTab.id) },
+  const menuItems: OverflowMenuItem[] = menuTab ? [
+    { id: "pin", label: menuTab.pinned ? "Unpin tab" : "Pin tab", shortcut: workspaceShortcuts.pinTab, onSelect: () => onPin(menuTab.id, !menuTab.pinned) },
+    { id: "move-left", label: "Move left", shortcut: "Alt+Shift+←", disabled: groupBounds[0]?.id === menuTab.id, onSelect: () => onMove(menuTab.id, menuTabIndex - 1) },
+    { id: "move-right", label: "Move right", shortcut: "Alt+Shift+→", disabled: groupBounds[groupBounds.length - 1]?.id === menuTab.id, onSelect: () => onMove(menuTab.id, menuTabIndex + 1) },
+    { id: "close", label: "Close tab", shortcut: workspaceShortcuts.closeTab, onSelect: () => onClose(menuTab.id) },
     { id: "close-others", label: "Close other tabs", disabled: tabs.every(tab => tab.id === menuTab.id || tab.pinned), onSelect: () => onCloseOthers(menuTab.id) },
     { id: "close-all", label: "Close all tabs", disabled: tabs.every(tab => tab.pinned), onSelect: onCloseAll }
   ] : [];
@@ -163,7 +158,7 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose,
               }}
               onContextMenu={event => {
                 event.preventDefault();
-                openTabMenu(tab.id);
+                setMenuTabId(tab.id);
               }}
             >
               <button
@@ -216,16 +211,10 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose,
       <button type="button" className="studio-workspace-tab-action studio-workspace-tab-new" aria-label="New tab" title={`New tab (${workspaceShortcuts.newTab}). Alt-click a link to open it in a tab.`} onClick={onNewTab}>
         <Plus size={15} aria-hidden="true" />
       </button>
-      <WorkspaceMenu
-        anchorRef={menuAnchorRef}
-        open={menuTab !== undefined}
-        label={menuTab ? `Actions for ${tabLabel(menuTab)}` : ""}
-        items={menuItems}
-        onClose={() => {
-          setMenuTabId(null);
-          if (menuTab) focusTab(menuTab.id);
-        }}
-      />
+      {menuTab ? <ContextMenu at={tabRefs.current.get(menuTab.id)!} label={`Actions for ${tabLabel(menuTab)}`} items={menuItems} onClose={() => {
+        setMenuTabId(null);
+        focusTab(menuTab.id);
+      }} /> : null}
     </div>
   );
 }

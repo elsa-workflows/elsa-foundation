@@ -1056,15 +1056,7 @@ export function ActivityGraphImplementationEditor({
       clientY={interactions.connectMenu.clientY}
       activities={availableActivities}
       elements={interactions.connectMenu.kind === "fromEmpty" ? elements : emptyGraphElements}
-      onPick={activity => {
-        // Empty single slots assign an activity; use the same descent as the cards and inspector.
-        if (slot?.cardinality === "single" && activities.length === 0 && interactions.connectMenu?.kind === "fromEmpty") {
-          interactions.setConnectMenu(null);
-          placeActivity(activity);
-        } else {
-          interactions.onConnectMenuPick(activity);
-        }
-      }}
+      onPick={interactions.onConnectMenuPick}
       onPickElement={interactions.onConnectMenuPickElement}
       onClose={() => interactions.setConnectMenu(null)}
     />

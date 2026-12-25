@@ -546,6 +546,19 @@
   color: var(--studio-text-muted);
 }
 
+.studio-menu-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--studio-text-muted);
+  font-family: inherit;
+  font-size: var(--studio-label-size);
+}
+
+@media (pointer: coarse) {
+  .studio-overflow-menu-item { min-height: 44px; }
+  .studio-menu-shortcut { display: none; }
+}
+
 .studio-split-button {
   display: inline-flex;
   flex: 0 0 auto;

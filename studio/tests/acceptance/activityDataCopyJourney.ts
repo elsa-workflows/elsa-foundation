@@ -166,8 +166,11 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     }
     // Right click preserves the real Flowchart multi-selection and opens the existing native action.
     await node("producer").click({ button: "right" });
-    const menu = page.getByRole("menu", { name: "Activity actions", exact: true });
+    const menu = page.getByRole("menu", { name: "Actions for 2 activities", exact: true });
     await expect(menu).toBeVisible(); await menu.getByRole("menuitem", { name: /Duplicate/ }).click();
+    // The copies are what the user goes on with.
+    for (const original of ["producer", "consumer"]) await expect(node(original)).not.toHaveClass(/(^|\s)selected(\s|$)/);
+    await expect(page.locator(".wf-canvas .react-flow__node.selected")).toHaveCount(2);
   }
   async function selectPair() {
     await s.canvas();

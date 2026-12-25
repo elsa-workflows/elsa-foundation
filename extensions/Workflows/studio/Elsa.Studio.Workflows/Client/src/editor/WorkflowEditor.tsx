@@ -80,7 +80,7 @@ import {
   isActivityClipboardShortcutBlocked,
   isWorkflowEditorKeyboardTarget
 } from "./clipboard/activityClipboardShortcuts";
-import { ActivityCanvasContextMenu } from "./ActivityCanvasContextMenu";
+import { CanvasContextMenu, type CanvasContextMenuTarget } from "./CanvasContextMenu";
 import { matchActivityClipboardShortcut } from "./clipboard/duplicateActivities";
 import { useActivityClipboard } from "./clipboard/useActivityClipboard";
 import { WorkflowAlert, WorkflowErrorDetail } from "../shared/WorkflowAlert";
@@ -661,11 +661,9 @@ export function WorkflowEditor({
   const {
     copy: copySelectedActivities,
     paste: pasteCopiedActivities,
+    hasCopy: hasCopiedActivities,
     duplicate: duplicateSelectedActivities,
-    canDuplicate: canDuplicateActivities,
-    contextMenu: activityContextMenu,
-    openContextMenu: openActivityContextMenu,
-    closeContextMenu: closeActivityContextMenu
+    canDuplicate: canDuplicateActivities
   } = useActivityClipboard({
     resourceKind: "workflow",
     draft,
@@ -677,9 +675,9 @@ export function WorkflowEditor({
     disabled: isUnsupportedDesigner || !canAddActivitiesToCanvas || scope?.slot.id === compensationStepsSlotId,
     definitionId,
     editDraft: editDraftAsCommand,
-    select: nodeId => {
-      select(nodeId);
-      if (nodeId) queueCanvasNodeFocus(nodeId);
+    select: nodeIds => {
+      canvas.selectNodes(nodeIds, nodeIds[0]);
+      queueCanvasNodeFocus(nodeIds[0]);
     },
     setStatus,
     storageScope: clipboardScope
@@ -689,11 +687,11 @@ export function WorkflowEditor({
     flushPendingHistory();
     deleteNodes(deletedNodes);
   }, [deleteNodes, flushPendingHistory]);
-  const deleteCanvasNode = useCallback((nodeId: string) => {
-    const node = nodes.find(candidate => candidate.id === nodeId);
-    if (!node) return;
-    onNodesDelete([node]);
-    if (nodes.length === 1) canvasRef.current?.focus({ preventScroll: true });
+  const deleteCanvasNodes = useCallback((nodeIds: string[]) => {
+    const deleted = nodes.filter(node => nodeIds.includes(node.id));
+    if (!deleted.length) return;
+    onNodesDelete(deleted);
+    if (nodes.length === deleted.length) canvasRef.current?.focus({ preventScroll: true });
   }, [nodes, onNodesDelete, canvasRef]);
 
   const setWorkflowStart = useCallback((nodeId: string, enabled: boolean) => {
@@ -855,10 +853,12 @@ export function WorkflowEditor({
   }, [draft, loadDraft]);
 
   const editorRootRef = useRef<HTMLDivElement | null>(null);
+  const [canvasMenu, setCanvasMenu] = useState<CanvasContextMenuTarget | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (templateNavigationPending || canvasView !== "designer" || editorDoc.pinned) return;
+      // An undo below the open menu could change what its actions are about.
+      if (canvasMenu || templateNavigationPending || canvasView !== "designer" || editorDoc.pinned) return;
       if (!(event.metaKey || event.ctrlKey)) return;
       const clipboardShortcut = matchActivityClipboardShortcut(event);
       if (clipboardShortcut === "copy") {
@@ -890,7 +890,7 @@ export function WorkflowEditor({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [templateNavigationPending, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities, undo, redo]);
+  }, [canvasMenu, templateNavigationPending, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities, undo, redo]);
 
   // Enter a slot from the inspector list or a canvas slot badge, along the planned frame path: a slot
   // holding a single canvas container is descended THROUGH (the canvas shows the container's contents),
@@ -1100,7 +1100,7 @@ export function WorkflowEditor({
         openAddStepMenu(anchor, { nodeId, handleId: portName });
       },
       duplicate: canDuplicateActivities ? nodeId => { duplicateSelectedActivities([nodeId]); } : undefined,
-      delete: deleteCanvasNode,
+      delete: nodeId => deleteCanvasNodes([nodeId]),
       setWorkflowStart,
       setAsStartNode: isFlowchartScope ? setStartNode : undefined
     };
@@ -1108,7 +1108,7 @@ export function WorkflowEditor({
     canAddActivitiesToCanvas,
     canCreateActivityFromPort,
     canDuplicateActivities,
-    deleteCanvasNode,
+    deleteCanvasNodes,
     duplicateSelectedActivities,
     isBpmnDesigner,
     isFlowchartScope,
@@ -1118,6 +1118,32 @@ export function WorkflowEditor({
     setStartNode,
     setWorkflowStart
   ]);
+
+  // Without editing there is nothing to offer, and an open menu holds back the shortcuts.
+  if (canvasMenu && !nodeActions) setCanvasMenu(null);
+
+  /** A right-click on one of several selected activities is about all of them. */
+  const openCanvasMenu = (event: { preventDefault(): void; clientX: number; clientY: number }, nodeId: string | null) => {
+    event.preventDefault();
+    const at = { x: event.clientX, y: event.clientY };
+    // The menu, and the activity picker after it, lead the focus back to where it was.
+    if (!nodeId) canvasRef.current?.focus({ preventScroll: true });
+    if (nodeId && !selectedCanvasNodeIds.includes(nodeId)) select(nodeId);
+    setCanvasMenu(nodeId ? { ...at, kind: "activities", nodeId } : { ...at, kind: "canvas" });
+  };
+  const nextPorts = canvasMenu?.kind === "activities"
+    ? nodes.find(node => node.id === canvasMenu.nodeId)?.data.sourcePorts.filter(port => !port.missing) ?? []
+    : [];
+  const addActivityFromCanvasMenu = () => {
+    const anchor = { clientX: canvasMenu!.x, clientY: canvasMenu!.y };
+    const nodeId = canvasMenu!.kind === "activities" ? canvasMenu!.nodeId : null;
+    if (scope?.slot.mode === "sequence") openSequenceInsertMenu(nodeId ? nodes.findIndex(node => node.id === nodeId) + 1 : nodes.length, anchor);
+    else if (nodeId) {
+      if (nextPorts.length > 1) setCanvasMenu({ kind: "outcomes", nodeId, ports: nextPorts, x: anchor.clientX, y: anchor.clientY });
+      else nodeActions!.addAfter(nodeId, nextPorts[0].name, anchor);
+    }
+    else openEmptyConnectMenu(anchor);
+  };
 
   const updateSelectedBpmnElement = useCallback((elementId: string, patch: Partial<BpmnElement>) =>
     updateScopeOwnerBpmnPayload(owner => updateBpmnElement(owner, elementId, patch)), [updateScopeOwnerBpmnPayload]);
@@ -1685,7 +1711,8 @@ export function WorkflowEditor({
                 if (activity) insertSequenceActivity(activity, index);
               }}
               onMove={moveSequenceActivity}
-              onDelete={deleteCanvasNode}
+              onDelete={nodeId => deleteCanvasNodes([nodeId])}
+              onContextMenu={canAddActivitiesToCanvas ? openCanvasMenu : undefined}
               onDuplicate={nodeId => duplicateSelectedActivities([nodeId])}
               onSetWorkflowStart={setWorkflowStart}
               onAddCollectionItem={addCollectionSlotItem}
@@ -1704,10 +1731,9 @@ export function WorkflowEditor({
               onDragOver: onCanvasDragOver,
               onDragLeave: onCanvasDragLeave,
               onDrop: onCanvasDrop,
-              onKeyDownCapture: event => activateWorkflowCanvasNode(event, nodeId => {
-                closeActivityContextMenu();
-                selectEditorNode(nodeId);
-              })
+              // The Menu key, while the canvas itself has the focus.
+              onContextMenu: nodeActions ? event => { if (event.target === event.currentTarget) openCanvasMenu(event, null); } : undefined,
+              onKeyDownCapture: event => activateWorkflowCanvasNode(event, selectEditorNode)
             }}
             edgeActions={edgeActions}
             availabilityLookup={availabilityLookup}
@@ -1729,29 +1755,21 @@ export function WorkflowEditor({
               onDragOver: onCanvasDragOver,
               onDragLeave: onCanvasDragLeave,
               onDrop: onCanvasDrop,
-              onPaneClick: () => {
-                closeActivityContextMenu();
-                select(null);
-              },
-              onPaneContextMenu: event => {
-                event.preventDefault();
-                closeActivityContextMenu();
-              },
+              onPaneClick: () => select(null),
+              onPaneContextMenu: nodeActions ? event => openCanvasMenu(event, null) : undefined,
               onNodeClick: (_, node) => {
-                closeActivityContextMenu();
                 if (runCanvas.attached) selectEditorNode(node.id);
                 else {
                   canvas.inspectSelectedNode(node.id);
                   revealEditorInspector();
                 }
               },
-              onNodeContextMenu: isUnsupportedDesigner || editorDoc.pinned ? undefined : (event, node) => {
+              onNodeContextMenu: nodeActions ? (event, node) => openCanvasMenu(event, node.id) : undefined,
+              onSelectionContextMenu: nodeActions ? (event, selected) => openCanvasMenu(event, selected[0].id) : undefined,
+              onEdgeContextMenu: nodeActions && isFlowchartDesigner ? (event, edge) => {
                 event.preventDefault();
-                const selectedIds = nodes.filter(candidate => candidate.selected).map(candidate => candidate.id);
-                const nodeIds = selectedIds.includes(node.id) ? selectedIds : [node.id];
-                if (!selectedIds.includes(node.id)) select(node.id);
-                openActivityContextMenu(event.clientX, event.clientY, nodeIds);
-              },
+                setCanvasMenu({ kind: "connection", edgeId: edge.id, x: event.clientX, y: event.clientY });
+              } : undefined,
               onNodeDragStop: isUnsupportedDesigner || editorDoc.pinned ? undefined : commitLayout,
               nodesConnectable: canCreateActivityFromPort,
               nodesDraggable: !isUnsupportedDesigner && !editorDoc.pinned,
@@ -1783,16 +1801,24 @@ export function WorkflowEditor({
                 onClose={() => setConnectMenu(null)}
               />
             ) : null}
-            {activityContextMenu ? (
-              <ActivityCanvasContextMenu
-                x={activityContextMenu.x}
-                y={activityContextMenu.y}
-                onDuplicate={() => duplicateSelectedActivities(activityContextMenu.nodeIds)}
-                onClose={closeActivityContextMenu}
-              />
-            ) : null}
             </>}
           />}
+          {canvasMenu ? <CanvasContextMenu
+            key={canvasMenu.kind}
+            target={canvasMenu}
+            selectedCount={selectedCanvasNodeIds.length}
+            addActivity={(canvasMenu.kind === "canvas" ? canDuplicateActivities || !scope : canCreateActivityFromPort && (scope?.slot.mode === "sequence" || nextPorts.length)) ? addActivityFromCanvasMenu : undefined}
+            addAfter={(nodeId, portName) => nodeActions?.addAfter(nodeId, portName, { clientX: canvasMenu.x, clientY: canvasMenu.y })}
+            setAsStart={isFlowchartScope && canvasMenu.kind === "activities" && canvasMenu.nodeId !== flowchartStartNodeId ? () => setStartNode(canvasMenu.nodeId) : undefined}
+            copy={copySelectedActivities}
+            canPaste={hasCopiedActivities()}
+            paste={() => pasteCopiedActivities(canvasMenu.kind === "activities" ? { insertAfterNodeId: canvasMenu.nodeId } : { at: canvas.toCanvasPosition(canvasMenu.x, canvasMenu.y) ?? undefined })}
+            duplicate={canDuplicateActivities ? duplicateSelectedActivities : undefined}
+            deleteActivities={() => deleteCanvasNodes(selectedCanvasNodeIds)}
+            insertActivity={edgeId => edgeActions.requestInsertActivity(edgeId, canvasMenu.x, canvasMenu.y)}
+            deleteConnection={edgeActions.deleteEdge}
+            onClose={() => setCanvasMenu(null)}
+          /> : null}
     </div>
   </StudioEditorWorkspace>;
 

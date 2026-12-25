@@ -330,6 +330,10 @@ links and buttons for distinct actions. Once the whole row opens with a pointer 
 with Enter or Space, remove name and Details buttons that duplicate that action. Tables used for display and rows with no default
 destination can keep their existing controls.
 
+Show a menu for a right-click with `ContextMenu`, rendered only while it is open. Give it the
+element or the place of the pointer. Listen to `contextmenu`, which a browser also sends for
+the Menu key and Shift+F10, and offer each action in a visible place too.
+
 ## States and behavior
 
 - On pages without a template, use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
