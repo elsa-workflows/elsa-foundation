@@ -44,6 +44,7 @@ import {
   describeCollectionForInput,
   describeDictionaryForInput,
   getLiteralDefaultValue,
+  hasAuthoredInput,
   isRepeaterOptOut,
   isStringType,
   readPortableExpressionDefinition,
@@ -1393,8 +1394,9 @@ function PropertyRow({
   >
     <SlidersHorizontal size={13} />
   </StudioButton> : null;
-  // An input that the activity itself declares sensitive is never recorded, so it has nothing to choose.
-  const sensitiveToggle = wrapped && !isMaskedInput(input) ? <SensitiveToggle
+  // An input that the activity itself declares sensitive is never recorded, so it has nothing to choose. The mark is part
+  // of an authored value: marking an unset input would store its default as if the author had typed it.
+  const sensitiveToggle = wrapped && hasAuthoredInput(activity, input) && !isMaskedInput(input) ? <SensitiveToggle
     label={input.displayName || input.name}
     argument={wrapped}
     disabled={readOnly}

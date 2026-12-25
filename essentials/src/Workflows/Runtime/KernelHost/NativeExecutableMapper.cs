@@ -41,7 +41,11 @@ public static partial class NativeExecutableMapper
         PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
 
     private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
-        policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+        policy.IsSensitive || NeedsMoreThanWithholding(policy);
+
+    // The host keeps a sensitive value out of recordings and run details. It has no way to honour these.
+    private static bool NeedsMoreThanWithholding(ValueProtectionPolicy policy) =>
+        policy.RequiresEncryption || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
         policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
 
     internal static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
@@ -1250,7 +1254,7 @@ public static partial class NativeExecutableMapper
                     $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
 
             var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
-            if (UnsupportedOutputPolicy(value.EffectivePolicy) || value.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+            if (NeedsMoreThanWithholding(value.EffectivePolicy) || value.Literal is { } literal && NeedsMoreThanWithholding(literal.Policy))
                 throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
                     "This Set Output cannot preserve its value's protection policy. Bind a value that can be stored inline.");
 

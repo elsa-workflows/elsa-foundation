@@ -20,6 +20,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 /// </remarks>
 internal sealed class KernelRunInspection(KernelRuns runs, IActivityRegistry? activities = null)
 {
+    private static readonly RecordableValues NothingToProtect = new(new Dictionary<string, RecordableStep>(), new Dictionary<string, RecordableValue>(), new HashSet<string>());
+
     /// <param name="HasNoIncident">
     /// The checkpoint shows that no step of the run raised an incident, so its journal need not be read for one. False
     /// when it may have one, or when the checkpoint could not be read.
@@ -71,6 +73,8 @@ internal sealed class KernelRunInspection(KernelRuns runs, IActivityRegistry? ac
 
     private RecordableValues? ReadProtection(WorkflowExecutable executable)
     {
+        // Studio follows a run by reading it every few seconds, so map the workflow only when it has something to show.
+        if (executable.WorkflowVariables.Count == 0 && executable.InputContract is not { Inputs.Count: > 0 }) return NothingToProtect;
         try
         {
             return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All, definition: null, activities).Recordable?.Value;

@@ -126,6 +126,10 @@ describe("the sensitive switch on property rows", () => {
     expect(onChange.mock.calls[1][0].method.argumentExtras).toEqual({ evaluatorType: "custom" });
   });
 
+  it("is absent on an input without a value, which it would otherwise fill in", () => {
+    expect(sensitive(renderPanel([methodInput()], { activity: activity({ method: undefined }) }))).toBeNull();
+  });
+
   it.each([{ isSensitive: true }, { isCredential: true }, { uiHint: "password" }])("is absent on an input the activity already protects (%o)", declaration => {
     expect(sensitive(renderPanel([methodInput(declaration)]))).toBeNull();
   });

@@ -246,10 +246,10 @@ public sealed class MappingStructureTests
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, true, null, null, "protection policy")]
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, "hidden", null, "protection policy")]
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, null, "retained", "protection policy")]
-    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool sensitive, string? redaction, string? retention, string reason)
+    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool encrypted, string? redaction, string? retention, string reason)
     {
         var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline,
-            isSensitive: sensitive, redactionMode: redaction, retentionPolicy: retention);
+            requiresEncryption: encrypted, redactionMode: redaction, retentionPolicy: retention);
         var executable = Executable(Sequence("root", Graph("approve", out _, outputDriver: driver, outputPolicy: policy)), Variable("v-out", "out"));
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));

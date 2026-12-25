@@ -843,7 +843,7 @@ function ArgumentsEditor({
               <td data-label="Sensitive">
                 <CheckboxCell
                   ariaLabel={`${namePrefix} sensitive`}
-                  title="Runs never record this value, and run details hide it"
+                  title="Runs never record this input, and run details hide it. A workflow output that you copy it to is still shown."
                   checked={item.isSensitive === true}
                   onChange={value => update(index, { isSensitive: value })}
                 />
