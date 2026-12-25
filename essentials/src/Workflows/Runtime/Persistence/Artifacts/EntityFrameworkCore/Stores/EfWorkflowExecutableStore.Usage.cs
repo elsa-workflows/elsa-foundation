@@ -1,13 +1,15 @@
+using Elsa.Persistence.EntityFramework;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
-// What a cleanup of unused executables (#7306) has to know: which executable runs which other one, and when each was last
-// saved. A save comes before the publish that refers to it.
+// What the cleanup of unused executables (EfUnusedRuntimeData) relies on: which executable runs which other one,
+// and when each was last saved.
 public sealed partial class EfWorkflowExecutableStore
 {
-    // Publishes that share a child would otherwise keep changing the same row. A cleanup has to wait much longer than this after a save.
+    // Publishes that share a child would otherwise keep changing the same row. The cleanup waits much longer than this after a save.
     private static readonly TimeSpan SaveTimePrecision = TimeSpan.FromMinutes(1);
 
     private long NowUtcTicks => (timeProvider ?? TimeProvider.System).GetUtcNow().UtcTicks;
@@ -34,9 +36,28 @@ public sealed partial class EfWorkflowExecutableStore
                 SchemaVersion = RuntimeSchemaWriteVersion.Artifact(context)
             });
             // A child in the same batch is staged already. One that is not stored makes the publish fail, not the save.
-            if (await FindCoordinationAsync(scope, childId, CreateId(scope, childId), cancellationToken) is { } child &&
-                context.Entry(child).State == EntityState.Unchanged)
-                StageSavedAgain(child, scope, childId);
+            await StageNeededAsync(childId, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Stages in the caller's transaction that the executable is needed again: a deletion that has begun is taken back, or makes
+    /// the save conflict. False when the executable is not stored.
+    /// </summary>
+    internal async Task<bool> StageNeededAsync(string artifactId, CancellationToken cancellationToken)
+    {
+        var scope = RequireScope();
+        if (await FindCoordinationAsync(scope, artifactId, CreateId(scope, artifactId), cancellationToken) is not { } row) return false;
+        if (context.Entry(row).State == EntityState.Unchanged) StageSavedAgain(row, scope, artifactId);
+        return true;
+    }
+
+    /// <summary>Deletes the executable under its guard. <paramref name="tryDeleteUsers"/> runs in the same transaction and can still refuse.</summary>
+    internal async Task<bool> DeleteAsync(WorkflowExecutableDeletionGuard guard, DateTimeOffset now, Func<Task<bool>> tryDeleteUsers,
+        CancellationToken cancellationToken)
+    {
+        var scope = RequireScope();
+        return await LoadPairAsync(scope, guard.ArtifactId, cancellationToken) is { } pair &&
+            await DeletePairAsync(scope, guard.ArtifactId, guard, now, pair.Artifact.IncarnationId, cancellationToken, tryDeleteUsers);
     }
 }

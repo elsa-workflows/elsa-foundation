@@ -73,7 +73,7 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
             () =>
             {
                 var planned = replaced is null
-                    ? _authority.PlanDeactivation(new(slot.WorkflowDefinitionId, slot.SlotName, revert.Source, slot.Revision, revert.UpdatedAt))
+                    ? _authority.PlanDeactivation(new(slot.WorkflowDefinitionId, slot.SlotName, revert.Source, slot.Revision, revert.UpdatedAt), undo: true)
                     : _authority.PlanActivation(new(
                         slot.WorkflowDefinitionId,
                         slot.SlotName,
