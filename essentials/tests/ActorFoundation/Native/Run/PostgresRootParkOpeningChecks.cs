@@ -21,7 +21,6 @@ internal static class PostgresRootParkOpeningChecks
         internal bool ObserveNext { get; set; }
         internal bool ObserveParkInbox { get; set; }
         internal int Quoted { get; private set; }
-        internal bool SkippedKeptScan { get; private set; }
         internal bool ArrivalsUseKeptIndex { get; private set; }
         internal bool ParkInboxUsesKeptIndex { get; private set; }
 
@@ -29,7 +28,7 @@ internal static class PostgresRootParkOpeningChecks
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             var inbox = ObserveParkInbox && command.CommandText.Contains("CROSS JOIN (VALUES (0::smallint), (1::smallint))", StringComparison.Ordinal);
-            var quote = ObserveNext && command.CommandText.Contains("WITH arrivals AS MATERIALIZED", StringComparison.Ordinal);
+            var quote = ObserveNext && command.CommandText.Contains("octet_length(", StringComparison.Ordinal);
             if (!inbox && !quote)
                 return result;
             await using var explain = ((NpgsqlCommand)command).Clone();
@@ -45,11 +44,8 @@ internal static class PostgresRootParkOpeningChecks
                 return result;
             }
             ObserveNext = false;
-            var arrivals = nodes.Single(node => node.TryGetProperty("Subplan Name", out var name) && name.GetString() == "CTE arrivals");
-            Quoted = arrivals.GetProperty("Actual Rows").GetInt32();
-            ArrivalsUseKeptIndex = Plans(arrivals).Any(UsesKeptIndex);
-            SkippedKeptScan = nodes.Any(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "elsa_engine_message" &&
-                node.GetProperty("Actual Loops").GetInt32() == 0);
+            Quoted = nodes[0].GetProperty("Actual Rows").GetInt32();
+            ArrivalsUseKeptIndex = nodes.Any(UsesKeptIndex);
             return result;
 
             static bool UsesKeptIndex(JsonElement node) =>
@@ -457,9 +453,9 @@ internal static class PostgresRootParkOpeningChecks
             recoveryQuote.ObserveNext = true;
             await using (var pager = await Own("recover-page"))
                 await Drive(pager, row => row is { Revision: 5 });
-            Check(recoveryQuote.Quoted == InMemoryStore.ParkPageLimit + 1 && recoveryQuote.SkippedKeptScan && recoveryQuote.ArrivalsUseKeptIndex,
-                $"the PostgreSQL row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index and opens no bodies " +
-                $"(quoted {recoveryQuote.Quoted}, kept index {recoveryQuote.ArrivalsUseKeptIndex}, skipped scan {recoveryQuote.SkippedKeptScan})");
+            Check(recoveryQuote.Quoted == InMemoryStore.ParkPageLimit + 1 && recoveryQuote.ArrivalsUseKeptIndex,
+                $"the PostgreSQL row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index " +
+                $"(quoted {recoveryQuote.Quoted}, kept index {recoveryQuote.ArrivalsUseKeptIndex})");
             Check((await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop))[^1] is { Revision: 5, Entries: """{"Outcome":"refused","Operation":"recover-page","Reason":"page"}""" } &&
                 (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop)) is { Status: InstanceStatus.Faulted, Fault: fault, State: original } &&
                 await ReadParkMark(before.Actor.Id) == opened && (await reads.GetAsync(tenant, actor, stop))?.Park == parked.Park,
@@ -571,11 +567,8 @@ internal static class PostgresRootParkOpeningChecks
                     """, stop);
             Check(await Send(sibling, "recover-bytes", new(neighborSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "ingress admits a recover of two arrivals over 4 MiB");
-            recoveryQuote.ObserveNext = true;
             await using (var large2 = await Own("large-page"))
                 await Drive(large2, row => row?.Revision == neighborParked.Revision + 2, sibling);
-            Check(recoveryQuote.Quoted == 2 && recoveryQuote.SkippedKeptScan,
-                $"the PostgreSQL byte-limit refusal quotes both sizes and skips the kept-envelope scan (quoted {recoveryQuote.Quoted}, skipped {recoveryQuote.SkippedKeptScan})");
             Check((await store.ReadJournalOfAsync(0, neighborId, 0, stop))[^1].Entries ==
                     """{"Outcome":"refused","Operation":"recover-bytes","Reason":"page"}""" &&
                 (await store.ReadFirstRootAsync(tenant.Tenant, sibling.Id, stop)) is { Status: InstanceStatus.Faulted },
@@ -601,14 +594,9 @@ internal static class PostgresRootParkOpeningChecks
                 var journal = await store.ReadJournalOfAsync(0, turn.Instance, 0, token);
                 var mark = await ReadParkMark(turn.Instance);
                 await Refused(ownerStore, batch with { Epoch = batch.Epoch - 1 }, "a stale epoch refuses the recover", token);
-                await ChangedEnvelopeRefused(ownerStore, batch, physical.First(row => row.KeptBy == (short)ParkKeepReason.Arrived && row.Payload == payload),
-                    "a kept payload changed after the poll refuses the recover", token);
-                await TriggerRefused(ownerStore, batch, "BEFORE UPDATE OF \"ReleasedBy\" ON \"elsa_engine_message\"",
-                    // The raw command is formatted, so the payload literal doubles its braces.
-                    "IF NEW.\"Payload\" = '{{}}' THEN RETURN NULL; END IF; RETURN NEW;", "a trigger that vetoes one restore refuses the recover", token);
-                await Bypass($"""UPDATE "elsa_engine_actor" SET "ParkAt" = "ParkAt" + 1 WHERE "Id" = {turn.Instance}""", token);
-                try { await Refused(ownerStore, batch, "a Park mark moved after the poll refuses the recover at bind", token); }
-                finally { await Bypass($"""UPDATE "elsa_engine_actor" SET "ParkAt" = "ParkAt" - 1 WHERE "Id" = {turn.Instance}""", token); }
+                await Bypass($"""UPDATE "elsa_engine_actor" SET "Revision" = "Revision" + 1 WHERE "Id" = {turn.Instance}""", token);
+                try { await Refused(ownerStore, batch, "a workflow that changed after the poll refuses the recover", token); }
+                finally { await Bypass($"""UPDATE "elsa_engine_actor" SET "Revision" = "Revision" - 1 WHERE "Id" = {turn.Instance}""", token); }
 
                 // The recover commits only with the outcome entry of its own command.
                 foreach (var (entry, other) in new (string?, string)[]

@@ -35,7 +35,6 @@ internal static partial class SqliteHostLifetimeChecks
             var compoundKeep = await AdmitAsync("compound-keep", "compound-keep");
             var exhausted = await AdmitAsync("exhausted", "exhausted");
             var withJob = await AdmitAsync("outstanding", "running");
-            var leftovers = await AdmitAsync("leftovers", "plain");
             var protectionReads = 0;
             var executor = new ParkOpeningActor(protection: header =>
             {
@@ -49,7 +48,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 await first.StartAsync(token);
                 await WaitAsync(first, plain, 1);
-                foreach (var root in new[] { delete, pair, protectedActor, large, largeDelete, compoundRetire, compoundKeep, exhausted, withJob, leftovers })
+                foreach (var root in new[] { delete, pair, protectedActor, large, largeDelete, compoundRetire, compoundKeep, exhausted, withJob })
                 {
                     await WaitAsync(first, root, 1);
                     Require(await ingress.SendAsync(scope, new Contract.Target.Ref(root), "poison", "fail", cancellationToken: token) is
@@ -88,13 +87,13 @@ internal static partial class SqliteHostLifetimeChecks
             var outstanding = CallAsync(withJob, "outstanding", Contract.Kinds.Terminate, (await ReadAsync(withJob)).Selection!);
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
-            var observation = new ParkReadObservation("bounded-park-page");
+            var observation = new ParkReadObservation("octet_length(");
             var probe = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
             await probe.PrepareOwnerAsync(token);
             probe.BindSqliteWorkerNode();
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
             var polled = await probe.PollAsync(0, probeFence.Epoch, TimeSpan.Zero, 20, token);
-            Require(polled.Messages.Any(item => item.Message is { Id: "large-delete", Operator.RootParkFacts: { Page: 2, FitsPage: false } }) &&
+            Require(polled.Messages.Any(item => item.Message is { Id: "large-delete", Operator.RootParkFacts: { Page: { Rows: 2, Fits: false } } }) &&
                 observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
                     step.Contains("Target=?", StringComparison.Ordinal)),
                 "SQLite quotes the byte-limited page through its actor-scoped kept-row index");
@@ -158,16 +157,6 @@ internal static partial class SqliteHostLifetimeChecks
                             AND "Entries" = {Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = "compound-keep", Cleared = InMemoryStore.ParkPageLimit + 1 })})
                         AS "Value"
                     """).SingleAsync(token), "the last page retires one compound root and leaves the protected root Cancelled with its two outcomes");
-            var leftoverActor = (await store.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!.Actor.Id;
-            using (var probed = new SqliteLeftoverProbe(leftoverActor, "i.\"ParkClearing\" IS NOT DISTINCT FROM"))
-            {
-                Require(await ingress.SendAsync(scope, new Contract.Target.Ref(leftovers), "leftovers", Contract.Kinds.Terminate,
-                    Command(leftovers, (await ReadAsync(leftovers)).Selection!), cancellationToken: token) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted }, "a Terminate is admitted for the run that gets leftovers");
-                Require(await WaitAsync(owner, leftovers, 3) is { Revision: 3, Status: InstanceStatus.Cancelled, Jobs: null, Children: null } &&
-                    probed.Reads == SqliteLeftoverProbe.Leftovers.Length + 1,
-                    $"a Park does not end with jobs, children, handles or a subscription, and ends once they are gone ({probed.Reads} reads)");
-            }
             var originalEpoch = (await FenceAsync(file, token)).Epoch;
             await owner.StopAsync(token);
             Require(owner.LastError is null, "the first page owner stops with the clearing and its continuation committed");

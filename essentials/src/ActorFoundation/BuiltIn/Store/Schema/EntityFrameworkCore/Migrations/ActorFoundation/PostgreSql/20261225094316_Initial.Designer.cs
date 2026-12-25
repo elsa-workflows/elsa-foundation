@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.PostgreSql
 {
     [DbContext(typeof(ActorFoundationPostgreSqlDbContext))]
-    [Migration("20261225071511_Initial")]
+    [Migration("20261225094316_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -742,10 +742,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
-                    b.Property<string>("ParkLiveJob")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
                     b.Property<long?>("ParkRevision")
                         .HasColumnType("bigint");
 
@@ -1446,29 +1442,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                             t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Request", "length(\"Request\") = 64");
                         });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)")
-                        .UseCollation("C");
-
-                    b.Property<long>("InboxScope")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Actor")
-                        .IsRequired()
-                        .HasMaxLength(191)
-                        .HasColumnType("character varying(191)")
-                        .UseCollation("C");
-
-                    b.HasKey("Id", "InboxScope");
-
-                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor");
-
-                    b.ToTable("elsa_engine_protected_timed_job", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PublicEventHostEntity", b =>

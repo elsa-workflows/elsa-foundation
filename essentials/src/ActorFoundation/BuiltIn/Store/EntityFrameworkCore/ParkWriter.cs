@@ -15,8 +15,6 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal sealed class ParkWriter(KernelDb db, ActorFoundationDbContext engine, RootParkOpening park)
 {
-    private readonly string? _failedResult = park.Inputs is [{ FoundationJobResult: true } result] ? ParkStorageId(result) : null;
-
     /// <summary>False when the workflow or its messages are no longer what it failed on. The caller then rolls back.</summary>
     internal static async Task<bool> TrySaveAsync(KernelDb db, RootParkOpening park, CancellationToken token)
     {
@@ -29,7 +27,7 @@ internal sealed class ParkWriter(KernelDb db, ActorFoundationDbContext engine, R
         if (await HeldWorkflow.HoldAsync(db, engine, park.Root, token) is not { } workflow || !IsWhatFailed(workflow.Row)) return false;
         var row = workflow.Row;
         var inbox = new WorkflowInbox(db, engine, row);
-        if (park.Opening) await OpenAsync(row, token);
+        if (park.Opening) Open(row);
         (row.Revision, row.WriteRevision) = (park.JournalRevision, park.JournalRevision);
 
         if (!await inbox.KeepAsync(park.Root.Reference, park.Inputs, park.Reason, park.SelfIssuer, token) ||
@@ -47,22 +45,11 @@ internal sealed class ParkWriter(KernelDb db, ActorFoundationDbContext engine, R
             ? row.Status == (int)InstanceStatus.Running && row.ParkAt is null
             : row.Status == (int)InstanceStatus.Faulted && row.ParkAt is not null && row.ParkClearing is null && row.Fault == park.EncodedFault);
 
-    /// <summary>The workflow's jobs go on while it is parked. The park remembers them, and the result that it failed on.</summary>
-    private async Task OpenAsync(StoredActor row, CancellationToken token)
+    /// <summary>The workflow's jobs go on while it is parked. The park remembers the job result that the workflow failed on.</summary>
+    private void Open(StoredActor row)
     {
         (row.Status, row.Fault, row.ParkAt, row.ParkRevision) = ((int)InstanceStatus.Faulted, park.EncodedFault, db.FencedAt, park.JournalRevision);
-        if (_failedResult is not null)
-        {
-            row.ParkJobResult = _failedResult;
-            await engine.Set<ProtectedTimedJobEntity>()
-                .Where(job => job.Actor == row.Id && job.InboxScope == RootTimedJobScope && job.Id == _failedResult).ExecuteDeleteAsync(token);
-        }
-        if (WithoutConsumedJob(park.Jobs, row.Id, _failedResult) is { } jobs &&
-            await ReadLiveRootJobAsync(db, row.Id, row.Partition, park.Model, jobs, token) is { } live)
-        {
-            row.ParkLiveJob = live.Proof;
-            await ProtectLiveJobAsync(db, row.Id, row.Partition, live, token);
-        }
+        if (park.Inputs is [{ FoundationJobResult: true } result]) row.ParkJobResult = ParkStorageId(result);
     }
 
     /// <summary>Keeps the event that the workflow failed to publish.</summary>

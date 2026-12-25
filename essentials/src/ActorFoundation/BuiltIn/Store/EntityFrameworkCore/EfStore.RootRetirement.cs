@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Kernel.Foundation.Contracts;
@@ -87,26 +86,12 @@ public sealed partial class EfStore
             header.Labels.ToDictionary(StringComparer.Ordinal))));
     }
 
-    // S5b-3a: a Terminate-then-delete of a parked root clears the Park's last kept rows, ends it Cancelled and retires it in
-    // one commit: the Park mark, the open clearing (if any) and the kept set must be the ones the command was decided on.
-    // S5b-3b: a Delete that names the Park retires it the same way, still Faulted; both write the terminal mark the
-    // retirement marker's residue check reads.
-    internal sealed record ParkedRetirement(FoundationParkMark Mark, string KeptDigest, string? Clearing, long Cleared, int Count);
-
-    internal sealed record RootRetirement(WorkerRoot Root, RootImage Current, Message Command, long Position = 0, ParkedRetirement? Park = null,
-        bool WithheldInputs = false, FoundationSelfIssuer? SelfIssuer = null)
-        : QualifiedRootCheckpoint(-1)
+    /// <summary>Deletes a workflow. Its deletion takes <paramref name="Position"/> in the journal.</summary>
+    internal sealed record RootRetirement(WorkerRoot Root, RootImage Current, Message Command, long Position = 0,
+        bool WithheldInputs = false) : QualifiedRootCheckpoint(-1)
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) =>
-            Position > 0 && await RootRetirementStatements.For(db).BindRetirementAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => DeletionWriter.TrySaveAsync(db, this, token);
     }
-
-    internal static Task<bool> HasRootRetirementInboxResidueAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                AND NOT "Done" AND ("InboxScope" <> {InboxKey.FoundationOccurrenceScope} OR "KeepUntil" IS NULL OR "EventMatch" IS NOT NULL))
-            AS "Value"
-            """).SingleAsync(token);
 
     private async Task<PreparedRoot?> PrepareRootRetirementAsync(WorkerRoot root, TurnCommit turn, CancellationToken token)
     {
@@ -131,15 +116,15 @@ public sealed partial class EfStore
         {
             // A Terminate-then-delete, or a Delete, that names the parked root's Park, whose kept rows fit this commit.
             if (stamp is not null || command.Operator is not { RootParkMark: { } mark, RootParkWindow: >= 0 } ||
-                facts.Mark != mark || facts.Outstanding || facts.Residue && !command.Operator.RootParkClear || !facts.FitsPage || facts.Clearing != (command.Operator.RootParkClear ? command.Id : null) ||
+                facts.Mark != mark || facts.Outstanding || facts.Residue && !command.Operator.RootParkClear || !facts.Page.Fits || facts.Clearing != (command.Operator.RootParkClear ? command.Id : null) ||
                 command.Operator.RootParkClear && command.ReplyTo is not null)
                 throw RootShape();
-            if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null, TerminalAt: null } || current.Revision != turn.Expected)
-                return null;
+            if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null, TerminalAt: null } || current.Revision != turn.Expected ||
+                facts.Revision != turn.Expected) return null;
             if (marker != CreationProtocol.Retire(WorkerRow(root, current) with { Status = termination ? InstanceStatus.Cancelled : current.Status }))
                 throw RootShape();
-            return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal), new RootRetirement(root, current,
-                WithoutParkFacts(command)!, Park: new(mark, facts.KeptDigest, facts.Clearing, facts.Cleared, facts.Arrived + facts.Consumed)));
+            return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
+                new RootRetirement(root, current, WithoutParkFacts(command)));
         }
         if (current is null || current.Revision != turn.Expected ||
             (current.Status == InstanceStatus.Running ? !termination || current.TerminalRevision is not null || current.TerminalAt is not null :
@@ -152,6 +137,6 @@ public sealed partial class EfStore
             throw RootShape();
 
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal), new RootRetirement(root, current, command,
-            WithheldInputs: current.Status == InstanceStatus.Running && AuthoredWithholding(root, current), SelfIssuer: RootSelfIssuer));
+            WithheldInputs: current.Status == InstanceStatus.Running && AuthoredWithholding(root, current)));
     }
 }

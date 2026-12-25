@@ -4038,20 +4038,20 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _caughtUp = false;
             _woken = true;
         }
-        if (unit.FoundationKeep is not null && unit.Slot is { } keeping &&
-            keeping.Inbox.Where(item => item.Durable && !item.Taken && item.Message.Operator?.RootParkFacts is { Rereads: true }).ToArray() is { Length: > 0 } stale)
+        if (unit.Row is { Status: InstanceStatus.Faulted, Retired: false, FoundationDispatchHeader: { Terminal: null, RefreshTerminal: false } } &&
+            unit.Slot is { } stillParked && stillParked.Inbox.Where(item => item.Durable && !item.Taken && item.Message.Operator?.RootParkFacts is not null)
+                .ToArray() is { Length: > 0 } stale)
         {
-            // S5b: a keep changes the kept set, so a Park command read ahead of it carries stale Park facts. Where the store
-            // marks such a command unseen in the keep's commit (Rereads), the next poll reads it again with fresh facts.
+            // What the other commands on this park were read with no longer holds. The store returns them, so the next poll reads them again.
             foreach (var item in stale) Forget(item);
             if (_polling && !Has(Flaw.PollRace)) _retiredRootsDuringPoll.Add(unit.Instance);
             _caughtUp = false;
             _woken = true;
         }
-        if (unit.Consumed is [{ Message.Operator.RootParkFacts.ClearsInPages: true }] &&
+        if (unit.Consumed is [{ Message.Operator.RootParkFacts: not null }] &&
             unit.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true && unit.Slot is { } opened)
         {
-            // The store marks every withheld input unseen at Open. Drop the local copies and any poll response
+            // The store marks every withheld input unseen when a clearing begins. Drop the local copies and any poll response
             // still in flight, so ordinary deliveries and private continuations are sampled again under the clearing.
             foreach (var item in opened.Inbox.Where(item => item.Durable && !item.Taken &&
                 (item.Message.Operator is null || item.Message.FoundationRootChildInput)).ToArray())

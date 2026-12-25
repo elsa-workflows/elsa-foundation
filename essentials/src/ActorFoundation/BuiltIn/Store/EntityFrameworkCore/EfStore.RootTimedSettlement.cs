@@ -9,7 +9,7 @@ public sealed partial class EfStore
     {
         await using var db = create();
         await RequireSqliteOperationalFormatAsync(db, token);
-        return await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        return await EngineDialect.For(db).ReadTimeAsync(db, token);
     }
 
     private static string? DeadlineActor(InboxKey key)
@@ -115,12 +115,5 @@ public sealed partial class EfStore
             header.TypeData, header.Labels, turn.Journal, recalls: turn.FoundationSelfRecalls?.Select(key => key.Id).ToArray(),
             jobState: new(row.Jobs, row.NextJobGeneration), jobCompletion: completion, timedJob: true);
         return prepared with { JournalTurn = prepared.JournalTurn! with { Sent = wires } };
-    }
-
-    internal static async Task<bool> DeleteRootTimedRowsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)
-    {
-        // The protection references the message, so it goes first. A refusal rolls both back.
-        await ReleaseProtectedTimedJobsAsync(db, actor.Id, ids, token);
-        return await RootSelfStatements.For(db).DeleteTimedInputsAsync(db, actor, ids, token) == ids.Length;
     }
 }

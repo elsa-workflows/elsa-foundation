@@ -46,12 +46,6 @@ internal interface IWorkerAssignmentTransaction
     /// <summary>The job's ticket, or null when the actor no longer waits for the job.</summary>
     Task<Message?> ReadTicketAsync(WorkerJobIdentity job, CancellationToken token);
 
-    /// <summary>
-    /// As <see cref="ReadTicketAsync"/>, and keeps the ticket and the message of its <paramref name="deadline"/> unchanged. When the
-    /// actor is parked, both must be the ones that its park protects.
-    /// </summary>
-    Task<Message?> HoldTicketAsync(WorkerJobIdentity job, StoredJobActor actor, long deadline, CancellationToken token);
-
     /// <summary>The state of the job's actor, or null when it has none.</summary>
     Task<string?> ReadActorStateAsync(WorkerJobIdentity job, CancellationToken token);
 
@@ -83,7 +77,7 @@ internal interface IWorkerAssignmentTransaction
     /// <summary>
     /// Ends the held job: its result replaces the held ticket and deadline in the actor's inbox, and a receipt replaces its slot.
     /// </summary>
-    Task AcceptResultAsync(WorkerJobIdentity job, StoredJobActor actor, string payload, WorkerResultReceipt receipt, CancellationToken token);
+    Task AcceptResultAsync(WorkerJobIdentity job, string payload, WorkerResultReceipt receipt, CancellationToken token);
 
     /// <summary>Whether a receipt of the tenant ended at <paramref name="now"/> or earlier.</summary>
     Task<bool> HasExpiredReceiptAsync(string tenant, long now, CancellationToken token);
@@ -131,10 +125,8 @@ internal readonly record struct JobActorState(InstanceStatus Status, bool Retire
 /// <summary>A job's actor as stored.</summary>
 /// <param name="Generated">Whether a workflow created the actor from its own checkpoint.</param>
 /// <param name="Jobs">The jobs that the actor waits for.</param>
-/// <param name="ParkedJobs">The proof of the jobs that go on while the actor is parked.</param>
-/// <param name="ParkedResult">The id of the result that failed when the actor parked.</param>
 internal sealed record StoredJobActor(JobActorState State, string Reference, string Fingerprint, bool Generated, string Model, string TypeData,
-    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, string? Jobs, string? ParkedJobs, string? ParkedResult);
+    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, string? Jobs);
 
 /// <summary>A job as stored. Without a slot it waits, unless it has a receipt.</summary>
 /// <param name="AttemptNumber">Every attempt that a worker got.</param>

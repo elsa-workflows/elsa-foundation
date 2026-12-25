@@ -809,7 +809,7 @@ public sealed partial class EfStore
                 turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
                 turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn))
                 throw RootShape();
-            return new(null, new ParkedTimedJobCheckpoint(root, completion, turn.Consumed));
+            return new(null, new ParkedTimedJobCheckpoint(root, completion));
         }
         // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)

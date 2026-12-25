@@ -27,7 +27,7 @@ internal static class NativeTerminalJobRecallChecks
     private enum End { Threshold, ExplicitFinish, Fault }
     private sealed record Shape(string Name, bool Timer, bool Job, End Outcome = End.Threshold);
     internal sealed record Ended(Contract.ActorRef Actor, string Case, string Event, long Revision, bool Faulted);
-    private sealed record Checkpoint(long Revision, long? TerminalRevision, int Pending, int Protected, int Waits);
+    private sealed record Checkpoint(long Revision, long? TerminalRevision, int Pending, int Waits);
 
     internal static void AddTo(WorkflowRegistry registry)
     {
@@ -71,7 +71,7 @@ internal static class NativeTerminalJobRecallChecks
                 if (first.Pending == pending && first.Waits == 1 && (!shape.Job || JobEntries.Count > prior)) break;
                 await Task.Delay(20, token);
             } while (true);
-            if (first.TerminalRevision is not null || first.Protected != 0 || !ExpectedEntries())
+            if (first.TerminalRevision is not null || !ExpectedEntries())
                 throw new InvalidOperationException($"{name} did not reach one live occurrence with its original pending rows.");
             Console.WriteLine($"ok {name} has {first.Pending} pending inbox rows and one event subscription before the winner");
 
@@ -90,11 +90,11 @@ internal static class NativeTerminalJobRecallChecks
             // Durable commits the Event before the explicit terminal step; the threshold winner ends in its Event turn.
             var terminalRevision = first.Revision + (mode == Modes.Durable && shape.Outcome != End.Threshold ? 2 : 1);
             var faulted = shape.Outcome == End.Fault;
-            if (!MatchesEnd(view, faulted) || after != new Checkpoint(terminalRevision, terminalRevision, 0, 0, 0) || !ExpectedEntries())
-                throw new InvalidOperationException($"Expected {name} to end once with no pending rows, protection, wait or repeated worker entry. " +
+            if (!MatchesEnd(view, faulted) || after != new Checkpoint(terminalRevision, terminalRevision, 0, 0) || !ExpectedEntries())
+                throw new InvalidOperationException($"Expected {name} to end once with no pending rows, wait or repeated worker entry. " +
                     $"Got {view!.Header.Status}, parked={view.Park is not null}, {after} ({view.Header.Fault}).");
             endedRuns.Add(new(actor, name, shape.Name, after.Revision, faulted));
-            Console.WriteLine($"ok {name} ended {view!.Header.Status} at revision {after.Revision}, with no pending rows, wait, protection or job replay");
+            Console.WriteLine($"ok {name} ended {view!.Header.Status} at revision {after.Revision}, with no pending rows, wait or job replay");
 
             bool ExpectedEntries() => JobEntries.Count == prior + (shape.Job ? 1 : 0) && JobEntries.Values.All(count => count == 1);
         }
@@ -124,7 +124,7 @@ internal static class NativeTerminalJobRecallChecks
         foreach (var end in endedRuns)
         {
             if (!MatchesEnd(await reads.GetAsync(scope, end.Actor, token), end.Faulted) ||
-                await ReadAsync(open, scope, end.Actor, token) != new Checkpoint(end.Revision, end.Revision, 0, 0, 0))
+                await ReadAsync(open, scope, end.Actor, token) != new Checkpoint(end.Revision, end.Revision, 0, 0))
                 throw new InvalidOperationException("A late delivery changed a terminal run on the replacement owner.");
         }
         if (JobEntries.Count != count || JobEntries.Values.Any(entries => entries != 1))
@@ -153,10 +153,9 @@ internal static class NativeTerminalJobRecallChecks
         return await db.Database.SqlQuery<Checkpoint>($"""
             SELECT i."Revision", i."TerminalRevision",
                 CAST((SELECT COUNT(*) FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition" AND NOT m."Done") AS integer) AS "Pending",
-                CAST((SELECT COUNT(*) FROM "elsa_engine_protected_timed_job" p WHERE p."Actor" = i."Id") AS integer) AS "Protected",
                 CAST((SELECT COUNT(*) FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id") AS integer) AS "Waits"
             FROM "elsa_engine_actor" i WHERE i."Reference" = {actor.Id} AND i."Tenant" = {scope.Tenant}
-            """).SingleOrDefaultAsync(token) ?? new(0, null, 0, 0, 0);
+            """).SingleOrDefaultAsync(token) ?? new(0, null, 0, 0);
     }
 
     public sealed class HeldJob : Activity<string>
