@@ -4375,8 +4375,9 @@ button.wf-reference-select {
   background: transparent;
 }
 
+/* A group, such as chosen activity data, can be several lines tall. The picker stays on the first, where a single value has it. */
 .wf-expression-field--outlined .studio-field-group .studio-form-adornment > .wf-syntax-picker.inline {
-  align-self: center;
+  align-self: flex-start;
 }
 
 .wf-expression-field--outlined .studio-form-adornment > .wf-expression-expand-button {
@@ -6320,6 +6321,13 @@ fieldset.wf-container-variables {
 
 :is(.studio-field-caption-actions, .wf-output-row-header-meta) > :is(.wf-conversion-toggle, .wf-sensitive-toggle, .wf-choose-data-trigger) > svg {
   flex: none;
+}
+
+:is(.studio-field-caption-actions, .wf-output-row-header-meta) > .wf-sensitive-toggle.authored {
+  inline-size: auto;
+  padding-inline: 6px;
+  gap: 4px;
+  font-size: var(--studio-label-size);
 }
 
 .studio-field-caption-actions > .wf-choose-data-trigger:focus-visible {

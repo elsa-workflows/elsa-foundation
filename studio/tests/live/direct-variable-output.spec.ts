@@ -51,7 +51,7 @@ test("direct graph Variable source survives Studio publication and returns the f
   await source.getByRole("button", { name: "Change value source", exact: true }).click();
   const syntax = source.getByRole("combobox", { name: "Expression type", exact: true });
   await syntax.focus(); await syntax.press("v"); await syntax.press("Enter"); await expect(syntax).toHaveValue("Variable");
-  const picker = source.getByRole("combobox", { name: "Variable reference", exact: true });
+  const picker = source.getByRole("combobox", { name: "Sum", exact: true });
   await expect(picker.locator('option[value="workflow::running-total"]')).toBeEnabled();
   await picker.focus(); await picker.press("r"); await picker.press("Enter"); await expect(picker).toHaveValue("workflow::running-total");
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved"); await capture(page, info, "variable-source-selected-light");

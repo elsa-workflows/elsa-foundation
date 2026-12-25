@@ -30,6 +30,7 @@ function ActivityResultReferenceSurface(props: StudioExpressionEditorProps) {
 export const activityResultReferenceContribution: StudioExpressionEditorContribution = {
   id: "studio.workflows.activity-result-reference",
   order: 120,
+  presentsField: true,
   supports: context => context.syntax === activityResultSyntax,
   surfaces: { inline: ActivityResultReferenceSurface },
   createDefaultValue: () => null
@@ -46,6 +47,7 @@ export function registerActivityResultReferenceContribution(
 export const activityDataMemberReferenceContribution: StudioExpressionEditorContribution = {
   id: "studio.workflows.activity-data-member-reference",
   order: 121,
+  presentsField: true,
   supports: context => ["ActivityResultMember", "VariableMember", "WorkflowRequestMember", "InputMember", "WorkflowRequest"].includes(context.syntax),
   surfaces: { inline: ActivityResultReferenceSurface },
   createDefaultValue: () => null

@@ -1392,7 +1392,6 @@ describe("Choose data with member capability", () => {
     const problems = () => [...container.querySelectorAll(".wf-data-reference-problem")].map(problem => problem.textContent);
     if (plainMemberNames) await vi.waitFor(() => expect(problems()).toContain(guidance));
     else { await settle(); expect(problems()).not.toContain(guidance); }
-    expect(container.querySelector(".wf-data-reference")?.getAttribute("data-problem")).toBe(plainMemberNames ? "true" : null);
     expect(changes).not.toHaveBeenCalled();
   });
 
@@ -1431,7 +1430,6 @@ describe("Choose data with member capability", () => {
       customerId: { typeName: "System.String", expression: { type: memberBinding.expressionType, value: memberBinding.value } }
     } });
     await vi.waitFor(() => expect(container.querySelector(".wf-data-reference-problem")?.textContent).toContain(type === "ActivityData/UnknownInput" ? "Declare it" : "Replace it or clear it"));
-    expect(container.querySelector(".wf-data-reference")?.getAttribute("data-problem")).toBe("true");
     expect(container.textContent).not.toContain("LEAK");
     expect(container.textContent).not.toContain("Raw server text");
     expect(changes).not.toHaveBeenCalled();

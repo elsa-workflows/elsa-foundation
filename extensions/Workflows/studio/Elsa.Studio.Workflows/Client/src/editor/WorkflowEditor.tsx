@@ -668,6 +668,7 @@ export function WorkflowEditor({
     copy: copySelectedActivities,
     paste: pasteCopiedActivities,
     duplicate: duplicateSelectedActivities,
+    canDuplicate: canDuplicateActivities,
     contextMenu: activityContextMenu,
     openContextMenu: openActivityContextMenu,
     closeContextMenu: closeActivityContextMenu
@@ -1106,7 +1107,7 @@ export function WorkflowEditor({
         if (selectedCanvasNodeIds.length !== 1 || selectedCanvasNodeIds[0] !== nodeId) return;
         openAddStepMenu(anchor, { nodeId, handleId: portName });
       },
-      duplicate: nodeId => { duplicateSelectedActivities([nodeId]); },
+      duplicate: canDuplicateActivities ? nodeId => { duplicateSelectedActivities([nodeId]); } : undefined,
       delete: deleteCanvasNode,
       setWorkflowStart,
       setAsStartNode: isFlowchartScope ? setStartNode : undefined
@@ -1114,6 +1115,7 @@ export function WorkflowEditor({
   }, [
     canAddActivitiesToCanvas,
     canCreateActivityFromPort,
+    canDuplicateActivities,
     deleteCanvasNode,
     duplicateSelectedActivities,
     isBpmnDesigner,
