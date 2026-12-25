@@ -41,7 +41,7 @@ import { buildExecutableActivityGraph, ghostNodeLabel, isGhostFact, type Executa
 import { ConversionPlanCaption } from "../activity-properties/ConversionPlanCaption";
 import { nodeTypes, edgeTypes } from "../canvas/graph";
 import { ScopeBreadcrumb } from "../canvas/ScopeBreadcrumb";
-import { ExecutableReferenceList, ExecutableRunStatusLine } from "./executableShared";
+import { ExecutableReferenceList, ExecutableRunNotice } from "./executableShared";
 import type { ExecutableRunState } from "../editor/editorTypes";
 import {
   computeExecutableSourceDrift,
@@ -319,7 +319,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
         </>}
       />
       {runError ? <StudioResultState tone="danger" icon={<AlertCircle size={18} aria-hidden />} description={runError || "Please try again, or check that the Elsa server is reachable."} title="The executable could not be run" /> : null}
-      {runStatus ? <ExecutableRunStatusLine status={runStatus} run={lastRun} /> : null}
+      {runStatus ? <ExecutableRunNotice status={runStatus} run={lastRun} /> : null}
       {state === "loading" ? <div className="wf-empty">Loading executable...</div> : null}
       {state === "failed" ? <StudioResultState tone="danger" icon={<AlertCircle size={18} aria-hidden />} title="Something went wrong" description={error || "Please try again, or check that the Elsa server is reachable."} /> : null}
       {currentData && graph ? (
@@ -616,7 +616,6 @@ function WorkflowExecutablePanelContent({ activeTab, detail, activityCatalog, gr
             references={detail.references}
             activeReferenceId={detail.chosenReference?.sourceReferenceId ?? null}
             definitionNames={definitionNames}
-            variant="collection"
             onSelect={reference => onSelectReference(reference.sourceReferenceId)}
           />
         </section>

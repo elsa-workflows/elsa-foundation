@@ -209,6 +209,10 @@
   border-radius: 0;
 }
 
+.wf-page--run-workbench > .studio-alert {
+  margin: 14px 18px 0;
+}
+
 .wf-lazy-state {
   display: flex;
   min-height: 160px;
@@ -812,36 +816,7 @@
   padding: 10px 12px;
 }
 
-.wf-status-line span {
-  min-width: 0;
-}
-
-.wf-status-line[data-severity="error"] {
-  border-color: color-mix(in srgb, var(--wf-danger) 35%, var(--wf-border));
-  background: var(--wf-danger-soft);
-  color: var(--studio-danger-fg);
-}
-
-.wf-status-line[data-severity="info"] {
-  border-color: var(--wf-border);
-  background: var(--wf-well);
-  color: var(--wf-text);
-}
-
-.wf-status-line button {
-  margin-left: auto;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-weight: var(--wf-label-weight, 600);
-  padding: 0;
-  text-decoration: underline;
-}
-
-.wf-alert.compact,
-.wf-status-line.compact {
+.wf-alert.compact {
   margin: 0;
   padding: 8px 10px;
 }
@@ -911,117 +886,6 @@
 
 .wf-grid-row {
   cursor: pointer;
-}
-
-.wf-executables-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--studio-page-gap);
-  min-width: 0;
-}
-
-.wf-executable-table-scroll {
-  container-type: inline-size;
-  overflow-x: auto;
-  min-width: 0;
-}
-
-.wf-executable-grid {
-  --wf-executable-actions-min: 12.25rem;
-  grid-template-columns: minmax(160px, 1.4fr) minmax(168px, 0.9fr) minmax(7.5rem, max-content) minmax(72px, 0.35fr) max-content minmax(var(--wf-executable-actions-min), max-content);
-  column-gap: 10px;
-  min-width: 920px;
-}
-
-.wf-executable-grid > .wf-grid-head,
-.wf-executable-grid > .wf-grid-row {
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  column-gap: 10px;
-}
-
-.wf-executable-grid > .wf-grid-row:last-child {
-  border-bottom: 0;
-}
-
-.wf-executable-actions-header {
-  text-align: right;
-}
-
-.wf-executable-name,
-.wf-executable-identifiers,
-.wf-executable-grid > .wf-grid-row > span {
-  display: block;
-  min-width: 0;
-}
-
-.wf-executable-grid > .wf-grid-row > .wf-executable-root {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-executable-workflow-cell {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.wf-executable-workflow-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-executable-grid > .wf-grid-row > .wf-executable-identifiers {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.wf-executable-identifiers .wf-list-primary-id {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.wf-executable-identifiers .wf-definition-identifiers-trigger,
-.wf-executable-identifiers .wf-chip {
-  flex: 0 0 auto;
-}
-
-.wf-executable-grid > .wf-grid-row > .wf-executable-version-cell {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.wf-executable-grid > .wf-grid-row > .wf-row-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: var(--wf-executable-actions-min);
-  white-space: nowrap;
-}
-
-.wf-executable-grid > .wf-grid-row > .wf-row-actions > * {
-  flex: 0 0 auto;
-}
-
-.wf-executable-reference-row {
-  display: block;
-  grid-column: 1 / -1;
-  background: var(--studio-surface-muted);
-  padding: 12px 18px;
-}
-
-.wf-reference-origin {
-  overflow-wrap: anywhere;
 }
 
 .wf-instance-workbench {
@@ -4373,30 +4237,6 @@
   white-space: nowrap;
 }
 
-/* Executable Inspector + artifact-row executables table (studio ADR 0010, plan §3). */
-.wf-toolbar-checkbox {
-  gap: 6px;
-  cursor: pointer;
-}
-
-.wf-toolbar-checkbox input {
-  width: 14px;
-  height: 14px;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-  accent-color: var(--wf-accent);
-}
-
-.wf-executable-version-cell {
-  min-width: 0;
-}
-
-.wf-executable-version-cell .wf-cell-line {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
 .wf-reference-toggle {
   display: inline-flex;
   max-width: 100%;
@@ -4425,29 +4265,23 @@
   outline-offset: 1px;
 }
 
-.wf-executable-references {
-  border-top: 1px dashed var(--wf-border);
-  background: var(--wf-panel-muted);
-  padding: 8px 12px 10px;
-}
-
 .wf-reference-list {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .wf-reference-item {
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius-md);
-  background: var(--wf-panel);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
 }
 
 .wf-reference-item[data-active="true"] {
-  border-color: color-mix(in srgb, var(--wf-accent) 40%, var(--wf-border));
-  background: var(--wf-accent-soft);
+  border-color: color-mix(in srgb, var(--studio-accent) 40%, var(--studio-border));
+  background: var(--studio-surface-muted);
 }
 
 .wf-reference-select {
@@ -4456,7 +4290,7 @@
   gap: 3px;
   border: 0;
   background: transparent;
-  color: var(--wf-text);
+  color: var(--studio-text);
   font: inherit;
   padding: 8px 10px;
   text-align: left;
@@ -4466,41 +4300,16 @@ button.wf-reference-select {
   cursor: pointer;
 }
 
-.wf-reference-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--studio-label-size);
-}
-
 .wf-reference-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  color: var(--wf-muted-text);
+  color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
 }
 
-.wf-reference-meta small {
-  margin: 0;
-}
-
-.wf-reference-list--collection {
-  gap: 8px;
-}
-
-.wf-reference-list--collection .wf-reference-item {
-  border-color: var(--studio-border);
-  background: var(--studio-surface);
-}
-
-.wf-reference-list--collection .wf-reference-item[data-active="true"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 40%, var(--studio-border));
-  background: var(--studio-surface-muted);
-}
-
-.wf-reference-list--collection .wf-reference-origin {
+.wf-reference-origin {
+  overflow-wrap: anywhere;
   color: var(--studio-text);
   font-size: var(--studio-body-size);
   font-weight: 600;

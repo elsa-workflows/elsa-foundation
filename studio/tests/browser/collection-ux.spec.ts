@@ -1,68 +1,18 @@
 import { expect, test } from "@playwright/test";
 
-for (const theme of ["light", "dark"]) {
-  test(`executable row hover and navigation remain consistent in ${theme}`, async ({ page }, info) => {
-    await page.goto(`/collection-ux.html?theme=${theme}`);
-    const table = page.getByRole("table", { name: "Workflow executables", exact: true });
-    const row = table.getByRole("row", { name: "Inspect executable hello-artifact", exact: true });
-    const source = row.getByRole("link", { name: "Open source definition hello: Hello World", exact: true });
-    const background = () => row.evaluate(element => getComputedStyle(element).backgroundColor);
-    await expect(source).toBeVisible();
-    await expect(source).toHaveAttribute("href", "/workflows/definitions?definition=hello");
-    await expect(source).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    const resting = await background();
-
-    await source.hover();
-    const hovered = await background();
-    expect(hovered).not.toBe(resting);
-    await expect(source).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    expect((await source.boundingBox())!.width).toBeLessThan((await row.locator(".wf-executable-name").boundingBox())!.width);
-    await page.screenshot({ path: info.outputPath("source-hover.png"), fullPage: true });
-
-    const identifiers = row.locator(".wf-executable-identifiers");
-    await identifiers.hover();
-    expect(await background()).toBe(hovered);
-    await page.screenshot({ path: info.outputPath("identifiers-hover.png"), fullPage: true });
-    await row.getByRole("button", { name: "Copy Executable ID", exact: true }).click();
-    await expect(page).toHaveURL(/collection-ux\.html/);
-    await row.getByRole("button", { name: "Identifiers for Hello World", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Workflow executable identifiers for Hello World", exact: true })).toBeVisible();
-    await page.locator(".wf-definition-identifiers-popover").click({ position: { x: 2, y: 2 } });
-    await expect(page).toHaveURL(/collection-ux\.html/);
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/collection-ux\.html/);
-
-    await identifiers.click();
-    await expect(page).toHaveURL(/\/workflows\/executables\/hello-artifact$/);
-    await page.goBack();
-    await page.keyboard.press("Tab");
-    await source.focus();
-    await expect(source).toHaveCSS("outline-style", "solid");
-    await source.press("Enter");
-    await expect(page).toHaveURL(/\/workflows\/definitions\?definition=hello$/);
-    await page.goBack();
-    for (const key of ["Enter", "Space"]) {
-      await row.focus();
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Shift+Tab");
-      await page.mouse.move(0, 0);
-      await expect(row).toBeFocused();
-      expect(await background()).toBe(hovered);
-      await row.press(key);
-      await expect(page).toHaveURL(/\/workflows\/executables\/hello-artifact$/);
-      await page.goBack();
-    }
-
-    const actions = row.getByRole("button", { name: "Actions for Hello World", exact: true });
-    await actions.focus();
-    await page.keyboard.press("Enter");
-    const managePublication = page.getByRole("menuitem", { name: "Manage publication", exact: true });
-    await expect(managePublication).toBeVisible();
-    await managePublication.focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/workflows\/definitions\?definition=hello&panel=artifacts$/);
-  });
-}
+test("an executable opens from its row and leads to its workflow's publication, by keyboard", async ({ page }) => {
+  await page.goto("/collection-ux.html");
+  const row = page.getByRole("table", { name: "Executables", exact: true }).getByRole("row", { name: /Hello World/ });
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/workflows\/executables\/hello-artifact$/);
+  await page.goBack();
+  await row.getByRole("button", { name: "Actions for Hello World", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Manage publication", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/workflows\/definitions\?definition=hello&panel=artifacts$/);
+});
 
 for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (const collection of ["dashboards", "questions"] as const) {
   test(`${collection} no-row states use the shared collection surface at ${width}px ${theme}`, async ({ page }, info) => {
@@ -105,14 +55,13 @@ for (const width of [360, 1280]) for (const theme of ["light", "dark"]) {
   test(`empty Executables collection uses the shared panel at ${width}px ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/collection-ux.html?empty&theme=${theme}`);
-    await expect(page.getByRole("heading", { name: "No workflow executables", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No executables yet", exact: true })).toBeVisible();
     const empty = page.locator(".studio-collection-empty");
     await expect(empty).toBeVisible();
     expect((await empty.boundingBox())!.width).toBeGreaterThan(width - 64);
     expect((await empty.boundingBox())!.height).toBeGreaterThanOrEqual(140);
     await expect(empty).toHaveCSS("border-top-width", "1px");
-    await expect(page.getByRole("button", { name: "Open workflow definitions", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Workflow executables" })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Executables" })).toHaveCount(0);
   });
 }
 
@@ -145,11 +94,8 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
   test(`collection spacing at ${width}px ${theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/collection-ux.html?theme=${theme}`);
-    const table = page.getByRole("table", { name: "Workflow executables", exact: true });
+    const table = page.getByRole("table", { name: "Executables", exact: true });
     await expect(table.getByText("Hello World", { exact: true })).toBeVisible();
-    const checkbox = page.getByRole("checkbox", { name: "Include retired references" });
-    expect((await checkbox.boundingBox())!.width).toBeLessThanOrEqual(20);
-    expect((await checkbox.boundingBox())!.height).toBeLessThanOrEqual(20);
     const toolbar = page.locator(".studio-collection-toolbar");
     const bounds = (await table.boundingBox())!;
     expect(bounds.y - (await toolbar.boundingBox())!.y - (await toolbar.boundingBox())!.height).toBeGreaterThanOrEqual(12);

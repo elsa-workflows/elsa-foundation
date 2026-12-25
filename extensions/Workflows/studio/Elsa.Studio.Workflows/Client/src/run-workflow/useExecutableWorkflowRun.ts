@@ -113,10 +113,11 @@ interface PendingExecutableRun {
   opener: HTMLElement | null;
 }
 
-export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError }: {
+export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError, nameOf = artifactId => artifactId }: {
   setStatus(value: string): void;
   setLastRun(value: ExecutableRunState | null): void;
-  setError(value: string): void;
+  setError(value: string, artifactId?: string): void;
+  nameOf?(artifactId: string): string;
 }) {
   return {
     onDispatchStart: () => {
@@ -125,7 +126,7 @@ export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, set
       setError("");
     },
     onStarted: (target: ExecutableWorkflowRunTarget, result: WorkflowExecutableRunResponse) => {
-      const { level, summary } = describePublishedRun(target.artifactId, result);
+      const { level, summary } = describePublishedRun(nameOf(target.artifactId), result);
       setLastRun({ artifactId: target.artifactId, workflowExecutionId: readExecutableRunWorkflowExecutionId(result), severity: level });
       setStatus(summary);
     },
@@ -136,7 +137,7 @@ export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, set
         setLastRun({ artifactId, workflowExecutionId: null, severity: "info" });
         setStatus(`Run outcome unavailable. ${message}`);
       } else {
-        setError(message);
+        setError(message, artifactId);
       }
     }
   };

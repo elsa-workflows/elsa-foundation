@@ -104,7 +104,7 @@ import {
 } from "../validation/contributionDraftValidation";
 import { createValidationActivityLabels, humanizeValidationErrors } from "../validation/validationActivityLabels";
 import { parseValidationErrorPath } from "../validation/validationDiagnostics";
-import { WorkflowArtifactsPanel } from "../executables/WorkflowExecutables";
+import { WorkflowArtifactsPanel } from "../executables/WorkflowArtifactsPanel";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { describeExecutableRunError } from "../run-workflow/executableRunHelpers";
 import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDefinitionRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
