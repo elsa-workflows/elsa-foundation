@@ -18,7 +18,9 @@ internal static class Elsa3StorageDrivers
     {
         if (string.IsNullOrWhiteSpace(storageDriverTypeName))
             return null;
-        return storageDriverTypeName.Split(',')[0].Trim() switch
+        // A generic type names the assemblies of its arguments between brackets; its own comes after them.
+        var assembly = storageDriverTypeName.IndexOf(',', storageDriverTypeName.LastIndexOf(']') + 1);
+        return (assembly < 0 ? storageDriverTypeName : storageDriverTypeName[..assembly]).Trim() switch
         {
             "Elsa.Workflows.WorkflowInstanceStorageDriver" or "WorkflowInstanceStorageDriver" or
                 "Elsa.Workflows.Services.WorkflowStorageDriver" or "WorkflowStorageDriver" => null,

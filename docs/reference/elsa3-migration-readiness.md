@@ -52,7 +52,8 @@ its type and a script can still test it for null.
 A variable of a custom type Elsa 4 does not register converts as Any and reports the info
 `ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Elsa 4
 keeps each variable, input and output where Elsa 3 did: with the workflow instance, in memory only, or with a custom
-driver. A custom driver must be ported and registered on the Elsa 4 host, which the info `ELS3-STORAGE-DRIVER-REQUIRED`
+driver. The exception is a member that names no driver: Elsa 3 did not save it, and Elsa 4 stores it with the workflow
+instance. A custom driver must be ported and registered on the Elsa 4 host, which the info `ELS3-STORAGE-DRIVER-REQUIRED`
 reports: [Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
 
 A run's saved state is limited to 16 MiB, whatever the database. Elsa 3 had no limit of its own. The state holds the

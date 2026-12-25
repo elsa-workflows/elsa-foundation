@@ -9,14 +9,15 @@ ran. Elsa 4 has the same choice, by the driver's key:
 - **A driver that your host registers** keeps the value where the driver puts it, for example in a blob container; see
   [Port a custom driver](#port-a-custom-driver).
 
-The converter keeps each choice. A custom driver needs work: port it to Elsa 4, or decide that the workflow no longer needs
+The converter keeps each driver that a member names. A member that names none is the exception: Elsa 3 did not save its
+value, and Elsa 4 stores it with the workflow instance. Select the Memory driver in Elsa 3 when it must not be saved. A custom driver needs work: port it to Elsa 4, or decide that the workflow no longer needs
 it. This guide helps the workflow's owner with that decision.
 
 ## What the converter does
 
 | Elsa 3 driver | Elsa 4 driver | Diagnostic |
 |---|---|---|
-| None, `WorkflowInstanceStorageDriver` (the default) or the obsolete `WorkflowStorageDriver` | `elsa.json` | none |
+| None (Elsa 3 did not save the value), `WorkflowInstanceStorageDriver` (the default) or the obsolete `WorkflowStorageDriver` | `elsa.json` | none |
 | `MemoryStorageDriver` | `elsa.memory` | none |
 | any other driver, such as `Acme.BlobStorageDriver, Acme` | the type name without its assembly: `Acme.BlobStorageDriver` | `ELS3-STORAGE-DRIVER-REQUIRED` (info) |
 

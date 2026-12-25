@@ -36,6 +36,7 @@ public sealed class Elsa3StorageDriverConversionTests
     [InlineData($" {CustomDriver} ", CustomKey)]
     [InlineData("Acme.MemoryStorageDriver, Acme", "Acme.MemoryStorageDriver")]
     [InlineData("Acme.WorkflowInstanceStorageDriver, Acme", "Acme.WorkflowInstanceStorageDriver")]
+    [InlineData("Acme.Driver`2[[System.String, System.Private.CoreLib],[Acme.Invoice, Acme]], Acme, Version=1.0.0.0", "Acme.Driver`2[[System.String, System.Private.CoreLib],[Acme.Invoice, Acme]]")]
     public void A_driver_type_names_an_Elsa_4_driver(string? driver, string? key) =>
         Assert.Equal(key, Elsa3StorageDrivers.KeyOf(driver));
 
