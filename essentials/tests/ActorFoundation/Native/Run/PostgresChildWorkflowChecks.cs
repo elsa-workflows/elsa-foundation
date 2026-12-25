@@ -92,7 +92,7 @@ internal static class PostgresChildWorkflowChecks
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(plannedOptions,
             WorkflowActor.WorkflowActor.ActorType), postgres: true);
-        await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
+        await ParentReferenceReadChecks.VerifyAsync(postgres: true, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);
         Check(await foundation.GetAsync(ContractScopes.Bind("other-tenant"), childReference, token) is null,
             "another tenant cannot see the exact child reference");
@@ -260,7 +260,6 @@ internal static class PostgresChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
-            await ParentReferenceReadChecks.VerifyEquivalenceAsync(db, Check, token);
             await successor.StopAsync(token);
             Check(service.LastError is null && successor.LastError is null, "both owners stopped and ran without fault");
         }
@@ -270,8 +269,8 @@ internal static class PostgresChildWorkflowChecks
         {
             var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(15) };
             if (protection is not null && fenceInBatch is null)
-                return PostgresPreviewHostedService.CreateWithChildBirthProtection(Open, name, actor, protection.ProtectAsync,
-                    Escalate, options: loop, requests: requests).WithJobs(scope.Tenant, actor);
+                return new PostgresPreviewHostedService(Open, name, actor, Escalate, loop, requests: requests,
+                    protectChildBirths: protection.ProtectAsync).WithJobs(scope.Tenant, actor);
             return new PostgresPreviewHostedService(Open, name, actor, Escalate, loop, requests: requests)
             {
                 StartNode = fenceInBatch is null ? null : (onFault, stop) =>

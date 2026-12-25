@@ -627,13 +627,21 @@ test("area navigation and page search", async ({ page }, info) => {
   await capture(page, info, "tags-list");
   await page.getByRole("button", { name: "New tag", exact: true }).first().click();
   await expect(page).toHaveURL(/\/workflows\/tags\/new(?:\?|$)/);
-  await page.getByRole("textbox", { name: "Tag name", exact: true }).fill(`navigation-${info.project.name}-${Date.now()}`);
   await capture(page, info, "tags-create");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  const editTag = page.getByRole("main").getByRole("heading", { name: "Edit workflow tag", exact: true });
-  await expect(editTag).toBeVisible();
+  const tagName = `navigation-${info.project.name}-${Date.now()}`;
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(tagName);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const tagTitle = page.getByRole("main").getByRole("heading", { name: tagName, exact: true });
+  await expect(tagTitle).toBeVisible();
+  // Leaving through the breadcrumb asks about unsaved changes.
+  const description = page.getByRole("textbox", { name: "Description", exact: true });
+  await description.fill("Not saved");
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Workflow tags", exact: true }).click();
+  await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(description).toHaveValue("Not saved");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   await page.reload();
-  await expect(editTag).toBeVisible();
+  await expect(tagTitle).toBeVisible();
   await expectCurrentPage(page, "Build", "Workflows");
   await capture(page, info, "tags-edit");
 
@@ -653,7 +661,7 @@ test("area navigation and page search", async ({ page }, info) => {
   await expect(page.getByRole("tablist", { name: "Open screens", exact: true })).toHaveCount(phone ? 0 : 1);
   await switchToTab(page, tagTab);
   await expect(page).toHaveURL(tagUrl);
-  await expect(editTag).toBeVisible();
+  await expect(tagTitle).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(tagDocument);
 
   await openPage(page, "Library", "Templates");

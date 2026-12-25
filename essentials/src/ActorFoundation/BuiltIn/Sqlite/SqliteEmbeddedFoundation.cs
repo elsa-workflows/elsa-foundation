@@ -23,14 +23,9 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     public SqliteEmbeddedFoundation(string databasePath, string node, string actorType)
         : this(databasePath, node, actorType, protectRootStart: null, publisherScope: null) { }
 
-    /// <summary>Binds the shipped Embedded composition with trusted protection for held root starts.</summary>
-    public static SqliteEmbeddedFoundation WithRootStartProtection(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart) =>
-        WithRootStartProtection(databasePath, node, actorType, protectRootStart, publisherScope: null);
-
     /// <summary>Binds protected root starts and optionally enables the shipped standalone Event publisher.</summary>
     public static SqliteEmbeddedFoundation WithRootStartProtection(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart, Contract.BoundScope? publisherScope)
+        ProtectRootStartAsync protectRootStart, Contract.BoundScope? publisherScope = null)
     {
         ArgumentNullException.ThrowIfNull(protectRootStart);
         if (publisherScope is { IsHostIsolated: true })
@@ -79,56 +74,27 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         throw new InvalidOperationException("Prepare the SQLite store before using it.");
 
     /// <summary>Creates the host service whose reply edge also serves <see cref="OpenIngressAsync"/>.</summary>
+    /// <param name="auxiliaryActor">A second, distinct actor that the same node owns.</param>
+    /// <param name="protectChildBirths">Protects every prepared child birth before its parent's checkpoint commits.</param>
     public SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,
-        LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null) =>
-        CreateHostedServiceCore(actor, endProcess, options, fenceInBatch, logger, auxiliaryActor: null);
-
-    /// <summary>Creates one owner for the primary actor and a distinct auxiliary actor on a qualified store.</summary>
-    public SqliteEmbeddedHostedService CreateHostedServiceWithAuxiliaryActor(Contract.IActorType actor, Contract.IActorType auxiliaryActor,
-        Action<string> endProcess, LoopOptions? options = null,
-        bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null)
-    {
-        Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return CreateHostedServiceCore(actor, endProcess, options, fenceInBatch, logger, auxiliaryActor);
-    }
-
-    /// <summary>Creates an owner that protects every prepared child birth before committing its parent checkpoint.</summary>
-    public SqliteEmbeddedHostedService CreateHostedServiceWithChildBirthProtection(Contract.IActorType actor,
-        ProtectChildBirthsAsync protectChildBirths, Action<string> endProcess,
-        LoopOptions? options = null,
-        bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null, Contract.IActorType? auxiliaryActor = null)
-    {
-        ArgumentNullException.ThrowIfNull(protectChildBirths);
-        if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return CreateHostedServiceCore(actor, endProcess, options, fenceInBatch, logger, auxiliaryActor, protectChildBirths);
-    }
-
-    /// <summary>Creates the SQLite owner with inline start promotion.</summary>
-    internal SqliteEmbeddedHostedService CreateInlineQualification(Contract.IActorType actor, Contract.IActorType? auxiliaryActor,
-        ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts, Action<string> endProcess,
-        ILogger<SqliteEmbeddedHostedService> logger)
-    {
-        ArgumentNullException.ThrowIfNull(protectChildren);
-        ArgumentNullException.ThrowIfNull(inlineStarts);
-        if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return CreateHostedServiceCore(actor, endProcess, null, true, logger, auxiliaryActor, protectChildren, inlineStarts);
-    }
-
-    private SqliteEmbeddedHostedService CreateHostedServiceCore(Contract.IActorType actor, Action<string> endProcess,
-        LoopOptions? options, bool fenceInBatch,
-        ILogger<SqliteEmbeddedHostedService>? logger, Contract.IActorType? auxiliaryActor, ProtectChildBirthsAsync? protectChildBirths = null,
-        InlineRootRequests? inlineStarts = null)
+        LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null,
+        Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
+        if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
         return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, fenceInBatch, logger,
-            () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths, inlineStarts);
+            () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths);
     }
 
     /// <summary>Confirms an exact protected child in this foundation's installed file.</summary>
     public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Contract.BoundScope scope, Contract.ActorRef child,
         string issuance, CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.ConfirmChildBirthAsync(InstalledPath, scope, child, issuance, cancellationToken);
+
+    internal async Task<Contract.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, Contract.ActorRef actor, string exclusiveKey,
+        CancellationToken token) =>
+        await requests.Value.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
 
     /// <summary>Opens durable ingress and held requests routed to this foundation's owner.</summary>
     public Task<Contract.IIngress> OpenIngressAsync(CancellationToken cancellationToken = default) =>

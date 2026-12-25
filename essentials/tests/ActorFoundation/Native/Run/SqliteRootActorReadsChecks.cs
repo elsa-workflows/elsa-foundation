@@ -92,14 +92,6 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, new(Type: ActorReadsKind.ToUpperInvariant()))).Count == 0,
                 "the actor type filter uses ordinal equality");
 
-            var journalPlan = new ParkReadObservation("/* sqlite-root-journal */");
-            journalPlan.Resume.TrySetResult();
-            var journalProbe = new EfStore(() => OpenFoundationDb(file, journalPlan), postgres: false, fenceInBatch);
-            await journalProbe.ReadRootJournalAsync(tenant.Tenant, first.Id, 5, 1, token);
-            Require(journalPlan.Plan.Any(row => row.Contains("IX_elsa_engine_journal_Partition_Actor_LastSequence (Partition=? AND Actor=? AND LastSequence>?)",
-                    StringComparison.Ordinal)) && journalPlan.Plan.All(row => !row.Contains("TEMP B-TREE", StringComparison.Ordinal)),
-                "the journal seeks its actor and position without scanning or sorting sibling entries");
-
             var journal = await reads.TailAsync(tenant, first, cancellationToken: token);
             Require(journal is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the actor journal returns one entry and a cursor within the checkpoint");
             await ExpectFoundationFailureAsync<ArgumentException>(() => reads.TailAsync(other, first, journal.Next, token).AsTask(),
@@ -131,25 +123,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
                 (await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
                 "the time filter includes the exact terminal time");
-            var retention = (Contract.IActorRetentionReads)reads;
-            var keep = new Contract.ActorRetentionWindows();
-            var expire = new Contract.ActorRetentionWindows(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero);
-            var quote = await retention.ReadRetentionQuoteAsync(tenant, ActorReadsKind, keep, expire, cancellationToken: token);
-            Require(quote.NewlyEligible == 1 && quote.AsOf >= terminal.TerminalAt,
-                "the retention quote counts the ended run and excludes the Running and unresolved Park projections");
-            var endedAt = terminal.TerminalAt!.Value;
-            var oneTick = expire with { Finished = TimeSpan.FromTicks(1) };
-            Require(await retention.ReadRetentionQuoteAsync(tenant, ActorReadsKind, oneTick, expire, new("definition", "a\0b"), endedAt, token) ==
-                new Contract.ActorRetentionQuote(1, endedAt) &&
-                await retention.ReadRetentionQuoteAsync(tenant, ActorReadsKind, keep, expire, asOf: endedAt - 1, cancellationToken: token) ==
-                new Contract.ActorRetentionQuote(0, endedAt - 1),
-                "the same historical clock excludes younger runs and retains the fractional prior-window boundary");
-            Require(await retention.ReadRetentionQuoteAsync(tenant, ActorReadsKind, keep, expire, new("definition", "a\\u0000b"), endedAt, token) is { NewlyEligible: 0 } &&
-                await retention.ReadRetentionQuoteAsync(other, ActorReadsKind, keep, expire, cancellationToken: token) is { NewlyEligible: 0 },
-                "retention quotes use exact definition labels and tenant scope");
-            await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenFoundationDb(file), endedAt, token);
-            await ExpectFoundationFailureAsync<ArgumentOutOfRangeException>(() => retention.ReadRetentionQuoteAsync(tenant, ActorReadsKind,
-                keep, expire, asOf: long.MaxValue, cancellationToken: token).AsTask(), "the retention quote refuses a future clock");
+            await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenFoundationDb(file), terminal.TerminalAt!.Value, token);
             var finished = (await reads.GetAsync(tenant, first, token))!;
             Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(first), "delete", Contract.Kinds.Delete,
                 Json.Write(new Contract.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is

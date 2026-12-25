@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
@@ -48,7 +48,7 @@ export function StudioDetailPage({
   const pageRef = useFocusOnOpen();
   const ready = React.Children.count(children) > 0;
   const failure = `The ${subject} could not be loaded`;
-  const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading);
+  const { retryRef, resultsRef, onFocus, keepFocus } = useFocusAfterLoad(loading);
   // A load during a save could answer later with the values from before it.
   const keepValues = save?.dirty || save?.saving;
   // A field that was changed and changed back isn't dirty, but the page may still hold its value and show that over the new one.
@@ -56,7 +56,8 @@ export function StudioDetailPage({
   const retryButton = onRefresh ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); void reload(); }} disabled={loading || keepValues}>
     <RefreshCw size={16} aria-hidden="true" />Try again
   </StudioButton> : null;
-  const sections = <div ref={resultsRef} className="studio-detail-sections" tabIndex={-1}>{children}</div>;
+  // A form gives the focus back itself once a save ends.
+  const sections = <div ref={resultsRef} className="studio-detail-sections" tabIndex={-1} onFocus={save ? undefined : onFocus}>{children}</div>;
 
   return <StudioPage ref={pageRef} tabIndex={-1} className="studio-detail-page" aria-labelledby={titleId}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
@@ -82,11 +83,22 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
     if (!saving && document.activeElement === document.body && focused.current instanceof HTMLElement) focused.current.focus();
   }, [saving]);
   const barRef = useSaveBarHeight();
-  return <form aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [attempted, setAttempted] = useState(false);
+  useEffect(() => {
+    if (!attempted) return;
+    setAttempted(false);
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempted]);
+  const save = async () => {
+    await onSave();
+    setAttempted(true);
+  };
+  return <form ref={formRef} aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
     event.preventDefault();
     if (blocked || loading) return;
     focused.current = document.activeElement;
-    void onSave();
+    void save();
   }}>
     <fieldset disabled={saving} onKeyUp={showWholeField}>{children}</fieldset>
     <footer ref={barRef} className="studio-save-bar">

@@ -400,14 +400,14 @@ export function createEditorContext(live?: { status: string; disconnected: boole
   // Opt-in deterministic history protocol for Timeline interaction controls only.
   const historyFixture = new URLSearchParams(window.location.search).has("timeline-entries");
   const historyEvents = records.map((record, index) => ({
-    historyEventId: `fixture-history-${index + 1}`, workflowExecutionId: "editor-execution", sequence: index + 1, schemaVersion: 1,
-    name: "ActivityCompleted", category: "ActivityLifecycle", authority: "CommittedTransition",
+    historyEventId: `fixture-history-${index + 1}`, workflowExecutionId: "editor-execution", sequence: index + 1,
+    name: "ActivityCompleted",
     activityExecutionId: record.activityExecutionId, executableNodeId: record.executableNodeId,
     occurredAt: record.scheduledAt, recordedAt: record.scheduledAt, metadata: {}
   }));
-  const historyCoverage = { state: "captured", policyId: "browser-fixture", policyVersion: 1,
-    supportedKinds: ["ActivityCompleted"], capturedFromStart: true, hasGaps: false,
-    firstSequence: 1, lastSequence: historyEvents.length, settledSequence: historyEvents.length, purgedThroughSequence: 0 };
+  const historyCoverage = { state: "partial", policyId: "browser-fixture", policyVersion: 1,
+    supportedKinds: ["ActivityCompleted"],
+    firstSequence: 1, lastSequence: historyEvents.length, purgedThroughSequence: 0 };
   const runView = { testRunId: "editor-test", definitionId: draft.definitionId, definitionVersionId: "draft-1", artifactId: "editor-artifact", workflowExecutionId: "editor-execution", status: "Dispatched", ...(runExpiresAt ? { expiresAt: runExpiresAt } : {}) };
   return {
     baseUrl: "browser-activity-duplicate-editor",
@@ -546,7 +546,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           if (!execution) throw new Error("Unknown activity execution");
           return { ...execution, executionSequence: execution.position,
             provenance: execution.provenance ?? { parentActivityExecutionId: execution.parentActivityExecutionId, metadata: {} },
-            bookmarks: [], incidents: runCanvas === "incident" && execution.authoredActivityId === "write-two" ? [incident] : [], outcomeNames: execution.status !== "Completed" ? [] : ["Done"], valueSnapshots: [{ name: "Text", inputKey: "text", subject: "ActivityInput",
+            incidents: runCanvas === "incident" && execution.authoredActivityId === "write-two" ? [incident] : [], outcomeNames: execution.status !== "Completed" ? [] : ["Done"], valueSnapshots: [{ name: "Text", inputKey: "text", subject: "ActivityInput",
               captureMode: "DiagnosticSnapshot", snapshot: { kind: "string", preview: `Current: ${execution.position}` },
               capturedAt: execution.scheduledAt, captureReason: "Captured by fixture policy", isSensitive: false, metadata: {} },
               ...(live?.status === "Completed" ? [{ name: "Receipt", outputKey: "receipt", subject: "ActivityOutput", captureMode: "DiagnosticSnapshot",

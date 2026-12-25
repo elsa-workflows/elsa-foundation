@@ -5,11 +5,7 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>
-    internal sealed record RootListHeader(string Type, string Labels, byte[]? DefinitionKey, byte[]? CorrelationKey)
-    {
-        /// <summary>The same for a jsonb column, which can't hold a NUL.</summary>
-        internal RootListHeader ForJsonb() => this with { Type = EncodeListFilter(Type), Labels = EncodeListFilter(Labels) };
-    }
+    internal sealed record RootListHeader(string Type, string Labels, byte[]? DefinitionKey, byte[]? CorrelationKey);
 
     /// <summary>
     /// The list's part of <paramref name="header"/>: its Model and Labels values (the last of a repeated name, as jsonb keeps). A header that is not a JSON
@@ -26,7 +22,7 @@ public sealed partial class EfStore
             {
                 var pairs = DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels.GetRawText());
                 return new(model.GetRawText(), labels.GetRawText(),
-                    ActorListFilter.DefinitionKey(pairs), ActorListFilter.CorrelationKey(pairs));
+                    ActorListKeys.OfDefinition(pairs), ActorListKeys.OfCorrelation(pairs));
             }
         }
         catch (JsonException error) { throw new StoreFormatException("A root header is not valid JSON.", error); }

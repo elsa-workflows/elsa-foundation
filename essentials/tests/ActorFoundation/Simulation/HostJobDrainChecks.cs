@@ -32,7 +32,6 @@ internal static class HostJobDrainChecks
             ("long-drain-deadline", () => LongDrainRenewsAsync(deadline: true)),
             ("long-drain-fixed", () => LongDrainRenewsAsync(deadline: false, ownedSet: false)),
             ("stand-down-mid-drain", StandDownMidDrainAsync),
-            ("administration-deadline", AdministrationDeadlineAsync),
             ("stop-after-abandoned", StopAfterAbandonedAsync),
             ("stop-during-start", StopDuringStartAsync),
             ("pass-in-flight", PassInFlightAsync),
@@ -47,7 +46,7 @@ internal static class HostJobDrainChecks
             ("deadline-after-release-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: true)),
             ("transient-answer-error", () => TransientAnswerErrorAsync(Failure.Transient)),
             ("queued-start-after-loss", QueuedStartAfterLossAsync),
-            ("joined-administration", JoinedAdministrationAsync),
+            ("joined-stop-deadline", JoinedStopDeadlineAsync),
             ("dispose-joins-stop", DisposeJoinsStopAsync),
             ("turn-drain-fault", TurnDrainFaultAsync),
             ("drain-outcomes", DrainOutcomesAsync),
@@ -125,10 +124,9 @@ internal static class HostJobDrainChecks
         Check(!type.Canceled.Task.IsCompleted && fixture.Fence.Owner == node.Node,
             "another runtime cannot attach the live durable host");
 
-        var command = new HostOwnershipAdministration(node, () => true);
+        var stopped = node.StopAsync().AsTask();
         using var disconnected = new CancellationTokenSource();
-        var caller = command.DrainAsync(disconnected.Token).AsTask();
-        var stopped = command.DrainAsync().AsTask();
+        var caller = node.StopAsync(disconnected.Token).AsTask();
         try
         {
             await type.Canceled.Task.WaitAsync(Timeout);
@@ -143,7 +141,7 @@ internal static class HostJobDrainChecks
             await stopped.WaitAsync(Timeout);
         }
 
-        Check(await stopped && exitsBeforeRelease && fixture.Fence.Owner is null && fixture.Fence.Epoch == beforeEpoch &&
+        Check(exitsBeforeRelease && fixture.Fence.Owner is null && fixture.Fence.Epoch == beforeEpoch &&
             fixture.Checkpoint(actor) == before && TicketImage(ticket) == beforeTicket && fixture.Store.Journal.Values.SequenceEqual(beforeJournal),
             $"graceful stop waits for body exit before release and preserves the checkpoint, ticket and journal ({(ownedSet ? "owned set" : "fixed worker")})");
 
@@ -765,39 +763,6 @@ internal static class HostJobDrainChecks
         if (!condition) failed.Add(description);
     }
 
-    // The administration drain is bounded: at its deadline the stop becomes a kill, nothing renews, and the fence runs
-    // out by its lease while the job that ignores cancellation is still inside.
-    private static async Task AdministrationDeadlineAsync()
-    {
-        var fixture = new Fixture(manualClock: true);
-        var type = new JobProbe();
-        var lease = fixture.Options.Lease;
-        await using var node = fixture.Node("administered");
-        await node.StartAsync(fixture.Host(node, type, fixture.Store, ownedSet: true));
-        await fixture.StartActorAsync(node);
-        await type.Entered.Task.WaitAsync(Timeout);
-        var epoch = fixture.Fence.Epoch;
-        var administration = new HostOwnershipAdministration(node, () => true, TimeSpan.FromMilliseconds(300));
-        var drain = administration.DrainAsync().AsTask();
-        try
-        {
-            var returned = await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(5))) == drain;
-            var beats = node.Heartbeats.Renewed;
-            for (var moved = TimeSpan.Zero; moved < lease + TimeSpan.FromSeconds(2); moved += TimeSpan.FromSeconds(1))
-                fixture.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(300);
-            var sibling = await fixture.Store.TakeAsync(0, "sibling", lease);
-            Check(returned && node.Heartbeats.Renewed == beats && sibling is { } taken && taken.Epoch == epoch + 1 && !type.Exited.Task.IsCompleted,
-                "an administration drain ends at its deadline, stops renewing, and the fence runs out by its lease");
-        }
-        finally
-        {
-            type.Finish.TrySetResult();
-            await type.Exited.Task.WaitAsync(Timeout);
-            await drain.WaitAsync(Timeout);
-        }
-    }
-
     // A stop that arrives after an abandoned stop waits for the interrupted release, then reports the abandonment.
     private static async Task StopAfterAbandonedAsync()
     {
@@ -1280,13 +1245,13 @@ internal static class HostJobDrainChecks
         if (attached) await runtime.StopAsync();
     }
 
-    // A stop started without a deadline is joined by an administration drain with a short one: the joined deadline ends
-    // only the administration's wait, and the original stop drains on and releases.
-    private static async Task JoinedAdministrationAsync()
+    // A stop started without a deadline is joined by a stop with a short one: the joined deadline ends only that
+    // caller's wait, and the original stop drains on and releases.
+    private static async Task JoinedStopDeadlineAsync()
     {
         var fixture = new Fixture();
         var type = new JobProbe();
-        var node = fixture.Node("joined-administration");
+        var node = fixture.Node("joined-stop-deadline");
         await node.StartAsync(fixture.Host(node, type, fixture.Store, ownedSet: true));
         await fixture.StartActorAsync(node);
         await type.Entered.Task.WaitAsync(Timeout);
@@ -1295,11 +1260,11 @@ internal static class HostJobDrainChecks
         try
         {
             await type.Canceled.Task.WaitAsync(Timeout);
-            var drain = new HostOwnershipAdministration(node, () => true, TimeSpan.FromMilliseconds(300)).DrainAsync().AsTask();
-            await drain.WaitAsync(TimeSpan.FromSeconds(5));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+            await ExpectCanceled(node.StopAsync(deadline.Token).AsTask(), deadline.Token);
             await Task.Delay(500);
             Check(!stop.IsCompleted && fixture.Fence.Owner == node.Node && !type.Exited.Task.IsCompleted,
-                "a joined administration drain ends only its own wait and does not kill the stop under way");
+                "a joined stop's deadline ends only its own wait and does not kill the stop under way");
         }
         finally
         {

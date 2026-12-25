@@ -24,5 +24,8 @@ export function useFocusAfterLoad(busy: boolean, itemCount = 0) {
     if (requested.current || !last || last.isConnected && !last.matches(":disabled")) return;
     if (document.activeElement === document.body || document.activeElement === last) resultsRef.current?.focus({ preventScroll: true });
   });
-  return { retryRef, resultsRef, onFocus: (event: FocusEvent) => { focused.current = event.target; }, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement as HTMLElement | null }; } };
+  return { retryRef, resultsRef, onFocus: (event: FocusEvent) => {
+    // A dialog opened from here reports its focus here too, but looks after it itself.
+    if (event.currentTarget.contains(event.target)) focused.current = event.target;
+  }, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement as HTMLElement | null }; } };
 }

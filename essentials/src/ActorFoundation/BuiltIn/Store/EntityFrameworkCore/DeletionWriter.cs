@@ -32,12 +32,14 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
     }
 
     /// <summary>
-    /// Empties the rows of <paramref name="workflows"/>: only their identity, status and end remain, until <paramref name="now"/> plus a week.
+    /// Deletes what the ended workflows <paramref name="ids"/> leave behind. Of their own rows only the identity, status and end remain, until
+    /// <paramref name="now"/> plus a week.
     /// </summary>
-    internal static Task<int> RetireAsync(IQueryable<StoredActor> workflows, long now, CancellationToken token)
+    internal static async Task RetireAsync(EngineDialect dialect, ActorFoundationDbContext engine, string tenant, string[] ids, string[] references, long now,
+        CancellationToken token)
     {
         var until = now + (long)RetiredRowWindow.TotalMilliseconds;
-        return workflows.ExecuteUpdateAsync(set => set
+        await engine.Set<StoredActor>().Where(row => ids.Contains(row.Id)).ExecuteUpdateAsync(set => set
             .SetProperty(row => row.Retired, true).SetProperty(row => row.State, "null").SetProperty(row => row.StateVersion, 1)
             .SetProperty(row => row.StateWire, (byte[]?)null).SetProperty(row => row.Header, (string?)null).SetProperty(row => row.Fault, (string?)null)
             .SetProperty(row => row.Model, "").SetProperty(row => row.Definition, "").SetProperty(row => row.Parent, (string?)null)
@@ -46,6 +48,19 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
             // MySQL assigns from left to right, so the revision that the others start from changes last.
             .SetProperty(row => row.WriteRevision, row => row.Revision + 1).SetProperty(row => row.Revision, row => row.Revision + 1)
             .SetProperty(row => row.KeepUntil, until), token);
+
+        await dialect.OfWorkflows<PlaybackScopeEntity>(engine, ids).ExecuteDeleteAsync(token);
+        await dialect.OfWorkflows<PlaybackActivityEntity>(engine, ids).ExecuteDeleteAsync(token);
+        await dialect.OfWorkflows<PlaybackGapEntity>(engine, ids).ExecuteDeleteAsync(token);
+        await dialect.OfWorkflows<JournalEntryEntity>(engine, ids).Where(row => row.Revision > 0).ExecuteDeleteAsync(token);
+        await engine.Set<TerminalOutputEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<RecordedValueEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<RecordedValueReadEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<ActorListItemEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<ExclusiveStartEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<ParkSkippedEventEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<ScheduleLineageEntity>().Where(row => references.Contains(row.Reference))
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Retired, true), token);
     }
 
     private async Task<bool> TrySaveAsync(CancellationToken token)
@@ -60,9 +75,9 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
         End(row);
         if (!await workflow.TrySaveAsync(token) || !await ClearInboxAsync(row, inbox, token)) return false;
 
-        await RetireAsync(engine.Set<StoredActor>().Where(stored => stored.Id == row.Id), db.FencedAt, token);
+        await RetireAsync(EngineDialect.For(db), engine, _root.Tenant, [row.Id], [_root.Reference], db.FencedAt, token);
         await AnswerCallersAsync(row, token);
-        await RootRetirementStatements.DeleteRootDataAsync(db, [new(_root.Tenant, _root.Reference, row.Id, row.Partition)], token);
+        await inbox.SettleRestAsync(token);
         engine.Add(new JournalEntryEntity { Partition = row.Partition, Position = deletion.Position, Actor = row.Id, Revision = -1, Entries = """["delete"]""" });
         await engine.SaveChangesAsync(token);
         return true;

@@ -118,7 +118,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             await result.SaveAsync(new ActivityExecutionInspectionProjection(
                 frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
                 frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
-                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, frame.OutcomeNames ?? [], [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
+                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, frame.OutcomeNames ?? [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
             {
                 Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
             }, cancellationToken);

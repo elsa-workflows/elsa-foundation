@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Reflection;
+using System.Runtime.Loader;
 using CShells.Configuration;
 using Elsa.Persistence.EntityFramework.Tooling;
 using Elsa.Tasks;
@@ -221,6 +222,24 @@ public sealed class EfToolingConfigurationContextTests
             "Production", "default", explicitSelection: true, CancellationToken.None);
         Assert.Equal("configuration-context-invalid",
             Assert.Throws<EfToolingRefusal>(() => mismatched.CreateHostDefaults(hostAssembly)).Code);
+    }
+
+    [Fact]
+    public void An_assembly_that_host_and_package_both_carry_counts_once_as_the_packages_copy()
+    {
+        var hostCopy = typeof(TasksFeature).Assembly;
+        var packages = new AssemblyLoadContext("package", isCollectible: true);
+        try
+        {
+            var packageCopy = packages.LoadFromAssemblyPath(hostCopy.Location);
+            Assert.NotSame(hostCopy, packageCopy);
+
+            Assert.Same(packageCopy, Assert.Single(EfToolingHost.LoadedAssemblies(), assembly => assembly.FullName == hostCopy.FullName));
+        }
+        finally
+        {
+            packages.Unload();
+        }
     }
 
     [Fact]

@@ -41,7 +41,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
             await Install(publisher);
 
-            var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, actor.Type, Allow);
+            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
             var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
@@ -67,8 +67,8 @@ internal static class AuthoredStandaloneEventOutboxChecks
                     SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, scope);
                 var foundation = OpenFor(Node, publisher);
                 await foundation.InstallAsync(token);
-                var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
-                    loop, fenceInBatch);
+                var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                    auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindAuthoredStandaloneEvents, token, relayEnabled);

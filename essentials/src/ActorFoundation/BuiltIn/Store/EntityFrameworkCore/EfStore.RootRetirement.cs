@@ -1,6 +1,10 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Kernel.Foundation.Contracts;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -8,17 +12,12 @@ public sealed partial class EfStore
 {
     internal async Task<bool> HasCommittedRootRetirementAsync(string tenant, string reference, CancellationToken token)
     {
-        await using var db = create();
-        await using var transaction = await BeginPinnedRootOperationAsync(db, token);
-        return await db.Database.SqlQuery<bool>($"""
-            SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {reference}) OR EXISTS (
-                SELECT 1 FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
-                    ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
-                WHERE b."Tenant" = {tenant} AND b."Reference" = {reference}
-                    AND i."Retired" AND i."TerminalRevision" IS NOT NULL AND i."TerminalAt" IS NOT NULL
-            ) AS "Value"
-            """).SingleAsync(token);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var engine = snapshot.Engine;
+        // The last rows of a deleted workflow go after a while.
+        return await engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
+            .Select(birth => (bool?)(birth.Tenant == tenant && engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Retired)))
+            .SingleOrDefaultAsync(token) ?? true;
     }
 
     // Holds the store's format for the whole operation.
@@ -53,31 +52,24 @@ public sealed partial class EfStore
         internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
-    private static Task<LiveCompoundRoot?> ReadLiveCompoundRootAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
-        db.Database.SqlQuery<LiveCompoundRoot>($"""
-            SELECT i."Revision", i."Suspended", i."Jobs", i."NextJobGeneration", i."Header", i."Fault"
-            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
-                ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
-            WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
-                AND i."Tenant" = {root.Tenant} AND i."Reference" = {root.Reference}
-                AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."Jobs" IS NOT NULL
-                AND i."TerminalRevision" IS NULL AND i."TerminalAt" IS NULL AND i."ParkAt" IS NULL
-            """).SingleOrDefaultAsync(token);
+    private static Task<LiveCompoundRoot?> ReadLiveCompoundRootAsync(ActorFoundationDbContext engine, WorkerRoot root, CancellationToken token) =>
+        engine.Set<StoredActor>().Where(row => row.Id == root.Actor && row.Partition == root.Partition && row.Tenant == root.Tenant &&
+                row.Reference == root.Reference && row.Status == (int)InstanceStatus.Running && !row.Retired && row.Jobs != null && row.ParkAt == null)
+            .Select(row => new LiveCompoundRoot(row.Revision, row.Suspended, row.Jobs!, row.NextJobGeneration, row.Header!, row.Fault))
+            .SingleOrDefaultAsync(token);
 
     private async Task<LiveCompoundRefusal?> PrepareLiveCompoundRefusalAsync(WorkerRoot root, InboxKey key,
         Message? held, CancellationToken token)
     {
         if (held is not null && held.Operator?.RootThenDelete != true) return null;
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-        var row = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var row = await snapshot.Engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
             message.Target == root.Actor && message.InboxScope == InboxKey.FoundationOccurrenceScope && message.Id == key.Id && !message.Done &&
             message.Kind == Kinds.Terminate, token);
-        if (row is null || DecodeRootInput(db, row, root.Reference, issue: null) is not
+        if (row is null || DecodeRootInput(snapshot.Db, WorkflowInbox.ToKernel(row), root.Reference, issue: null) is not
             { Operator: { RootThenDelete: true, RootParkMark: null } } command ||
             (held is not null ? command != held : command.ReplyTo is not null)) return null;
-        var current = await ReadLiveCompoundRootAsync(db, root, token);
+        var current = await ReadLiveCompoundRootAsync(snapshot.Engine, root, token);
         if (current is null) return null;
         var header = DurableKeyJson.Read<RootHeader>(current.Header);
         var fault = current.Fault is not null ? DurableKeyJson.Read<string>(current.Fault) : null;

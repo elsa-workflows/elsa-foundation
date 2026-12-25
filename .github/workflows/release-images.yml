@@ -1,18 +1,20 @@
 name: Release images
 
-# Builds the images of a release candidate from its package runs (docs/contributing/releasing.md). It pushes
-# nothing and has no registry credentials: the release-images artifact is qualified, and the Release workflow publishes
-# those same files.
+# Builds and checks the four product images of one commit from its package runs (docs/contributing/releasing.md).
+#   - from release/*  the images of a release candidate. Nothing is pushed: the release-images artifact is qualified, and
+#                     the Release workflow publishes those same files.
+#   - from main       a preview, from packages that are already on Feedz. When the images have passed the checks, the
+#                     last job waits for the owner's approval and pushes them under the preview's version, never latest.
 
 on:
   workflow_dispatch:
     inputs:
       packages_run_id:
-        description: 'The Packages candidate run of this commit.'
+        description: 'The Packages run: a candidate on a release branch, a published one on main.'
         type: string
         required: true
       studio_run_id:
-        description: 'The Studio Packages run of this commit, with target none.'
+        description: 'The Studio Packages run of the same commit: target none on a release branch, feedz-preview on main.'
         type: string
         required: true
 
@@ -23,26 +25,39 @@ permissions:
 jobs:
   source:
     name: Check the package runs and pin the .NET images
-    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && startsWith(github.ref, 'refs/heads/release/') }}
+    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      commit: ${{ steps.runs.outputs.commit }}
       sdk: ${{ steps.dotnet.outputs.sdk }}
       aspnet: ${{ steps.dotnet.outputs.aspnet }}
     steps:
-      - name: Require successful package runs of this commit
+      # Main moves on while a preview's packages are published, so its images are built from the commit of the packages.
+      - name: Require successful package runs of one commit
+        id: runs
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES_RUN: ${{ inputs.packages_run_id }}
           STUDIO_RUN: ${{ inputs.studio_run_id }}
         run: |
+          commit=$GITHUB_SHA
+          if [[ "$GITHUB_REF_NAME" == main ]]; then
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PACKAGES_RUN" --jq .head_sha)
+          fi
           require() {
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg path ".github/workflows/$2" --arg commit "$GITHUB_SHA" \
-              '(.path | split("@")[0]) == $path and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
-              { echo "::error::Run $1 is not a successful $2 run of $GITHUB_SHA."; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg path ".github/workflows/$2" --arg commit "$commit" \
+              '(.path | split("@")[0]) == $path and .event == "workflow_dispatch" and .head_branch == env.GITHUB_REF_NAME
+                and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
+              { echo "::error::Run $1 is not a successful $2 run of $commit on $GITHUB_REF_NAME."; exit 1; }
+            [[ "$GITHUB_REF_NAME" != main ]] ||
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" | jq -e \
+                'any(.jobs[]; .name == "Publish to feedz.io" and .conclusion == "success")' > /dev/null ||
+              { echo "::error::Run $1 published nothing to Feedz. If no package had changed, see releasing.md, Preview for customers."; exit 1; }
           }
           require "$PACKAGES_RUN" packages.yml
           require "$STUDIO_RUN" studio-packages.yml
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - name: Pin the .NET images once for both platforms
         id: dotnet
@@ -70,6 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -114,13 +130,16 @@ jobs:
           python3 tools/docker-profiles/release_images.py build --packages "$RUNNER_TEMP/packages" --studio "$RUNNER_TEMP/studio" \
             --platform "$PLATFORM" --sdk-image "$SDK_IMAGE" --aspnet-image "$ASPNET_IMAGE" --output "$IMAGES"
 
-      - name: Install the candidate's migration tool
+      # A preview packs only what changed. The tool is then still the one on Feedz.
+      - name: Install the migration tool of these packages
         env:
           SDK_IMAGE: ${{ needs.source.outputs.sdk }}
         run: |
-          package=$(basename "$RUNNER_TEMP"/packages/nuget/dotnet-elsa.*.nupkg .nupkg)
+          version=$(grep -A1 "== 'Elsa.Cli'" "$RUNNER_TEMP/packages/package-versions.props" |
+            sed -nE 's:.*<ElsaComputedPackageVersion>(.+)</.*:\1:p')
           docker run --rm -v "$RUNNER_TEMP/packages/nuget:/feed:ro" -v "$RUNNER_TEMP/elsa-cli:/cli" "$SDK_IMAGE" \
-            dotnet tool install dotnet-elsa --tool-path /cli --version "${package#dotnet-elsa.}" --add-source /feed
+            dotnet tool install dotnet-elsa --tool-path /cli --version "$version" --add-source /feed \
+            --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
 
       # An image is named by what docker load reports: a tag on the classic image store, an id on the containerd store.
       - name: Smoke the Essentials pair offline
@@ -169,12 +188,13 @@ jobs:
 
   join:
     name: Join the platforms
-    needs: build
+    needs: [source, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -193,3 +213,30 @@ jobs:
           path: ${{ runner.temp }}/release-images/
           if-no-files-found: error
           compression-level: 0
+
+  publish_preview:
+    name: Publish the preview images
+    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: [source, join]
+    # The owner is this environment's required reviewer.
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/release-images
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Push the checked images
+        run: python3 tools/releasing/promote.py preview "$RUNNER_TEMP/release-images/images.json" "$RUNNER_TEMP/release-images"

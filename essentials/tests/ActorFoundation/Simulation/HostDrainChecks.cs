@@ -76,38 +76,6 @@ internal static class HostDrainChecks
         var originalB = Checkpoint(green, b)!;
         var journal = store.Journal.Values.ToArray();
 
-        var hostOperator = new object();
-        object caller = blue;
-        var authorizationChecks = 0;
-        var command = new HostOwnershipAdministration(owner, () =>
-        {
-            authorizationChecks++;
-            return ReferenceEquals(caller, hostOperator);
-        });
-        foreach (var scope in new[] { blue, green })
-        {
-            caller = scope;
-            Check(!await command.DrainAsync(), scope.Tenant + " operator was refused host drain");
-        }
-        var policyFailure = new InvalidOperationException("The fixture's host policy is unavailable.");
-        var unavailable = new HostOwnershipAdministration(owner, () => throw policyFailure);
-        var failed = false;
-        try { await unavailable.DrainAsync(); }
-        catch (InvalidOperationException error) when (ReferenceEquals(error, policyFailure)) { failed = true; }
-        Check(failed, "an authorization failure reached the caller");
-
-        caller = hostOperator;
-        using (var alreadyCanceled = new CancellationTokenSource())
-        {
-            alreadyCanceled.Cancel();
-            await ExpectCanceled(command.DrainAsync(alreadyCanceled.Token).AsTask(), alreadyCanceled.Token,
-                "a pre-canceled host call canceled before authorization");
-        }
-        Check(authorizationChecks == 2, "pre-cancellation did not enter the host policy");
-        Check(ownership.SequenceEqual(OwnershipImage()) && store.Nodes[owner.Node].LeaseUntil == oldLease &&
-            Enumerable.Range(0, partitions).All(owner.Runtime.Owns) && SameTenantData(),
-            "refusal, policy failure and pre-cancellation left ownership, leases and tenant rows intact");
-
         await DrainDuringPass();
         Check(store.Partitions.All(row => row.Owner is null) && Enumerable.Range(0, partitions).All(p => !owner.Runtime.Owns(p)) &&
             ownership.Select(row => row.Epoch).SequenceEqual(OwnershipImage().Select(row => row.Epoch)),
@@ -150,21 +118,22 @@ internal static class HostDrainChecks
             Check((await ingress.SendAsync(blue, new Contract.Target.Ref(a), "hold", "hold", heldPayload))
                 .Outcome == Contract.AdmissionOutcome.Accepted, "the owner received an input for the held pass");
             using var disconnect = new CancellationTokenSource();
-            Task<bool> secondWait;
+            Task stopping;
             try
             {
                 await commitEntered.Task.WaitAsync(Timeout);
-                var firstWait = command.DrainAsync(disconnect.Token).AsTask();
-                secondWait = command.DrainAsync().AsTask();
-                Check(!firstWait.IsCompleted && !secondWait.IsCompleted, "both authorized callers waited on the held pass");
+                stopping = owner.StopAsync().AsTask();
+                var joined = owner.StopAsync(disconnect.Token).AsTask();
+                Check(!stopping.IsCompleted && !joined.IsCompleted, "both callers waited on the held pass");
                 disconnect.Cancel();
-                await ExpectCanceled(firstWait, disconnect.Token, "the first caller canceled its wait while the pass was held");
-                Check(!secondWait.IsCompleted && Enumerable.Range(0, partitions).All(owner.Runtime.Owns),
-                    "the second caller still waited while the owner held both fences");
+                await ExpectCanceled(joined, disconnect.Token, "the joined caller canceled its wait while the pass was held");
+                Check(!stopping.IsCompleted && Enumerable.Range(0, partitions).All(owner.Runtime.Owns),
+                    "the first caller still waited while the owner held both fences");
             }
             finally { finishCommit.TrySetResult(); }
 
-            Check(await secondWait.WaitAsync(Timeout) && owner.Errors == 0, "the second caller observed the shared stop complete");
+            await stopping.WaitAsync(Timeout);
+            Check(owner.Errors == 0, "the first caller observed the shared stop complete");
         }
 
         RuntimeNode Node(string name) => new(name, store, partitions, new LoopOptions
@@ -205,7 +174,7 @@ internal static class HostDrainChecks
         Check(predicate(), description);
     }
 
-    private static async Task ExpectCanceled(Task<bool> call, CancellationToken token, string description)
+    private static async Task ExpectCanceled(Task call, CancellationToken token, string description)
     {
         var canceled = false;
         try { await call.WaitAsync(Timeout); }

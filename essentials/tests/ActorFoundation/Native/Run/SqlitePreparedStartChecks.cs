@@ -134,8 +134,8 @@ internal static class SqlitePreparedStartChecks
             Require(!Json.Write(new StartSpec("model", "definition")).Contains("Labels", StringComparison.Ordinal),
                 "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
-            await using var owner = foundation.CreateHostedServiceWithAuxiliaryActor(new TerminalActor(), new Kernel.WorkflowActor.ScheduleActor(),
-                reason => throw new InvalidOperationException(reason), fenceInBatch: fenceInBatch);
+            await using var owner = foundation.CreateHostedService(new TerminalActor(), reason => throw new InvalidOperationException(reason),
+                fenceInBatch: fenceInBatch, auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor());
             await owner.StartAsync(token);
 
             var request = CallAsync("same-operation", "workflow", 20_000);

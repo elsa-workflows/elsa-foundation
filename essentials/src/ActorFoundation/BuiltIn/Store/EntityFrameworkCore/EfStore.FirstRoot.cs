@@ -152,13 +152,8 @@ public sealed partial class EfStore
     internal async Task<RootImage?> ReadFirstRootAsync(string tenant, string reference,
         CancellationToken cancellationToken = default)
     {
-        await using var db = create();
-        // The model's protection decision must see the same physical checkpoint as retirement.
-        await using var transaction = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        // The SQLite runtime verified the marker and catalog in BeginPinnedRootOperationAsync.
-        if (transaction is null && !db.Database.IsSqlite())
-            await RequireStoreVersionsAsync(db, cancellationToken);
-        return await ReadFirstRootImageAsync(db, tenant, reference, cancellationToken);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken);
+        return await ReadFirstRootImageAsync(snapshot.Db, tenant, reference, cancellationToken);
     }
 
     internal static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
@@ -174,6 +169,12 @@ public sealed partial class EfStore
 
     internal static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
         RootCheckpointStatements.For(db).WithPhysicalRootColumns(db, query);
+
+    /// <summary>The workflow in <paramref name="row"/>, read at <paramref name="now"/>.</summary>
+    internal static RootImage DecodeRoot(Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity row, long now) =>
+        DecodePhysicalRoot(new(row.Id, Creation: 1, row.State, row.StateWire, row.StateVersion, row.Revision, row.Header!, (History)row.History,
+            (InstanceStatus)row.Status, row.Suspended, row.TerminalRevision, row.TerminalAt, now, row.Jobs, row.NextJobGeneration, row.Fault, row.ParkAt,
+            row.Parent, row.Children));
 
     private static RootImage DecodePhysicalRoot(PhysicalRoot physical)
     {

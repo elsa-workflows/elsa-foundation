@@ -33,13 +33,3 @@ internal sealed class WeaverDatabaseClock : IWeaverStoreClock
         return new DateTimeOffset(ticks, TimeSpan.Zero);
     }
 }
-
-/// <summary>A process clock; for tests that drive lease time deterministically.</summary>
-internal sealed class WeaverTimeProviderClock(TimeProvider clock) : IWeaverStoreClock
-{
-    public Task<DateTimeOffset> NowAsync(DbContext context, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(clock.GetUtcNow());
-    }
-}

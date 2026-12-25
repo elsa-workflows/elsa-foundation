@@ -1,15 +1,11 @@
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
-/// Generates runtime-owned identifiers for workflow execution command dispatch.
+/// Generates the identifiers of new runs and of the commands that start them.
 /// </summary>
 public interface IRuntimeExecutionIdGenerator
 {
     string NewWorkflowExecutionId();
 
     string NewWorkflowExecutionCommandId();
-
-    string NewWorkflowExecutionCommandEnvelopeId();
-
-    string NewActivityExecutionId();
 }

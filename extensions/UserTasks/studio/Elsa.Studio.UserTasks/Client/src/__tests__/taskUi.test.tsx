@@ -23,7 +23,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const identity: TaskActor = { userId: "alice", canRead: true, canAct: true, canManage: false, canManageForms: false, canReadForms: false };
 const task = (): TaskItem => ({ id: "task", title: "Purchase", assigneeId: "alice", actions: ["Approve", "Reject"], optionalFormActions: [], prefill: {}, status: "Open", revision: 1, history: [{ operation: "created", actorId: "workflow", at: "2026-11-02T12:00:00Z" }] });
 const taskLinks = [{ rel: "identity", href: "runtime/user-task-identity" }, { rel: "tasks", href: "runtime/user-tasks" }, { rel: "task", href: "runtime/user-tasks/{id}" }, ...["claim", "release", "complete", "reassign"].map(rel => ({ rel, href: `runtime/user-tasks/{id}/${rel}` })), { rel: "forms", href: "runtime/user-task-forms" }, { rel: "form-definitions", href: "runtime/user-task-forms/definitions" }, { rel: "form-definition", href: "runtime/user-task-forms/{id}/definition" }, { rel: "form-history", href: "runtime/user-task-forms/{id}/versions" }, { rel: "save-form-draft", href: "runtime/user-task-forms/{id}/draft" }, { rel: "discard-form-draft", href: "runtime/user-task-forms/{id}/discard" }, { rel: "publish-form", href: "runtime/user-task-forms/{id}/publish" }, { rel: "targets", href: "runtime/user-task-targets" }];
-function api(getJson = vi.fn().mockResolvedValue(task()), postJson = vi.fn(), links = taskLinks) { return { notifications, backend: { http: { getJson, postJson } }, backendSession: { capabilities: { capabilities: [{ id: "elsa.api.user-tasks", contractVersion: "1", links }] } }, userTaskForms: { list: () => [{ id: "basic", provider: "elsa.basic-forms/1", component: BasicTaskForm }] } } as unknown as ElsaStudioModuleApi; }
+function api(getJson = vi.fn().mockResolvedValue(task()), postJson = vi.fn(), links = taskLinks) { return { notifications, dialogs: { confirm: vi.fn() }, backend: { http: { getJson, postJson } }, backendSession: { capabilities: { capabilities: [{ id: "elsa.api.user-tasks", contractVersion: "1", links }] } }, userTaskForms: { list: () => [{ id: "basic", provider: "elsa.basic-forms/1", component: BasicTaskForm }] } } as unknown as ElsaStudioModuleApi; }
 async function click(text: string) {
   let button: HTMLButtonElement | undefined;
   await vi.waitFor(() => { button = [...container.querySelectorAll("button")].find(item => item.textContent === text); expect(button).toBeTruthy(); });
@@ -50,7 +50,7 @@ describe("task form rendering and decision delivery", () => {
     const archiveLinks = taskLinks.filter(({ rel }) => !["claim", "release", "complete", "reassign", "targets"].includes(rel));
     const archived = { ...task(), status: "CompletionPending" };
     await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(archived), postJson, archiveLinks)}
-      id="task" identity={{ ...identity, canManage: true }} />));
+      id="task" identity={{ ...identity, canManage: true }} onBack={vi.fn()} />));
 
     await vi.waitFor(() => expect(container.textContent).toContain("Purchase"));
     expect(container.textContent).toContain("read-only access to task records");
@@ -64,7 +64,7 @@ describe("task form rendering and decision delivery", () => {
     const postJson = vi.fn();
     const archived = { ...task(), supportsActions: false };
     await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(archived), postJson)}
-      id="task" identity={{ ...identity, canManage: true }} />));
+      id="task" identity={{ ...identity, canManage: true }} onBack={vi.fn()} />));
 
     await vi.waitFor(() => expect(container.textContent).toContain("This task record is read-only."));
     expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Approve");
@@ -187,26 +187,27 @@ describe("task form rendering and decision delivery", () => {
     const post = vi.fn().mockRejectedValueOnce(new StudioHttpError(0, "Connection lost"))
       .mockRejectedValueOnce(new StudioHttpError(403, "Permission changed"))
       .mockResolvedValue({ ...task(), status: "CompletionPending", revision: 2 });
-    await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} />));
+    await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} onBack={vi.fn()} />));
     await click("Approve"); await click("Retry Approve"); await refreshTask(); await click("Retry Approve");
     expect(post).toHaveBeenCalledTimes(3);
     expect(post.mock.calls[0][1]).toEqual(post.mock.calls[1][1]); expect(post.mock.calls[0][1]).toEqual(post.mock.calls[2][1]);
     expect(post.mock.calls[0][1]).not.toHaveProperty("actorId"); expect(container.textContent).toContain("response is recorded");
   });
-  it("keeps a newer terminal refresh when an older open-task response arrives later", async () => {
+  it("keeps what it loaded on return to its tab when the first answer arrives later", async () => {
     let release!: (value: TaskItem) => void;
     const old = new Promise<TaskItem>(resolve => { release = resolve; });
     const get = vi.fn().mockReturnValueOnce(old).mockResolvedValue({ ...task(), status: "Completed", revision: 3 });
     const context = api(get);
-    await act(async () => root.render(<TaskDetail api={context} id="task" identity={identity} />));
-    await click("Retry"); await act(async () => release(task()));
+    for (const mode of ["visible", "hidden", "visible"] as const)
+      await act(async () => root.render(<Activity mode={mode}><TaskDetail api={context} id="task" identity={identity} onBack={vi.fn()} /></Activity>));
+    await act(async () => release(task()));
     expect(container.textContent).toContain("Completed"); expect([...container.querySelectorAll("button")].some(item => item.textContent === "Approve")).toBe(false);
   });
   it("removes the pending-delivery notice when refresh confirms completion", async () => {
     const accepted = { ...task(), status: "CompletionPending", revision: 2, decision: { response: { action: "Approve", data: {} } } };
     const get = vi.fn().mockResolvedValueOnce(task()).mockResolvedValue({ ...accepted, status: "Completed", revision: 3 });
     const post = vi.fn().mockResolvedValue(accepted);
-    await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} />));
+    await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} onBack={vi.fn()} />));
     await click("Approve"); expect(container.textContent).toContain("The workflow will continue when delivery completes.");
     await refreshTask();
     expect(container.textContent).toContain("Completed");
@@ -215,9 +216,9 @@ describe("task form rendering and decision delivery", () => {
   it("renders server errors against the exact field key and refuses a missing integration", async () => {
     const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "AccountID", label: "Account", kind: "text", required: true, readOnly: false }] } };
     const post = vi.fn().mockRejectedValue(new StudioHttpError(400, "Correct the form", null, { errors: { AccountID: "Account is required" } }));
-    await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm), post)} id="task" identity={identity} />));
+    await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm), post)} id="task" identity={identity} onBack={vi.fn()} />));
     await click("Approve"); expect(container.textContent).toContain("Account is required"); expect(container.querySelector("input")!.getAttribute("aria-invalid")).toBe("true");
-    await act(async () => root.render(<TaskDetail key="missing" api={api(vi.fn().mockResolvedValue({ ...withForm, form: { ...withForm.form, provider: "custom/1" } }))} id="task" identity={identity} />));
+    await act(async () => root.render(<TaskDetail key="missing" api={api(vi.fn().mockResolvedValue({ ...withForm, form: { ...withForm.form, provider: "custom/1" } }))} id="task" identity={identity} onBack={vi.fn()} />));
     expect(container.textContent).toContain("Form integration unavailable");
     const approve = [...container.querySelectorAll("button")].find(item => item.textContent === "Approve"); expect(approve!.disabled).toBe(true);
   });
@@ -226,7 +227,7 @@ describe("task form rendering and decision delivery", () => {
 it("makes an unanswered boolean explicit and submits a selected No as false", async () => {
   const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Confirmed", label: "Confirmed", kind: "boolean", required: true, readOnly: false }] } };
   const post = vi.fn().mockResolvedValue({ ...withForm, status: "CompletionPending", revision: 2 });
-  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm), post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm), post)} id="task" identity={identity} onBack={vi.fn()} />));
   const select = container.querySelector("select")!; expect(select.value).toBe("");
   await act(async () => { select.value = "false"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   await click("Approve"); expect(post.mock.calls[0][1].data).toEqual({ Confirmed: false });
@@ -256,7 +257,7 @@ it("replaces detail selection when the same task page receives another route ID"
 it("claims and releases group work using returned revisions", async () => {
   const group = { ...task(), assigneeId: undefined, groupId: "finance" };
   const post = vi.fn().mockResolvedValueOnce({ ...group, claimantId: "alice", status: "Claimed", revision: 2 }).mockResolvedValueOnce({ ...group, revision: 3 });
-  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(group), post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(group), post)} id="task" identity={identity} onBack={vi.fn()} />));
   await click("Claim task"); await click("Release task");
   expect(post.mock.calls[0][0]).toContain("/claim"); expect(post.mock.calls[0][1].revision).toBe(1);
   expect(post.mock.calls[1][0]).toContain("/release"); expect(post.mock.calls[1][1].revision).toBe(2);
@@ -270,7 +271,7 @@ it("reconciles accepted completion after a retained-tab refresh read the old tas
   const get = vi.fn(async () => accepted ? result : task());
   const post = vi.fn(async () => { await delayed; accepted = true; return result; });
   const context = api(get, post);
-  const render = (mode: "visible" | "hidden") => act(() => root.render(<React.Activity mode={mode}><TaskDetail api={context} id="task" identity={identity} /></React.Activity>));
+  const render = (mode: "visible" | "hidden") => act(() => root.render(<React.Activity mode={mode}><TaskDetail api={context} id="task" identity={identity} onBack={vi.fn()} /></React.Activity>));
   await render("visible"); await click("Approve");
   expect(post).toHaveBeenCalledTimes(1); expect(accepted).toBe(false);
   await render("hidden"); await render("visible");
@@ -294,7 +295,7 @@ it("clears validation only for response fields that the user corrects", async ()
     { key: "Amount", label: "Amount", kind: "number", required: true, readOnly: false }
   ] } };
   const post = vi.fn().mockRejectedValue(new StudioHttpError(400, "Correct the response", null, { errors: { Note: "Enter a note", Amount: "Enter an amount" } }));
-  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm), post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm), post)} id="task" identity={identity} onBack={vi.fn()} />));
   await click("Approve");
   expect(container.textContent).toContain("Enter a note"); expect(container.textContent).toContain("Enter an amount");
   await input(container.querySelector("textarea")!, "Reviewed");
@@ -306,7 +307,7 @@ it("resolves an unaccepted ambiguous response when a newer revision proves its C
   const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text" }] } };
   const get = vi.fn().mockResolvedValueOnce(withForm).mockResolvedValue({ ...withForm, revision: 2 });
   const post = vi.fn().mockRejectedValueOnce(new StudioHttpError(0, "Connection lost")).mockResolvedValue({ ...withForm, status: "CompletionPending", revision: 3 });
-  await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} onBack={vi.fn()} />));
   await input(container.querySelector("input")!, "Keep my response"); await click("Approve"); await refreshTask();
   expect(container.querySelector("input")!.disabled).toBe(false); expect(container.querySelector("input")!.value).toBe("Keep my response");
   await click("Approve"); expect(post.mock.calls[1][1].revision).toBe(2); expect(post.mock.calls[1][1].requestId).not.toBe(post.mock.calls[0][1].requestId);
@@ -382,7 +383,7 @@ it("renders an explicit external integration and submits its nested case-sensiti
   const post = vi.fn().mockResolvedValue({ ...custom, status: "CompletionPending", revision: 2 });
   const context = api(vi.fn().mockResolvedValue(custom), post);
   Object.assign(context, { userTaskForms: { list: () => [{ id: "acme.renderer", provider: "acme.forms/1", component: ({ value, onChange, readOnly }) => <label>External amount<input disabled={readOnly} value={String((value.Approval as { AmountUSD?: number } | undefined)?.AmountUSD ?? "")} onChange={event => onChange({ Approval: { AmountUSD: Number(event.target.value), CaseSensitiveKey: "kept" } })} /></label> }] } as NonNullable<ElsaStudioModuleApi["userTaskForms"]> });
-  await act(async () => root.render(<TaskDetail api={context} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={context} id="task" identity={identity} onBack={vi.fn()} />));
   await input(container.querySelector("input")!, "42"); await click("Approve");
   expect(post.mock.calls[0][1].data).toEqual({ Approval: { AmountUSD: 42, CaseSensitiveKey: "kept" } });
 });
@@ -409,7 +410,7 @@ it("selects task assignment and form contributions before the generic scalar edi
 it("does not toast a delayed task mutation after leaving its page", async () => {
   let finish!: (result: unknown) => void;
   const post = vi.fn(() => new Promise(resolve => { finish = resolve; }));
-  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(task()), post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(task()), post)} id="task" identity={identity} onBack={vi.fn()} />));
   await click("Approve");
   expect(post).toHaveBeenCalledTimes(1);
   await act(async () => root.render(<p>Another page</p>));
@@ -481,7 +482,7 @@ it("opens the task detail route as a standalone page without loading the inbox",
 
 it("protects an unsent task response from normal Studio navigation and silent guard probes", async () => {
   const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text" }] } };
-  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm))} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(withForm))} id="task" identity={identity} onBack={vi.fn()} />));
   await input(container.querySelector("input")!, "Keep my response");
   const before = container.textContent;
   expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(false);
@@ -495,7 +496,7 @@ it("blocks task completion when a custom field control is unavailable", async ()
   ] } };
   const get = vi.fn().mockResolvedValue(withUnavailableField);
   const post = vi.fn();
-  await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} onBack={vi.fn()} />));
 
   const approve = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Approve")!;
   expect(container.textContent).toContain("field controls are unavailable");
@@ -513,26 +514,14 @@ it("identifies the task resource independently of its originating inbox", () => 
 it("shows a denied task detail without reading either tasks or the inbox", async () => {
   const get = vi.fn().mockResolvedValue({ ...identity, canRead: false, canReadForms: true, canManageForms: true });
   await act(async () => root.render(<TaskDetailPage api={api(get)} id="task" navigate={vi.fn()} />));
-  expect(container.textContent).toContain("Task access unavailable"); expect(container.querySelector("table")).toBeNull();
+  expect(container.textContent).toContain("You do not have permission to view this task"); expect(container.querySelector("table")).toBeNull();
   expect(container.textContent).not.toContain("Task forms"); expect(get).toHaveBeenCalledTimes(1);
-});
-
-it("keeps a response when discard is cancelled and releases the guard only after confirmed discard", async () => {
-  const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text" }] } };
-  const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true); const closed = vi.fn();
-  const context = Object.assign(api(vi.fn().mockResolvedValue(withForm)), { dialogs: { confirm } }) as unknown as ElsaStudioModuleApi;
-  await act(async () => root.render(<TaskDetail api={context} id="task" identity={identity} onClose={closed} />));
-  await input(container.querySelector("input")!, "Unsent notes");
-  await click("User tasks"); expect(closed).not.toHaveBeenCalled(); expect(container.querySelector("input")!.value).toBe("Unsent notes");
-  expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(false);
-  await click("User tasks"); expect(closed).toHaveBeenCalledTimes(1);
-  expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(true);
 });
 
 it("blocks closing and unload while an ambiguous task response is unconfirmed", async () => {
   const get = vi.fn().mockResolvedValueOnce(task()).mockResolvedValue({ ...task(), revision: 2 });
   const post = vi.fn().mockRejectedValue(new StudioHttpError(0, "Connection lost"));
-  await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(get, post)} id="task" identity={identity} onBack={vi.fn()} />));
   await click("Approve");
   expect(requestStudioNavigation("/user-tasks/task", "/user-tasks", "close")).toBe(false);
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
@@ -540,16 +529,30 @@ it("blocks closing and unload while an ambiguous task response is unconfirmed", 
   expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(true);
 });
 
+it("lets the user leave when the task of an unconfirmed response is gone", async () => {
+  const get = vi.fn().mockResolvedValueOnce(task()).mockRejectedValue(new StudioHttpError(404, "Not found"));
+  await act(async () => root.render(<TaskDetail api={api(get, vi.fn().mockRejectedValue(new StudioHttpError(0, "Connection lost")))} id="task" identity={identity} onBack={vi.fn()} />));
+  await click("Approve");
+  await refreshTask();
+  await vi.waitFor(() => expect(container.textContent).toContain("It may no longer be assigned to you"));
+  expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(true);
+  expect([...container.querySelectorAll("button")].find(button => button.textContent === "User tasks")!.disabled).toBe(false);
+});
 
-it("does not navigate after a discard confirmation outlives the task view", async () => {
-  let finish!: (value: boolean) => void;
-  const confirm = vi.fn().mockReturnValue(new Promise<boolean>(resolve => { finish = resolve; })); const closed = vi.fn();
-  const withForm = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text" }] } };
-  const context = Object.assign(api(vi.fn().mockResolvedValue(withForm)), { dialogs: { confirm } }) as unknown as ElsaStudioModuleApi;
-  await act(async () => root.render(<TaskDetail api={context} id="task" identity={identity} onClose={closed} />));
-  await input(container.querySelector("input")!, "Unsent notes"); await click("User tasks");
-  await act(async () => root.render(<p>Another view</p>)); await act(async () => finish(true));
-  expect(closed).not.toHaveBeenCalled();
+it("keeps the reason why the server refused a response when an earlier read answers after it", async () => {
+  let refuse!: (reason: Error) => void; let answer!: (value: TaskItem) => void;
+  const get = vi.fn().mockResolvedValueOnce(task()).mockReturnValue(new Promise<TaskItem>(resolve => { answer = resolve; }));
+  const context = api(get, vi.fn(() => new Promise((_, reject) => { refuse = reject; })));
+  const show = (mode: "visible" | "hidden") => act(async () => root.render(<Activity mode={mode}><TaskDetail api={context} id="task" identity={identity} onBack={vi.fn()} /></Activity>));
+  await show("visible");
+  await click("Approve");
+  await refreshTask();
+  expect(get).toHaveBeenCalledTimes(1);
+  await show("hidden"); await show("visible");
+  await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await act(async () => refuse(new StudioHttpError(403, "You may not approve this.")));
+  await act(async () => answer(task()));
+  expect(container.textContent).toContain("You may not approve this.");
 });
 
 it.each([false, true])("retains a workspace task response and retry identity across Activity hide/show (ambiguous=%s)", async ambiguous => {
@@ -574,7 +577,7 @@ it.each([false, true])("retains a workspace task response and retry identity acr
 
 it("allows leaving after an accepted response while runtime delivery is still pending", async () => {
   const closed = vi.fn(); const receipt = { ...task(), status: "CompletionPending", revision: 2, decision: { response: { action: "Approve", data: {} } } };
-  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(task()), vi.fn().mockResolvedValue(receipt))} id="task" identity={identity} onClose={closed} />));
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(task()), vi.fn().mockResolvedValue(receipt))} id="task" identity={identity} onBack={closed} />));
   await click("Approve"); expect(container.textContent).toContain("Your response is recorded");
   expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(true);
   const back = [...container.querySelectorAll("button")].find(button => button.textContent === "User tasks")!;
@@ -584,7 +587,7 @@ it("allows leaving after an accepted response while runtime delivery is still pe
 it("releases an ambiguous attempt when refresh confirms a durable pending decision", async () => {
   const receipt = { ...task(), status: "CompletionPending", revision: 2, decision: { response: { action: "Approve", data: {} } } };
   const get = vi.fn().mockResolvedValueOnce(task()).mockResolvedValue(receipt);
-  await act(async () => root.render(<TaskDetail api={api(get, vi.fn().mockRejectedValue(new StudioHttpError(0, "Connection lost")))} id="task" identity={identity} />));
+  await act(async () => root.render(<TaskDetail api={api(get, vi.fn().mockRejectedValue(new StudioHttpError(0, "Connection lost")))} id="task" identity={identity} onBack={vi.fn()} />));
   await click("Approve"); expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(false);
   await refreshTask(); expect(container.textContent).toContain("Your response is recorded");
   expect(requestStudioNavigation("/user-tasks/task", "/user-tasks/task", "probe")).toBe(true);
@@ -621,7 +624,7 @@ it("withdraws the response view when tab-return access revalidation denies readi
   await act(async () => root.render(screen("visible"))); await vi.waitFor(() => expect(container.querySelector("input")).not.toBeNull());
   await input(container.querySelector("input")!, "Private notes");
   await act(async () => root.render(screen("hidden"))); await act(async () => root.render(screen("visible")));
-  await vi.waitFor(() => expect(container.textContent).toContain("Task access unavailable")); expect(container.querySelector("input")).toBeNull();
+  await vi.waitFor(() => expect(container.textContent).toContain("You do not have permission to view this task")); expect(container.querySelector("input")).toBeNull();
 });
 
 describe("response polish (#4068)", () => {
@@ -632,31 +635,31 @@ describe("response polish (#4068)", () => {
       decision: { response: { action: "Approve", data: { Note: "Done" } }, actorId: "alice" },
       history: [{ operation: "created", actorId: "workflow", at: "2026-11-02T12:00:00Z" }, { operation: "completed", action: "Approve", actorId: "alice", actorName: "Alice", at: "2026-11-02T12:01:00Z" }, { operation: "reassigned", actorId: "bob", actorName: "Bob Builder", at: "2026-11-02T12:02:00Z" }, { operation: "released", actorId: "erin", actorName: null, at: "2026-11-02T12:03:00Z" }] };
     const get = vi.fn().mockResolvedValue(completed);
-    await act(async () => root.render(<TaskDetail api={api(get)} id="task" identity={identity} />));
+    await act(async () => root.render(<TaskDetail api={api(get)} id="task" identity={identity} onBack={vi.fn()} />));
     await vi.waitFor(() => expect(container.querySelector("textarea")).toBeTruthy());
     const note = container.querySelector("textarea")!;
     expect(note.disabled).toBe(true); expect(note.value).toBe("Done");
     expect(note.closest(".user-task-response")!.hasAttribute("data-final")).toBe(true);
     expect(container.querySelector(`label[for="${note.id}"]`)!.textContent).toBe("Note");
     expect(note.hasAttribute("aria-describedby")).toBe(false);
-    expect(container.querySelector(".user-task-actions")).toBeNull();
+    expect(container.querySelector(".user-task-response-actions")).toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-controls="user-task-history-dialog"]')!.click());
     expect([...document.querySelectorAll("#user-task-history-dialog .user-task-history-list li")].map(item => item.textContent!.split(" · ").slice(0, -1).join(" · "))).toEqual(["created · workflow", "completed · Approve · You", "reassigned · Bob Builder", "released · erin"]);
     expect(readsDirectory(get)).toBe(false);
   });
   it("keeps the required marker while the response can still be filled in", async () => {
     const open: TaskItem = { ...task(), form: { id: "f", version: "1", name: "F", provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false }] } };
-    await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(open))} id="task" identity={identity} />));
+    await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(open))} id="task" identity={identity} onBack={vi.fn()} />));
     await vi.waitFor(() => expect(container.querySelector("textarea")).toBeTruthy());
     expect(container.querySelector(`label[for="${container.querySelector("textarea")!.id}"]`)!.textContent).toBe("Note *");
     expect(container.querySelector(".user-task-response")!.hasAttribute("data-final")).toBe(false);
   });
   it("gives a missing task a way back from the breadcrumb", async () => {
-    const onClose = vi.fn();
-    await act(async () => root.render(<TaskDetail api={api(vi.fn().mockRejectedValue(new StudioHttpError(404, "Not found")))} id="gone" identity={identity} onClose={onClose} />));
-    await vi.waitFor(() => expect(container.textContent).toContain("Task not found"));
+    const onBack = vi.fn();
+    await act(async () => root.render(<TaskDetail api={api(vi.fn().mockRejectedValue(new StudioHttpError(404, "Not found")))} id="gone" identity={identity} onBack={onBack} />));
+    await vi.waitFor(() => expect(container.textContent).toContain("It may no longer be assigned to you"));
     const body = container.querySelector("nav")!.querySelector("button")!;
     expect(body.textContent).toBe("User tasks");
-    await act(async () => body.click()); await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    await act(async () => body.click()); await vi.waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
   });
 });

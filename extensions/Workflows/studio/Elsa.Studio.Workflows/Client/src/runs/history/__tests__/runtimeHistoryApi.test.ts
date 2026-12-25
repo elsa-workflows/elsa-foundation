@@ -1,13 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { clearApiCapabilityCache } from "../../../shared/capabilities";
-import { getWorkflowHistoryPage, getWorkflowHistoryStream, getWorkflowHistoryEvent, getWorkflowHistoryBookmark, listWorkflowHistoryBookmarks, RuntimeHistoryIdentityError } from "../runtimeHistoryApi";
-import { historyBookmark, historyCoverage, historyEvent, historyPage } from "./runtimeHistoryFixtures";
+import { getWorkflowHistoryPage, getWorkflowHistoryStream, getWorkflowHistoryEvent, RuntimeHistoryIdentityError } from "../runtimeHistoryApi";
+import { historyCoverage, historyEvent, historyPage } from "./runtimeHistoryFixtures";
 const links = [
   { rel: "workflow-history-page", href: "runtime/workflows/instances/{workflowExecutionId}/history" },
-  { rel: "workflow-history-event", href: "runtime/workflows/instances/{workflowExecutionId}/history/events/{historyEventId}" },
-  { rel: "workflow-history-bookmarks", href: "runtime/workflows/instances/{workflowExecutionId}/history/bookmarks" },
-  { rel: "workflow-history-bookmark", href: "runtime/workflows/instances/{workflowExecutionId}/history/bookmarks/{bookmarkId}" }
+  { rel: "workflow-history-event", href: "runtime/workflows/instances/{workflowExecutionId}/history/events/{historyEventId}" }
 ];
 function setup(value: unknown, available = links) {
   const getJson = vi.fn().mockResolvedValueOnce({ capabilities: [{ id: "elsa.api.runtime", contractVersion: "1", links: available }] }).mockResolvedValue(value);
@@ -16,10 +14,10 @@ function setup(value: unknown, available = links) {
 afterEach(clearApiCapabilityCache);
 it("uses capability templates, bound query filters and the cursor wire name", async () => {
   const { context, getJson } = setup(historyPage()); const signal = new AbortController().signal;
-  await getWorkflowHistoryPage(context, "run", { continuationToken: "opaque+/=", activityExecutionId: "owner", includeDescendants: true, search: "x & y", category: "BookmarkLifecycle", limit: 50 }, signal);
+  await getWorkflowHistoryPage(context, "run", { continuationToken: "opaque+/=", activityExecutionId: "owner", includeDescendants: true, search: "x & y", limit: 50 }, signal);
   const [path, options] = getJson.mock.calls[1]; const url = new URL(path, "https://host.example");
   expect(url.pathname).toBe("/shell/runtime/workflows/instances/run/history");
-  expect(Object.fromEntries(url.searchParams)).toEqual({ limit: "50", cursor: "opaque+/=", activityExecutionId: "owner", includeDescendants: "true", search: "x & y", category: "BookmarkLifecycle" });
+  expect(Object.fromEntries(url.searchParams)).toEqual({ limit: "50", cursor: "opaque+/=", activityExecutionId: "owner", includeDescendants: "true", search: "x & y" });
   expect(options).toEqual({ signal });
 });
 it("never guesses history paths on an older host", async () => {
@@ -34,50 +32,30 @@ it.each([
 ])("rejects foreign or inconsistently ordered event pages", async page => {
   const { context } = setup(page); await expect(getWorkflowHistoryPage(context, "run")).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
 });
-it("validates exact event and bookmark identities without loading any payload", async () => {
-  const { context, getJson } = setup({ coverage: historyCoverage, event: historyEvent(1, { historyEventId: "other" }), readAt: "now" });
+it("rejects an event with another identity", async () => {
+  const { context } = setup({ coverage: historyCoverage, event: historyEvent(1, { historyEventId: "other" }), readAt: "now" });
   await expect(getWorkflowHistoryEvent(context, "run", "wanted")).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
-  getJson.mockResolvedValue({ coverage: historyCoverage, bookmark: historyBookmark(), readAt: "now" });
-  await getWorkflowHistoryBookmark(context, "run", "bookmark-1");
-  expect(getJson.mock.calls.map(call => call[0])).toContain("/shell/runtime/workflows/instances/run/history/bookmarks/bookmark-1");
-  expect(getJson.mock.calls.some(call => String(call[0]).includes("payload"))).toBe(false);
 });
-it("rejects a bookmark owned by another exact execution", async () => {
-  const { context } = setup({ coverage: historyCoverage, items: [historyBookmark()], scopeComplete: true, readAt: "now" });
-  await expect(listWorkflowHistoryBookmarks(context, "run", { activityExecutionId: "different-owner" })).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
-});
-it("preserves safe common fields for an unknown event schema and authority", async () => {
-  const event = historyEvent(1, { schemaVersion: 99, name: "FutureFact", category: "99", authority: "99" });
-  const { context } = setup({ coverage: historyCoverage, event, readAt: "now" });
-  await expect(getWorkflowHistoryEvent(context, "run", "event-1")).resolves.toMatchObject({ event });
-});
-it("preserves unknown occurrence separately from its durable recording time", async () => {
-  const event = historyEvent(1, { occurredAt: null, occurredAtKnown: false, activityAncestryKnown: false });
-  const { context } = setup({ coverage: historyCoverage, event, readAt: "now" });
-  await expect(getWorkflowHistoryEvent(context, "run", "event-1")).resolves.toMatchObject({ event });
-});
-it.each([{ activityExecutionId: "other" }, { bookmarkId: "other" }])("refuses events outside an exact requested scope", async request => {
+it("refuses events outside an exact requested scope", async () => {
   const { context } = setup(historyPage());
-  await expect(getWorkflowHistoryPage(context, "run", request)).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
+  await expect(getWorkflowHistoryPage(context, "run", { activityExecutionId: "other" })).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
 });
-it("uses each advertised relation independently when a legacy reader has no exact detail support", async () => {
-  const { context, getJson } = setup(historyPage(), [links[0], links[2]]);
+it("uses each advertised relation independently when a host has no exact event read", async () => {
+  const { context, getJson } = setup(historyPage(), [links[0]]);
   await getWorkflowHistoryPage(context, "run");
   await expect(getWorkflowHistoryEvent(context, "run", "event-1")).rejects.toMatchObject({ name: "ApiCapabilityUnavailableError" });
   expect(getJson).toHaveBeenCalledTimes(2);
 });
-it.each(["page", "event", "bookmarks", "bookmark"] as const)("refuses explicit invalid coverage for %s without presenting confirmed content", async kind => {
-  const { context } = setup({ coverage: { ...historyCoverage, state: "invalid" }, items: [], event: historyEvent(), bookmark: historyBookmark(), readAt: "now" });
+it.each(["page", "event"] as const)("refuses explicit invalid coverage for %s without presenting confirmed content", async kind => {
+  const { context } = setup({ coverage: { ...historyCoverage, state: "invalid" }, items: [], event: historyEvent(), readAt: "now" });
   const reads = {
     page: () => getWorkflowHistoryPage(context, "run"),
-    event: () => getWorkflowHistoryEvent(context, "run", "event-1"),
-    bookmarks: () => listWorkflowHistoryBookmarks(context, "run"),
-    bookmark: () => getWorkflowHistoryBookmark(context, "run", "bookmark-1")
+    event: () => getWorkflowHistoryEvent(context, "run", "event-1")
   };
   await expect(reads[kind]()).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
 });
 
-it("times out a stalled history body and can reconnect with the last confirmed bookmark", async () => {
+it("times out a stalled history body and can reconnect with the last confirmed cursor", async () => {
   vi.useFakeTimers();
   try {
     const { context } = setup(null, [...links,
@@ -118,7 +96,7 @@ it("retries an authenticated history link acquisition that ignored cancellation"
     getJson.mockReset().mockImplementationOnce(() => new Promise(() => {}))
       .mockResolvedValue({ capabilities: [{ id: "elsa.api.runtime", contractVersion: "1", links: [live] }] });
     context.http.requestResponse = vi.fn(async () => new Response("", { headers: { "content-type": "application/x-ndjson" } }));
-    const request = { continuationToken: "same-bookmark" };
+    const request = { continuationToken: "same-cursor" };
     const signal = new AbortController().signal;
     const waiting = expect(getWorkflowHistoryStream(context, "run", request, signal).next()).rejects.toMatchObject({ name: "TimeoutError" });
     await vi.advanceTimersByTimeAsync(35_000);
@@ -127,7 +105,7 @@ it("retries an authenticated history link acquisition that ignored cancellation"
     const retry = getWorkflowHistoryStream(context, "run", request, signal);
     await expect(retry.next()).resolves.toMatchObject({ done: true });
     expect(getJson).toHaveBeenCalledTimes(2);
-    expect(context.http.requestResponse).toHaveBeenCalledWith(expect.stringContaining("cursor=same-bookmark"), expect.anything());
+    expect(context.http.requestResponse).toHaveBeenCalledWith(expect.stringContaining("cursor=same-cursor"), expect.anything());
   } finally {
     vi.useRealTimers();
   }
@@ -144,7 +122,7 @@ it("bounds a stalled authentication transport before headers and disposes its la
       authSignal = options.signal!;
       return new Promise<Response>(resolve => { complete = resolve; });
     }).mockImplementation(async () => new Response("", { headers: { "content-type": "application/x-ndjson" } }));
-    const request = { continuationToken: "confirmed-bookmark" };
+    const request = { continuationToken: "confirmed-cursor" };
     const signal = new AbortController().signal;
     const waiting = expect(getWorkflowHistoryStream(context, "run", request, signal).next()).rejects.toMatchObject({ name: "TimeoutError" });
     await vi.advanceTimersByTimeAsync(35_000);
@@ -153,7 +131,7 @@ it("bounds a stalled authentication transport before headers and disposes its la
     complete(new Response(new ReadableStream({ cancel: cancelled }), { headers: { "content-type": "application/x-ndjson" } }));
     await expect(getWorkflowHistoryStream(context, "run", request, signal).next()).resolves.toMatchObject({ done: true });
     expect(cancelled).toHaveBeenCalledOnce();
-    expect(context.http.requestResponse).toHaveBeenNthCalledWith(2, expect.stringContaining("cursor=confirmed-bookmark"), expect.anything());
+    expect(context.http.requestResponse).toHaveBeenNthCalledWith(2, expect.stringContaining("cursor=confirmed-cursor"), expect.anything());
   } finally {
     vi.useRealTimers();
   }

@@ -358,21 +358,20 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
 
     bool IScopeSetRelease.SupportsSetRelease => _node is not null;
 
-    ValueTask<IReadOnlyList<int>> IScopeSetRelease.ReleaseAsync(IReadOnlyList<IScopeActivation> activations, CancellationToken cancellationToken)
+    ValueTask IScopeSetRelease.ReleaseAsync(IReadOnlyList<IScopeActivation> activations, CancellationToken cancellationToken)
     {
         if (activations.Any(activation => activation is not NodeScope scope || scope.Host != this))
             throw new ArgumentException("Release requires activations of this host.", nameof(activations));
         return LoseAsync(activations.Select(activation => activation.Scope).ToArray(), cancellationToken);
     }
 
-    // Returns the scopes whose fence the store released.
-    private async ValueTask<IReadOnlyList<int>> LoseAsync(IReadOnlyCollection<int> scopes, CancellationToken cancellationToken = default)
+    private async ValueTask LoseAsync(IReadOnlyCollection<int> scopes, CancellationToken cancellationToken = default)
     {
         await _turn.WaitAsync(cancellationToken);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return await _node!.LoseAsync(scopes, cancellationToken);
+            await _node!.LoseAsync(scopes, cancellationToken);
         }
         finally { _turn.Release(); }
     }

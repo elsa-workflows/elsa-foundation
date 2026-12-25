@@ -98,7 +98,7 @@ internal static class SequentialCascadeChecks
 
         string? Refusal(Message message)
         {
-            var delivery = new Delivery(message, 0) { RequestAddress = "observe-result" };
+            var delivery = new Delivery(message with { ReplyTo = "observe-result" }, 0);
             var outcome = adapter.Command(new TurnInput(worker, slot, id, [delivery], 0, null, now));
             return outcome is { CreationRefused: true, Replied: [{ Item: CreationResult result }] } ? result.Result : null;
         }

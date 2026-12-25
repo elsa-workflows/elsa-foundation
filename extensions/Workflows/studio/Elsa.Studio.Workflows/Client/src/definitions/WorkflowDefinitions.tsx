@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, Workflow } from "lucide-react";
 import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
@@ -52,6 +52,8 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   const address = useStudioRouteLocation();
   const whenActive = useStudioWorkspaceWhenActive();
   const [requested, setRequested] = useState(() => parseWorkflowDefinitionBrowseLocation(address.search));
+  const latest = useRef(requested);
+  latest.current = requested;
   const [selected, setSelected] = useState(noKeys);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [run, setRun] = useState<{ id: number; definition: WorkflowDefinitionSummary } | null>(null);
@@ -61,7 +63,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
     const update = () => follow(parseWorkflowDefinitionBrowseLocation(window.location.search));
     // The address can have changed while another workspace tab was in front.
     const current = parseWorkflowDefinitionBrowseLocation(window.location.search);
-    setRequested(previous => JSON.stringify(previous) === JSON.stringify(current) ? previous : current);
+    if (JSON.stringify(latest.current) !== JSON.stringify(current)) follow(current);
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);

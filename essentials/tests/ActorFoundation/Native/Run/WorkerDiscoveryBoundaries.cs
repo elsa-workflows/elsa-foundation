@@ -69,8 +69,8 @@ internal static class WorkerDiscoveryBoundaries
         Check(expired is { AttemptNumber: 1, Slot: 1 } && expired.Job.Partition == 5 && expired.Origin.Partition == 5,
             "the exact rooted expiry control holds a real local-worker grant");
         int[] leaving = sparseSweep ? [2, 5, 7] : [2, 5];
-        Check((await owner.LoseAsync(leaving, token)).SequenceEqual(leaving) &&
-            await ReadOwnerAsync(2) is null && await ReadOwnerAsync(5) is null,
+        await owner.LoseAsync(leaving, token);
+        Check(await ReadOwnerAsync(2) is null && await ReadOwnerAsync(5) is null,
             "acquisition and expiry controls begin with physically unowned scopes");
         Check(owner.Fences.Select(fence => fence.Partition).SequenceEqual([0, 1, 64, 65]),
             "the owner keeps four scopes and applies only their results");
@@ -101,7 +101,8 @@ internal static class WorkerDiscoveryBoundaries
             var held = await probe.Held.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
             Check(sparseSweep ? held.Scan == "sparse-queued" : held is { Scan: "queued", Scopes.Length: 64 } && held.Scopes[0] == 0,
                 "the first outstanding hint uses the expected discovery path");
-            Check((await owner.LoseAsync([1], token)).SequenceEqual([1]) && await successor.GainAsync(1, token) &&
+            await owner.LoseAsync([1], token);
+            Check(await successor.GainAsync(1, token) &&
                 successor.EpochOf(1) > oldLostEpoch && await owner.GainAsync(2, token) && owner.EpochOf(2) > oldGainEpoch &&
                 !owner.Holds(1) && owner.Holds(2),
                 "the store commits an owner change and acquisition while the original hint remains outstanding");
@@ -113,7 +114,8 @@ internal static class WorkerDiscoveryBoundaries
                 Check(await owner.GainAsync(7, token), "filler scope temporarily acquired");
                 await StartAsync(7, "late-filler");
                 await DriveAsync(async () => (await ReadAssignmentsAsync()).Length == 70);
-                Check((await owner.LoseAsync([7], token)).SequenceEqual([7]),
+                await owner.LoseAsync([7], token);
+                Check(await ReadOwnerAsync(7) is null,
                     "the next sweep stays dense after the four allowed jobs settle");
             }
             probe.Release.TrySetResult();

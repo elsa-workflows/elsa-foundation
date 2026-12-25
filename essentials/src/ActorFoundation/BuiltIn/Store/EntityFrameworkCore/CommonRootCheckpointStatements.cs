@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Contract = Kernel.Foundation.Contracts;
 using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
 
 namespace Kernel.EntityFramework;
@@ -28,15 +27,6 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
                 AND i."Reference" = {root.Reference} AND i."Status" = {(int)InstanceStatus.Finished}
                 AND i."Revision" = {revision} AND i."TerminalRevision" = {revision} AND NOT i."Retired"
             """, token);
-
-    internal override Task<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(KernelDb db, string tenant, string reference,
-        long endedAt, bool includeValues, CancellationToken token) =>
-        db.Database.SqlQuery<Contract.ActorTerminalOutput>($"""
-            SELECT output."CapturedAt", output."Names", output."Output" IS NULL AS "Omitted",
-                CASE WHEN {includeValues} THEN output."Output" END AS "Values"
-            FROM "elsa_engine_workflow_output" output
-            WHERE output."Tenant" = {tenant} AND output."Reference" = {reference} AND output."CapturedAt" = {endedAt}
-            """).SingleOrDefaultAsync(token);
 
     internal override Task<bool> HasCheckpointedBirthAsync(KernelDb db, EfStore.WorkerRoot root, long revision, bool retired,
         CancellationToken token) =>

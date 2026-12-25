@@ -1,5 +1,8 @@
+using System.Data;
 using System.Data.Common;
+using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +10,9 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using static Kernel.EntityFramework.EfStore;
+using ActorListItemEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ActorListItemEntity;
+using JournalEntryEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.JournalEntryEntity;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
@@ -28,11 +34,11 @@ internal abstract class EngineDialect
     /// <summary>Ends a query on one table whose rows several transactions can hold together.</summary>
     protected abstract string ForShare { get; }
 
+    /// <summary>Ends a query that holds its rows until the transaction ends, and skips those that another transaction holds.</summary>
+    protected abstract string ForUpdateFree { get; }
+
     /// <summary>The expression for the time of the database, in Unix milliseconds.</summary>
     protected abstract string Clock { get; }
-
-    /// <summary>Lets one transaction at a time go on with <paramref name="name"/>. The others wait here until it ends.</summary>
-    internal abstract Task TakeTurnAsync(KernelDb db, string name, CancellationToken token);
 
     /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
     internal abstract bool IsDuplicateKey(DbException error);
@@ -72,13 +78,53 @@ internal abstract class EngineDialect
     }
 
     /// <summary>
-    /// Begins a transaction for reading that holds the format of the store. On a database with one writer at a time, it does not keep a
-    /// writer out.
+    /// The first <paramref name="count"/> rows of <typeparamref name="T"/> by <paramref name="order"/> that <paramref name="where"/> finds and nobody
+    /// else holds. Nobody else holds or changes them until the transaction ends.
     /// </summary>
-    internal async Task<IDbContextTransaction> BeginReadAsync(KernelDb db, CancellationToken token)
+    internal IQueryable<T> HoldFree<T>(ActorFoundationDbContext context, string where, string order, int count, params object[] values) where T : class
     {
-        await db.Database.OpenConnectionAsync(token);
-        var transaction = await StartReadAsync(db, token);
+        var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
+        return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count} {ForUpdateFree}", values);
+    }
+
+    /// <summary>The rows of <typeparamref name="T"/> that belong to the workflows <paramref name="ids"/>, by its columns Partition and Actor.</summary>
+    internal virtual IQueryable<T> OfWorkflows<T>(ActorFoundationDbContext context, string[] ids) where T : class
+    {
+        var workflows = context.Set<StoredActor>().Where(workflow => ids.Contains(workflow.Id));
+        return context.Set<T>().Where(row => workflows.Any(workflow =>
+            workflow.Partition == EF.Property<int>(row, nameof(JournalEntryEntity.Partition)) &&
+            workflow.Id == EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
+    }
+
+    /// <summary>Begins a transaction whose queries all see the store as it is at the first one.</summary>
+    internal abstract ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token);
+
+    /// <summary>
+    /// The first query of a snapshot: the time of the database, in Unix milliseconds. It refuses a store of another format.
+    /// </summary>
+    internal virtual async Task<long> ReadSnapshotTimeAsync(KernelDb db, CancellationToken token)
+    {
+        try
+        {
+            var stamp = await db.Database.SqlQueryRaw<SnapshotStamp>($"""
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
+                FROM "{StoreVersionEntity.Table}" WHERE "Id" = {StoreVersionEntity.MarkerId}
+                """).SingleOrDefaultAsync(token);
+            RequireSnapshotFormat(db, stamp?.StoreSchema, stamp?.MessageProtocol, stamp?.JournalCodec);
+            return stamp!.Now;
+        }
+        catch (DbException error) when (MissingVersionTable(error))
+        {
+            throw new StoreFormatException("The kernel store version marker table is missing.", error);
+        }
+    }
+
+    private sealed record SnapshotStamp(int StoreSchema, int MessageProtocol, int JournalCodec, long Now);
+
+    /// <summary>Begins a transaction for writing that holds the format of the store.</summary>
+    internal async Task<IDbContextTransaction> BeginWriteAsync(KernelDb db, CancellationToken token)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(token);
         try
         {
             await HoldFormatAsync(db, token);
@@ -90,8 +136,6 @@ internal abstract class EngineDialect
             throw;
         }
     }
-
-    protected virtual Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token) => db.Database.BeginTransactionAsync(token);
 
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
     protected abstract Task HoldFormatAsync(KernelDb db, CancellationToken token);
@@ -109,7 +153,20 @@ internal abstract class EngineDialect
     internal virtual Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>What the list keeps of a workflow's header.</summary>
-    internal abstract RootListHeader ReadListHeader(string header);
+    internal RootListHeader ReadListHeader(string header)
+    {
+        var read = ReadRootListHeader(header);
+        return read with { Type = ToDocument(read.Type), Labels = ToDocument(read.Labels) };
+    }
+
+    /// <summary><paramref name="json"/> as a JSON column can keep it.</summary>
+    internal virtual string ToDocument(string json) => json;
+
+    /// <summary>
+    /// Whether a listed workflow has a label. <paramref name="label"/> is the label as the list keeps it. No other text in the list contains it,
+    /// because a quote within a label is escaped.
+    /// </summary>
+    internal virtual Expression<Func<ActorListItemEntity, bool>> HasLabel(string label) => run => run.Labels.Contains(label);
 
     protected abstract ActorFoundationDbContext Create(DbContextOptions<KernelDb> host);
 
@@ -142,14 +199,30 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
-        internal override Task TakeTurnAsync(KernelDb db, string name, CancellationToken token) =>
-            RootAdmissionStatements.For(db).LockKeysAsync(db, [name], token);
+        // jsonb refuses the character that \u0000 stands for, so the list keeps the escape itself as text.
+        internal override string ToDocument(string json) => EscapedCharacter.Replace(json, match => match.Value switch
+        {
+            """\u0000""" => """\\u0000""",
+            """\\""" => """\\\\""",
+            _ => match.Value
+        });
 
-        internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header).ForJsonb();
+        private static readonly Regex EscapedCharacter = new("""\\(?:u0000|.)""", RegexOptions.CultureInvariant);
+
+        internal override Expression<Func<ActorListItemEntity, bool>> HasLabel(string label)
+        {
+            var labels = "[" + ToDocument(label) + "]";
+            return run => EF.Functions.JsonContains(run.Labels, labels);
+        }
+
+        internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
+            connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
 
         protected override string Clock => RootClockMilliseconds;
 
         protected override string ForShare => "FOR SHARE";
+
+        protected override string ForUpdateFree => "FOR UPDATE SKIP LOCKED";
 
         protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).LockFormatAsync(db, token);
 
@@ -185,8 +258,6 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "";
 
-        internal override Task TakeTurnAsync(KernelDb db, string name, CancellationToken token) => Task.CompletedTask;
-
         internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
         {
             if (messages.Count == 0) return;
@@ -196,16 +267,30 @@ internal abstract class EngineDialect
             foreach (var message in messages) message.Seq = ++last;
         }
 
-        internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);
+        // SQLite would read the whole table for the query of the other databases. This one uses the index on both columns.
+        internal override IQueryable<T> OfWorkflows<T>(ActorFoundationDbContext context, string[] ids)
+        {
+            var partitions = ids.Select(id => new InstanceRef(id).Partition).Distinct().ToArray();
+            return context.Set<T>().Where(row => partitions.Contains(EF.Property<int>(row, nameof(JournalEntryEntity.Partition))) &&
+                ids.Contains(EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
+        }
 
         protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
         protected override string ForShare => "";
 
-        protected override async Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token)
+        protected override string ForUpdateFree => "";
+
+        // EF cannot begin a deferred transaction, the only one that does not take the place of the writer.
+        internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
+            new(((SqliteConnection)connection).BeginTransaction(deferred: true));
+
+        internal override async Task<long> ReadSnapshotTimeAsync(KernelDb db, CancellationToken token)
         {
-            var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
-            return new ReadTransaction((await db.Database.UseTransactionAsync(transaction, token))!, transaction);
+            // The snapshot begins when a query reads a table.
+            var now = await db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\" FROM (SELECT count(*) FROM main.sqlite_schema)").SingleAsync(token);
+            await RequireSqliteOperationalFormatAsync(db, token);
+            return now;
         }
 
         protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RequireSqliteOperationalFormatAsync(db, token);
@@ -224,34 +309,5 @@ internal abstract class EngineDialect
             """;
 
         protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationSqliteDbContext(_options.For(host));
-
-        /// <summary>
-        /// A deferred transaction, which reads one snapshot and never waits for the writer. EF cannot begin one, and it does not end a
-        /// transaction that it did not begin.
-        /// </summary>
-        private sealed class ReadTransaction(IDbContextTransaction transaction, SqliteTransaction owned) : IDbContextTransaction
-        {
-            public Guid TransactionId => transaction.TransactionId;
-
-            public void Commit() => transaction.Commit();
-
-            public Task CommitAsync(CancellationToken cancellationToken = default) => transaction.CommitAsync(cancellationToken);
-
-            public void Rollback() => transaction.Rollback();
-
-            public Task RollbackAsync(CancellationToken cancellationToken = default) => transaction.RollbackAsync(cancellationToken);
-
-            public void Dispose()
-            {
-                transaction.Dispose();
-                owned.Dispose();
-            }
-
-            public async ValueTask DisposeAsync()
-            {
-                await transaction.DisposeAsync();
-                await owned.DisposeAsync();
-            }
-        }
     }
 }

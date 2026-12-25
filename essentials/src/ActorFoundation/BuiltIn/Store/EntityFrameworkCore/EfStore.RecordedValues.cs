@@ -1,120 +1,77 @@
-using System.Runtime.CompilerServices;
-using System.Text;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
+using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Contract = Kernel.Foundation.Contracts;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const int RecordedValueInsertBatch = 200;
     private const int RecordedValueExpiryBatch = 200;
 
-    internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<Contract.ActorValueRecord> Values)
+    internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<ActorValueRecord> Values)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
+            var dialect = EngineDialect.For(db);
+            await using var engine = dialect.Open(db);
             // The values belong to the checkpoint that this transaction wrote: they get its end, or the time now while the run goes on.
-            var checkpoint = await db.Database.SqlQuery<long?>($"""
-                SELECT CASE WHEN "TerminalRevision" = "Revision" THEN "TerminalAt" END AS "Value" FROM "elsa_engine_actor"
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
-                    AND "Revision" = {Revision} AND NOT "Retired"
-                """).ToListAsync(token);
-            if (checkpoint is not [var endedAt]) return false;
-            var recordedAt = endedAt ?? await ReadInlineClockAsync(db, token);
-
-            var ordinal = 0;
-            foreach (var batch in Values.Chunk(RecordedValueInsertBatch))
-                if (await InsertAsync(db, [.. batch.Select(value => Row(value, ++ordinal, recordedAt))], token) != batch.Length)
-                    return false;
+            var checkpoint = await engine.Set<StoredActor>()
+                .Where(row => row.Id == Root.Actor && row.Partition == Root.Partition && row.Tenant == Root.Tenant && row.Reference == Root.Reference &&
+                    row.Revision == Revision && !row.Retired)
+                .Select(row => new { EndedAt = row.TerminalRevision == row.Revision ? row.TerminalAt : null }).SingleOrDefaultAsync(token);
+            if (checkpoint is null) return false;
+            var recordedAt = checkpoint.EndedAt ?? await dialect.ReadTimeAsync(db, token);
+            engine.AddRange(Values.Select((value, index) => new RecordedValueEntity
+            {
+                Tenant = Root.Tenant, Reference = Root.Reference, Revision = Revision, Ordinal = index + 1, Kind = (int)value.Kind, Key = value.Key,
+                ActivityExecution = value.ActivityExecution, RecordedAt = recordedAt, Status = (int)value.Status, Size = value.Size,
+                ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
+                Payload = value.Payload
+            }));
+            await engine.SaveChangesAsync(token);
             return true;
         }
-
-        private object?[] Row(Contract.ActorValueRecord value, int ordinal, long recordedAt) =>
-        [
-            Root.Tenant, Root.Reference, Revision, ordinal, (int)value.Kind, value.Key, value.ActivityExecution, recordedAt,
-            (int)value.Status, value.Size,
-            value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
-            value.Payload
-        ];
-
-        private static Task<int> InsertAsync(KernelDb db, object?[][] rows, CancellationToken token)
-        {
-            var sql = new StringBuilder("""
-                INSERT INTO "elsa_engine_recorded_value" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
-                    "RecordedAt", "Status", "Size", "ExpiresAt", "Payload") VALUES 
-                """);
-            var parameters = new List<object?>();
-            foreach (var row in rows)
-            {
-                sql.Append(parameters.Count == 0 ? "(" : ", (");
-                for (var column = 0; column < row.Length; column++)
-                {
-                    if (column > 0) sql.Append(", ");
-                    // PostgreSQL cannot take the type of a parameter that is null.
-                    if (row[column] is null) sql.Append("NULL");
-                    else
-                    {
-                        sql.Append('{').Append(parameters.Count).Append('}');
-                        parameters.Add(row[column]);
-                    }
-                }
-                sql.Append(')');
-            }
-            return db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create(sql.ToString(), [.. parameters]), token);
-        }
     }
 
-    private sealed record RecordedValueRow(long Revision, int Ordinal, int Kind, string Key, long RecordedAt, int Status, int Size);
-    private sealed record RecordedPayloadRow(int Status, byte[]? Payload);
-
-    internal async Task<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference,
-        string activityExecution, CancellationToken token)
+    internal async Task<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference, string activityExecution,
+        CancellationToken token)
     {
-        await using var db = create();
-        await using var transaction = await RecordedValueStatements.For(db).BeginOperationAsync(db, writes: false, token);
-        var now = await ReadInlineClockAsync(db, token);
-        var rows = await db.Database.SqlQuery<RecordedValueRow>($"""
-            SELECT "Revision", "Ordinal", "Kind", "Key", "RecordedAt", "Size",
-                CASE WHEN "ExpiresAt" <= {now} THEN {(int)Contract.ActorRecordedValueStatus.Expired} ELSE "Status" END AS "Status"
-            FROM "elsa_engine_recorded_value"
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "ActivityExecution" = {activityExecution}
-            ORDER BY "Revision", "Ordinal"
-            """).ToListAsync(token);
-        return [.. rows.Select(row => new Contract.ActorRecordedValue(row.Revision, row.Ordinal, (Contract.ActorRecordedValueKind)row.Kind,
-            row.Key, activityExecution, row.RecordedAt, (Contract.ActorRecordedValueStatus)row.Status, row.Size))];
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var now = snapshot.Now;
+        return await snapshot.Engine.Set<RecordedValueEntity>()
+            .Where(row => row.Tenant == tenant && row.Reference == reference && row.ActivityExecution == activityExecution)
+            .OrderBy(row => row.Revision).ThenBy(row => row.Ordinal)
+            .Select(row => new ActorRecordedValue(row.Revision, row.Ordinal, (ActorRecordedValueKind)row.Kind, row.Key, activityExecution, row.RecordedAt,
+                row.ExpiresAt <= now ? ActorRecordedValueStatus.Expired : (ActorRecordedValueStatus)row.Status, row.Size))
+            .ToListAsync(token);
     }
 
-    internal async Task<Contract.ActorRecordedValuePayload?> ReadRecordedValueAsync(string tenant, string reference, string activityExecution,
+    internal async Task<ActorRecordedValuePayload?> ReadRecordedValueAsync(string tenant, string reference, string activityExecution,
         long revision, int ordinal, string subject, string correlation, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(correlation);
 
         await using var db = create();
-        var statements = RecordedValueStatements.For(db);
-        await using var transaction = await statements.BeginOperationAsync(db, writes: true, token);
-        var now = await ReadInlineClockAsync(db, token);
-        FormattableString query = $"""
-            SELECT CASE WHEN "ExpiresAt" <= {now} THEN {(int)Contract.ActorRecordedValueStatus.Expired} ELSE "Status" END AS "Status",
-                CASE WHEN "ExpiresAt" <= {now} THEN NULL ELSE "Payload" END AS "Payload"
-            FROM "elsa_engine_recorded_value"
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
-                AND "ActivityExecution" = {activityExecution}
-            """;
-        var rows = await db.Database.SqlQuery<RecordedPayloadRow>(
-            FormattableStringFactory.Create(query.Format + statements.HoldRows, query.GetArguments())).ToListAsync(token);
-        if (rows is not [var row]) return null;
+        var dialect = EngineDialect.For(db);
+        await using var transaction = await dialect.BeginWriteAsync(db, token);
+        await using var engine = dialect.Open(db);
+        if (await HoldRecordedValueAsync(dialect, engine, tenant, reference, activityExecution, revision, ordinal, token) is not { } row) return null;
+        var now = await dialect.ReadTimeAsync(db, token);
+        if (row.ExpiresAt <= now) return new(ActorRecordedValueStatus.Expired, null);
+        var status = (ActorRecordedValueStatus)row.Status;
+        if (status != ActorRecordedValueStatus.Recorded) return new(status, null);
 
-        var status = (Contract.ActorRecordedValueStatus)row.Status;
-        if (status != Contract.ActorRecordedValueStatus.Recorded) return new(status, null);
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_recorded_value_read" ("Id", "Tenant", "Reference", "Revision", "Ordinal", "ReadAt", "Subject", "Correlation")
-            VALUES ({Guid.NewGuid().ToString("N")}, {tenant}, {reference}, {revision}, {ordinal}, {now}, {subject}, {correlation})
-            """, token);
-        await transaction!.CommitAsync(token);
+        engine.Add(new RecordedValueReadEntity
+        {
+            Id = Guid.NewGuid().ToString("N"), Tenant = tenant, Reference = reference, Revision = revision, Ordinal = ordinal, ReadAt = now,
+            Subject = subject, Correlation = correlation
+        });
+        await engine.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
         return new(status, row.Payload);
     }
 
@@ -122,37 +79,45 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         await using var db = create();
-        await using var transaction = await RecordedValueStatements.For(db).BeginOperationAsync(db, writes: true, token);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_recorded_value" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Erased}, "ExpiresAt" = NULL, "Payload" = NULL
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
-                AND "ActivityExecution" = {activityExecution} AND "Payload" IS NOT NULL
-            """, token);
-        var found = await db.Database.SqlQuery<int>($"""
-            SELECT count(*) AS "Value" FROM "elsa_engine_recorded_value"
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
-                AND "ActivityExecution" = {activityExecution}
-            """).SingleAsync(token);
-        await transaction!.CommitAsync(token);
-        return found == 1;
+        var dialect = EngineDialect.For(db);
+        await using var transaction = await dialect.BeginWriteAsync(db, token);
+        await using var engine = dialect.Open(db);
+        if (await HoldRecordedValueAsync(dialect, engine, tenant, reference, activityExecution, revision, ordinal, token) is not { } row) return false;
+        if (row.Payload is not null)
+        {
+            (row.Status, row.ExpiresAt, row.Payload) = ((int)ActorRecordedValueStatus.Erased, null, null);
+            await engine.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+        }
+        return true;
     }
+
+    private static Task<RecordedValueEntity?> HoldRecordedValueAsync(EngineDialect dialect, ActorFoundationDbContext engine, string tenant, string reference,
+        string activityExecution, long revision, int ordinal, CancellationToken token) =>
+        dialect.Hold<RecordedValueEntity>(engine,
+            "\"Tenant\" = {0} AND \"Reference\" = {1} AND \"Revision\" = {2} AND \"Ordinal\" = {3} AND \"ActivityExecution\" = {4}",
+            tenant, reference, revision, ordinal, activityExecution).SingleOrDefaultAsync(token);
 
     internal async Task<int> ExpireRecordedValuesAsync(string tenant, CancellationToken token)
     {
         await using var db = create();
-        var statements = RecordedValueStatements.For(db);
-        await using var transaction = await statements.BeginOperationAsync(db, writes: true, token);
-        var now = await ReadInlineClockAsync(db, token);
-        FormattableString due = $"""
-            UPDATE "elsa_engine_recorded_value" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Expired}, "ExpiresAt" = NULL, "Payload" = NULL
-            WHERE ("Tenant", "Reference", "Revision", "Ordinal") IN (
-                SELECT "Tenant", "Reference", "Revision", "Ordinal" FROM "elsa_engine_recorded_value"
-                WHERE "Tenant" = {tenant} AND "ExpiresAt" <= {now}
-                ORDER BY "ExpiresAt" LIMIT {RecordedValueExpiryBatch}
-            """;
-        var expired = await db.Database.ExecuteSqlInterpolatedAsync(
-            FormattableStringFactory.Create(due.Format + statements.ClaimRows + ")", due.GetArguments()), token);
-        await transaction!.CommitAsync(token);
-        return expired;
+        var dialect = EngineDialect.For(db);
+        await using var transaction = await dialect.BeginWriteAsync(db, token);
+        await using var engine = dialect.Open(db);
+        var now = await dialect.ReadTimeAsync(db, token);
+        // Only the keys are read: the payloads that go can be large.
+        var expired = await dialect.HoldFree<RecordedValueEntity>(engine, "\"Tenant\" = {0} AND \"ExpiresAt\" <= {1}",
+                nameof(RecordedValueEntity.ExpiresAt), RecordedValueExpiryBatch, tenant, now)
+            .Select(row => new RecordedValueEntity
+            {
+                Tenant = row.Tenant, Reference = row.Reference, Revision = row.Revision, Ordinal = row.Ordinal, Status = row.Status,
+                ExpiresAt = row.ExpiresAt, Payload = Array.Empty<byte>()
+            }).ToListAsync(token);
+        if (expired.Count == 0) return 0;
+        engine.AttachRange(expired);
+        foreach (var row in expired) (row.Status, row.ExpiresAt, row.Payload) = ((int)ActorRecordedValueStatus.Expired, null, null);
+        await engine.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+        return expired.Count;
     }
 }

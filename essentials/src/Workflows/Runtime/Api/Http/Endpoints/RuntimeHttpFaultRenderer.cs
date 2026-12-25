@@ -31,9 +31,6 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
                 await context.Response.WriteAsJsonAsync(new UserTasks.UserTaskProblem(task.Code, task.Message, task.Errors is null ? null : System.Text.Json.JsonSerializer.SerializeToElement(task.Errors)), UserTasks.UserTaskJsonContext.WireContext.UserTaskProblem, cancellationToken: context.RequestAborted);
                 return true;
 
-            case InstanceComparisonRefusedSignal refused:
-                await RuntimeProblemWriting.ProblemAsync(context, StatusCodes.Status409Conflict, refused.Code, refused.Detail);
-                return true;
             case RuntimeRunDeletionRejectedSignal deletion:
                 await RuntimeProblemWriting.ProblemAsync(context, deletion.Status, deletion.Detail);
                 return true;
@@ -59,7 +56,6 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
             {
                 var problem = exception switch
                 {
-                    RuntimeHistoryUnsupportedSignal => (501, "runtime.history.unsupported", "Run history unsupported", "This host cannot provide the requested history detail."),
                     RuntimeHistoryIntegrityException => (409, "runtime.history.invalid", "Run history invalid", "History integrity could not be established."),
                     _ when unavailable => (503, "runtime.history.unavailable", "Run history unavailable", "Run history is temporarily unavailable. Try again."),
                     ArgumentException => (400, "runtime.history.request-invalid", "Invalid run history request", "The history query or continuation is invalid."),

@@ -86,7 +86,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await expect(note).toHaveValue("Reviewed purchase request");
     await capture(page, info, "task-tab-return");
     await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true }).click();
-    await page.getByRole("dialog", { name: "Discard task response?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
+    await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
     await expect(note).toHaveValue("Reviewed purchase request");
     await taskHeading.scrollIntoViewIfNeeded(); await capture(page, info, "task-detail");
     await detail.getByRole("button", { name: "Approve", exact: true }).scrollIntoViewIfNeeded(); await capture(page, info, "task-actions");
@@ -114,7 +114,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     const record = detail.getByRole("textbox", { name: "Note", exact: true });
     await expect(record).toBeDisabled(); await expect(record).toHaveCSS("resize", "none");
     expect(await record.evaluate(element => { const frame = element.closest(".studio-form-control"); const style = frame ? getComputedStyle(frame) : null; return { border: style?.borderTopWidth, opacity: style?.opacity }; })).toEqual({ border: "0px", opacity: "1" });
-    await expect(detail.locator(".user-task-actions")).toHaveCount(0);
+    await expect(detail.locator(".user-task-response-actions")).toHaveCount(0);
     await taskHeading.scrollIntoViewIfNeeded(); await capture(page, info, "completed");
     await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true })).toBeEnabled();
     await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true }).click();
@@ -126,7 +126,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
     await capture(page, info, "tasks-return");
     await page.goto(studioBackendLink(page, `/user-tasks/absent-${suffix}`));
-    await expect(page.getByRole("heading", { name: "Task not found", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "The task could not be loaded", exact: true })).toBeVisible();
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toHaveCount(0);
     // The missing task preserves the collection return path in the active shell.
     await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true })).toHaveCount(1);

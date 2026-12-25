@@ -37,8 +37,10 @@ A run counts until it completes, faults or is cancelled. A run that waits, for e
 | Request to a standalone HTTP trigger that answers with the workflow's response | `409` with `code: "AlreadyRunning"` |
 | Any other standalone trigger | The trigger's delivery shows the start as `Refused` |
 | Timer or Cron | None. That time is skipped, the host logs it, and the schedule goes on |
+| Event | None. The host logs it |
+| **Dispatch Workflow** and **Bulk Dispatch Workflows** | The dispatched run ends as faulted before its first step. An activity that waits for it treats it like any other faulted run |
 
-A refused start leaves no run behind and is not started later. Repeating a start with the `idempotencyKey` of a run that did start answers `Duplicate` with that run, as it does for every workflow.
+A refused start is not started later. Only a dispatched workflow leaves a run behind, whose incident names the active run. Repeating a start with the `idempotencyKey` of a run that did start answers `Duplicate` with that run, as it does for every workflow.
 
 Pass the correlation id in the body of the Execute request. A strategy that needs one refuses a start without it with `400`:
 
@@ -46,17 +48,19 @@ Pass the correlation id in the body of the Execute request. A strategy that need
 { "inputs": { "orderId": 42 }, "correlationId": "order-42" }
 ```
 
+An event passes on the correlation id that it was published with. One without a correlation id does not start a workflow whose strategy needs one. A dispatched workflow has the correlation id set on **Dispatch Workflow**, or else that of its parent. Without either, its run ends as faulted.
+
+Because of that, do not use `Correlation` for both a workflow and the one it dispatches and waits for: the parent is the active run for their shared id, so the dispatched run is always refused.
+
 ## Where a strategy does not apply
 
 Publishing fails when the strategy could not hold:
 
 - The host does not have the strategy.
 - The workflow is set to [`Ephemeral`](persistence-modes.md), because other hosts cannot see a run in memory. A workflow that sets no mode runs as `Balanced` when the host's default is `Ephemeral`.
-- The strategy needs a correlation id and the workflow starts from a Timer, a Cron or an HTTP Endpoint, which carry none.
+- The strategy needs a correlation id and the workflow starts from a Timer, a Cron, an HTTP Endpoint or a trigger of your own module, which carry none.
 
 For the same reason, a standalone trigger cannot target a workflow whose strategy needs a correlation id.
-
-> **Not covered yet:** runs started by an event or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
 
 ## Write your own strategy
 

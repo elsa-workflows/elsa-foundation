@@ -13,7 +13,6 @@ public sealed record KeyRequest(string Key, string Operation, string Kind, strin
     // Encode exact UTF-16 units before JSON so even malformed caller strings retain distinct identities.
     public string WireId => "key/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json.Write(new[] {
         Convert.ToBase64String(DurableKeyJson.CodeUnits(Key)), Convert.ToBase64String(DurableKeyJson.CodeUnits(Operation)) }))));
-    public string EncodedKey => Exact(Key)!;
     private static string? Exact(string? value) => value is null ? null : Convert.ToBase64String(DurableKeyJson.CodeUnits(value));
     public string Digest => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json.Write(new {
         Key = Exact(Key), Operation = Exact(Operation), Kind = Exact(Kind), Payload = Exact(Payload), KeepForMillis, Due,

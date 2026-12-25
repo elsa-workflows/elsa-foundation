@@ -81,9 +81,9 @@ class ReleaseImagesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Studio was built from b"):
             release_images.prepare(*self.candidate(studio_commit="b"))
 
-    def test_only_a_candidate_is_built(self):
-        with self.assertRaisesRegex(ValueError, "not a release candidate"):
-            release_images.prepare(*self.candidate(mode="publish"))
+    def test_a_branch_s_packages_are_refused(self):
+        with self.assertRaisesRegex(ValueError, "neither a release candidate nor a preview"):
+            release_images.prepare(*self.candidate(mode="branch"))
 
 
 if __name__ == "__main__":
