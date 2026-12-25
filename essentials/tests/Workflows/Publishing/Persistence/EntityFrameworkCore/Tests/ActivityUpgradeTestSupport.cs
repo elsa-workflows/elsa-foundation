@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.Activities.Design.Api.Contracts;
@@ -128,30 +129,29 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
             new ActivityContractAuthoringValidator(new EmptyCapabilityCatalog()),
             [new TestManifestRewriter()],
             identities,
-            new ImmediateLockProvider());
-        // Replacing the one global projection row is a privileged-across-scopes act; the coordinator reads
+            new ImmediateLockProvider(),
+            new UsageRefresher(this));
+        // Replacing the one global projection row is a privileged-across-scopes act; the updater reads
         // and writes through a store bound to that context, as its production registration composes it.
         PrivilegedDesign = new EfActivityDesignStores(activities, PrivilegedAccess);
-        Coordinator = Rebuilder(PrivilegedAccess);
+        Updater = UpdaterFor(PrivilegedAccess);
     }
 
     public static TestAccess PrivilegedAccess { get; } = new(
         Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedAcrossScopes(
             new Elsa.Persistence.Core.Models.PersistenceAccessPurpose("activity-dependency-projection-rebuild")));
 
-    public EfActivityDependencyProjectionRebuildCoordinator Rebuilder(
-        TestAccess access,
-        IActivityTemplateDependencyDiscoverer? discoverer = null) => new(
+    public EfActivityDependencyProjectionUpdater UpdaterFor(TestAccess access) => new(
         Activities,
         Workflows,
         access,
         Payloads,
-        PrivilegedDesign,
-        new ActivityTemplateDependencyDiscovererRegistry([discoverer ?? new TestDependencyDiscoverer()]),
+        new ActivityTemplateDependencyDiscovererRegistry([new TestDependencyDiscoverer()]),
         new LeafStructureService(),
         PrivilegedDesign,
         new SequentialIdentities("rebuild"),
-        TimeProvider.System);
+        TimeProvider.System,
+        NullLogger<EfActivityDependencyProjectionUpdater>.Instance);
 
     public ActivitiesDesignDbContext Activities { get; }
     public WorkflowsDesignDbContext Workflows { get; }
@@ -160,7 +160,7 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
     public EfActivityDesignStores Design { get; }
     public EfActivityDesignStores PrivilegedDesign { get; }
     public EfActivityUpgradePlanStore Store { get; }
-    public EfActivityDependencyProjectionRebuildCoordinator Coordinator { get; }
+    public EfActivityDependencyProjectionUpdater Updater { get; }
 
     public IActivityUpgradePlanApplier Applier(TimeProvider clock) =>
         new Elsa.Workflows.Publishing.Api.Commands.ApplyActivityUpgradePlanCommand(Design, Design, Store, new FrozenClock(clock.GetUtcNow()));
@@ -169,6 +169,11 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
     {
         await Activities.DisposeAsync();
         await Workflows.DisposeAsync();
+    }
+
+    private sealed class UsageRefresher(ActivityUpgradeScope scope) : IActivityUsageRefresher
+    {
+        public Task RefreshAsync(CancellationToken cancellationToken = default) => scope.Updater.RefreshAsync(cancellationToken);
     }
 }
 

@@ -80,7 +80,7 @@ public sealed class PublishingPersistenceFamilyBackend
         typeof(Elsa.Activities.Design.Core.Contracts.IActivityUpgradeDiscoverySource),
         typeof(IActivityUpgradePlanMutationStore),
         typeof(Elsa.Activities.Design.Core.Contracts.IActivityUpgradePublishedDraftResolver),
-        typeof(IActivityDependencyProjectionRebuildCoordinator)
+        typeof(Elsa.Activities.Design.Core.Contracts.IActivityUsageRefresher)
     ];
 
     public bool Owns(ServiceDescriptor candidate) => descriptors.Contains(candidate);

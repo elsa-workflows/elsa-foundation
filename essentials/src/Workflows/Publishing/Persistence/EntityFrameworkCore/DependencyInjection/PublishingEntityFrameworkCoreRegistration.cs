@@ -19,6 +19,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection;
 
@@ -64,8 +65,8 @@ public static class PublishingEntityFrameworkCoreRegistration
 
     /// <summary>
     /// The A12/A13 upgrade bridge. Discovery, the atomic mutation and the published-draft resolver are one
-    /// object because an apply rechecks its own discovery inside the transaction it commits in; the rebuild
-    /// coordinator converges the same derived view after an ordinary Design edit. Both reach the Activities
+    /// object because an apply rechecks its own discovery inside the transaction it commits in; the
+    /// updater brings the same derived view up to date after an ordinary Design edit. Both reach the Activities
     /// Design and Workflows Design EF contexts directly, so they are constructed explicitly and refuse,
     /// with a message naming the missing lane, a host that did not put both catalogs on EF.
     /// </summary>
@@ -81,21 +82,23 @@ public static class PublishingEntityFrameworkCoreRegistration
             provider.GetRequiredService<ActivityContractAuthoringValidator>(),
             provider.GetServices<IActivityProviderReferenceRewriter>(),
             provider.GetRequiredService<IIdentityGenerator>(),
-            provider.GetRequiredService<IDistributedLockProvider>()));
+            provider.GetRequiredService<IDistributedLockProvider>(),
+            provider.GetRequiredService<IActivityUsageRefresher>()));
         services.AddScoped<IActivityUpgradeDiscoverySource>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
         services.AddScoped<IActivityUpgradePlanMutationStore>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
         services.AddScoped<IActivityUpgradePublishedDraftResolver>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
-        services.AddScoped<IActivityDependencyProjectionRebuildCoordinator>(provider => new EfActivityDependencyProjectionRebuildCoordinator(
+        services.AddScoped(provider => new EfActivityDependencyProjectionUpdater(
             RequiredContext<ActivitiesDesignDbContext>(provider, "Activities Design"),
             RequiredContext<WorkflowsDesignDbContext>(provider, "Workflows Design"),
             provider.GetRequiredService<IPersistenceAccessContextAccessor>(),
             provider.GetRequiredService<IPayloadSerializer>(),
-            provider.GetRequiredService<IActivityDefinitionVersionPublicationStore>(),
             provider.GetRequiredService<IActivityTemplateDependencyDiscovererRegistry>(),
             provider.GetRequiredService<IActivityStructureService>(),
             provider.GetRequiredService<IActivityDependencyProjectionRebuilder>(),
             provider.GetRequiredService<IIdentityGenerator>(),
-            provider.GetService<TimeProvider>() ?? TimeProvider.System));
+            provider.GetService<TimeProvider>() ?? TimeProvider.System,
+            provider.GetRequiredService<ILogger<EfActivityDependencyProjectionUpdater>>()));
+        services.AddScoped<IActivityUsageRefresher, EfActivityUsageRefresher>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStartupTask, RebuildActivityUsageStartupTask>());
     }
 

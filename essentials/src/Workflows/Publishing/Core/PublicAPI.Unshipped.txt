@@ -35,8 +35,6 @@ const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.WorkflowPoli
 const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.HttpRoutes = "HttpRoutes" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.RecurringSchedules = "RecurringSchedules" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.TriggerBindings = "TriggerBindings" -> string!
-Elsa.Workflows.Publishing.Core.Contracts.IActivityDependencyProjectionRebuildCoordinator
-Elsa.Workflows.Publishing.Core.Contracts.IActivityDependencyProjectionRebuildCoordinator.RebuildAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityDependencyProjectionRebuild!>!
 Elsa.Workflows.Publishing.Core.Contracts.IActivityDraftTestRunStore
 Elsa.Workflows.Publishing.Core.Contracts.IActivityDraftTestRunStore.DeleteExpiredAsync(System.DateTimeOffset asOf, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 Elsa.Workflows.Publishing.Core.Contracts.IActivityDraftTestRunStore.FindAsync(string! testRunId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt?>

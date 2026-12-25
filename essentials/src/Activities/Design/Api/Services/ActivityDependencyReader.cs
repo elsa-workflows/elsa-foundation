@@ -3,6 +3,7 @@ using System.Text;
 using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
+using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
@@ -57,7 +58,9 @@ public sealed class ActivityDependencyReader(
     IActivityDependencyProjectionStore projectionStore,
     IActivityDependencyCursorCodec cursorCodec,
     IActivityDependencyContextAsync authorization,
-    IOptions<ActivityDependencyReaderOptions> options) : IActivityDependencyReader
+    IOptions<ActivityDependencyReaderOptions> options,
+    // Publishing supplies it. A host without Publishing has no usage information to refresh.
+    IActivityUsageRefresher? usageRefresher = null) : IActivityDependencyReader
 {
     Task<ActivityDependencyPageView> IActivityDependencyReader.ReadAsync(GetActivityDependencies request, CancellationToken cancellationToken) =>
         ReadAsync(request.VersionId, request.Direction, request.Transitive, request.Include, request.Cursor, request.Limit, cancellationToken);
@@ -153,6 +156,9 @@ public sealed class ActivityDependencyReader(
         int limit,
         CancellationToken cancellationToken)
     {
+        // The next pages come from the same snapshot as the first.
+        if (cursor is null && usageRefresher is not null)
+            await usageRefresher.RefreshAsync(cancellationToken);
         var position = cursor?.Position ?? 0;
         var watermark = cursor?.Watermark;
         var items = new List<ActivityDependencyItem>(limit);

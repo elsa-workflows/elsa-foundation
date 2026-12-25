@@ -143,7 +143,7 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
   }
 
   return <>
-    <StudioPageSection title="Used by" description="Choose what to upgrade. A published version stays as it is and gets a new draft. Workflows that changed since the server last started may be missing here.">
+    <StudioPageSection title="Used by" description="Choose what to upgrade. A published version stays as it is and gets a new draft.">
       {usage.isError ? <StudioAlert tone="danger"><div className="studio-page-alert">
         <span>{upgradeErrorMessage(usage.error, "list what uses this version")}</span>
         <StudioButton disabled={usage.isFetching} onClick={() => void usage.refetch()}>Try again</StudioButton>

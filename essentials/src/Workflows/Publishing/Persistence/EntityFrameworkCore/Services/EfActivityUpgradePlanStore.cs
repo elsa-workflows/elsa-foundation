@@ -50,7 +50,8 @@ public sealed class EfActivityUpgradePlanStore(
     ActivityContractAuthoringValidator contractValidator,
     IEnumerable<IActivityProviderReferenceRewriter> activityRewriters,
     IIdentityGenerator identityGenerator,
-    IDistributedLockProvider lockProvider) :
+    IDistributedLockProvider lockProvider,
+    IActivityUsageRefresher usageRefresher) :
     IActivityUpgradeDiscoverySource,
     IActivityUpgradePlanMutationStore,
     IActivityUpgradePublishedDraftResolver
@@ -60,12 +61,13 @@ public sealed class EfActivityUpgradePlanStore(
 
     private EfActivityUpgradeLane Ambient() => new(activitiesDb, workflowsDb, accessContextAccessor, payloadSerializer);
 
-    public ValueTask<ActivityUpgradeDiscovery> DiscoverAsync(
+    public async ValueTask<ActivityUpgradeDiscovery> DiscoverAsync(
         ActivityUpgradePlanRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return DiscoverAsync(Ambient(), request, cancellationToken);
+        await usageRefresher.RefreshAsync(cancellationToken);
+        return await DiscoverAsync(Ambient(), request, cancellationToken);
     }
 
     public async ValueTask<ActivityUpgradePublishedDraft?> ResolveAsync(
@@ -179,7 +181,6 @@ public sealed class EfActivityUpgradePlanStore(
             await ApplyDependencyProjectionAsync(
                 lane,
                 BuildProjectionChanges(selectedSteps, applied, plan.TenantId),
-                appliedAt,
                 cancellationToken);
 
             var result = BuildResult(plan, selectedSteps, applied, receipt, appliedAt, out var appliedPlan);
@@ -612,14 +613,14 @@ public sealed class EfActivityUpgradePlanStore(
     private async Task ApplyDependencyProjectionAsync(
         EfActivityUpgradeLane lane,
         IReadOnlyList<ActivityDependencyProjectionOwnerChange> changes,
-        DateTimeOffset asOf,
         CancellationToken cancellationToken)
     {
         var publications = Publications(lane);
         var current = await EfActivityUpgradeScope
             .ById(lane.Activities.ActivityDependencyProjections, ActivityDependencyProjectionState.CurrentId)
-            .SingleOrDefaultAsync(cancellationToken);
-        var items = current?.Items.ToList() ?? [];
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw Stale("The usage information the plan was made from is unavailable.");
+        var items = current.Items.ToList();
 
         foreach (var change in changes)
         {
@@ -649,23 +650,9 @@ public sealed class EfActivityUpgradePlanStore(
         }
 
         ValidateProjectionItems(items);
-        var ordered = items.OrderBy(ItemSortKey, StringComparer.Ordinal).ToList();
-        if (current is null)
-        {
-            lane.Activities.ActivityDependencyProjections.Add(new ActivityDependencyProjectionState
-            {
-                Id = ActivityDependencyProjectionState.CurrentId,
-                RebuildId = "incremental",
-                Sequence = 1,
-                AsOf = asOf,
-                Items = ordered
-            });
-            return;
-        }
-
+        // AsOf stays: other drafts may have changed since, and a refresh looks for changes from there.
         current.Sequence = checked(current.Sequence + 1);
-        current.AsOf = asOf;
-        current.Items = ordered;
+        current.Items = items.OrderBy(ItemSortKey, StringComparer.Ordinal).ToList();
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Services;
+using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
@@ -64,6 +65,28 @@ public sealed class ActivityDependencyQueryTests
             Reader(stores, profile: "profile-b").ReadAsync("root", "inbound", false, "versions", cursor, 1, default));
         await AssertCursorErrorAsync("activity.cursor.binding-mismatch", () =>
             Reader(stores, tenantId: "tenant-b").ReadAsync("root", "inbound", false, "versions", cursor, 1, default));
+    }
+
+    [Fact]
+    public async Task Usage_is_refreshed_before_the_first_page_and_not_between_pages()
+    {
+        var stores = new InMemoryReusableActivityStores();
+        SeedVersion(stores, "root");
+        SeedVersion(stores, "owner-a");
+        SeedVersion(stores, "owner-b");
+        SeedEdge(stores, "owner-a", "root", "a");
+        var refreshes = 0;
+        var refresher = new UsageRefresher(() =>
+        {
+            if (refreshes++ == 0)
+                SeedEdge(stores, "owner-b", "root", "b");
+        });
+
+        var first = await Reader(stores, refresher: refresher).ReadAsync("root", "inbound", false, "versions", null, 1, default);
+        var second = await Reader(stores, refresher: refresher).ReadAsync("root", "inbound", false, "versions", first.NextCursor, 1, default);
+
+        Assert.Equal("b", Assert.Single(second.Items).Occurrence.OccurrenceId);
+        Assert.Equal(1, refreshes);
     }
 
     [Fact]
@@ -209,7 +232,8 @@ public sealed class ActivityDependencyQueryTests
         InMemoryReusableActivityStores stores,
         string? tenantId = "tenant-a",
         string profile = "profile-a",
-        IActivityDependencyProjectionStore? projection = null) => new(
+        IActivityDependencyProjectionStore? projection = null,
+        IActivityUsageRefresher? refresher = null) => new(
         stores,
         stores,
         projection ?? stores,
@@ -218,7 +242,17 @@ public sealed class ActivityDependencyQueryTests
             SigningKey = "dependency-cursor-test-key-at-least-32-bytes"
         })),
         new TestAuthorizationContext(tenantId, profile),
-        Options.Create(new ActivityDependencyReaderOptions { DefaultPageSize = 2, MaximumPageSize = 20_000 }));
+        Options.Create(new ActivityDependencyReaderOptions { DefaultPageSize = 2, MaximumPageSize = 20_000 }),
+        refresher);
+
+    private sealed class UsageRefresher(Action refresh) : IActivityUsageRefresher
+    {
+        public Task RefreshAsync(CancellationToken cancellationToken = default)
+        {
+            refresh();
+            return Task.CompletedTask;
+        }
+    }
 
     private static async Task AssertCursorErrorAsync(string code, Func<Task<ActivityDependencyPageView>> action)
     {

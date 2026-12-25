@@ -134,6 +134,15 @@ public interface IActivityUpgradePublishedDraftResolver
 }
 
 /// <summary>
+/// Brings the stored view of what uses an activity up to date before it is read. Publishing supplies it, because
+/// Design can't read the workflows that use an activity.
+/// </summary>
+public interface IActivityUsageRefresher
+{
+    Task RefreshAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Cross-owner discovery port used by the Design-owned planner. Publishing supplies the bridge that
 /// can inspect both activity and workflow authoring stores without introducing a Design dependency
 /// on workflow persistence.
