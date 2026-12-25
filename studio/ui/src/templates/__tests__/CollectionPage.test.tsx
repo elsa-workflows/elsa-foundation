@@ -1,7 +1,8 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StudioBreadcrumbs } from "../../layout/Breadcrumbs";
 import { StudioCollectionPage, type StudioCollectionPageProps } from "../CollectionPage";
 
 interface Secret { id: string; name: string; status: string }
@@ -9,7 +10,7 @@ const secrets: Secret[] = [{ id: "1", name: "smtp", status: "Active" }, { id: "2
 
 let unmount: (() => void) | null = null;
 let update: (props: Partial<StudioCollectionPageProps<Secret>>) => void;
-afterEach(() => { unmount?.(); unmount = null; });
+afterEach(() => { unmount?.(); unmount = null; window.history.replaceState(null, "", "/"); });
 
 function render(props: Partial<StudioCollectionPageProps<Secret>>) {
   const host = document.body.appendChild(document.createElement("div"));
@@ -40,37 +41,72 @@ describe("StudioCollectionPage", () => {
     expect(document.activeElement).toBe(host.querySelector("section"));
   });
 
-  it("continues at the opened item on Back and through a breadcrumb, but not on a later visit", () => {
-    const visit = (props: Partial<StudioCollectionPageProps<Secret>>) => { unmount?.(); return render({ onOpen() {}, ...props }); };
+  describe("a return to the list", () => {
+    const visit = (props: Partial<StudioCollectionPageProps<Secret>> = {}) => { unmount?.(); return render({ items: secrets, onOpen() {}, ...props }); };
     const row = (host: HTMLElement) => host.querySelectorAll<HTMLElement>("tbody tr")[1];
-    window.history.replaceState({ host: "tab" }, "", "/secrets");
-    row(visit({ items: secrets })).click();
-    const entry = window.history.state;
-    expect(entry).toMatchObject({ host: "tab" });
+    const page = (host: HTMLElement) => host.querySelector("section");
+    /** Leaves the list for the opened item, whose breadcrumb leads back through a new history entry. */
+    const followBreadcrumb = () => {
+      unmount?.();
+      const host = document.body.appendChild(document.createElement("div"));
+      const root = createRoot(host);
+      flushSync(() => root.render(<StudioBreadcrumbs items={[{ label: "Secrets", onClick: () => window.history.pushState(null, "", "/secrets") }]} />));
+      host.querySelector("button")!.click();
+      flushSync(() => root.unmount());
+      host.remove();
+    };
+    beforeEach(() => {
+      window.history.replaceState({ host: "tab" }, "", "/secrets");
+      row(visit()).click();
+    });
 
-    window.history.replaceState(null, "", "/secrets");
-    let host = visit({ loading: true });
-    expect(document.activeElement).toBe(host.querySelector("section"));
-    update({ items: secrets, loading: false });
-    expect(document.activeElement).toBe(row(host));
+    it("continues at the opened item on Back, once the items are there", () => {
+      expect(window.history.state).toMatchObject({ host: "tab" });
+      const host = visit({ items: [], loading: true });
+      expect(document.activeElement).toBe(page(host));
+      update({ items: secrets, loading: false });
+      expect(document.activeElement).toBe(row(host));
+    });
 
-    host = visit({ items: secrets });
-    expect(document.activeElement).toBe(host.querySelector("section"));
+    it("continues at the opened item on Back while the focus is still on another part of Studio, unless it moves", () => {
+      const menu = document.body.appendChild(document.createElement("button"));
+      const other = document.body.appendChild(document.createElement("button"));
+      unmount?.();
+      menu.focus();
+      const host = visit();
+      expect(document.activeElement).toBe(row(host));
 
-    window.history.replaceState(entry, "", "/secrets");
-    host = visit({ items: secrets });
-    expect(document.activeElement).toBe(row(host));
-    window.history.replaceState(null, "", "/");
-  });
+      unmount?.();
+      menu.focus();
+      visit({ items: [], loading: true });
+      other.focus();
+      update({ items: secrets, loading: false });
+      expect(document.activeElement).toBe(other);
+      menu.remove();
+      other.remove();
+    });
 
-  it("continues at an item that was opened with the module's own link", () => {
-    const list = { items: secrets, onOpen() {}, columns: [{ id: "name", header: "Name", render: (secret: Secret) => <a href="#open">{secret.name}</a> }] };
-    let host = render(list);
-    host.querySelectorAll<HTMLElement>("tbody a")[1].click();
-    unmount?.();
-    host = render(list);
-    expect(document.activeElement).toBe(host.querySelectorAll("tbody tr")[1]);
-    window.history.replaceState(null, "", "/");
+    it("continues at the opened item through a breadcrumb, also after Back and Forward and past a page that shows an empty list first", () => {
+      visit();
+      followBreadcrumb();
+      visit({ items: [], loading: true });
+      const host = visit();
+      expect(document.activeElement).toBe(row(host));
+    });
+
+    it("starts at the top on an ordinary visit", () => {
+      window.history.pushState(null, "", "/secrets");
+      const host = visit();
+      expect(document.activeElement).toBe(page(host));
+    });
+
+    it("continues at an item that a link in its row opened", () => {
+      const columns = [{ id: "name", header: "Name", render: (secret: Secret) => <a href="/secrets/item" onClick={event => event.preventDefault()}>{secret.name}</a> }];
+      window.history.pushState(null, "", "/secrets");
+      visit({ columns }).querySelectorAll<HTMLElement>("tbody a")[1].click();
+      const host = visit({ columns });
+      expect(document.activeElement).toBe(row(host));
+    });
   });
 
   it("clears the search and every filter when they match nothing", () => {

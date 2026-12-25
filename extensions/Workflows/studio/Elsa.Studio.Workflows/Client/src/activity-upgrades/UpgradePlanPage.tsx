@@ -46,7 +46,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
   const mustCheck = problem?.kind === "unknown" && !problem.canRepeat;
 
   return <StudioDetailPage title="Upgrade plan" subject="upgrade plan"
-    description={mayApply ? "Each step changes one draft. Nothing is published for you." : "You can view this plan, but you don't have permission to apply it."}
+    description={mayApply || !plan ? "Each step changes one draft. Nothing is published for you." : "You can view this plan, but you don't have permission to apply it."}
     breadcrumbs={<StudioShellBreadcrumbs items={[{ href: restart, label: "Activity upgrades" }]} current="Upgrade plan"
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />}
     loading={query.isFetching || resultsQuery.isFetching} error={failed}

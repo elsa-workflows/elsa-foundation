@@ -190,7 +190,7 @@ describe("personal backends of a signed-in user",()=>{
     expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
   });
   it("shows them without a way to change them to a user who may only read, and asks for none without permission",async()=>{
-    for (const [permissions,names] of [[["studio/preferences:read"],["a","b","mine"]],[[],["a","b"]]]) {
+    for (const [permissions,names] of [[["studio/preferences:read"],["a","b","mine"]],[["studio/*:*"],["a","b"]],[[],["a","b"]]]) {
       const {connections} = controller(undefined,{...user,permissions});
       connections.hostContext.http.getJson = vi.fn().mockResolvedValue({revision:"1",value:{profiles:[stored(mine("mine"))]}});
       await connections.reloadProfiles();

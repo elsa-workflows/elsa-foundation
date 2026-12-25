@@ -84,7 +84,7 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
 
   if (profile) return <BackendDetailPage key={profile.id} {...{ connections, profile, navigate, notifications, featureManagementAvailable }}
     onDeleted={() => { if (currentPath.current === path && workspaceTab?.isActive() !== false) navigate(backendsPath); }} />;
-  if (id && !creating) return <UnavailableBackendPage navigate={navigate} error={snapshot.profileError} loading={refreshing} onRefresh={refresh} />;
+  if (id && id !== "new") return <UnavailableBackendPage navigate={navigate} error={snapshot.profileError} loading={refreshing} onRefresh={refresh} />;
 
   return <>
     <StudioCollectionPage title="Backends" description="Choose where you design and run workflows."

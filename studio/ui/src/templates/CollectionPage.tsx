@@ -106,9 +106,9 @@ export function StudioCollectionPage<T>({
   const { retryRef, resultsRef, keepFocus, onFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true, items.length);
   const rememberOpened = useReturnToRow(resultsRef, items.map(getKey), loading);
   const open = onOpen && ((item: T) => { rememberOpened(getKey(item)); onOpen(item); });
-  // The name in a row can be a link of the module, which opens the item without `onOpen`.
-  const rememberLink = (event: React.MouseEvent) => {
-    const row = event.target instanceof Element && event.target.closest("a") ? event.target.closest<HTMLTableRowElement>("tbody tr") : null;
+  // A link or a menu of the module in the row can open the item without `onOpen`.
+  const rememberClicked = (event: React.MouseEvent) => {
+    const row = event.target instanceof Element ? event.target.closest<HTMLTableRowElement>("tbody tr") : null;
     const item = row && items[row.sectionRowIndex];
     if (item) rememberOpened(getKey(item));
   };
@@ -159,7 +159,7 @@ export function StudioCollectionPage<T>({
     <div className="studio-collection-body" data-aside={aside ? "" : undefined}>
       {aside ? <CollectionAside {...aside} /> : null}
       <div className="studio-collection-main">
-        <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1} onClickCapture={rememberLink}>
+        <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1} onClickCapture={rememberClicked}>
           {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen: open, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
             : error ? <StudioTableContainer>
                 <StudioResultState headingLevel={3} tone="danger" icon={<CircleX size={20} />} title={failure} description={error} actions={retryButton} />

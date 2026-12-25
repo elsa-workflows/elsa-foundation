@@ -104,7 +104,8 @@ export class BackendConnections {
       {id:"default",name:"Default backend",baseUrl:canonicalBackendUrl(config.backendBaseUrl ?? ""),environment:"Development",source:"configuration"}
     ];
     this.defaultId = config.backends?.defaultId ?? this.configured[0].id;
-    const may = (permission: string) => hostIdentity.status !== "authenticated" || ["*", permission].some(key => hostIdentity.permissions.includes(key));
+    // The Studio host asks for these exact permissions and, unlike a backend, doesn't accept a wildcard.
+    const may = (permission: string) => hostIdentity.status !== "authenticated" || hostIdentity.permissions.includes(permission);
     this.allowPersonal = config.backends?.allowPersonalProfiles !== false && may("studio/preferences:read");
     this.canChangePersonal = this.allowPersonal && may("studio/preferences:write");
     this.localKey = `elsa.studio.backend-profiles.v1:${JSON.stringify([window.location.origin,config.hostId ?? "default",hostIdentity.subject ?? "anonymous",hostIdentity.tenantId ?? "default"])}`;

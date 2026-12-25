@@ -1,31 +1,40 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 const openedItemKey = "elsa.studio.openedItem";
-// A breadcrumb leads back through a new history entry, which doesn't know the item.
-let lastOpened: { path: string; key: string } | null = null;
+const openedItems = new Map<string, string>();
+let returning = false;
+
+/** Tells the list that opens next that the user comes back to it. A breadcrumb leads there through a new history entry, which doesn't know the item. */
+export function returnToList() {
+  returning = true;
+}
 
 function rememberOpened(key: string) {
   window.history.replaceState({ ...window.history.state, [openedItemKey]: key }, "");
-  lastOpened = { path: window.location.pathname, key };
+  openedItems.set(window.location.pathname, key);
 }
 
 function readOpened(): string | null {
-  return window.history.state?.[openedItemKey] ?? (lastOpened?.path === window.location.pathname ? lastOpened.key : null);
+  const opened = returning ? openedItems.get(window.location.pathname) : undefined;
+  returning = false;
+  // From here on the entry knows the item, also for a page that first shows another list while it loads.
+  if (opened !== undefined) rememberOpened(opened);
+  return window.history.state?.[openedItemKey] ?? null;
 }
 
 /** Continues at the item that the user opened when they come back to the list with Back or a breadcrumb. */
 export function useReturnToRow(resultsRef: RefObject<HTMLElement | null>, keys: readonly string[], loading: boolean) {
   const [opened] = useState(readOpened);
   const pending = useRef(opened !== null);
-  useEffect(() => { lastOpened = null; }, []);
+  const focusOnReturn = useRef<Element | null>(null);
   useEffect(() => {
     if (!pending.current) return;
+    // Back leaves the focus on a control of the shell that was used last. Once it moves, the user is doing something else.
+    focusOnReturn.current ??= document.activeElement;
     const index = keys.indexOf(opened!);
     if (index < 0 && loading) return;
     pending.current = false;
-    const row = resultsRef.current?.querySelectorAll<HTMLElement>("tbody tr")[index];
-    // The page has the focus since it opened, unless the user already moved on.
-    if (row && document.activeElement?.contains(row)) row.focus();
+    if (document.activeElement === focusOnReturn.current) resultsRef.current?.querySelectorAll<HTMLElement>("tbody tr")[index]?.focus();
   });
   return rememberOpened;
 }

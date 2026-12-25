@@ -152,7 +152,7 @@ describe("Activity upgrades for a user who may only read", () => {
   });
 
   it("offers the upgrade to a user with the permission to manage activities", async () => {
-    auth.permissions = ["activities/design:manage"];
+    auth.permissions = ["activities/*:manage"];
     const { container } = open(`${upgrades}?plan=plan-1`, { "GET /upgrade-plans/plan-1": () => planOne(false) });
     await waitForText(container, "Send invoice");
     expect(buttons(container, "Apply")).toHaveLength(1);
