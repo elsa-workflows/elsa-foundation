@@ -1,3 +1,6 @@
+using Elsa.Workflows.Publishing.Api.Handlers;
+using Elsa.Workflows.Publishing.Core.Models;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
@@ -832,6 +835,73 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
         Assert.Equal([$"stop schedule:ticks:tick {result.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
+    }
+
+    /// <summary>Workflows with the same content share one stored executable, which names the first of them (#7277).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_workflow_that_shares_its_executable_is_unpublished_and_restored_on_its_own(bool restart)
+    {
+        using var host = new Host();
+        var records = new InMemoryPublicationRecordStore();
+        PublicationActivator Activator() => new(host.Coordinator, records, host.Authority, host.References, host.Clock);
+        foreach (var definition in new[] { "first", "second" })
+        {
+            var executable = ExecutableOf("shared@1", definition, TimerWorkflow("PT1M"));
+            await host.Executables.SaveAsync(executable);
+            var identity = executable.Identity;
+            var id = "publication-" + definition;
+            var now = host.Clock.GetUtcNow();
+            var slotId = WorkflowActivationSlotIdentity.Create(definition, KernelServing.DefaultSlotName);
+            var reference = new WorkflowExecutableSourceReference(WorkflowActivationReferenceIdentity.Create(id), identity.ArtifactId, "definition", definition, "1",
+                definition, identity.DefinitionVersionId, identity.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published, ActivationId: id, SlotId: slotId);
+            var published = await Activator().ActivateAsync(new(new(id, slotId, definition, identity.DefinitionVersionId, identity.ArtifactId,
+                reference.SourceReferenceId, 0, PublicationStatus.Candidate, now, null, null, null, KernelServing.DefaultSlotName), executable, reference));
+            Assert.True(published.Succeeded, published.Failure?.Message);
+        }
+        Assert.Equal("first", (await host.Executables.FindAsync("shared@1"))!.Identity.DefinitionId);
+        if (restart) host.Restart();
+        host.Schedules.Calls.Clear();
+
+        var unpublished = await new UnpublishPublicationSlotRequestHandler(host.Authority, host.Coordinator, records, host.Executables, host.References, host.Clock)
+            .UnpublishAsync("second", KernelServing.DefaultSlotName, CancellationToken.None);
+
+        Assert.Null(unpublished.ActiveActivationId);
+        Assert.Equal([$"stop schedule:second:tick {unpublished.Revision}", "unregister schedule-start:second:tick"], host.Schedules.Calls);
+        Assert.NotNull((await host.ReferenceAsync("publication-second"))!.DeletedAt);
+        Assert.Equal("publication-first", (await host.Authority.FindAsync("first", KernelServing.DefaultSlotName))!.ActiveActivationId);
+        Assert.Null((await host.ReferenceAsync("publication-first"))!.DeletedAt);
+
+        if (restart) host.Restart();
+        var restored = await new RestorePublicationSlotRequestHandler(host.Authority, records, Activator(), host.Executables, host.References, host.Clock)
+            .RestoreAsync("second", KernelServing.DefaultSlotName, CancellationToken.None);
+
+        Assert.Equal("shared@1", host.Serving.ServedWorkflow("second").Workflow?.Id);
+        Assert.Equal("shared@1", host.Schedules.Runs["schedule-start:second:tick"]!.Workflow);
+        Assert.Equal("second", (await host.ReferenceAsync(restored.ActiveActivationId!))!.DefinitionId);
+        Assert.Equal("second", Assert.Single(await host.Bindings.ListAllByActivationAsync(restored.ActiveActivationId!)).DefinitionId);
+    }
+
+    /// <summary>The default coordinator stamps a scope on the source of a shared executable; a kernel host can restore that publication.</summary>
+    [Fact]
+    public async Task A_publication_with_a_scoped_source_is_activated_with_a_source_of_its_own()
+    {
+        using var host = new Host();
+        var executable = ExecutableOf("shared@1", "first", TimerWorkflow("PT1M"));
+        await host.Executables.SaveAsync(executable);
+        var now = host.Clock.GetUtcNow();
+        var reference = new WorkflowExecutableSourceReference("candidate", "shared@1", "definition", "second", "1", "second",
+            executable.Identity.DefinitionVersionId, executable.Identity.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published)
+        {
+            PublicationScope = new PersistenceScope(PersistenceScope.DefaultValue)
+        };
+
+        var activated = await host.Coordinator.ActivateMaterialAsync(new("second", (await host.Executables.FindMaterialAsync("shared@1"))!, reference,
+            KernelServing.DefaultSlotName, "second-1", WorkflowActivationSource.Publishing, 0));
+
+        Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
+        Assert.Null((await host.ReferenceAsync("second-1"))!.PublicationScope);
     }
 
     [Fact]
