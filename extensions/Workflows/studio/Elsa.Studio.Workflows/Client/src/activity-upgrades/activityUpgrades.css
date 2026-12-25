@@ -8,7 +8,6 @@
 .activity-upgrade-user .studio-list-row-subtitle { padding-inline-start: calc(1rem + var(--studio-space-2)); }
 
 .activity-upgrade-steps { display: grid; gap: var(--studio-space-3); }
-.activity-upgrade-steps:focus { outline: none; }
 .activity-upgrade-steps p { margin: 0; }
 .activity-upgrade-steps > ol { display: grid; margin: 0; padding: 0 0 0 var(--studio-space-6); }
 .activity-upgrade-steps li { padding: var(--studio-space-3) 0 var(--studio-space-3) var(--studio-space-1); }

@@ -151,7 +151,6 @@ describe("Activity upgrade plan", () => {
 
     click(button(container, "Apply"));
     await waitForText(container, "Not published yet");
-    expect(document.activeElement?.className).toBe("activity-upgrade-steps");
     const draftLinks = [...container.querySelectorAll("a")].filter(link => link.textContent === "Open the draft");
     expect(draftLinks[0].getAttribute("href")).toBe("/workflows/activity-definitions?definition=activity-child&draft=activity-child-draft&returnPlan=plan-1&section=editor");
     expect(button(container, "Continue").getAttribute("aria-disabled")).toBe("true");
@@ -234,11 +233,14 @@ describe("Activity upgrade plan", () => {
       "GET /upgrade-plans/plan-2/receipts/*": () => { throw new StudioHttpError(404, "hidden receipt"); }
     });
     await waitForText(container, "Invoice approval");
+    button(container, "Apply").focus();
     click(button(container, "Apply"));
     await waitForText(container, "The server never received this step.");
+    expect(document.activeElement).toBe(button(container, "Try again"));
     click(button(container, "Try again"));
 
     await waitForText(container, "All steps are applied.");
+    expect(document.activeElement?.tagName).toBe("LI");
     expect(posts).toHaveLength(2);
     expect(posts[1].body).toEqual(posts[0].body);
   });

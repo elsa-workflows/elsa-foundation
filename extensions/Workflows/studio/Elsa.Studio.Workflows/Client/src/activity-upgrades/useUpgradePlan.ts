@@ -9,13 +9,14 @@ import { applyActivityUpgradeStage, getActivityUpgradePlan, getActivityUpgradeRe
 import type { ActivityUpgradeApplyResult } from "./activityUpgradeTypes";
 import { readStepKeys, rememberStepKey } from "./stepKeys";
 
-/** Why the last step didn't end normally. */
-export type StepProblem =
+/** Why a step didn't end normally. */
+export type StepProblem = { stageId: string } & (
   | { kind: "failed"; message: string }
   /** The plan can't be used any more. */
   | { kind: "outdated" }
   /** The answer got lost. The step can be sent again once the server says that it never received it. */
-  | { kind: "unknown"; stageId: string; canRepeat: boolean };
+  | { kind: "unknown"; canRepeat: boolean }
+);
 
 /** Loads a plan with the results of its steps, and applies steps so that a lost answer never applies one twice. */
 export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
@@ -71,7 +72,7 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
   /** The server keeps its answer to a key, so a next attempt needs a new one. */
   function refused(stageId: string, code: string | null | undefined, message: string): StepProblem {
     rememberStepKey(planId, stageId, null);
-    return isOutdatedPlan(code) ? { kind: "outdated" } : { kind: "failed", message };
+    return isOutdatedPlan(code) ? { kind: "outdated", stageId } : { kind: "failed", stageId, message };
   }
 
   return {

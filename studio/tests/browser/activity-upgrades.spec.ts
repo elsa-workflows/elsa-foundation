@@ -18,8 +18,8 @@ test("upgrades an activity and the workflow that uses it, across a reload and a 
   await expect(page).toHaveURL(/plan=plan-1/);
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Publish before you continue" })).toBeVisible();
-  // The applied button is gone; the keyboard goes on from the steps.
-  await expect(page.locator(".activity-upgrade-steps")).toBeFocused();
+  // The button is gone, so the keyboard goes on from the step that it applied.
+  await expect(page.getByRole("listitem").filter({ hasText: "Send invoice" }).filter({ hasText: "Applied" })).toBeFocused();
 
   await page.reload();
   const draftLink = page.getByRole("region", { name: "Publish before you continue" }).getByRole("link", { name: "Open the draft" });
@@ -47,6 +47,28 @@ for (const width of [320, 1440]) test(`fits a ${width}px wide page`, async ({ pa
   await page.getByRole("button", { name: "Review upgrade", exact: true }).click();
   await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeVisible();
   expect(await scrollsSideways(page)).toBe(false);
+});
+
+test("shows why a step failed next to its button, far down a long plan on a phone", async ({ page }) => {
+  await mockServer(page);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const plan = firstPlan(false);
+  const applied = Array.from({ length: 8 }, (_, index) => ({ ...plan.stages[0], stageId: `applied-${index}`, order: index, status: "applied" as const }));
+  await page.route("**/upgrade-plans/plan-1", route => route.fulfill({ json: { ...plan, stages: [...applied, ...plan.stages.map(stage => ({ ...stage, order: stage.order + 10 }))] } }));
+  await page.route("**/upgrade-plans/plan-1/apply", route => route.fulfill({ status: 403, json: { title: "Forbidden" } }));
+  await page.goto(`${upgrades}?plan=plan-1`);
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  const problem = page.getByRole("listitem").getByRole("alert");
+  await apply.click();
+
+  await expect(problem).toBeInViewport({ ratio: 1 });
+  await expect(apply).toBeFocused();
+  await page.unroute("**/upgrade-plans/plan-1/apply");
+  await page.route("**/upgrade-plans/plan-1/apply", route => route.abort());
+  await apply.press("Enter");
+  await expect(problem).toHaveText("The server never received this step.");
+  await expect(problem).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeFocused();
 });
 
 const scrollsSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
