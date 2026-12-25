@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useRef } from "react";
 import { notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, type StudioDialogApi, type StudioNavigationRequest } from ".";
-import { useStudioWorkspaceRetainedEffect } from "./workspaceTabs";
+import { useStudioWorkspaceRetainedEffect, useStudioWorkspaceTab } from "./workspaceTabs";
 
 export interface StudioUnsavedChangesOptions {
   /** The screen holds changes that were not saved. Leaving asks first. */
@@ -24,6 +24,15 @@ export function useStudioUnsavedChanges({ dirty, saving = false, dialogs, subjec
   state.current = { dirty, saving, dialogs, subject };
   const released = useRef(false);
   const guarded = dirty || saving;
+  const tab = useStudioWorkspaceTab();
+  const inTab = tab !== null;
+  const releaseTab = useRef<(() => void) | undefined>(undefined);
+  // An insertion effect also runs while the tab is in the background, so a save that ends there clears its mark.
+  useInsertionEffect(() => {
+    if (!guarded || released.current) return;
+    releaseTab.current = tab?.holdWork();
+    return () => releaseTab.current?.();
+  }, [guarded]);
   // Declared before the release below, so that a removed screen is no longer listening when the host asks again.
   useLayoutEffect(() => {
     if (!guarded) return;
@@ -32,6 +41,7 @@ export function useStudioUnsavedChanges({ dirty, saving = false, dialogs, subjec
     const guard = (event: Event) => {
       if (!held()) return;
       const { intent, confirmWith } = (event as CustomEvent<StudioNavigationRequest>).detail;
+      if (intent === "probe" && inTab) return;
       if (state.current.saving || intent === "probe" || !confirmWith) {
         event.preventDefault();
         return;
@@ -49,12 +59,13 @@ export function useStudioUnsavedChanges({ dirty, saving = false, dialogs, subjec
       window.removeEventListener(studioNavigationRequestedEvent, guard);
       window.removeEventListener("beforeunload", unload);
     };
-  }, [guarded]);
+  }, [guarded, inTab]);
   useEffect(() => { if (!guarded) notifyStudioNavigationGuardReleased(); }, [guarded]);
   // A screen in a background tab still holds its changes, so only its removal releases them.
   useStudioWorkspaceRetainedEffect(() => notifyStudioNavigationGuardReleased, []);
   return useCallback(() => {
     released.current = true;
+    releaseTab.current?.();
     notifyStudioNavigationGuardReleased();
   }, []);
 }

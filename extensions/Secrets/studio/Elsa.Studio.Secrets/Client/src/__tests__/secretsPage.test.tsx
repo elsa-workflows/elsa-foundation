@@ -155,7 +155,8 @@ describe("secrets page", () => {
     const editor = container.querySelector<HTMLElement>(".studio-detail-page")!;
     flushSync(() => editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(container.querySelector(".studio-detail-page")).toBe(editor);
-    await waitFor(() => [...editor.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Secrets"))?.disabled === true);
+    clickButton(editor, "Secrets");
+    expect(container.querySelector(".studio-detail-page")).toBe(editor);
     finishSave(paymentSecret());
     await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret saved."));
     expect(container.querySelector(".studio-detail-page")).not.toBeNull();

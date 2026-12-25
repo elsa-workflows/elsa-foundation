@@ -51,7 +51,6 @@ function executable(artifactId: string, definitionId: string, references: Workfl
     rootActivityType: "Start",
     rootActivityVersion: "1.0.0",
     nodeCount: 1,
-    resumeTargetCount: 0,
     references
   };
 }

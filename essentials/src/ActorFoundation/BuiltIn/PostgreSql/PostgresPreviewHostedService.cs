@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Kernel.Foundation.Postgres;
 
 /// <summary>Runs one PostgreSQL Core Preview node for the lifetime of its application host.</summary>
-internal sealed class PostgresPreviewHostedService : IEngineOwner
+internal sealed class PostgresPreviewHostedService : IEngineNode
 {
     private readonly NodeHostedService _service;
 

@@ -12,7 +12,7 @@ convert the same way, with the same diagnostics, identities and versions:
 
 - Reusable workflows ("Usable as activity") become graph activities, published dependencies first (spec 246).
 - Every other workflow becomes a published workflow definition that keeps its Elsa 3 definition id. A reusable workflow
-  gets no workflow of its own (running an activity directly is #6325). Elsa 3 version n becomes Elsa 4 version `n.0.0`.
+  gets one too when `AlsoAsWorkflow` names it. Elsa 3 version n becomes Elsa 4 version `n.0.0`.
 
 It is its own project because it publishes workflows (Workflows Publishing) and decorates the activity publisher's
 authorization context (Workflows Publishing API), which the import itself must not reference.
@@ -27,10 +27,14 @@ import's persistence provider, today `Elsa3ImportActivitiesEntityFrameworkCore`.
   "Options": {
     "SourceId": "elsa3",                        // required; names the input in logs
     "FolderPath": "/app/elsa3-workflows",       // or "FilePath", or "Files": [{ "Order": 0, "FilePath": "…" }]
-    "FailOnUnconvertible": false                // true: a skipped workflow fails the start
+    "FailOnUnconvertible": false,               // true: a skipped workflow fails the start
+    "AlsoAsWorkflow": []                        // definition ids of reusable workflows that are also started by id
   }
 }
 ```
+
+[`AlsoAsWorkflow`](../../../../Mapping/README.md#a-reusable-workflow-that-is-also-started-by-its-id) gives a reusable
+workflow a workflow of its own id beside its activity.
 
 Exactly one of `FilePath`, `Files` and `FolderPath`; otherwise the shell refuses to activate. `FolderPath` reads the
 folder's top-level `*.json` files in ordinal file-name order. A file holds one Elsa 3 workflow definition (an Elsa 3

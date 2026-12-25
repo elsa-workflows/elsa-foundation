@@ -340,10 +340,7 @@ internal static class PostgresRootParkOpeningChecks
                     var journalBeforePark = await store.ReadJournalOfAsync(0, park.Instance, 0, stop);
                     await Refused(ownerStore, batch with { Epoch = batch.Epoch - 1 }, "a stale epoch refuses the whole Park", token);
                     await ChangedEnvelopeRefused(ownerStore, batch, failed, "the same-key changed envelope rolls Park back", token);
-                    await TriggerRefused(ownerStore, batch, "BEFORE DELETE ON \"elsa_engine_subscription\"", "RETURN NULL;",
-                        "a silent subscription deletion veto rolls Park back", token);
-                    await TriggerRefused(ownerStore, batch, KeepWrite, KeepRewrite,
-                        "a keep write that rewrites the captured envelope rolls Park back", token);
+                    await TriggerRefused(ownerStore, batch, KeepWrite, "RETURN NULL;", "a message that can't be kept rolls Park back", token);
                     Check((await ReadInputs(park.Instance)).SequenceEqual(physical) &&
                         (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token)) is { Revision: 1, Status: InstanceStatus.Running, State: original } &&
                         (await store.ReadJournalOfAsync(0, park.Instance, 0, token)).SequenceEqual(journalBeforePark) &&
@@ -665,22 +662,8 @@ internal static class PostgresRootParkOpeningChecks
                     Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Expected = item.Expected - 1 } : item)]
                 }, $"a stale expected revision refuses the {kind}", token);
                 await ChangedEnvelopeRefused(ownerStore, batch, kept, $"the same-key changed envelope refuses the {kind}", token);
-                await TriggerRefused(ownerStore, batch, KeepWrite, KeepRewrite,
-                    $"a keep write that rewrites the captured envelope refuses the {kind}", token);
-                await TriggerRefused(ownerStore, batch, ParkStamp, """NEW."ParkAt" := NEW."ParkAt" + 1; RETURN NEW;""",
-                    $"a write that moves the Park time refuses the {kind}", token);
-                await TriggerRefused(ownerStore, batch, ParkStamp,
-                    """NEW."ParkRevision" := NEW."ParkRevision" + 1; RETURN NEW;""",
-                    $"a write that moves the opening revision refuses the {kind}", token);
-                await StoredMarkRefused(ownerStore, batch, turn.Instance, mark, $"""
-                    UPDATE "elsa_engine_actor" SET "Fault" = replace("Fault", ' ', chr(92) || 'u0020') WHERE "Id" = {turn.Instance}
-                    """, $"a differently encoded stored fault refuses the {kind}", token);
-                await StoredMarkRefused(ownerStore, batch, turn.Instance, mark, $"""
-                    UPDATE "elsa_engine_actor" SET "ParkRevision" = "Revision" + 1 WHERE "Id" = {turn.Instance}
-                    """, $"an opening revision after the expected revision refuses the {kind}", token);
-                await StoredMarkRefused(ownerStore, batch, turn.Instance, mark, $"""
-                    UPDATE "elsa_engine_actor" SET "ParkRevision" = NULL WHERE "Id" = {turn.Instance}
-                    """, $"a missing opening revision refuses the {kind}", token);
+                await TriggerRefused(ownerStore, batch, KeepWrite, "RETURN NULL;", $"a message that can't be kept refuses the {kind}", token);
+                await EncodedFaultRefused(ownerStore, batch, turn.Instance, mark, $"a differently encoded stored fault refuses the {kind}", token);
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) &&
                     unchanged is { Status: InstanceStatus.Faulted, Fault: fault } && unchanged.Revision == checkpoint.Revision &&
@@ -725,16 +708,17 @@ internal static class PostgresRootParkOpeningChecks
 #pragma warning restore EF1003
         }
 
-        // The control edits the stored mark in its own transaction.
-        async Task StoredMarkRefused(EfStore ownerStore, CommitBatch batch, string instance, ParkMark mark, FormattableString change,
-            string message, CancellationToken token)
+        // The control edits the stored fault in its own transaction.
+        async Task EncodedFaultRefused(EfStore ownerStore, CommitBatch batch, string instance, ParkMark mark, string message, CancellationToken token)
         {
-            await Bypass(change, token);
+            await Bypass($"""
+                UPDATE "elsa_engine_actor" SET "Fault" = replace("Fault", ' ', chr(92) || 'u0020') WHERE "Id" = {instance}
+                """, token);
             try { await Refused(ownerStore, batch, message, token); }
             finally
             {
                 await Bypass($"""
-                    UPDATE "elsa_engine_actor" SET "Fault" = {mark.Fault}, "ParkRevision" = {mark.Revision} WHERE "Id" = {instance}
+                    UPDATE "elsa_engine_actor" SET "Fault" = {mark.Fault} WHERE "Id" = {instance}
                     """, token);
             }
         }
@@ -789,8 +773,6 @@ internal static class PostgresRootParkOpeningChecks
     private sealed record ParkMark(long? At, long? Revision, string? Fault);
 
     private const string KeepWrite = "BEFORE UPDATE OF \"KeptBy\" ON \"elsa_engine_message\"";
-    private const string KeepRewrite = "NEW.\"Payload\" := 'changed by the keep write'; RETURN NEW;";
-    private const string ParkStamp = "BEFORE UPDATE OF \"ParkAt\" ON \"elsa_engine_actor\"";
 
     public class ObservedCommit : DispatchProxy
     {

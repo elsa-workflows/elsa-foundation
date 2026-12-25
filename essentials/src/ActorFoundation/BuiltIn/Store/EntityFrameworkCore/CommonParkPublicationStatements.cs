@@ -9,15 +9,6 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class CommonParkPublicationStatements : ParkPublicationStatements
 {
-    internal override Task<int> KeepAsync(KernelDb db, WorkerRoot root, string id, long sequence, int attempts,
-        CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" SET "Done" = true, "Trial" = 0, "KeptBy" = {(short)ParkKeepReason.Consumed}
-            WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope} AND "Kind" = {Kinds.Publish}
-                AND "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "Seq" = {sequence} AND "Attempts" = {attempts}
-                AND "EventMatch" IS NULL AND NOT "Done" AND "KeptBy" IS NULL
-            """, token);
-
     internal override Task<List<KeptPublication>> ReadKeptAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
         db.Database.SqlQuery<KeptPublication>($"""
             SELECT "Id", "Target", "Partition", "Seq", "Attempts", "Start", "Payload"

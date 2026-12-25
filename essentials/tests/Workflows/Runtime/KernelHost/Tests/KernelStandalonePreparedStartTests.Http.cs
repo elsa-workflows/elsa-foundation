@@ -128,7 +128,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                 Wait("still-running", Finish),
                 SetOutput("last-checkpoint", "last", Expression("value", "JavaScript", "'last'", "String")),
                 Node("later-response", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "later", "String")])));
-            var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt,
+            var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
                 model.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
             var heldSource = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", HeldKey);
             Contract.ActorRef actor;

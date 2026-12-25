@@ -1,6 +1,6 @@
 # Writes to one variable whose order is not defined
 
-Several nodes can write the same variable: an output capture, or a Set, Merge or Reduce node. When the definition
+Several nodes can write the same variable: an output capture, a Set Variable node or a script. When the definition
 fixes their order (steps of a Sequence, nodes on one Flowchart path, passes of a loop) or only one of them can run
 (the arms of an If, the cases of a Switch, the branches after an exclusive gateway), the last write in that order is
 the final value. When the definition does not fix their order, Elsa reports it and still runs the workflow.
@@ -11,17 +11,17 @@ Specification: [spec 266](../../specs/266-capture-concurrency/spec.md). Decision
 ## What happens at run time
 
 One workflow instance never applies two writes at the same moment: its commits are serialized. For plain writes
-(captures, and Set, Merge and Reduce as they work today) the **last successfully committed write wins**. Activity
+(captures and Set Variable) the **last successfully committed write wins**. Activity
 start order, completion timestamps and the order completion notifications arrive in do not choose the winner.
 
 That rule holds within one run. Two runs of the same definition can commit unordered writes in a different order and
-end with different values. Merge and Reduce overwrite like Set; there is no combine step yet.
+end with different values.
 
 A step that reads a variable and writes it back (a read-modify-write) can meet a value another branch changed in the
 meantime. That is a separate policy, [ADR 0092](../adr/0092-variable-reads-and-writes-share-one-versioned-lifecycle.md):
 by default the write applies and a lost-update warning is recorded. Where an update must never be lost (a counter, a
-balance), an engineer can opt in to a strict mode: on the activity type with an attribute, or on one node through the
-design API. The workflow designer does not offer it. See `docs/runtime-variable-lifecycle.md` (spec 1221).
+balance), an engineer can opt one node in to a strict mode through the design API. See
+[the variable lifecycle](../runtime-variable-lifecycle.md).
 
 ## The warning
 
@@ -89,8 +89,3 @@ graph activity writes only through its output captures. No warning does not mean
 A BPMN process with link events, with a cycle that can be entered at more than one element, or with a cycle that only
 a boundary event leads into, declares nothing, so its writes are reported as undeclared.
 A `Break` that ends a Flowchart cancels the other paths' running activities, so they commit nothing afterwards.
-
-The actual run order is visible per run ([spec 1229](../../specs/1229-variable-lifecycle-inspection/spec.md)): the
-write history of each variable with the winning write, the writes that overwrote a concurrent branch, the
-commit-ordered journal and a comparison of two runs of one version, through the runtime inspection routes and the run
-view's Variables tab in Studio. See *Inspecting the lifecycle* in [the variable lifecycle](../runtime-variable-lifecycle.md).

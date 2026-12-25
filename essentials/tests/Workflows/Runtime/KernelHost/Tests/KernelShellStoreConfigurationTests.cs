@@ -41,10 +41,12 @@ public sealed class KernelShellStoreConfigurationTests
 
     /// <summary>The refusals also show that a shell's configuration reaches the settings of one job.</summary>
     [Theory]
-    [InlineData("JobAttempts", "0")]
-    [InlineData("Jobs:Acme.SendInvoice:MaxAttempts", "0")]
-    [InlineData("Jobs:Acme.SendInvoice:FirstDelay", "-00:00:01")]
-    public async Task A_retry_setting_that_makes_no_sense_is_refused(string setting, string value)
+    [InlineData("JobAttempts", "0", "Set JobAttempts, and MaxAttempts under Jobs")]
+    [InlineData("Jobs:Acme.SendInvoice:MaxAttempts", "0", "Set JobAttempts, and MaxAttempts under Jobs")]
+    [InlineData("Jobs:Acme.SendInvoice:FirstDelay", "-00:00:01", "Set JobAttempts, and MaxAttempts under Jobs")]
+    [InlineData("Jobs:Acme.SendInvoice:Pool", "e mail", "Name at least one pool in JobPools")]
+    [InlineData("JobPools:0", "", "Name at least one pool in JobPools")]
+    public async Task A_job_setting_that_makes_no_sense_is_refused(string setting, string value, string expected)
     {
         const string feature = $"CShells:Shells:{InProcessShellHost.ShellName}:Features:{WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName}";
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -60,7 +62,7 @@ public sealed class KernelShellStoreConfigurationTests
 
         var refused = await Record.ExceptionAsync(() => host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(InProcessShellHost.ShellName));
 
-        Assert.Contains("Set JobAttempts, and MaxAttempts under Jobs", refused?.ToString(), StringComparison.Ordinal);
+        Assert.Contains(expected, refused?.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

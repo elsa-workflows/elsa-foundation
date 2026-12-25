@@ -119,8 +119,7 @@ internal sealed class TestRunTargetDispatcher(
             dispatchOptions,
             cancellationToken: cancellationToken);
         var result = new TestRunTargetDispatchResult(dispatched,
-            AlreadyDispatched: held && (dispatched.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Duplicate ||
-                dispatched.TestRunCompletedWithoutRecord && dispatched.TestRunHeldReply is null));
+            AlreadyDispatched: held && dispatched.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Duplicate);
         if (held)
         {
             // Retain only an answered admission. If this caller disconnects after receiving it from the actor,

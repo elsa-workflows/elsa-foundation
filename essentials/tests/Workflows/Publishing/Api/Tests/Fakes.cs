@@ -336,7 +336,6 @@ internal static class TestExecutable
                 inputBindings: new Dictionary<string, RuntimeInputBinding>(),
                 outputCaptures: new Dictionary<string, RuntimeOutputCapture>(),
                 metadata: new Dictionary<string, string>()),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UtcNow,
             new Dictionary<string, string>(),
             inputContract: new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []),

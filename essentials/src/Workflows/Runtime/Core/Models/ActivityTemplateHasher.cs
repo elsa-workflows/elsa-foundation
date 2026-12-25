@@ -9,7 +9,6 @@ public static class ActivityTemplateHasher
 {
     public static string Compute(
         ExecutableNode root,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         IReadOnlyCollection<ExecutableActivityTemplateDependency> directDependencies,
         IReadOnlyCollection<ExecutableActivityTemplateIdentity> closedTemplates,
         IReadOnlyCollection<RuntimeRequirement> runtimeRequirements,
@@ -21,7 +20,6 @@ public static class ActivityTemplateHasher
         {
             schemaVersion = "1",
             root = RuntimeJsonHashProjection.ProjectExecutable(root),
-            resumeTargets = resumeTargets.OrderBy(x => x.Key, StringComparer.Ordinal).ToArray(),
             directDependencies = directDependencies.OrderBy(x => x.OccurrenceId, StringComparer.Ordinal).ThenBy(x => x.DefinitionVersionId, StringComparer.Ordinal).ToArray(),
             closedTemplates = closedTemplates.OrderBy(x => x.TemplateHash, StringComparer.Ordinal).ThenBy(x => x.TemplateId, StringComparer.Ordinal).ToArray(),
             runtimeRequirements = runtimeRequirements.OrderBy(x => x.ConsumerKey, StringComparer.Ordinal).ThenBy(x => x.SchemaVersion, StringComparer.Ordinal).ToArray(),

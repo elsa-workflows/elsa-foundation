@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using static Kernel.EntityFramework.EfStore;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -60,6 +61,9 @@ internal abstract class EngineDialect
         var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
         return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
     }
+
+    /// <summary>Gives a new message its place behind all others, on a database that does not number them itself.</summary>
+    internal virtual Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>What the list keeps of a workflow's header.</summary>
     internal abstract RootListHeader ReadListHeader(string header);
@@ -122,6 +126,9 @@ internal abstract class EngineDialect
         private readonly SharedOptions<ActorFoundationSqliteDbContext> _options = new(options => options.UseSqlite());
 
         internal override string ForUpdate(params string[] tables) => "";
+
+        internal override async Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token) =>
+            message.Seq = (await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0) + 1;
 
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);
 

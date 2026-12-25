@@ -1245,7 +1245,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var executable = new WorkflowExecutable(
             new("artifact-1", "definition-1", "version-1", "1.0.0", "hash-1"),
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(),
             new IncidentStrategyReference("Fault", "1"));

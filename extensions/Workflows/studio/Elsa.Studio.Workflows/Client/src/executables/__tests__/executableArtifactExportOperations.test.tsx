@@ -560,7 +560,6 @@ function publishedExecutable(options: { artifactId: string; versionId: string; a
     rootActivityType: "Elsa.Flowchart",
     rootActivityVersion: "1.0.0",
     nodeCount: 1,
-    resumeTargetCount: 0
   } as never;
 }
 

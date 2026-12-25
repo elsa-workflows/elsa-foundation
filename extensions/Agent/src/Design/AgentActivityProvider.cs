@@ -47,7 +47,7 @@ internal sealed class AgentActivityProvider(
     public IReadOnlyList<ActivityProviderDiagnosticDescriptor> DiagnosticDescriptors => PublicDiagnostics;
     private static readonly ActivityOutcomeContract Done = new("done", "Done", true);
     public string ProviderKey => AgentRuntimeIds.ProviderKey;
-    public string CompilerFingerprint => "elsa.agent/compiler/2.1.0";
+    public string CompilerFingerprint => "elsa.agent/compiler/2.2.0";
     public IReadOnlySet<string> SupportedManifestSchemas { get; } = new HashSet<string>(StringComparer.Ordinal) { AgentRuntimeIds.ManifestSchema, AgentRuntimeIds.ContinuityManifestSchema };
     public ActivityProviderAuthoringCapabilities AuthoringCapabilities { get; } = new("Agent",
         [new(AgentRuntimeIds.ManifestSchema, true, new HashSet<string>(StringComparer.Ordinal) { AgentRuntimeIds.ManifestSchema }),
@@ -77,7 +77,7 @@ internal sealed class AgentActivityProvider(
     {
         var prepared = await PrepareAsync(request.Provider, request.Contract, new(request.SubjectKind, request.DraftId, request.DefinitionId, Revision: request.Revision), cancellationToken);
         if (prepared.Descriptor is null)
-            return new(null, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], new(0, 0, 0, 0, 0, 0, 0), request.ProviderFingerprint, [], prepared.Diagnostics);
+            return new(null, [], [], [], new(0, 0, 0, 0, 0, 0, 0), request.ProviderFingerprint, [], prepared.Diagnostics);
 
         var payload = JsonSerializer.SerializeToElement(prepared.Descriptor, options: AgentJson.Options);
         var descriptorSchema = prepared.Descriptor.InvocationControlsProfile is null ? AgentRuntimeIds.DescriptorSchema : AgentRuntimeIds.ContinuityDescriptorSchema;
@@ -94,7 +94,7 @@ internal sealed class AgentActivityProvider(
             new RuntimeActivityDescriptor(AgentRuntimeIds.ConsumerKey, descriptorSchema, payload),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(),
             [new ExecutableChildSlot("model-turn", [worker])], activityContract: contract);
-        return new(root, new Dictionary<string, WorkflowExecutableResumeTarget>(), [],
+        return new(root, [],
             [new(AgentRuntimeIds.ConsumerKey, descriptorSchema)],
             request.Contract.Inputs.Select(x => x.StorageDriverKey).Concat(request.Contract.Outputs.Select(x => x.StorageDriverKey))
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(x => new RuntimeStorageDriverRequirement(x)).ToArray(),
@@ -233,7 +233,8 @@ internal sealed class AgentActivityProvider(
         return new(request.ActivityTypeKey, request.CandidateVersion, AgentRuntimeIds.ConsumerKey, payload,
             request.Contract.Inputs.Select(x => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(x.ReferenceKey, x.Name,
                 new(x.Type.Alias, x.Type.CollectionKind), x.IsRequired, !x.IsRequired || x.IsNullable,
-                x.Default is not null, x.Default?.Value, ActivityValuePolicy.Default)),
+                x.Default is not null, x.Default?.Value,
+                ValuePolicyCombiner.ApplyInputDeclaration(ActivityValuePolicy.Default, x.HidesValue(), isCredential: false))),
             new(new("System.Text.Json.JsonElement"), true, resultPolicy,
                 // A required member that accepts null keeps presence and null apart, so its projection is not required. Every stored member
                 // accepts null (ADR 0045 §2); the conversation output is always produced, so its projection stays required.

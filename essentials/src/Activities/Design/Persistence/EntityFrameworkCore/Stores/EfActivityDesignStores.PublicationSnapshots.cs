@@ -113,7 +113,7 @@ public sealed partial class EfActivityDesignStores : IActivityPublicationSnapsho
                     limits, Optional(nameof(ActivityDefinitionVersionPublication.SourceDraftId)),
                     new(Text("Id"), Optional(nameof(ActivityDefinitionVersionPublication.SourceVersionId)),
                         integers[nameof(ActivityDefinitionVersionPublication.DirectDependencyCount)], integers[nameof(ActivityDefinitionVersionPublication.ClosedTemplateCount)],
-                        integers[nameof(ActivityDefinitionVersionPublication.ResumeTargetCount)], Text(nameof(ActivityDefinitionVersionPublication.PublishedAt)),
+                        Text(nameof(ActivityDefinitionVersionPublication.PublishedAt)),
                         values[nameof(ActivityDefinitionVersionPublication.RuntimeRequirements)]!, values[nameof(ActivityDefinitionVersionPublication.ResourceMeasurements)]!, limits), storedBytes);
             }
             if (access.Current != captured) throw SnapshotRefused("activity_publication_snapshot_scope_changed");
@@ -157,7 +157,6 @@ public sealed partial class EfActivityDesignStores : IActivityPublicationSnapsho
             new(nameof(ActivityDefinitionVersionPublication.SourceVersionId), Nullable: true), new(nameof(ActivityDefinitionVersionPublication.PublishedAt)),
             new(EfSchemaVersionMaterializationInterceptor.PropertyName), new(nameof(ActivityDefinitionVersionPublication.ResolutionKind), Integer: true),
             new(nameof(ActivityDefinitionVersionPublication.DirectDependencyCount), Integer: true), new(nameof(ActivityDefinitionVersionPublication.ClosedTemplateCount), Integer: true),
-            new(nameof(ActivityDefinitionVersionPublication.ResumeTargetCount), Integer: true),
             new(nameof(ActivityDefinitionVersionPublication.Lifecycle), Integer: true), new(nameof(ActivityDefinitionVersionPublication.Contract), Json: true),
             new(nameof(ActivityDefinitionVersionPublication.Provider), Json: true), new(nameof(ActivityDefinitionVersionPublication.RuntimeRequirements), Json: true),
             new(nameof(ActivityDefinitionVersionPublication.ResourceMeasurements), Json: true)];

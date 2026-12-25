@@ -13,7 +13,7 @@ internal interface IRootDispatchHeaders
     object? InlineIssuer => null;
     bool SupportsInlineStarts => ValidateInlineMaterial is not null;
     bool HoldsInlineCaller(string tenant) => false;
-    bool AllowsWriteFreeInlineCompletion(string tenant, Contract.ActorStatus status) => true;
+    bool AllowsWriteFreeInlineCompletion(string tenant) => true;
     bool SupportsChildren => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
@@ -305,11 +305,11 @@ internal sealed partial class ActorAdapter
             if (roots is not null)
                 return plan.Jobs.Count == registered.Count && plan.Jobs.Count <= Durable.InMemoryStore.MaxRestoreWaits &&
                     Durable.InMemoryStore.FitsRegisteredParkJobRecipes(row, registered,
-                        plan.Jobs.Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline)),
+                        plan.Jobs.Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline, job.Pool)),
                         timerBytes + subscriptionBytes);
             return registered is [var job] && plan.Jobs is [var recipe] && job.Key == recipe.Key &&
                 job.Generation >= 0 && job.Generation < (row.NextJobGeneration ?? 1) &&
-                Durable.InMemoryStore.FitsSingleParkJobRecipe(row, new(recipe.Key, recipe.Arguments, recipe.Deadline), timerBytes + subscriptionBytes);
+                Durable.InMemoryStore.FitsSingleParkJobRecipe(row, new(recipe.Key, recipe.Arguments, recipe.Deadline, recipe.Pool), timerBytes + subscriptionBytes);
         }
         catch (Exception) { return false; }
     }

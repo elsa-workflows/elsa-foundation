@@ -549,7 +549,6 @@ public sealed class SourceOwnedActivityVersionPublisherTests
             new ExecutableNode("root", "root", "Acme.Send", "1.0.0",
                 new RuntimeActivityDescriptor(ProviderConsumer, "1", JsonSerializer.SerializeToElement(new { compiled = true })),
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             [],
             [],
             [new(ProviderConsumer, "1")],

@@ -200,20 +200,23 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         executable.Nodes.TryGetValue(node, out var item) &&
         item.Type == typeof(RegisteredLeaf) && item.Hosted is { Waiting: true };
 
-    internal async ValueTask<bool> CanRoutePublishedLeafAsync(string pinned, BackgroundArgs job, CancellationToken token)
+    /// <summary>The background activity of a published workflow that <paramref name="job"/> runs, or null when this host does not have it.</summary>
+    internal async ValueTask<Node?> FindPublishedLeafAsync(string pinned, BackgroundArgs job, CancellationToken token)
     {
-        if (string.IsNullOrEmpty(job.ExecutableSelection) || !ValidBackgroundArgs(pinned, job)) return false;
-        var executable = await TrySelectAsync(pinned, job.ExecutableSelection, token);
-        return executable is not null && executable.Nodes.TryGetValue(job.Node, out var node) && node.Background;
+        if (string.IsNullOrEmpty(job.ExecutableSelection) || !ValidBackgroundArgs(pinned, job)) return null;
+        return await TrySelectAsync(pinned, job.ExecutableSelection, token) is { } executable ? FindBackgroundNode(executable, job) : null;
     }
 
     internal static bool ValidBackgroundArgs(string workflow, BackgroundArgs job) =>
         job.Workflow == workflow && !string.IsNullOrEmpty(job.Node) && job.EffectKey is not null &&
         job.IterationPath is not null && !string.IsNullOrEmpty(job.Frame) && job.Inputs is not null;
 
-    internal static bool SupportsHostJob(Workflow host, BackgroundArgs job) =>
-        host.ExecutableSelection is null && job.ExecutableSelection is null && ValidBackgroundArgs(host.Id, job) &&
-        host.Nodes.TryGetValue(job.Node, out var node) && node.Background;
+    /// <summary>The background activity of a host workflow that <paramref name="job"/> runs, or null when the workflow does not have it.</summary>
+    internal static Node? FindHostLeaf(Workflow host, BackgroundArgs job) =>
+        host.ExecutableSelection is null && job.ExecutableSelection is null && ValidBackgroundArgs(host.Id, job) ? FindBackgroundNode(host, job) : null;
+
+    private static Node? FindBackgroundNode(Workflow executable, BackgroundArgs job) =>
+        executable.Nodes.TryGetValue(job.Node, out var node) && node.Background ? node : null;
 
     public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
     {

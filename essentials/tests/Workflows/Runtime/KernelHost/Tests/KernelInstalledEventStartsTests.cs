@@ -1400,7 +1400,7 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddSingleton<IWorkflowExecutableStartPolicy, FixturePolicy>();
                 services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
                 KernelRuntimeFixture.Add(services, provider, runtime);
-                services.Replace(ServiceDescriptor.Singleton(new PersistenceModeOptions { Mode = gate.DefaultMode }));
+                services.Replace(ServiceDescriptor.Singleton(new KernelDefaultPersistenceMode(gate.DefaultMode)));
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();
@@ -1568,7 +1568,7 @@ public sealed class KernelInstalledEventStartsTests
             }), slots: [Slot("Flowchart.Activities", start, output)]) : Sequence("sequence", start, output);
         artifact ??= mode == PersistenceMode.Ephemeral ? "subscriber-ephemeral" : flowchart ? "subscriber-flowchart" : "subscriber-native";
         var model = ExecutableOf(artifact, definition, root);
-        return new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
+        return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata,
             model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy,
             persistenceMode: mode);
     }
@@ -1586,7 +1586,7 @@ public sealed class KernelInstalledEventStartsTests
     {
         var model = ExecutableOf(artifact, artifact, Node("emit", "Elsa.PublishEvent",
             [Literal("EventName", eventName, "String"), Literal("Payload", payload)]));
-        return mode is null ? model : new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt,
+        return mode is null ? model : new(model.Identity, model.RootActivity, model.CreatedAt,
             model.CompatibilityMetadata, model.InputContract, model.Dependencies, model.RuntimeRequirements,
             model.StorageDriverRequirements, model.IncidentStrategy, persistenceMode: mode);
     }

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openStudioWorkspaceTab, requestStudioNavigation, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type StudioNavigationRequest } from "../sdk";
+import { openStudioWorkspaceTab, requestStudioNavigation, studioNavigationGuardReleasedEvent, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioUnsavedChanges, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type StudioNavigationRequest } from "../sdk";
 import { useWorkspaceTabs, type WorkspaceTabsController } from "../app/workspace/useWorkspaceTabs";
 import { WorkspaceTabPanels } from "../app/workspace/WorkspaceTabPanels";
 import { readHistoryTabId } from "../app/workspace/history";
@@ -55,7 +55,18 @@ function List() {
   return <section className="list">List</section>;
 }
 
+const settingsProbe = { setDirty: (_value: boolean) => {} };
+
+/** A screen on the shared hook, with an editor of its own inside. */
+function Settings() {
+  const [dirty, setDirty] = useState(true);
+  settingsProbe.setDirty = setDirty;
+  useStudioUnsavedChanges({ dirty, dialogs: { confirm: async () => false }, subject: "settings" });
+  return <Editor />;
+}
+
 function renderScreen(location: string) {
+  if (location.startsWith("/settings")) return <Settings />;
   return location.startsWith("/editor") ? <Editor /> : <List />;
 }
 
@@ -71,7 +82,7 @@ function Harness() {
   controller = useWorkspaceTabs({ scope, qualifyPath: path => path, resourceKeyOf, titleOf: () => "Order flow", contentRef });
   return (
     <main ref={contentRef}>
-      <WorkspaceTabPanels baseId="ws" hasStrip tabs={controller.state.tabs} activeId={controller.state.activeId} renderScreen={renderScreen} titleOf={() => "Screen"} setTitle={controller.setTitle} isActive={controller.isActive} markPendingWork={controller.markPendingWork} onCloseTab={controller.close} />
+      <WorkspaceTabPanels baseId="ws" hasStrip tabs={controller.state.tabs} activeId={controller.state.activeId} renderScreen={renderScreen} titleOf={() => "Screen"} setTitle={controller.setTitle} isActive={controller.isActive} holdWork={controller.holdWork} onCloseTab={controller.close} />
     </main>
   );
 }
@@ -238,6 +249,46 @@ describe("workspace tabs", () => {
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("clears the unsaved mark when a save ends in the background, and lets Studio reload from then on", async () => {
+    await mount("/settings");
+    const settingsTab = controller.state.activeId;
+    const guarded = () => controller.state.tabs.find(tab => tab.id === settingsTab)?.guarded;
+    const reloads: boolean[] = [];
+    const reload = () => reloads.push(requestStudioNavigation("/list", "/", "reload"));
+    window.addEventListener(studioNavigationGuardReleasedEvent, reload);
+    try {
+      await act(async () => controller.open("/list"));
+      expect(guarded()).toBe(true);
+      expect(requestStudioNavigation("/list", "/", "reload")).toBe(false);
+      await act(async () => settingsProbe.setDirty(false));
+      expect(guarded()).toBe(false);
+      expect(reloads.at(-1)).toBe(true);
+      await act(async () => controller.close(settingsTab));
+      expect(controller.state.tabs.map(tab => tab.location)).toEqual(["/list"]);
+    } finally { window.removeEventListener(studioNavigationGuardReleasedEvent, reload); }
+  });
+
+  it("keeps the unsaved mark while something else in the background tab still holds work", async () => {
+    await mount("/settings");
+    await act(async () => click("Edit"));
+    const settingsTab = controller.state.activeId;
+    const guarded = () => controller.state.tabs.find(tab => tab.id === settingsTab)?.guarded;
+    await act(async () => controller.open("/list"));
+    await act(async () => settingsProbe.setDirty(false));
+    expect(guarded()).toBe(true);
+
+    // Held navigation counts too, and no longer than until the tab returns.
+    await act(async () => controller.activate(settingsTab));
+    await act(async () => click("Save"));
+    await act(async () => controller.open("/list"));
+    expect(guarded()).toBe(false);
+    await act(async () => editorProbe.whenActive!(() => {}));
+    expect(guarded()).toBe(true);
+    await act(async () => controller.activate(settingsTab));
+    await act(async () => controller.open("/list"));
+    expect(guarded()).toBe(false);
   });
 
   it("focuses the tab that already shows a resource instead of opening a second editor", async () => {

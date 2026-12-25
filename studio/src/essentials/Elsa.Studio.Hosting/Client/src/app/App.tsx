@@ -470,7 +470,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
           titleOf={tabTitleOf}
           setTitle={workspace.setTitle}
           isActive={workspace.isActive}
-          markPendingWork={workspace.markPendingWork}
+          holdWork={workspace.holdWork}
           onCloseTab={workspace.close}
         />
       </ShellFrame>

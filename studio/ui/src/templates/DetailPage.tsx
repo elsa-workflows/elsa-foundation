@@ -4,6 +4,7 @@ import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
 import { StudioPage, StudioPageHeader, StudioResultState } from "../layout/Page";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
+import { useFocusOnOpen } from "./useFocusOnOpen";
 import "./DetailPage.css";
 
 export interface StudioDetailPageProps {
@@ -44,9 +45,7 @@ export function StudioDetailPage({
   title, description, subject, status, breadcrumbs, actions, loading = false, error, onRefresh, save, notice, children
 }: StudioDetailPageProps) {
   const titleId = useId();
-  const pageRef = useRef<HTMLElement>(null);
-  // Opening the page from a list removes the row that had the focus. A screen reader then announces this page's title.
-  useEffect(() => { if (document.activeElement === document.body) pageRef.current?.focus({ preventScroll: true }); }, []);
+  const pageRef = useFocusOnOpen();
   const ready = React.Children.count(children) > 0;
   const failure = `The ${subject} could not be loaded`;
   const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading);
@@ -82,20 +81,47 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
   useEffect(() => {
     if (!saving && document.activeElement === document.body && focused.current instanceof HTMLElement) focused.current.focus();
   }, [saving]);
+  const barRef = useSaveBarHeight();
   return <form aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
     event.preventDefault();
     if (blocked || loading) return;
     focused.current = document.activeElement;
     void onSave();
   }}>
-    <fieldset disabled={saving}>{children}</fieldset>
-    <footer className="studio-save-bar">
+    <fieldset disabled={saving} onKeyUp={showWholeField}>{children}</fieldset>
+    <footer ref={barRef} className="studio-save-bar">
       {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
       <span role="status">{dirty ? "You have unsaved changes." : ""}</span>
       <StudioButton aria-disabled={blocked} onClick={() => { if (!blocked) onDiscard(); }}>Discard</StudioButton>
       <StudioButton type="submit" variant="primary" aria-disabled={blocked || loading}>{saving ? "Saving…" : "Save"}</StudioButton>
     </footer>
   </form>;
+}
+
+/**
+ * Tab scrolls to the text cursor of a multi-line field, which leaves the field behind the save bar. A click must not
+ * scroll, because the text would move away under the pointer.
+ */
+function showWholeField(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key === "Tab") (event.target as HTMLElement).scrollIntoView({ block: "nearest" });
+}
+
+/**
+ * Tells the page and Studio's notices how much room the visible save bar takes: a failed save makes it taller, and the
+ * bar of a page in a background tab takes none.
+ */
+function useSaveBarHeight() {
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const publish = () => {
+      const heights = [...document.querySelectorAll<HTMLElement>(".studio-save-bar")].map(bar => bar.offsetHeight);
+      document.documentElement.style.setProperty("--studio-save-bar-height", `${Math.max(0, ...heights)}px`);
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    observer?.observe(barRef.current!);
+    return () => { observer?.disconnect(); publish(); };
+  }, []);
+  return barRef;
 }
 
 export interface StudioPageSectionProps {

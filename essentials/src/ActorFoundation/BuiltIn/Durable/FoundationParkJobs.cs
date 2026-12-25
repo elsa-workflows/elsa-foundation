@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Kernel.Durable;
 
-internal sealed record ParkJobRecipe(string Key, string? Arguments, long? Deadline);
+internal sealed record ParkJobRecipe(string Key, string? Arguments, long? Deadline, string? Pool);
 internal sealed record ParkJobOpen(IReadOnlyList<ParkJobRecipe> Recipes, string? Registry, long? NextGeneration,
     string? Restarts, IReadOnlyList<InboxKey> Pending, IReadOnlyList<InboxKey> Retained,
     IReadOnlyList<InboxKey> RecalledDeadlines, IReadOnlyList<ParkTimerRearm> DeadlineRearms, IReadOnlyList<Message> Writes, long Bytes);
@@ -189,7 +189,7 @@ public sealed partial class InMemoryStore
     private static string EncodeParkJobRecipe(InstanceRow row, ParkJobRecipe recipe, long generation, out string? timerId)
     {
         timerId = recipe.Deadline is null ? null : DurableTurn.FoundationJobDeadlineId(row.Id, row.Creation, generation);
-        return Json.Write(new JobTicket(row.Model, recipe.Key, recipe.Arguments, recipe.Deadline, timerId));
+        return Json.Write(new JobTicket(row.Model, recipe.Key, recipe.Arguments, recipe.Deadline, timerId, recipe.Pool));
     }
 
     private static bool IsJobEnvelope(Message message, InstanceRow row, string kind, long generation) =>

@@ -16,14 +16,12 @@ public sealed class WorkflowExecutable
     public WorkflowExecutable(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         DateTimeOffset createdAt,
         IReadOnlyDictionary<string, string> compatibilityMetadata,
         IncidentStrategyReference incidentStrategy)
         : this(
             identity,
             rootActivity,
-            resumeTargets,
             createdAt,
             compatibilityMetadata,
             inputContract: null,
@@ -37,7 +35,6 @@ public sealed class WorkflowExecutable
     public WorkflowExecutable(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         DateTimeOffset createdAt,
         IReadOnlyDictionary<string, string> compatibilityMetadata,
         IncidentStrategyReference incidentStrategy,
@@ -46,7 +43,6 @@ public sealed class WorkflowExecutable
         : this(
             identity,
             rootActivity,
-            resumeTargets,
             createdAt,
             compatibilityMetadata,
             inputContract: null,
@@ -60,7 +56,6 @@ public sealed class WorkflowExecutable
     public WorkflowExecutable(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         DateTimeOffset createdAt,
         IReadOnlyDictionary<string, string> compatibilityMetadata,
         WorkflowExecutableInputContract? inputContract,
@@ -69,7 +64,6 @@ public sealed class WorkflowExecutable
         : this(
             identity,
             rootActivity,
-            resumeTargets,
             createdAt,
             compatibilityMetadata,
             inputContract,
@@ -83,7 +77,6 @@ public sealed class WorkflowExecutable
     public WorkflowExecutable(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         DateTimeOffset createdAt,
         IReadOnlyDictionary<string, string> compatibilityMetadata,
         WorkflowExecutableInputContract? inputContract,
@@ -93,7 +86,7 @@ public sealed class WorkflowExecutable
         IncidentStrategyReference incidentStrategy,
         PersistenceMode? persistenceMode = null,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables = null)
-        : this(identity, rootActivity, resumeTargets, createdAt, compatibilityMetadata, inputContract,
+        : this(identity, rootActivity, createdAt, compatibilityMetadata, inputContract,
             dependencies, runtimeRequirements, storageDriverRequirements, incidentStrategy, persistenceMode,
             workflowVariables, valuePolicies: null)
     {
@@ -103,7 +96,6 @@ public sealed class WorkflowExecutable
     public WorkflowExecutable(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         DateTimeOffset createdAt,
         IReadOnlyDictionary<string, string> compatibilityMetadata,
         WorkflowExecutableInputContract? inputContract,
@@ -119,7 +111,6 @@ public sealed class WorkflowExecutable
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(rootActivity);
-        ArgumentNullException.ThrowIfNull(resumeTargets);
         ArgumentNullException.ThrowIfNull(compatibilityMetadata);
         ArgumentNullException.ThrowIfNull(incidentStrategy);
 
@@ -129,7 +120,6 @@ public sealed class WorkflowExecutable
         RootActivity = rootActivity;
         Nodes = Array.AsReadOnly(nodeSnapshot);
         NodesById = new ReadOnlyDictionary<string, ExecutableNode>(nodeSnapshot.ToDictionary(node => node.ExecutableNodeId, StringComparer.Ordinal));
-        ResumeTargets = new ReadOnlyDictionary<string, WorkflowExecutableResumeTarget>(resumeTargets.ToDictionary(target => target.Key, target => target.Value, StringComparer.Ordinal));
         InputContract = inputContract;
         ValuePolicies = valuePolicies ?? WorkflowValuePolicies.Off;
         ValueRecording = valueRecording;
@@ -167,7 +157,6 @@ public sealed class WorkflowExecutable
     public ExecutableNode RootActivity { get; }
     public IReadOnlyCollection<ExecutableNode> Nodes { get; }
     public IReadOnlyDictionary<string, ExecutableNode> NodesById { get; }
-    public IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets { get; }
     public WorkflowExecutableInputContract? InputContract { get; }
     public WorkflowValuePolicies ValuePolicies { get; }
 

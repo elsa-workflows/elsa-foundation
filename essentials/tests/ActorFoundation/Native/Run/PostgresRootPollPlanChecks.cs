@@ -195,7 +195,7 @@ internal static class PostgresRootPollPlanChecks
         return 0;
 
         // Parked timers of other actors over the partitions, and the one due timer of the actor taking its turn. The read's
-        // predicate is SettleRootInputsAsync's (EfStore.RootTurn.cs), explained with its parameters bound per execution
+        // predicate is that of WorkflowInbox.SettleDueAsync, explained with its parameters bound per execution
         // and in the generic plan a prepared statement switches to.
         async Task<(PollPlan Custom, PollPlan Generic)> SettleWith(int parked)
         {
@@ -210,17 +210,17 @@ internal static class PostgresRootPollPlanChecks
             await using var session = new NpgsqlConnection(connection);
             await session.OpenAsync(stop);
             await using (var prepare = new NpgsqlCommand("""
-                PREPARE settle(text, integer, integer, integer, boolean) AS SELECT * FROM "elsa_engine_message" m
-                WHERE "Target" = $1 AND "Partition" = $2 AND ("InboxScope" = $3 OR $5 AND "InboxScope" = $4) AND "EventMatch" IS NULL
-                    AND NOT "Done" AND "Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                ORDER BY "Seq" LIMIT 1 FOR UPDATE OF m
+                PREPARE settle(text, integer, integer, integer, bigint) AS SELECT * FROM "elsa_engine_message" m
+                WHERE "Target" = $1 AND "Partition" = $2 AND ("InboxScope" = $3 OR "InboxScope" = $4) AND "EventMatch" IS NULL
+                    AND NOT "Done" AND "Due" <= $5
+                ORDER BY "Seq" LIMIT 1
                 """, session))
                 await prepare.ExecuteNonQueryAsync(stop);
             async Task<PollPlan> Explain(string mode)
             {
                 await using (var set = new NpgsqlCommand($"SET plan_cache_mode = {mode}", session)) await set.ExecuteNonQueryAsync(stop);
                 await using var execute = new NpgsqlCommand(FormattableString.Invariant(
-                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.FoundationOccurrenceScope}, {EfStore.RootSelfScope}, true)"), session);
+                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.FoundationOccurrenceScope}, {EfStore.RootSelfScope}, {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()})"), session);
                 return await PollPlans.ExplainAsync(execute, stop);
             }
             return (await Explain("force_custom_plan"), await Explain("force_generic_plan"));

@@ -20,52 +20,6 @@ public sealed partial class EfStore
             RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
-    // The rows locked for settlement are exactly the expected inputs, in order and envelope for envelope.
-    internal static bool MatchesSettledInputs(KernelDb db, List<MessageEntity> rows, string reference, CreationAddress actor,
-        IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, FoundationSelfIssuer? issue) =>
-        MatchesSettledInputs(db, rows, reference, actor, expected, expectedEnvelopes, issue, out _);
-
-    private static bool MatchesSettledInputs(KernelDb db, List<MessageEntity> rows, string reference, CreationAddress actor,
-        IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, out Message[] messages)
-    {
-        messages = [];
-        if (issue is null && rows.Any(row => row.InboxScope == RootSelfScope))
-            return false;
-        messages = rows.Select(row => DecodeRootInput(db, row, reference, issue)).ToArray();
-        var decoded = messages;
-        return SameInputs(decoded, expected) && !decoded.Any(m => m.TargetCreation != actor.Creation) &&
-            (expectedEnvelopes is null || decoded.SequenceEqual(expectedEnvelopes));
-    }
-
-    // Settles the first due inputs of a parked root, or of one that an operator ends without a turn.
-    internal static async Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
-        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken cancellationToken,
-        bool includePrivateInputs = true, bool parked = false) =>
-        await RootCheckpointStatements.For(db).SettleRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended,
-            cancellationToken, includePrivateInputs, parked);
-
-    // The PostgreSQL settlement. Its statements are PostgresRootCheckpointStatements members.
-    internal static async Task<bool> SettlePostgresRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
-        IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended,
-        CancellationToken cancellationToken, bool includePrivateInputs, bool parked)
-    {
-        var home = new InstanceRef(actor.Id).Partition;
-        var rows = await PostgresRootCheckpointStatements.LockSettledInputsAsync(db, reference, actor, home, expected, suspended,
-            includePrivateInputs, parked, cancellationToken);
-        if (!MatchesSettledInputs(db, rows, reference, actor, expected, expectedEnvelopes, issue, out var messages)) return false;
-
-        var consumed = expected.Where(k => k.Scope == -1).Select(k => k.Id).ToArray();
-        if (consumed.Length > 0 && await PostgresRootCheckpointStatements.DeleteSettledSelfRowsAsync(db, consumed, actor, home,
-            cancellationToken) != consumed.Length) return false;
-        var notices = messages.Where(message => message.FoundationRootChildNotice || message.FoundationRootChildInput || message.Kind == Kinds.Cascade).Select(message => message.InboxKey.Id).ToArray();
-        if (notices.Length > 0 && await PostgresRootCheckpointStatements.DeleteSettledNoticesAsync(db, notices, actor, home,
-            cancellationToken) != notices.Length) return false;
-        var ids = expected.Where(k => k.Scope == InboxKey.FoundationOccurrenceScope && !notices.Contains(k.Id)).Select(k => k.Id).ToArray();
-        if (ids.Length == 0) return true;
-        var settled = await PostgresRootCheckpointStatements.SettleOccurrencesAsync(db, ids, actor, home, cancellationToken);
-        return settled == ids.Length;
-    }
-
     internal static Message DecodeRootInput(KernelDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
         row.InboxScope switch
         {

@@ -38,7 +38,7 @@ public sealed class ActivityTemplateMemberReadHashTests
             new Dictionary<string, ExecutableActivityTemplateMemberRead> { [variant == "consumer" ? "other" : "value"] = read });
         var root = new ExecutableNode("root", "root", "test", "1", new RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>());
-        return ExecutableActivityTemplateBehaviorHasher.Compute(root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        return ExecutableActivityTemplateBehaviorHasher.Compute(root,
             [new("definition", "version", "1", "child-template", "child-hash", "reader", ActivityInvocationOrigin.Empty, OccurrenceOverlay: overlay)],
             [], [], [], "provider", new Dictionary<string, string>());
     }

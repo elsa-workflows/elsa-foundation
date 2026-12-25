@@ -91,7 +91,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.6.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.7.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -387,7 +387,6 @@ public sealed class GraphActivityProvider(
 
         return new ActivityTemplateCompilation(
             executableRoot,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             directDependencies,
             executableRoot.DescendantsAndSelf().Select(x => new RuntimeRequirement(x.Descriptor.ConsumerKey, x.Descriptor.SchemaVersion)).Distinct().ToArray(),
             request.Contract.Inputs.Select(x => x.StorageDriverKey)
@@ -1918,7 +1917,6 @@ public sealed class GraphActivityProvider(
         ActivityTemplateCompilationRequest request,
         JsonElement descriptorPayload)
     {
-        var inputPolicy = ActivityValuePolicy.Default;
         var resultPolicy = ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result };
         var inputs = request.Contract.Inputs.Select(input => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
             input.ReferenceKey,
@@ -1928,7 +1926,7 @@ public sealed class GraphActivityProvider(
             isNullable: true,
             input.Default is not null,
             input.Default?.Value,
-            inputPolicy));
+            ValuePolicyCombiner.ApplyInputDeclaration(ActivityValuePolicy.Default, input.HidesValue(), isCredential: false)));
         var projections = request.Contract.Outputs.Select(output => new ActivityResultProjectionContract(
             output.ReferenceKey,
             output.ReferenceKey,
@@ -1972,7 +1970,6 @@ public sealed class GraphActivityProvider(
         string providerFingerprint,
         IReadOnlyList<ActivityDiagnostic> diagnostics) => new(
         null,
-        new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
         [],
         [],
         [],

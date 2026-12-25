@@ -69,7 +69,6 @@ public sealed record WorkflowExecutableSummaryView(
     string RootActivityType,
     string RootActivityVersion,
     int NodeCount,
-    int ResumeTargetCount,
     int LiveSourceReferenceCount,
     int RetainedExecutionCount,
     IReadOnlyCollection<ExecutableSourceReferenceView> References);
@@ -200,7 +199,6 @@ public sealed record WorkflowExecutableDetailsView(
     string RootActivityType,
     string RootActivityVersion,
     int NodeCount,
-    int ResumeTargetCount,
     int LiveSourceReferenceCount,
     int RetainedExecutionCount,
     WorkflowExecutableNodeView RootActivity,

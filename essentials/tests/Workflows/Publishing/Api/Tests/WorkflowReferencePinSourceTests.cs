@@ -149,7 +149,7 @@ public sealed class WorkflowReferencePinSourceTests
     private async Task<WorkflowExecutableIdentity> SaveAsync(string artifact, string definition = "child")
     {
         var executable = new WorkflowExecutable(new WorkflowExecutableIdentity(artifact, definition, "child-version", "1.0.0", "sha256:" + artifact),
-            Node("child-root", "Test.Root", []), new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(),
+            Node("child-root", "Test.Root", []), Now, new Dictionary<string, string>(),
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []), [], IncidentStrategyBuiltIns.FaultReference);
         await _executables.SaveAsync(executable);
         return executable.Identity;

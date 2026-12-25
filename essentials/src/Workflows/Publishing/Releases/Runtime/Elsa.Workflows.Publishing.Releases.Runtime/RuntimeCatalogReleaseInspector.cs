@@ -78,7 +78,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         if (!Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.RootElement, version.Contract)) throw Refuse("publication_contract_projection_mismatch");
         var metadata = publication.Metadata;
         Fields(metadata, "schemaVersion", "publicationId", "originalResolutionKind", "sourceDraftId", "sourceVersionId", "lifecycle", "publishedAt",
-            "directDependencyCount", "closedTemplateCount", "resumeTargetCount", "runtimeRequirementsJson", "resourceMeasurementsJson");
+            "directDependencyCount", "closedTemplateCount", "runtimeRequirementsJson", "resourceMeasurementsJson");
         if (!metadata.GetProperty("schemaVersion").TryGetInt32(out var schema) || schema != 1) throw Refuse("publication_metadata_schema_unsupported");
         _ = Text(metadata, "publicationId"); OptionalText(metadata, "sourceDraftId"); OptionalText(metadata, "sourceVersionId");
         var originalResolution = Text(metadata, "originalResolutionKind");
@@ -88,7 +88,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         if (Text(metadata, "lifecycle") is not ("Active" or "Retired")) throw Refuse("publication_lifecycle_unsupported");
         if (!DateTimeOffset.TryParse(Text(metadata, "publishedAt"), System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out _)) throw Refuse("invalid_publication_timestamp");
-        Count("directDependencyCount", template.DirectDependencies.Count); Count("closedTemplateCount", template.ClosedTemplates.Count); Count("resumeTargetCount", template.ResumeTargets.Count);
+        Count("directDependencyCount", template.DirectDependencies.Count); Count("closedTemplateCount", template.ClosedTemplates.Count);
         var requirementsJson = Text(metadata, "runtimeRequirementsJson"); var requirementsBytes = System.Text.Encoding.UTF8.GetBytes(requirementsJson);
         ReleaseRuntimeArtifactCodec.CheckJson(requirementsBytes, new());
         using (var document = JsonDocument.Parse(requirementsBytes, new JsonDocumentOptions { MaxDepth = new ReleaseBundleLimits().MaxJsonDepth }))

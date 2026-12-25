@@ -843,7 +843,7 @@ describe("Decisions Studio journeys", () => {
     function mountTab(props: Partial<React.ComponentProps<typeof DecisionsPage>> = { assetId: asset.id }) {
       const api = stubApi(), navigate = vi.fn(); let active = true;
       const screen = () => {
-        const visible = active, tab = { id: "decision", active: visible, location: "/decisions", isActive: () => active, markPendingWork() {}, setTitle() {} };
+        const visible = active, tab = { id: "decision", active: visible, location: "/decisions", isActive: () => active, holdWork: () => () => {}, setTitle() {} };
         return <React.Activity mode={visible ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}><DecisionsPage api={api} navigate={navigate} {...props} /></StudioWorkspaceTabProvider></React.Activity>;
       };
       const { host, update } = mount(screen());

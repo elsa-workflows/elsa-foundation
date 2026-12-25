@@ -72,7 +72,7 @@ internal static partial class WorkerStagedWakeChecks
 
     private sealed class Store : IWorkerJobStore
     {
-        public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
+        public Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token) =>
             Task.FromResult(new WorkerJobCount(0, 0));
 
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new(new Dictionary<WorkerJobIdentity, byte>
@@ -97,7 +97,7 @@ internal static partial class WorkerStagedWakeChecks
         public async Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token)
         {
             if (scan == WorkerScan.Assigned) return [];
-            if (scan == WorkerScan.Queued) return scopes.Where(scope => _queued.Keys.Any(job => job.Partition == scope)).ToArray();
+            if (scan.Kind == WorkerScan.Jobs.Queued) return scopes.Where(scope => _queued.Keys.Any(job => job.Partition == scope)).ToArray();
             var result = scopes.Where(scope => _staged.Keys.Any(job => job.Partition == scope)).ToArray();
             if (Interlocked.Increment(ref _scans) == 2)
             {
@@ -107,7 +107,7 @@ internal static partial class WorkerStagedWakeChecks
             return result;
         }
 
-        public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after,
+        public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after,
             int limit, CancellationToken token) => Task.FromResult(new QueuedWorkerJobPage(
                 _queued.Keys.Where(job => job.Partition == partition).Select(job => new QueuedWorkerJob(job, 0)).ToArray(), null));
 
@@ -161,6 +161,9 @@ internal static partial class WorkerStagedWakeChecks
             ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
         public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
+        public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) => throw Unexpected();
+        public Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token) => throw Unexpected();
+        public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) => throw Unexpected();
         public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token) => throw Unexpected();
 
         private static WorkerJobGrant Grant(WorkerJobIdentity job, string worker) =>

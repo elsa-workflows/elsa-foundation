@@ -98,7 +98,6 @@ public sealed class ActivityProviderConformanceTests
                 new Dictionary<string, string>());
             return ValueTask.FromResult(new ActivityTemplateCompilation(
                 root,
-                new Dictionary<string, WorkflowExecutableResumeTarget>(),
                 [],
                 [new RuntimeRequirement(ConsumerKey, "1")],
                 [new RuntimeStorageDriverRequirement("elsa.json")],

@@ -25,7 +25,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
     private static WorkflowExecutable RootParent(WorkflowExecutable child)
     {
         var basis = Executable("root");
-        return new(basis.Identity, basis.RootActivity, basis.ResumeTargets, basis.CreatedAt, basis.CompatibilityMetadata, null,
+        return new(basis.Identity, basis.RootActivity, basis.CreatedAt, basis.CompatibilityMetadata, null,
             [new(child.Identity.ArtifactId, child.Identity.ArtifactHash, [basis.RootActivity.ExecutableNodeId])], [], [], basis.IncidentStrategy);
     }
     private static async Task<IReadOnlyList<WorkflowExecutableRootWriteLease>> RootGrants(Fixture owner, FakeTimeProvider clock, params WorkflowExecutable[] material)

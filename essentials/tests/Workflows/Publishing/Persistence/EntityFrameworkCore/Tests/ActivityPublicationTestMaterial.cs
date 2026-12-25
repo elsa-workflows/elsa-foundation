@@ -70,7 +70,6 @@ internal static class ActivityPublicationTestMaterial
             templateId,
             hash,
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             dependency is null
                 ? []
                 : [new ExecutableActivityTemplateDependency(
@@ -133,7 +132,6 @@ internal static class ActivityPublicationTestMaterial
             ClosedTemplateCount = dependency is null ? 0 : 1,
             RuntimeRequirements = [new("test.consumer", "1")],
             ResourceMeasurements = new(1, 1, 0, 1, 10, 20, 0),
-            ResumeTargetCount = 0,
             PublishedAt = Published,
             CreatedAt = Published,
             LastModifiedAt = Published
@@ -194,7 +192,7 @@ internal static class ActivityPublicationTestMaterial
         var templateId = "activity-template-" + new string('e', 64);
         var root = Root();
         var template = new ExecutableActivityTemplate(
-            templateId, hash, root, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [],
+            templateId, hash, root, [], [],
             [new RuntimeRequirement("test.consumer", "1")], "provider-fingerprint", new Dictionary<string, string>(), now);
         return new(
             new ActivityDefinition { Id = definitionId, ActivityTypeKey = "test.source", Category = "Tests", CreatedAt = now, LastModifiedAt = now },
@@ -239,7 +237,6 @@ internal static class ActivityPublicationTestMaterial
                 DirectDependencyCount = 0,
                 ClosedTemplateCount = 0,
                 RuntimeRequirements = [new("test.consumer", "1")],
-                ResumeTargetCount = 0,
                 PublishedAt = now,
                 CreatedAt = now,
                 LastModifiedAt = now

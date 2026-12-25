@@ -25,7 +25,7 @@ public sealed class WorkflowExecutableInputSourcesTests
             },
             new Dictionary<string, string>());
         var executable = new WorkflowExecutable(new("artifact", "definition", "version", "1", "hash"), node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+            Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
         await executables.SaveAsync(executable);
         await references.SaveAsync(new WorkflowExecutableSourceReference("source", "artifact", "WorkflowDefinitionVersion", "authoring", "1",
             "definition", "version", "1", Now, Now, WorkflowExecutableReferenceScope.Published)

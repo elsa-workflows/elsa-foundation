@@ -41,12 +41,6 @@ internal abstract class RootLiveJobStatements
     /// <summary>Deletes the actor's kept, consumed job result <paramref name="consumedId"/>. Returns how many rows it deleted.</summary>
     internal abstract Task<int> ClearConsumedAsync(KernelDb db, string consumedId, string actor, int partition, CancellationToken token);
 
-    /// <summary>Sets the consumed job result pin <paramref name="consumedId"/> at the update's <c>/*park-job-result*/</c> marker.</summary>
-    internal abstract FormattableString WithParkJobResult(FormattableString update, string consumedId);
-
-    /// <summary>Sets the live job pin <paramref name="proof"/> at the update's <c>/*park-live-job*/</c> marker.</summary>
-    internal abstract FormattableString WithLiveParkJob(FormattableString update, string proof);
-
     /// <summary>Clears both Park job pins at the update's <c>/*park-job-result*/</c> marker.</summary>
     internal abstract FormattableString ClearParkJobPins(FormattableString update);
 }

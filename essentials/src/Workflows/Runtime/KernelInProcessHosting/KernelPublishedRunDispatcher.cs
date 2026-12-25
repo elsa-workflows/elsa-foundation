@@ -197,7 +197,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
     }
 
     internal static WorkflowExecutionStartDispatchResult InlineResult(string operationId, WorkflowExecutableIdentity material,
-        WorkflowExecutableSourceProvenance source, InlineStartOutcome outcome, DateTimeOffset recordedAt, bool testRun = false,
+        WorkflowExecutableSourceProvenance source, InlineStartOutcome outcome, DateTimeOffset recordedAt,
         WorkflowTestRunHeldReply? heldReply = null)
     {
         var (status, reason) = outcome.Disposition switch
@@ -223,8 +223,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             metadata[RuntimeMetadataKeys.DispatchShed] = "true";
             metadata[RuntimeMetadataKeys.DispatchRetryAfterSeconds] = RetrySeconds(outcome.RetryAfter);
         }
-        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply,
-            completedWithoutRecord: testRun && outcome is { Disposition: InlineStartDisposition.Volatile, Status: ActorStatus.Finished });
+        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply);
     }
 
     private static string RetrySeconds(TimeSpan? retryAfter) =>
@@ -232,9 +231,8 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     private static WorkflowExecutionStartDispatchResult CreateResult(string operationId, string id, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, WorkflowExecutionCommandDispatchStatus status, DateTimeOffset recordedAt,
-        string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHeldReply? heldReply = null,
-        bool completedWithoutRecord = false) =>
+        string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHeldReply? heldReply = null) =>
         new(id, material, new(operationId, id, status, recordedAt, reason, metadata),
             new(id, id, "actor-foundation", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, recordedAt), source)
-            { TestRunHeldReply = heldReply, TestRunCompletedWithoutRecord = completedWithoutRecord };
+            { TestRunHeldReply = heldReply };
 }

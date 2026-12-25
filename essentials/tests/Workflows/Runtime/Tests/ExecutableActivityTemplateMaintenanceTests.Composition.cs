@@ -66,7 +66,7 @@ public sealed partial class ExecutableActivityTemplateMaintenanceTests
         var template = Template("bound"); await templates.SaveAsync(template);
         var workflow = new WorkflowExecutable(new("workflow", "definition", "version", "1", "workflow-hash"),
             Node("workflow", new Dictionary<string, string> { ["activity.templateHash"] = template.TemplateHash }),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+            Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
         await artifacts.SaveAsync(workflow);
         Assert.False(await templates.TryDeleteUnreferencedAsync((await templates.FindAsync(template.TemplateId))!));
         Assert.True(await artifacts.DeleteAsync(workflow.Identity.ArtifactId));
@@ -81,7 +81,7 @@ public sealed partial class ExecutableActivityTemplateMaintenanceTests
         var reference = Reference(Template("artifact")) with { DeletedAt = Now, DeletedReason = "retired" };
         await references.SaveAsync(reference);
         await artifacts.SaveAsync(new(new(reference.ArtifactId, "definition", "version", "1", "workflow-hash"), Node("workflow"),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference));
+            Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference));
         var guard = await artifacts.TryBeginDeletionAsync(reference.ArtifactId, "cleanup", Now.AddMinutes(1), Now);
         Assert.NotNull(guard); Assert.True(await references.TryDeleteDoomedAsync(reference, Now, guard!));
         Assert.Null(await references.FindAsync(reference.SourceReferenceId));

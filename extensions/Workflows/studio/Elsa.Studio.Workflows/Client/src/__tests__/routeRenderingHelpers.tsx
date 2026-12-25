@@ -104,7 +104,7 @@ export async function renderRegisteredRoute(
     get active() { return visible; },
     get location() { return retainedLocation; },
     isActive: () => visible,
-    markPendingWork: vi.fn(),
+    holdWork: vi.fn(() => () => {}),
     setTitle: vi.fn()
   };
   const rerender = () => flushSync(() => {

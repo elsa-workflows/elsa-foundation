@@ -74,7 +74,6 @@ public sealed class ActivityUpgradeDiffBuilder(
             new(
                 candidate.ProviderFingerprint,
                 candidate.NodeCount,
-                candidate.ResumeTargetCount,
                 ActivityLayoutHasher.Compute(request.Layout),
                 request.Layout.Count,
                 candidate.RuntimeRequirements)
@@ -131,7 +130,6 @@ public sealed class ActivityUpgradeDiffBuilder(
         ActivityDefinitionVersionLayout? layout) => new(
         version.ProviderFingerprint,
         version.ResourceMeasurements.LocalNodeCount,
-        version.ResumeTargetCount,
         LayoutHash: layout is null ? null : ActivityLayoutHasher.Compute(layout.Records),
         LayoutCount: layout?.Records.Count,
         RuntimeRequirements: version.RuntimeRequirements.ToArray())

@@ -19,9 +19,9 @@ internal static class FirstTurnWriter
     {
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
-            !first.MatchesCreator(PostgresRootAdmission.DecodeCreator(RootTurnWriter.ToKernel(start), children: true))) return false;
+            !first.MatchesCreator(PostgresRootAdmission.DecodeCreator(WorkflowInbox.ToKernel(start), children: true))) return false;
         // A failed start stays, so that a recovery can run it again.
-        if (first.Parks) (start.Done, start.Trial, start.KeptBy) = (true, 0, (short)ParkKeepReason.Consumed);
+        if (first.Parks) WorkflowInbox.Keep(start, ParkKeepReason.Consumed);
         else engine.Remove(start);
         AddWorkflow(db, engine, first, db.FencedAt);
         try { await engine.SaveChangesAsync(token); }
@@ -46,24 +46,17 @@ internal static class FirstTurnWriter
     internal static void AddWorkflow(KernelDb db, ActorFoundationDbContext engine, FirstRootCheckpoint first, long now)
     {
         var row = first.Row;
-        var listed = EngineDialect.For(db).ReadListHeader(first.Header);
         var ended = !first.Parks && RootState.Ends(row.Status);
-        var (endedAt, terminalRevision) = ended ? (now, row.Revision) : ((long?)null, (long?)null);
-        var (parkAt, parkRevision) = first.Parks ? (now, row.Revision) : ((long?)null, (long?)null);
-        engine.Add(new StoredActor
+        var stored = new StoredActor
         {
             Id = row.Id, Partition = first.Creator.Target.Partition, Tenant = first.Tenant, Reference = first.Reference,
             Status = (int)row.Status, State = RootState.Prefix + StoredState.Encode(row), StateWire = first.Wire, StateVersion = row.StateVersion,
             Header = first.Header, Revision = row.Revision, WriteRevision = row.Revision, History = (int)row.History, Jobs = row.Jobs,
-            NextJobGeneration = row.NextJobGeneration, Parent = row.Parent, Children = row.Children, Fault = row.Fault,
-            TerminalAt = endedAt, TerminalRevision = terminalRevision, ParkAt = parkAt, ParkRevision = parkRevision
-        });
-        engine.Add(new ActorListItemEntity
-        {
-            Tenant = first.Tenant, Reference = first.Reference, Status = (int)row.Status, Type = listed.Type, Labels = listed.Labels,
-            DefinitionKey = listed.DefinitionKey, CorrelationKey = listed.CorrelationKey, SortAt = now,
-            EndedAt = endedAt, TerminalRevision = terminalRevision, ParkAt = parkAt, ParkRevision = parkRevision,
-            ParkFault = first.Parks ? row.Fault : null
-        });
+            NextJobGeneration = row.NextJobGeneration, Parent = row.Parent, Children = row.Children, Fault = row.Fault
+        };
+        if (ended) (stored.TerminalAt, stored.TerminalRevision) = (now, row.Revision);
+        if (first.Parks) (stored.ParkAt, stored.ParkRevision) = (now, row.Revision);
+        engine.Add(stored);
+        engine.Add(HeldWorkflow.ListItem(EngineDialect.For(db), stored, listedAt: now));
     }
 }

@@ -94,7 +94,7 @@ public sealed class ReusableActivityCollectionImporter(
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["unknownSourceVersionIds"] = string.Join("|", unknown) });
 
         var selection = selectedIds.Select(x => itemsById[x]).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal).ToArray();
-        var blocking = selection.SelectMany(x => x.Diagnostics).Where(x => x.IsError).ToArray();
+        var blocking = plan.AlsoAsWorkflowDiagnostics.Concat(selection.SelectMany(x => x.Diagnostics)).Where(x => x.IsError).ToArray();
         if (blocking.Length != 0)
             throw new ReusableActivityImportValidationException(
                 "One or more of the selected workflow versions have errors in the analysis, so nothing was imported. Fix the errors listed, or select only versions without errors.",

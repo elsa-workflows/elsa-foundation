@@ -573,8 +573,7 @@ public sealed class InstalledActivityTests
         var leaf = Node("leaf", RequiredProjectionAlias, [Literal("Json", result, "String")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var recoveryNode = Assert.Single(Native.NativeRecoveryMaterial.Describe(workflow)["nodes"]!.AsArray());
-        Assert.Equal(new[] { "kind", "contact.name" }, recoveryNode!["Hosted"]!["RequiredPaths"]!.Deserialize<string[]>());
+        Assert.Equal(["kind", "contact.name"], workflow.Nodes["leaf"].Hosted!.RequiredResultPaths.Select(path => path.Path));
         var invoker = new RegisteredLeafInvocation();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
@@ -903,7 +902,7 @@ public sealed class InstalledActivityTests
         var tenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime(null!, null!, expressions: null!, null!, null!,
-            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, null!);
+            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, null!, findJobDispatcher: () => null);
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(testTenant.Tenant));

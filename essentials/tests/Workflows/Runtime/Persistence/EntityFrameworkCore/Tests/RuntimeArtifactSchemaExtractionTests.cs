@@ -64,7 +64,7 @@ public sealed class RuntimeArtifactSchemaExtractionTests
         Assert.Contains(await context.WorkflowExecutableCoordinations.AsNoTracking().ToArrayAsync(),
             row => row.SchemaVersion == RuntimeArtifactEfModule.ScopedPublicationSchemaVersion);
         var template = new ExecutableActivityTemplate("family-template", "family-template-hash", original.RootActivity,
-            original.ResumeTargets, [], [], [], "test/1", new Dictionary<string, string>(), Now);
+            [], [], [], "test/1", new Dictionary<string, string>(), Now);
         await new EfExecutableActivityTemplateStore(context, new Accessor(), new NoTokens()).SaveAsync(template);
         Assert.Equal(RuntimeArtifactEfModule.ScopedPublicationSchemaVersion, (await context.ExecutableActivityTemplates.AsNoTracking().SingleAsync()).SchemaVersion);
         Assert.Equal(RuntimeArtifactEfModule.ScopedPublicationSchemaVersion, (await context.ExecutableActivityTemplateHashClaims.AsNoTracking().SingleAsync()).SchemaVersion);
@@ -234,12 +234,12 @@ public sealed class RuntimeArtifactSchemaExtractionTests
             case "workflow":
                 var basis = RuntimeEventExecutableTestFixture.Create("new-referencer");
                 await new EfWorkflowExecutableStore(context, new Accessor()).SaveAsync(new WorkflowExecutable(
-                    basis.Identity, basis.RootActivity, basis.ResumeTargets, basis.CreatedAt,
+                    basis.Identity, basis.RootActivity, basis.CreatedAt,
                     new Dictionary<string, string> { ["activity.templateHash"] = template.TemplateHash }, basis.IncidentStrategy));
                 Assert.Single(await context.WorkflowExecutables.AsNoTracking().ToArrayAsync());
                 break;
             case "parent":
-                await templates.SaveAsync(new ExecutableActivityTemplate("new-parent", "new-parent-hash", template.Root, template.ResumeTargets,
+                await templates.SaveAsync(new ExecutableActivityTemplate("new-parent", "new-parent-hash", template.Root,
                     [], [new(template.TemplateId, template.TemplateHash)], [], "test/1", new Dictionary<string, string>(), Now));
                 Assert.NotNull(await templates.FindAsync("new-parent"));
                 break;
@@ -355,7 +355,7 @@ public sealed class RuntimeArtifactSchemaExtractionTests
     private static ExecutableActivityTemplate Template(string id)
     {
         var executable = RuntimeEventExecutableTestFixture.Create(id);
-        return new(id, id + "-hash", executable.RootActivity, executable.ResumeTargets, [], [], [], "test/1", new Dictionary<string, string>(), Now);
+        return new(id, id + "-hash", executable.RootActivity, [], [], [], "test/1", new Dictionary<string, string>(), Now);
     }
 
     private sealed class FailAfterArtifactSave : SaveChangesInterceptor

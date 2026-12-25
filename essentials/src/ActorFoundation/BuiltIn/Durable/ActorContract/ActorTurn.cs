@@ -158,14 +158,14 @@ internal sealed partial class ActorAdapter
             return reference;
         }
 
-        public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null)
+        public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null, string? pool = null)
         {
             HeaderLimits.RequireName(key, nameof(key), preservesCodeUnits: true);
             if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobs)
                 throw new NotSupportedException("This store supports only untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
-            try { _turn.StartJobWithPayload(key, arguments, deadline, boundMessage: true); }
+            try { _turn.StartJobWithPayload(key, arguments, deadline, pool, boundMessage: true); }
             catch (Durable.MetadataLimitExceeded error)
             {
                 throw new Contract.MetadataLimitExceeded(error.ParamName, error.LimitBytes);
@@ -337,7 +337,7 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                if (_recordedValues is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
+                if (_recordedValues is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable))

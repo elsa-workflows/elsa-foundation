@@ -117,9 +117,7 @@ public sealed partial class EfStore
         if (!await BindRootTimerRearmsAsync(db, root, turn.JournalRevision, turn.SelfIssuer, turn.Rearms, facts.RestorableTimers, token))
             return false;
         var envelope = command with { Operator = command.Operator with { RootParkFacts = null } };
-        if (!await SettleSqliteRootInputsAsync(db, root.Reference, new(root.Actor, 1), [command.InboxKey], [envelope],
-                turn.WithheldInputs || prior.Clearing is not null, token, parked: turn.Prior == InstanceStatus.Faulted,
-                issue: turn.SelfIssuer))
+        if (!await WorkflowInbox.SettleCommandAsync(db, root, envelope, turn.SelfIssuer, commandsOnly: turn.WithheldInputs, token))
             return false;
 
         if (!await BindRecoverableRootJobAsync(db, root.Actor, root.Partition, job, token)) return false;

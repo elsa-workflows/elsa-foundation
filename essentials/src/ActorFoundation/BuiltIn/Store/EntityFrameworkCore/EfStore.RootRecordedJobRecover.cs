@@ -4,16 +4,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal static FormattableString WithParkJobResult(KernelDb db, FormattableString update, string? consumedId) =>
-        consumedId is not null
-            ? RootLiveJobStatements.For(db).WithParkJobResult(update, consumedId)
-            : update;
-
-    internal static FormattableString WithLiveParkJob(KernelDb db, FormattableString update, string? proof) =>
-        proof is not null
-            ? RootLiveJobStatements.For(db).WithLiveParkJob(update, proof)
-            : update;
-
     internal static FormattableString ClearParkJobPins(KernelDb db, FormattableString update, bool recovered) =>
         recovered
             ? RootLiveJobStatements.For(db).ClearParkJobPins(update)

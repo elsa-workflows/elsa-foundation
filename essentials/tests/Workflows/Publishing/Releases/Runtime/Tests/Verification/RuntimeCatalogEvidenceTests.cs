@@ -125,9 +125,9 @@ public sealed class RuntimeCatalogEvidenceTests
         { ProviderKey = providerKey, ProviderSchemaVersion = "1", ConsumerKey = root.Descriptor.ConsumerKey, ConsumerSchemaVersion = root.Descriptor.SchemaVersion, descriptor = payload });
         if (change == "provider-fingerprint") fingerprint = "sha256:" + new string('0', 64);
         var requirements = new[] { new RuntimeRequirement(root.Descriptor.ConsumerKey, root.Descriptor.SchemaVersion) };
-        var resume = new Dictionary<string, WorkflowExecutableResumeTarget>(); var compatibility = new Dictionary<string, string>();
-        var hash = ActivityTemplateHasher.Compute(root, resume, [], [], requirements, [], fingerprint, compatibility);
-        var template = new ExecutableActivityTemplate("activity-template-" + hash[7..], hash, root, resume, [], [], requirements, fingerprint, compatibility, DateTimeOffset.UnixEpoch);
+        var compatibility = new Dictionary<string, string>();
+        var hash = ActivityTemplateHasher.Compute(root, [], [], requirements, [], fingerprint, compatibility);
+        var template = new ExecutableActivityTemplate("activity-template-" + hash[7..], hash, root, [], [], requirements, fingerprint, compatibility, DateTimeOffset.UnixEpoch);
         var contract = JsonNode.Parse("{\"contractSchemaVersion\":\"1\",\"inputs\":[],\"outputs\":[],\"outcomes\":[{\"referenceKey\":\"done\",\"name\":\"Done\",\"isEmitted\":true,\"description\":null}]}")!;
         if (change == "deep-ui")
         {
@@ -149,7 +149,7 @@ public sealed class RuntimeCatalogEvidenceTests
         {
             schemaVersion = 1, publicationId = "original-publication", originalResolutionKind = "AuthorableActivity", sourceDraftId = (string?)null,
             sourceVersionId = "original-version", lifecycle = "Active", publishedAt = "1970-01-01T00:00:00+00:00", directDependencyCount = 0,
-            closedTemplateCount = 0, resumeTargetCount = 0, runtimeRequirementsJson = JsonSerializer.Serialize(requirements, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            closedTemplateCount = 0, runtimeRequirementsJson = JsonSerializer.Serialize(requirements, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             resourceMeasurementsJson = "{\"localNodeCount\":1,\"closedNodeCount\":1,\"dependencyCount\":0,\"maximumObservedAuthoredDepth\":1,\"descriptorBytes\":1,\"layoutBytes\":0,\"estimatedDurableBoundarySlots\":1}"
         })!;
         if (change == "metadata-count") metadata["directDependencyCount"] = 1;

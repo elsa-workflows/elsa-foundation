@@ -12,9 +12,16 @@ using System.Text;
 
 namespace Elsa3.Activities.Design.Import.Models;
 
+/// <param name="alsoAsWorkflow">
+/// The Elsa 3 definition ids of the reusable workflows a caller also starts by that id. Each one imports as its activity
+/// and as a workflow of the same id that runs the activity (#6850).
+/// </param>
 public sealed class ReusableActivityImportCollection
 {
-    public ReusableActivityImportCollection(string collectionId, IReadOnlyList<Elsa3WorkflowDefinition> definitions)
+    public ReusableActivityImportCollection(
+        string collectionId,
+        IReadOnlyList<Elsa3WorkflowDefinition> definitions,
+        IReadOnlyList<string>? alsoAsWorkflow = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(collectionId);
         ArgumentNullException.ThrowIfNull(definitions);
@@ -23,10 +30,12 @@ public sealed class ReusableActivityImportCollection
         Definitions = definitions.ToArray();
         if (Definitions.Any(x => x is null))
             throw new ArgumentException("Elsa 3 reusable import collections cannot contain null definitions.", nameof(definitions));
+        AlsoAsWorkflow = (alsoAsWorkflow ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
     }
 
     public string CollectionId { get; }
     public IReadOnlyList<Elsa3WorkflowDefinition> Definitions { get; }
+    public IReadOnlyList<string> AlsoAsWorkflow { get; }
 }
 
 public sealed record ReusableActivityImportPlan(
@@ -36,10 +45,17 @@ public sealed record ReusableActivityImportPlan(
     IReadOnlyList<Elsa3MigrationDiagnostic> Diagnostics)
 {
     public bool CanApply => Diagnostics.All(x => !x.IsError);
+
+    /// <summary>
+    /// What is wrong with <see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/> itself. It belongs to no item, so it
+    /// blocks an apply of any selection.
+    /// </summary>
+    public IEnumerable<Elsa3MigrationDiagnostic> AlsoAsWorkflowDiagnostics =>
+        Diagnostics.Where(x => x.Code == ReusableActivityImportDiagnosticCodes.AlsoAsWorkflowUnknown);
 }
 
-/// <param name="WorkflowDefinitionId">The Elsa 4 workflow definition id; <c>null</c> for a reusable, which imports as its activity only.</param>
-/// <param name="WorkflowVersionId">The Elsa 4 workflow version id; <c>null</c> for a reusable.</param>
+/// <param name="WorkflowDefinitionId">The Elsa 4 workflow definition id; <c>null</c> for a reusable, unless it also imports as a workflow (<see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/>).</param>
+/// <param name="WorkflowVersionId">The Elsa 4 workflow version id; <c>null</c> when <paramref name="WorkflowDefinitionId"/> is.</param>
 public sealed record ReusableActivityImportItem(
     string SourceDefinitionId,
     string SourceVersionId,
@@ -99,7 +115,7 @@ public sealed record ReusableActivityImportApplyRequest(
 
 /// <param name="Warnings">Conversion warnings of the applied items (runtime differences); the receipt stores them too.</param>
 /// <param name="Publications">The publish phase's states of the reusable versions, also when there is no receipt.</param>
-/// <param name="Workflows">One entry per workflow version the mutation holds; a reusable has none.</param>
+/// <param name="Workflows">One entry per workflow version the mutation holds.</param>
 public sealed record ReusableActivityImportApplyResult(
     string PlanId,
     IReadOnlyList<string> AppliedSourceVersionIds,
@@ -136,8 +152,7 @@ public sealed record ReusableActivityImportMutation(
 }
 
 /// <summary>
-/// One reusable Elsa 3 workflow version mapped to a graph activity, its only import (no workflow is built for it; running
-/// an activity directly is #6325). <paramref name="Body"/> is the mapped workflow state
+/// One reusable Elsa 3 workflow version mapped to a graph activity. <paramref name="Body"/> is the mapped workflow state
 /// the version's graph manifest carries, kept so the import can admit it before the commit. The commit writes the
 /// definition and its authoring state; the version itself is published afterwards through a draft (spec 246 D-1).
 /// </summary>
@@ -272,8 +287,8 @@ public sealed record ReusableActivityImportReceipt(
 /// <summary>What the commit made or reused for one selected Elsa 3 source version.</summary>
 /// <remarks>
 /// <para>
-/// A reusable source version imports as its activity only, so its workflow members are <c>null</c>; any other source
-/// version has a workflow and no activity.
+/// A reusable source version imports as its activity, so its workflow members are <c>null</c> unless it also imports as a
+/// workflow; any other source version has a workflow and no activity.
 /// </para>
 /// <para>
 /// <c>ActivityVersionDisposition</c> describes the commit, not publication: <c>Created</c> means the version was not yet
@@ -395,10 +410,17 @@ public static class ReusableActivityImportDiagnosticCodes
 
     /// <summary>
     /// A Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows starts, by literal id, a workflow whose newest
-    /// version in the collection is usable as an activity. That version imports as an activity only, so Elsa 4 has no
-    /// workflow of it to start; running an activity directly is #6325.
+    /// version in the collection is usable as an activity. Without
+    /// <see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/> it imports as an activity only, so Elsa 4 has no
+    /// workflow of it to start.
     /// </summary>
     public const string DispatchTargetIsActivity = "ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY";
+
+    /// <summary>
+    /// <see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/> names a definition the collection holds no reusable
+    /// version of (#6850).
+    /// </summary>
+    public const string AlsoAsWorkflowUnknown = "ELS3-REUSABLE-ALSO-AS-WORKFLOW-UNKNOWN";
 
     /// <summary>
     /// Info: a reusable version names another activity category than the definition's oldest version. Elsa 4 keeps one

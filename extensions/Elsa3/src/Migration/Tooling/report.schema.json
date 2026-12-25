@@ -69,6 +69,13 @@
         "sourceHttpTimeout": {
           "type": "string",
           "description": "The Elsa 3 server's HTTP time-out given with --source-http-timeout, as [d.]hh:mm:ss[.fffffff]; absent when not given."
+        },
+        "alsoAsWorkflow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The definition ids given with --also-as-workflow; absent when not given."
         }
       }
     },

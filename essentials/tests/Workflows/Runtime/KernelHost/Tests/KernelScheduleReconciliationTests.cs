@@ -73,7 +73,7 @@ public sealed class KernelScheduleReconciliationTests
             .AddScoped<IRuntimeKernelScheduleOccurrenceDeliveryStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceRetirementStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceStore>(sp => sp.GetRequiredService<RuntimeLedger>())
-            .AddSingleton(new PersistenceModeOptions())
+            .AddSingleton(new KernelDefaultPersistenceMode(PersistenceMode.Balanced))
             .AddSingleton(FixtureActivityRegistry(KernelHostCapabilities.All))
             .AddSingleton<IWorkflowExecutableStore>(material)
             .AddSingleton<IWorkflowExecutableSourceReferenceStore>(references);

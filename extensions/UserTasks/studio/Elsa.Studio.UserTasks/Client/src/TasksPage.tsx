@@ -55,7 +55,9 @@ function TaskInbox({ api, navigate, identity, refreshIdentity }: Props & { ident
   const searchInput = useRef<HTMLInputElement>(null);
   const returnLink = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    if (focusTask && !tasks.loading && document.activeElement === document.body) (returnLink.current ?? searchInput.current)?.focus();
+    const target = returnLink.current ?? searchInput.current;
+    // The page has the focus since it opened, unless the user already moved on.
+    if (focusTask && !tasks.loading && target && document.activeElement?.contains(target)) target.focus();
   }, [focusTask, tasks.loading]);
 
   const readOnly = !["claim", "release", "reassign", "complete"].some(operation => hasTaskOperation(api, operation));

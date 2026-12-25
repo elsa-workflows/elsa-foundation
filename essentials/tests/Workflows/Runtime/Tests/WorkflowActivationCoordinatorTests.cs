@@ -819,7 +819,6 @@ public sealed class WorkflowActivationCoordinatorTests
                 EmptyDescriptor.RootElement,
                 new Dictionary<string, RuntimeInputBinding>(),
                 new Dictionary<string, string>()),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             Now,
             new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);

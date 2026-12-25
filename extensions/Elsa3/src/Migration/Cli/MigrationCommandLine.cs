@@ -33,11 +33,15 @@ internal static class MigrationCommandLine
         {
             Description = "How long the Elsa 3 server waited for the answer to an HTTP request, for example 00:01:40 (100 seconds, .NET's default). Without it, workflows that send HTTP requests are refused. Applies to this run's converter only."
         };
+        var alsoAsWorkflow = new Option<string[]>("--also-as-workflow")
+        {
+            Description = "The definition id of a reusable workflow that other workflows also start by that id: it migrates to its activity and to a workflow with the same id that runs the activity. Repeat the option for each one."
+        };
 
         MigrationRequest? request = null;
         Command Subcommand(string name, MigrationCommand command, string description)
         {
-            var subcommand = new Command(name, description) { export, outPath, allVersions, sourceTimeZone, sourceHttpTimeout };
+            var subcommand = new Command(name, description) { export, outPath, allVersions, sourceTimeZone, sourceHttpTimeout, alsoAsWorkflow };
             subcommand.SetAction(parse => request = new MigrationRequest(
                 command,
                 parse.GetValue(export) ?? string.Empty,
@@ -45,7 +49,10 @@ internal static class MigrationCommandLine
                 parse.GetValue(allVersions),
                 ToolVersion(),
                 parse.GetValue(sourceTimeZone),
-                parse.GetValue(sourceHttpTimeout)));
+                parse.GetValue(sourceHttpTimeout))
+            {
+                AlsoAsWorkflow = parse.GetValue(alsoAsWorkflow) ?? []
+            });
             return subcommand;
         }
 
