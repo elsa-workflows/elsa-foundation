@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Connections.Authorization;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Authorization;

@@ -1,27 +1,18 @@
 # Elsa.Activities.Flowchart
 
-The Flowchart activity is a scoped composite activity. `FlowchartExecutionEngine` schedules child activities through Flowchart-owned execution state that tracks execution scopes, execution paths, arrivals, active children, and diagnostics.
+The Flowchart activity: a composite that runs its children along the connections between them. The class
+(`Activities/Flowchart.cs`) owns the checkpoint, the child schedule and the outcome; the routing and join decisions are
+the graph engine's (`Elsa.Workflows.Runtime.Graph`).
 
-## Scoped execution model
+## Execution
 
-- A Flowchart run starts with a root execution scope and root execution path.
+- A run starts with a root execution scope and root execution path.
 - Where a run starts (spec 238): when the run's trigger node is a direct child, the Flowchart begins there, so a Flowchart with several start triggers runs only the branch whose trigger fired. Otherwise it begins at its start node: on a direct run, or when the trigger is not one of its own children. The trigger id is workflow-wide, so a nested Flowchart honours it only when the trigger is its own child, and a Flowchart that a loop starts again begins at the trigger on every pass. Loop-closing edges are classified from the start node first, then from the trigger children, so a loop that only a trigger branch reaches is classified from where the run enters it.
-- Where a start trigger may sit (spec 238, the start-path rule): as a direct child with no incoming connection, as the start node, or deeper through the start node. Publishing refuses any other placement, such as a start trigger that something connects into and that is not the start node, because a run starting there would skip the work upstream of it. `FlowchartStartEntryProvider` answers this for the trigger binding preflight. The runtime behaviour above still applies to artifacts published before the rule.
-- Scheduled child activities receive generic `flowchart.executionPathId` and `flowchart.executionScopeId` metadata.
-- The flowchart engine snapshot is one typed, versioned activity private-state envelope (`Elsa.Flowchart.ExecutionState`, schema version 1); structural activities cannot patch arbitrary runtime metadata.
-- Multi-inbound nodes use an implicit activation-aware join by default: the target waits only for inbound branches that are still active and can still arrive.
-- Loopbacks create loop-iteration scopes so arrivals from one iteration cannot satisfy joins in another iteration.
-- Branch faults are fault-aware (#308): a Flowchart join requires every inbound branch, so a faulted inbound branch can never let the join fire. Rather than hang, the Flowchart's runtime structural fault callback returns a fault decision for the composite (surfacing a composite incident), mirroring the `Parallel` fork/join composite; the faulted leaf keeps its own blocking incident.
-- Flowchart decisions are recorded as diagnostics for scheduling, waiting, joining, loop iteration creation, policy failures, faults, and completion.
+- Where a start trigger may sit (spec 238, the start-path rule): as a direct child with no incoming connection, as the start node, or deeper through the start node. Publishing refuses any other placement, because a run starting there would skip the work upstream of it. `FlowchartStartEntryProvider` answers this for the trigger binding preflight.
+- A node with several inbound connections waits until every one of them has answered, with a live or a dead arrival, and at least one is live (ADR 0064).
+- Loopbacks create loop-iteration scopes, so arrivals from one iteration cannot satisfy joins in another.
+- A faulted branch faults the Flowchart, because the join it leads to could never fire (#308).
+- A `Break` completes the Flowchart and cancels its other running children.
 
-`FlowchartExecutionEngine` is the scoped execution seam: it owns runtime mutation, validates policy commands, records arrivals, evaluates implicit joins, creates loop/race scopes, and persists Flowchart state before deferring composite completion.
-
-The registered `CompositeActivity` callbacks start the Flowchart and handle child completion and faults.
-They read the prepared graph and use the composite context to persist the checkpoint, schedule activities,
-and apply the join decision.
-
-## Policy contract extension point
-
-Gateway behavior is extensible through the public `IFlowchartPolicy` policy contract. Policies receive a read-only `IFlowchartPolicyContext` and return `FlowchartPolicyDecision` commands. `FlowchartExecutionEngine` validates and applies those commands, keeping mutation and scheduling authority inside the Flowchart runtime.
-
-Built-in policy kinds are defined in `FlowchartPolicyKinds` and registered by `ActivitiesFlowchartFeature`.
+A node's gateway behaviour is `FlowchartStructure.NodeMetadata[nodeId].PolicyKind`: `decision`, `parallelFork`,
+`parallelJoin`, `inclusiveFork`, `inclusiveJoin`, `firstWins` or `merge`. Publishing refuses any other kind.

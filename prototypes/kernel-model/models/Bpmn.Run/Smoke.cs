@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Bpmn.Model;
 using Bpmn.Model.State;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Kernel.Bpmn.Run;
 

@@ -2,12 +2,11 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
-      "elsa.activities.runtime.core": {
+      "elsa.activities.contracts": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Events.Core": "[4.0.0-dev, )",
-          "Elsa.Expressions.Core": "[4.0.0-dev, )",
-          "Elsa.Primitives": "[4.0.0-dev, )"
+          "Elsa.Primitives": "[4.0.0-dev, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
       "elsa.events.core": {
@@ -49,7 +48,7 @@
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",

@@ -676,7 +676,7 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         var select = Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer.SelectPublishedTarget;
 
-        // Spec 1255 FR-004, the publications DispatchPinSource counts: own tenant or no tenant.
+        // Spec 1255 FR-004, the publications WorkflowReferencePinSource counts: own tenant or no tenant.
         Assert.Equal("tenant-a", select(published[..2], "tenant-a", "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, null, "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, "tenant-c", "acme.child")?.SourceReferenceId);

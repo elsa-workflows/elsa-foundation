@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
@@ -12,7 +12,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using DesignContract = Elsa.Activities.Design.Core.Models.ActivityContract;
 
@@ -151,7 +150,7 @@ public sealed partial class ActivityTemplateDataSelectionTests
     {
         var binding = new RuntimeInputBinding("value", new("String"), ValueProtectionPolicy.InstanceInline, RuntimeInputBindingSource.ActivityResult,
             activityResult: new("producer", "missing-projection", "workflow"));
-        var producerContract = new Elsa.Activities.Runtime.Core.Models.ActivityContract("native", "1", "native", JsonSerializer.SerializeToElement(new { }), [],
+        var producerContract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract("native", "1", "native", JsonSerializer.SerializeToElement(new { }), [],
             new ActivityResultContract(new("String"), true, ActivityValuePolicy.Default, []), ["done"], new ActivityActivationRequirement("native", "native"));
         var producer = new ExecutableNode("producer", "producer", "native", "1", new("native", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: producerContract);
@@ -354,7 +353,7 @@ public sealed partial class ActivityTemplateDataSelectionTests
         var resultContract = new ActivityResultContract(new("Object"), true, ActivityValuePolicy.Default,
             [new ActivityResultProjectionContract("Customer", "customer", new("Object"), true, ActivityValuePolicy.Default),
              new ActivityResultProjectionContract("Other", "other", new("Object"), true, ActivityValuePolicy.Default)]);
-        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract("producer", "1", "native", JsonSerializer.SerializeToElement(new { }), [],
+        var contract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract("producer", "1", "native", JsonSerializer.SerializeToElement(new { }), [],
             resultContract, ["Done"], new("native", "producer"));
         var dependencyRoot = new ExecutableNode("template-root", "template-authored", "native", "1", new("native", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);
@@ -405,8 +404,8 @@ public sealed partial class ActivityTemplateDataSelectionTests
             scopeModel = RuntimeMetadataKeys.ActivityExecutionScopeClosed,
             variables = keys.Select(key => new { referenceKey = key, name = key, type = new TypeReference("String"), storageDriverKey = "elsa.json" })
         }));
-        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract("graph", "1", "graph", descriptor.Payload,
-            [new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(inputKey, "PublicDisplayName", new("String"), false, true, false, null, ActivityValuePolicy.Default)],
+        var contract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract("graph", "1", "graph", descriptor.Payload,
+            [new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(inputKey, "PublicDisplayName", new("String"), false, true, false, null, ActivityValuePolicy.Default)],
             new(new("Object"), true, ActivityValuePolicy.Default, []), ["Done"], new("graph", id));
         return new(id, id, "graph", "1", descriptor,
             boundaryInput is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [boundaryInput.InputKey] = boundaryInput },

@@ -19,14 +19,7 @@
           "ActivitiesPrimitives": {},
           "ActivitiesRuntimeHosting": {},
           "ActivitiesSequence": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": "",
-              "RegisteredClrVersions": {
-                "Elsa.CreateUserTask": "2.0.2"
-              }
-            }
-          },
+          "ClrActivityReconciliation": {},
           "DiagnosticsConsoleLogStreaming": {},
           "DiagnosticsOpenTelemetry": {},
           "DiagnosticsOpenTelemetryEntityFrameworkCore": {

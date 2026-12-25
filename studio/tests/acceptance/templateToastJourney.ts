@@ -102,7 +102,7 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await toast.getByRole("button", { name: "View templates", exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/workflows\/templates\?backend=default/);
   await expect(page.getByRole("heading", { name: "Workflow templates", exact: true })).toBeVisible();
-  const savedTemplate = page.getByRole("button", { name, exact: true });
+  const savedTemplate = page.getByRole("link", { name, exact: true });
   await expect(savedTemplate).toBeVisible();
   await savedTemplate.scrollIntoViewIfNeeded();
   await expect(savedTemplate).toBeInViewport();
@@ -120,7 +120,7 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   page.on("dialog", allowOwnedReload);
   await page.reload();
   page.off("dialog", allowOwnedReload);
-  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("link", { name, exact: true }).click();
   await expect(page.locator('.wf-sequence-step[data-id="message"]')).toBeVisible();
   await revealCanvas();
   await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();

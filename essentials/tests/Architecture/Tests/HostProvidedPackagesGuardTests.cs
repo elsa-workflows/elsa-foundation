@@ -66,7 +66,6 @@ public sealed class HostProvidedPackagesGuardTests
             {
                 ["Elsa.Activities.Contracts"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Activities.Design.Core"] = WorkbenchSourceBuildVersion,
-                ["Elsa.Activities.Runtime.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Weaver.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Api.Capabilities.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Attention.Core"] = WorkbenchSourceBuildVersion,

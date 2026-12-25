@@ -34,9 +34,8 @@ public sealed class WriteLineBoundInputExecutionTests
         Assert.Contains(registration, installed.GetServices<ActivityRegistration>());
         Assert.NotSame(registration, fresh.ServiceProvider.GetRequiredService<IActivityRegistry>().Find(key, registration.Descriptor.Version));
         Assert.Equal(type, registration.ImplementationType);
-        Assert.Equal(type, registration.BindingImplementationType);
+        Assert.Equal(type, registration.ImplementationType);
         Assert.Equal(type, registration.Create(installed).GetType());
-        Assert.True(registration.FactoryBindsDeclaredImplementation);
         Assert.Null(registration.Unavailable);
         Assert.Equal(ActivityKind.Leaf, registration.Descriptor.Kind);
         Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, registration.Descriptor.SideEffects);
@@ -57,7 +56,6 @@ public sealed class WriteLineBoundInputExecutionTests
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         new ActivitiesSequenceFeature().ConfigureServices(services);
-        services.AddActivitySource<LegacyActivitySource>();
         services.AddActivityRegistry();
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();

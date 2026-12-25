@@ -159,7 +159,7 @@ public sealed class MemberReadSelectionPinnerTests
 
     private static ExecutableNode Tree() => new(
         "root", "root", "test.root", "1",
-        new Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
+        new Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
         new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(),
         [new ExecutableChildSlot("activities", [Node("producer", new Dictionary<string, RuntimeInputBinding>()), Node("consumer", new Dictionary<string, RuntimeInputBinding>
         {
@@ -170,6 +170,6 @@ public sealed class MemberReadSelectionPinnerTests
 
     private static ExecutableNode Node(string id, IReadOnlyDictionary<string, RuntimeInputBinding> bindings) => new(
         id, id, $"test.{id}", "1",
-        new Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
+        new Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
         bindings, new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>());
 }

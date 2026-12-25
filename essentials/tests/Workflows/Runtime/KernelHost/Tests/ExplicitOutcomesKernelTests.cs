@@ -3,7 +3,6 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -206,7 +205,7 @@ public sealed class ExplicitOutcomesKernelTests
         var payload = JsonSerializer.SerializeToElement(descriptor, Elsa.Serialization.Core.JsonBaseline.Options);
         var contract = typed ? new ActivityContract(key, descriptor.Version, consumer, payload,
             [new(input, input, new("String", CollectionKind.List), false, true, false, null, ActivityValuePolicy.Default)],
-            new(new("Boolean"), true, ActivityValuePolicy.Default, []), expected, new(consumer, key), SideEffectProfile.ReplaySafe) : null;
+            new(new("Boolean"), true, ActivityValuePolicy.Default, []), expected, new(consumer, key), Elsa.Activities.SideEffectProfile.ReplaySafe) : null;
         var leaf = new ExecutableNode("choice", "choice", key, descriptor.Version, consumer, payload,
             new Dictionary<string, RuntimeInputBinding> { [input] = Literal(input, choices) },
             new Dictionary<string, string>(), activityContract: contract);
@@ -276,7 +275,7 @@ public sealed class ExplicitOutcomesKernelTests
         const string input = nameof(Elsa.Activities.Http.Activities.SendHttpRequest.ExpectedStatusCodes);
         using var handler = new Answers(HttpStatusCode.OK);
         using var services = HttpServices(handler);
-        var descriptor = Assert.Single(HttpSource(services).Activities()).Descriptor;
+        var descriptor = SendHttpRegistration(services).Descriptor;
         var values = Assert.IsType<Declared.ActivityValueOutcomeDescriptor>(descriptor.ValueOutcomes);
         var bindings = new Dictionary<string, RuntimeInputBinding>();
         if (configured)

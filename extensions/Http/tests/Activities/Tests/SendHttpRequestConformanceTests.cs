@@ -1,12 +1,7 @@
-extern alias ActivityKit;
-
 using System.Net;
-using System.Text.Json;
 using Elsa.Activities.Http.Activities;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Contract = global::Elsa.Activities;
-using Kit = ActivityKit::Elsa.Activities.Testing;
+using Elsa.Activities.Testing;
 
 namespace Elsa.Activities.Http.Tests;
 
@@ -14,38 +9,22 @@ public sealed class SendHttpRequestConformanceTests
 {
     private const string Address = "https://example.invalid/conformance";
 
-    [Theory]
-    [InlineData("\"" + Address + "\"", true)]
-    [InlineData("6", false)]
-    public async Task The_installed_callback_replays_success_or_refuses_before_sending(string url, bool accepted)
+    [Fact]
+    public async Task The_activity_replays_its_response()
     {
-        using var document = JsonDocument.Parse(url);
         using var transport = new InMemoryTransport();
-        await using var provider = SendHttpRequestTestSupport.NewServices(services => services.AddSingleton<IHttpClientFactory>(transport));
-        await using var scope = provider.CreateAsyncScope();
-        var factory = scope.ServiceProvider.GetRequiredKeyedService<ObjectFactory<Contract.IActivity>>(typeof(SendHttpRequest));
-        await Kit.ActivityConformance.Check(new Kit.ActivityScenario<Contract.IActivity>(
-            () => factory(scope.ServiceProvider, null), async run =>
-            {
-                var transition = await run.ExecuteAsync(new("run", "send", "-", 0, "effect"));
-                if (accepted)
-                {
-                    Assert.Equal(Contract.ActivityTransitionKind.Complete, transition.Kind);
-                    Assert.Equal("Done", transition.Outcome);
-                    Assert.Equal(200, transition.Result!.Value.GetProperty("statusCode").GetInt32());
-                }
-                else
-                {
-                    Assert.Equal(Contract.ActivityTransitionKind.Fault, transition.Kind);
-                    Assert.Equal("http.request.invalid", transition.Fault?.Code);
-                    Assert.Null(transition.Result);
-                }
+        await ActivityConformance.Check(new ActivityScenario<SendHttpRequest>(() => new(transport), async run =>
+        {
+            var transition = await run.ExecuteAsync(new("run", "send", "-", 0, "effect"));
 
-                Assert.Null(transition.Waits);
-                Assert.Null(transition.Effects);
-            }, (activity, _) => activity.GetType().GetProperty(nameof(SendHttpRequest.Url))!.SetValue(activity, document.RootElement)));
+            Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
+            Assert.Equal("Done", transition.Outcome);
+            Assert.Equal(200, transition.Result!.Value.GetProperty("statusCode").GetInt32());
+            Assert.Null(transition.Waits);
+            Assert.Null(transition.Effects);
+        }, (activity, _) => activity.Url = new(Address)));
 
-        Assert.Equal(accepted ? 2 : 0, transport.Calls);
+        Assert.Equal(2, transport.Calls);
     }
 
     private sealed class InMemoryTransport : HttpMessageHandler, IHttpClientFactory

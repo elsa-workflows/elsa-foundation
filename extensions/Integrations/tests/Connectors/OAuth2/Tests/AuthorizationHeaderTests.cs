@@ -1,3 +1,4 @@
+using System.Net;
 using Elsa.Secrets.Core;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;
@@ -22,8 +23,8 @@ public sealed class AuthorizationHeaderTests
                     mock.IssuedTokenType = issuedType;
             });
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(OAuth2Authorization.BearerScheme, harness.Server.LastAuthorizationScheme);
         Assert.StartsWith("Bearer ", harness.Server.LastAuthorizationHeader, StringComparison.Ordinal);
 
@@ -41,8 +42,8 @@ public sealed class AuthorizationHeaderTests
         var scheme = OAuth2TestSupport.ClientCredentialsScheme(preview) with { TokenHeaderScheme = "Token" };
         await using var harness = await OAuth2TestSupport.StartAsync(scheme);
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Token", harness.Server.LastAuthorizationScheme);
         Assert.StartsWith("Token ", harness.Server.LastAuthorizationHeader, StringComparison.Ordinal);
     }

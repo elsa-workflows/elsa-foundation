@@ -1,5 +1,4 @@
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
@@ -82,16 +81,5 @@ public sealed class RuntimeSecretResolutionTests
     {
         Assert.ThrowsAny<ArgumentException>(() => new RuntimeSecretResolutionRequest(" ", new RuntimeSecretReference("payments.api-key")));
         Assert.Throws<ArgumentNullException>(() => new RuntimeSecretResolutionRequest("tenant-a", null!));
-    }
-
-    [Fact]
-    public void A_resolution_failure_names_the_reference_and_code_only_and_is_classified()
-    {
-        var exception = new RuntimeSecretResolutionException("payments.api-key", "StoreUnavailable", isRetryable: true);
-        IRuntimeFaultClassification classification = exception;
-
-        Assert.Equal("Secret 'payments.api-key' could not be resolved (StoreUnavailable).", exception.Message);
-        Assert.True(classification.IsRetryable);
-        Assert.Equal("StoreUnavailable", classification.FailureCode);
     }
 }

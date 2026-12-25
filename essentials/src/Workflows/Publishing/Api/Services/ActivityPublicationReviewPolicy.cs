@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Contracts;
 using Elsa.Primitives.Versioning;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -19,12 +18,12 @@ namespace Elsa.Workflows.Publishing.Api.Services;
 /// readiness, version selection, and token construction independently reviewable.
 /// </summary>
 internal sealed class ActivityPublicationReviewPolicy(
-    IEnumerable<IActivityActivationStrategy>? activityActivationStrategies,
+    IEnumerable<IRuntimeActivityConsumerCapability>? activityConsumers,
     IRuntimeDurableValueStorageDriverRegistry? storageDrivers,
     IActivityPublicationReadiness? readiness = null,
     IActivityPublicationVersionPolicy? versions = null)
 {
-    internal IActivityPublicationReadiness CandidateReadiness { get; } = readiness ?? new ActivityPublicationReadiness(activityActivationStrategies, storageDrivers);
+    internal IActivityPublicationReadiness CandidateReadiness { get; } = readiness ?? new ActivityPublicationReadiness(activityConsumers ?? [], storageDrivers);
     private readonly IActivityPublicationVersionPolicy versions = versions ?? new ActivityPublicationVersions();
 
     public IReadOnlyList<ActivityPublicationCapabilityReadinessView> StorageReadiness(ExecutableActivityTemplate? template) =>

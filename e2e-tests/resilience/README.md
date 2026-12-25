@@ -7,8 +7,6 @@
 
 ## Not covered here, and why
 
-- **Retry COUNT before poisoning** is not e2e-reachable: the reference server composes the default zero-retry policy,
-  so there is no "N retries then incident" to assert without a host-supplied `IRuntimeDomainRetryPolicy`.
 - **Dispatch redrive** (`POST runtime/workflows/dispatches/{id}/redrive`) — the full loop (a detached child dispatch
   truly dead-letters → operator redrives → the child materializes) is **not reachable over REST with the default
   server**: producing a real `DispatchFailed` needs delivery-failure injection, and a bogus child id fails at parent

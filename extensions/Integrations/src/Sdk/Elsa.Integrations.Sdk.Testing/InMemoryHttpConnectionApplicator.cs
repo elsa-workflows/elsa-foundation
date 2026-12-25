@@ -1,6 +1,6 @@
 using System.Net.Http.Headers;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 
 namespace Elsa.Integrations.Sdk.Testing;
 

@@ -1,12 +1,11 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Slack.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
-[Activity(Icon = "messages-square")]
+[Activity("Slack.ReplyInThread", Icon = "messages-square")]
 [Version("1.0.0")]
 [RefusesSecretBinding(nameof(Text), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Blocks), SecretBindingRefusalReason.EchoedToOutput)]
@@ -31,15 +30,15 @@ public sealed class ReplyInThread(
     [ActivityInput(Tier = InputTier.Optional)]
     public bool? ReplyBroadcast { get; set; }
 
-    protected override async ValueTask<ActivityTransition<SlackMessageResult>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
             var body = SlackMessageBody.Create(Channel, Text, Blocks, ThreadTs, ReplyBroadcast, unfurlLinks: null, unfurlMedia: null);
             var root = await CreateClient()
-                .PostJsonAsync(SlackApi.PostMessage, body, Connection, context, context.CancellationToken)
+                .PostJsonAsync(SlackApi.PostMessage, body, Connection, context.CancellationToken)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete(SlackMessageBody.ReadResult(root));
+            return Complete(SlackMessageBody.ReadResult(root));
         }
         catch (SlackApiException exception)
         {

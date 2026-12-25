@@ -77,7 +77,7 @@ export function CreateTriggerDialog({
   return (
     <StudioDialog
       open
-      title="Create trigger"
+      title="New trigger"
       description="Choose a trigger type and configure a live entry point independently of workflow graphs."
       className="wf-trigger-create-dialog"
       dismissDisabled={busy}
@@ -88,7 +88,7 @@ export function CreateTriggerDialog({
           onCancel={onClose}
           cancelLabel={canRenderPicker ? "Cancel" : "Close"}
           cancelDisabled={busy}
-          confirmLabel="Create trigger"
+          confirmLabel="Create"
           confirmType="button"
           confirmDisabled
           onConfirm={() => {}}

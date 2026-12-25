@@ -1,34 +1,25 @@
 using System.Collections.Immutable;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Core.Serialization;
+using Elsa.Activities.Design.Core.Services;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Primitives.Models;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
-/// <summary>Binds admitted contracts to configured metadata, without consulting runtime alias authority.</summary>
+/// <summary>Describes the serialized results of installed activities and the declared selectable types.</summary>
 internal sealed class ClrActivitySerializedShapeSource(
     IOptions<ClrReconciliationOptions> options,
-    ClrActivityReconciliationSource reconciliationSource,
+    IActivityRegistry activities,
     IVariableTypeDescriptorCatalog types,
     IActivityContractCapabilityCatalog capabilities,
-    ILogger<ClrActivitySerializedShapeSource> logger,
-    IActivityDefinitionHasher? hasher = null,
-    IActivityTypeVersionResolver? versionResolver = null) : IActivitySerializedShapeSource
+    IActivityDefinitionHasher? hasher = null) : IActivitySerializedShapeSource
 {
-    private readonly ClrReconciliationOptions _options = options.Value;
-    private readonly IActivityTypeVersionResolver _versions = versionResolver ?? new ActivityTypeVersionResolver();
     private static readonly JsonSerializerOptions DescriptorOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         Converters = { new JsonStringEnumConverter() }
@@ -39,57 +30,39 @@ internal sealed class ClrActivitySerializedShapeSource(
     {
         Validate(memberPath, limits, cancellationToken);
         ArgumentNullException.ThrowIfNull(admittedVersion);
-        if (!CodeActivityProviders.Contains(admittedVersion.ProviderKey) ||
-            admittedVersion.SourceKind != "CLR" || admittedVersion.SourceId != _options.ResolvedSourceId)
+        if (admittedVersion.ProviderKey != ActivityRegistry.CatalogConsumer ||
+            admittedVersion.SourceKind != "CLR" || admittedVersion.SourceId != options.Value.SourceId)
             return ValueTask.FromResult<ActivitySerializedShape?>(null);
         var revision = ResultRevision(admittedVersion, projectionKey);
-        var registered = admittedVersion.ConsumerKey == ActivityRegistry.CatalogConsumer;
-        if (!registered && admittedVersion.ConsumerKey != ClrAssemblyScanner.ProviderKey || admittedVersion.ConsumerSchemaVersion != "1" ||
-            admittedVersion.ProviderSchemaVersion != (registered ? RegisteredActivityCatalogModel.SchemaVersion : ClrAssemblyScanner.SchemaVersion))
+        if (admittedVersion.ConsumerKey != ActivityRegistry.CatalogConsumer || admittedVersion.ConsumerSchemaVersion != RegisteredActivityCatalogModel.SchemaVersion ||
+            admittedVersion.ProviderSchemaVersion != RegisteredActivityCatalogModel.SchemaVersion)
             return Answer(Unavailable(revision, "activity.shape.contract-schema-unavailable"));
         try
         {
-            if (hasher is null || string.IsNullOrWhiteSpace(admittedVersion.Hash) || !Directory.Exists(_options.ResolvedFolderPath))
+            if (hasher is null || string.IsNullOrWhiteSpace(admittedVersion.Hash))
                 return Answer(Unavailable(revision, "activity.shape.source-unavailable"));
             if (!StringComparer.Ordinal.Equals(hasher.Hash(admittedVersion.Definition, admittedVersion), admittedVersion.Hash))
                 return Answer(Unavailable(revision, "activity.shape.source-contract-mismatch"));
             var key = admittedVersion.Definition.ActivityTypeKey;
-            if (DescribedKey(admittedVersion.DescriptorPayload, registered) != key)
+            if (admittedVersion.DescriptorPayload.Deserialize<ActivityDescriptor>(DescriptorOptions)?.Type != key)
                 return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
-            var current = reconciliationSource.ReadMatchingVersions(key, admittedVersion.Version, cancellationToken)
-                .Take(2).ToArray();
-            if (current.Length != 1)
+            if (activities.All.SingleOrDefault(registration => registration.Descriptor.Presentation.IsDiscoverable &&
+                    registration.Descriptor.Type == key && registration.Descriptor.Version == admittedVersion.Version) is not { } installed)
                 return Answer(Unavailable(revision, "activity.shape.source-version-unavailable"));
-            var (model, installedType) = current[0];
-            var registeredDescriptor = model.Descriptor as ActivityDescriptor;
-            if (registered ? registeredDescriptor is null : (model.Descriptor as ClrActivityDescriptor)?.TypeAlias != key)
-                return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
+            var model = RegisteredActivityCatalogModel.From(installed.Descriptor);
             var candidate = new ActivityDefinitionVersionModel(admittedVersion.Id, model.Version, admittedVersion.DefinitionId,
                 model.ProviderKey, model.ProviderSchemaVersion, model.ConsumerKey, model.ConsumerSchemaVersion,
-                admittedVersion.DescriptorPayload, "CLR", _options.ResolvedSourceId,
+                admittedVersion.DescriptorPayload, "CLR", options.Value.SourceId,
                 admittedVersion.Definition, model.Inputs, model.Outputs, model.DesignFacets, model.ExecutionType, string.Empty);
             if (!StringComparer.Ordinal.Equals(hasher.Hash(admittedVersion.Definition, candidate), admittedVersion.Hash))
                 return Answer(Unavailable(revision, "activity.shape.source-contract-mismatch"));
 
-            var dlls = Directory.EnumerateFiles(_options.ResolvedFolderPath, "*.dll", SearchOption.TopDirectoryOnly).ToArray();
-            using var context = new MetadataLoadContext(new PathAssemblyResolver(ClrMetadataResolver.BuildResolverPaths(dlls, logger)));
-            var activityType = reconciliationSource.UsesInstalledRegistrations
-                ? FindInstalledType(context, dlls, installedType, cancellationToken)
-                : FindScannedType(context, dlls, key, model.Version, cancellationToken);
-            if (activityType is null)
+            if (installed.ImplementationType is not { } activityType)
                 return Answer(Unavailable(revision, "activity.shape.metadata-type-unavailable"));
-            using var activityAsset = File.OpenRead(activityType.Assembly.Location);
-            var metadataSeed = Convert.ToHexString(SHA256.HashData(activityAsset)).ToLowerInvariant();
-            var results = registered ? RegisteredResultTypes(activityType) : activityType.GetInterfaces().Where(i => i.IsGenericType &&
-                i.GetGenericTypeDefinition().FullName == typeof(IActivityResult<>).FullName)
-                .Select(i => i.GetGenericArguments()[0]).Distinct().ToArray();
-            if (results.Length == 0)
+            var metadataSeed = activityType.Module.ModuleVersionId.ToString("N");
+            if (ResultType(activityType) is not { } resultType)
                 return Answer(new ClrSerializedShapeReader(revision, limits, cancellationToken, metadataSeed)
                     .UnavailableContract(activityType, "activity.shape.no-typed-result"));
-            if (results.Length != 1)
-                return Answer(new ClrSerializedShapeReader(revision, limits, cancellationToken, metadataSeed)
-                    .UnavailableContract(activityType, "activity.shape.result-contract-ambiguous"));
-            var resultType = results[0];
             var rootType = TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
             var prefix = ImmutableArray<string>.Empty;
             OutputDefinition? output = null;
@@ -103,9 +76,7 @@ internal sealed class ClrActivitySerializedShapeSource(
                     return Answer(Unavailable(revision, "activity.shape.projection-not-declared"));
                 output = outputs[0];
                 // Preserve the existing producer projection path contract; only the new member suffix is literal.
-                var path = registeredDescriptor is null
-                    ? DeclaredOutputPath(resultType, output.Name)
-                    : registeredDescriptor.Outputs.SingleOrDefault(x => x.Key == projectionKey)?.Path;
+                var path = installed.Descriptor.Outputs.SingleOrDefault(x => x.Key == projectionKey)?.Path;
                 if (path is null)
                     return Answer(Unavailable(revision, "activity.shape.projection-mismatch"));
                 if (path != "$")
@@ -169,7 +140,7 @@ internal sealed class ClrActivitySerializedShapeSource(
         try
         {
             var clrType = TypeReferenceFactory.Close(descriptors[0].ClrType, declaredType.CollectionKind);
-            var shape = new ClrSerializedShapeReader(ownerContractIdentity, limits, cancellationToken, hashAssets: false).Read(clrType, declaredType, memberPath);
+            var shape = new ClrSerializedShapeReader(ownerContractIdentity, limits, cancellationToken).Read(clrType, declaredType, memberPath);
             var described = collection ? shape.Element ?? shape.MapValue : shape;
             return Answer(Describable(shape) && described is not null && Describable(described)
                 ? AsDeclared(shape) with { ReasonCode = "activity.shape.declared-type" }
@@ -184,98 +155,13 @@ internal sealed class ClrActivitySerializedShapeSource(
     private static bool Describable(ActivitySerializedShape shape) =>
         shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated;
 
-    private static string? DescribedKey(JsonElement payload, bool registered) => registered
-        ? payload.Deserialize<ActivityDescriptor>(DescriptorOptions)?.Type
-        : payload.Deserialize<ClrActivityDescriptor>(DescriptorOptions)?.TypeAlias;
-
-    private static Type[] RegisteredResultTypes(Type activityType)
+    private static Type? ResultType(Type activityType)
     {
         for (var candidate = activityType; candidate is not null; candidate = candidate.BaseType)
-            if (candidate.IsGenericType && candidate.GetGenericTypeDefinition().FullName is { } name &&
-                (name == typeof(Activity<>).FullName || name == typeof(StatefulActivity<,,>).FullName ||
-                    name == typeof(CompositeActivity<>).FullName))
-                return [candidate.GetGenericArguments()[0]];
-        return [];
-    }
-
-    private static string? DeclaredOutputPath(Type resultType, string name)
-    {
-        var property = resultType.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        var attribute = property is null ? null : ReflectionOnlyAttributes.FindAttributeUpPropertyChain(property,
-            "Elsa.Activities.Runtime.Core.Attributes.OutputAttribute");
-        return attribute is null ? null : attribute.NamedArguments.FirstOrDefault(x => x.MemberName == "Path").TypedValue.Value as string ??
-            JsonNamingPolicy.CamelCase.ConvertName(property!.Name);
-    }
-
-    private static Type? FindInstalledType(MetadataLoadContext context, IEnumerable<string> dlls, Type? installedType,
-        CancellationToken cancellationToken)
-    {
-        if (installedType?.FullName is not { } typeName || installedType.Assembly.IsDynamic)
-            return null;
-
-        var identity = installedType.Assembly.FullName;
-        string? matchedPath = null;
-        foreach (var dll in dlls)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            AssemblyName name;
-            try { name = AssemblyName.GetAssemblyName(dll); }
-            catch (BadImageFormatException) { continue; }
-            if (!StringComparer.OrdinalIgnoreCase.Equals(name.FullName, identity))
-                continue;
-            if (matchedPath is not null)
-                return null;
-            matchedPath = dll;
-        }
-
-        if (matchedPath is null)
-            return null;
-
-        // Read a configured file through the metadata-only context. Same-name rebuilds cannot stand in for the installed module.
-        var assembly = context.LoadFromAssemblyPath(matchedPath);
-        var candidate = assembly.GetType(typeName, throwOnError: false, ignoreCase: false);
-        return candidate?.Module.ModuleVersionId == installedType.Module.ModuleVersionId &&
-            StringComparer.OrdinalIgnoreCase.Equals(candidate.Assembly.FullName, identity) ? candidate : null;
-    }
-
-    private Type? FindScannedType(MetadataLoadContext context, IEnumerable<string> dlls, string key, string version,
-        CancellationToken cancellationToken)
-    {
-        var matches = new List<Type>();
-        foreach (var dll in dlls)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Assembly assembly;
-            try { assembly = context.LoadFromAssemblyPath(dll); }
-            catch (BadImageFormatException) { continue; }
-            if (assembly.GetType(key, throwOnError: false, ignoreCase: false) is { } legacyType &&
-                ClrAssemblyScanner.DeclaredCatalogKey(legacyType.GetCustomAttributesData()) is null)
-                matches.Add(legacyType);
-
-            foreach (var candidate in ReadTypes(assembly))
-                if (Matches(cancellationToken, candidate, key, version))
-                    matches.Add(candidate);
-        }
-        return matches.Count == 1 ? matches[0] : null;
-    }
-
-    private bool Matches(CancellationToken cancellationToken, Type type, string key, string version)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            return ClrAssemblyScanner.DeclaredCatalogKey(type.GetCustomAttributesData()) == key && _versions.Resolve(type, type.Assembly) == version;
-        }
-        catch (Exception error) when (error is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
-        {
-            return false;
-        }
-    }
-
-    private static IEnumerable<Type> ReadTypes(Assembly assembly)
-    {
-        try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException error) { return error.Types.OfType<Type>(); }
+            if (candidate.IsGenericType && candidate.GetGenericTypeDefinition() is { } definition &&
+                (definition == typeof(Activity<>) || definition == typeof(StatefulActivity<,,>) || definition == typeof(CompositeActivity<>)))
+                return candidate.GetGenericArguments()[0];
+        return null;
     }
 
     // Every proven node of a declared-type tree becomes Declared, so no member below the root reads as proven.
@@ -294,9 +180,9 @@ internal sealed class ClrActivitySerializedShapeSource(
         new(ActivitySerializedShapeState.Unknown, ActivitySerializedValueKind.Unknown, type, revision, string.Empty, string.Empty)
         { ReasonCode = reason };
     private static ValueTask<ActivitySerializedShape?> Answer(ActivitySerializedShape shape) => ValueTask.FromResult<ActivitySerializedShape?>(shape);
-    private static bool MetadataFailure(Exception exception) => exception is IOException or UnauthorizedAccessException or BadImageFormatException or
+    private static bool MetadataFailure(Exception exception) => exception is IOException or BadImageFormatException or
         TypeLoadException or ReflectionTypeLoadException or NotSupportedException or InvalidOperationException or ArgumentException or JsonException or
-        AmbiguousMatchException or FormatException or OverflowException or System.Security.SecurityException;
+        AmbiguousMatchException or FormatException or OverflowException;
 
     private static void Validate(ImmutableArray<string> memberPath, ActivitySerializedShapeLimits limits, CancellationToken cancellationToken)
     {

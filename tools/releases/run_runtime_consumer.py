@@ -116,8 +116,7 @@ if (unrelated.Status != ReleaseSemanticStatus.Unsupported || !unrelated.Diagnost
         registrations.append("new Elsa.Activities.Primitives.Releases.ActivitiesPrimitivesReleaseVerificationFeature().ConfigureServices(services);")
         assertions.append("""
 var primitiveOwner = scope.ServiceProvider.GetServices<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.primitive-release-profile");
-var writeLineAlias = TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Primitives.Activities.WriteLine));
-if (!primitiveOwner.SupportedSites.Contains(new(ReleaseRuntimeSiteKinds.ClrActivity, writeLineAlias, 1)))
+if (!primitiveOwner.SupportedSites.Contains(new(ReleaseRuntimeSiteKinds.RegisteredActivity, "Elsa.WriteLine", 1)))
     throw new InvalidOperationException("The installed primitive owner did not resolve its WriteLine claim.");
 var primitiveUnrelated = await primitiveOwner.InspectAsync(new(content.Members[0].Key, [], "root", null,
     new(ReleaseRuntimeSiteKinds.Descriptor, "fixture.unrelated", 1), JsonSerializer.SerializeToElement(new { nodeId = "root" })), content);

@@ -66,7 +66,7 @@ public sealed class RunMigratedWorkflowsTests
             await AssertGreets(host, "Hello from the Elsa 3 migration host");
             var before = await CatalogEntry(host);
 
-            File.WriteAllText(file, upgrade.Replace(CatalogIds.VersionIdOf(typeof(WriteHttpResponse)), "Elsa.Unknown@1.0.0", StringComparison.Ordinal));
+            File.WriteAllText(file, upgrade.Replace(CatalogIds.VersionIdOf<WriteHttpResponse>(), "Elsa.Unknown@1.0.0", StringComparison.Ordinal));
             host = await host.RestartAsync(folder);
 
             await AssertReady(host);
@@ -91,7 +91,7 @@ public sealed class RunMigratedWorkflowsTests
     {
         var folder = InProcessRun.NewMigratedFolder(withSample: false);
         const string compositeKey = "Acme.Greeting";
-        File.WriteAllText(folder.ActivitiesFile, CompositeCatalog(compositeKey, CatalogIds.VersionIdOf(typeof(WriteLine))));
+        File.WriteAllText(folder.ActivitiesFile, CompositeCatalog(compositeKey, CatalogIds.VersionIdOf<WriteLine>()));
         File.WriteAllText(Path.Combine(folder.WorkflowsFolder, "acme-greeting.json"), WorkflowUsing(CatalogIds.VersionIdOf(compositeKey, "1.0.0")));
         await using var host = await InProcessRun.StartAsync(folder);
 
@@ -102,8 +102,27 @@ public sealed class RunMigratedWorkflowsTests
             $"Expected 200 from the migrated workflow, got {(int)response.StatusCode}. Log:{Environment.NewLine}{host.Logs.Text}");
         Assert.Contains("composite ran", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         var executed = await ExecutedActivityTypes(host, "wfdef_acme-greeting");
-        Assert.True(executed.Contains(compositeKey) && executed.Contains(CatalogIds.TypeKeyOf(typeof(WriteLine))),
+        Assert.True(executed.Contains(compositeKey) && executed.Contains(CatalogIds.TypeKeyOf<WriteLine>()),
             $"Expected the run to execute {compositeKey} and its WriteLine body; it executed {string.Join(", ", executed)}.");
+    }
+
+    [Fact]
+    public async Task The_example_folder_of_the_import_image_names_its_catalog_versions_and_publishes()
+    {
+        var example = Path.Combine(ProjectPaths.RepositoryRoot, "docker", "profiles", "elsa3-import", "example-migrated");
+        var activities = File.ReadAllText(Path.Combine(example, "activities", "activities.json"));
+        var workflow = File.ReadAllText(Path.Combine(example, "workflows", "example.json"));
+        Assert.Contains(CatalogIds.VersionIdOf("Elsa.Examples.Migrated.Greeting", "1.0.0"), workflow, StringComparison.Ordinal);
+        var folder = InProcessRun.NewMigratedFolder(withSample: false);
+        File.WriteAllText(folder.ActivitiesFile, activities);
+        File.WriteAllText(Path.Combine(folder.WorkflowsFolder, "example.json"), workflow);
+        await using var host = await InProcessRun.StartAsync(folder);
+
+        await AssertReady(host);
+
+        using var executables = await host.GetJsonAsync("/runtime/workflows/executables", await host.SignInAsync());
+        Assert.Contains(executables.RootElement.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("definitionId").GetString() == "wfdef-migrated-files-example");
     }
 
     [Fact]
@@ -175,9 +194,9 @@ public sealed class RunMigratedWorkflowsTests
     {
         var sample = File.ReadAllText(Path.Combine(ProjectPaths.ProjectFolder, "migrated", "workflows", "hello.json"));
 
-        Assert.Contains(CatalogIds.VersionIdOf(typeof(Sequence)), sample, StringComparison.Ordinal);
-        Assert.Contains(CatalogIds.VersionIdOf(typeof(HttpEndpoint)), sample, StringComparison.Ordinal);
-        Assert.Contains(CatalogIds.VersionIdOf(typeof(WriteHttpResponse)), sample, StringComparison.Ordinal);
+        Assert.Contains(CatalogIds.VersionIdOf<Sequence>(), sample, StringComparison.Ordinal);
+        Assert.Contains(CatalogIds.VersionIdOf<HttpEndpoint>(), sample, StringComparison.Ordinal);
+        Assert.Contains(CatalogIds.VersionIdOf<WriteHttpResponse>(), sample, StringComparison.Ordinal);
     }
 
     /// <summary>Signs in as the development administrator, as the JTest template does, and reads the run's activity types.</summary>
@@ -260,7 +279,7 @@ public sealed class RunMigratedWorkflowsTests
     /// <summary>A workflow catalog: an HTTP trigger, the composite, then the response.</summary>
     private static string WorkflowUsing(string compositeVersionId)
     {
-        var root = Node("acme-root", CatalogIds.VersionIdOf(typeof(Sequence)));
+        var root = Node("acme-root", CatalogIds.VersionIdOf<Sequence>());
         root["structure"] = new JsonObject
         {
             ["kind"] = "elsa.sequence.structure",
@@ -268,11 +287,11 @@ public sealed class RunMigratedWorkflowsTests
             ["payload"] = new JsonObject
             {
                 ["activities"] = new JsonArray(
-                    Node("acme-endpoint", CatalogIds.VersionIdOf(typeof(HttpEndpoint)),
+                    Node("acme-endpoint", CatalogIds.VersionIdOf<HttpEndpoint>(),
                         Literal("Path", "acme-greeting"), Literal("SupportedMethods", new JsonArray("GET")),
                         Literal("CanStartWorkflow", true), Literal("ResponseMode", "Sync")),
                     Node("acme-greeting", compositeVersionId),
-                    Node("acme-response", CatalogIds.VersionIdOf(typeof(WriteHttpResponse)),
+                    Node("acme-response", CatalogIds.VersionIdOf<WriteHttpResponse>(),
                         Literal("StatusCode", 200), Literal("ContentType", "text/plain"), Literal("Body", "composite ran")))
             }
         };

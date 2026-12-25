@@ -6,9 +6,6 @@ public static class BulkDispatchWorkflowsConstants
     /// <summary>The runtime activity type (FR-001).</summary>
     public const string ActivityType = "Elsa.BulkDispatchWorkflows";
 
-    /// <summary>The declared catalog key targeted by the Elsa 3 converter.</summary>
-    public const string CatalogTypeKey = ActivityType;
-
     public const string StructureKind = "elsa.bulk-dispatch-workflows.structure";
     public const string StructureSchemaVersion = "1.0.0";
 

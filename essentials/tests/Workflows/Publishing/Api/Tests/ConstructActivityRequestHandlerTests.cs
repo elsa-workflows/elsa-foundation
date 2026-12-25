@@ -15,11 +15,11 @@ public sealed class ConstructActivityRequestHandlerTests
     [Fact]
     public async Task ProjectsAuthoredContractWithoutConstructingRuntimeActivity()
     {
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = "WriteLine" });
+        var payload = JsonSerializer.SerializeToElement(new { type = "WriteLine" });
         var version = new ActivityDefinitionVersion("2.0.0", "def1")
         {
             Id = "v1",
-            DescriptorType = "Elsa.Primitives.Models.ClrActivityDescriptor",
+            DescriptorType = "Elsa.Activities.ActivityDescriptor",
             DescriptorPayload = payload,
             Inputs = [new InputDefinition("text", "Text", new TypeReference("String"), null, "Text", null, false)],
             Outputs = [new OutputDefinition("result", "Result", new TypeReference("Object"), null, "Result", null, false)]
@@ -30,7 +30,7 @@ public sealed class ConstructActivityRequestHandlerTests
 
         Assert.Equal("v1", view.ActivityVersionId);
         Assert.Equal(version.DescriptorType, view.DescriptorType);
-        Assert.Equal("WriteLine", view.DescriptorPayload.GetProperty("typeAlias").GetString());
+        Assert.Equal("WriteLine", view.DescriptorPayload.GetProperty("type").GetString());
         Assert.Equal("text", Assert.Single(view.Inputs).ReferenceKey);
         Assert.Equal("String", Assert.Single(view.Inputs).TypeName);
         Assert.Equal("result", Assert.Single(view.Outputs).ReferenceKey);

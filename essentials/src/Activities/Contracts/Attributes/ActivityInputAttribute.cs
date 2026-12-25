@@ -13,7 +13,7 @@ public sealed class ActivityInputAttribute : Attribute
     public bool OmitNullLiteral { get; init; }
 
     /// <summary>
-    /// The human-readable label shown for this input in the designer. When omitted, reconciliation derives a
+    /// The human-readable label shown for this input in the designer. When omitted, registration derives a
     /// humanized label from the CLR property name (e.g. <c>ExpectedStatusCodes</c> → <c>Expected Status Codes</c>).
     /// </summary>
     public string? DisplayName { get; init; }
@@ -28,7 +28,7 @@ public sealed class ActivityInputAttribute : Attribute
     public string? Category { get; init; }
 
     /// <summary>
-    /// Optional literal default value, parsed by CLR activity reconciliation according to the input value type.
+    /// Optional literal default value, parsed by registration according to the input value type.
     /// </summary>
     public string? DefaultValue { get; init; }
 
@@ -55,10 +55,10 @@ public sealed class ActivityInputAttribute : Attribute
 
     /// <summary>
     /// The input carries a credential: it accepts only a secret reference or no binding. Implies
-    /// <see cref="IsSensitive"/>, and every binding of the input requires encryption. CLR activity reconciliation refuses
+    /// <see cref="IsSensitive"/>, and every binding of the input requires encryption. Registration refuses
     /// the declaration on an input that could never be bound to a secret reference: one with a
-    /// <see cref="DefaultValue"/>, one whose type is not <see cref="string"/>, one the activity type names in
-    /// <see cref="RefusesSecretBindingAttribute"/>, and any input of a checkpoint participant.
+    /// <see cref="DefaultValue"/>, one whose type is not <see cref="string"/>, or one the activity type names in
+    /// <see cref="RefusesSecretBindingAttribute"/>.
     /// </summary>
     public bool IsCredential { get; init; }
 

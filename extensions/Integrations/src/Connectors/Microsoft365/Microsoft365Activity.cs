@@ -1,6 +1,5 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Sdk;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
@@ -32,11 +31,8 @@ public abstract class Microsoft365Activity<TResult> : ConnectorActivity<TResult>
     internal Microsoft365ApiClient CreateClient() =>
         new(CreateHttpClient(), ApplyConnectionAsync, ResolveGraphBaseUri(), Retry, Upload);
 
-    internal ActivityTransition<TResult> GraphFault(Microsoft365ApiException exception) =>
-        ActivityTransition.Fault<TResult>(new ActivityFault(exception.Code, exception.Message, exception.IsRetryable));
-
-    internal ValueTask<ActivityTransition<TResult>> ExecuteForTestsAsync(ActivityExecutionContext context) =>
-        ExecuteAsync(context);
+    internal static ActivityTransition GraphFault(Microsoft365ApiException exception) =>
+        new(ActivityTransitionKind.Fault, Fault: new ActivityFault(exception.Code, exception.Message, exception.IsRetryable));
 
     private Uri ResolveGraphBaseUri()
     {
@@ -50,15 +46,5 @@ public abstract class Microsoft365Activity<TResult> : ConnectorActivity<TResult>
         }
 
         return uri;
-    }
-}
-
-public abstract class Microsoft365Activity : Microsoft365Activity<ActivityUnit>
-{
-    protected Microsoft365Activity(
-        IHttpClientFactory httpClientFactory,
-        IHttpConnectionApplicator connectionApplicator)
-        : base(httpClientFactory, connectionApplicator)
-    {
     }
 }

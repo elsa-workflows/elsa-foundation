@@ -1,9 +1,7 @@
 using Elsa.Serialization.Testing;
 using Elsa.Workflows.Publishing.Api.Services;
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Exceptions;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Serialization.Core;
@@ -55,7 +53,7 @@ public sealed class RuntimeRequirementPreflightTests
             references,
             executables,
             templates,
-            new RuntimeRequirementChecker(consumers, drivers, TestWellKnownTypeRegistry.Create(), SerializationServices.PayloadSerializer()),
+            new RuntimeRequirementChecker(consumers, drivers),
             new FakeTimeProvider(Now));
 
         var result = await service.RunAsync(RuntimeRequirementPreflight.ActiveRetainedArtifactsScope, null);
@@ -95,9 +93,7 @@ public sealed class RuntimeRequirementPreflightTests
             templates,
             new RuntimeRequirementChecker(
                 consumers,
-                new RuntimeDurableValueStorageDriverRegistry([]),
-                TestWellKnownTypeRegistry.Create(),
-                SerializationServices.PayloadSerializer()),
+                new RuntimeDurableValueStorageDriverRegistry([])),
             new FakeTimeProvider(Now));
 
         var selected = await service.RunAsync(

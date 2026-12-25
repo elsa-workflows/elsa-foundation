@@ -1,11 +1,10 @@
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Options;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
@@ -267,11 +266,11 @@ public sealed class KernelCoordinatorTests
         public RecordingObserver Observer = null!;
         private readonly ActivationChannelOptions? _channels;
         private KernelHostCapabilities _capabilities;
-        private readonly RuntimeActivityRegistration[] _installed;
+        private readonly Elsa.Activities.ActivityRegistration[] _installed;
 
         /// <param name="capabilities">What the host's foundation runs; a workflow that needs more is refused where it is mapped.</param>
         public Host(ActivationChannelOptions? channels = null, KernelHostCapabilities? capabilities = null,
-            params RuntimeActivityRegistration[] installed)
+            params Elsa.Activities.ActivityRegistration[] installed)
         {
             _channels = channels;
             _installed = installed;
@@ -324,7 +323,7 @@ public sealed class KernelCoordinatorTests
             {
                 TriggerIndexes = triggerIndexes ?? [],
                 ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
-                    [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
+                    additional: _installed)
             };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
@@ -588,7 +587,7 @@ public sealed class KernelCoordinatorTests
     [Fact]
     public async Task A_restart_serves_the_installed_version_and_refuses_an_unregistered_pin()
     {
-        using var host = new Host(installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
+        using var host = new Host(installed: [RegistrationOf<InstalledActivityTests.GetCustomer>()]);
         var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
         Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
 
@@ -791,6 +790,7 @@ public sealed class KernelCoordinatorTests
 
         AssertRefused(WorkflowTargetFault.Ambiguous("reports"), host.Serving.ServedWorkflow("reports"));
         AssertRefused(WorkflowTargetFault.NotPublished("unknown"), host.Serving.ServedWorkflow("unknown"));
+        AssertRefused(WorkflowTargetFault.NoId(), host.Serving.ServedWorkflow(""));
     }
 
     private static void AssertRefused(string message, Native.ServedDefinition answer)
@@ -1208,7 +1208,7 @@ public sealed class KernelCoordinatorTests
         var contract = activity.Result is null ? null : new ActivityContract(activity.Type, activity.Version, consumer, payload,
             [new("timeout", "Timeout", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)],
             new ActivityResultContract(new ValueTypeDescriptor("String"), true, ActivityValuePolicy.Default, []), activity.Outcomes,
-            new ActivityActivationRequirement(consumer, activity.Type), SideEffectProfile.External, supportsBackgroundExecution: true);
+            new ActivityActivationRequirement(consumer, activity.Type), Elsa.Activities.SideEffectProfile.External, supportsBackgroundExecution: true);
         return ExecutableOf("worker@1", "worker", new ExecutableNode("worker", "worker", activity.Type, activity.Version,
             consumer, payload, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract));
     }
@@ -1223,28 +1223,7 @@ public sealed class KernelCoordinatorTests
         });
 
     [Fact]
-    public async Task A_historical_clr_leaf_keeps_its_authored_background_placement()
-    {
-        var original = WriteLine("write", Literal("text", "legacy placement"));
-        var contract = original.ActivityContract!;
-        var pinned = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
-            contract.DescriptorPayload, contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation,
-            contract.SideEffectProfile, supportsBackgroundExecution: true);
-        var descriptor = new RuntimeActivityDescriptor(original.DescriptorType, original.DescriptorSchemaVersion, original.DescriptorPayload);
-        var executable = ExecutableOf("historical@1", "historical", new ExecutableNode(original.ExecutableNodeId, original.AuthoredActivityId,
-            original.ActivityType, original.ActivityTypeVersion, descriptor, original.InputBindings, original.OutputCaptures,
-            original.Metadata, ActivityExecutionPlacement.Background, activityContract: pinned));
-        using var host = new Host();
-
-        Assert.True((await host.ActivateAsync(executable, "historical-background")).Succeeded);
-
-        var reopened = await NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, executable.Identity.ArtifactId);
-        Assert.True(reopened!.Root.Background);
-        Assert.Equal(new Native.NativeBackgroundPlacement(), reopened.Root.Hosted!.Background);
-    }
-
-    [Fact]
-    public async Task A_compiled_clr_leaf_cannot_activate_or_reopen_without_an_installed_registration()
+    public async Task A_compiled_leaf_cannot_activate_or_reopen_without_an_installed_registration()
     {
         using var host = new Host();
         var executable = ExecutableOf("leaf@1", "leaf", WriteLine("write", Literal("text", "must not run")));

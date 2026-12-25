@@ -9,7 +9,7 @@ using static Kernel.Graph.Tests.GraphHarness;
 namespace Kernel.Graph.Tests;
 
 /// <summary>
-/// Main's <c>FlowchartDeadPathJoinTests</c>: the mechanism behind the dead-path join, beside the behaviour the corpus
+/// The mechanism behind the dead-path join, beside the behaviour the corpus
 /// pins. The dead-path policy agrees with the reachability one for the stated reason (it represents deadness), and the
 /// loop-boundary absorption rules hold.
 /// </summary>

@@ -1,6 +1,7 @@
 import { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
 import { WorkflowTagsRoute } from "../WorkflowTagsPage";
 import { describe, expect, it, vi } from "vitest";
@@ -59,13 +60,12 @@ describe("workflow tag pages", () => {
     const { fetcher, reads } = fixture();
     const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, capabilities());
     await waitForText(container, "1 tag loaded");
-    await click(button(container, "Load more tags"));
-    await waitForText(container, "2 tags loaded");
+    await click(button(container, "Load more"));
+    await waitForText(container, "2 tags");
     expect(container.textContent).toContain("Retired");
     expect(reads).toContain("/tags?pageSize=100&continuationToken=next-page");
-    await fill(container.querySelector('[aria-label="Search workflow tags"]'), "missing");
-    await click(button(container, "Search"));
-    await waitForText(container, "No matching tags");
+    await fill(container.querySelector('[aria-label="Search tags"]'), "missing");
+    await waitForText(container, "No tags match your search");
     expect(container.querySelectorAll("tbody tr")).toHaveLength(0);
     expect(reads).toContain("/tags?pageSize=100&search=missing");
   });
@@ -82,17 +82,18 @@ describe("workflow tag pages", () => {
     const options = { fail: true };
     const { fetcher } = fixture(options);
     const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, capabilities());
-    await waitForText(container, "Could not load workflow tags");
+    await waitForText(container, "Tags could not be loaded");
     options.fail = false;
-    await click(button(container, "Retry"));
+    await click(button(container, "Try again"));
     await waitForText(container, "Region");
   });
 
-  it("distinguishes an unsupported backend without reading its tag catalog", async () => {
-    const { fetcher, reads } = fixture();
-    const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, pagedDefinitionCapabilities());
-    await waitForText(container, "Workflow tags unavailable");
-    expect(reads).toEqual([]);
+  it("lists tags without a way to change them for a reader", async () => {
+    const { fetcher } = fixture({ denied: true });
+    const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, capabilities());
+    await waitForText(container, "Region");
+    expect(button(container, "New tag")).toBeNull();
+    expect(container.querySelector("tbody a, tbody tr[tabindex]")).toBeNull();
   });
 
   it("discards an old tag detail after navigating to the create page", async () => {
@@ -131,28 +132,27 @@ describe("workflow tag pages", () => {
     } finally { flushSync(() => root.unmount()); container.remove(); }
   });
 
-  it("finishes a pending catalog search while its workspace tab is hidden", async () => {
+  it("shows the search result after its workspace tab was hidden during the search", async () => {
     const { fetcher } = fixture();
     let resolve!: (value: Response) => void;
     const searchResult = new Promise<Response>(done => { resolve = done; });
-    vi.stubGlobal("fetch", (input: RequestInfo | URL) => String(input).includes("/capabilities") ? Promise.resolve(response(capabilities())) : String(input).includes("search=missing") ? searchResult : fetcher(input));
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) => String(input).includes("/capabilities") ? Promise.resolve(response(capabilities())) : String(input).includes("search=missing") ? searchResult.then(result => result.clone()) : fetcher(input));
     window.history.replaceState({}, "", "/workflows/tags");
     const context = createEndpointContext("https://server.example/");
+    const queryClient = new QueryClient();
     const container = document.createElement("div"); document.body.append(container);
     const root = createRoot(container);
-    const render = (mode: "visible" | "hidden") => flushSync(() => root.render(<Activity mode={mode}><WorkflowTagsRoute context={context} view="list" navigate={() => undefined} /></Activity>));
+    const render = (mode: "visible" | "hidden") => flushSync(() => root.render(<QueryClientProvider client={queryClient}><Activity mode={mode}><WorkflowTagsRoute context={context} view="list" navigate={() => undefined} /></Activity></QueryClientProvider>));
     try {
       render("visible");
       await waitForText(container, "Region");
-      await fill(container.querySelector('[aria-label="Search workflow tags"]'), "missing");
-      await click(button(container, "Search"));
+      await fill(container.querySelector('[aria-label="Search tags"]'), "missing");
       render("hidden");
       await new Promise(done => setTimeout(done, 20));
       resolve(response({ items: [], permissions: { canManageTags: true } }));
       await new Promise(done => setTimeout(done, 20));
       render("visible");
-      await waitForText(container, "No matching tags");
-      expect(button(container, "Search")?.hasAttribute("disabled")).toBe(false);
+      await waitForText(container, "No tags match your search");
     } finally { flushSync(() => root.unmount()); container.remove(); }
   });
 });

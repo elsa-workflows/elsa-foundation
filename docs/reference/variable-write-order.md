@@ -44,9 +44,8 @@ Two outputs of one node that capture into the same variable get a separate warni
 (graph: `activity.graph.duplicate-capture-target`). Their order is fixed, but only the last one is kept.
 
 A step that writes variables in its body ([spec 1231](../../specs/1231-step-variable-writes/spec.md)) is a writer too,
-in workflow draft validation: an activity with a `VariableReference<T>` input writes the variable that input is bound
-to, and an activity type marked `[AccessesUndeclaredVariables]` counts as writing every variable visible to it, which
-the warning says. A step that writes a variable in its body and also captures an output into it gets
+in workflow draft validation: a script activity writes the variables its body names, and one that writes by a computed
+name counts as writing every variable visible to it, which the warning says. A step that writes a variable in its body and also captures an output into it gets
 `ValueFlow/StepWriteOverlapsCapture`: both commit with the step, the capture last, so the capture wins. A reusable
 (graph) activity's body gets the same checks in its draft validation and compilation
 ([spec 1241](../../specs/1241-closed-scope-step-writes/spec.md)): its step writers join
@@ -83,8 +82,7 @@ Each structure declares how its children relate in time; the warning has no list
 
 ## Limits
 
-The analysis sees declared writes and step writers: captures, intrinsics, a C# activity's writable variable
-references, an activity marked `[AccessesUndeclaredVariables]`, and a script's may-write set (a script that writes by a
+The analysis sees declared writes and step writers: captures, intrinsics and a script's may-write set (a script that writes by a
 computed name counts as writing every visible variable; spec 1231). It does not see writes inside sub-workflows. A
 graph activity's body writes only its own variables, which the graph activity's own validation checks; to its caller a
 graph activity writes only through its output captures. No warning does not mean no write conflict.

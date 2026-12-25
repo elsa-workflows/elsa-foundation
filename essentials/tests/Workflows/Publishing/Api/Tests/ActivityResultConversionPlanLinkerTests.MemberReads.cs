@@ -56,7 +56,7 @@ public sealed partial class ActivityResultConversionPlanLinkerTests
     public void A_variable_member_read_is_passed_through_unplanned()
     {
         var consumer = new ExecutableNode("consumer", "consumer", "test.consumer", "1",
-            new Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
+            new Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>
             {
                 ["value"] = new("value", Type("Int64"), ValueProtectionPolicy.InstanceInline, RuntimeInputBindingSource.VariableMember, Deferred(),
@@ -95,7 +95,7 @@ public sealed partial class ActivityResultConversionPlanLinkerTests
         "unrelated",
         "test.unrelated",
         "1",
-        new Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
+        new Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
         new Dictionary<string, RuntimeInputBinding>(),
         new Dictionary<string, RuntimeOutputCapture>(),
         new Dictionary<string, string>());
@@ -110,7 +110,7 @@ public sealed partial class ActivityResultConversionPlanLinkerTests
         "consumer",
         "test.consumer",
         "1",
-        new Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
+        new Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
         new Dictionary<string, RuntimeInputBinding>
         {
             ["value"] = new(

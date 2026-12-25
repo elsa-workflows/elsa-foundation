@@ -588,7 +588,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     public async Task Actual_connection_declarations_remain_connection_only(bool declaresConnectionType)
     {
         var definition = Definition("CustomerId") with {
-            Type = new(declaresConnectionType ? "String" : "Elsa.Activities.Runtime.Core.Models.ConnectionReference"),
+            Type = new(declaresConnectionType ? "String" : "Elsa.Activities.ConnectionReference"),
             ConnectionType = declaresConnectionType ? "test-connection" : null
         };
         using var provider = ActivityDataSelectionTestSupport.Provider(Catalog(definition));

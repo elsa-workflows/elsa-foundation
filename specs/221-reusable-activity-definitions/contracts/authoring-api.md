@@ -1008,7 +1008,7 @@ pinned published contract, including defaults and explicit null. The selected ve
 describe a CLR leaf that declares `ReplaySafe` and runs to completion without a durable
 wait. The target Runtime must establish that its activation registration is for the same activity
 identity and exact effective version as the published template. Use the existing
-[CLR reconciliation version rules](../../../essentials/src/Activities/Design/Reconciliation/Clr/Services/ActivityTypeVersionResolver.cs).
+[CLR reconciliation version rules](https://github.com/elsa-workflows/elsa-foundation/blob/9def954497/essentials/src/Activities/Design/Reconciliation/Clr/Services/ActivityTypeVersionResolver.cs).
 An activation alias alone or a version string from an
 unrelated registration cannot establish the match. The contract does not require multiple
 versions of one CLR activity to be installed in the same Runtime.

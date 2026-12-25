@@ -1,3 +1,4 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
 using Elsa.Activities.Bpmn.Interchange.Exceptions;
 using Elsa.Activities.Bpmn.Interchange.Models;
@@ -5,6 +6,7 @@ using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Xunit;
 using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -132,7 +134,7 @@ public sealed class BpmnDocumentImporterTests
     private BpmnAuthoredStructure ImportStructure(out BpmnImportResult result)
     {
         result = _importer.Import(SampleDocument);
-        Assert.Equal(BpmnProcessActivity.StructureKind, result.ProcessNode.Structure?.Kind);
+        Assert.Equal(BpmnActivityIdentities.StructureKind, result.ProcessNode.Structure?.Kind);
         return result.ProcessNode.Structure!.Payload.Deserialize<BpmnAuthoredStructure>(SerializerOptions)!;
     }
 

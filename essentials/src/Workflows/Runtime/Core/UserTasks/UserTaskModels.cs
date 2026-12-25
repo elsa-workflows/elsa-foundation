@@ -1,6 +1,6 @@
+using Elsa.Activities;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 

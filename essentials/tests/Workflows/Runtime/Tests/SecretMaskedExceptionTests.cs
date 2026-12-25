@@ -65,7 +65,7 @@ public sealed class SecretMaskedExceptionTests
     [Fact]
     public void A_retryable_classification_is_copied_from_the_exception_it_stands_in_for()
     {
-        var masked = Mask(new RuntimeSecretResolutionException("payments.webhook-key", "StoreUnavailable", isRetryable: true));
+        var masked = Mask(new ClassifiedException("StoreUnavailable", isRetryable: true));
 
         Assert.True(masked.IsRetryable);
         Assert.Equal("StoreUnavailable", masked.FailureCode);
@@ -74,7 +74,7 @@ public sealed class SecretMaskedExceptionTests
     [Fact]
     public void A_permanent_classification_is_copied_from_the_exception_it_stands_in_for()
     {
-        var masked = Mask(new RuntimeSecretResolutionException("payments.webhook-key", "Revoked", isRetryable: false));
+        var masked = Mask(new ClassifiedException("Revoked", isRetryable: false));
 
         Assert.False(masked.IsRetryable);
         Assert.Equal("Revoked", masked.FailureCode);
@@ -85,11 +85,11 @@ public sealed class SecretMaskedExceptionTests
     {
         // A value "Unavailable" occurs in the code; a code is copied, not masked, so the persisted code stays whole.
         var masked = new SecretMaskedException(
-            new RuntimeSecretResolutionException("payments.webhook-key", "StoreUnavailable", isRetryable: true),
+            new ClassifiedException("StoreUnavailable", isRetryable: true),
             text => text.Replace("Unavailable", Marker, StringComparison.Ordinal));
 
         Assert.Equal("StoreUnavailable", masked.FailureCode);
-        Assert.Equal($"Secret 'payments.webhook-key' could not be resolved (Store{Marker}).", masked.Message);
+        Assert.Equal($"failed: Store{Marker}", masked.Message);
     }
 
     [Fact]
@@ -108,11 +108,11 @@ public sealed class SecretMaskedExceptionTests
         var masked = Mask(new InvalidOperationException($"outer {_value}", new FormatException($"inner {_value}")));
 
         var fault = policy.Capture(masked);
-        var inner = policy.CaptureInner(masked);
+        var inner = policy.Capture(masked.InnerException!);
 
         Assert.Equal(typeof(InvalidOperationException).FullName, fault.ExceptionType);
         Assert.Equal($"outer {Marker}", fault.Message);
-        Assert.Equal(typeof(FormatException).FullName, inner!.ExceptionType);
+        Assert.Equal(typeof(FormatException).FullName, inner.ExceptionType);
         Assert.Equal($"inner {Marker}", inner.Message);
     }
 
@@ -132,6 +132,12 @@ public sealed class SecretMaskedExceptionTests
 
     private SecretMaskedException Mask(Exception exception) =>
         new(exception, text => text.Replace(_value, Marker, StringComparison.Ordinal));
+
+    private sealed class ClassifiedException(string failureCode, bool isRetryable) : Exception($"failed: {failureCode}"), IRuntimeFaultClassification
+    {
+        public bool IsRetryable => isRetryable;
+        public string? FailureCode => failureCode;
+    }
 
     private sealed class StackCarryingException(string message, string? stackTrace) : Exception(message)
     {

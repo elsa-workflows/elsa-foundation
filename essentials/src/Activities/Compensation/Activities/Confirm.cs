@@ -1,9 +1,3 @@
-using Elsa.Activities.Compensation.Internal;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
-
 namespace Elsa.Activities.Compensation.Activities;
 
 /// <summary>
@@ -21,9 +15,9 @@ namespace Elsa.Activities.Compensation.Activities;
 /// nothing. See <c>specs/258-compensation-nesting</c>.
 /// </para>
 /// </remarks>
-[ActivityPalette(AncestorActivityTypes = ["Elsa.Activities.Compensation.Activities.CompensationScope"], Description = "Confirm requires an enclosing Compensation Scope.")]
+[ActivityPalette(AncestorActivityTypes = [CompensationScope.ActivityTypeKey], Description = "Confirm requires an enclosing Compensation Scope.")]
 [Activity("Elsa.Confirm", Icon = "BadgeCheck")]
-public sealed class Confirm : StructuralActivity, IRuntimeStructuralActivity
+public sealed class Confirm : IActivity
 {
     /// <summary>Asks Studio for the target picker that lists the enclosing compensation scopes (spec 258 FR-320).</summary>
     public const string TargetUIHint = "compensation-confirm-target";
@@ -32,17 +26,6 @@ public sealed class Confirm : StructuralActivity, IRuntimeStructuralActivity
     [ActivityInput(Key = "scope", UIHint = TargetUIHint)]
     public string? Scope { get; set; }
 
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
-    {
-        ArgumentNullException.ThrowIfNull(runtimeContext);
-        var payload = CompensationMessages.Serialize(new CompensationConfirmRequest(runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId));
-
-        // Both are evaluated ahead of this node's completion. When the named scope is also the nearest, the second
-        // delivery is a repeat of the same confirmation and changes nothing.
-        runtimeContext.RequestAncestorNotification(CompensationScope.NearestScope(), CompensationScope.Notifications.Confirm, payload);
-        if (!string.IsNullOrWhiteSpace(Scope))
-            runtimeContext.RequestAncestorNotification(CompensationScope.NamedScope(Scope.Trim()), CompensationScope.Notifications.Confirm, payload);
-
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-    }
+    public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        throw new NotSupportedException(CompensationScope.Unavailable);
 }

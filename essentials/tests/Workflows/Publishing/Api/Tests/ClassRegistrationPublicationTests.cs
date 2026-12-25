@@ -10,12 +10,11 @@ using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Reconciliation.Clr;
-using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Graph.Runtime;
 using Elsa.Activities.Graph.Runtime.Activities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
 using Elsa.Activities.Scripting;
 using Elsa.Activities.Scripting.Activities;
@@ -27,7 +26,6 @@ using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +34,6 @@ using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using Do = Elsa.Activities.Do.Activities.Do;
-using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
@@ -49,40 +46,6 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class ClassRegistrationPublicationTests
 {
-    [Theory]
-    [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
-    [InlineData(typeof(RunJavaScript), RunJavaScript.ActivityType)]
-    public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
-    {
-        var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
-        var current = await ReadCatalog(ConfigureInstalled);
-
-        Assert.IsType<ClrActivityDescriptor>(current.Descriptor);
-        Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
-        Assert.Equal(JsonSerializer.Serialize(previous, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
-        Assert.Equal(Hash(previous), Hash(current));
-
-        static void ConfigureInstalled(IServiceCollection services)
-        {
-            new ActivitiesFlowchartFeature().ConfigureServices(services);
-            new ActivitiesPrimitivesFeature().ConfigureServices(services);
-            new KernelActivitiesSchedulingFeature().ConfigureServices(services);
-            new ActivitiesScriptingFeature().ConfigureServices(services);
-        }
-
-        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure)
-        {
-            var services = new ServiceCollection().AddLogging();
-            configure(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            new ClrActivityReconciliationFeature().ConfigureServices(services);
-            using var provider = services.BuildServiceProvider();
-            using var scope = provider.CreateScope();
-            var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
-            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
-        }
-    }
-
     [Fact]
     public async Task An_activity_the_host_cannot_run_keeps_its_catalog_row()
     {
@@ -101,7 +64,7 @@ public sealed class ClassRegistrationPublicationTests
             new ClrActivityReconciliationFeature().ConfigureServices(services);
             using var provider = services.BuildServiceProvider();
             using var scope = provider.CreateScope();
-            var row = Assert.Single(await scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>().Read(default),
+            var row = Assert.Single(await scope.ServiceProvider.GetRequiredService<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource>().Read(default),
                 row => row.ActivityTypeKey == "Elsa.Delay");
             var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
             return (row, registry.Find(row.ActivityTypeKey, row.Version)?.Unavailable);
@@ -112,58 +75,28 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(Confirm), "Elsa.Confirm")]
     [InlineData(typeof(Compensate), "Elsa.Compensate")]
     [InlineData(typeof(CompensationScope), "Elsa.CompensationScope")]
-    public async Task Compensation_declarations_keep_their_CLR_catalog_and_refuse_kernel_execution(Type activity, string key)
+    public async Task Compensation_declarations_stay_in_the_catalog_and_refuse_kernel_execution(Type activity, string key)
     {
         const string reason = "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow.";
-        using var baselineRoot = Build(services => services.AddSingleton(new RuntimeActivityRegistration(activity, _ => reason)));
-        using var installedRoot = Build(services => new ActivitiesCompensationFeature().ConfigureServices(services));
-        using var baseline = baselineRoot.CreateScope();
-        using var installed = installedRoot.CreateScope();
-        var provider = installed.ServiceProvider;
+        var services = new ServiceCollection().AddLogging();
+        new ActivitiesCompensationFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new ClrActivityReconciliationFeature().ConfigureServices(services);
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var provider = scope.ServiceProvider;
         var registry = provider.GetRequiredService<Activities.IActivityRegistry>();
         var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == key);
-        var previousRegistry = baseline.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-        var previous = Assert.Single(previousRegistry.All);
-        Assert.DoesNotContain(provider.GetServices<RuntimeActivityRegistration>(), declaration => declaration.ActivityType == activity);
         Assert.Same(activity, registration.ImplementationType);
-        Assert.Null(registration.BindingImplementationType);
-        Assert.Equal(previous.Descriptor.Version, registration.Descriptor.Version);
-        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
         Assert.Equal(reason, registration.Unavailable);
+        Assert.Single(await Assert.IsType<ClrActivityReconciliationSource>(Assert.Single(provider.GetServices<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource>())).Read(default), row => row.ActivityTypeKey == key);
 
-        var oldRow = await ReadRow(baseline.ServiceProvider);
-        var newRow = await ReadRow(provider);
-        Assert.IsType<ClrActivityDescriptor>(newRow.Descriptor);
-        Assert.Equal(JsonSerializer.Serialize(oldRow, JsonBaseline.Options), JsonSerializer.Serialize(newRow, JsonBaseline.Options));
-        Assert.Equal(Hash(oldRow), Hash(newRow));
-
-        var catalogRow = SecretBindingCompilerFixture.ClrActivityVersion(activity, version: registration.Descriptor.Version);
-        catalogRow.DescriptorPayload = JsonSerializer.SerializeToElement(newRow.Descriptor, JsonBaseline.Options);
-        catalogRow.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
-        {
-            Id = catalogRow.DefinitionId, ActivityTypeKey = key, Category = "Test"
-        };
-        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activity), [],
-            otherVersions: [catalogRow], installedRegistry: registry);
+        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activity), [activity], installedRegistry: registry);
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(executable);
         var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId).AsTask());
         Assert.Equal((executable.RootActivity.ExecutableNodeId, reason), (refusal.Node, refusal.Reason));
-        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => registration.Create(provider)).Message);
-
-        static ServiceProvider Build(Action<IServiceCollection> configure)
-        {
-            var services = new ServiceCollection().AddLogging();
-            configure(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            new ClrActivityReconciliationFeature().ConfigureServices(services);
-            return services.BuildServiceProvider();
-        }
-
-        async Task<ActivityVersionReconciliationModel> ReadRow(IServiceProvider services) =>
-            Assert.Single(await services.GetRequiredService<ClrActivityReconciliationSource>().Read(default),
-                row => row.ActivityTypeKey == key);
     }
 
     private static string Hash(ActivityVersionReconciliationModel row)
@@ -191,8 +124,7 @@ public sealed class ClassRegistrationPublicationTests
         var provider = scope.ServiceProvider;
         var registry = provider.GetRequiredService<Activities.IActivityRegistry>();
         var structures = new DefaultActivityStructureService(provider.GetServices<IActivityStructureHandler>());
-        var row = SecretBindingCompilerFixture.ClrActivityVersion(typeof(For), includeDeclaredInputDefaults: true,
-            registry.All.Single(registration => registration.Descriptor.Type == "Elsa.For").Descriptor.Version);
+        var row = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(For));
         row.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
         {
             Id = row.DefinitionId, ActivityTypeKey = "Elsa.For", Category = "Test"
@@ -208,12 +140,12 @@ public sealed class ClassRegistrationPublicationTests
                 installedRegistry: registry));
 
         Assert.Contains(SecretBindingDiagnostics.SecretBindingRefused(node.NodeId, input,
-            Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity).Message,
+            Activities.SecretBindingRefusalReason.PersistedByActivity).Message,
             refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_class_owned_catalog_preserves_Complete_and_the_two_disabled_BPMN_entries()
+    public async Task The_catalog_lists_Complete_and_the_two_disabled_BPMN_entries()
     {
         var services = new ServiceCollection().AddLogging();
         new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
@@ -224,24 +156,10 @@ public sealed class ClassRegistrationPublicationTests
         using var scope = root.CreateScope();
         var provider = scope.ServiceProvider;
         var registry = provider.GetRequiredService<Activities.IActivityRegistry>();
-        var declarations = provider.GetServices<RuntimeActivityRegistration>().ToArray();
-        var actual = (await provider.GetRequiredService<ClrActivityReconciliationSource>().Read(default)).ToArray();
+        var actual = (await Assert.IsType<ClrActivityReconciliationSource>(Assert.Single(provider.GetServices<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource>())).Read(default)).ToArray();
 
         Assert.Equal(3, actual.Length);
-        Assert.DoesNotContain(declarations, declaration => declaration.ActivityType == typeof(Complete));
-        Assert.Equal(2, declarations.Length);
-        Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>());
-        Assert.Single(provider.GetServices<IRecurringTriggerScheduleProvider>());
         Assert.Equal(RowJson(actual), RowJson(await ReadCatalog(registry)));
-
-        var baselineServices = new ServiceCollection().AddLogging();
-        baselineServices.AddSingleton(new RuntimeActivityRegistration(typeof(Complete)));
-        new ActivitiesBpmnFeature().ConfigureServices(baselineServices);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(baselineServices);
-        using var baselineRoot = baselineServices.BuildServiceProvider();
-        using var baselineScope = baselineRoot.CreateScope();
-        var legacyRegistry = baselineScope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-        Assert.Equal(RowJson(await ReadCatalog(legacyRegistry)), RowJson(actual));
 
         // Use the real composed declarations and descriptors with factories that fail if the projector calls them.
         var withForbiddenFactories = new Activities.ActivityRegistry(registry.All.Select(entry =>
@@ -269,82 +187,22 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal("elsa.bpmn.structure", process.Descriptor.Structure?.Kind);
         Assert.Null(decision.Descriptor.Structure);
 
-        Assert.All(actual, row =>
-        {
-            Assert.Equal(WellKnownRuntimeActivityConsumers.ClrActivity, row.ProviderKey);
-            Assert.Equal("2", row.ProviderSchemaVersion);
-            Assert.Equal(WellKnownRuntimeActivityConsumers.ClrActivity, row.ConsumerKey);
-            Assert.Equal("1", row.ConsumerSchemaVersion);
-            Assert.IsType<ClrActivityDescriptor>(row.Descriptor);
-        });
-        Assert.Equal(["Outcome", "Outcomes", "ComputedOutcome"],
-            actual.Single(row => row.ActivityTypeKey == "Elsa.Complete").Inputs.Select(input => input.Name));
-        Assert.Equal(["CanStartWorkflow"],
-            actual.Single(row => row.ActivityTypeKey == "Elsa.BpmnProcess").Inputs.Select(input => input.Name));
-        Assert.Equal(["Outcome"],
-            actual.Single(row => row.ActivityTypeKey == "Elsa.BpmnDecision").Inputs.Select(input => input.Name));
+        Assert.All(actual, row => Assert.Equal(Activities.ActivityRegistry.CatalogConsumer, row.ConsumerKey));
+        Assert.Equal(["outcome", "outcomes", "computedOutcome"], Inputs("Elsa.Complete"));
+        Assert.Equal(["CanStartWorkflow"], Inputs("Elsa.BpmnProcess"));
+        Assert.Equal(["Outcome"], Inputs("Elsa.BpmnDecision"));
 
-        var opaque = new Activities.ActivityRegistration(complete.Descriptor, _ => throw new InvalidOperationException("Catalog activation."));
-        var lookalike = Assert.Single(await ReadCatalog(new Activities.ActivityRegistry([opaque])));
-        Assert.Equal(Activities.ActivityRegistry.CatalogConsumer, lookalike.ConsumerKey);
-        Assert.Equal("1", lookalike.ProviderSchemaVersion);
+        IEnumerable<string> Inputs(string type) => actual.Single(row => row.ActivityTypeKey == type).Inputs.Select(input => input.Name);
 
         async Task<ActivityVersionReconciliationModel[]> ReadCatalog(Activities.IActivityRegistry registrations)
         {
-            var scanner = provider.GetRequiredService<IClrAssemblyScanner>();
             var options = provider.GetRequiredService<IOptions<ClrReconciliationOptions>>();
-            var source = new ClrActivityReconciliationSource(scanner, options, registrations);
+            var source = new ClrActivityReconciliationSource(options, registrations);
             return (await source.Read(default)).ToArray();
         }
 
         static string RowJson(IEnumerable<ActivityVersionReconciliationModel> rows) =>
             JsonSerializer.Serialize(rows.OrderBy(row => row.ActivityTypeKey), JsonBaseline.Options);
-    }
-
-    [Fact]
-    public async Task Class_owned_Complete_keeps_the_inline_hash_and_original_structural_placement_refusal()
-    {
-        var activity = typeof(Complete);
-        var services = new ServiceCollection().AddLogging();
-        new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-        using var root = services.BuildServiceProvider();
-        using var scope = root.CreateScope();
-        var registered = Assert.Single(scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);
-        // The existing compiler fixture deliberately freezes the published pin at 1.0.0.
-        var frozen = new Activities.ActivityRegistration(activity, registered.Descriptor with { Version = "1.0.0" },
-            _ => throw new InvalidOperationException("Publication activation."));
-        var newer = new Activities.ActivityRegistration(frozen.Descriptor with { Version = "1.0.1" },
-            _ => throw new InvalidOperationException("Publication activation."));
-        var registry = new Activities.ActivityRegistry([frozen, newer]);
-        Assert.Same(newer, registry.Find(registered.Descriptor.Type, "1.0.0"));
-        var node = SecretBindingCompilerFixture.Node(activity);
-        var baseline = await SecretBindingCompilerFixture.CompileAsync(node, [activity]);
-
-        // Supply the class-backed catalog separately so no well-known CLR type alias of Complete is installed in this compiler.
-        var catalogRow = SecretBindingCompilerFixture.ClrActivityVersion(activity);
-        catalogRow.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
-        {
-            Id = catalogRow.DefinitionId, ActivityTypeKey = registered.Descriptor.Type, Category = "Test"
-        };
-        var exact = await SecretBindingCompilerFixture.CompileAsync(node, [], otherVersions: [catalogRow], installedRegistry: registry);
-        Assert.Equal("sha256:2a0fb48013c1ce5775fb4bb5af6920a4a377507478d5189e146da7adaa50b50d", exact.Identity.ArtifactHash);
-        Assert.Equal(baseline.Identity.ArtifactHash, exact.Identity.ArtifactHash);
-        Assert.Null(exact.RootActivity.Structure);
-
-        var background = node with { ExecutionPlacement = ActivityExecutionPlacement.Background };
-        var baselineRefusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => SecretBindingCompilerFixture.CompileAsync(background, [activity]));
-        var exactRefusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => SecretBindingCompilerFixture.CompileAsync(background, [], otherVersions: [catalogRow], installedRegistry: registry));
-        Assert.Equal(baselineRefusal.Message, exactRefusal.Message);
-        Assert.Contains("VF-BG-001 (C1)", exactRefusal.Message, StringComparison.Ordinal);
-
-        var opaque = new Activities.ActivityRegistration(frozen.Descriptor, _ => throw new InvalidOperationException("Publication activation."));
-        var noFacts = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => SecretBindingCompilerFixture.CompileAsync(background, [], otherVersions: [catalogRow],
-                installedRegistry: new Activities.ActivityRegistry([opaque])));
-        Assert.NotEqual(exactRefusal.Message, noFacts.Message);
     }
 
     [Fact]
@@ -457,21 +315,11 @@ public sealed class ClassRegistrationPublicationTests
             new Activities.ActivityRegistry([registration, droppingInput]), """{"type_name":"replacement"}"""));
         Assert.Contains("does not preserve pinned input 'payload-custom'", pinRefusal.Message, StringComparison.Ordinal);
 
-        var keyedPolicy = new Activities.ActivityRegistration(typeof(RenamedInput), registration.Descriptor,
-            _ => throw new InvalidOperationException("Publication activation."), hasOpaqueFactory: true);
-        var keyedRefusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => CompileAsync(new Activities.ActivityRegistry([keyedPolicy]), """{"member_name":"cannot bind"}"""));
-        Assert.Contains("VF-COER-001", keyedRefusal.Message, StringComparison.Ordinal);
-        Assert.Contains("has member conversion without a class-bound factory", keyedRefusal.ToString(), StringComparison.Ordinal);
-        var keyedNullRefusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => CompileAsync(new Activities.ActivityRegistry([keyedPolicy]), "null"));
-        Assert.Contains("has member conversion without a class-bound factory", keyedNullRefusal.ToString(), StringComparison.Ordinal);
-
         async Task<WorkflowExecutable> CompileAsync(Activities.IActivityRegistry installed, string json) =>
             await SecretBindingCompilerFixture.CompileAsync(
                 new ActivityNode("renamed-member", catalog.Id,
                     [new ArgumentState(input.Key, ArgumentValue.FromClr(JsonSerializer.Deserialize<JsonElement>(json), "Literal"), null, null, null, null)], []),
-                [typeof(Payload)], otherVersions: [catalog], installedRegistry: installed);
+                [], otherVersions: [catalog], installedRegistry: installed);
     }
 
     [Fact]
@@ -491,11 +339,10 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal(rows, executable.RootActivity.ActivityContract!.Result.Type);
     }
 
-    [Theory]
-    [InlineData(nameof(RenamedInput.Unannotated))]
-    [InlineData("legacy-only")]
-    public void Missing_declared_input_members_do_not_fall_back_to_CLR_aliases(string key)
+    [Fact]
+    public void A_property_that_is_not_an_input_does_not_give_its_conversion_rules()
     {
+        const string key = nameof(RenamedInput.Unannotated);
         var services = Activities.ActivityServiceCollectionExtensions.AddActivity<RenamedInput>(new ServiceCollection());
         using var root = services.BuildServiceProvider();
         using var scope = root.CreateScope();
@@ -503,7 +350,7 @@ public sealed class ClassRegistrationPublicationTests
         var types = TestWellKnownTypeRegistry.Create();
         types.RegisterType(typeof(Payload), TypeAliasConvention.CanonicalAlias(typeof(Payload)));
         var compiler = new Elsa.Workflows.Publishing.Services.RuntimeInputBindingCompiler(types)
-            .WithConversionBoundary(typeof(RenamedInput), null, "alias-fixture", registration);
+            .WithConversionBoundary(null, "alias-fixture", registration);
         var input = new InputDefinition(key, key, TypeReferenceFactory.FromClrType(typeof(Payload), TypeAliasConvention.CanonicalAlias),
             null, key, null, true);
         var literal = new ArgumentState(key, ArgumentValue.FromClr(
@@ -547,10 +394,6 @@ public sealed class ClassRegistrationPublicationTests
 
         [JsonConversion(MemberMappings = ["unannotated_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload? Unannotated { get; set; }
-
-        [Elsa.Activities.Runtime.Core.Attributes.ActivityInput(Key = "legacy-only")]
-        [JsonConversion(MemberMappings = ["legacy_name=Name"], RefuseUnmatchedMembers = true)]
-        public Payload? LegacyOnly { get; set; }
 
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }

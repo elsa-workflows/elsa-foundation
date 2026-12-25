@@ -1,16 +1,34 @@
 [
   {
-    "version": "4.0.0-0",
-    "activityTypeKey": "Elsa.Examples.Migrated.WriteLine",
-    "displayName": "Migrated WriteLine example",
+    "version": "1.0.0",
+    "activityTypeKey": "Elsa.Examples.Migrated.Greeting",
+    "displayName": "Migrated greeting",
     "category": "Examples",
-    "description": "An Elsa 4 catalog activity backed by the built-in WriteLine runtime.",
-    "providerKey": "elsa.clr-activity",
+    "description": "A reusable activity that writes the text it is given.",
+    "providerKey": "elsa.activity-graph",
     "providerSchemaVersion": "1",
-    "consumerKey": "elsa.clr-activity",
+    "consumerKey": "elsa.graph-activity",
     "consumerSchemaVersion": "1",
     "descriptor": {
-      "typeAlias": "Elsa.WriteLine"
+      "rootActivity": {
+        "nodeId": "write-line",
+        "activityVersionId": "Elsa.WriteLine@4.0.0-0",
+        "inputs": [
+          {
+            "referenceKey": "text",
+            "value": {
+              "value": {
+                "referenceKey": "text"
+              },
+              "expressionType": "Input"
+            }
+          }
+        ],
+        "outputs": []
+      },
+      "variables": [],
+      "outputMappings": [],
+      "outcomeMappings": []
     },
     "inputs": [
       {
@@ -25,6 +43,20 @@
       }
     ],
     "outputs": [],
-    "designFacets": []
+    "designFacets": [
+      {
+        "kind": "elsa.outcomes",
+        "schemaVersion": "1",
+        "payload": {
+          "ports": [
+            {
+              "referenceKey": "done",
+              "name": "Done",
+              "type": "outcome"
+            }
+          ]
+        }
+      }
+    ]
   }
 ]

@@ -7,8 +7,7 @@ public interface IRuntimeRecoveryScanner
     /// <summary>
     /// Retains the original collection-shaped recovery surface. Implementations must honor
     /// <see cref="RuntimeRecoveryScanRequest.Limit"/>; callers that need to traverse beyond one bounded result
-    /// must use <see cref="ScanPageAsync"/> when the scanner advertises
-    /// <see cref="IRuntimeRecoveryPagedScanner"/>.
+    /// must use <see cref="ScanPageAsync"/>.
     /// </summary>
     ValueTask<IReadOnlyCollection<RuntimeRecoveryCandidate>> ScanAsync(RuntimeRecoveryScanRequest request, CancellationToken cancellationToken = default);
 

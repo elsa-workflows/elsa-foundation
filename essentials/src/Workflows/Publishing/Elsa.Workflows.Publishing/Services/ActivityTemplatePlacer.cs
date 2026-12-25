@@ -1,5 +1,3 @@
-extern alias ActivityContracts;
-
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Security.Cryptography;
 using System.Reflection;
@@ -9,7 +7,7 @@ using System.Text.Json.Serialization;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Primitives.Models;
@@ -18,9 +16,8 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -52,7 +49,7 @@ public sealed record ActivityTemplatePlacement(
     ExecutableNode Root,
     IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets,
     ExecutableLayoutSidecar LayoutSidecar,
-    IReadOnlyCollection<Elsa.Activities.Runtime.Core.Models.RuntimeRequirement> RuntimeRequirements)
+    IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeRequirement> RuntimeRequirements)
 {
     public IReadOnlyList<WorkflowExecutableActivityPresentationRecord> ActivityPresentation { get; init; } = [];
 }
@@ -74,25 +71,13 @@ public sealed class ActivityTemplatePlacer(
     IActivityStructureService activityStructureService,
     RuntimeInputBindingCompiler inputBindingCompiler,
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
-    IWellKnownTypeRegistry? typeRegistry = null,
     Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null,
+    IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null,
     IGlobalClrActivityMaterialReader? globalClrMaterials = null)
 {
-    private readonly IJavaScriptScriptOutcomeAnalyzer? _scriptOutcomeAnalyzer;
-    public ActivityTemplatePlacer(IActivityDefinitionVersionPublicationStore publications, IExecutableActivityTemplateReader templates,
-        IWorkflowExecutableSourceReferenceReader sourceReferences, IActivityPlacementHasher placementHasher,
-        IActivityStructureService activityStructureService, RuntimeInputBindingCompiler inputBindingCompiler,
-        RuntimeOutputCaptureCompiler outputCaptureCompiler, IWellKnownTypeRegistry? typeRegistry,
-        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver,
-        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer,
-        IGlobalClrActivityMaterialReader? globalClrMaterials = null)
-        : this(publications, templates, sourceReferences, placementHasher, activityStructureService,
-            inputBindingCompiler, outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, globalClrMaterials)
-    { _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer; }
-
     internal ActivityTemplatePlacer WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(publications, templates, sourceReferences, placementHasher, activityStructureService, compiler,
-            outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, _scriptOutcomeAnalyzer, globalClrMaterials);
+            outputCaptureCompiler, scriptVariableReadResolver, scriptOutcomeAnalyzer, globalClrMaterials);
 
     private static readonly JsonSerializerOptions OccurrenceSerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -107,23 +92,6 @@ public sealed class ActivityTemplatePlacer(
         options.PropertyNamingPolicy = null;
         options.MakeReadOnly();
         return options;
-    }
-
-    /// <summary>
-    /// Keeps the constructor shape from before the placer gained its type registry
-    /// (adding an optional parameter is binary-breaking, review checklist §E5). Without the registry, background
-    /// template nodes are checked from their pinned contract; admission and the worker check their CLR type.
-    /// </summary>
-    public ActivityTemplatePlacer(
-        IActivityDefinitionVersionPublicationStore publications,
-        IExecutableActivityTemplateReader templates,
-        IWorkflowExecutableSourceReferenceReader sourceReferences,
-        IActivityPlacementHasher placementHasher,
-        IActivityStructureService activityStructureService,
-        RuntimeInputBindingCompiler inputBindingCompiler,
-        RuntimeOutputCaptureCompiler outputCaptureCompiler)
-        : this(publications, templates, sourceReferences, placementHasher, activityStructureService, inputBindingCompiler, outputCaptureCompiler, null)
-    {
     }
 
     internal static ActivityTemplateDataSelectionFacts DescribeTemplateDataSelectionFacts(
@@ -551,10 +519,9 @@ public sealed class ActivityTemplatePlacer(
                     frame.OccurrenceOverlay?.InputContracts, frame.OccurrenceOverlay?.Structure)
                 : current.Node.ActivityContract;
             var indirectStateOnly = PinOccurrenceWorkflowState(current.Node, inputBindings, metadata);
-            var scriptType = typeRegistry is null ? null : BackgroundEligibilitySubject.ForPinnedNode(current.Node, typeRegistry).ActivityType;
-            var scriptKey = scriptType?.GetCustomAttribute<Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey
+            var scriptKey = RegistryActivityDescriptorReader.Read(current.Node.Descriptor)?.ScriptInput
                 ?? metadata.GetValueOrDefault(RuntimeMetadataKeys.ScriptResultInputKey);
-            metadata = ScriptResultMetadata.Pin(scriptKey, inputBindings, metadata, _scriptOutcomeAnalyzer,
+            metadata = ScriptResultMetadata.Pin(scriptKey, inputBindings, metadata, scriptOutcomeAnalyzer,
                 outputCaptures.ContainsKey("result"), current.Node.AuthoredActivityId).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
             if (frame.InClosedScope && isBoundary && frame.OccurrenceOverlay is not null)
                 PinOccurrenceScriptVariableAccess(scriptKey, inputBindings, metadata);
@@ -777,18 +744,15 @@ public sealed class ActivityTemplatePlacer(
     private bool PinOccurrenceWorkflowState(ExecutableNode source, IReadOnlyDictionary<string, RuntimeInputBinding> inputs,
         Dictionary<string, string> metadata)
     {
-        var type = typeRegistry is null ? null : BackgroundEligibilitySubject.ForPinnedNode(source, typeRegistry).ActivityType;
-        if (type is not null && Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsAccessedBy(type) &&
-            source.ActivityContract?.AccessesWorkflowState != true)
+        var registered = RegistryActivityDescriptorReader.Read(source.Descriptor);
+        if (registered is { AccessesWorkflowState: true } or { ScriptInput: not null } && source.ActivityContract?.AccessesWorkflowState != true)
             throw Rejected(source.AuthoredActivityId, "VF-STATE-002", "The activity's workflow-state capability must be independently pinned.");
         if (source.ActivityContract?.AccessesWorkflowState != true)
             return false;
         var effects = new ScriptWorkflowStateEffects { AccessesState = true, Conservative = true };
-        if (type is not null &&
-                 type.GetCustomAttribute<Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey is { } key &&
-                 inputs.TryGetValue(key, out var binding) && binding.LiteralValue is { ValueKind: JsonValueKind.String } script)
+        if (registered?.ScriptInput is { } key && inputs.TryGetValue(key, out var binding) && binding.LiteralValue is { ValueKind: JsonValueKind.String } script)
             effects = scriptVariableReadResolver?.Analyze("JavaScript", script.GetString()!, scriptBody: true)?.WorkflowState ?? effects;
-        if (type is not null && Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsDeclaredBy(type))
+        if (registered?.AccessesWorkflowState == true)
             effects = effects with { AccessesState = true, Conservative = true, IndirectOnly = false };
         if (effects.HasInvalidLiteralCall)
             throw Rejected(source.AuthoredActivityId, "VF-STATE-001", "A workflow-state call has invalid literal arguments or an undefined payload.");
@@ -797,14 +761,9 @@ public sealed class ActivityTemplatePlacer(
         return effects.IndirectOnly;
     }
 
-    private void EnsureTemplateNodeBackgroundEligible(ExecutableNode node)
+    private static void EnsureTemplateNodeBackgroundEligible(ExecutableNode node)
     {
-        var subject = typeRegistry is null
-            ? BackgroundEligibilitySubject.ForPinnedNode(node, activityType: null)
-            : BackgroundEligibilitySubject.ForPinnedNode(node, typeRegistry);
-        // A publishing shell need not host the runtime types a template provider pins (an agent designed without the
-        // agent runtime): what the contract shows is checked here, the CLR-type criteria at admission and on the worker.
-        if (BackgroundEligibility.CheckPublication(subject with { TypeCheckedAtRunTime = subject.ActivityType is null }) is { } refusal)
+        if (BackgroundEligibility.Check(BackgroundEligibilitySubject.ForPinnedNode(node)) is { } refusal)
             throw new InvalidOperationException(refusal.Message);
     }
 
@@ -833,7 +792,7 @@ public sealed class ActivityTemplatePlacer(
             captures[key] = capture;
 
         var metadata = ScriptResultMetadata.Pin(root.Metadata.GetValueOrDefault(RuntimeMetadataKeys.ScriptResultInputKey),
-            root.InputBindings, root.Metadata, _scriptOutcomeAnalyzer, captures.ContainsKey("result"), root.AuthoredActivityId);
+            root.InputBindings, root.Metadata, scriptOutcomeAnalyzer, captures.ContainsKey("result"), root.AuthoredActivityId);
 
         return new ExecutableNode(
             root.ExecutableNodeId,
@@ -888,8 +847,8 @@ public sealed class ActivityTemplatePlacer(
             slots[existingIndex] = merged;
     }
 
-    private static Elsa.Activities.Runtime.Core.Models.ActivityContract? StampBoundaryContract(
-        Elsa.Activities.Runtime.Core.Models.ActivityContract? contract,
+    private static Elsa.Workflows.Runtime.Core.Models.ActivityContract? StampBoundaryContract(
+        Elsa.Workflows.Runtime.Core.Models.ActivityContract? contract,
         RuntimeActivityDescriptor descriptor,
         string activityTypeKey,
         string activityVersion,
@@ -899,7 +858,7 @@ public sealed class ActivityTemplatePlacer(
         if (contract is null)
             return null;
 
-        return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+        return new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             activityTypeKey,
             activityVersion,
             contract.DescriptorKind,
@@ -941,7 +900,7 @@ public sealed class ActivityTemplatePlacer(
         var missing = frame.Publication.Contract.Inputs.Where(input => !supplied.ContainsKey(input.ReferenceKey)).ToArray();
         if (missing.Length == 0) return supplied;
         var completed = new Dictionary<string, RuntimeInputBinding>(supplied, StringComparer.Ordinal);
-        if (templateRoot.Descriptor.ConsumerKey is WellKnownRuntimeActivityConsumers.ClrActivity or Contracts.ActivityRegistry.CatalogConsumer)
+        if (templateRoot.Descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer)
         {
             var pinned = templateRoot.ActivityContract
                 ?? throw new InvalidOperationException("A class-backed template root requires its pinned input contract.");
@@ -987,7 +946,7 @@ public sealed class ActivityTemplatePlacer(
 
         // An occurrence inside a reusable activity is authored like any node, so the same secret refusals apply
         // to it against its template root's activity kind and type.
-        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot, inputStates);
+        RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot.Descriptor, inputStates);
         IEnumerable<ActivityInputContract> inputContracts = overlay.InputContracts ?? contract.Inputs.Values.ToArray();
         if (deferred is { Count: > 0 })
             inputContracts = inputContracts.Where(input => !deferred.Contains(input.Key));
@@ -1211,7 +1170,7 @@ public sealed class ActivityTemplatePlacer(
         ExecutableNode Root,
         IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets,
         IReadOnlyList<ExecutableLayoutBoundarySegment> LayoutSegments,
-        IReadOnlyCollection<Elsa.Activities.Runtime.Core.Models.RuntimeRequirement> RuntimeRequirements,
+        IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeRequirement> RuntimeRequirements,
         ActivityInvocationOrigin Origin,
         string? OccurrenceId,
         string? ParentOccurrenceId,

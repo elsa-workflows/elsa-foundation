@@ -118,7 +118,6 @@ public sealed record RuntimeCheckpointCommit(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuntimeIngressWaitOrigin? IngressWaitOrigin { get; init; }
 
-
     /// <summary>Validate that the exact wait condition belongs to this initial trigger-claim checkpoint.</summary>
     public void EnsureExactBookmarkResumeShape()
     {
@@ -631,19 +630,6 @@ public enum RuntimeWaitDependentIntentFailurePolicy
     CancelWait,
     KeepWaitingManualIntervention,
     Compensate
-}
-
-public enum RuntimeStateCategory
-{
-    WorkflowExecution,
-    Scheduler,
-    ActivityExecution,
-    ActivityExecutionInspection,
-    Bookmark,
-    DurableValue,
-    Incident,
-    Operational,
-    WorkflowDispatch
 }
 
 public enum RuntimeStateChangeOperation

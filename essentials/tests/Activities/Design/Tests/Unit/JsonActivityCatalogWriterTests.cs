@@ -35,11 +35,11 @@ public sealed class JsonActivityCatalogWriterTests : IDisposable
           {
             "version": "2.0.0",
             "activityTypeKey": "Acme.Activities.Log",
-            "providerKey": "elsa.clr-activity",
+            "providerKey": "elsa.activity-registry",
             "providerSchemaVersion": "1",
-            "consumerKey": "elsa.clr-activity",
+            "consumerKey": "elsa.activity-registry",
             "consumerSchemaVersion": "1",
-            "descriptor": { "typeAlias": "Acme.Activities.Log" },
+            "descriptor": { "type": "Acme.Activities.Log" },
             "inputs": [],
             "outputs": [],
             "designFacets": []

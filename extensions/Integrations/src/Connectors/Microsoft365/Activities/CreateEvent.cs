@@ -1,12 +1,11 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "calendar-plus")]
+[Activity("Microsoft365.CreateEvent", Icon = "calendar-plus")]
 [Version("1.0.0")]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
@@ -41,12 +40,11 @@ public sealed class CreateEvent(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared calendar the signed-in user can access. Default /me.")]
     public string? UserId { get; set; }
 
-    protected override async ValueTask<ActivityTransition<GraphEvent>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (string.IsNullOrWhiteSpace(Subject) || Start == default || End == default)
         {
-            return ActivityTransition.Fault<GraphEvent>(
-                new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "Create Event requires Subject, Start and End."));
+            return Fault(Microsoft365ErrorCodes.InvalidInput, "Create Event requires Subject, Start and End.");
         }
 
         try
@@ -79,11 +77,10 @@ public sealed class CreateEvent(
                     $"{Microsoft365Paths.UserRoot(UserId)}/events",
                     body,
                     Connection,
-                    context,
                     context.CancellationToken,
                     Microsoft365Scopes.CalendarsReadWrite)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete(GraphPayloads.ReadEvent(root));
+            return Complete(GraphPayloads.ReadEvent(root));
         }
         catch (Microsoft365ApiException exception)
         {

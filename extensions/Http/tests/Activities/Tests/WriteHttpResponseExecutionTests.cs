@@ -1,9 +1,8 @@
+using System.Text.Json;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
-using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 using static Elsa.Activities.Http.Tests.HttpResponseInstructionFixture;
 
 namespace Elsa.Activities.Http.Tests;
@@ -32,7 +31,7 @@ public sealed class WriteHttpResponseExecutionTests
             StatusCode = 202,
             Body = Text("accepted"),
             ContentType = "text/plain",
-            Headers = new Dictionary<string, string[]> { ["X-Custom"] = ["first", "second"] }
+            Headers = new Dictionary<string, string[]> { ["X-Custom"] = ["first"] }
         };
 
         var instruction = await ExecuteAsync(activity);
@@ -40,13 +39,29 @@ public sealed class WriteHttpResponseExecutionTests
         Assert.Equal(202, instruction.StatusCode);
         Assert.Equal("accepted", instruction.Body!.Value.GetString());
         Assert.Equal("text/plain", instruction.ContentType);
-        Assert.Equal(["first", "second"], instruction.Headers["X-Custom"]);
+        Assert.Equal(["first"], instruction.Headers["X-Custom"]);
     }
 
-    private static async Task<HttpResponseInstruction> ExecuteAsync(WriteHttpResponse activity)
+    [Fact]
+    public async Task A_header_keeps_every_value()
     {
-        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
-            new("wf-1", "invocation-1", "attempt-1", "node-write-response", CancellationToken.None));
-        return Assert.IsAssignableFrom<IActivityCompletionTransition<HttpResponseInstruction>>(transition).Result;
+        var response = await ExecuteAsync(new() { Headers = new Dictionary<string, string[]> { ["X-Custom"] = ["first", "second"] } });
+
+        Assert.Equal(["first", "second"], response.Headers!["X-Custom"]);
     }
+
+    [Fact]
+    public async Task A_header_the_host_owns_faults()
+    {
+        var transition = await RunAsync(new WriteHttpResponse { Headers = new Dictionary<string, string[]> { ["Set-Cookie"] = ["a=1"] } });
+
+        Assert.Equal("http.headers.invalid", transition.Fault?.Code);
+        Assert.Null(transition.Effects);
+    }
+
+    private static async Task<HttpResponseInstruction> ExecuteAsync(WriteHttpResponse activity) =>
+        (await RunAsync(activity)).Result!.Value.Deserialize<HttpResponseInstruction>(Elsa.Serialization.Core.JsonBaseline.Options)!;
+
+    private static async Task<ActivityTransition> RunAsync(IActivity activity) =>
+        await activity.ExecuteAsync(new("run-1", "write-response", "-", 0, "effect-1"));
 }

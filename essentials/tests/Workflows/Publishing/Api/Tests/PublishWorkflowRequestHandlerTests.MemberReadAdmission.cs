@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
@@ -5,8 +6,7 @@ using Elsa.Activities.Flowchart.Models;
 using Elsa.Activities.Sequence.Models;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Elsa.Activities.Graph.Design.Services;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -18,7 +18,6 @@ using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
@@ -323,24 +322,24 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private PublishWorkflowRequestHandler MemberReadHandler(WorkflowDefinitionVersion version, params ActivityDefinitionVersion[] extra)
     {
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(CustomerProducer), TypeAliasConvention.CanonicalAlias(typeof(CustomerProducer)));
         var versionStore = new FakeVersionStore(version);
         var activities = new FakeActivityVersionStore([_writeLineActivity, _sequenceActivity, CustomerProducerVersion, .. extra]);
         return Handler(null, TestCompiler.Create(versionStore, activities, _activityStructureService, registry,
             dataSelectionAnalyzer: TestCompiler.SourceAuthority(activities, _activityStructureService, memberReads: true)), versionStore);
     }
 
-    private static readonly ActivityDefinitionVersion CustomerProducerVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(CustomerProducer));
+    private static readonly ActivityDefinitionVersion CustomerProducerVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(CustomerProducer));
 
     public sealed record CustomerAddress(string Street);
 
     public sealed record CustomerRecord(string CustomerId, CustomerAddress Address);
 
     /// <summary>Produces a customer whose serialized members a reader selects from.</summary>
+    [Activity("Tests.CustomerProducer"), Version("1.0.0")]
     public sealed class CustomerProducer : Activity<CustomerRecord>
     {
-        protected override ValueTask<ActivityTransition<CustomerRecord>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(new CustomerRecord("c-1", new CustomerAddress("Main"))));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new CustomerRecord("c-1", new CustomerAddress("Main"))));
     }
 
 }

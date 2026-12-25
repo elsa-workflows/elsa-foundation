@@ -1,11 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Runtime.Core.Models;
-using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
-using Elsa.Activities.Testing;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Activities.Http.Tests.SendHttpRequestTestSupport;
@@ -42,7 +39,7 @@ public sealed class SendHttpRequestParityTests
         var completion = await SendAsync(host,
             requestHeaders: new Dictionary<string, string[]> { ["Accept"] = ["application/json", "text/plain"], ["X-Acme-Tenant"] = ["north"] });
 
-        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal("Done", completion.Outcome);
         var request = Assert.Single(_requests);
         Assert.Equal(["application/json", "text/plain"], request.Headers["Accept"]);
         Assert.Equal(["north"], request.Headers["X-Acme-Tenant"]);
@@ -55,7 +52,7 @@ public sealed class SendHttpRequestParityTests
 
         var completion = await SendAsync(host, requestHeaders: new Dictionary<string, string[]> { ["X-Acme-Trace"] = null! });
 
-        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal("Done", completion.Outcome);
         Assert.Single(_requests);
     }
 
@@ -66,7 +63,7 @@ public sealed class SendHttpRequestParityTests
 
         var completion = await SendAsync(host, content: "", contentType: "application/json");
 
-        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal("Done", completion.Outcome);
         var request = Assert.Single(_requests);
         Assert.Equal("", request.Body);
         Assert.Equal("application/json", request.MediaType);
@@ -87,7 +84,7 @@ public sealed class SendHttpRequestParityTests
 
         var completion = await SendAsync(host, content: "é", contentType: "text/plain; charset=iso-8859-1");
 
-        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal("Done", completion.Outcome);
         Assert.Equal(new byte[] { 0xe9 }, body);
         Assert.Equal("iso-8859-1", charset);
     }
@@ -98,18 +95,55 @@ public sealed class SendHttpRequestParityTests
     public async Task Invalid_content_type_faults_without_sending(string contentType, string message)
     {
         await using var host = NewHost();
-        var activity = ActivatorUtilities.CreateInstance<SendHttpRequest>(host);
-        activity.Url = new Uri("https://example.test/resource");
-        activity.Content = "body";
-        activity.ContentType = contentType;
 
-        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
-            new("wfexec-http", "actexec-http", "attempt-http", "node-send-http", CancellationToken.None));
+        var transition = await SendAsync(host, content: "body", contentType: contentType);
 
-        var fault = Assert.IsAssignableFrom<IActivityFaultTransition>(transition);
-        Assert.Equal("http.request.invalid", fault.Fault.Code);
-        Assert.Contains(message, fault.Fault.Message, StringComparison.Ordinal);
+        Assert.Equal("http.request.invalid", transition.Fault?.Code);
+        Assert.Contains(message, transition.Fault!.Message, StringComparison.Ordinal);
         Assert.Empty(_requests);
+    }
+
+    [Theory]
+    [InlineData("\"plain\"", "plain")]
+    [InlineData("""{"id":7}""", """{"id":7}""")]
+    [InlineData("42", "42")]
+    public void Content_that_is_not_text_is_its_JSON_text(string json, string expected) =>
+        Assert.Equal(expected, Read(nameof(SendHttpRequest.Content), json));
+
+    [Theory]
+    [InlineData("[200, \"404\"]", new[] { 200, 404 })]
+    [InlineData("204", new[] { 204 })]
+    public void Status_codes_read_as_numbers_or_text(string json, int[] expected) =>
+        Assert.Equal(expected, Read(nameof(SendHttpRequest.ExpectedStatusCodes), json));
+
+    [Theory]
+    [InlineData("250", 250)]
+    [InlineData("\"PT2S\"", 2_000)]
+    [InlineData("\"00:00:30\"", 30_000)]
+    public void A_timeout_reads_as_milliseconds_or_a_time_span(string json, int milliseconds) =>
+        Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), Read(nameof(SendHttpRequest.Timeout), json));
+
+    [Theory]
+    [InlineData(nameof(SendHttpRequest.Url), "6")]
+    [InlineData(nameof(SendHttpRequest.Url), "\"/relative\"")]
+    [InlineData(nameof(SendHttpRequest.Url), "\"ftp://example.test\"")]
+    [InlineData(nameof(SendHttpRequest.ExpectedStatusCodes), "[99]")]
+    [InlineData(nameof(SendHttpRequest.ExpectedStatusCodes), "[null]")]
+    [InlineData(nameof(SendHttpRequest.Timeout), "0")]
+    [InlineData(nameof(SendHttpRequest.Timeout), "\"1.00:00:00.001\"")]
+    [InlineData(nameof(SendHttpRequest.Timeout), "{}")]
+    public void An_input_that_names_no_request_is_refused_with_the_request_fault(string input, string json)
+    {
+        var refused = Assert.ThrowsAny<JsonException>(() => Read(input, json));
+
+        Assert.Equal("http.request.invalid", Assert.IsAssignableFrom<IRuntimeFaultClassification>(refused).FailureCode);
+        Assert.StartsWith($"The HTTP input '{input}' is invalid.", refused.Message, StringComparison.Ordinal);
+    }
+
+    private static object? Read(string input, string json)
+    {
+        var property = typeof(SendHttpRequest).GetProperty(input)!;
+        return JsonConversionContract.For(property.PropertyType, property).Read(JsonSerializer.Deserialize<JsonElement>(json), property.PropertyType);
     }
 
     [Fact]
@@ -119,7 +153,7 @@ public sealed class SendHttpRequestParityTests
 
         var completion = await SendAsync(host, contentType: "application/json");
 
-        Assert.Equal([ActivityOutcomes.Done], completion.Selection.ResolveNames());
+        Assert.Equal("Done", completion.Outcome);
         var request = Assert.Single(_requests);
         Assert.Null(request.Body);
         Assert.Null(request.MediaType);

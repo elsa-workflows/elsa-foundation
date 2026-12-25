@@ -6,8 +6,7 @@ using static Kernel.Graph.Tests.GraphHarness;
 namespace Kernel.Graph.Tests;
 
 /// <summary>
-/// Main's characterization byte-locks pinned to the reachability join (<c>FlowchartExecutionDeterminismCharacterizationTests</c>,
-/// CT-1 to CT-3), with main's golden blob, diagnostic sequence and race ids copied unchanged.
+/// The determinism byte-locks of the reachability join: a golden blob, its diagnostic sequence and the race ids.
 /// </summary>
 public sealed class FlowchartReachabilityDeterminismTests
 {

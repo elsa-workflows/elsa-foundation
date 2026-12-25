@@ -1,4 +1,3 @@
-using Elsa.Activities.Runtime.Core.Models;
 
 namespace Elsa.Activities.Http.Connections;
 
