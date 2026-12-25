@@ -15,8 +15,7 @@ public interface IEfModuleAssemblySource
 }
 
 /// <summary>
-/// Every assembly loaded into this process, across every <see cref="AssemblyLoadContext"/> — the same set
-/// the persistence tooling discovers modules from, and for the same reason: a Nuplane
+/// Every assembly loaded into this process, across every <see cref="AssemblyLoadContext"/>, because a Nuplane
 /// <c>HostIntegrated</c> package graph loads into a context of its own rather than the default one, so
 /// <c>AppDomain.CurrentDomain.GetAssemblies()</c> would silently miss exactly the modules a package
 /// installed later, which is the case the guard exists for — less every assembly the host's
