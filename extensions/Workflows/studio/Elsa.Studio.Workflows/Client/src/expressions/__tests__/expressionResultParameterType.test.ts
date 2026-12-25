@@ -70,13 +70,15 @@ describe("Expression result parameter types", () => {
     expect(requestSources).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a nullable answer nullable when nothing is walked", async () => {
-    expect(await resolve(orderShape({ isNullable: true }), []).type).toBeUndefined();
-    expect(await resolve(object("Order", {}), ["note"], shape("String", { isNullable: true })).type).toBeUndefined();
-  });
-
-  it("with member reads off, starts a required whole value's members from a non-null parent, as the server does", async () => {
-    expect(await resolve(orderShape({ isNullable: true }), ["total"]).type).toEqual({ alias: "Double", collectionKind: "Single" });
+  // Every authored value can be null, whatever its type (ADR 0045 section 2).
+  it.each([
+    ["a whole value", shape("Double", { isNullable: true }), [], undefined],
+    ["a whole value of unknown nullability", shape("Double", { isNullable: null }), [], undefined],
+    ["a member the server reads", orderShape(), ["total"], shape("Double", { isNullable: true })],
+    ["a member of the whole value", orderShape({}, { isNullable: true }), ["total"], undefined],
+    ["a member of a nullable whole value", orderShape({ isNullable: true, presence: "unknown" }), ["total"], undefined]
+  ] as const)("keeps the type of %s that can be null", async (_case, wholeShape, memberPath, focused) => {
+    expect(await resolve(wholeShape, memberPath, focused).type).toEqual({ alias: "Double", collectionKind: "Single" });
   });
 
   it("with member reads on, makes no second request when the server refuses the path for another reason", async () => {
@@ -94,13 +96,10 @@ describe("Expression result parameter types", () => {
     ["a protected parent", orderShape({ isSensitive: true }), ["total"]],
     ["a credential parent", orderShape({ isCredential: true }), ["total"]],
     ["a credential member", orderShape({}, { isCredential: true }), ["total"]],
-    ["a nullable member", orderShape({}, { isNullable: true }), ["total"]],
     ["an optional member", orderShape({}, { presence: "optional" }), ["total"]],
     ["a member the shape does not list", orderShape(), ["missing"]],
     ["a truncated member", orderShape({}, { state: "truncated" }), ["total"]],
-    ["a member of a nullable parent", orderShape({}, {}, { isNullable: true }), ["customer", "name"]],
     ["a member of an optional parent", orderShape({}, {}, { presence: "optional" }), ["customer", "name"]],
-    ["a member of a nullable whole value of unknown presence", orderShape({ isNullable: true, presence: "unknown" }), ["total"]],
     ["a member of an optional whole value", orderShape({ presence: "optional" }), ["total"]]
   ] as const)("with member reads off, is inconclusive for %s", async (_case, wholeShape, memberPath) => {
     expect(await resolve(wholeShape, memberPath).type).toBeUndefined();

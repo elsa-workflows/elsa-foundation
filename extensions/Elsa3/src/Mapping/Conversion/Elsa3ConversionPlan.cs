@@ -46,6 +46,9 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
     /// </summary>
     public List<Elsa3DroppedCapture> DroppedCaptures { get; } = [];
 
+    /// <summary>Loops that store their current value in a variable, with the variable's id (<see cref="Elsa3LoopCaptures"/>).</summary>
+    public List<(Elsa3Activity Loop, string VariableId)> LoopCaptures { get; } = [];
+
     /// <summary>The resolved authored workflow-variable types, retained from validation for reference lowering.</summary>
     public Dictionary<Elsa3Variable, Elsa.Primitives.Models.TypeReference> WorkflowVariableTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -89,6 +92,13 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
     public bool HasErrors => Diagnostics.Any(diagnostic => diagnostic.IsError);
 
     public Elsa3NodePlan? Find(Elsa3Activity node) => Nodes.GetValueOrDefault(node);
+
+    /// <summary><paramref name="id"/>, or the first numbered form of it that no node has.</summary>
+    public string UnusedNodeId(string id)
+    {
+        var taken = Nodes.Keys.Select(Elsa3ConversionDiagnostics.NodeId).ToHashSet(StringComparer.Ordinal);
+        return Enumerable.Range(1, int.MaxValue).Select(attempt => attempt == 1 ? id : $"{id}-{attempt}").First(candidate => !taken.Contains(candidate));
+    }
 
     /// <summary>The Elsa 3 name of a node's property, undoing normalization's rename to the Elsa 4 key.</summary>
     public string SourceName(Elsa3Activity node, string propertyName) =>

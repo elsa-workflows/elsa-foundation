@@ -13,8 +13,6 @@ and R4, and [the resolution contract](../../../../specs/188-workflow-secret-safe
 and its Compose reference shell select this bridge. Its `AddSecretsWorkflows` registration adds
 `SecretValueRuntimeResolver` as the scoped `IRuntimeSecretResolver`.
 
-General secret-bound activity input execution and the classic `SecretsWorkflows` and `ConnectionsWorkflows`
-selectors belong to the [pinned classic Workbench source](../../../../docs/contributing/workbench-compatibility-tests.md).
 Independent HTTP connector hosts can still use the `AddConnectionsWorkflows()` SDK registration.
 
 `IRuntimeSecretResolver` is a replacement contract with at most one implementation per container, and the runtime

@@ -1,14 +1,9 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Bot, Plus, RefreshCw } from "lucide-react";
+import { Bot } from "lucide-react";
 import { StudioHttpError, useOptionalAuthContext, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StatusChip, StudioAlert, StudioCollectionPage, StudioDialog, StudioDialogFooter, StudioField, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import {
-  SkeletonRows, StatusChip, StudioAlert, StudioButton, StudioCollectionEmptyState, StudioCollectionFooter, StudioCollectionToolbar, StudioDataGrid,
-  StudioDialog, StudioDialogFooter, StudioField, StudioPage, StudioPageHeader, StudioResultState, StudioSearchInput, StudioTimestamp, type StudioDataGridColumn
-} from "@elsa-workflows/studio-ui";
-import {
-  createAgent, getAgentAuthoring, listAgents, agentProviderKey, type AgentRow, type AgentAuthoring
+  createAgent, getAgentAuthoring, listAgents, agentProviderKey, type AgentPage, type AgentRow, type AgentAuthoring
 } from "./agentsApi";
 import { agentRowPath, agentWorkspaceDraftPath, publishedVersion } from "./agentWorkspaceRoutes";
 export { activityDefinitionPath, activityDefinitionVersionPath, agentRowPath, agentWorkspaceDraftPath } from "./agentWorkspaceRoutes";
@@ -19,83 +14,56 @@ const pageSize = 25;
 /** The activity design API writes enum values in camelCase; compare them without regard to case, as the generic client does. */
 const isEnumValue = (value: string | null | undefined, expected: string) => value?.toLowerCase() === expected.toLowerCase();
 
-type Collection =
-  | { kind: "loading" }
-  | { kind: "denied" }
-  | { kind: "error" }
-  | { kind: "ready"; items: AgentRow[]; totalCount: number; continuation: string | null; loadingMore: boolean; moreFailed: boolean; restart: Restart };
-
-/** Why a continuation cannot be used: its retained snapshot expired, or it no longer matches this filter and authorization. */
-type Restart = "expired" | "changed" | null;
-
 // Creating a definition needs the Activities Design manage permission; the server stays authoritative.
 const createPermissions = ["*", "activities/design:manage"];
 
-/** The server answers an expired snapshot with 410, and a cursor from another filter or authorization with 400 cursor-invalid. */
-function restartReason(error: unknown): Restart {
-  if (!(error instanceof StudioHttpError)) return null;
-  if (error.status === 410) return "expired";
-  const problem = error.payload && typeof error.payload === "object" ? error.payload as { errorCode?: unknown } : {};
-  return error.status === 400 && problem.errorCode === "activity.management.cursor-invalid" ? "changed" : null;
+const isDenied = (error: unknown) => error instanceof StudioHttpError && (error.status === 401 || error.status === 403);
+
+function loadProblem(error: unknown) {
+  if (isDenied(error)) return "You don't have permission to view agents.";
+  // The server answers an expired list with 410, and a cursor from another search or authorization with 400.
+  if (error instanceof StudioHttpError && (error.status === 410 || error.status === 400)) return "The list has changed since it was loaded.";
+  return "The server could not list agents.";
 }
 
 /**
- * The module-owned Agents collection over the generic activity definitions API. The server filters by the agent
- * provider, searches, counts and pages; nothing is filtered after paging. Editing, publication and history open the
- * Agent workspace, which uses the generic activity editor for revisions and permissions.
+ * Lists the activity definitions of the agent provider. The server filters, searches, counts and pages.
+ * Editing, publication and history open the Agent workspace.
  */
 export function AgentsPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
-  useStudioTimeZone();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [collection, setCollection] = useState<Collection>({ kind: "loading" });
-  const [authoring, setAuthoring] = useState<AgentAuthoring | null | "loading">("loading");
+  const [page, setPage] = useState<Pick<AgentPage, "items" | "totalCount" | "continuation">>({ items: [], totalCount: 0 });
+  const [loading, setLoading] = useState<"list" | "more" | null>("list");
+  const [error, setError] = useState<string | null>(null);
+  const [authoring, setAuthoring] = useState<AgentAuthoring | null>(null);
   const [creating, setCreating] = useState(false);
-  const newAgentRef = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
-  const countRef = useRef<HTMLParagraphElement>(null);
-  // The reload whose outcome takes focus, by its sequence number: its result, or Retry when it fails. Any later load cancels it.
-  const focusAfterLoad = useRef(0);
-  const retryRef = useRef<HTMLButtonElement>(null);
-  const resultRef = useRef<HTMLDivElement>(null);
-  const sequence = useRef(0);
+  const request = useRef(0);
   const session = useOptionalAuthContext()?.session;
   const mayCreate = session?.status !== "authenticated" || createPermissions.some(permission => session.permissions.includes(permission));
-
-  useEffect(() => {
-    if (!creating && restoreFocus.current) { restoreFocus.current = false; newAgentRef.current?.focus(); }
-  }, [creating]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => setQuery(search.trim()), 250);
     return () => window.clearTimeout(handle);
   }, [search]);
 
-  const loadFirst = useCallback(async () => {
-    const current = ++sequence.current;
-    setCollection({ kind: "loading" });
+  const load = useCallback(async (cursor?: string) => {
+    const current = ++request.current;
+    setLoading(cursor ? "more" : "list");
+    setError(null);
     try {
-      const page = await listAgents(context, { limit: pageSize, search: query });
-      if (current !== sequence.current) return;
-      setCollection({ kind: "ready", items: page.items, totalCount: page.totalCount, continuation: page.hasMore ? page.continuation ?? null : null, loadingMore: false, moreFailed: false, restart: null });
-    } catch (error) {
-      if (current !== sequence.current) return;
-      setCollection({ kind: error instanceof StudioHttpError && (error.status === 401 || error.status === 403) ? "denied" : "error" });
+      const next = await listAgents(context, { limit: pageSize, search: query, cursor });
+      if (current !== request.current) return;
+      setPage(previous => cursor ? { ...next, items: [...previous.items, ...next.items] } : next);
+    } catch (cause) {
+      if (current !== request.current) return;
+      if (isDenied(cause)) setPage({ items: [], totalCount: 0 });
+      setError(loadProblem(cause));
     }
+    setLoading(null);
   }, [context, query]);
 
-  useEffect(() => { void loadFirst(); }, [loadFirst]);
-  useEffect(() => {
-    if (collection.kind === "loading" || focusAfterLoad.current === 0) return;
-    // Only focus the control that started the reload would otherwise lose: never take it from where the author moved.
-    const lost = !document.activeElement || document.activeElement === document.body;
-    if (focusAfterLoad.current === sequence.current && lost)
-      (collection.kind === "ready" ? countRef.current : retryRef.current ?? resultRef.current)?.focus();
-    focusAfterLoad.current = 0;
-  }, [collection]);
-  const reload = () => { focusAfterLoad.current = sequence.current + 1; void loadFirst(); };
-
-  const open = (row: AgentRow) => navigate(agentRowPath(row));
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -105,126 +73,47 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
     return () => abort.abort();
   }, [context]);
 
-  const loadMore = async () => {
-    if (collection.kind !== "ready" || !collection.continuation || collection.loadingMore) return;
-    const current = sequence.current;
-    setCollection({ ...collection, loadingMore: true, moreFailed: false, restart: null });
-    try {
-      const page = await listAgents(context, { limit: pageSize, search: query, cursor: collection.continuation });
-      if (current !== sequence.current) return;
-      setCollection(previous => previous.kind !== "ready" ? previous : {
-        ...previous, items: [...previous.items, ...page.items], totalCount: page.totalCount,
-        continuation: page.hasMore ? page.continuation ?? null : null, loadingMore: false
-      });
-    } catch (error) {
-      if (current !== sequence.current) return;
-      // A continuation that cannot be used is said so, and the author restarts; snapshots are never mixed or totals silently replaced.
-      const restart = restartReason(error);
-      setCollection(previous => previous.kind !== "ready" ? previous : { ...previous, loadingMore: false, moreFailed: !restart, restart, continuation: restart ? null : previous.continuation });
-    }
-  };
-
-  const canCreate = mayCreate && authoring !== "loading" && authoring !== null;
-  const columns: StudioDataGridColumn<AgentRow>[] = [
-    { id: "name", header: "Agent", render: row => (
-      <span className="agent-row-name">
-        <strong>{row.definition.displayName}</strong>
-        {row.definition.description ? <small>{row.definition.description}</small> : null}
-      </span>
-    ) },
-    { id: "latest", header: "Latest version", render: row => <AgentLatestVersion row={row} /> },
-    { id: "published", header: "Published version", render: row => <AgentPublishedVersion row={row} /> },
-    { id: "authority", header: "Defined in", render: row => <AgentAuthority row={row} /> },
-    { id: "updated", header: "Updated", render: row => <StudioTimestamp value={row.updatedAt} fallback="Unavailable" invalidFallback="Unavailable" /> }
-  ];
-
-  return (
-    <StudioPage className="agent-agents-page" data-testid="agents-page">
-      <StudioPageHeader
-        title="Agents"
-        icon={<Bot aria-hidden="true" />}
-        description="Agents you define here or in configuration. Each one is a reusable activity with typed inputs and results that workflows and BPMN processes can use."
-        refresh={{ id: "agents", label: "Refresh agents", refreshing: collection.kind === "loading", disabled: creating, autoRefresh: true, onRefresh: loadFirst }}
-        actions={canCreate ? <StudioButton ref={newAgentRef} variant="primary" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> New agent</StudioButton> : null} />
-
-      <StudioCollectionToolbar>
-        <StudioSearchInput aria-label="Search agents" placeholder="Search agents" value={search} onChange={event => setSearch(event.target.value)} />
-      </StudioCollectionToolbar>
-
-      {collection.kind === "loading" ? <SkeletonRows /> : null}
-      {collection.kind === "denied" ? <div ref={resultRef} tabIndex={-1} role="region" aria-label="You can't view agents"><StudioResultState title="You can't view agents" description="Your account has no permission to read activity definitions here." /></div> : null}
-      {collection.kind === "error" ? (
-        <StudioResultState title="Agents are unavailable" description="The server could not list agents."
-          actions={<StudioButton ref={retryRef} onClick={reload}><RefreshCw aria-hidden="true" /> Retry</StudioButton>} />
-      ) : null}
-      {collection.kind === "ready" ? (
-        <>
-          {collection.items.length === 0 ? <StudioCollectionEmptyState headingLevel={3} icon={<Bot aria-hidden="true" />}
-              title={query ? "No matching agents" : "No agents yet"}
-              description={query ? "Try a different name or clear your search." : canCreate ? "Create an agent to use it in workflows." : "Agents will appear here when available."}
-              actions={query ? <StudioButton onClick={() => setSearch("")}>Clear search</StudioButton> : canCreate ? <StudioButton variant="primary" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> Create agent</StudioButton> : undefined} /> : <StudioDataGrid columns={columns} items={collection.items} getKey={row => row.definition.definitionId}
-            onSelect={row => void open(row)}
-            gridColumns="minmax(12rem, 2fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) minmax(7rem, auto)" />}
-          <StudioCollectionFooter>
-          <p ref={countRef} tabIndex={-1} className="agent-collection-count" role="status">{collection.totalCount === 1 ? "1 agent" : `${collection.totalCount.toLocaleString()} agents`}</p>
-          {collection.continuation || collection.moreFailed || collection.restart ? (
-            <div>
-              {collection.moreFailed ? <StudioAlert tone="warning">More agents could not be loaded.</StudioAlert> : null}
-              {collection.restart ? <StudioAlert tone="warning">{collection.restart === "expired"
-                ? "This list has expired since it was loaded, so it cannot continue. Reload it to see the current agents."
-                : "Your access or this list's filter changed since it was loaded, so it cannot continue. Reload it to see the current agents."}</StudioAlert> : null}
-              {collection.restart
-                ? <StudioButton onClick={reload}><RefreshCw aria-hidden="true" /> Reload from the start</StudioButton>
-                : <StudioButton disabled={collection.loadingMore} onClick={() => void loadMore()}>{collection.loadingMore ? "Loading…" : "Load more"}</StudioButton>}
-            </div>
-          ) : null}
-          </StudioCollectionFooter>
-        </>
-      ) : null}
-      {creating && canCreate ? <CreateAgentForm context={context} authoring={authoring}
-        onCancel={() => { restoreFocus.current = true; setCreating(false); }}
-        onCreated={(definitionId, draftId) => { setCreating(false); navigate(agentWorkspaceDraftPath(definitionId, draftId)); }} /> : null}
-    </StudioPage>
-  );
+  const { continuation } = page;
+  return <>
+    <StudioCollectionPage title="Agents"
+      description="Each agent is a reusable activity with typed inputs and results. Define agents here or in configuration."
+      resource={{ singular: "agent", plural: "agents" }} items={page.items} getKey={row => row.definition.definitionId}
+      loading={loading === "list" || search.trim() !== query} error={error} onRefresh={() => load()}
+      create={mayCreate && authoring ? { onCreate: () => setCreating(true) } : undefined}
+      search={{ value: search, onChange: setSearch }}
+      onOpen={row => navigate(agentRowPath(row))}
+      paging={{ totalCount: page.totalCount, loadingMore: loading === "more", onLoadMore: continuation ? () => void load(continuation) : undefined }}
+      empty={{ icon: <Bot size={20} />, description: "An agent uses a model to do one task in your workflows." }}
+      columns={[
+        { id: "name", header: "Name", render: row => row.definition.displayName },
+        { id: "status", header: "Status", kind: "status", render: row => <AgentStatus row={row} /> },
+        { id: "latest", header: "Latest version", render: latestVersion },
+        { id: "source", header: "Defined in", render: definedIn },
+        { id: "updated", header: "Updated", priority: "low", render: row => <StudioTimestamp value={row.updatedAt} format="date-time" fallback="Unavailable" invalidFallback="Unavailable" /> }
+      ]} />
+    {creating && authoring ? <CreateAgentForm context={context} authoring={authoring} onCancel={() => setCreating(false)}
+      onCreated={(definitionId, draftId) => { setCreating(false); navigate(agentWorkspaceDraftPath(definitionId, draftId)); }} /> : null}
+  </>;
 }
 
-function AgentLatestVersion({ row }: { row: AgentRow }) {
-  useStudioTimeZone();
-  const { head, draftCount } = row.lifecycle;
-  const latest = head?.providerKey === agentProviderKey ? head
-    : row.lifecycle.recommendation?.providerKey === agentProviderKey ? row.lifecycle.recommendation : null;
-  const latestIsAnotherActivity = head && head.providerKey !== agentProviderKey;
-  return (
-    <span className="agent-row-version">
-      {latest ? <>{latest.version}{!isEnumValue(latest.lifecycle, "Active") ? <StatusChip tone="warning">{latest.lifecycle.toLowerCase()}</StatusChip> : null}</>
-        : <span>{head ? "No Agent version" : "No version yet"}</span>}
-      {latestIsAnotherActivity ? <small>Latest version belongs to another kind of activity</small> : null}
-      {draftCount > 0 ? <small>{draftCount === 1 ? "1 draft" : `${draftCount} drafts`} in this definition</small> : null}
-    </span>
-  );
-}
-
-function AgentPublishedVersion({ row }: { row: AgentRow }) {
+function AgentStatus({ row }: { row: AgentRow }) {
   const published = publishedVersion(row);
-  return (
-    <span className="agent-row-version">
-      {!published ? <StatusChip tone="warning">Not published</StatusChip>
-        : isEnumValue(published.lifecycle, "Active") ? <StatusChip tone="success">Published {published.version}</StatusChip>
-        : <StatusChip tone="warning">{published.version} {published.lifecycle.toLowerCase()}</StatusChip>}
-    </span>
-  );
+  if (!published) return <StatusChip tone="warning">Not published</StatusChip>;
+  return isEnumValue(published.lifecycle, "Active")
+    ? <StatusChip tone="success">Published {published.version}</StatusChip>
+    : <StatusChip tone="warning">{published.version} {published.lifecycle.toLowerCase()}</StatusChip>;
 }
 
-function AgentAuthority({ row }: { row: AgentRow }) {
+/** A definition can also hold versions of another kind of activity. Only Agent versions count here. */
+function latestVersion({ lifecycle: { head, recommendation, draftCount } }: AgentRow) {
+  const latest = [head, recommendation].find(version => version?.providerKey === agentProviderKey);
+  const drafts = draftCount === 0 ? "" : draftCount === 1 ? "1 draft" : `${draftCount} drafts`;
+  return [latest?.version, drafts].filter(Boolean).join(", ") || "None";
+}
 
-  const allowed = (name: string) => row.actions.some(action => action.action === name && action.allowed);
-  const configuration = isEnumValue(row.definition.contentAuthority.kind, "ProviderSource");
-  return (
-    <span className="agent-row-authority">
-      <span>{configuration ? "Configuration" : "Studio"}</span>
-      {!allowed("edit-definition") ? <small>{allowed("fork-definition") ? "Read-only; fork it to change it" : configuration ? "Read-only" : "Read-only for you"}</small> : null}
-    </span>
-  );
+function definedIn(row: AgentRow) {
+  const place = isEnumValue(row.definition.contentAuthority.kind, "ProviderSource") ? "Configuration" : "Studio";
+  return row.actions.some(action => action.action === "edit-definition" && action.allowed) ? place : `${place}, read-only`;
 }
 
 function CreateAgentForm({ context, authoring, onCancel, onCreated }: {

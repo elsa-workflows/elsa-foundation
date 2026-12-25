@@ -14,7 +14,10 @@ internal static partial class Elsa3FlowchartGraphBuilder
     /// <summary>The joins of the flowchart (spec 239 G-4, G-5, R-6): which convert, which become a Parallel, which are refused.</summary>
     private sealed partial class Graph
     {
-        /// <summary>Refuses each join Elsa 4 cannot run alike, and returns the first-wins joins that become a Parallel.</summary>
+        /// <summary>
+        /// Refuses each join Elsa 4 cannot run alike, cuts off what follows a join that never runs, and returns the first-wins
+        /// joins that become a Parallel.
+        /// </summary>
         private List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)> CheckJoins(List<Edge> edges, List<Edge> forward, Elsa3Activity? start)
         {
             var races = new List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)>();
@@ -32,16 +35,29 @@ internal static partial class Elsa3FlowchartGraphBuilder
 
                 switch (mode)
                 {
-                    case JoinMode.WaitAny when ConcurrentPair(forward, join, inbound):
-                        var branches = StraightBranches(edges, join);
+                    case JoinMode.WaitAny when ConcurrentEdges(forward, join, inbound) is { Count: > 0 } concurrent:
+                        // A path that only runs instead of the branches never meets them here.
+                        var alternatives = inbound.Except(concurrent).ToArray();
+                        var branches = StraightBranches(edges.Except(alternatives).ToList(), join);
                         // The start node must stay an activity of the flowchart itself.
                         var movesStart = ReferenceEquals(join, start) || branches?.Any(branch => branch.Contains(start)) == true;
-                        if (!movesStart && branches?.All(branch => branch.Any(node => Elsa3FirstBranchWins.Waits(plan, node))) == true)
+                        if (!movesStart && alternatives.Length == 0 && branches?.All(branch => branch.Any(node => Elsa3FirstBranchWins.Waits(plan, node))) == true)
                             races.Add((join, branches));
                         else if (branches?.All(branch => branch.Count == 1 && Elsa3FirstBranchWins.AllRun(plan, branch)) != true)
                             JoinError(joinPlan,
                                 $"Join '{NodeId(join)}' goes on with the first branch that arrives and cancels the others. That converts only when the branches start at one point and lead straight to the join, and either each waits for something on the way or each is one activity that never waits. The workflow must start before the branches.",
                                 "In Elsa 3, let every branch start at the same activity or fork, hold a waiting activity (an event or a delay, for example), and reach the join without a decision, a loop or a connection from elsewhere: put a decision after the join, or inside an If. Clear 'Can start workflow' on the join and on the activities of its branches. Or set the join to WaitAll or WaitAllActive. Then run the migration again.");
+                        break;
+                    case JoinMode.WaitAll when edges.Count == forward.Count && NeverRuns(forward, join):
+                        foreach (var edge in edges.Where(edge => ReferenceEquals(edge.Source, join)).ToArray())
+                        {
+                            EdgeWarning(DeadConnectionRemoved, edge,
+                                $"Join '{NodeId(join)}' waits for all of its connections, but a decision before it follows only one way. So Elsa 3 never runs the join or follows connection {edge.Index}; it is removed.",
+                                "No action is needed to keep the workflow as it is. If the activities after the join must run, set the join to WaitAllActive in Elsa 3 and run the migration again.");
+                            edges.Remove(edge);
+                            forward.Remove(edge);
+                        }
+
                         break;
                     case JoinMode.WaitAll when !AllBranchesRun(forward, join, inbound):
                         JoinError(joinPlan,
@@ -134,23 +150,54 @@ internal static partial class Elsa3FlowchartGraphBuilder
                 .Select(group => group.ToArray())
                 .Where(group => group.Length > 1);
 
-        /// <summary>Whether two inbound connections of <paramref name="join"/> can be live at the same time (conservative).</summary>
-        private bool ConcurrentPair(List<Edge> forward, Elsa3Activity join, IReadOnlyList<Edge> inbound)
+        /// <summary>The inbound connections of <paramref name="join"/> that can be live together with another one (conservative).</summary>
+        private HashSet<Edge> ConcurrentEdges(List<Edge> forward, Elsa3Activity join, IReadOnlyList<Edge> inbound)
         {
+            var concurrent = new HashSet<Edge>(ReferenceEqualityComparer.Instance);
             if (inbound.Count < 2)
-                return false;
+                return concurrent;
             foreach (var group in FanOutGroups(forward))
             {
                 var reachedBy = group.Select(lane => InboundReachedBy(forward, lane, join, inbound)).ToArray();
                 for (var first = 0; first < reachedBy.Length; first++)
                 for (var second = first + 1; second < reachedBy.Length; second++)
                 {
-                    if (reachedBy[first].Any(a => reachedBy[second].Any(b => !ReferenceEquals(a, b))))
-                        return true;
+                    foreach (var (a, b) in reachedBy[first].SelectMany(a => reachedBy[second], (a, b) => (a, b)))
+                    {
+                        if (ReferenceEquals(a, b))
+                            continue;
+                        concurrent.Add(a);
+                        concurrent.Add(b);
+                    }
                 }
             }
 
-            return false;
+            return concurrent;
+        }
+
+        /// <summary>
+        /// Whether no run can follow every connection into <paramref name="join"/>: one connection needs one outcome of a
+        /// decision and another connection needs its other outcome. Holds only for a flowchart without loops.
+        /// </summary>
+        private bool NeverRuns(List<Edge> forward, Elsa3Activity join) =>
+            _children.Where(child => StringComparer.Ordinal.Equals(child.Type, "Elsa.FlowDecision")).Any(decision =>
+                forward.Where(edge => ReferenceEquals(edge.Source, decision)).Select(edge => edge.Port).Distinct(StringComparer.Ordinal)
+                    .Count(port => NeedsOutcome(forward, join, decision, port)) > 1);
+
+        /// <summary>Whether a connection into <paramref name="join"/> is out of reach without <paramref name="port"/> of <paramref name="decision"/>.</summary>
+        private bool NeedsOutcome(List<Edge> forward, Elsa3Activity join, Elsa3Activity decision, string port)
+        {
+            var others = forward.Where(edge => !(ReferenceEquals(edge.Source, decision) && StringComparer.Ordinal.Equals(edge.Port, port))).ToArray();
+            var reached = _children.Where(child => StartsRuns(child) || !forward.Any(edge => ReferenceEquals(edge.Target, child)))
+                .ToHashSet<Elsa3Activity>(ReferenceEqualityComparer.Instance);
+            var pending = new Queue<Elsa3Activity>(reached);
+            while (pending.TryDequeue(out var node))
+            {
+                foreach (var edge in others.Where(edge => ReferenceEquals(edge.Source, node) && reached.Add(edge.Target)))
+                    pending.Enqueue(edge.Target);
+            }
+
+            return forward.Any(edge => ReferenceEquals(edge.Target, join) && !(others.Contains(edge) && reached.Contains(edge.Source)));
         }
 
         /// <summary>The inbound connections of <paramref name="join"/> reachable through <paramref name="lane"/> without passing the join.</summary>

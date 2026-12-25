@@ -1,7 +1,6 @@
 using System.Net;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
 using Elsa.Integrations.Connectors.Slack;
+using Elsa.Connections.Core;
 using Elsa.Integrations.Connectors.Slack.Activities;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;

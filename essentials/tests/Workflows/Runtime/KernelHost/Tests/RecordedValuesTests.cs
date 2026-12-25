@@ -83,6 +83,15 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_reusable_activity_records_no_value_for_an_output_that_it_did_not_write()
+    {
+        var run = await RunAsync(WithValueRecording(Executable(
+            Sequence("root", MappingStructureTests.Graph("approve", out _, writesResult: false)), Variable("v-out", "out"))));
+
+        Assert.Equal(["Output echo = 7"], (await DescribeAsync(run, "approve")).Where(value => value.StartsWith("Output", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task A_host_that_does_not_record_overrules_the_workflow()
     {
         var run = await RunAsync(WithValueRecording(Orders()), hostRecords: false);

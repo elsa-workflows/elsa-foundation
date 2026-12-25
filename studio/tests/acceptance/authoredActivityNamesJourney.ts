@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -30,7 +31,6 @@ export async function authoredActivityNamesJourney(page: Page, info: TestInfo, c
     name: `Authored names ${info.project.name} ${Date.now()}`, initialState: state,
     activityPresentation: names.map((displayName, index) => ({ nodeId: `named-${index}`, displayName: index === 0 ? "Before rename" : displayName }))
   });
-  let runId: string | undefined;
   try {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     const card = page.locator('.wf-sequence-step[data-id="named-0"]');
@@ -63,19 +63,15 @@ export async function authoredActivityNamesJourney(page: Page, info: TestInfo, c
     for (const [index, name] of names.entries()) await expect(canvas.locator(`[data-id="named-${index}"] .wf-sequence-title`)).toHaveText(name);
     await capture(page, info, "authored-executable");
     const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
-    runId = started.workflowExecutionId;
-    let executionId: string | undefined;
-    await expect.poll(async () => {
-      const run = await api<{ instance: { status: string }; activities: { executableNodeId: string; activityExecutionId: string }[] }>(`/runtime/workflows/instances/${runId}`);
-      executionId = run.activities.find(item => item.executableNodeId === "named-0")?.activityExecutionId;
-      return run.instance.status;
-    }).toBe("Completed");
+    const run = `/runtime/workflows/instances/${started.workflowExecutionId}`;
+    await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId)).toBe("Completed");
+    const executions = await api<{ items: { execution: { authoredActivityId: string; activityExecutionId: string } }[] }>(`${run}/activity-executions`);
+    const executionId = executions.items.find(item => item.execution.authoredActivityId === "named-0")?.execution.activityExecutionId;
     expect(executionId).toBeTruthy();
-    await page.goto(studioBackendLink(page, `/workflows/instances/${runId}?selected=${executionId}`));
+    await page.goto(studioBackendLink(page, `/workflows/instances/${started.workflowExecutionId}?selected=${executionId}`));
     await expect(page.locator(".wf-activity-overview-title h4")).toHaveText(names[0]);
     await capture(page, info, "authored-run");
   } finally {
-    if (runId) await api(`/runtime/workflows/instances/${runId}`, "DELETE");
     await api(`/design/workflows/definitions/${created.definition.id}`, "DELETE");
   }
 }

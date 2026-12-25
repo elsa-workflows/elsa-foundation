@@ -846,15 +846,15 @@ public sealed class Elsa3VariableWriteConversionTests
     }
 
     [Fact]
-    public async Task A_setter_of_a_loops_current_value_is_refused()
+    public async Task A_setter_of_the_variable_a_loop_stores_its_value_in_converts()
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1, 2]", "Object")), ("currentValue", Captured("item")));
         loop.AdditionalProperties["body"] = Port(Activity("script", "Elsa.RunJavaScript", ("script", Literal("setVariable('item', 3);"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
 
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, item => item.Message.Contains("loop's current value", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("return void (variables.item = 3);", Text(Input(Node(result.Value!.State, "script"), "script")));
     }
 
     private static async Task<string> ConvertScriptAsync(string source, params Elsa3Variable[] variables)

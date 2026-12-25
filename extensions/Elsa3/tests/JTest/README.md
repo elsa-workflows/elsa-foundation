@@ -99,6 +99,7 @@ default `elsa4-jtest-run` in the temp folder). Every run starts with an empty st
 
 - A definition the converter refuses is expected while [`ledger/dispositions.md`](ledger/dispositions.md) says so. One the
   host refuses after the converter published it is a conversion defect.
+- The script switches value recording on in the converted workflows (ADR 0100), because the suites read what steps received.
 - The script raises the host's JavaScript input and result limits, because the big-data suite passes 6 MB of JSON.
 - A synchronous HTTP workflow answers within the host's `ActivitiesHttp:SyncRequestTimeout` (30 s by default); a run
   that takes longer under load answers 408 or `workflow-response-not-produced` although it completes. Record such a

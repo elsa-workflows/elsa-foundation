@@ -4,10 +4,8 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Web;
-using Elsa.Connections.Api;
-using Elsa.Connections.Api.Features;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Extensions;
+using Elsa.Connections;
+using Elsa.Connections.OAuth;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Secrets;
@@ -134,7 +132,7 @@ public sealed class AuthorizeBeginApiTests
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "oauth2-authorize-api-tests-key");
         builder.Services.AddConnections(configuration);
-        builder.Services.Configure<Elsa.Connections.Options.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
+        builder.Services.Configure<Elsa.Connections.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         builder.Services.AddOAuth2Connector();
         new ConnectionsApiFeature().ConfigureServices(builder.Services);
 

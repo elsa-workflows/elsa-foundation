@@ -14,6 +14,9 @@ internal static class ProtectedStartRules
     // The receipt key of a one-way start: the same value for durable admission and for a first turn committed inline.
     internal static string OneWayOperationDigest(string operation) => FoundationRootCreator.OperationDigest(OneWayOperation(operation));
 
+    /// <summary>The operation of the start that an Event target asks for. An Event target starts one workflow.</summary>
+    internal static string EventOperation(string target) => "~prepared-event-start/1:" + target;
+
     /// <summary>The start a local owner runs for this request, or null when the request cannot be one.</summary>
     internal static StartSpec? CreateInlineSpec(string operationId, Contract.StartSpec spec)
     {

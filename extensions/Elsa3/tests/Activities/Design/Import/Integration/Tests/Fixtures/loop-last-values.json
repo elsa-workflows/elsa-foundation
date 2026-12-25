@@ -1,0 +1,211 @@
+{
+  "id": "loop-last-values-v1",
+  "definitionId": "loop-last-values",
+  "name": "loop-last-values",
+  "description": "Test-owned loops that store their current value in variables of different types, read after the loops.",
+  "createdAt": "1970-01-01T00:00:00Z",
+  "version": 1,
+  "toolVersion": "3.6.0",
+  "variables": [
+    {
+      "id": "count",
+      "name": "Count",
+      "typeName": "Int32"
+    },
+    {
+      "id": "text",
+      "name": "Text",
+      "typeName": "String"
+    },
+    {
+      "id": "item",
+      "name": "Item",
+      "typeName": "Object"
+    },
+    {
+      "id": "inner",
+      "name": "Inner",
+      "typeName": "Int32"
+    },
+    {
+      "id": "seen",
+      "name": "Seen",
+      "typeName": "String"
+    }
+  ],
+  "inputs": [],
+  "outputs": [],
+  "outcomes": [],
+  "customProperties": {},
+  "isLatest": true,
+  "isPublished": true,
+  "options": {
+    "usableAsActivity": false
+  },
+  "root": {
+    "id": "root",
+    "nodeId": "Workflow1:root",
+    "type": "Elsa.Sequence",
+    "version": 1,
+    "variables": [],
+    "activities": [
+      {
+        "id": "numbers",
+        "nodeId": "Workflow1:root:numbers",
+        "type": "Elsa.For",
+        "version": 1,
+        "start": {
+          "typeName": "Int32",
+          "expression": {
+            "type": "Literal",
+            "value": "1"
+          }
+        },
+        "end": {
+          "typeName": "Int32",
+          "expression": {
+            "type": "Literal",
+            "value": "3"
+          }
+        },
+        "step": {
+          "typeName": "Int32",
+          "expression": {
+            "type": "Literal",
+            "value": "1"
+          }
+        },
+        "outerBoundInclusive": {
+          "typeName": "Boolean",
+          "expression": {
+            "type": "Literal",
+            "value": true
+          }
+        },
+        "currentValue": {
+          "typeName": "Object",
+          "memoryReference": {
+            "id": "count"
+          }
+        }
+      },
+      {
+        "id": "texts",
+        "nodeId": "Workflow1:root:texts",
+        "type": "Elsa.For",
+        "version": 1,
+        "start": {
+          "typeName": "Int32",
+          "expression": {
+            "type": "Literal",
+            "value": "1"
+          }
+        },
+        "end": {
+          "typeName": "Int32",
+          "expression": {
+            "type": "Literal",
+            "value": "4"
+          }
+        },
+        "step": {
+          "typeName": "Int32",
+          "expression": {
+            "type": "Literal",
+            "value": "1"
+          }
+        },
+        "outerBoundInclusive": {
+          "typeName": "Boolean",
+          "expression": {
+            "type": "Literal",
+            "value": true
+          }
+        },
+        "currentValue": {
+          "typeName": "Object",
+          "memoryReference": {
+            "id": "text"
+          }
+        }
+      },
+      {
+        "id": "each",
+        "nodeId": "Workflow1:root:each",
+        "type": "Elsa.ForEach",
+        "version": 1,
+        "items": {
+          "typeName": "Object",
+          "expression": {
+            "type": "Literal",
+            "value": "[\"north\",\"south\"]"
+          }
+        },
+        "currentValue": {
+          "typeName": "Object",
+          "memoryReference": {
+            "id": "item"
+          }
+        },
+        "body": {
+          "id": "nested",
+          "nodeId": "Workflow1:root:nested",
+          "type": "Elsa.For",
+          "version": 1,
+          "start": {
+            "typeName": "Int32",
+            "expression": {
+              "type": "Literal",
+              "value": "1"
+            }
+          },
+          "end": {
+            "typeName": "Int32",
+            "expression": {
+              "type": "Literal",
+              "value": "2"
+            }
+          },
+          "step": {
+            "typeName": "Int32",
+            "expression": {
+              "type": "Literal",
+              "value": "1"
+            }
+          },
+          "outerBoundInclusive": {
+            "typeName": "Boolean",
+            "expression": {
+              "type": "Literal",
+              "value": true
+            }
+          },
+          "currentValue": {
+            "typeName": "Object",
+            "memoryReference": {
+              "id": "inner"
+            }
+          }
+        }
+      },
+      {
+        "id": "seen-step",
+        "nodeId": "Workflow1:root:seen-step",
+        "type": "Elsa.SetVariable",
+        "version": 1,
+        "variable": {
+          "id": "seen",
+          "name": "Seen",
+          "typeName": "String"
+        },
+        "value": {
+          "typeName": "Object",
+          "expression": {
+            "type": "JavaScript",
+            "value": "`${getCount()} ${getText()} ${getItem()} ${getInner()}`"
+          }
+        }
+      }
+    ]
+  }
+}

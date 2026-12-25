@@ -13,7 +13,7 @@ const populatedPickerResponse = {
     typeName: "text",
     storeName: "encrypted",
     scope: "workflow",
-    status: "Active",
+    status: "active",
     tags: [],
     createdAt: "2026-10-18T00:00:00Z"
   }],

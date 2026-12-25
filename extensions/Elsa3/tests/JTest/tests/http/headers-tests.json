@@ -162,12 +162,12 @@
                         },
                         {
                             "op": "exists",
-                            "actualValue": "{{ $.this.outputs.Headers['{{ $.globals.headerName }}'] }}",
+                            "actualValue": "{{ $.this.outputs.Headers['{{ $.globals.headerName }}']{{ $.env.recordedRequestHeader }} }}",
                             "description": "Custom request header is returned in response"
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.outputs.Headers['{{ $.globals.headerName }}'] }}",
+                            "actualValue": "{{ $.this.outputs.Headers['{{ $.globals.headerName }}']{{ $.env.recordedRequestHeader }} }}",
                             "expectedValue": "{{ $.globals.headerValue }}",
                             "description": "Request header value equals response header value"
                         }

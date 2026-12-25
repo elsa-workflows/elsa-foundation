@@ -62,7 +62,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
     }
     phase.current.dirty = false;
     notifyStudioNavigationGuardReleased();
-    route(secretPath(browse, undefined, undefined, data?.secret?.name ?? name, location.href, !name));
+    route(secretPath(browse, { focus: data?.secret?.name ?? name, focusCreate: !name, locationHref: location.href }));
   };
   useEffect(() => {
     const guard = (event: Event) => {
@@ -80,7 +80,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       {loading ? <SkeletonRows rows={3} label="Loading secret editor" /> : <StudioAlert tone="danger">{error}<StudioButton onClick={() => setRevision(value => value + 1)}>Retry secret options</StudioButton></StudioAlert>}
     </StudioDialog>;
     return <CreateSecretDialog notice={error ? <StudioAlert tone="danger">{error}</StudioAlert> : undefined} descriptors={data.descriptors} scopeCatalogLoading={loading} scopeCatalogError={Boolean(error)} onRetryScopeCatalog={() => setRevision(value => value + 1)} onStateChange={onStateChange}
-        onSave={async request => { const origin = lifetime.current; phase.current.busy = true; try { const created = await createSecret(api.backend, request); if (current()) { accepted("Secret created.", origin); route(secretPath(browse, undefined, undefined, created.name, location.href)); } } finally { if (currentScope.current === scope) phase.current.busy = false; } }} onCancel={() => { if (current() && !phase.current.accepted) void leave(); }} />;
+        onSave={async request => { const origin = lifetime.current; phase.current.busy = true; try { const created = await createSecret(api.backend, request); if (current()) { accepted("Secret created.", origin); route(secretPath(browse, { focus: created.name, locationHref: location.href })); } } finally { if (currentScope.current === scope) phase.current.busy = false; } }} onCancel={() => { if (current() && !phase.current.accepted) void leave(); }} />;
   }
   return <StudioPage role="region" className="secrets-shell secrets-editor-page" aria-label="Edit secret">
     <StudioShellBreadcrumbs items={[{ label: "Secrets", onClick: () => void leave(), disabled: formState.busy }]} current="Edit secret" />

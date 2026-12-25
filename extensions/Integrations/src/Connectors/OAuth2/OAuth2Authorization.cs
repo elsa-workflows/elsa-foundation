@@ -1,4 +1,4 @@
-using Elsa.Connections.Core.Contracts;
+using Elsa.Connections.Core.Resolution;
 
 namespace Elsa.Integrations.Connectors.OAuth2;
 

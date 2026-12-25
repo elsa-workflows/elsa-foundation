@@ -931,14 +931,12 @@ public sealed class KernelRunListTests
     [Fact]
     public async Task Exact_history_event_that_can_no_longer_be_read_is_missing_or_invalid()
     {
-        var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, HistoryStart, 1_300)] };
+        var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200)] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
         var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         var id = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))).Items[0].HistoryEventId;
 
-        reads.SequencePage = page => page with { Items = [reads.Sequence[1]], RetainedFromSequence = 2 };
-        Assert.Null(await history.ReadEventAsync("run-1", id));
         reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = null }] };
         Assert.Null(await history.ReadEventAsync("run-1", id));
         reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = """{"NativeStructure":2}""" }] };

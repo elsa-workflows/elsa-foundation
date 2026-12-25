@@ -1,5 +1,5 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Http;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Options;
 

@@ -1,5 +1,6 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 
 namespace Elsa.Connections.Http;
 
@@ -52,50 +53,4 @@ internal sealed class HttpConnectionTypeProvider : IConnectionTypeProvider
             Message = $"HTTP connection '{connection.Name}' ({connection.AuthScheme}) is ready."
         });
     }
-}
-
-internal sealed class ApiKeySchemeProvider : IAuthenticationSchemeProvider
-{
-    public AuthSchemeDescriptor Descriptor { get; } = new(
-        HttpAuthSchemes.ApiKey,
-        "API key",
-        [
-            new AuthSchemeField(HttpConnectionSettingKeys.ApiKeyHeaderName, "Header name", Sensitive: false, "text", Required: false),
-            new AuthSchemeField(HttpConnectionSettingKeys.ApiKeyPlacement, "Placement", Sensitive: false, "text", Required: false),
-            new AuthSchemeField(HttpConnectionSettingKeys.ApiKeyQueryName, "Query name", Sensitive: false, "text", Required: false),
-            new AuthSchemeField(HttpConnectionSecretFields.ApiKey, "API key", Sensitive: true, "password")
-        ],
-        HasInteractiveAuthorization: false,
-        HasRefreshableState: false,
-        HasRevocation: false,
-        RequiresWritableStore: false);
-}
-
-internal sealed class BasicSchemeProvider : IAuthenticationSchemeProvider
-{
-    public AuthSchemeDescriptor Descriptor { get; } = new(
-        HttpAuthSchemes.Basic,
-        "Basic",
-        [
-            new AuthSchemeField(HttpConnectionSettingKeys.Username, "Username", Sensitive: false, "text"),
-            new AuthSchemeField(HttpConnectionSecretFields.Password, "Password", Sensitive: true, "password")
-        ],
-        HasInteractiveAuthorization: false,
-        HasRefreshableState: false,
-        HasRevocation: false,
-        RequiresWritableStore: false);
-}
-
-internal sealed class BearerSchemeProvider : IAuthenticationSchemeProvider
-{
-    public AuthSchemeDescriptor Descriptor { get; } = new(
-        HttpAuthSchemes.Bearer,
-        "Bearer",
-        [
-            new AuthSchemeField(HttpConnectionSecretFields.Token, "Token", Sensitive: true, "password")
-        ],
-        HasInteractiveAuthorization: false,
-        HasRefreshableState: false,
-        HasRevocation: false,
-        RequiresWritableStore: false);
 }

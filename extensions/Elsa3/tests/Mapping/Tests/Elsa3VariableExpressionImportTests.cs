@@ -143,7 +143,7 @@ public sealed class Elsa3VariableExpressionImportTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_variable_holding_the_loop_value_is_read_only_inside_that_loop(bool insideLoop)
+    public async Task A_variable_a_loop_stores_its_value_in_is_read_inside_and_after_the_loop(bool insideLoop)
     {
         var consumer = Consumer("read", "captured");
         var loop = Activity("loop", "Elsa.ForEach", new Dictionary<string, JsonElement>
@@ -157,20 +157,8 @@ public sealed class Elsa3VariableExpressionImportTests
         var fixture = new Elsa3MemoryReferenceImportFixture(ActivityShape.Create("Elsa.Consumer", inputs: ["Value"], inputType: "Object"));
         var result = await fixture.ImportAsync(definition, "loop-variable-expression.json");
 
-        if (insideLoop)
-        {
-            Assert.True(result.Succeeded, Diagnostics(result));
-            var value = ReadValue(FindInput(result.Value!, "read", "key:value"));
-            Assert.Equal("loop", GetProperty(value.Value, "declaringScopeId").GetString());
-            Assert.Equal("currentItem", GetProperty(value.Value, "referenceKey").GetString());
-        }
-        else
-        {
-            Assert.False(result.Succeeded);
-            Assert.Null(result.Value);
-            var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
-            Assert.EndsWith(".Value.expression.value.id", diagnostic.Path, StringComparison.Ordinal);
-        }
+        Assert.True(result.Succeeded, Diagnostics(result));
+        Assert.Equal("workflow", GetProperty(ReadValue(FindInput(result.Value!, "read", "key:value")).Value, "declaringScopeId").GetString());
     }
 
     private static Elsa3MemoryReferenceImportFixture Fixture() => new(ActivityShape.Create("Elsa.Consumer", inputs: ["Value"]));
@@ -206,7 +194,7 @@ public sealed class Elsa3VariableExpressionImportTests
     }
 
     [Fact]
-    public async Task Two_loops_capturing_the_same_variable_are_refused_instead_of_reading_the_wrong_loop()
+    public async Task Two_loops_can_store_their_value_in_the_same_variable()
     {
         var inner = Activity("inner", "Elsa.For", new Dictionary<string, JsonElement>
         {
@@ -224,13 +212,12 @@ public sealed class Elsa3VariableExpressionImportTests
 
         var result = await fixture.ImportAsync(Workflow("nested-loop-capture", outer, variables: [Variable("captured", "captured")]), "nested-loop-capture.json");
 
-        Assert.False(result.Succeeded);
-        Assert.Null(result.Value);
-        Assert.Contains(result.Diagnostics, item => item.Code == "VF-IMP-002" && item.Path?.EndsWith(".Value.expression.value.id", StringComparison.Ordinal) == true);
+        Assert.True(result.Succeeded, Diagnostics(result));
+        Assert.Equal("workflow", GetProperty(ReadValue(FindInput(result.Value!, "read", "key:value")).Value, "declaringScopeId").GetString());
     }
 
     [Fact]
-    public async Task A_loop_capture_also_set_explicitly_is_refused_instead_of_ignoring_the_write()
+    public async Task A_variable_a_loop_stores_its_value_in_can_also_be_set()
     {
         var variable = new Elsa3Variable { Id = "captured", Name = "captured", TypeName = "Int32", Value = "0" };
         var set = Activity("set", "Elsa.SetVariable", new Dictionary<string, JsonElement>
@@ -249,9 +236,8 @@ public sealed class Elsa3VariableExpressionImportTests
 
         var result = await fixture.ImportAsync(Workflow("explicit-loop-write", loop, variables: [variable]), "explicit-loop-write.json");
 
-        Assert.False(result.Succeeded);
-        Assert.Null(result.Value);
-        Assert.Contains(result.Diagnostics, item => item.Code == "VF-IMP-002" && item.Path?.EndsWith(".Value.expression.value.id", StringComparison.Ordinal) == true);
+        Assert.True(result.Succeeded, Diagnostics(result));
+        Assert.Equal("workflow", GetProperty(ReadValue(FindInput(result.Value!, "read", "key:value")).Value, "declaringScopeId").GetString());
     }
 
     private static Elsa3Variable Variable(string id, string name) => new() { Id = id, Name = name, TypeName = "String", Value = "hello" };
