@@ -132,6 +132,21 @@ export function resolveHttpTestEndpointPath(baseUrl: string, endpointPath: strin
   return resolveHttpTestRequestPath(baseUrl, `${mount}/${route.replace(/^\//, "")}`, mount);
 }
 
+/** Formats a request as a cURL command for a POSIX shell. */
+export function formatHttpTestRequestAsCurl(url: string, method: string, headers: Headers, body?: string): string {
+  // --globoff keeps cURL from expanding brackets and braces in the URL. A HEAD request needs --head: with
+  // --request HEAD, cURL waits for a response body that never comes.
+  const parts = ["curl --globoff", method === "HEAD" ? "--head" : `--request ${quoteForShell(method)}`, quoteForShell(url)];
+  // cURL drops a header written as "name:", and sends an empty one written as "name;".
+  for (const [name, value] of headers) parts.push(`--header ${quoteForShell(value === "" ? `${name};` : `${name}: ${value}`)}`);
+  if (body !== undefined) parts.push(`--data-raw ${quoteForShell(body)}`);
+  return parts.join(" ");
+}
+
+function quoteForShell(value: string) {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 function readLocalHttpTestPath(value: string): string {
   const path = value.trim();
   if (!path) throw new Error("Enter a request path.");
