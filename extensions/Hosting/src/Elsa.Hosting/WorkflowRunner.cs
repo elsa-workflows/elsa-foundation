@@ -4,6 +4,7 @@ using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -19,13 +20,13 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
     private static readonly TimeSpan FirstCheck = TimeSpan.FromMilliseconds(5);
     private static readonly TimeSpan LongestPause = TimeSpan.FromMilliseconds(250);
 
-    public Task<WorkflowRunResult<TResult>> RunAsync<TWorkflow, TRequest, TResult>(TRequest request, CancellationToken cancellationToken = default)
-        where TWorkflow : WorkflowDefinition<TRequest, TResult> => RunAsync<TRequest, TResult>(typeof(TWorkflow), request, cancellationToken);
+    public Task<WorkflowRunResult<TResult>> RunAsync<TWorkflow, TRequest, TResult>(TRequest request, string? correlationId = null, CancellationToken cancellationToken = default)
+        where TWorkflow : WorkflowDefinition<TRequest, TResult> => RunAsync<TRequest, TResult>(typeof(TWorkflow), request, correlationId, cancellationToken);
 
-    public async Task<WorkflowRunResult> RunAsync<TWorkflow, TRequest>(TRequest request, CancellationToken cancellationToken = default)
-        where TWorkflow : WorkflowDefinition<TRequest> => await RunAsync<TRequest, object>(typeof(TWorkflow), request, cancellationToken);
+    public async Task<WorkflowRunResult> RunAsync<TWorkflow, TRequest>(TRequest request, string? correlationId = null, CancellationToken cancellationToken = default)
+        where TWorkflow : WorkflowDefinition<TRequest> => await RunAsync<TRequest, object>(typeof(TWorkflow), request, correlationId, cancellationToken);
 
-    private async Task<WorkflowRunResult<TResult>> RunAsync<TRequest, TResult>(Type workflow, TRequest request, CancellationToken cancellationToken)
+    private async Task<WorkflowRunResult<TResult>> RunAsync<TRequest, TResult>(Type workflow, TRequest request, string? correlationId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var shell = await shells.GetOrActivateAsync(EmbeddedShell.Name, cancellationToken);
@@ -33,11 +34,15 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
             .CreateAsyncScopeAsync(new PersistenceScope(PersistenceScope.DefaultValue));
         var services = scope.ServiceProvider;
 
-        var run = new ActorRef(await StartAsync(services, workflow, WorkflowRequestInputs.Read(request), cancellationToken));
-        return await WaitAsync<TResult>(services.GetRequiredService<KernelRuns>(), run, cancellationToken);
+        var (runId, started) = await StartAsync(services, workflow, WorkflowRequestInputs.Read(request), correlationId, cancellationToken);
+        return started
+            ? await WaitAsync<TResult>(services.GetRequiredService<KernelRuns>(), new ActorRef(runId), cancellationToken)
+            : new() { RunId = runId, Status = WorkflowRunStatus.AlreadyRunning };
     }
 
-    private static async Task<string> StartAsync(IServiceProvider services, Type workflow, IReadOnlyDictionary<string, object?> inputs, CancellationToken cancellationToken)
+    /// <summary>Starts a run, or finds the active run that its activation strategy allows no second one beside.</summary>
+    private static async Task<(string RunId, bool Started)> StartAsync(IServiceProvider services, Type workflow,
+        IReadOnlyDictionary<string, object?> inputs, string? correlationId, CancellationToken cancellationToken)
     {
         if (!services.GetRequiredService<EmbeddedWorkflows>().WorkflowTypes.Contains(workflow))
             throw new InvalidOperationException($"Workflow '{workflow}' is not added to this app. Call AddWorkflow<{workflow.Name}>() in AddElsa.");
@@ -46,9 +51,11 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
         {
             try
             {
-                var start = await DispatchAsync(services, workflow, inputs, cancellationToken);
+                var start = await DispatchAsync(services, workflow, inputs, correlationId, cancellationToken);
                 if (start.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted)
-                    return start.WorkflowExecutionId;
+                    return (start.WorkflowExecutionId, true);
+                if (start.CommandDispatch.Metadata.TryGetValue(RuntimeMetadataKeys.ActiveRunId, out var activeRunId))
+                    return (activeRunId, false);
                 if (start.CommandDispatch.Reason != nameof(RefusalReason.TargetMismatch) || attempt == MaxAttempts)
                     throw new InvalidOperationException($"Workflow '{workflow}' was not started: {start.CommandDispatch.Reason}.");
             }
@@ -62,7 +69,8 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
         }
     }
 
-    private static async Task<WorkflowExecutionStartDispatchResult> DispatchAsync(IServiceProvider services, Type workflow, IReadOnlyDictionary<string, object?> inputs, CancellationToken cancellationToken)
+    private static async Task<WorkflowExecutionStartDispatchResult> DispatchAsync(IServiceProvider services, Type workflow,
+        IReadOnlyDictionary<string, object?> inputs, string? correlationId, CancellationToken cancellationToken)
     {
         var slot = await services.GetRequiredService<IWorkflowActivationAuthority>()
             .FindAsync(EmbeddedWorkflows.DefinitionId(workflow), EmbeddedWorkflows.SlotName, cancellationToken);
@@ -76,6 +84,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
         return await services.GetRequiredService<IWorkflowStartDispatcher>().DispatchAsync(new(
             published.ArtifactId,
             requestedBy: nameof(IWorkflowRunner),
+            correlationId: correlationId,
             inputs: inputs,
             runKind: WorkflowRunKind.PublishedRun,
             sourceSelection: new(published.SourceReferenceId),

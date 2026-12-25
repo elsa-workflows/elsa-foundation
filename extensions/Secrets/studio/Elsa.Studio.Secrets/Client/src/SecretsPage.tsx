@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioPagedCollection, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, secretPageSize, testSecret } from "./secretsApi";
 import { statusLabel, statusTone, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
 import { CopySecretNameButton } from "./CopySecretNameButton";
@@ -75,7 +75,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     try {
       await operation();
     } catch (e) {
-      setError(e instanceof Error ? e.message : failure);
+      setError(`${secret.displayName || secret.name}: ${e instanceof Error ? e.message : failure}`);
     } finally {
       setBusyName(null);
     }
@@ -87,7 +87,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
       const result = await testSecret(context, secret.name);
       const summary = result.message?.trim() || (result.succeeded ? "Secret resolved successfully." : "Secret test failed.");
       if (result.succeeded) announce("Secret test succeeded.", `(${result.code}): ${summary}`);
-      else setError(`Test failed (${result.code}): ${summary}`);
+      else setError(`${secret.displayName || secret.name}: test failed (${result.code}): ${summary}`);
     });
   }
 
@@ -157,14 +157,6 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     ];
   };
 
-  const notice = descriptorsFailed || error ? <>
-    {descriptorsFailed ? <StudioAlert tone="danger">
-      Secret options could not be refreshed.{descriptors ? " Previously loaded options remain available." : " Create a secret after retrying."}
-      {" "}<StudioButton onClick={() => void descriptorQuery.refetch()} disabled={descriptorQuery.isFetching}>Retry secret options</StudioButton>
-    </StudioAlert> : null}
-    {error ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(null); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
-  </> : null;
-
   return <div ref={root} className="secrets-list">
     <StudioCollectionPage title="Secrets" description="Store passwords and keys once. Their values stay hidden."
       resource={{ singular: "secret", plural: "secrets" }} {...secrets} getKey={secret => secret.name}
@@ -179,7 +171,12 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
       ]}
       paging={{ ...paging, totalCount: pages[0]?.totalCount ?? 0 }}
       onOpen={secret => openEditor(secret.name)} rowActions={{ getLabel: secret => secret.name, getItems: rowActions }}
-      notice={notice} empty={{ icon: <KeyRound size={20} />, description: "Create a secret to use it in your workflows." }}
+      incomplete={descriptorsFailed ? {
+        message: `Secret options could not be refreshed. ${descriptors ? "Previously loaded options remain available." : "Create a secret after retrying."}`,
+        onRetry: () => void descriptorQuery.refetch()
+      } : undefined}
+      notice={error ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(null); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
+      empty={{ icon: <KeyRound size={20} />, description: "Create a secret to use it in your workflows." }}
       columns={[
         { id: "name", header: "Name", render: secret => {
           const displayName = secret.displayName || secret.name;

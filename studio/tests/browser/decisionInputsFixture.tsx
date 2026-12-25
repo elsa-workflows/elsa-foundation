@@ -8,11 +8,13 @@ import { createDecisionInputsEditorContribution } from "../../../extensions/Deci
 import { DecisionVersionEditor } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionVersionEditor";
 import { decisionsCapability } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { ActivityCatalogItem, ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { collectContributionDraftValidation, contributionDraftValidationCollectors } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/contributionDraftValidation";
 import { useContributionDraftValidation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/useContributionDraftValidation";
 import { withLocalValidationErrors } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publicationReview";
-import { ValidationPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import { toEditorIssues } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationIssues";
+import { createValidationActivityLabels } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
+import { StudioEditorPage } from "@elsa-workflows/studio-ui";
 import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
 
 const approvalXml = `<?xml version="1.0" encoding="utf-8"?><definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="approval_definitions" name="Approval" namespace="urn:elsa:decisions"><decision id="approval" name="Approval"><decisionTable id="approval_table" hitPolicy="UNIQUE"><input id="approval_amount"><inputExpression id="approval_amount_expression" typeRef="number"><text>amount</text></inputExpression></input><input id="approval_category"><inputExpression id="approval_category_expression" typeRef="string"><text>customerCategory</text></inputExpression></input><output id="approval_result" label="result" typeRef="string"/><rule id="approval_rule"><inputEntry id="approval_c1"><text>&lt;= 1000</text></inputEntry><inputEntry id="approval_c2"><text>"Standard"</text></inputEntry><outputEntry id="approval_o1"><text>"Automatic"</text></outputEntry></rule></decisionTable></decision></definitions>`;
@@ -320,7 +322,7 @@ export function DecisionInputsFixture() {
     });
   };
 
-  const draft = { validationErrors: [] } as unknown as WorkflowDraft;
+  const activityLabels = createValidationActivityLabels({ root: activity, catalogByVersion });
 
   return (
     <main className="wf-tokens" style={{ minHeight: "100vh", padding: 16, background: "var(--studio-bg)", color: "var(--studio-text)" }}>
@@ -369,7 +371,7 @@ export function DecisionInputsFixture() {
           failOnce: backend.failOnce
         })}</output>
       </aside>
-      <ValidationPanel draft={draft} errors={localErrors} onRepair={() => undefined} />
+      <StudioEditorPage title="Order approval" subject="workflow" issues={toEditorIssues(localErrors, { activityLabels, onSelectNode: () => undefined })} />
       {review ? (
         <div role="dialog" aria-label="Review and publish">
           <h2>Review and publish</h2>

@@ -1,5 +1,6 @@
 import { expect, type Page, type Request, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Binding, type Capture, type Node } from "./activityDataJourneySupport";
+import { setAutosave } from "../workflowEditor";
 
 /** Typed Customer → String input with no variable, capture, expression, or optional expression module. */
 export async function activityDataMembersJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
@@ -97,16 +98,14 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
       await s.captureCommittedRun(created, result, capture, `customer-${kind}-run`);
 
       // Current unsaved snapshot must refuse the deleted producer without discarding the existing authored value.
-      await page.getByRole("button", { name: "More workflow actions", exact: true }).click();
-      await page.getByRole("menuitemcheckbox", { name: /^Autosave/ }).click(); await page.keyboard.press("Escape");
+      await setAutosave(page, false);
       const before = await s.saved(created); await s.select("producer"); await s.canvas();
       await page.getByRole("button", { name: "Delete Get Customer", exact: true }).click(); await s.select();
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       expect(await s.saved(created)).toEqual(before);
       await page.getByRole("button", { name: "Undo", exact: true }).click(); await s.select();
       await expect(page.locator(".wf-data-reference-problem")).toHaveCount(0);
-      await page.getByRole("button", { name: "More workflow actions", exact: true }).click();
-      await page.getByRole("menuitemcheckbox", { name: /^Autosave/ }).click(); await page.keyboard.press("Escape");
+      await setAutosave(page, true);
       s.observations.push("autosave-off producer deletion uses current snapshot, preserves saved document and reference, Undo repairs");
       const viewport = page.viewportSize()!;
       await page.setViewportSize({ width: 320, height: 900 });

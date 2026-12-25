@@ -9,12 +9,11 @@ interface PublishActionButtonProps {
   saving: boolean;
   unavailableReason?: string;
   ariaLabel?: string;
-  preferenceKey?: string;
+  preferenceKey: string;
   primaryButtonRef?: RefObject<HTMLButtonElement | null>;
   onPublish(mode: WorkflowPublishMode): void;
 }
 
-const rememberedModeKey = "elsa-studio-workflow-publish-mode";
 const modes: WorkflowPublishMode[] = ["review", "publish"];
 
 function readRememberedMode(key: string): WorkflowPublishMode {
@@ -39,7 +38,7 @@ export function PublishActionButton({
   saving,
   unavailableReason,
   ariaLabel = "Workflow publication actions",
-  preferenceKey = rememberedModeKey,
+  preferenceKey,
   primaryButtonRef,
   onPublish
 }: PublishActionButtonProps) {

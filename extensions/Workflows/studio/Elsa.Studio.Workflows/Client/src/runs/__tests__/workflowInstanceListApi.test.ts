@@ -12,7 +12,7 @@ describe("workflow instance list client", () => {
       correlationId: "correlation&1",
       from: "2026-07-01T10:00:00.000Z",
       to: "2026-07-02T10:00:00.000Z",
-      incidentHealth: "blocking",
+      needsAttention: "true",
       take: 50,
       cursor: "opaque/cursor+value="
     });
@@ -26,7 +26,7 @@ describe("workflow instance list client", () => {
       correlationId: "correlation&1",
       from: "2026-07-01T10:00:00.000Z",
       to: "2026-07-02T10:00:00.000Z",
-      incidentHealth: "blocking",
+      needsAttention: "true",
       take: "50",
       cursor: "opaque/cursor+value="
     });

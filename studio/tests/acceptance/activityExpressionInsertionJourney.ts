@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
+import { expectSaved } from "../workflowEditor";
 
 type Parameter = { kind: string; [key: string]: unknown };
 type Definition = { language: string; source: string; resultType: { alias: string; collectionKind?: string }; parameters: Record<string, Parameter>;
@@ -50,7 +51,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as Definition).source; };
   async function settled(expected: string) {
     await expect.poll(source).toBe(expected);
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   async function openChooser() {
     await button().press("Enter");
@@ -113,7 +114,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await page.keyboard.press("Escape"); await expect(otherSyntax).toHaveCount(0); await expect(syntaxPicker).toBeFocused();
   await openChooser(); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
   await page.keyboard.press("Escape"); await expect(chooser()).toHaveCount(0); await expect(button()).toBeFocused();
-  await expect(expanded).toBeVisible(); await content().press("ControlOrMeta+End");
+  // The caret is still where the insertion left it: in Liquid that is before the closing " }}", where a filter goes.
+  await expect(expanded).toBeVisible(); await content().focus();
   if (syntax === "JavaScript") {
     const typed = `${wholeOnly ? '["customerId"]' : ""}.toUpperCase() + "-" + `;
     await page.keyboard.insertText(typed); text += typed;

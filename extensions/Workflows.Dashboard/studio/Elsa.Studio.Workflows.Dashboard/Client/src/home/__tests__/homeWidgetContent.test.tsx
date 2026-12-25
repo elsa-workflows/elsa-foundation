@@ -61,16 +61,16 @@ describe("Home widget content", () => {
     expect(host.textContent).toContain("Completed");
   });
 
-  it("shows active incidents even when the affected run is still Running", () => {
-    const host = render(<NeedsAttentionWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Running", activeIncidentCount: 2 }]} />);
-    expect(host.textContent).toContain("2 active incidents");
+  it("says what a run that is still running needs", () => {
+    const host = render(<NeedsAttentionWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Running" }]} />);
+    expect(host.textContent).toContain("Retry needed");
     expect(host.textContent).toContain("Running");
     expect(host.textContent).not.toContain("All clear");
   });
 
-  it("leads from the failed runs to all of them", () => {
+  it("leads to every run that needs attention", () => {
     const host = render(<NeedsAttentionWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Faulted", completedAt: "2026-10-17T12:00:00Z" }]} />);
-    expect(host.querySelector(".home-browse-link")?.getAttribute("href")).toBe("/workflows/instances?status=Faulted");
+    expect(host.querySelector(".home-browse-link")?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");
     expect(host.querySelector("time")?.textContent).toMatch(/^Ended /);
   });
 

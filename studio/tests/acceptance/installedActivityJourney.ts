@@ -26,8 +26,7 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
   await s.open(created);
   if (page.viewportSize()!.width <= 600) {
     await s.canvas();
-    const expand = page.getByRole("button", { name: "Expand activities panel", exact: true });
-    if (await expand.isVisible()) await expand.click();
+    await page.getByRole("button", { name: "Activities", exact: true }).click();
   }
   const search = page.getByRole("searchbox", { name: "Search activity palette", exact: true });
   await search.fill("Observe");

@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Runtime.Core.Models;
+namespace Elsa.Workflows;
 
 /// <summary>The aliases of the built-in activation strategies.</summary>
 public static class ActivationStrategyBuiltIns

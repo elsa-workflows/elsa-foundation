@@ -316,7 +316,7 @@ describe("execution attached to the editor canvas", () => {
     function OperationsProbe() {
       operations = useWorkflowOperations({ context, draft, details: null, catalog, busy: false, saveDraft,
         flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, setPublishedArtifact: vi.fn(), setOperation: vi.fn(),
-        setStatus: vi.fn(), setError: vi.fn(), setActiveRightPanelId: vi.fn(), setInspectorCollapsed: vi.fn(), setAutosavePaused: vi.fn() });
+        setStatus: vi.fn(), setError: vi.fn(), showPanel: vi.fn(), setAutosavePaused: vi.fn() });
       return null;
     }
     flushSync(() => root.render(<OperationsProbe />));

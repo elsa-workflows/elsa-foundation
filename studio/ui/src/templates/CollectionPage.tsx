@@ -70,8 +70,8 @@ export interface StudioCollectionPageProps<T> {
   /** Searches as the user types. */
   search?: { value: string; onChange(value: string): void; inputRef?: React.Ref<HTMLInputElement> };
   filters?: readonly StudioCollectionPageFilter[];
-  /** Named parts of the list, such as "Mine" and "All". The first is the one the page starts with. A search and filters keep their values in another view. */
-  views?: { value: string; options: { id: string; label: string }[]; onChange(id: string): void };
+  /** Named parts of the list, such as "Mine" and "All". The first is the one the page starts with. A search and filters keep their values in another view. `empty` says what it means that a view has no items. */
+  views?: { value: string; options: { id: string; label: string; empty?: string }[]; onChange(id: string): void };
   /** A panel beside the list that narrows it, such as a folder tree. `value` names the chosen part. On a small screen a button with that name opens the panel, and `content` closes it with `close` once the user has chosen. */
   aside?: { label: string; value: string; content(close: () => void): React.ReactNode };
   onOpen?(item: T): void;
@@ -84,6 +84,8 @@ export interface StudioCollectionPageProps<T> {
   truncated?: boolean;
   /** For a list the server returns in parts. Leave out `totalCount` when the server doesn't tell it, and `onLoadMore` when every item is loaded. */
   paging?: { totalCount?: number; loadingMore?: boolean; onLoadMore?(): void };
+  /** Something beside the items could not be loaded, such as the tags to filter by. The list still works. */
+  incomplete?: { message: string; onRetry(): void };
   /** Feedback about the last action on an item, such as a failed test. Leave it out while there is none: the page scrolls to it when it appears. */
   notice?: React.ReactNode;
 }
@@ -95,7 +97,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
  * loading, empty, no-match and error states, and the phone layout.
  */
 export function StudioCollectionPage<T>({
-  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, aside, onOpen, rowActions, selection, empty, truncated, paging, notice
+  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, aside, onOpen, rowActions, selection, empty, truncated, paging, incomplete, notice
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
   const pageRef = useFocusOnOpen();
@@ -154,6 +156,9 @@ export function StudioCollectionPage<T>({
       {selection.actions(chosen)}
       <StudioButton variant="ghost" onClick={() => selection.onChange(new Set())}>Clear selection</StudioButton>
     </div> : null}
+    {incomplete ? <StudioAlert tone="danger"><div className="studio-page-alert">
+      <span>{incomplete.message}</span><StudioButton onClick={incomplete.onRetry}>Try again</StudioButton>
+    </div></StudioAlert> : null}
     {notice ? <div ref={noticeRef} className="studio-page-notice" tabIndex={-1}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div className="studio-collection-body" data-aside={aside ? "" : undefined}>
@@ -167,7 +172,7 @@ export function StudioCollectionPage<T>({
             : filtered || search?.value.trim() ? <StudioCollectionEmptyState headingLevel={3} icon={<Search size={20} />} title={`No ${plural} match your ${filtered ? "filters" : "search"}`}
                 description={filtered ? "Change or clear the filters." : "Try a different name."}
                 actions={<StudioButton onClick={clear}>{filtered ? "Clear filters" : "Clear search"}</StudioButton>} />
-            : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description="Choose another view to see the rest." />
+            : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description={views.options.find(view => view.id === views.value)?.empty ?? "Choose another view to see the rest."} />
             : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={empty.title ?? `No ${plural} yet`} description={empty.description} actions={createButton} />}
         </div>
         {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}

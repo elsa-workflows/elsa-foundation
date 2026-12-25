@@ -127,7 +127,7 @@ public sealed class WorkflowDeploymentShapeTests
         public ValueTask<WorkflowRunInspectionDetails?> GetAsync(WorkflowRunInspectionRequest request, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<WorkflowRunInspectionDetails?>(request.WorkflowExecutionId != "run-1" ? null : new(
                 new("run-1", "artifact-1", "sha256:artifact", "definition-1", "v2", "2.0.0", "Faulted", null, "Production", true, DateTimeOffset.UnixEpoch,
-                    DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, 0, 0, 0, 0, null, null),
+                    DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, 0, 0, true, null, null),
                 [], new([], 0, null), null, true, true, "Durable", "activity-level", DateTimeOffset.UnixEpoch));
     }
 

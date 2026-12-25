@@ -434,39 +434,6 @@ for (const width of [1440, 390]) {
       expect(statusAndCanvas.statusBottom).toBeLessThanOrEqual(statusAndCanvas.canvasTop + 1);
     }
 
-    const toolbarStyles = () => page.getByRole("button", { name: "Test Run", exact: true }).evaluate(run => {
-      const readStyle = (element: Element, includeColor: boolean) => {
-        const style = getComputedStyle(element);
-        return [style.height, style.borderColor, style.backgroundColor, ...(includeColor ? [style.color] : []), style.fontWeight];
-      };
-      const shell = run.closest("main.wf-editor")!;
-      const title = shell.querySelector(".wf-editor-title > strong")!;
-      const save = shell.querySelector(".wf-save-button")!;
-      const publish = shell.querySelector(".studio-split-button-primary")!;
-      const trigger = shell.querySelector(".studio-split-button-trigger")!;
-      return {
-        title: [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, getComputedStyle(title).lineHeight],
-        shellPadding: [getComputedStyle(shell).paddingLeft, getComputedStyle(shell).paddingRight],
-        controlRadius: getComputedStyle(shell).getPropertyValue("--wf-radius").trim(),
-        controlRadii: [getComputedStyle(save).borderRadius, getComputedStyle(run).borderRadius],
-        save: readStyle(save, false),
-        publish: readStyle(publish, true),
-        publishRadii: [
-          getComputedStyle(publish).borderRadius,
-          getComputedStyle(trigger).borderRadius
-        ],
-        run: readStyle(run, true)
-      };
-    });
-    // A color reads in another notation while its transition runs, even when it does not change.
-    const expectSettled = () => expect.poll(() => page.evaluate(() =>
-      document.getAnimations().filter(animation => animation instanceof CSSTransition).length)).toBe(0);
-    const comparable = async () => {
-      const { controlRadius: _radius, controlRadii: _radii, ...styles } = await toolbarStyles();
-      return styles;
-    };
-    await expectSettled();
-    const activityStyles = await toolbarStyles();
     if (width > 600) {
       const centres = await Promise.all([activitySave, activityPublish, activityRun].map(async button => {
         const box = (await button.boundingBox())!;
@@ -474,15 +441,6 @@ for (const width of [1440, 390]) {
       }));
       expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
     }
-
-    await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
-    const workflowTitle = page.locator(".wf-editor-title > strong");
-    await expect(workflowTitle).toHaveText("Browser graph activity");
-    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii } = await toolbarStyles();
-    const { controlRadius: activityControlRadius, controlRadii: activityControlRadii, ...activityComparableStyles } = activityStyles;
-    expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
-    expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
-    await expect.poll(comparable).toEqual(activityComparableStyles);
   });
 }
 
@@ -494,7 +452,6 @@ test("Activity Definition Save keeps its border and disabled style without the g
   await expect(page.locator("main.ad-draft-editor")).not.toHaveClass(/is-graph-designer/);
   await expect(save).toHaveCSS("border-top-width", "1px");
   await expect(save).toHaveCSS("border-top-style", "solid");
-  // The workflow editor toolbar uses the same opacity for disabled buttons.
   await expect(save).toHaveCSS("opacity", "0.75");
 });
 

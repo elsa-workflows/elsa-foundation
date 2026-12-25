@@ -55,6 +55,12 @@ public sealed record WorkflowExecutionState(
         }
     }
 
+    /// <summary>
+    /// Whether the run waits for a person: it faulted, or it still runs with a faulted activity that somebody can retry.
+    /// A run that completed with incidents does not need attention.
+    /// </summary>
+    public bool NeedsAttention { get; init; }
+
     /// <summary>Authoritative finite test-run scope. Null for non-test and legacy execution state.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WorkflowTestScope? TestScope { get; init; }

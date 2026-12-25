@@ -452,7 +452,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         }
         if (staleValidationsFixture && url === "/design/workflows/drafts/draft-1/validations") {
           const present = hasSendInvoice(); validationReads.push(present);
-          return { errors: present ? [{ code: missingRecipient.type, message: missingRecipient.message, nodeId: "write-one", member: "inputs/Recipient" }] : [] };
+          return { errors: present ? [{ code: missingRecipient.type, message: missingRecipient.message, nodeId: staleValidationsFixture === "root" ? "flow-root" : "write-one", member: "inputs/Recipient" }] : [] };
         }
         if (url === "/design/workflows/definitions/definition-1") {
           return {
@@ -558,6 +558,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
       },
       putJson: async (_url: string, body: unknown) => {
         if (persistFixture) {
+          if (staleValidationsFixture === "refused-save") throw new Error("The draft is too large.");
           if (staleValidationsFixture === "slow-save") await new Promise(resolve => setTimeout(resolve, 2200));
           draft = { ...draft, ...body as object };
           if (staleValidationsFixture) draft.validationErrors = hasSendInvoice() ? [missingRecipient] : [];

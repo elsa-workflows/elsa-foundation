@@ -1,5 +1,6 @@
 #nullable enable
 Elsa.Hosting.ElsaBuilder
+Elsa.Hosting.ElsaBuilder.AddActivationStrategy<TStrategy>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddActivity<TActivity>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddWorkflow<TWorkflow>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.ApplyMigrationsAtStart() -> Elsa.Hosting.ElsaBuilder!
@@ -10,8 +11,8 @@ Elsa.Hosting.EmbeddedWorkflowsFeature
 Elsa.Hosting.EmbeddedWorkflowsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Hosting.EmbeddedWorkflowsFeature.EmbeddedWorkflowsFeature() -> void
 Elsa.Hosting.IWorkflowRunner
-Elsa.Hosting.IWorkflowRunner.RunAsync<TWorkflow, TRequest, TResult>(TRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Hosting.WorkflowRunResult<TResult>!>!
-Elsa.Hosting.IWorkflowRunner.RunAsync<TWorkflow, TRequest>(TRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Hosting.WorkflowRunResult!>!
+Elsa.Hosting.IWorkflowRunner.RunAsync<TWorkflow, TRequest, TResult>(TRequest request, string? correlationId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Hosting.WorkflowRunResult<TResult>!>!
+Elsa.Hosting.IWorkflowRunner.RunAsync<TWorkflow, TRequest>(TRequest request, string? correlationId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Hosting.WorkflowRunResult!>!
 Elsa.Hosting.WorkflowRunResult
 Elsa.Hosting.WorkflowRunResult.Fault.get -> string?
 Elsa.Hosting.WorkflowRunResult.Fault.init -> void
@@ -27,6 +28,7 @@ Elsa.Hosting.WorkflowRunResult<TResult>.Output.get -> TResult?
 Elsa.Hosting.WorkflowRunResult<TResult>.Output.init -> void
 Elsa.Hosting.WorkflowRunResult<TResult>.WorkflowRunResult() -> void
 Elsa.Hosting.WorkflowRunStatus
+Elsa.Hosting.WorkflowRunStatus.AlreadyRunning = 4 -> Elsa.Hosting.WorkflowRunStatus
 Elsa.Hosting.WorkflowRunStatus.Cancelled = 3 -> Elsa.Hosting.WorkflowRunStatus
 Elsa.Hosting.WorkflowRunStatus.Completed = 0 -> Elsa.Hosting.WorkflowRunStatus
 Elsa.Hosting.WorkflowRunStatus.Faulted = 2 -> Elsa.Hosting.WorkflowRunStatus

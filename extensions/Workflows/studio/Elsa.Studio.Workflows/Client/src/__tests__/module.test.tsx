@@ -11,7 +11,6 @@ import { activationSlotReadsUnavailableReason, type Publication } from "../publi
 import type { WorkflowActivationSlot } from "../runs/runtimeApi";
 import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord, versionDetails } from "./fixtures/publicationSlots";
 import { createDraftSnapshotId } from "../editor/editorHelpers";
-import { ValidationPanel } from "../editor/editorPanels";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 import { createActivityDefinitionRecoveryStore } from "../activity-definitions/activityDefinitionRecovery";
 import { capabilityDocument, definition, renderRegisteredRoute, response, runJavaScriptTypeKey, testApi } from "./routeRenderingHelpers";
@@ -60,7 +59,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("retries failed workflow metadata through the toolbar Save before releasing navigation", async () => {
+  it("retries failed workflow metadata through Try again before releasing navigation", async () => {
     let metadataWrites = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -80,28 +79,14 @@ describe("workflows module", () => {
     const name = inputByLabel(container, "Workflow name")!;
     await fill(name, "Renamed workflow");
     flushSync(() => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-    await waitForText(container, "Couldn't save name/description.");
+    await waitForText(container, "The server did not accept the name and description.");
     expect(metadataWrites).toBe(1);
     expect(requestStudioNavigation("/workflows/definitions", "/settings/backends")).toBe(false);
-    await click(buttonByText(container, "Save"));
+    await click(buttonByText(container, "Try again"));
     await vi.waitFor(() => expect(metadataWrites).toBe(2));
     await vi.waitFor(() => expect(requestStudioNavigation("/workflows/definitions", "/settings/backends")).toBe(true));
     expect(inputByLabel(container, "Workflow name")?.value).toBe("Renamed workflow");
     await unmount();
-  });
-
-  it("renders a draft without validationErrors as valid", () => {
-    const draft = workflowDraft();
-    delete (draft as { validationErrors?: unknown }).validationErrors;
-    const container = document.createElement("div");
-    const root = createRoot(container);
-
-    try {
-      flushSync(() => root.render(<ValidationPanel draft={draft} onRepair={vi.fn()} />));
-      expect(container.textContent).toContain("No validation issues found");
-    } finally {
-      flushSync(() => root.unmount());
-    }
   });
 
   it("does not register the importer from Workflows even when the backend supports it", () => {
@@ -369,7 +354,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it.each(["Cancel", "Escape"])("restores the editor Run control after contract loading and %s", async dismiss => {
+  it.each(["Cancel", "Escape"])("returns to the run options after contract loading and %s", async dismiss => {
     stubWorkflowEditorFetch();
     const originalFetch = globalThis.fetch;
     let releaseContract!: (value: Response) => void;
@@ -387,21 +372,9 @@ describe("workflows module", () => {
     }));
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
     try {
-      const run = await vi.waitFor(() => {
-        const candidate = container.querySelector<HTMLButtonElement>(".wf-run-published-button");
-        expect(candidate?.disabled).toBe(false);
-        return candidate!;
-      }, { timeout: 5_000 });
-      run.focus();
-      await click(run);
-      await vi.waitFor(() => { expect(requestedContract).toBe(true); expect(run.disabled).toBe(true); });
-      // Native browsers blur a control when it is disabled; reproduce that observable state in jsdom.
-      const previousTabIndex = document.body.getAttribute("tabindex");
-      document.body.tabIndex = -1;
-      document.body.focus();
-      if (previousTabIndex === null) document.body.removeAttribute("tabindex");
-      else document.body.setAttribute("tabindex", previousTabIndex);
-      expect(document.activeElement).toBe(document.body);
+      const { trigger: run, live } = await waitForLiveRun(container);
+      await click(live);
+      await vi.waitFor(() => expect(requestedContract).toBe(true));
       const version = workflowDefinitionVersionDetails();
       releaseContract(response({ ...version, state: { ...version.state, inputs: [workflowInput()] } }));
       const dialog = await vi.waitFor(() => {
@@ -415,7 +388,6 @@ describe("workflows module", () => {
       await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false));
       await vi.waitFor(() => expect(document.activeElement).toBe(run));
       expect(run.isConnected).toBe(true);
-      expect(run.disabled).toBe(false);
       expect(requests.filter(request => request.method === "POST" && request.url.includes("/runtime/"))).toEqual([]);
     } finally { releaseContract(response(null, 499)); await unmount(); }
   }, 15_000);
@@ -425,7 +397,7 @@ describe("workflows module", () => {
 
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
 
-    await waitForText(container, "Review & publish");
+    await waitForEditor(container);
     await click(container.querySelector<HTMLButtonElement>('[aria-label="More workflow actions"]')!);
     expect(document.querySelector('[role="menuitemcheckbox"]')?.getAttribute("aria-checked")).toBe("true");
 
@@ -439,7 +411,7 @@ describe("workflows module", () => {
       api.runtime.workflows = { autosaveEnabledByDefault: false };
     });
 
-    await waitForText(container, "Review & publish");
+    await waitForEditor(container);
     await click(container.querySelector<HTMLButtonElement>('[aria-label="More workflow actions"]')!);
     expect(document.querySelector('[role="menuitemcheckbox"]')?.getAttribute("aria-checked")).toBe("false");
 
@@ -546,14 +518,14 @@ describe("workflows module", () => {
     flushSync(() => first.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     await flushPromises();
     expect(first.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector(".wf-inspector")?.textContent).toContain("write-line-1");
+    expect(inspectorPanel(container).textContent).toContain("write-line-1");
 
     const second = container.querySelector<HTMLElement>(".wf-canvas .react-flow__node[data-id='write-line-2']")!;
     second.focus();
     flushSync(() => second.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
     await flushPromises();
     expect(second.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector(".wf-inspector")?.textContent).toContain("write-line-2");
+    expect(inspectorPanel(container).textContent).toContain("write-line-2");
 
     const paletteActivity = container.querySelector<HTMLButtonElement>(".wf-palette-activity")!;
     await click(paletteActivity);
@@ -568,55 +540,31 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("supports resizing, collapsing, and maximizing workflow side panels", async () => {
-    vi.stubGlobal("ResizeObserver", class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/activities")) return response({ activities: [
-        activity({
-          activityVersionId: "write-line-v1",
-          activityTypeKey: "Elsa.WriteLine",
-          category: "Primitives",
-          displayName: "Write Line"
-        })
-      ] });
-      if (url.includes("/definitions/definition-1")) return response({ definition: definition(), draft: workflowDraft(), versions: [] });
-      return response({ items: [definition()] });
-    }));
-    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
+  it("opens the artifacts of a link that asks for them, also when the inspector was closed before", async () => {
+    window.localStorage.setItem("elsa-studio-workflow-inspector-collapsed", "true");
+    stubWorkflowEditorFetch();
+    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1&panel=artifacts");
+    await waitForEditor(container);
+    await vi.waitFor(() => expect(container.querySelector(".studio-editor-workspace")?.getAttribute("data-inspector")).toBe("open"));
+    expect(buttonByText(container, "Artifacts")?.getAttribute("aria-selected")).toBe("true");
+    await unmount();
+    window.localStorage.removeItem("elsa-studio-workflow-inspector-collapsed");
+  });
 
-    await waitForText(container, "Write Line");
-
-    const editor = container.querySelector(".wf-editor-body");
-    expect(editor).toBeTruthy();
-    expect(container.querySelectorAll(".wf-side-resize-handle")).toHaveLength(2);
-    expect(buttonByLabel(container, "Collapse activities panel")).toBeTruthy();
-    expect(buttonByLabel(container, "Maximize inspector panel")).toBeTruthy();
-
-    await click(buttonByLabel(container, "Collapse activities panel"));
-    expect(editor?.className).toContain("palette-collapsed");
-    expect(buttonByLabel(container, "Expand activities panel")).toBeTruthy();
-
-    await click(buttonByLabel(container, "Expand activities panel"));
-    expect(editor?.className).not.toContain("palette-collapsed");
-
-    await click(buttonByLabel(container, "Maximize inspector panel"));
-    expect(editor?.className).toContain("inspector-maximized");
-    expect(buttonByLabel(container, "Restore inspector panel")).toBeTruthy();
-
-    await click(buttonByLabel(container, "Restore inspector panel"));
-    expect(editor?.className).not.toContain("inspector-maximized");
-
-    const inspectorSeparator = container.querySelector<HTMLElement>("[aria-label='Resize inspector panel']");
-    inspectorSeparator?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    await flushPromises();
-    flushSync(() => {});
-    expect(inspectorSeparator?.getAttribute("aria-valuenow")).toBe("336");
-
+  it("says why a workflow can't be run, published or checked on a server without those services", async () => {
+    stubWorkflowEditorFetch();
+    const capabilities = capabilityDocument();
+    capabilities.capabilities = capabilities.capabilities.filter(capability => capability.id !== "elsa.api.publishing");
+    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", api => {
+      Object.defineProperty(api, "backendSession", { value: { capabilities } });
+    }, false, capabilities);
+    await waitForEditor(container);
+    for (const label of ["Test run", "Publish"]) {
+      const action = buttonByText(container, label)!;
+      expect(action.getAttribute("aria-disabled")).toBe("true");
+      expect(action.getAttribute("aria-description")).toContain("elsa.api.publishing");
+    }
+    await waitForText(container, "1 warning");
     await unmount();
   });
 
@@ -646,37 +594,29 @@ describe("workflows module", () => {
     const captured = capturingPanel();
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", api => {
       api.workflowDesigner.panels.add({
-        id: "custom.left",
-        title: "Library",
-        side: "left",
-        order: 50,
-        component: () => <div className="custom-left-panel">Module left panel</div>
-      });
-      api.workflowDesigner.panels.add({
-        id: "custom.right",
+        id: "custom.audit",
         title: "Audit",
-        side: "right",
         order: 50,
         component: captured.component
       });
     });
 
     await waitForText(container, "Write Line");
-    expect(container.querySelector("[role='tablist'][aria-label='Activities panel tabs']")?.textContent).toContain("Library");
-    expect(container.querySelector("[role='tablist'][aria-label='Inspector panel tabs']")?.textContent).toContain("Audit");
-
-    await click(buttonByText(container, "Library"));
-    expect(container.textContent).toContain("Module left panel");
+    expect(container.querySelector("[role='tablist'][aria-label='Inspector']")?.textContent).toContain("Audit");
 
     // With nothing selected the panel context mirrors the inspector's owner fallback: the inspected
     // activity is the root scope owner while selectedActivity stays null.
     await click(buttonByText(container, "Audit"));
-    expect(container.textContent).toContain("Module right panel");
+    expect(container.textContent).toContain("Module panel");
     expect(captured.context?.inspectedIsScopeOwner).toBe(true);
     expect(captured.context?.inspectedActivity?.nodeId).toBe("root");
     expect(captured.context?.inspectedActivitySlots).toHaveLength(1);
     expect(captured.context?.selectedActivity).toBeNull();
     expect(captured.context?.currentScopeOwner?.nodeId).toBe("root");
+
+    // A panel loads its data when it mounts, so another visit has to mount it again.
+    await click(buttonByText(container, "Runtime"));
+    expect(container.textContent).not.toContain("Module panel");
 
     await unmount();
   });
@@ -695,7 +635,7 @@ describe("workflows module", () => {
     }));
     const captured = capturingPanel();
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", api => {
-      api.workflowDesigner.panels.add({ id: "custom.right", title: "Audit", side: "right", order: 50, component: captured.component });
+      api.workflowDesigner.panels.add({ id: "custom.audit", title: "Audit", order: 50, component: captured.component });
     });
 
     await waitForText(container, "Audit");
@@ -703,7 +643,7 @@ describe("workflows module", () => {
 
     // No root activity: there is no scope owner to fall back to, so the panel still mounts and the
     // inspected view is empty rather than crashing.
-    expect(container.textContent).toContain("Module right panel");
+    expect(container.textContent).toContain("Module panel");
     expect(captured.context?.inspectedActivity).toBeNull();
     expect(captured.context?.inspectedIsScopeOwner).toBe(false);
     expect(captured.context?.inspectedActivitySlots).toHaveLength(0);
@@ -1009,9 +949,9 @@ describe("workflows module", () => {
 
     await click(container.querySelector(".wf-canvas .react-flow__node"));
 
-    expect(container.querySelector(".wf-inspector")?.textContent).toContain("write-line-root");
-    expect(container.querySelector(".wf-inspector")?.textContent).toContain("write-line-v1");
-    expect(container.querySelector(".wf-inspector")?.textContent).toContain("Elsa.Activities.Primitives.Activities.NativeWriteLine");
+    expect(inspectorPanel(container).textContent).toContain("write-line-root");
+    expect(inspectorPanel(container).textContent).toContain("write-line-v1");
+    expect(inspectorPanel(container).textContent).toContain("Elsa.Activities.Primitives.Activities.NativeWriteLine");
 
     await unmount();
   });
@@ -1126,9 +1066,9 @@ describe("workflows module", () => {
     await fill(textareaByLabel(expandedDialog!, "Text expanded value"), "Hello from expanded editor\nwith more room");
     await click(buttonByText(expandedDialog!, "Close"));
 
-    await click(buttonByText(container, "Save"));
+    await waitForSaved(container);
 
-    const putCall = fetchMock.mock.calls.find(([url, init]) => String(url).includes("/drafts/draft-1") && init?.method === "PUT");
+    const putCall = fetchMock.mock.calls.filter(([url, init]) => String(url).includes("/drafts/draft-1") && init?.method === "PUT").at(-1);
     expect(putCall).toBeTruthy();
     const savedRoot = JSON.parse(String(putCall?.[1]?.body)).state.rootActivity;
     // The wire payload carries the authored value in the canonical `inputs` array (ArgumentState),
@@ -1219,9 +1159,9 @@ describe("workflows module", () => {
     await fill(rows[0], "First line");
     await fill(container.querySelectorAll<HTMLInputElement>(".wf-collection-item input[type='text']")[1], "Second line");
 
-    await click(buttonByText(container, "Save"));
+    await waitForSaved(container);
 
-    const putCall = fetchMock.mock.calls.find(([url, init]) => String(url).includes("/drafts/draft-1") && init?.method === "PUT");
+    const putCall = fetchMock.mock.calls.filter(([url, init]) => String(url).includes("/drafts/draft-1") && init?.method === "PUT").at(-1);
     expect(putCall).toBeTruthy();
     const savedRoot = JSON.parse(String(putCall?.[1]?.body)).state.rootActivity;
     // The authored list reaches the wire as a typed JSON array under Literal; the backend reads a literal as
@@ -1359,19 +1299,19 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("updates toolbar publication status when a slot is unpublished and restored in the editor", async () => {
+  it("says in the header which version is live when a slot is unpublished and restored in the editor", async () => {
     const active = publishedSlot("artifact-current");
     const slots = [active];
     const { container, unmount } = await renderArtifactsPanel(slots, publicationSlotLifecycleCapabilities(), method => {
       slots[0] = method === "DELETE" ? { view: deactivatedActivationSlot("default") } : active;
     });
 
-    await waitForText(container, "Version 1.0.0 active in default");
+    await waitForText(container, "1.0.0 is live");
     await click(buttonByLabel(container, "Unpublish publication slot default"));
-    await waitForText(container, "No active published version");
+    await waitForText(container, "Not published");
     await waitForText(container, "Restore");
     await click(buttonByLabel(container, "Restore publication slot default"));
-    await waitForText(container, "Version 1.0.0 active in default");
+    await waitForText(container, "1.0.0 is live");
 
     await unmount();
   });
@@ -1536,8 +1476,8 @@ describe("workflows module", () => {
     await fill(inputByLabel(dialog(container), "Display name"), "Customer onboarding");
     await click(buttonByText(dialog(container), "Create"));
 
-    await waitForText(container, "Review & publish");
-    expect(container.textContent).toContain("Checking validation");
+    await waitForEditor(container);
+    expect(container.textContent).toContain("Checking…");
 
     await unmount();
   });
@@ -2161,7 +2101,7 @@ describe("workflows module", () => {
 
       try {
         if (scenario.surface === "artifacts") {
-          await waitForText(container, "Review & publish");
+          await waitForEditor(container);
           await click(buttonByText(container, "Artifacts"));
         }
         if (scenario.surface === "list") {
@@ -2526,7 +2466,7 @@ describe("workflows module", () => {
     expect(new URLSearchParams(window.location.search).get("backend")).toBe("selected");
     expect(new URLSearchParams(window.location.search).get("definition")).toBe(definitionId);
     expect(new URLSearchParams(window.location.search).get("panel")).toBe("artifacts");
-    expect(container.querySelector('[aria-label="Inspector panel tabs"] [role="tab"][aria-selected="true"]')?.textContent).toContain("Artifacts");
+    expect(container.querySelector('[aria-label="Inspector"] [role="tab"][aria-selected="true"]')?.textContent).toContain("Artifacts");
 
     await unmount();
   });
@@ -2618,7 +2558,7 @@ describe("workflows module", () => {
     await click(optionByText(container, "Write Line"));
     await click(Array.from(container.querySelectorAll<HTMLButtonElement>(".wf-palette-activity"))
       .find(button => button.textContent?.includes("Write Line")) ?? null);
-    await click(buttonByText(container, "Test Run"));
+    await click(buttonByText(container, "Test run"));
     await waitForText(container, "Workflow inputs");
     const startSelector = container.querySelector<HTMLSelectElement>(".wf-test-drive-panel select")!;
     await waitForText(container, "HTTP endpoint");
@@ -2667,7 +2607,7 @@ describe("workflows module", () => {
     expect(calls.some(call => call.url.includes("/executables/") && call.method === "POST")).toBe(false);
     expect(container.querySelector(".wf-test-run-capsule")).toBeNull();
     expect(container.querySelector(".wf-test-run-popover")).toBeNull();
-    expect(container.querySelector("[aria-label='Inspector panel tabs'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
+    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
     await waitForText(container, "test-run-1");
     expect(container.textContent).toContain("Runtime");
     expect(container.textContent).toContain("Temporary test · your draft is unchanged");
@@ -2710,8 +2650,8 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
 
-    await waitForText(container, "Test Run");
-    await click(buttonByText(container, "Test Run"));
+    await waitForText(container, "Test run");
+    await click(buttonByText(container, "Test run"));
     await waitForEnabledButton(container, "Start Test Run");
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(document.body, "Expression validation is unavailable");
@@ -2774,17 +2714,17 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
 
-    await waitForText(container, "Test Run");
-    await click(buttonByText(container, "Test Run"));
+    await waitForText(container, "Test run");
+    await click(buttonByText(container, "Test run"));
     await waitForEnabledButton(container, "Start Test Run");
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(container, "test-run-1");
-    expect(container.querySelector("[aria-label='Inspector panel tabs'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
+    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
     await waitForText(container, "test-run-1");
     expect(container.textContent).toContain("artifact-transient-1");
     expect(container.textContent).toContain("wfexec-1");
 
-    await click(buttonByText(container, "Inspector"));
+    await click(buttonByText(container, "Activity"));
     await click(container.querySelector(".wf-canvas .react-flow__node"));
     const configurationTab = container.querySelector("[aria-label='Activity view'] [data-tab-id='configuration']");
     const runDataTab = container.querySelector("[aria-label='Activity view'] [data-tab-id='run-data']");
@@ -2837,12 +2777,12 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
 
-    await waitForText(container, "Test Run");
-    await click(buttonByText(container, "Test Run"));
+    await waitForText(container, "Test run");
+    await click(buttonByText(container, "Test run"));
     await waitForEnabledButton(container, "Start Test Run");
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(container, "The server rejected this test run.");
-    expect(container.querySelector("[aria-label='Inspector panel tabs'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
+    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
     await waitForText(container, "Workflow version has no root activity to publish.");
 
     expect(container.textContent).toContain("The server rejected this test run.");
@@ -3035,6 +2975,120 @@ describe("workflows module", () => {
       expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/wfexec-1/recovery"))).toBe(false);
     }
     await unmount();
+  });
+
+  describe("retrying failed activities of a running run", () => {
+    const text = (container: HTMLElement) => container.querySelector(".wf-park-recovery [role='status']")?.textContent ?? null;
+    const retryButton = (container: HTMLElement) => container.querySelector<HTMLButtonElement>(".wf-park-recovery button");
+
+    async function openRun(recovery: (method: string, body?: Record<string, string>) => unknown, canManage = true, isCompleted = () => false) {
+      vi.stubGlobal("ResizeObserver", class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/wfexec-1/recovery")) return recovery(init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : undefined);
+        if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
+          return response(workflowInstanceDetails({ instance: workflowInstance({ status: isCompleted() ? "Completed" : "Running", needsAttention: !isCompleted(), completedAt: null, canManage }), permissions: { canManage, canInspectValues: false } }));
+        if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+        if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+        if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+        return response(null, 404);
+      }));
+      const capabilities = capabilityDocument();
+      capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push({
+        rel: "workflow-instance-recovery", href: "runtime/workflows/instances/{workflowExecutionId}/recovery", templated: true
+      });
+      const rendered = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false, capabilities);
+      await waitForRunWorkbench(rendered.container);
+      return rendered;
+    }
+
+    it("retries all of them, and says so when one fails again", async () => {
+      const waiting = ["first", "second"];
+      const commands: Record<string, string>[] = [];
+      const { container, unmount } = await openRun((method, body) => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ activityExecutionId: `activity-${token}`, token })) });
+        commands.push(body!);
+        waiting.splice(waiting.indexOf(body!.token), 1, ...(body!.token === "second" ? ["third"] : []));
+        return response(null, 202);
+      });
+      await vi.waitFor(() => expect(text(container)).toBe("2 failed activities wait for a retry. Fix the cause first."));
+      retryButton(container)!.focus();
+      retryButton(container)!.click();
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toBe("After the retry, 1 failed activity waits for a retry. Check the cause before you try again."));
+      expect(commands.map(command => command.token)).toEqual(["first", "second"]);
+      expect(commands.every(command => command.reason && command.operationId)).toBe(true);
+      expect(commands[0].operationId).not.toBe(commands[1].operationId);
+      expect(document.activeElement?.getAttribute("role")).toBe("status");
+      await unmount();
+    });
+
+    it("says that the retry worked once the run is completed, and keeps the focus there", async () => {
+      let retried = false;
+      const { container, unmount } = await openRun(method => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: [{ activityExecutionId: "activity-1", token: "first" }] });
+        retried = true;
+        return response(null, 202);
+      }, true, () => retried);
+      await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
+      retryButton(container)!.focus();
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toBe("The retry worked. The run is completed."));
+      expect(document.activeElement?.textContent).toBe("The retry worked. The run is completed.");
+      await unmount();
+    });
+
+    it("shows why a retry was refused and offers what still waits", async () => {
+      let token = "stale";
+      const { container, unmount } = await openRun(method => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: [{ activityExecutionId: "activity-1", token }] });
+        token = "current";
+        return response({ status: "StaleActivityRetrySelection" }, 409);
+      });
+      await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toBe("A failed activity was already retried or stopped waiting. Check the run's current state."));
+      await vi.waitFor(() => expect(retryButton(container)?.textContent).toBe("Retry"));
+      await unmount();
+    });
+
+    it("retries the others when somebody else already retried one", async () => {
+      let waiting = ["first", "second", "third"];
+      const { container, unmount } = await openRun((method, body) => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ activityExecutionId: `activity-${token}`, token })) });
+        waiting = waiting.filter(token => token !== body!.token);
+        return body!.token === "first" ? response({ status: "StaleActivityRetrySelection" }, 409) : response(null, 202);
+      });
+      await vi.waitFor(() => expect(retryButton(container)?.textContent).toBe("Retry all 3"));
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toMatch(/^2 of 3 retries started\. A failed activity was already retried/));
+      expect(waiting).toEqual([]);
+      await unmount();
+    });
+
+    it("takes the button away while the connection is lost, without blaming permissions", async () => {
+      const { container, unmount } = await openRun(() => response({ status: "NotParked", activityRetries: [{ activityExecutionId: "activity-1", token: "first" }] }));
+      await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      window.dispatchEvent(new Event("offline"));
+      await vi.waitFor(() => expect(retryButton(container)).toBeNull());
+      expect(container.textContent).not.toContain("somebody who can manage this run");
+      vi.restoreAllMocks();
+      await unmount();
+    });
+
+    it("tells somebody who may not manage the run that a retry is needed, without asking the server for it", async () => {
+      const recovery = vi.fn();
+      const { container, unmount } = await openRun(recovery, false);
+      await vi.waitFor(() => expect(text(container)).toBe("A failed activity waits for a retry by somebody who can manage this run."));
+      expect(retryButton(container)).toBeNull();
+      expect(recovery).not.toHaveBeenCalled();
+      await unmount();
+    });
   });
 
   it("cancels the open run from its header after confirmation and shows it Cancelled (#6212)", async () => {
@@ -3789,7 +3843,7 @@ async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities
   });
   vi.stubGlobal("fetch", fetchMock);
   const rendered = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", undefined, false, capabilities);
-  await waitForText(rendered.container, "Review & publish");
+  await waitForEditor(rendered.container);
   await click(buttonByText(rendered.container, "Artifacts"));
   return { ...rendered, fetchMock };
 }
@@ -4053,7 +4107,7 @@ function capturingPanel() {
     context: null as WorkflowDesignerPanelContext | null,
     component: ({ context }: { context: unknown }) => {
       captured.context = context as WorkflowDesignerPanelContext;
-      return <div className="custom-right-panel">Module right panel</div>;
+      return <div className="custom-panel">Module panel</div>;
     }
   };
   return captured;
@@ -4442,10 +4496,30 @@ async function waitForText(container: HTMLElement, text: string) {
 
 async function waitForEditor(container: HTMLElement) {
   await vi.waitFor(() => {
-    if (!container.querySelector(".wf-editor")) {
+    if (!container.querySelector(".wf-editor [role='tab']")) {
       throw new Error("Timed out waiting for the workflow editor.");
     }
   }, { timeout: 5_000, interval: 20 });
+}
+
+async function waitForSaved(container: HTMLElement) {
+  await vi.waitFor(() => expect(container.querySelector(".studio-editor-state [data-state]")?.getAttribute("data-state")).toBe("saved"), { timeout: 5_000 });
+}
+
+function inspectorPanel(container: HTMLElement) {
+  return container.querySelector("[data-studio-side-panel='inspector']")!;
+}
+
+/** Opens the options of Test run once the live version can run. */
+async function waitForLiveRun(container: HTMLElement) {
+  const trigger = await waitForButtonByLabel(container, "Test run options") as HTMLButtonElement;
+  await click(trigger);
+  const live = await vi.waitFor(() => {
+    const item = Array.from(document.querySelectorAll<HTMLButtonElement>("[role='menuitem']")).find(candidate => candidate.textContent?.startsWith("Run live version"));
+    expect(item?.disabled).toBe(false);
+    return item!;
+  }, { timeout: 5_000 });
+  return { trigger, live };
 }
 
 async function waitForButtonByText(container: HTMLElement, text: string) {

@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublishActionButton, type WorkflowPublishMode } from "../PublishActionButton";
 
-const rememberedModeKey = "elsa-studio-workflow-publish-mode";
+const rememberedModeKey = "test-publish-mode";
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
@@ -195,7 +195,7 @@ function mount(
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root: Root = createRoot(host);
-  flushSync(() => root.render(<PublishActionButton busy={busy} saving={saving} onPublish={onPublish} />));
+  flushSync(() => root.render(<PublishActionButton preferenceKey={rememberedModeKey} busy={busy} saving={saving} onPublish={onPublish} />));
   vi.spyOn(publishOptionsButton(host), "getBoundingClientRect").mockReturnValue(new DOMRect(8, 8, 28, 32));
   let mounted = true;
   const unmount = () => {
@@ -209,7 +209,7 @@ function mount(
   const rerender = (next: { busy?: boolean; saving?: boolean } = {}) => {
     current = { ...current, ...next };
     flushSync(() => root.render(
-      <PublishActionButton busy={current.busy} saving={current.saving} onPublish={onPublish} />
+      <PublishActionButton preferenceKey={rememberedModeKey} busy={current.busy} saving={current.saving} onPublish={onPublish} />
     ));
   };
   return { host, rerender, unmount };

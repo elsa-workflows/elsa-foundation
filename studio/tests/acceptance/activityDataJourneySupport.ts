@@ -6,6 +6,7 @@ import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runRow } from "./runRow";
+import { closeSidePanels, expectSaved, openInspector, reviewPublication } from "../workflowEditor";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
@@ -159,21 +160,8 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const binding = (draft: Draft): Binding | null => draft.state.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")?.value ?? null;
   async function stored(created: Created) { return binding(await saved(created)); }
   async function canvas() {
-    if (page.viewportSize()!.width <= 600) {
-      // At phone width an open inspector is a sheet over the canvas (#4779); leave it before reaching for a node.
-      const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-      if (await back.isVisible()) {
-        await back.click();
-        // Back to canvas moves focus to the canvas selection in the next animation frame (GraphAuthoringWorkbench). A key
-        // pressed on another node before that frame lands on the selection instead, so let the frame pass.
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-      }
-      for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
-        const collapse = page.getByRole("button", { name, exact: true });
-        // A narrowing layout can collapse the panel itself between the check and the click; then nothing is left to do.
-        if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-      }
-    }
+    // A phone shows a panel as a sheet over the canvas; leave it before reaching for a node.
+    if (page.viewportSize()!.width <= 600) await closeSidePanels(page);
   }
   async function select(nodeId = "consumer") {
     // A press on a node while the canvas still settles (a phone inspector sheet closing, publication returning the
@@ -181,10 +169,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await expect(async () => {
       await canvas();
       await page.locator(`.wf-sequence-step[data-id="${nodeId}"],.react-flow__node[data-id="${nodeId}"]`).first().press("Enter");
-      if (page.viewportSize()!.width <= 600) {
-        const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-        if (await expand.isVisible()) await expand.click();
-      }
+      await openInspector(page);
       if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText(/^(Write Line|Observe Text)$/, { timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
   }
@@ -193,7 +178,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     expect(new URL(page.url()).searchParams.get("backend"), "The definition link keeps the signed-in Studio backend profile").toBe(signedInProfile);
     await expect(page.locator('.wf-sequence-step[data-id="consumer"],.react-flow__node[data-id="consumer"]').first()).toBeAttached();
-    await select(); await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await select(); await expectSaved(page);
   }
   // A reload or navigation discards the old document's response bodies. Call this first: every context
   // request has ended and every observed body is read. Failures stay recorded for settle().
@@ -264,7 +249,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const status = (workflowExecutionId: string) => runStatus(path => page.request.fetch(base + path), workflowExecutionId);
   async function publishRun(created: Created, expected: string, inputs: unknown = {}, producer = false, authoring: "native" | "expression" = "native") {
     const authoredBinding = await stored(created);
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await dialog.getByRole("button", { name: "Publish", exact: true }).click();

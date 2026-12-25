@@ -174,7 +174,7 @@ internal static class WorkflowRunContext
             artifactId = instance.ArtifactId, artifactHash = instance.ArtifactHash, definitionId = instance.DefinitionId,
             definitionVersionId = instance.DefinitionVersionId, artifactVersion = instance.ArtifactVersion, runKind = instance.RunKind,
             createdAt = instance.CreatedAt, startedAt = instance.StartedAt, completedAt = instance.CompletedAt,
-            activityCount = instance.ActivityCount, incidentCount = instance.IncidentCount, blockingIncidentCount = instance.BlockingIncidentCount,
+            activityCount = instance.ActivityCount, incidentCount = instance.IncidentCount, needsAttention = instance.NeedsAttention,
             canInspectValues = run.CanInspectValues, canResolveValues = run.CanResolveValues, persistenceMode = run.PersistenceMode, inspectionGranularity = run.InspectionGranularity,
             selectedActivity = selected
         }, JsonOptions);

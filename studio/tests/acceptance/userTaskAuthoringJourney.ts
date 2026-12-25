@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { editorViews, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Spec 1228 (S-8): the type list offers the dynamic kind as "JSON", stored under the Any alias.
@@ -17,7 +18,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   const get = async (path: string) => { const response = await page.request.get(`${base}${path}`); expect(response.ok(), await response.text()).toBe(true); return response.json(); };
   const post = async (path: string, data: unknown) => { const response = await page.request.post(`${base}${path}`, { data }); expect(response.ok(), await response.text()).toBe(true); return response.json(); };
   const projectViewport = page.viewportSize()!;
-  const editorViews = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
+  const views = editorViews(page);
   const inspectorSections = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   const suffix = `${info.project.name}-${Date.now()}`;
   const formId = `approval-${suffix}`;
@@ -40,16 +41,6 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
       if (!closed.ok()) throw new Error(`Cleanup could not close open user task ${task.id}: HTTP ${closed.status()}`);
     }
   });
-  const save = async () => {
-    const response = page.waitForResponse(item => item.request().method() === "PUT" && item.url().includes("/design/workflows/drafts/"));
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await response).ok()).toBe(true);
-    // An in-flight autosave can answer the wait above. "Saved" appears only once the explicit save covers the
-    // live draft, and nothing is pending, so a reload cannot drop the final layout or meet the unsaved-changes guard.
-    const saveStatus = page.locator(".wf-editor-save-status");
-    await expect(saveStatus).toHaveText(/Saved$/);
-    await expect(saveStatus).not.toHaveAttribute("data-pending");
-  };
   const selectVariable = async (select: Locator) => {
     await expect(select).toBeEnabled();
     await expect.poll(() => select.locator("option").evaluateAll(options => options.find(item => item.textContent?.startsWith("Review data"))?.getAttribute("value") ?? "")).not.toBe("");
@@ -58,10 +49,8 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
     await expect(select.locator("option:checked")).not.toContainText("incompatible");
   };
   const captureInspector = async (name: string, target: Locator) => {
-    if (projectViewport.width < 800) await page.getByRole("button", { name: "Maximize inspector panel", exact: true }).click();
     await page.setViewportSize(projectViewport); await target.scrollIntoViewIfNeeded(); await capture(page, info, name);
     await page.setViewportSize({ width: 1600, height: 1100 });
-    if (projectViewport.width < 800) await page.getByRole("button", { name: "Restore inspector panel", exact: true }).click();
   };
   const form = { id: formId, version: "1", name: title, provider: "elsa.basic-forms/1", fields: [{ key: "Note", label: "Note", kind: "text", required: true, readOnly: false }] };
   await post("/runtime/user-task-forms", form);
@@ -95,7 +84,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await palette.fill("Set Output"); await page.getByRole("treeitem", { name: /^Set Output,/ }).click();
   const outputNode = page.locator(".react-flow__node").filter({ hasText: "Set Output" });
   const outputNodeId = await outputNode.getAttribute("data-id");
-  await editorViews.getByRole("tab", { name: "Outputs", exact: true }).click();
+  await views.getByRole("tab", { name: "Outputs", exact: true }).click();
   const outputSave = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/") && (response.request().postDataJSON().state?.outputs?.length ?? 0) > 0);
   await page.getByRole("button", { name: "Add output", exact: true }).click();
   const added = await outputSave; expect(added.status()).toBe(200);
@@ -104,7 +93,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   // A remounted editor briefly uses the text fallback while its descriptor catalog loads.
   // This composed host provides the catalog; wait for its native picker before selecting JSON.
   await page.getByRole("combobox", { name: "Output type", exact: true }).selectOption(jsonAlias);
-  await editorViews.getByRole("tab", { name: "Variables", exact: true }).click();
+  await views.getByRole("tab", { name: "Variables", exact: true }).click();
   await page.getByRole("button", { name: "Add variable", exact: true }).click();
   await page.getByLabel("Variable name", { exact: true }).fill("Review data");
   await page.getByRole("combobox", { name: "Variable type", exact: true }).selectOption(jsonAlias);
@@ -112,17 +101,19 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await page.getByLabel("Variable default value", { exact: true }).fill("{}");
   await expect(page.getByLabel("Variable type", { exact: true })).toHaveValue(jsonAlias);
   await expect(page.getByLabel("Variable storage driver", { exact: true })).toHaveValue("elsa.json");
-  await editorViews.getByRole("tab", { name: "Outputs", exact: true }).click();
+  await views.getByRole("tab", { name: "Outputs", exact: true }).click();
   await expect(page.getByLabel("Output type", { exact: true })).toHaveValue(jsonAlias);
   await page.setViewportSize(projectViewport);
   await capture(page, info, "json-output-definitions");
   await page.setViewportSize({ width: 1600, height: 1100 });
-  await editorViews.getByRole("tab", { name: "Designer", exact: true }).click();
+  await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await page.getByRole("combobox", { name: "Output Name", exact: true }).selectOption("ReviewData");
   const valueRow = page.locator(".wf-property-row").filter({ has: page.locator(".studio-field-label, .wf-property-row-header > span", { hasText: /^Value$/ }) });
   await valueRow.locator("button.wf-syntax-picker-trigger").click(); await page.getByRole("option", { name: /^Variable/ }).click();
   await selectVariable(valueRow.getByRole("combobox", { name: "Value", exact: true }));
   await captureInspector("output-picker", page.getByRole("combobox", { name: "Output Name", exact: true }));
+  // The phone-sized canvas moved to the selected activity, which can leave the other one outside the view.
+  await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await taskNode.click(); await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
   await selectVariable(page.locator('select[aria-label="Capture Data into a variable"]'));
   await inspectorSections.getByRole("tab", { name: "Inputs", exact: true }).click();
@@ -131,11 +122,11 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
   // Lay out the completed graph, rather than saving the disconnected palette placement.
   await page.getByRole("button", { name: "Auto-layout", exact: true }).click();
-  await save(); await page.reload();
+  await saveWorkflow(page); await page.reload();
   const savedTask = page.locator(`.react-flow__node[data-id="${taskNodeId}"]`);
   await savedTask.click(); await expect(page.locator(".user-task-form-picker__disclosure > summary")).toHaveAttribute("aria-label", `Task form: ${title} · Version 1`);
   const publication = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/publish"));
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
   await review.getByRole("button", { name: "Publish", exact: true }).click();

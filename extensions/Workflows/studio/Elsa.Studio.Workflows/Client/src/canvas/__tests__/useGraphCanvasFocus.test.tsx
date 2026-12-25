@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Node } from "@xyflow/react";
-import { WorkflowEditorToolbar } from "../../editor/WorkflowEditorToolbar";
+import { OverflowMenu } from "@elsa-workflows/studio-ui";
 import { captureCanvasFocusIntent, useGraphCanvasInteractions } from "../useGraphCanvasInteractions";
 import type { WorkflowNodeData } from "../../workflow-model/workflowAdapter";
 import type { WorkflowEdge } from "../../editor/editorTypes";
@@ -98,6 +98,21 @@ describe("useGraphCanvasInteractions focus", () => {
 });
 
 describe("pending canvas focus ownership", () => {
+  it("still owns the focus after the page caught it from a control that disappeared", () => {
+    const page = document.createElement("div");
+    page.tabIndex = -1;
+    const button = document.createElement("button");
+    page.append(button);
+    document.body.append(page);
+    button.focus();
+    const intent = captureCanvasFocusIntent();
+    button.remove();
+    page.focus();
+    expect(intent.isCurrent()).toBe(true);
+    intent.dispose();
+    page.remove();
+  });
+
   it("does not let a superseded restoration steal focus before the newer node is queued", async () => {
     const fixture = renderHook([node("first-node"), node("second-node")]);
     const toolbar = renderFocusToolbar();
@@ -302,10 +317,13 @@ function renderFocusToolbar() {
   document.body.append(container);
   const root = createRoot(container);
   mounted.push({ root, container });
-  flushSync(() => root.render(<WorkflowEditorToolbar name="Focus ownership" status="Autosaved" saving={false} busy={false}
-    autosaveEnabled onAutosaveChange={vi.fn()} canUndo canRedo canAutoLayout onUndo={vi.fn()} onRedo={vi.fn()}
-    onAutoLayout={vi.fn()} onBack={vi.fn()} onSave={vi.fn()} onPublish={vi.fn()} onRun={vi.fn()} canRun runTitle="Test Run"
-    moreActions={[{ label: "Import & export", actions: [{ label: "Export JSON", icon: null, onSelect: vi.fn() }] }]} />));
+  flushSync(() => root.render(<>
+    <button aria-label="Undo" />
+    <OverflowMenu ariaLabel="More workflow actions" items={[
+      { id: "autosave", label: "Autosave", selection: { type: "checkbox", checked: true }, onSelect: vi.fn() },
+      { id: "export", label: "Export JSON", onSelect: vi.fn() }
+    ]} />
+  </>));
   const trigger = container.querySelector<HTMLButtonElement>('[aria-label="More workflow actions"]')!;
   const undo = container.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!;
   const menu = () => document.querySelector<HTMLElement>('[role="menu"][aria-label="More workflow actions"]')!;

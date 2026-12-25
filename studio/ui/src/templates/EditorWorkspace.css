@@ -39,6 +39,7 @@
 }
 .studio-editor-panel-content:not([hidden]) {
   display: grid;
+  flex: 1 1 0;
   align-content: start;
   gap: var(--studio-space-3);
   min-width: 0;
@@ -48,7 +49,7 @@
 }
 
 .studio-editor-workspace > aside > .studio-tabs { flex: 0 0 auto; border-block-end: 1px solid var(--studio-border); }
-.studio-editor-workspace > aside > [role="tabpanel"] { flex: 1 1 0; padding-block-start: var(--studio-space-3); }
+.studio-editor-workspace > aside > [role="tabpanel"] { padding-block-start: var(--studio-space-3); }
 
 .studio-editor-workspace[data-palette="none"] { grid-template-columns: minmax(0, 1fr) 10px var(--inspector-width); }
 

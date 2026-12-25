@@ -47,7 +47,7 @@ export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, ret
     <StudioDialog open title="Run workflow" description={`Provide the workflow inputs for this run. Dates use ${resolveStudioTimeZone(timeZone)}. A repeated hour uses its earlier offset.`}
       onCloseAutoFocus={returnFocusTo ? event => {
         event.preventDefault();
-        if (document.activeElement === document.body && returnFocusTo.isConnected) returnFocusTo.focus();
+        if (document.activeElement?.contains(returnFocusTo)) returnFocusTo.focus();
       } : undefined}
       onClose={onCancel} initialFocusRef={firstInput} dismissDisabled={busy} dismissOnOutsideClick={false}
       noValidate onSubmit={submit}

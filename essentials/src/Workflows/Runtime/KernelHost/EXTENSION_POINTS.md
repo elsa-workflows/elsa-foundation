@@ -58,7 +58,8 @@ module's availability reason for the pinned activity version.
   a standalone trigger gives the key to the engine, which claims it in the transaction that creates the run. A run that another
   workflow started claims its key before its first step (`KernelShellRuntime`), and ends as faulted when it cannot.
   `GET runtime/workflows/activation-strategies` lists the host's strategies for Studio.
-- **Extend:** `services.AddSingleton<IWorkflowActivationStrategy, MyStrategy>()` on every host. Two strategies under one alias
+- **Extend:** `services.AddSingleton<IWorkflowActivationStrategy, MyStrategy>()` on every host, or
+  `AddElsa(elsa => elsa.AddActivationStrategy<MyStrategy>())` in an app that embeds Elsa. Two strategies under one alias
   fail the start. The [guide](../../../../../website/docs/essentials/activation-strategies.md#write-your-own-strategy) has an example.
 
 ## Consumed replacement contracts

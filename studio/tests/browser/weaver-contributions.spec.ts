@@ -87,7 +87,7 @@ test("whole-change Undo retries after leaving a captured read-only Test Run snap
     arrived(); await held; await route.fulfill({ response: original });
   });
   try {
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     const runResponse = page.waitForResponse(response => response.url() === runURL && response.request().method() === "POST");
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click(); await reachedOwner;
     await page.getByRole("button", { name: /^Weaver/ }).click(); const dock = page.getByRole("region", { name: "Weaver assistant" });
@@ -103,7 +103,7 @@ test("whole-change Undo retries after leaving a captured read-only Test Run snap
     expect((await readDefinition(page.request)).draft).toEqual(before.draft);
     release(); expect((await runResponse).ok()).toBe(true);
     await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-    await expect(page.getByText("Captured snapshot · read only. Your draft edits are preserved.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
     await expect(node).toHaveAttribute("style", priorPosition!);
     const undo = proposal.getByRole("button", { name: "Undo whole change", exact: true }); await undo.click();
     await expect(proposal.getByText("The whole-change undo point is stale; no state was replaced.", { exact: true })).toBeVisible();

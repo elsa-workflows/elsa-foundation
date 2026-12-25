@@ -1,6 +1,7 @@
 import { createForm } from "../taskFormEditor";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { reviewPublication, saveWorkflow } from "../workflowEditor";
 import { signIn, expectAccessible } from "./support/journey";
 
 // The caller owns both hosts and creates an open task with e2e-tests/user-tasks/Test-UserTasks.ps1 -LeaveOpen.
@@ -121,11 +122,10 @@ test("authors reusable forms, assignment and connected action paths in the norma
     await taskNode.locator(`.source[data-handleid="${action}"]`).dragTo(page.locator(`.react-flow__node[data-id="${branchIds[index]}"] .target`));
   }
   await expect(page.locator(".react-flow__edge")).toHaveCount(3);
-  const saved = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/design/workflows/drafts/"));
-  await page.getByRole("button", { name: "Save", exact: true }).click(); expect((await saved).ok()).toBe(true); await page.reload();
+  await saveWorkflow(page); await page.reload();
   await expect(taskNode.locator('.source[data-handleid="Request More Info"]')).toBeVisible(); await expect(page.locator(".react-flow__edge")).toHaveCount(3);
   const publication = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/publish"));
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true }); await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
   await review.getByRole("button", { name: "Publish", exact: true }).click(); const published = await (await publication).json();
   await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();

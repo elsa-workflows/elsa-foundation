@@ -3,6 +3,7 @@ import { attachActivityDataJson } from "./activityDataJourneySupport";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
+import { editorViews } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Stored = { referenceKey: string; storageDriverType?: string | null };
@@ -48,7 +49,7 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
   const memoryOnly = { label: "Memory only" };
   const storage = (noun: "Variable" | "Output") => page.getByRole("combobox", { name: `${noun} storage driver`, exact: true }).first();
   async function show(view: "Variables" | "Outputs") {
-    await page.getByRole("tablist", { name: "Editor view tabs", exact: true }).getByRole("tab", { name: view, exact: true }).click();
+    await editorViews(page).getByRole("tab", { name: view, exact: true }).click();
   }
   const editor = studioBackendLink(page, `/workflows/definitions?definition=${definition.id}`);
   await page.goto(editor);

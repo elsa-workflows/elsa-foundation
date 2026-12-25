@@ -726,8 +726,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       await waitForAuthoringView();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
-      const target = await waitForSettingTarget(() => index === undefined ? variablesEditorRef.current : variablesEditorRef.current?.querySelector<HTMLElement>(`[data-variable-index="${index}"] [data-variable-default]`) ?? null,
-        () => request === diagnosticFocusRequestRef.current);
+      const findCell = () => index === undefined ? variablesEditorRef.current
+        : variablesEditorRef.current?.querySelector<HTMLElement>(`[data-variable-index="${index}"] [data-variable-default]`) ?? null;
+      // The field stays disabled until the data types are loaded.
+      const target = await waitForSettingTarget(() => {
+        const cell = findCell();
+        return index === undefined || cell?.querySelector(":is(input, textarea, button):not(:disabled)") ? cell : null;
+      }, () => request === diagnosticFocusRequestRef.current) ?? findCell();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       result = focusSettingControl(target, "variable initial value");
     } else if (

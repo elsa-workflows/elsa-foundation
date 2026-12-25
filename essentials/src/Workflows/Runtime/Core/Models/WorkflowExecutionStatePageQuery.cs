@@ -12,6 +12,7 @@ public sealed record WorkflowExecutionStatePageQuery(
     string? CorrelationId = null,
     string? WorkflowExecutionId = null,
     string? ArtifactId = null,
+    bool NeedsAttention = false,
     string? Cursor = null)
 {
     /// <summary>Validates the bounded request. The active store validates its opaque continuation.</summary>
@@ -49,6 +50,8 @@ public static class WorkflowExecutionStateHistory
         if (query.WorkflowExecutionId is { } workflowExecutionId && !StringComparer.Ordinal.Equals(state.WorkflowExecutionId, workflowExecutionId))
             return false;
         if (query.ArtifactId is { } artifactId && !StringComparer.Ordinal.Equals(state.PinnedExecutable.ArtifactId, artifactId))
+            return false;
+        if (query.NeedsAttention && !state.NeedsAttention)
             return false;
 
         var timestamp = SortTimestamp(state);

@@ -72,8 +72,7 @@ function createDashboardApi(responseState: string, permissions: string[]): ElsaS
     if (path === homeLayoutRoute) throw httpNotFound();
     if (path === "/design/workflows/definitions") return workflowDefinitions as T;
     if (path === "/runtime/workflows/instances/page") {
-      const failed = request.searchParams.get("status") === "Faulted";
-      return (failed ? attentionRuns : recentRuns) as T;
+      return (request.searchParams.has("needsAttention") ? attentionRuns : recentRuns) as T;
     }
     if (path === "/_elsa/workflows/dashboard/definitions") return portfolioSnapshot(responseState) as T;
     if (path === "/_elsa/workflows/dashboard/runs") return runHealthSnapshot(request.searchParams, responseState) as T;
@@ -172,7 +171,7 @@ const workflowDefinitions = [
 ];
 const recentRuns = [
   { workflowExecutionId: "run-orders", definitionId: "orders", status: "Completed", startedAt: "2026-10-19T08:00:00Z", createdAt: "2026-10-19T08:00:00Z" },
-  { workflowExecutionId: "run-invoices", definitionId: "invoices", status: "Faulted", activeIncidentCount: 1, startedAt: "2026-10-19T07:00:00Z", createdAt: "2026-10-19T07:00:00Z" }
+  { workflowExecutionId: "run-invoices", definitionId: "invoices", status: "Faulted", startedAt: "2026-10-19T07:00:00Z", createdAt: "2026-10-19T07:00:00Z" }
 ];
 const attentionRuns = [recentRuns[1]];
 const definitionNames = new Map(workflowDefinitions.map(definition => [definition.id, definition.name]));

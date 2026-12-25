@@ -7,9 +7,9 @@ test("views and filters combine, and every filter can be removed", async ({ page
   await expect(page.getByText("14 runs", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Needs attention", exact: true }).click();
   await expect(page.getByText("11 runs", { exact: true })).toBeVisible();
-  await expect(runRow(page, "run-01")).toContainText("Needs intervention");
+  await expect(runRow(page, "run-01")).toContainText("Retry needed");
   await page.getByLabel("Status", { exact: true }).selectOption("Running");
-  await expect(page).toHaveURL(/incidentHealth=active&status=Running/);
+  await expect(page).toHaveURL(/needsAttention=true&status=Running/);
   await expect(page.getByText("10 runs", { exact: true })).toBeVisible();
 
   const workflow = page.getByRole("combobox", { name: "Workflow", exact: true });
@@ -20,7 +20,7 @@ test("views and filters combine, and every filter can be removed", async ({ page
   await expect(page).toHaveURL(/definitionId=billing-definition-legacy/);
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await expect(page).toHaveURL(/\/workflows\/instances\?incidentHealth=active$/);
+  await expect(page).toHaveURL(/\/workflows\/instances\?needsAttention=true$/);
   await expect(page.getByText("11 runs", { exact: true })).toBeVisible();
 });
 
@@ -44,15 +44,15 @@ test("a run leads back to the same filtered list, through Runs and browser Back"
   await openRuns(page);
   await page.getByRole("tab", { name: "Needs attention", exact: true }).click();
   await expect(page.getByText("11 runs", { exact: true })).toBeVisible();
-  await runRow(page, "run-12").getByRole("link").click();
+  await runRow(page, "run-10").getByRole("link").click();
   await expect(detailHeading(page)).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/instances\?incidentHealth=active$/);
-  await runRow(page, "run-12").press("Enter");
+  await expect(page).toHaveURL(/instances\?needsAttention=true$/);
+  await runRow(page, "run-10").press("Enter");
   await expect(detailHeading(page)).toBeVisible();
   await page.getByRole("link", { name: "Runs", exact: true }).click();
-  await expect(page).toHaveURL(/instances\?incidentHealth=active$/);
-  await expect(runRow(page, "run-12")).toBeVisible();
+  await expect(page).toHaveURL(/instances\?needsAttention=true$/);
+  await expect(runRow(page, "run-10")).toBeVisible();
 
   await page.goto("/golden-runs.html?directRun=run-01");
   await expect(page.getByRole("link", { name: "Runs", exact: true })).toHaveAttribute("href", "/workflows/instances");
@@ -84,7 +84,7 @@ test("run details show how the run was recorded and its incidents", async ({ pag
 for (const width of [390, 1440]) {
   test(`a run with long names keeps its name and status in view (${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/golden-runs.html?workbench-shell=1&counts=unreported");
+    await page.goto("/golden-runs.html?workbench-shell=1");
     const row = runRow(page, "run-14-quarterly-reconciliation-2026-10-20-long-execution-reference");
     await row.scrollIntoViewIfNeeded();
     await expect(row.getByRole("link")).toBeInViewport({ ratio: 1 });

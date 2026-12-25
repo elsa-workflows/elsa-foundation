@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { dashboardBackend } from "./dashboardJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
+import { closeSidePanels, editorViews, issueList, openIssues, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[];
   structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -36,25 +37,22 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     name: `Start trigger placement ${info.project.name} ${Date.now()}`, state: state(seq([timerNode("seed-timer"), lineNode("seed-after")]))
   });
   const draftPath = `/design/workflows/drafts/${created.draftId}`;
-  const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
-  const validation = page.getByRole("region", { name: "Workflow validation", exact: true });
-  const findings = validation.locator('button[aria-controls="wf-validation-details"]');
+  const views = editorViews(page);
   const dismissError = page.getByRole("button", { name: "Dismiss error", exact: true });
-  const findingFor = (id: string) => validation.getByRole("listitem").filter({ has: page.locator(`.wf-validation-message[title="${id}"]`) });
+  const issue = (text: string) => issueList(page).getByRole("listitem").filter({ hasText: text });
 
   async function reviewRefusal(triggerNodeId: string) {
     const refusal = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/publishing/workflows/preflight");
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const refused = await refusal;
     expect(refused.status()).toBe(400);
     expect(await refused.json()).toMatchObject({ errorCode: "workflow.trigger.placement", triggerNodeId, compositeNodeId: "sequence" });
-    await expect(validation).toBeFocused();
+    await expect(issueList(page).getByRole("button").first()).toBeFocused();
     await expect(dismissError).toBeVisible();
   }
 
   async function returnToCanvas() {
-    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-    if (await back.isVisible()) await back.click();
+    if (page.viewportSize()!.width <= 600) await closeSidePanels(page);
   }
 
   async function apply(root: Node) {
@@ -63,16 +61,13 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await page.getByRole("textbox", { name: "Workflow JSON", exact: true }).fill(JSON.stringify({ state: state(root), layout: [], activityPresentation: [] }));
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await views.getByRole("tab", { name: "Designer", exact: true }).click();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await saveWorkflow(page);
     await expect.poll(async () => (await api<{ state: { rootActivity: Node } }>(draftPath)).state.rootActivity).toMatchObject(root);
   }
   try {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     await expect(views).toBeVisible();
-    for (const name of ["Collapse activities panel", "Collapse inspector panel"]) {
-      const button = page.getByRole("button", { name, exact: true });
-      if (await button.isVisible()) await button.click();
-    }
+    await closeSidePanels(page);
     const flowRoot: Node = { nodeId: "flow", activityVersionId: flow.activityVersionId, inputs: [], outputs: [], structure: {
       kind: "elsa.flowchart.structure", schemaVersion: "1.0.0", payload: {
         startNodeId: "first", activities: [lineNode("first"), timerNode("timer-misplaced"),
@@ -85,61 +80,50 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
       }
     } };
     await apply(flowRoot);
-    await expect(findings).toBeVisible();
-    if (await findings.getAttribute("aria-expanded") !== "true") await findings.click();
-    await expect(findings).toHaveAttribute("aria-expanded", "true");
-    const warning = validation.getByRole("list", { name: "Validation findings", exact: true })
-      .getByRole("listitem").filter({ has: page.locator('.wf-validation-message[title="timer-misplaced"]') });
-    await expect(warning).toBeVisible();
-    await expect(warning).toContainText("If it registers a workflow start");
+    await openIssues(page);
+    const warning = issue("If it registers a workflow start");
+    await expect(warning).toHaveCount(1);
+    await expect(warning).toContainText("Timer");
     await expect(warning).toContainText("use a waiting activity");
     await expect(warning).not.toContainText("turn off");
-    await expect(validation.locator('.wf-validation-message[title="cron-independent"], .wf-validation-message[title="after-cron"], .wf-validation-message[title="wait-disabled"]')).toHaveCount(0);
-    await warning.getByRole("button", { name: "Go to activity", exact: true }).click();
+    await warning.getByRole("button").first().click();
     await expect(page.locator('.react-flow__node[data-id="timer-misplaced"] .wf-node')).toHaveClass(/selected/);
     await capture(page, info, "trigger-flowchart-guidance");
 
     await apply(seq([lineNode("before"), cronNode("cron-blocked")]));
     await reviewRefusal("cron-blocked");
-    await page.keyboard.press("Tab");
-    await expect(findings).toBeFocused();
-    if (await findings.getAttribute("aria-expanded") !== "true") await page.keyboard.press("Enter");
-    const cronFinding = findingFor("cron-blocked");
-    await expect(cronFinding).toContainText("cannot start this workflow");
-    const goToCron = cronFinding.getByRole("button", { name: "Go to activity", exact: true });
-    await page.keyboard.press("Tab");
-    await expect(goToCron).toBeFocused();
+    const refusal = issue("cannot start this workflow");
+    await expect(refusal).toHaveCount(1);
+    await expect(refusal).toContainText("Cron");
     await expect(dismissError).toBeVisible();
     await capture(page, info, "trigger-cron-publication-refused");
     await page.keyboard.press("Enter");
     await expect(page.locator('.wf-sequence-step[data-id="cron-blocked"]')).toHaveAttribute("aria-pressed", "true");
 
     await apply(seq([lineNode("before"), timerNode("timer-blocked")]));
-    await expect(validation.locator('.wf-validation-message[title="timer-misplaced"], .wf-validation-message[title="cron-blocked"]')).toHaveCount(0);
+    await expect(refusal).toHaveCount(0);
     await reviewRefusal("timer-blocked");
-    await expect(findings).toBeVisible();
-    if (await findings.getAttribute("aria-expanded") !== "true") await findings.click();
-    await expect(findings).toHaveAttribute("aria-expanded", "true");
-    const pinned = findingFor("timer-blocked");
-    await expect(pinned).toBeVisible();
-    await expect(pinned).toContainText("cannot start this workflow");
+    await expect(refusal).toHaveCount(1);
+    await expect(refusal).toContainText("Timer");
     await expect(dismissError).toBeVisible();
     await capture(page, info, "trigger-timer-before-navigation");
-    await pinned.getByRole("button", { name: "Go to activity", exact: true }).click({ timeout: 5000 });
+    await refusal.getByRole("button").click({ timeout: 5000 });
     await expect(page.locator('.wf-sequence-step[data-id="timer-blocked"]')).toHaveAttribute("aria-pressed", "true");
     await capture(page, info, "trigger-publication-refused");
     await returnToCanvas();
     await dismissError.click();
     await expect(dismissError).toHaveCount(0);
-    await expect(pinned).toBeVisible();
+    // On a phone the list closed when the issue was chosen.
+    await openIssues(page);
+    await expect(refusal).toBeVisible();
     await page.getByRole("button", { name: "Move Timer up", exact: true }).click();
-    await expect(validation.locator('.wf-validation-message[title="timer-blocked"]')).toHaveCount(0);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(refusal).toHaveCount(0);
+    await saveWorkflow(page);
     await expect.poll(async () => (await api<{ state: { rootActivity: Node } }>(draftPath)).state.rootActivity.structure!.payload.activities).toMatchObject([timerNode("timer-blocked"), lineNode("before")]);
     await capture(page, info, "trigger-corrected");
     await page.reload();
-    await expect(validation.locator('.wf-validation-message[title="timer-blocked"]')).toHaveCount(0);
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await expect(refusal).toHaveCount(0);
+    await reviewPublication(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Ready to publish.");
     const publication = page.waitForResponse(response => response.request().method() === "POST" && /\/publishing\/workflows\/[^/]+\/publish$/.test(new URL(response.url()).pathname));

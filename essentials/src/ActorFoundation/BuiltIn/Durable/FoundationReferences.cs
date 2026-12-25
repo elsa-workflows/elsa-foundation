@@ -288,7 +288,7 @@ public sealed partial class InMemoryStore
         if (turn.Header is not { } header) return;
         if (turn.Row is not { Retired: false } || header.Labels.Count > HeaderLimits.MaxLabels ||
             header.Labels.Any(label => Encoding.UTF8.GetByteCount(label.Key) > 1024 || Encoding.UTF8.GetByteCount(label.Value) > 1024))
-            throw new StoreException(Failure.Definite, "Actor headers carry at most five labels, with each name and value at most 1,024 bytes.");
+            throw new StoreException(Failure.Definite, $"Actor headers carry at most {HeaderLimits.MaxLabels} labels, with each name and value at most 1,024 bytes.");
     }
 
     private void RecordFoundationMetadata(TurnCommit turn, InstanceRow row, InstanceRow? previous, long now, Message? firstExpiry)

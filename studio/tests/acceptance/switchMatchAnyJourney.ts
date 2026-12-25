@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
+import { closeSidePanels, openInspector, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; structure?: { payload: { mode?: string; cases: { match: string; caseId: string; activity?: Node; condition: unknown }[]; default?: Node } } };
@@ -41,20 +42,15 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   editorUrl.searchParams.set("definition", submitted.definition.id);
   const cases = () => page.getByRole("region", { name: "Cases", exact: true });
   async function canvas() {
-    // At phone width an open inspector is a sheet over the canvas (#4779): it hides the steps and the editor view tabs.
-    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-    if (!await back.isVisible()) return;
-    await back.click();
-    // Back to canvas moves focus to the canvas selection in the next animation frame; a key pressed before it lands there.
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+    // A phone shows the inspector as a sheet over the canvas.
+    if (page.viewportSize()!.width <= 600) await closeSidePanels(page);
   }
   async function selectOwner() {
     await canvas();
     await page.locator('.wf-sequence-step[data-id="switch"]').press("Enter");
-    const inspector = page.getByRole("complementary", { name: "Inspector panel", exact: true });
-    const expand = inspector.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.isVisible()) await expand.press("Enter");
-    await inspector.getByRole("tab", { name: "Inspector", exact: true }).press("Enter");
+    const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
+    await openInspector(page);
+    await inspector.getByRole("tab", { name: "Activity", exact: true }).press("Enter");
     // A captured Test Run opens Run data; configuration is the read-only authoring surface.
     const configuration = inspector.getByRole("tab", { name: "Configuration", exact: true });
     if (await configuration.count()) await configuration.press("Enter");
@@ -92,22 +88,18 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     return draft.state.rootActivity.structure.payload.activities[0];
   }
   async function save() {
-    const persisted = page.waitForResponse(response => response.request().method() === "PUT"
-      && new URL(response.url()).pathname === `/design/workflows/drafts/${submitted.draftId}`);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await persisted).ok()).toBe(true);
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    await saveWorkflow(page);
     return stored();
   }
   async function configureBody(text: string) {
-    await page.getByRole("complementary", { name: "Inspector panel", exact: true }).getByRole("tab", { name: "Inputs", exact: true }).click();
+    await page.getByRole("complementary", { name: "Inspector", exact: true }).getByRole("tab", { name: "Inputs", exact: true }).click();
     const row = page.getByRole("group", { name: "Text property", exact: true });
     const editor = row.getByRole("textbox").first();
     await editor.fill(text); await editor.press("Tab");
   }
   async function publishAndRun(expected: string[], selected: string[], outcomesCapture?: string) {
     const response = page.waitForResponse(item => item.request().method() === "POST" && item.url().endsWith("/publish"));
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();
@@ -210,9 +202,9 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "default");
   await publishAndRun([fallback], ["Default"]);
   // Read-only authoring is the captured Test Run snapshot, rather than the ordinary editable draft route.
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-  const inspector = page.getByRole("complementary", { name: "Inspector panel", exact: true });
+  const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
   await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
   await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
   await selectOwner();
@@ -227,8 +219,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await expect(cases()).toContainText("All matching cases run");
   await expect(cases().getByRole("textbox", { name: "Case 1 label", exact: true })).toHaveAttribute("readonly", "");
   await capture(page, info, "read-only");
-  await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
-  await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
+  await page.getByRole("button", { name: "Return to editing", exact: true }).click();
   await returnToOwner();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeEnabled();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toHaveValue("MatchFirst");

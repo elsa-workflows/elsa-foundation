@@ -16,8 +16,7 @@ let operations: ReturnType<typeof useWorkflowOperations>;
 const setError = vi.fn();
 const startTestRun = vi.fn();
 const setStatus = vi.fn();
-const setActiveRightPanelId = vi.fn();
-const setInspectorCollapsed = vi.fn();
+const showPanel = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -26,7 +25,7 @@ beforeEach(() => {
   function Probe() {
     operations = useWorkflowOperations({ context: {} as StudioEndpointContext, draft, details: null, catalog: [], busy: false,
       saveDraft: vi.fn(), flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, setPublishedArtifact: vi.fn(),
-      setOperation: vi.fn(), setStatus, setError, setActiveRightPanelId, setInspectorCollapsed, setAutosavePaused: vi.fn() });
+      setOperation: vi.fn(), setStatus, setError, showPanel, setAutosavePaused: vi.fn() });
     return null;
   }
   flushSync(() => root.render(<Probe />));
@@ -49,11 +48,9 @@ describe("Test Run notifications", () => {
     start.mockResolvedValue(result);
     await operations.runTestDrive(draft, {}, { kind: "direct" }, "Direct start", []);
     expect(startTestRun).toHaveBeenCalledWith(expect.objectContaining({ view: result }));
-    expect(setActiveRightPanelId).toHaveBeenCalledWith("runtime");
-    expect(setInspectorCollapsed).toHaveBeenCalledWith(false);
+    expect(showPanel).toHaveBeenCalledWith("runtime");
     if (level === "error") {
       expect(notify).not.toHaveBeenCalled();
-      expect(setStatus).toHaveBeenCalledWith(result.status === "Rejected" ? "Test run rejected" : "");
       return;
     }
     expect(notify).toHaveBeenCalledOnce();

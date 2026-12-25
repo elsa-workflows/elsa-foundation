@@ -16,7 +16,7 @@ export async function signIn(page: Page, user = studioUser, password = studioPas
 
 /** Starts a Test Run of the open workflow and returns its run id. */
 export async function startTestRun(page: Page) {
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   const runLink = page.locator("text=RUN / INSTANCE").locator("xpath=following-sibling::*[1]");
   await expect(runLink).not.toHaveText("", { timeout: 30_000 });

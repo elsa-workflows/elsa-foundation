@@ -3,9 +3,10 @@ import { createHttpClient, type StudioEndpointContext } from "@elsa-workflows/st
 import { listPublicationSlots, type Publication } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
 import { getWorkflowDefinitionVersion, updateDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
 import { PublicationReviewDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
-import { WorkflowEditorToolbar } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
+import { StudioButton } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
 import type { WorkflowPublicationStatus } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
+import { livePublicationLine } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowDraftStatus";
 import { useWorkflowOperations } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowOperations";
 import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
@@ -44,7 +45,6 @@ export function WorkflowPublishChoiceFixture() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState<WorkflowErrorInput>("");
   const [autosavePaused, setAutosavePaused] = useState(false);
-  const [autosaveEnabled, setAutosaveEnabled] = useState(true);
   const [publishedArtifact, setPublishedArtifact] = useState<string | null>(null);
   const [publicationStatus, setPublicationStatus] = useState<WorkflowPublicationStatus>();
   const [startedAction, setStartedAction] = useState<string | null>(null);
@@ -55,11 +55,7 @@ export function WorkflowPublishChoiceFixture() {
     setApiCalls(calls => [...calls, call]);
   }), [outcome]);
 
-  const saveDraft = useCallback(async (snapshot: WorkflowDraft, savedStatus: string) => {
-    const saved = await updateDraft(context, snapshot);
-    setStatus(savedStatus);
-    return saved;
-  }, [context]);
+  const saveDraft = useCallback((snapshot: WorkflowDraft) => updateDraft(context, snapshot), [context]);
   const clearError = useCallback((value: WorkflowErrorInput) => setError(value), []);
   const operations = useWorkflowOperations({
     context,
@@ -90,43 +86,19 @@ export function WorkflowPublishChoiceFixture() {
     setOperation,
     setStatus,
     setError: clearError,
-    setActiveRightPanelId: () => undefined,
-    setInspectorCollapsed: () => undefined,
+    showPanel: () => undefined,
     setAutosavePaused
   });
 
   const errorMessage = typeof error === "string" ? error : error.message;
 
   return (
-    <main className="wf-editor browser-toolbar-workbench">
-      <WorkflowEditorToolbar
-        name={workflowDetails.definition.name}
-        status={status}
-        publicationStatus={publicationStatus}
-        saving={operation === "saving"}
-        busy={busy}
-        autosaveEnabled={autosaveEnabled}
-        onAutosaveChange={setAutosaveEnabled}
-        canUndo={false}
-        canRedo={false}
-        canAutoLayout={false}
-        onUndo={() => undefined}
-        onRedo={() => undefined}
-        onAutoLayout={() => undefined}
-        onBack={() => undefined}
-        onSave={() => void operations.save()}
-        onPublish={mode => void operations.preparePublication(mode)}
-        onRun={() => {
-          setStartedAction("test-run");
-          operations.run();
-        }}
-        onRunPublished={() => setStartedAction("run")}
-        canRunPublished
-        runPublishedTitle="Run the published workflow"
-        canRun
-        runTitle="Run a transient test of the current design"
-        moreActions={[]}
-      />
+    <main className="browser-toolbar-workbench">
+      <StudioButton onClick={() => void operations.preparePublication("publish")}>Publish</StudioButton>
+      <StudioButton onClick={() => void operations.preparePublication("review")}>Review &amp; publish</StudioButton>
+      <StudioButton onClick={() => setStartedAction("test-run")}>Test run</StudioButton>
+      <p role="status">{publicationStatus ? livePublicationLine(publicationStatus) : null}</p>
+      <p role="status">{status}</p>
       <section className="browser-toolbar-controls" aria-label="Publication fixture state">
         {errorMessage ? <p role="alert">{errorMessage}</p> : null}
         <p>Autosave {autosavePaused ? "paused" : "enabled"}</p>

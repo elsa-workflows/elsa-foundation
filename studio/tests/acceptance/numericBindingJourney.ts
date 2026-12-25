@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
+import { expectNoIssues, issuesToggle, openIssues } from "../workflowEditor";
 
 export async function numericBindingJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const s = await activityDataSupport(page, info, registerCleanup);
@@ -71,8 +72,8 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await chooseMode("None");
   const reason = reference.getByText(/requires an exact source and target contract match/i);
   await expect(reason).toBeVisible();
-  const validation = page.locator(".wf-validation");
-  await expect(validation).toContainText(/exact source and target contract match/i);
+  await expect(await openIssues(page)).toContainText(/exact source and target contract match/i);
+  await issuesToggle(page).click();
   await reason.scrollIntoViewIfNeeded();
   await capture(page, info, "incompatible-conversion");
   await expect.poll(storedMode).toBe("none");
@@ -91,7 +92,7 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expect.poll(storedMode).toBe("auto");
   await s.open(caller);
   await expect(automatic).toBeVisible();
-  await expect(validation).toContainText("No validation issues found");
+  await expectNoIssues(page);
   await capture(page, info, "recovered-conversion");
   const { instance, consumerInput, publication, run } = await s.publishRun(caller, "19.25");
   // The kernel host returns a workflow output's raw JSON value.

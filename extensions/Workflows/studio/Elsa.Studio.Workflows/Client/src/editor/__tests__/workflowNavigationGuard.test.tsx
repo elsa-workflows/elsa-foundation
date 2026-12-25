@@ -23,15 +23,14 @@ let document: ReturnType<typeof useWorkflowDocument>;
 let persistence: ReturnType<typeof useWorkflowPersistence>;
 let metadata: ReturnType<typeof useDefinitionMetadata>;
 let autosave = false;
-const noop = () => {};
 
 function Probe() {
   document = useWorkflowDocument();
-  persistence = useWorkflowPersistence({ context, draft: document.state.draft, autosaveEnabledByDefault: autosave, editDraft: document.editDraft, setStatus: noop, setError: noop });
+  persistence = useWorkflowPersistence({ context, draft: document.state.draft, autosaveEnabledByDefault: autosave, editDraft: document.editDraft });
   const { markSaved } = persistence, { loadDraft } = document;
   useEffect(() => { markSaved(initial); loadDraft(initial); }, [markSaved, loadDraft]);
   const [currentDetails, setDetails] = useState<WorkflowDefinitionDetails | null>(details);
-  metadata = useDefinitionMetadata({ context, details: currentDetails, setDetails, setStatus: noop });
+  metadata = useDefinitionMetadata({ context, details: currentDetails, setDetails });
   return null;
 }
 function navigationAllowed() { return requestStudioNavigation("/workflows/editor?backend=first", "/settings/backends"); }
@@ -80,7 +79,7 @@ describe("workflow navigation guards", () => {
     await mount(); let finish!: (draft: WorkflowDraft) => void;
     api.save.mockImplementation(() => new Promise<WorkflowDraft>(resolve => { finish = resolve; }));
     let saved!: Promise<WorkflowDraft>;
-    await update(() => { saved = persistence.saveDraft(initial, "Saved"); expect(navigationAllowed()).toBe(false); });
+    await update(() => { saved = persistence.saveDraft(initial); expect(navigationAllowed()).toBe(false); });
     await update(async () => { await Promise.resolve(); });
     expect(navigationAllowed()).toBe(false);
     await update(async () => { finish(initial); await saved; });
@@ -92,7 +91,7 @@ describe("workflow navigation guards", () => {
     const old = document.state.draft!; let finish!: (draft: WorkflowDraft) => void;
     api.save.mockImplementation(() => new Promise<WorkflowDraft>(resolve => { finish = resolve; }));
     let saved!: Promise<WorkflowDraft>;
-    await update(async () => { saved = persistence.saveDraft(old, "Saved"); });
+    await update(async () => { saved = persistence.saveDraft(old); });
     await update(async () => document.editDraft(({ draft }) => ({ ...draft!, layout: [{ nodeId: "switch", x: 40, y: 0 }] })));
     await update(async () => { finish(old); await saved; });
     expect(navigationAllowed()).toBe(false);

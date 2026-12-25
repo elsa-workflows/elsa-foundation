@@ -16,6 +16,12 @@ namespace Elsa.Workflows;
 /// </summary>
 public interface IWorkflowBuilder<TRequest> : ISequenceBuilder
 {
+    /// <summary>
+    /// The alias of the activation strategy, which decides whether the workflow can start while another run is active:
+    /// one of <see cref="ActivationStrategyBuiltIns"/>, or your own. Without one, every start creates a run.
+    /// </summary>
+    string? ActivationStrategy { get; set; }
+
     /// <summary>Reads a property of the request, such as <c>order => order.Customer.City</c>.</summary>
     WorkflowRequestRead<T> From<T>(System.Linq.Expressions.Expression<Func<TRequest, T>> member);
 
@@ -152,6 +158,8 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
         _root = new SequenceBuilder(this, "root", "root", null, isWorkflowRoot: true);
     }
 
+    public string? ActivationStrategy { get; set; }
+
     public string ScopeId => _root.ScopeId;
 
     public Variable<T> Variable<T>(string name, T? initialValue = default) => _root.Variable(name, initialValue);
@@ -206,7 +214,7 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
             _root.Lower(),
             WorkflowRequestInputs.Declare(typeof(TRequest)),
             _resultType is null ? [] : [ResultOutput(_resultType)],
-            null);
+            ActivationStrategy is null ? null : new WorkflowStrategyOptions { ActivationStrategyType = ActivationStrategy });
     }
 
     private static OutputDefinition ResultOutput(Type type) => new(
