@@ -142,6 +142,18 @@ describe("workspace tabs", () => {
     expect(content.scrollTop).toBe(400);
     await act(() => controller.navigate("/list/item"));
     expect(content.scrollTop).toBe(0);
+
+    // A screen's own link and the browser's Back reach the shell through the history.
+    content.scrollTop = 400;
+    await act(() => {
+      window.history.pushState(null, "", "/list/other");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(content.scrollTop).toBe(0);
+    content.scrollTop = 400;
+    window.history.back();
+    await vi.waitFor(() => expect(controller.activeTab.location).toBe("/list/item"));
+    await vi.waitFor(() => expect(content.scrollTop).toBe(0));
   });
 
   it("keeps a dirty editor mounted during browser Back and completes the original traversal once", async () => {

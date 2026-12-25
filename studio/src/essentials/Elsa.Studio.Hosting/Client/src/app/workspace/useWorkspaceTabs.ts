@@ -174,6 +174,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     activeLocationRef.current = unqualifyLocation(location);
     const current = stateRef.current;
     const active = getActiveTab(current);
+    // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
+    if (locationPathname(active.location) !== locationPathname(activeLocationRef.current)) pendingScrollRef.current = 0;
     if (active.location !== activeLocationRef.current) commit(updateTab(current, active.id, { location: activeLocationRef.current }));
   }, [commit]);
 
@@ -192,8 +194,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       const qualified = optionsRef.current.qualifyPath(nextPath);
       if (!qualified) return;
       window.history.pushState(withHistoryTabId(null, ownerId), "", qualified);
-      // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
-      if (locationPathname(unqualifyLocation(qualified)) !== locationPathname(unqualifyLocation(origin))) pendingScrollRef.current = 0;
       accept(currentRelativeLocation());
       if (isHomeRunDetailPath(locationPathname(qualified))) recordHomeRunDetailOpened();
       window.dispatchEvent(new PopStateEvent("popstate"));
