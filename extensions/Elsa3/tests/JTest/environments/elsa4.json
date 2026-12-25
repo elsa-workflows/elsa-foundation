@@ -30,6 +30,7 @@
         "status": "Finished"
     },
     "xmlRequestBodyStatusCode": 415,
+    "recordedWhileCondition": true,
     "acceptedStatusCode": 202,
     "dispatchOutputName": "Output",
     "workflowOutputValue": ".value",

@@ -41,6 +41,18 @@
                             "Suspended": "Running"
                         },
                         "description": "internal"
+                    },
+                    "elsa3InputNames": {
+                        "type": "object",
+                        "required": false,
+                        "default": {
+                            "text": "Text",
+                            "Collection": "Items",
+                            "EndInclusive": "OuterBoundInclusive",
+                            "Headers": "ResponseHeaders",
+                            "Body": "Content"
+                        },
+                        "description": "internal"
                     }
                 },
                 "steps": [
@@ -166,8 +178,8 @@
                     },
                     {
                         "type": "for",
-                        "name": "Write HTTP Response records 'Headers'; Elsa 3 names it ResponseHeaders",
-                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.name == 'Headers' && @.accessState == 'resolutionAvailable')] }}",
+                        "name": "Inputs that Elsa 3 records under another name",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && match(@.name, 'text|Collection|EndInclusive|Headers|Body') && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
                             {
                                 "type": "http",
@@ -181,29 +193,7 @@
                                     }
                                 ],
                                 "save": {
-                                    "$.activityState.ResponseHeaders": "{{ $.this.body.payload }}"
-                                }
-                            }
-                        ]
-                    },
-                    {
-                        "type": "for",
-                        "name": "Write HTTP Response records 'Body'; Elsa 3 names it Content",
-                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.name == 'Body' && @.accessState == 'resolutionAvailable')] }}",
-                        "steps": [
-                            {
-                                "type": "http",
-                                "name": "Execute endpoint: value payload (Elsa 4)",
-                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
-                                "method": "GET",
-                                "headers": [
-                                    {
-                                        "name": "Authorization",
-                                        "value": "{{$.authHeader}}"
-                                    }
-                                ],
-                                "save": {
-                                    "$.activityState.Content": "{{ $.this.body.payload }}"
+                                    "$.activityState.{{ $.elsa3InputNames['{{ $.item.name }}'] }}": "{{ $.this.body.payload }}"
                                 }
                             }
                         ]
@@ -913,7 +903,9 @@
                                     }
                                 ],
                                 "save": {
-                                    "$.matched[]": "{{ $.item.execution }}"
+                                    "$.matched[]": {
+                                        "activityInstanceId": "{{ $.item.execution.activityExecutionId }}"
+                                    }
                                 }
                             }
                         ],

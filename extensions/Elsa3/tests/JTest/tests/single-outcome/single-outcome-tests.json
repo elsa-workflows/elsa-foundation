@@ -688,7 +688,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.activityState.Condition }}",
-                            "expectedValue": false
+                            "expectedValue": "{{ $.env.recordedWhileCondition }}"
                         }
                     ]
                 },
