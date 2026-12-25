@@ -28,9 +28,7 @@ require an explicit offset; user conversion and API write modes have distinct ru
 A value converted to an enum type itself (an enum input, for example) whose type has no converter of its own reads from
 its number or from the exact name a member declares (the activity
 catalog records enum defaults and options by name); other casing and flags lists are refused, an enum with its own
-converter reads through it, and writing stays a number. The
-[conversion contract](../specs/1207-json-data-integrity-baseline/contracts/json-baseline.md) defines diagnostics,
-date handling and the scoped override surface.
+converter reads through it, and writing stays a number. The codes are listed under [JSON diagnostics](#json-diagnostics).
 
 `JsonShapeIgnoreAttribute` on a property keeps a serialized member out of the shape an author selects from. The member
 is still read and written; it is not offered in Studio. An input that picks it from an activity's result is a validation
@@ -128,8 +126,7 @@ and a value computed by an independent Python recipe. When you add such a hash, 
 
 The Runtime EF persistence owner keeps a baseline-derived durability format independent of startup-contributed
 `IPayloadSerializer` converters. Its retained JSON data still passes through raw. Scoped user conversion is selected by
-code on the type or input member through `JsonConversionContract`. See
-[spec 1207](../specs/1207-json-data-integrity-baseline/contracts/json-baseline.md) for its diagnostics and date rules.
+code on the type or input member through `JsonConversionContract`.
 A carried `JsonElement` is written raw. Canonical bytes are used only for equality and hashes.
 
 Before Elsa 4's first stable release, the approved S-9 migration regenerates changed stored fixtures, migrations and
@@ -137,6 +134,24 @@ stored executables in place. It adds no old-hash verifier, format upcaster, fami
 From the first stable release, `JsonHashInput` and every hashed contract freeze; a change needs an explicit decision
 covering identity, versioning, migration and verification. Runtime wire fixtures freeze at that release too. This
 pre-stable rule applies beside the Distributed gate below, rather than claiming that today's fixtures are immutable.
+
+## JSON diagnostics
+
+| Code | Severity | When | Names |
+|---|---|---|---|
+| `json-unmatched-member` | warning | A JSON key matches no member under the effective conversion contract | key path, target type |
+| `json-unmatched-member-refused` | refusal | The same, under a scoped contract that selects strict handling | key path, target type |
+| `json-unmatched-coverage-unavailable` | info | A custom converter gives no matching information, so unmatched keys are not checked for that type | target type, converter |
+| `json-datetime-offset-missing` | refusal (400 at an API) | A date-time without `Z` or an offset reaches an Elsa API or a conversion to an instant, or an `Unspecified` `DateTime` is written through a conversion contract (FR-016, FR-016c) | path, target type |
+| `json-integral-conversion-refused` | refusal | A floating-point CLR value is passed to an integral target without an explicit conversion | path, target type |
+| `json-depth-exceeded` | refusal | Carried JSON would exceed the effective serializer or enclosing writer depth limit, before any raw value is written | root path, enclosing depth, depth limit; no carried keys or values |
+| `ELS3-LITERAL-KEY-AMBIGUOUS` | refusal | An Elsa 3 literal has keys that differ only in case and both fit one member | node, input, the keys |
+| `ELS3-LITERAL-KEY-REWRITTEN` | info | An Elsa 3 literal key was rewritten to the exact JSON name | node, input, old and new key |
+| `ELS3-LITERAL-DATE-OFFSET-MISSING` | refusal | An Elsa 3 date literal or default has no offset and the date interpretation is `Refuse` | node, input or variable, the value |
+| `ELS3-LITERAL-DATE-INTERPRETED` | warning (`AssumeUtc`) or info (`SourceTimeZone`) | An offset was written into an Elsa 3 date literal | node, input or variable, old and new text |
+| `ELS3-LITERAL-DATE-WALL-CLOCK` | warning | An Elsa 3 date literal with `Z` or an offset is bound to a `DateTime` or `DateOnly` member, or a non-literal expression is bound to any date member, so the hour or date may differ from what Elsa 3 showed | node, input or variable |
+
+The files that may build JSON options without the baseline are listed in `JsonSourceRuleTests`, each with its reason.
 
 ## Changing the format of saved runtime state
 
