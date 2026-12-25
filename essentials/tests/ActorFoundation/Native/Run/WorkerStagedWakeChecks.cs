@@ -124,7 +124,7 @@ internal static partial class WorkerStagedWakeChecks
             var job = grant.Job;
             if (expectedPayload != job.Key || !_entered.TryAdd(job, grant)) throw Unexpected();
             return Task.FromResult(new WorkerEntryResult(new(Binding, InstanceRef.In(job.Partition, job.Actor),
-                new JobTicket(Model, job.Key, null, Deadline))));
+                new JobTicket(Model, job.Key, null, Deadline), FailedAttempts: 0)));
         }
 
         public async Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
@@ -161,6 +161,7 @@ internal static partial class WorkerStagedWakeChecks
             ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
         public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
+        public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token) => throw Unexpected();
 
         private static WorkerJobGrant Grant(WorkerJobIdentity job, string worker) =>
             new(job, new(job.Tenant, job.Partition, job.Actor, job.Creation), worker, "attempt-" + job.Key, 1, 1, Deadline, Deadline);

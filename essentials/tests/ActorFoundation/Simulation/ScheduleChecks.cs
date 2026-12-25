@@ -516,6 +516,7 @@ internal static class ScheduleChecks
     {
         public string AttemptId => "fixture-attempt";
         public int AttemptNumber => 1;
+        public int FailedAttempts => 0;
     }
 
     private sealed class ManagedAcceptor : IScheduleOccurrenceAcceptor

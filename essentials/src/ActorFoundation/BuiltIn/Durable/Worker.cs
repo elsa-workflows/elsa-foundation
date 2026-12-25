@@ -2934,6 +2934,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 {
                     if (scheduled) _options.BeforeScheduledJobCheck?.Invoke();
                     var value = await Enter().ConfigureAwait(false);
+                    // Only the job workers run a job again.
+                    if (value is Kernel.Foundation.Contracts.RetryableJobFailure failure) value = failure.Result;
                     result = unbounded ? Json.Write(value) : JobResultEncoding.Value(value);
                 }
                 catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
@@ -4509,6 +4511,7 @@ internal sealed class JobContext(InstanceRef instance, string key, string? argum
     public string? Arguments { get; } = arguments;
     public long Creation { get; } = creation;
     public int AttemptNumber { get; } = attemptNumber;
+    public int FailedAttempts { get; init; }
     public long? Deadline { get; } = deadline;
 
     private string? _attemptId;

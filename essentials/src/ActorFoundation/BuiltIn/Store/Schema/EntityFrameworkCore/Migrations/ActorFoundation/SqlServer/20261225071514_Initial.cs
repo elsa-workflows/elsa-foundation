@@ -905,6 +905,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     Attempt = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     LeaseUntil = table.Column<long>(type: "bigint", nullable: true),
                     AttemptNumber = table.Column<int>(type: "int", nullable: false, defaultValue: 0),
+                    FailedAttempts = table.Column<int>(type: "int", nullable: false, defaultValue: 0),
+                    AvailableAt = table.Column<long>(type: "bigint", nullable: true),
+                    Pool = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, defaultValue: "default", collation: "Latin1_General_100_BIN2"),
                     EnteredAt = table.Column<long>(type: "bigint", nullable: true),
                     ReceiptUntil = table.Column<long>(type: "bigint", nullable: true),
                     ReceiptResult = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
@@ -914,9 +917,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     table.PrimaryKey("PK_elsa_engine_worker_assignment", x => new { x.Tenant, x.Partition, x.Actor, x.Creation, x.Generation });
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Assignment", "([ReceiptUntil] IS NULL AND [ReceiptResult] IS NULL AND\n  (([Slot] IS NULL AND [Worker] IS NULL AND [Attempt] IS NULL AND [LeaseUntil] IS NULL AND [EnteredAt] IS NULL) OR\n   ([Slot] IS NOT NULL AND [Worker] IS NOT NULL AND [Attempt] IS NOT NULL AND [LeaseUntil] IS NOT NULL AND [AttemptNumber] > 0))) OR\n([ReceiptUntil] IS NOT NULL AND DATALENGTH([ReceiptResult]) = 32 AND [ReceiptResult] IS NOT NULL AND [Slot] IS NULL AND\n  [Worker] IS NOT NULL AND [Attempt] IS NOT NULL AND [LeaseUntil] IS NULL AND [EnteredAt] IS NOT NULL AND [AttemptNumber] > 0)");
+                    table.CheckConstraint("CK_elsa_engine_worker_assignment_AvailableAt", "[AvailableAt] IS NULL OR ([Slot] IS NULL AND [ReceiptUntil] IS NULL)");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Creation", "[Creation] > 0 AND [OriginCreation] > 0");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Deadline", "[Deadline] > 0");
-                    table.CheckConstraint("CK_elsa_engine_worker_assignment_Generation", "[Generation] >= 0 AND [AttemptNumber] >= 0");
+                    table.CheckConstraint("CK_elsa_engine_worker_assignment_Generation", "[Generation] >= 0 AND [AttemptNumber] >= 0 AND [FailedAttempts] >= 0");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Pending", "[PendingResult] IS NULL OR ([ReceiptUntil] IS NULL AND [Slot] IS NOT NULL AND [EnteredAt] IS NOT NULL)");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Slot", "[Slot] > 0");
                 });
@@ -1303,7 +1307,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_worker_assignment_Queued",
                 table: "elsa_engine_worker_assignment",
-                columns: new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" },
+                columns: new[] { "Tenant", "Pool", "Partition", "Actor", "Creation", "Generation" },
                 filter: "[Slot] IS NULL AND [ReceiptUntil] IS NULL");
 
             migrationBuilder.CreateIndex(

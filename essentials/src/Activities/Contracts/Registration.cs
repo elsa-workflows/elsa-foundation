@@ -75,7 +75,16 @@ public sealed record ActivityPaletteDescriptor(
     IReadOnlyList<string> ResourceKinds,
     string? Description = null);
 
-public sealed record BackgroundPlacement(string? TimeoutInput, long DefaultTimeoutMilliseconds, string? TimeoutOutcome);
+public sealed record BackgroundPlacement(string? TimeoutInput, long DefaultTimeoutMilliseconds, string? TimeoutOutcome)
+{
+    internal const int DefaultFirstRetryDelayMilliseconds = 5_000;
+
+    /// <inheritdoc cref="BackgroundAttribute.MaxAttempts"/>
+    public int MaxAttempts { get; init; } = 1;
+
+    /// <inheritdoc cref="BackgroundAttribute.FirstRetryDelayMilliseconds"/>
+    public int FirstRetryDelayMilliseconds { get; init; } = DefaultFirstRetryDelayMilliseconds;
+}
 
 public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? UnmatchedOutcome = null)
 {

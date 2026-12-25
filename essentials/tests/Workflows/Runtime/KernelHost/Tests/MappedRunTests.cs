@@ -926,6 +926,7 @@ public sealed class MappedRunTests
     {
         public string AttemptId => "attempt";
         public int AttemptNumber => 1;
+        public int FailedAttempts => 0;
         public long? Deadline => null;
     }
 

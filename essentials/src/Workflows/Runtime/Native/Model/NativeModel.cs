@@ -144,6 +144,8 @@ public class NativeExecutionOptions
     // The host guarantees that its input bindings may repeat as a whole before a successful snapshot.
     internal bool RepeatableRegisteredInputs { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
+    /// <summary>How long a background activity waits before it runs again after a retryable fault, by its earlier faults, or null when it doesn't.</summary>
+    internal Func<HostedActivityRef, int, TimeSpan?>? RetryDelay { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
     /// <summary>Whether too many jobs wait for a worker. A run then waits before it starts another background activity.</summary>
     internal Func<bool>? JobQueueIsFull { get; init; }
