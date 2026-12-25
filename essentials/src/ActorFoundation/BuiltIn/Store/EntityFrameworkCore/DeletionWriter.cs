@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.EfStore;
 using History = Kernel.Durable.History;
 using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 using StoredWait = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SubscriptionEntity;
 
 namespace Kernel.EntityFramework;
@@ -60,7 +61,7 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
         if (!await workflow.TrySaveAsync(token) || !await ClearInboxAsync(row, inbox, token)) return false;
 
         await RetireAsync(engine.Set<StoredActor>().Where(stored => stored.Id == row.Id), db.FencedAt, token);
-        await AnswerCallersAsync(inbox, token);
+        await AnswerCallersAsync(row, token);
         await RootRetirementStatements.DeleteRootDataAsync(db, [new(_root.Tenant, _root.Reference, row.Id, row.Partition)], token);
         engine.Add(new JournalEntryEntity { Partition = row.Partition, Position = deletion.Position, Actor = row.Id, Revision = -1, Entries = """["delete"]""" });
         await engine.SaveChangesAsync(token);
@@ -93,17 +94,20 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
     }
 
     /// <summary>Everyone who still waits for an answer hears that the workflow is gone.</summary>
-    private async Task AnswerCallersAsync(WorkflowInbox inbox, CancellationToken token)
+    private async Task AnswerCallersAsync(StoredActor row, CancellationToken token)
     {
-        var waiting = await inbox.Messages.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope && !row.Done && row.ReplyTo != null)
-            .OrderBy(row => row.Seq).AsNoTracking().ToListAsync(token);
-        foreach (var row in waiting)
+        // The answers go to exactly these callers, so the addresses can't change before they are cleared.
+        var waiting = await EngineDialect.For(db).Hold<StoredMessage>(engine,
+            "\"Partition\" = {0} AND \"Target\" = {1} AND \"EventMatch\" IS NULL AND \"InboxScope\" = {2} AND NOT \"Done\" AND \"ReplyTo\" IS NOT NULL",
+            row.Partition, row.Id, InboxKey.FoundationOccurrenceScope).AsNoTracking().ToListAsync(token);
+        foreach (var message in waiting.OrderBy(message => message.Seq))
         {
-            var message = OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
-                ? OperatorRows.Decode(WorkflowInbox.ToKernel(row), _root.Reference)
-                : PostgresRootAdmission.DecodeDirect(WorkflowInbox.ToKernel(row), _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
+            var stored = WorkflowInbox.ToKernel(message);
+            var decoded = OperatorEnvelope.IsOccurrence(new(message.Id, message.InboxScope))
+                ? OperatorRows.Decode(stored, _root.Reference)
+                : PostgresRootAdmission.DecodeDirect(stored, _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
                     authoredEvents: true, publicEvents: true, keyedStarts: true);
-            if (message.ReplyTo is { } route) (db.RetiredReplies ??= []).Add(new(row.Id, new(route, _root.Tenant)));
+            if (decoded.ReplyTo is { } route) (db.RetiredReplies ??= []).Add(new(message.Id, new(route, _root.Tenant)));
         }
     }
 }
