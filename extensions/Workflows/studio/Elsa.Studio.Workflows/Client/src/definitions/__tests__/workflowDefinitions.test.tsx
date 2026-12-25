@@ -319,6 +319,7 @@ it("follows an address that changed while another workspace tab was in front", a
   const tab = workspaceTab("?folderId=finance&search=in");
   tab.show(true);
   await vi.waitFor(() => expect(lastList().searchParams.get("folderId")).toBe("finance"));
+  click(await vi.waitFor(() => { const found = row("Order intake")?.querySelector("input[type=checkbox]"); expect(found).toBeTruthy(); return found!; }));
   tab.show(false);
   window.history.replaceState({}, "", "/workflows/definitions?search=order");
   tab.show(true);
@@ -326,6 +327,7 @@ it("follows an address that changed while another workspace tab was in front", a
   await vi.waitFor(() => expect(asked()).toBeDefined());
   expect(asked()!.searchParams.has("folderId")).toBe(false);
   await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("order"));
+  await vi.waitFor(() => expect(row("Order intake")!.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(false));
 });
 
 it("sends nothing when the user doesn't confirm", async () => {

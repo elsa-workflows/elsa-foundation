@@ -79,6 +79,7 @@ export function WorkflowManagementPage({
     window.dispatchEvent(new PopStateEvent("popstate"));
   }, []);
 
+  // Their keys keep an error of the one from showing in the other.
   return definitionId
     ? (
       <WorkflowLazyBoundary key="designer" label="workflow designer" backdropOptOut>
