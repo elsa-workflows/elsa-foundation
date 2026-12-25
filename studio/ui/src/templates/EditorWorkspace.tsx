@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Plus, SlidersHorizontal, X } from "lucide-react";
 import { StudioButton } from "../forms/Button";
 import { StudioSidePanelActions, StudioSidePanelResizeHandle, useStudioSidePanelLayout, type StudioSidePanel } from "../layout/SidePanelLayout";
+import { StudioTabPanel, StudioTabs } from "../layout/Tabs";
+import { useVisited } from "./useVisited";
 import "./EditorWorkspace.css";
 
 export interface StudioEditorPanel {
@@ -9,21 +11,31 @@ export interface StudioEditorPanel {
   content: React.ReactNode;
 }
 
+/** A panel with several views of the same subject. A view is mounted when the user first opens it, and kept after that. */
+export interface StudioEditorTabbedPanel {
+  title: string;
+  tabs: readonly { id: string; label: string; content: React.ReactNode }[];
+  activeTab: string;
+  onSelectTab(id: string): void;
+}
+
 export interface StudioEditorWorkspaceHandle {
   /** For a selection with the pointer. A phone shows the right panel; a wider window leaves a collapsed one alone. */
   revealInspector(): void;
   /** For a selection with the keyboard, or from a list of issues. Opens the right panel and moves the focus to its first field, or to the first invalid one. */
   focusInspector(): void;
+  /** Closes the sheet on a phone, such as after the user chose what to add. */
+  showCanvas(): void;
 }
 
 export interface StudioEditorWorkspaceProps {
   ref?: React.Ref<StudioEditorWorkspaceHandle>;
   /** Lower-case id under which the browser remembers the widths of the panels, such as "task-form". */
   storageId: string;
-  /** What the user can add, on the left. */
-  palette: StudioEditorPanel;
+  /** What the user can add, on the left. Leave it out for an item that can't be changed. */
+  palette?: StudioEditorPanel;
   /** The properties of what is selected, on the right. */
-  inspector: StudioEditorPanel;
+  inspector: StudioEditorPanel | StudioEditorTabbedPanel;
   /** Names the area in the middle for assistive technology. */
   canvasLabel: string;
   children: React.ReactNode;
@@ -40,7 +52,7 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     paletteCollapsed: `elsa-studio-${storageId}-palette-collapsed`,
     inspectorCollapsed: `elsa-studio-${storageId}-inspector-collapsed`,
     maximized: `elsa-studio-${storageId}-side-panel-maximized`
-  });
+  }, { palettePresent: Boolean(palette) });
   const { containerRef, phoneWidth, maximizedSidePanel, setInspectorCollapsed } = layout;
   const [sheet, setSheet] = useState<StudioSidePanel | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -67,11 +79,12 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
       setInspectorCollapsed(false);
       // The new selection is on screen in the next frame.
       requestAnimationFrame(() => {
-        const content = workspace.current?.querySelector('[data-studio-side-panel="inspector"] > .studio-editor-panel-content');
+        const content = workspace.current?.querySelector('[data-studio-side-panel="inspector"] > .studio-editor-panel-content:not([hidden])');
         const target = ["[aria-invalid='true']", ":is(input, select, textarea, [contenteditable='true'])", "button"].map(selector => content?.querySelector<HTMLElement>(`${selector}:not(:disabled)`)).find(Boolean);
         target?.focus();
       });
-    }
+    },
+    showCanvas: () => setSheet(null)
   }), [setInspectorCollapsed]);
 
   // A window that becomes narrow keeps the panel open in which the user is working.
@@ -96,7 +109,7 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     if (!focusOpener()) bar.querySelector<HTMLElement>(`[data-side="${closed}"]`)?.focus();
   }, [phoneWidth, sheet]);
 
-  const panel = (side: StudioSidePanel, { title, content }: StudioEditorPanel) => <aside aria-label={title} data-studio-side-panel={side}
+  const panel = (side: StudioSidePanel, title: string, content: React.ReactNode) => <aside aria-label={title} data-studio-side-panel={side}
     onKeyDown={event => {
       if (maximizedSidePanel && !phoneWidth || !isUnusedEscape(event)) return;
       event.preventDefault();
@@ -109,28 +122,39 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
         : <StudioSidePanelActions side={side} panelLabel={title.toLowerCase()} collapsed={side === "palette" ? layout.paletteCollapsed : layout.inspectorCollapsed} maximized={maximizedSidePanel === side}
           onToggleCollapsed={() => layout.toggleSidePanelCollapsed(side)} onToggleMaximized={() => layout.toggleSidePanelMaximized(side)} />}
     </header>
-    <div className="studio-editor-panel-content">{content}</div>
+    {content}
   </aside>;
-  const resizeHandle = (side: StudioSidePanel) => <StudioSidePanelResizeHandle side={side} panelLabel={(side === "palette" ? palette : inspector).title.toLowerCase()}
+  const resizeHandle = (side: StudioSidePanel, title: string) => <StudioSidePanelResizeHandle side={side} panelLabel={title.toLowerCase()}
     visible={(side === "palette" ? layout.paletteExpanded : layout.inspectorExpanded) && !maximizedSidePanel}
     value={side === "palette" ? layout.paletteWidth : layout.inspectorWidth} min={side === "palette" ? layout.paletteMinimumWidth : layout.inspectorMinimumWidth} max={side === "palette" ? 460 : 560}
     onPointerDown={event => layout.startSidePanelResize(side, event)} onKeyDown={event => layout.handleSidePanelResizeKeyDown(side, event)} />;
   const state = phoneWidth ? { "data-phone": true, "data-sheet": sheet ?? undefined } : {
-    "data-palette": layout.paletteCollapsed ? "collapsed" : "open", "data-inspector": layout.inspectorCollapsed ? "collapsed" : "open",
+    "data-palette": !palette ? "none" : layout.paletteCollapsed ? "collapsed" : "open", "data-inspector": layout.inspectorCollapsed ? "collapsed" : "open",
     "data-maximized": maximizedSidePanel ?? undefined
   };
 
   return <div ref={setWorkspace} className="studio-editor-workspace" {...state}
     style={{ "--palette-width": `${layout.paletteWidth}px`, "--inspector-width": `${layout.inspectorWidth}px` } as React.CSSProperties}>
-    {panel("palette", palette)}
-    {phoneWidth ? null : resizeHandle("palette")}
+    {palette ? panel("palette", palette.title, <div className="studio-editor-panel-content">{palette.content}</div>) : null}
+    {palette && !phoneWidth ? resizeHandle("palette", palette.title) : null}
     <section aria-label={canvasLabel}>{children}</section>
     {phoneWidth ? <div className="studio-editor-panel-bar">
-      <StudioButton variant="ghost" data-side="palette" onClick={() => openSheet("palette")}><Plus size={16} aria-hidden="true" />{palette.title}</StudioButton>
+      {palette ? <StudioButton variant="ghost" data-side="palette" onClick={() => openSheet("palette")}><Plus size={16} aria-hidden="true" />{palette.title}</StudioButton> : null}
       <StudioButton variant="ghost" data-side="inspector" onClick={() => openSheet("inspector")}><SlidersHorizontal size={16} aria-hidden="true" />{inspector.title}</StudioButton>
-    </div> : resizeHandle("inspector")}
-    {panel("inspector", inspector)}
+    </div> : resizeHandle("inspector", inspector.title)}
+    {panel("inspector", inspector.title, "tabs" in inspector ? <PanelTabs {...inspector} /> : <div className="studio-editor-panel-content">{inspector.content}</div>)}
   </div>;
+}
+
+function PanelTabs({ title, tabs, activeTab, onSelectTab }: StudioEditorTabbedPanel) {
+  const baseId = useId();
+  const visited = useVisited(activeTab);
+  return <>
+    <StudioTabs tabs={tabs.map(({ id, label }) => ({ id, label }))} activeTab={activeTab} onSelect={onSelectTab} ariaLabel={title} baseId={baseId} compact />
+    {tabs.map((tab, index) => <StudioTabPanel key={tab.id} baseId={baseId} index={index} hidden={tab.id !== activeTab} className="studio-editor-panel-content">
+      {visited.has(tab.id) ? tab.content : null}
+    </StudioTabPanel>)}
+  </>;
 }
 
 /** An open menu, dialog or completion list uses Escape itself, also when it is rendered outside the panel. */

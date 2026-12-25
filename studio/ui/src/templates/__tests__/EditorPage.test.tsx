@@ -56,6 +56,32 @@ describe("StudioEditorPage", () => {
     expect(button(host, "The control is missing.")).toBeTruthy();
   });
 
+  it("lists a warning without stopping the primary action", () => {
+    const onAction = vi.fn();
+    const warning = { id: "slow", message: "This step has no timeout.", tone: "warning" as const, onSelect() {} };
+    const { host, update } = mount(page({ primaryAction: { label: "Publish", busyLabel: "Publishing…", busy: false, onAction }, issues: [warning] }));
+    button(host, "Publish").click();
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(button(host, "1 warning")).toBeTruthy();
+    update(page({ issues: [], checking: true }));
+    expect(host.querySelector("footer")!.textContent).toBe("Checking…");
+  });
+
+  it("keeps an action that can't run focusable, and its options available", () => {
+    const onAction = vi.fn(), onUndo = vi.fn();
+    const { host } = mount(page({
+      history: { canUndo: false, canRedo: true, onUndo, onRedo() {} },
+      secondaryAction: { label: "Test run", disabledReason: "Save the form first.", onAction, options: [{ id: "last", label: "Repeat the last run", onSelect() {} }] }
+    }));
+    button(host, "Undo").click();
+    button(host, "Test run").click();
+    expect(onUndo).not.toHaveBeenCalled();
+    expect(onAction).not.toHaveBeenCalled();
+    expect(button(host, "Test run").disabled).toBe(false);
+    expect(button(host, "Test run").getAttribute("aria-description")).toBe("Save the form first.");
+    expect(button(host, "Test run options").disabled).toBe(false);
+  });
+
   it("mounts a view when it is first opened and keeps its state after that", () => {
     const { host, update } = mount(page({}));
     expect(host.textContent).not.toContain("Source text");
@@ -139,6 +165,19 @@ describe("StudioEditorWorkspace (#6383)", () => {
     expect(document.activeElement).toBe(key);
     key.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(button(host, "Field"));
+  });
+
+  it("keeps the other tabs of the panel, and works without a palette", () => {
+    const workspace = (activeTab: string) => <StudioEditorWorkspace storageId="test" canvasLabel="Canvas" inspector={{ title: "Greet", activeTab, onSelectTab() {}, tabs: [
+      { id: "inputs", label: "Inputs", content: <input aria-label="Message" /> }, { id: "run", label: "Run", content: <input aria-label="Filter" /> }
+    ] }}>Canvas</StudioEditorWorkspace>;
+    const { host, update } = mount(workspace("inputs"));
+    expect(host.querySelectorAll("aside")).toHaveLength(1);
+    expect(host.querySelector("[aria-label=Filter]")).toBeNull();
+    host.querySelector<HTMLInputElement>("[aria-label=Message]")!.value = "typed";
+    update(workspace("run"));
+    expect(host.querySelector("[aria-label=Filter]")).toBeTruthy();
+    expect(host.querySelector<HTMLInputElement>("[aria-label=Message]")!.value).toBe("typed");
   });
 
   it("keeps the panel open in which the user is working when the window becomes narrow", () => {

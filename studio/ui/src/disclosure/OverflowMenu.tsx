@@ -24,6 +24,9 @@ interface SplitAction {
   label: ReactNode;
   groupLabel: string;
   title?: string;
+  variant?: "primary" | "default";
+  /** Keeps the action focusable while it can't run, and says why. The options stay available. */
+  unavailableReason?: string;
   onSelect(): void;
 }
 
@@ -79,6 +82,7 @@ function ActionMenu({
   disabled = false
 }: OverflowMenuProps & { primaryAction?: SplitAction; disabled?: boolean }) {
   const menuId = useId();
+  const splitVariant = primaryAction?.variant ?? "primary";
   const triggerRef = useRef<HTMLButtonElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const previousDisabled = useRef(disabled);
@@ -208,13 +212,15 @@ function ActionMenu({
   return (
     <div className={primaryAction ? "studio-split-button" : "studio-overflow-menu"}
       role={primaryAction ? "group" : undefined} aria-label={primaryAction?.groupLabel}>
-      {primaryAction && <StudioButton ref={primaryRef} size="sm" variant="primary"
-        className="studio-split-button-primary" title={primaryAction.title} disabled={disabled}
+      {primaryAction && <StudioButton ref={primaryRef} size="sm" variant={splitVariant}
+        className="studio-split-button-primary" title={primaryAction.unavailableReason ?? primaryAction.title} disabled={disabled}
+        aria-disabled={primaryAction.unavailableReason ? true : undefined} aria-description={primaryAction.unavailableReason}
         onClick={event => {
+          if (primaryAction.unavailableReason) return;
           returnFocus.current = document.activeElement === event.currentTarget ? primaryRef.current : null;
           primaryAction.onSelect();
         }}>{primaryAction.label}</StudioButton>}
-      <StudioButton ref={triggerRef} size="sm" variant={primaryAction ? "primary" : "default"}
+      <StudioButton ref={triggerRef} size="sm" variant={primaryAction ? splitVariant : "default"}
         className={primaryAction ? "studio-split-button-trigger" : triggerClassName ?? "studio-overflow-menu-trigger"}
         disabled={disabled} aria-label={ariaLabel} title={triggerTitle} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined}

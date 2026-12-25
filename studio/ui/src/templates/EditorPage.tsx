@@ -1,14 +1,15 @@
 import React, { useId, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Redo2, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
 import { formatStudioDateParts, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { OverflowMenu } from "../disclosure/OverflowMenu";
+import { OverflowMenu, StudioSplitButton } from "../disclosure/OverflowMenu";
 import type { OverflowMenuItem } from "../disclosure/types";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
-import { StudioButton } from "../forms/Button";
+import { StudioButton, StudioIconButton } from "../forms/Button";
 import { StudioPage, StudioResultState } from "../layout/Page";
 import { StudioTabPanel, StudioTabs } from "../layout/Tabs";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
 import { useFocusOnOpen } from "./useFocusOnOpen";
+import { useVisited } from "./useVisited";
 import "./EditorPage.css";
 
 /** What happened to the user's last changes. The page words it, and offers the way on when they are not saved. */
@@ -26,8 +27,26 @@ export type StudioEditorSaveState =
 export interface StudioEditorIssue {
   id: string;
   message: string;
+  /** A warning is listed too, but does not stop the primary action. */
+  tone?: "warning";
   /** Brings the user to the place of the problem. */
   onSelect(): void;
+}
+
+export interface StudioEditorAction {
+  label: string;
+  /** Why the action can't run now, such as "There are no changes to publish." */
+  disabledReason?: string;
+  onAction(): void;
+  /** Other ways to do the same, in a menu beside the button. */
+  options?: OverflowMenuItem[];
+}
+
+export interface StudioEditorHistory {
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo(): void;
+  onRedo(): void;
 }
 
 export interface StudioEditorView {
@@ -49,14 +68,10 @@ export interface StudioEditorPageProps {
   /** Leave it out for a user who may only look. */
   save?: StudioEditorSaveState;
   /** Publishes or finishes the item. While there are issues it shows those instead. */
-  primaryAction?: {
-    label: string;
-    busyLabel: string;
-    busy: boolean;
-    /** Why the action can't run now, such as "There are no changes to publish." */
-    disabledReason?: string;
-    onAction(): void;
-  };
+  primaryAction?: StudioEditorAction & { busyLabel: string; busy: boolean };
+  /** Tries the item out, such as "Test run". */
+  secondaryAction?: StudioEditorAction;
+  history?: StudioEditorHistory;
   /** The less used actions on the whole item. */
   menu?: OverflowMenuItem[];
   loading?: boolean;
@@ -70,6 +85,8 @@ export interface StudioEditorPageProps {
   onSelectView?(id: string): void;
   /** Everything that is wrong now. Shows the status bar, also when it is empty. */
   issues?: readonly StudioEditorIssue[];
+  /** The item is being checked, so the issues can still change. */
+  checking?: boolean;
 }
 
 /**
@@ -77,23 +94,24 @@ export interface StudioEditorPageProps {
  * the title row, the save status, the tabs, the list of issues, and the loading and error states.
  */
 export function StudioEditorPage({
-  title, subject, breadcrumbs, status, live, save, primaryAction, menu = [], loading = false, error, onRetry, notice, views = [], activeView, onSelectView, issues
+  title, subject, breadcrumbs, status, live, save, primaryAction, secondaryAction, history, menu = [], loading = false, error, onRetry, notice, views = [], activeView, onSelectView, issues, checking = false
 }: StudioEditorPageProps) {
   const titleId = useId();
   const tabsId = useId();
   const pageRef = useFocusOnOpen();
   const { retryRef, resultsRef, onFocus, keepFocus } = useFocusAfterLoad(loading);
-  const [visited, setVisited] = useState<ReadonlySet<string | undefined>>(new Set([activeView]));
-  if (!visited.has(activeView)) setVisited(new Set([...visited, activeView]));
+  const visited = useVisited(activeView);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const issueList = useRef<HTMLUListElement>(null);
   const failure = `The ${subject} could not be loaded`;
 
-  const disabledReason = issues?.length ? undefined : primaryAction?.disabledReason;
+  const errors = issues?.filter(issue => !issue.tone).length ?? 0;
+  const warnings = (issues?.length ?? 0) - errors;
+  const disabledReason = errors ? undefined : primaryAction?.disabledReason;
 
   const runPrimaryAction = () => {
-    if (!primaryAction || primaryAction.busy || disabledReason) return;
-    if (!issues?.length) { primaryAction.onAction(); return; }
+    if (!primaryAction) return;
+    if (!errors) { primaryAction.onAction(); return; }
     setIssuesOpen(true);
     requestAnimationFrame(() => issueList.current?.querySelector("button")?.focus());
   };
@@ -107,11 +125,17 @@ export function StudioEditorPage({
         {live ? <span>{live}</span> : null}
         {save ? <SaveStatus save={save} /> : null}
       </div>
+      {history || secondaryAction ? <div className="studio-editor-tools">
+        {history ? <>
+          <StudioIconButton aria-label="Undo" aria-disabled={!history.canUndo} onClick={() => { if (history.canUndo) history.onUndo(); }}><Undo2 size={16} aria-hidden="true" /></StudioIconButton>
+          <StudioIconButton aria-label="Redo" aria-disabled={!history.canRedo} onClick={() => { if (history.canRedo) history.onRedo(); }}><Redo2 size={16} aria-hidden="true" /></StudioIconButton>
+        </> : null}
+        {secondaryAction ? <ActionButton action={secondaryAction} variant="default" /> : null}
+      </div> : null}
       <div className="studio-page-actions">
         {save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null}
-        {primaryAction ? <StudioButton variant="primary" aria-disabled={primaryAction.busy || Boolean(disabledReason)} aria-description={disabledReason} title={disabledReason} onClick={runPrimaryAction}>
-          {primaryAction.busy ? primaryAction.busyLabel : primaryAction.label}
-        </StudioButton> : null}
+        {primaryAction ? <ActionButton variant="primary" busy={primaryAction.busy}
+          action={{ ...primaryAction, label: primaryAction.busy ? primaryAction.busyLabel : primaryAction.label, disabledReason, onAction: runPrimaryAction }} /> : null}
         {menu.length ? <OverflowMenu items={menu} ariaLabel={`More ${subject} actions`} /> : null}
       </div>
     </header>
@@ -138,16 +162,29 @@ export function StudioEditorPage({
         }}>
           {issues.length ? <>
             {issuesOpen ? <ul ref={issueList} aria-label="Issues">
-              {issues.map(issue => <li key={issue.id}><button type="button" onClick={issue.onSelect}>{issue.message}</button></li>)}
+              {issues.map(issue => <li key={issue.id} data-tone={issue.tone ?? "danger"}><button type="button" onClick={issue.onSelect}>{issue.message}</button></li>)}
             </ul> : null}
-            <button type="button" aria-expanded={issuesOpen} data-tone="danger" onClick={() => setIssuesOpen(open => !open)}>
-              <CircleAlert size={16} aria-hidden="true" />{issues.length} {issues.length === 1 ? "issue" : "issues"}
+            <button type="button" aria-expanded={issuesOpen} data-tone={errors ? "danger" : "warning"} onClick={() => setIssuesOpen(open => !open)}>
+              {errors ? <CircleAlert size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
+              {[count(errors, "issue"), count(warnings, "warning"), checking ? "checking…" : null].filter(Boolean).join(", ")}
               {issuesOpen ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
             </button>
-          </> : <span data-tone="success"><CircleCheck size={16} aria-hidden="true" />No issues</span>}
+          </> : checking ? <span>Checking…</span> : <span data-tone="success"><CircleCheck size={16} aria-hidden="true" />No issues</span>}
         </footer> : null}
       </div>}
   </StudioPage>;
+}
+
+function count(items: number, noun: string) {
+  return items ? `${items} ${noun}${items === 1 ? "" : "s"}` : null;
+}
+
+function ActionButton({ action, variant, busy = false }: { action: StudioEditorAction; variant: "primary" | "default"; busy?: boolean }) {
+  const { label, disabledReason, onAction, options } = action;
+  if (options?.length) return <StudioSplitButton items={options} ariaLabel={`${label} options`} disabled={busy}
+    primaryAction={{ label, groupLabel: label, variant, unavailableReason: disabledReason, onSelect: onAction }} />;
+  return <StudioButton variant={variant} aria-disabled={busy || Boolean(disabledReason)} aria-description={disabledReason} title={disabledReason}
+    onClick={() => { if (!busy && !disabledReason) onAction(); }}>{label}</StudioButton>;
 }
 
 function SaveStatus({ save }: { save: StudioEditorSaveState }) {

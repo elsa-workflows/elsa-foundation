@@ -239,7 +239,7 @@ export function RetentionPage({ savedDays, onSave }: { savedDays: string; onSave
 Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
 The breadcrumb leads back to the list. Call `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })`
 of the SDK in the page: every way out, the breadcrumb included, then asks before it discards changes. The [secret page](../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
-shows all of it together.
+shows the parts together.
 
 ## An editor page
 
@@ -275,15 +275,19 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 | `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. |
 | `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
 | `primaryAction` | Publishing. While there are `issues` it opens the list of issues instead. `disabledReason` says why there is nothing to do. |
-| `issues` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view. |
+| `secondaryAction` | Trying the item out, such as a test run. Like the primary action it can have `options`, which turn it into a split button. |
+| `history` | Undo and Redo. |
+| `issues`, `checking` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view. An issue with `tone: "warning"` doesn't stop the primary action. Set `checking` while the server still looks. |
 | `views` | The tabs. A view is mounted when it is first opened and keeps its state while another one is shown. |
 | `menu` | The less used actions on the whole item. |
 | `loading`, `error`, `onRetry` | Loading the item. Leave the other props out until it is there. |
 | `notice` | Feedback on an action that isn't a save, such as a failed publish. |
 
 On a phone, buttons below the canvas open the panels as a sheet. Give the workspace a `ref`: call `revealInspector()` when the
-user selects something with the pointer, and `focusInspector()` when they do so with the keyboard or through an issue. The
-[task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows all of it together.
+user selects something with the pointer, and `focusInspector()` when they do so with the keyboard or through an issue. `showCanvas()` closes the sheet.
+
+The right panel can have `tabs` instead of `content`. Leave the `palette` out when the item can't be changed. The
+[task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
 
 ## Page parts
 
