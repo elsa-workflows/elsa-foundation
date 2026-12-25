@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
@@ -20,7 +21,7 @@ internal sealed partial class PostgresRootCheckpointStatements
                 item.Stage.Deadline <= issuedClock ||
                 item.JournalRevision != 1 || item.First.Row.Status is not (InstanceStatus.Finished or InstanceStatus.Running) || item.Output is not null || item.Park is not null ||
                 item.Publications.Count != 0 || item.First.ChildEffects is { Starts.Length: > 0 } or { Inputs.Length: > 0 } or { Notice: not null } or { Cascade: not null } ||
-                RootPreparedStarts.Verify(issuer, item.Scope, new(item.Stage.Reference), item.Issuance) != item.Stage))
+                PreparedStartRules.Verify(issuer, item.Scope, new(item.Stage.Reference), item.Issuance) != item.Stage))
             return false;
 
         // The ordinary owned writer has locked and advanced the exact fences and staged the instance rows.

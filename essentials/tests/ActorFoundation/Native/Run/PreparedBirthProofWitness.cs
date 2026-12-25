@@ -13,7 +13,7 @@ internal static class PreparedBirthProofWitness
     {
         var (stage, key) = await ReadIssuanceAsync(db, scope, offer, token);
         var changed = stage with { Fingerprint = "v1:" + new string(stage.Fingerprint[3] == 'A' ? 'B' : 'A', 64) };
-        return RootPreparedStarts.Offer(changed, new StartSpec(offer.Type, offer.TypeData), key).Issuance;
+        return PreparedStartRules.Offer(changed, new StartSpec(offer.Type, offer.TypeData), key).Issuance;
     }
 
     internal static async Task ExpireReceiptAsync(KernelDb db, Contract.BoundScope scope, PendingRootStart offer,
@@ -37,7 +37,7 @@ internal static class PreparedBirthProofWitness
         PendingRootStart offer, CancellationToken token)
     {
         var key = await db.Database.SqlQueryRaw<byte[]>("""SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" """).SingleAsync(token);
-        var stage = RootPreparedStarts.Verify(key, scope, offer.Actor, offer.Issuance) ??
+        var stage = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance) ??
             throw new InvalidOperationException("The fixture's issuer could not verify the actual preparation.");
         return (stage, key);
     }

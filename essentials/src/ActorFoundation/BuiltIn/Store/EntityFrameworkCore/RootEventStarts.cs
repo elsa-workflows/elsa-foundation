@@ -141,37 +141,11 @@ internal static partial class RootEventStarts
         return StartTargetStatements.For(db).PruneSettledAsync(db, tenant, token);
     }
 
-    internal static async Task<Contract.Admission> RelayAsync(string target, Func<EventStartTarget, Contract.StartSpec> start,
-        Func<CancellationToken, Task<(EventStartTarget? Pending, string? Settled)>> read,
-        Func<StartSpec, CancellationToken, Task<Contract.Admission?>> admit, CancellationToken caller)
-    {
-        if (!FoundationRootCreator.IsGeneratedReference(target)) return new(Contract.AdmissionOutcome.Refused);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(caller);
-        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
-        try
-        {
-            var (pending, settled) = await read(budget.Token);
-            if (settled is not null) return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
-            var selected = start(pending ?? throw RowsChanged());
-            var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
-                History: (History)selected.History);
-            return await admit(spec, budget.Token) ?? Unavailable();
-        }
-        catch (OperationCanceledException) when (budget.IsCancellationRequested && !caller.IsCancellationRequested) { return Unavailable(); }
-        catch (RootAdmissionRefused refusal) { return refusal.Admission; }
-        catch (MetadataLimitExceeded) { return new(Contract.AdmissionOutcome.Refused); }
-
-        static Contract.Admission Unavailable() => new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy,
-            RetryAfter: TimeSpan.FromSeconds(1));
-    }
-
     internal static async Task<bool> ConfirmDrainedAsync(KernelDb db, string tenant, string slot, long revision, CancellationToken token)
     {
         RequireTransaction(db);
         return await StartTargetStatements.For(db).ConfirmDrainedAsync(db, tenant, slot, revision, token);
     }
-
-    internal static string Operation(string target) => "~prepared-event-start/1:" + target;
 
     private static string TargetId(string tenant, string publication, string slot, string node) =>
         FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new { tenant, publication, slot, node }));

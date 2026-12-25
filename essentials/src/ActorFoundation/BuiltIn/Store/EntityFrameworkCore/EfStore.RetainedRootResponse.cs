@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Response = Kernel.Foundation.Hosting.PreparedRootResponse;

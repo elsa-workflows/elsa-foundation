@@ -40,8 +40,8 @@ internal sealed partial class PostgresRootAdmission
         // The deadline is part of that signed identity only. This path writes no preparation row, so nothing
         // enforces it: the caller's budget bounds the attempt instead.
         var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint,
-            RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-        var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
+            PreparedStartRules.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        var offer = PreparedStartRules.Offer(stage, spec, issuer.Key);
         var window = (long)ReceiptWindow(deduplicationWindow, null).TotalMilliseconds;
         string? winner = null;
         bool accepted;

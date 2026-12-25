@@ -5,7 +5,7 @@ not an implemented example, executed witness or product agreement. [OD47](../acc
 real Studio authoring and a durable run/restart before delivery. General root/nested StateMachine support
 and all other accepted requirements remain unchanged.
 
-The [native compensation program](../../../docs/program-goals/native-compensation.md) retains its authority.
+The [native compensation program](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) retains its authority.
 Use its existing [scope contract](../../250-native-compensation/spec.md),
 [uncertainty rules](../../251-compensation-uncertainty/spec.md),
 [nesting/ancestor boundaries](../../258-compensation-nesting/spec.md),

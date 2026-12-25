@@ -6,7 +6,7 @@ below (D1–D11) supersede the first draft's bidirectional/multi-environment fra
 catalog served by several Writer nodes.
 
 Program goal: `none/free-flow`. GitOps for workflow definitions is not owned by an existing bucket
-(see [Groundwork Persistence Readiness](../program-goals/groundwork-persistence-readiness.md),
+(see [Groundwork Persistence Readiness](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/groundwork-persistence-readiness.md),
 [Workspace Split Readiness](../program-goals/workspace-split-readiness.md)). Promote to a bucket only
 if it grows into a mid-term coordination surface.
 

@@ -52,11 +52,18 @@ internal sealed record RootCreation(string Reference, Message Creator, string Fi
     internal static RootCreation ForOccurrence(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow, RootIssuer issuer) =>
         Create(tenant, tenant + "_occurrence_" + occurrence.AddressDigest, occurrence.CreatorOperation, workflow, issuer);
 
-    private static RootCreation Create(string tenant, string name, string operation, StartSpec specification, RootIssuer issuer)
+    /// <summary>The first message of a workflow that a caller or an Event starts, under a new reference in the given partition.</summary>
+    internal static RootCreation ForStart(string tenant, InstanceRef actor, string operation, StartSpec workflow, RootIssuer issuer,
+        string? replyTo, long? due = null) => Create(tenant, actor, operation, workflow, issuer, replyTo, due);
+
+    private static RootCreation Create(string tenant, string name, string operation, StartSpec specification, RootIssuer issuer) =>
+        Create(tenant, InstanceRef.In(InstanceRef.Spread(name, issuer.PartitionCount), name), operation, specification, issuer, replyTo: null, due: null);
+
+    private static RootCreation Create(string tenant, InstanceRef actor, string operation, StartSpec specification, RootIssuer issuer,
+        string? replyTo, long? due)
     {
-        var actor = InstanceRef.In(InstanceRef.Spread(name, issuer.PartitionCount), name);
         var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
-        var creator = FoundationRootCreator.Create(actor, operation, FoundationRootCreator.OperationDigest(operation), specification, null, null);
+        var creator = FoundationRootCreator.Create(actor, operation, FoundationRootCreator.OperationDigest(operation), specification, due, replyTo);
         return new(reference, creator, CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!);
     }
 
@@ -64,7 +71,7 @@ internal sealed record RootCreation(string Reference, Message Creator, string Fi
     internal (string Header, string? Payload) Encode()
     {
         var encoded = EncodeCreator(Creator);
-        if (!FitsEnvelope(encoded.Header, encoded.Payload))
+        if (!FitsEnvelope(encoded.Header, encoded.Payload, Creator.ReplyTo))
             throw new MetadataLimitExceeded(nameof(Creator), FoundationMetadataLimits.RootContentBytes);
         return encoded;
     }

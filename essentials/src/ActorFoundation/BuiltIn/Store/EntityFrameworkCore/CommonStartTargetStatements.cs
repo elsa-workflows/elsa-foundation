@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.RootEventStarts;
 

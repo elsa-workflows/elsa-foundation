@@ -29,7 +29,7 @@ The bucket keeps the observability port coherent across two repos and two sub-do
 - A literal port of elsa-studio Blazor/MudBlazor pages, Dashboard widgets, or `RemoteFeature` gating.
 - Eagerly extracting a shared real-time live-feed package before a second consumer proves the seam.
 - gRPC OTLP ingestion (source ships it disabled/stubbed); revisit only on demand.
-- **Engine telemetry** — This bucket owns OTLP ingestion. W19 (MS-9) in [Elsa 4 Review Remediation](elsa-4-review-remediation.md) delivered the classic engine's separate `ActivitySource` instrumentation and optional listener. See the [classic engine telemetry reference](../reference/engine-telemetry.md).
+- **Engine telemetry** — This bucket owns OTLP ingestion. W19 (MS-9) in [Elsa 4 Review Remediation](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/elsa-4-review-remediation.md) delivered the classic engine's separate `ActivitySource` instrumentation and optional listener. See the [classic engine telemetry reference](../reference/engine-telemetry.md).
 
 ## Objective History and Active Work
 
@@ -60,14 +60,14 @@ proof are active under #1681.
 - Backend-first in `elsa-foundation`; studio panels follow in a separate `elsa-foundation-studio` session that consumes the backend hubs/endpoints.
 - Structured Logs and OpenTelemetry persist through EF Core (#1696 and #1701, default since #1763);
   the former Groundwork adapters were deleted by #1764 under
-  [EF Core Persistence](ef-core-persistence.md).
+  [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 - Studio UX consolidates observability into the bottom panel (tabs) rather than separate nav pages.
 - **Live transport decision (Structured Logs, spec 073):** Server-Sent Events (SSE), not SignalR — the workload is one-way server→client browser streaming, SSE adds no dependency (no `@microsoft/signalr`, no shared-framework hub), and native `EventSource` gives auto-reconnect + `Last-Event-ID` resume. The Console tab keeps its third-party SignalR transport for now; unifying it onto SSE is objective 7. OTEL's transport is decided per-slice (SSE preferred for consistency).
 
 ## Drift / Review Notes
 
 - If shared real-time/live-feed code materializes across StructuredLogs and OTEL, evaluate a `Elsa.Diagnostics.RealTime.Core` seam (defer until the second consumer proves it; §2.17/§2.20).
-- If observability work turns mostly into persistence-framework concerns, check against [EF Core Persistence](ef-core-persistence.md). [Groundwork Persistence Readiness](groundwork-persistence-readiness.md) is historical only.
+- If observability work turns mostly into persistence-framework concerns, check against [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md). [Groundwork Persistence Readiness](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/groundwork-persistence-readiness.md) is historical only.
 - If a diagnostics rule becomes a general framework gate, move it to the constitution and leave a link here.
 
 ## Removal or Completion Conditions

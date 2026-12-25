@@ -3,6 +3,7 @@ using System.Text;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Contract = Kernel.Foundation.Contracts;
 using static Kernel.Foundation.Hosting.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -77,10 +78,17 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     {
         if (request.Tenant != tenant || request.Done || !IsValidReplyNode(node))
             throw new ArgumentException("A held root start needs an open request of its tenant and an issued reply node.", nameof(request));
-        var reply = new DirectReply(request.ReplyAddress(node, early), request.Deadline);
-        return protectRootStart is null
-            ? AdmitCoreAsync(tenant, operation, spec, null, keepFor, reply, cancellationToken)
-            : AdmitProtectedRootAsync(tenant, operation, spec, keepFor, reply, protectRootStart, cancellationToken, cancellationToken);
+        var address = request.ReplyAddress(node, early);
+        if (protectRootStart is null)
+            return AdmitCoreAsync(tenant, operation, spec, null, keepFor, new(address, request.Deadline), cancellationToken);
+        return AdmitProtectedAsync();
+
+        async Task<Receipt?> AdmitProtectedAsync()
+        {
+            var start = new ProtectedStart(tenant, operation, spec, keepFor, new(address, request.Deadline));
+            return await ProtectedStarts.AdmitAsync(start, protectRootStart, cancellationToken, cancellationToken, WakeOwner) is { } admission
+                ? new(admission.Actor!.Value.Id, admission.Outcome == Contract.AdmissionOutcome.Duplicate) : null;
+        }
     }
 
     private async Task CommitAsync(KernelDb db, IDbContextTransaction transaction, CancellationToken cancellationToken)

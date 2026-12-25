@@ -55,7 +55,7 @@ internal static class PostgresAtomicAdmissionChecks
         Require(await RowsAsync() is { Pins: 1, Births: 1, Creators: 1, Matching: 1 },
             "Only the winner can commit a pin, in the same transaction as its birth and its creator message.");
         var acceptedOffer = offers[receipts[0].Actor!.Value.Id];
-        Require(await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, acceptedOffer.Actor, acceptedOffer.Issuance, stop) &&
+        Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(acceptedOffer.Actor, acceptedOffer.Issuance, stop) &&
             await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, acceptedOffer.Actor, acceptedOffer.Issuance, stop) ==
                 RootStartProof.Unresolved, "The existing proof must see the birth and keep its pin until retirement.");
 

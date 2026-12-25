@@ -29,4 +29,4 @@ Supports Elsa constitution §E6, which keeps R1-R8 as one line each. Moved verba
 
 **Protected names (NM-14, do not "fix").** `Bookmark`, `Trigger`, `Incident`, `Outbox`, `Checkpoint`, `WorkItem`, `Hold`, `PauseGate`, `Envelope`, `Slot` are concrete, evocative domain nouns — they are exempt from any shortening pressure. The extension-point grammar (R4 first bullet), `.Core`/Feature layering, `…Store`, Command/Request/Result, and the R7 prefixes are strengths to protect, not simplify (NM-13).
 
-**First application.** The W14 naming pass (Elsa 4 review remediation; `docs/program-goals/elsa-4-review-remediation.md`) applied R1–R8 to the runtime cluster and vague-word offenders (rename families A–E). Subsequent type introductions/renames are expected to conform or record an explicit exception.
+**First application.** The W14 naming pass (Elsa 4 review remediation) applied R1–R8 to the runtime cluster and vague-word offenders (rename families A–E). Subsequent type introductions/renames are expected to conform or record an explicit exception.

@@ -231,7 +231,7 @@ internal static class InlineRootPromotionChecks
                         }
                         offered = offer;
                         return firstRevisions.TryGetValue(offer.Actor.Id, out var firstRevision) &&
-                            RootPreparedStarts.Verify(key, scope, offer.Actor, offer.Issuance) is { } stage &&
+                            PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance) is { } stage &&
                             stage.FirstRevision == firstRevision && await CreateCanReadPreparationAsync(offer, stage.Actor, ct);
                     });
                 await requests.PrepareAsync(physical, token);
@@ -1039,7 +1039,7 @@ internal static class InlineRootPromotionChecks
             {
                 var address = InstanceRef.In(0, scope.Tenant + "_" + Guid.NewGuid().ToString("N"));
                 var reference = FoundationRootCreator.ReferenceFor(key, scope.Tenant, new(address.Id, 1));
-                var storedOperation = RootPreparedStarts.InlineOperation(operation);
+                var storedOperation = PreparedStartRules.InlineOperation(operation);
                 var creator = FoundationRootCreator.Create(address, storedOperation, FoundationRootCreator.OperationDigest(storedOperation),
                     new StartSpec("workflow", "sealed", Ephemeral: true) { FoundationInlineTenant = scope.Tenant }, null, null)
                     with { FoundationRootBinding = (address.Id, scope.Tenant, reference) };
@@ -1060,7 +1060,7 @@ internal static class InlineRootPromotionChecks
             // The presence read of an executable: the PostgreSQL host's, or the shared read inside a SQLite transaction.
             async Task<bool?> PresentAsync(string executable)
             {
-                if (postgres) return await Kernel.Foundation.Postgres.PostgresPreviewHosting.HasLiveExecutableAsync(Open, scope, executable, token);
+                if (postgres) return await Kernel.Foundation.Postgres.PostgresPreviewHosting.Proofs(Open, scope).HasLiveExecutableAsync(executable, token);
                 await using var db = Open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 return await PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, token);
