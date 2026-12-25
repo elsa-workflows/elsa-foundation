@@ -82,7 +82,7 @@ internal static class WorkerReceiptCleanupChecks
 
             var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind(Tenant);
             var starts = postgres
-                ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, "receipt-owner", Kind, Protect)
+                ? PostgresPreviewHosting.CreateRequests(Open, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope)
                 : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope);
@@ -329,7 +329,7 @@ internal static class WorkerReceiptCleanupChecks
         ];
 
         const string node = "receipt-startup";
-        var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect);
+        var requests = PostgresPreviewHosting.CreateRequests(open, node, Kind, protectRootStart: Protect);
         await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token);
         foreach (var (name, shape) in indexes)
         {

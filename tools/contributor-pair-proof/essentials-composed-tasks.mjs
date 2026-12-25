@@ -188,9 +188,9 @@ try {
   await button("New form").first().click();
   const createForm = page.getByRole("dialog", { name: "New form", exact: true });
   await createForm.getByRole("textbox", { name: "Name", exact: true }).fill(title);
+  await createForm.getByRole("textbox", { name: "Form ID", exact: true }).fill(formId);
   await createForm.getByRole("button", { name: "Create", exact: true }).click();
   await createForm.waitFor({ state: "hidden" });
-  await label("Form ID").fill(formId);
   await button("Text input").click();
   await label("Key").fill("Note");
   await label("Label").fill("Review note");
@@ -256,7 +256,7 @@ try {
     await select.selectOption(value);
     assert.doesNotMatch(await select.locator("option:checked").innerText(), /incompatible/i);
   };
-  await selectReviewData(page.getByRole("combobox", { name: "Variable reference", exact: true }));
+  await selectReviewData(valueRow.getByRole("combobox", { name: "Value", exact: true }));
   await taskNode.click();
   const inspector = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   await inspector.getByRole("tab", { name: "Outputs", exact: true }).click();

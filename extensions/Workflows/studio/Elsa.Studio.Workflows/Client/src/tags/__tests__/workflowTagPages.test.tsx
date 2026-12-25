@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
 import { WorkflowTagsRoute } from "../WorkflowTagsPage";
 import { describe, expect, it, vi } from "vitest";
-import { button, click, fill, pagedDefinitionCapabilities, renderWorkflowRoute, response, waitForText } from "../../definitions/__tests__/workflowDefinitionTestHelpers";
+import { button, click, field, fill, pagedDefinitionCapabilities, renderWorkflowRoute, response, waitForText } from "../../definitions/__tests__/workflowDefinitionTestHelpers";
 import type { WorkflowTag } from "../../definitions/workflowOrganizationApi";
 
 const tag: WorkflowTag = { id: "region", name: "Region", description: "Geographical area", mode: "controlled", cardinality: "single", revision: "1", deprecated: false, values: [{ id: "eu", name: "Europe" }] };
@@ -37,23 +37,21 @@ describe("workflow tag pages", () => {
     expect(collectionBreadcrumbs.querySelector('[aria-current="page"]')?.textContent).toBe("Workflow tags");
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     await click(container.querySelector('a[href="/workflows/tags/region"]'));
-    await waitForText(container, "Edit workflow tag");
+    await waitForText(container, "Details");
     expect(window.location.pathname).toBe("/workflows/tags/region");
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Tag name"]')?.value).toBe("Region");
+    expect(field(container, "Name")?.value).toBe("Region");
     const editBreadcrumbs = container.querySelector<HTMLElement>('nav[aria-label="Breadcrumb"]')!;
     expect(Array.from(editBreadcrumbs.querySelectorAll("a")).map(link => link.textContent)).toEqual(["Definitions", "Workflow tags"]);
     expect(editBreadcrumbs.querySelector('[aria-current="page"]')?.textContent).toBe("Region");
-    expect(container.querySelector('[aria-label="Tag to manage"]')).toBeNull();
     expect(reads).toContain("/tags/region");
     await click(editBreadcrumbs.querySelector('a[href="/workflows/tags"]'));
     await waitForText(container, "Region");
     expect(window.location.pathname).toBe("/workflows/tags");
     await click(button(container, "New tag"));
-    await waitForText(container, "New workflow tag");
+    await waitForText(container, "Details");
     expect(window.location.pathname).toBe("/workflows/tags/new");
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Tag name"]')?.value).toBe("");
-    expect(container.querySelector('nav[aria-label="Breadcrumb"] [aria-current="page"]')?.textContent).toBe("New tag");
-    expect(button(container, "Cancel")).not.toBeNull();
+    expect(field(container, "Name")?.value).toBe("");
+    expect(container.querySelector('nav[aria-label="Breadcrumb"] [aria-current="page"]')?.textContent).toBe("New workflow tag");
   });
 
   it("loads continuation pages including retired tags and searches on the server", async () => {
@@ -73,8 +71,8 @@ describe("workflow tag pages", () => {
   for (const path of ["/workflows/tags/new", "/workflows/tags/region"]) it(`denies direct mutation navigation to ${path}`, async () => {
     const { fetcher, reads } = fixture({ denied: true });
     const { container } = await renderWorkflowRoute(path, fetcher, capabilities());
-    await waitForText(container, "Tag management is not allowed");
-    expect(container.querySelector("form")).toBeNull();
+    await waitForText(container, "You don't have permission to manage tags.");
+    expect(container.querySelector("input")).toBeNull();
     expect(reads).not.toContain("/tags/region");
   });
 
@@ -103,15 +101,14 @@ describe("workflow tag pages", () => {
     await vi.waitFor(() => expect(reads).toContain("/tags/region"));
     window.history.pushState({}, "", "/workflows/tags/new");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitForText(container, "New workflow tag");
+    await waitForText(container, "Details");
     resolve(response(tag));
     await new Promise(done => setTimeout(done, 20));
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Tag name"]')?.value).toBe("");
-    expect(container.textContent).not.toContain("Edit workflow tag");
+    expect(field(container, "Name")?.value).toBe("");
   });
   it("retains unsaved tag fields when a workspace tab is restored offline", async () => {
     const options = { fail: false };
-    const { fetcher, reads } = fixture(options);
+    const { fetcher } = fixture(options);
     vi.stubGlobal("fetch", (input: RequestInfo | URL) => String(input).includes("/capabilities") ? Promise.resolve(response(capabilities())) : fetcher(input));
     window.history.replaceState({}, "", "/workflows/tags/region");
     const context = createEndpointContext("https://server.example/");
@@ -120,15 +117,14 @@ describe("workflow tag pages", () => {
     const render = (mode: "visible" | "hidden") => flushSync(() => root.render(<Activity mode={mode}><WorkflowTagsRoute context={context} view="edit" navigate={() => undefined} /></Activity>));
     try {
       render("visible");
-      await waitForText(container, "Edit workflow tag");
-      await fill(container.querySelector('[aria-label="Tag name"]'), "Unsaved region");
+      await waitForText(container, "Details");
+      await fill(field(container, "Name"), "Unsaved region");
       render("hidden");
       await new Promise(done => setTimeout(done, 20));
       options.fail = true;
       render("visible");
-      await new Promise(done => setTimeout(done, 20));
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Tag name"]')?.value).toBe("Unsaved region");
-      expect(reads.filter(path => path === "/tags/region")).toHaveLength(1);
+      await waitForText(container, "The tag could not be loaded. Catalog offline");
+      expect(field(container, "Name")?.value).toBe("Unsaved region");
     } finally { flushSync(() => root.unmount()); container.remove(); }
   });
 

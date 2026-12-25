@@ -77,9 +77,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IIncidentStrategyCatalog.List() -> System.
 Elsa.Workflows.Runtime.Core.Contracts.IIncidentStrategyCatalog.TryGet(Elsa.Primitives.Models.IncidentStrategyReference! reference, out Elsa.Workflows.Runtime.Core.Models.IncidentStrategyDescriptor! descriptor) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IIncidentStrategyResolver
 Elsa.Workflows.Runtime.Core.Contracts.IIncidentStrategyResolver.Resolve(Elsa.Primitives.Models.IncidentStrategyReference! reference) -> Elsa.Workflows.Runtime.Core.Contracts.IIncidentStrategy!
-Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleProvider
-Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor!>!
-Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleProvider.ProviderId.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore
 Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore.ActivateAsync(string! activationId, string? replacedActivationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore.ClaimDueAsync(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerOccurrenceClaimRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RecurringTriggerOccurrenceClaim!>!>
@@ -1257,12 +1254,6 @@ Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Models.PersistenceMode.Balanced = 1 -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Models.PersistenceMode.Durable = 0 -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Models.PersistenceMode.Ephemeral = 2 -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor
-Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.Expression.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.Kind.get -> Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind
-Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.RecurringScheduleDescriptor(string! stimulusType, string! stimulusHash, Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind kind, string! expression) -> void
-Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.StimulusHash.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.StimulusType.get -> string!
 Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind
 Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind.Cron = 1 -> Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind
 Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind.Interval = 0 -> Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind

@@ -39,7 +39,10 @@ public sealed class AuthorizationHeaderTests
     public async Task TokenHeaderScheme_overrides_the_authorization_scheme()
     {
         var preview = new MockOAuthServer();
-        var scheme = OAuth2TestSupport.ClientCredentialsScheme(preview) with { TokenHeaderScheme = "Token" };
+        var scheme = new Dictionary<string, string>(OAuth2TestSupport.ClientCredentialsScheme(preview))
+        {
+            [OAuth2SettingKeys.TokenHeaderScheme] = "Token"
+        };
         await using var harness = await OAuth2TestSupport.StartAsync(scheme);
 
         var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);

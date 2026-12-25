@@ -14,7 +14,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\studio\src\essentials\Elsa.Studio.Core\Elsa.Studio.Core.csproj" />
-    <ProjectReference Include="..\Elsa.Studio.Weaver.Core\Elsa.Studio.Weaver.Core.csproj" />
   </ItemGroup>
 
 </Project>

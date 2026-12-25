@@ -45,8 +45,8 @@ internal static class PreparedWaitChecks
             KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
             await using (var db = Open()) Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "dedicated PostgreSQL is empty");
             await ProductStore.PrepareAsync(Open, token);
-            var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, ActorType, Allow, TimeSpan.FromMilliseconds(150));
-            var peer = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node + "-peer", ActorType, Allow, TimeSpan.FromMilliseconds(150));
+            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
+            var peer = PostgresPreviewHosting.CreateRequests(Open, Node + "-peer", ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
             await using (var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
@@ -75,8 +75,8 @@ internal static class PreparedWaitChecks
                 }.ToString()).Options;
                 KernelDb Open() => KernelDb.ForRoots(options);
                 await foundation.InstallAsync(token);
-                await using (var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
-                    loop, fenceInBatch))
+                await using (var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                    auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor()))
                     await QualifyAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindPreparedRootStartQualification(Tenant), foundation.BindPreparedRootStartQualification(Tenant), Open, token);
             }

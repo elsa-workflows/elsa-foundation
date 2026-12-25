@@ -311,11 +311,6 @@ internal sealed record ExtensionTemplate(
 
 internal sealed record ProjectTemplateFile(string Path, string Content, ProjectFileKind Kind);
 
-internal sealed record BuildRequest(
-    string ProjectId,
-    string SourceRevisionId,
-    DateTimeOffset SubmittedAt);
-
 internal sealed record SubmitRepositoryBuildRequest(
     string? ProjectId,
     RepositoryBuildCommand? Command,
@@ -356,8 +351,6 @@ internal sealed record BuildArtifact(
     string? SourceRevisionId = null,
     string? Branch = null,
     bool SourceIsDirty = false);
-
-internal sealed record PackagePromotionRequest(string? TargetFeed);
 
 internal sealed record PackagePromotionResult(
     PromotionStatus Status,

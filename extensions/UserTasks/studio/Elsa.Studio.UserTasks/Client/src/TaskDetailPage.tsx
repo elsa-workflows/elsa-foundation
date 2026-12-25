@@ -1,9 +1,7 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioWorkspaceTitle, type ElsaStudioModuleApi, type StudioNavigationRequest } from "@elsa-workflows/studio-sdk";
+import { useStudioRouteLocation, useStudioTimeZone, useStudioUnsavedChanges, useStudioWorkspaceTitle, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { History as HistoryIcon } from "lucide-react";
-import { SkeletonRows, StudioTimestamp, StudioShellBreadcrumbs, OverflowMenu, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioPage, StudioPageHeader, StudioResultState } from "@elsa-workflows/studio-ui";
+import { OverflowMenu, StudioAlert, StudioButton, StudioDetailPage, StudioDialog, StudioDialogFooter, StudioPageSection, StudioResultState, StudioShellBreadcrumbs, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { actor, basicProvider, hasTaskOperation, read, mutate, message, statusOf, type TaskActor, type TaskItem } from "./taskApi";
 import { resolveTaskFieldControl } from "./fieldControls";
 import { TaskStatus } from "./TaskStatus";
@@ -11,10 +9,7 @@ import { taskPerson } from "./taskPeople";
 import { TaskTargetPicker, type TaskTarget } from "./TaskTargetPicker";
 import { readTaskBrowseLocation, taskCollectionPath } from "./taskNavigation";
 
-const responsePendingNotice = "Your response is recorded. The workflow will continue when delivery completes. You can leave this page.";
-
 export function TaskDetailPage({ api, id, navigate }: { api: ElsaStudioModuleApi; id: string; navigate(path: string): void }) {
-
   const location = useStudioRouteLocation();
   const backPath = taskCollectionPath(readTaskBrowseLocation(location.search), id);
   const scope = api.backendSession ?? api.backend;
@@ -31,36 +26,32 @@ export function TaskDetailPage({ api, id, navigate }: { api: ElsaStudioModuleApi
     });
     return () => { current = false; };
   }, [api, scope, revision]);
-  if (identity && (identity.canRead || identity.canManage)) return <TaskDetail key={JSON.stringify([id, identity.userId])} api={api} id={id} identity={identity} onClose={() => navigate(backPath)}
+  if (identity && (identity.canRead || identity.canManage)) return <TaskDetail key={JSON.stringify([id, identity.userId])} api={api} id={id} identity={identity} onBack={() => navigate(backPath)}
     accessNotice={error ? <StudioAlert tone="danger">Could not refresh task access: {error}<StudioButton onClick={() => setRevision(value => value + 1)}>Retry access</StudioButton></StudioAlert> : undefined} />;
-  return <StudioPage className="user-tasks" aria-label="User task">
-    <StudioShellBreadcrumbs items={[{ label: "User tasks", onClick: () => navigate(backPath) }]} current="User task" />
-    <StudioPageHeader title="User task" />
-    {identity ? <StudioResultState title="Task access unavailable" description="You do not have permission to view this task." /> : error ? <StudioResultState tone="danger" title="Task unavailable" description={error} actions={<StudioButton onClick={() => setRevision(value => value + 1)}>Retry</StudioButton>} /> : <SkeletonRows rows={3} label="Loading task" />}
-  </StudioPage>;
+  return <StudioDetailPage title="User task" subject="task" breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "User tasks", onClick: () => navigate(backPath) }]} current="User task" />}
+    error={identity ? "You do not have permission to view this task." : error} onRefresh={identity ? undefined : () => setRevision(value => value + 1)} />;
 }
 
-export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: ElsaStudioModuleApi; id: string; identity: TaskActor; onClose?(): void; accessNotice?: React.ReactNode }) {
+export function TaskDetail({ api, id, identity, onBack, accessNotice }: { api: ElsaStudioModuleApi; id: string; identity: TaskActor; onBack(): void; accessNotice?: React.ReactNode }) {
   useStudioTimeZone();
   const [task, setTask] = useState<TaskItem>(); const [data, setData] = useState<Record<string, unknown>>({});
-  const [validationNotice, setValidationNotice] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({}); const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false); const [missing, setMissing] = useState(false); const [stale, setStale] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({}); const [failure, setFailure] = useState("");
+  const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false); const [stale, setStale] = useState(false);
   const [target, setTarget] = useState<TaskTarget | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false); const [reassignOpen, setReassignOpen] = useState(false); const [reassignError, setReassignError] = useState("");
   const assigneeField = useRef<HTMLSelectElement>(null);
   const taskTools = useRef<HTMLDivElement>(null);
+  const responseRef = useRef<HTMLDivElement>(null);
+  const [answered, setAnswered] = useState(false);
+  useEffect(() => {
+    if (!answered) return;
+    setAnswered(false);
+    responseRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [answered]);
   const owner = useMemo(() => ({ api, id }), [api, id]);
   const currentOwner = useRef(owner); currentOwner.current = owner;
-  const content = useRef<HTMLDivElement>(null); const focused = useRef<string | null>(null);
   useStudioWorkspaceTitle(task?.title, "User task");
-  useEffect(() => {
-    if (!task?.id || focused.current === task.id) return;
-    const heading = content.current?.querySelector("h1");
-    if (heading) { heading.tabIndex = -1; heading.focus(); focused.current = task.id; }
-  }, [task?.id]);
-  const lifetime = useRef(0);
-  useEffect(() => () => { lifetime.current++; }, []);
   const edited = useRef(false); const busyRef = useRef(false); const sequence = useRef(0);
   const attempt = useRef<{ action: string; data: Record<string, unknown>; requestId: string; revision: number } | null>(null);
   const recordAllowsActions = task?.supportsActions !== false;
@@ -70,31 +61,36 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
   const supportsRelease = recordAllowsActions && hasTaskOperation(api, "release");
   const supportsReassign = recordAllowsActions && hasTaskOperation(api, "reassign") && hasTaskOperation(api, "targets");
   const readOnly = !(supportsResponse || supportsClaim || supportsRelease || supportsReassign);
-  const refresh = useCallback(async () => {
+  const load = useCallback(async () => {
     const current = ++sequence.current;
     try {
-      const next = await read(api, id); if (current !== sequence.current) return; setValidationNotice(false);
-      setTask(next); setMissing(false); setStale(false);
-      setNotice(backendAllowsResponse && next.supportsActions !== false && next.status === "CompletionPending" ? responsePendingNotice : "");
+      const next = await read(api, id); if (current !== sequence.current) return;
+      setTask(next); setLoadError(""); setFailure(""); setStale(false);
       if (next.decision) edited.current = false;
-      if (!edited.current || next.decision) setData(next.decision?.response.data ?? next.prefill ?? {});
+      if (!edited.current) setData(next.decision?.response.data ?? next.prefill ?? {});
       // A newer unaccepted revision proves the previous conditional write cannot still win.
       if (next.decision || next.status === "Completed" || next.status === "Cancelled" ||
-          (!next.decision && attempt.current && next.revision > attempt.current.revision)) attempt.current = null;
-    } catch (failure) { if (current !== sequence.current) return; setValidationNotice(false); setMissing(statusOf(failure) === 404); setNotice(message(failure)); setStale(true); }
-  }, [api, id, backendAllowsResponse]);
+          (attempt.current && next.revision > attempt.current.revision)) attempt.current = null;
+    } catch (caught) {
+      if (current !== sequence.current) return;
+      const missing = statusOf(caught) === 404;
+      // Without the task, a response can't be sent again or changed, so nothing is left to protect.
+      if (missing) { setTask(undefined); attempt.current = null; edited.current = false; }
+      setLoadError(missing ? "It may no longer be assigned to you or available to your group." : message(caught));
+      setStale(true);
+    } finally { if (current === sequence.current) setLoading(false); }
+  }, [api, id]);
+  const refresh = useCallback(() => { setLoading(true); return load(); }, [load]);
   useEffect(() => { void refresh(); return () => { sequence.current++; }; }, [refresh]);
-  useEffect(() => { if (!supportsResponse || task?.status !== "CompletionPending") return; const timer = setInterval(() => void refresh(), 2000); return () => clearInterval(timer); }, [task?.status, refresh, supportsResponse]);
+  useEffect(() => { if (!supportsResponse || task?.status !== "CompletionPending") return; const timer = setInterval(() => void load(), 2000); return () => clearInterval(timer); }, [task?.status, load, supportsResponse]);
   const act = async (operation: string, action?: string) => {
     if (!task || !recordAllowsActions || busyRef.current || !hasTaskOperation(api, operation)) return;
-    busyRef.current = true; setBusy(true); setNotice(""); setValidationNotice(false); setErrors({}); const operationSequence = ++sequence.current;
+    busyRef.current = true; setBusy(true); setFailure(""); setErrors({}); const operationSequence = ++sequence.current; setLoading(false);
     const retrying = operation === "complete" && attempt.current !== null;
     try {
       let request: Record<string, unknown> = { requestId: crypto.randomUUID() };
       if (operation === "complete") {
-        const previous = attempt.current;
-        if (previous && previous.action !== action) { setNotice("A response is unconfirmed. Retry that response or refresh its status first."); return; }
-        const next = previous ?? { action: action!, data: structuredClone(data), requestId: crypto.randomUUID(), revision: task.revision };
+        const next = attempt.current ?? { action: action!, data: structuredClone(data), requestId: crypto.randomUUID(), revision: task.revision };
         attempt.current = next; request = next;
       }
       if (operation === "reassign") request = { ...request, ...target };
@@ -105,49 +101,32 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
       // A successful write confirms this request. Runtime delivery may remain pending independently.
       attempt.current = null;
       if (operation === "complete") edited.current = false;
-      if (result.status === "CompletionPending") setNotice(responsePendingNotice);
-      else api.notifications?.notify({ level: "success", title: "Task updated." });
+      if (result.status !== "CompletionPending") api.notifications?.notify({ level: "success", title: "Task updated." });
       if (operation === "reassign") { setReassignError(""); setReassignOpen(false); }
-    } catch (failure) {
+    } catch (caught) {
       if (currentOwner.current !== owner) return;
-      const status = statusOf(failure);
-      const failureNotice = status === 409 ? "This task changed. Refresh to review its current state; your entered values are preserved." : message(failure);
-      if (operation === "reassign") setReassignError(failureNotice); else setNotice(failureNotice);
-      if (status === 409 || status === 403 || status === 404) setStale(true);
+      // A read that began before, such as on return to the tab, would clear the reason.
+      sequence.current++; setLoading(false);
+      const status = statusOf(caught);
       if (status >= 400 && status < 500 && !retrying) attempt.current = null;
-      const payload = typeof failure === "object" && failure !== null && "payload" in failure ? failure.payload : null;
-      if (payload && typeof payload === "object" && "errors" in payload && payload.errors && typeof payload.errors === "object") { setErrors(payload.errors as Record<string, string>); setValidationNotice(true); }
-    } finally { busyRef.current = false; setBusy(false); }
+      const reason = status === 409 ? "This task changed. Refresh to review its current state; your entered values are preserved." : message(caught);
+      if (operation === "reassign") setReassignError(reason);
+      else setFailure(reason);
+      if (status === 409 || status === 403 || status === 404) setStale(true);
+      const payload = typeof caught === "object" && caught !== null && "payload" in caught ? caught.payload : null;
+      if (payload && typeof payload === "object" && "errors" in payload && payload.errors && typeof payload.errors === "object") setErrors(payload.errors as Record<string, string>);
+    } finally { busyRef.current = false; setBusy(false); setAnswered(true); }
   };
-  const canLeave = useCallback(async () => {
-    const origin = lifetime.current;
-    if (busyRef.current || attempt.current) return false;
-    if (edited.current && !task?.decision) {
-      const discard = await api.dialogs.confirm({ title: "Discard task response?", message: "Your unsent response will be discarded when you leave this task.", confirmLabel: "Discard response", cancelLabel: "Keep editing", tone: "danger" });
-      if (!discard || busyRef.current || attempt.current || lifetime.current !== origin) return false;
-      edited.current = false;
-      notifyStudioNavigationGuardReleased();
-    }
-    return lifetime.current === origin;
-  }, [api, task?.decision]);
-  const guarded = busy || Boolean(attempt.current) || (edited.current && !task?.decision);
-  useEffect(() => {
-    const preventLeaving = (event: Event) => {
-      if (!busyRef.current && !attempt.current && (!edited.current || task?.decision)) return;
-      event.preventDefault();
-      if (event.type === studioNavigationRequestedEvent && (event as CustomEvent<StudioNavigationRequest>).detail.intent !== "probe") {
-        setNotice(busyRef.current || attempt.current ? "Wait for the task update, or refresh to confirm its result, before leaving." : "You have an unsent response. Finish it or select User tasks in the breadcrumb to discard it.");
-      }
-    };
-    window.addEventListener(studioNavigationRequestedEvent, preventLeaving);
-    window.addEventListener("beforeunload", preventLeaving);
-    return () => { window.removeEventListener(studioNavigationRequestedEvent, preventLeaving); window.removeEventListener("beforeunload", preventLeaving); };
-  }, [task?.decision]);
-  useEffect(() => { if (!guarded) notifyStudioNavigationGuardReleased(); }, [guarded]);
-  const frame = (children: React.ReactNode) => <StudioPage className="user-tasks" aria-label={task?.title ?? "Task details"} aria-busy={busy}>{onClose ? <StudioShellBreadcrumbs items={[{ label: "User tasks", onClick: leave, disabled: busy || Boolean(attempt.current) }]} current={task?.title ?? "User task"} /> : null}<div ref={content} className="user-task-detail">{children}</div></StudioPage>;
-  const leave = () => { void canLeave().then(allowed => { if (allowed) onClose?.(); }); };
-  if (missing) return frame(<><StudioPageHeader title="User task" /><StudioResultState title="Task not found" description="It may no longer be assigned to you or available to your group." /></>);
-  if (!task) return frame(<><StudioPageHeader title="User task" />{notice ? <p role="alert">{notice}</p> : <SkeletonRows rows={3} label="Loading task" />}<StudioButton onClick={() => void refresh()}>Retry</StudioButton></>);
+  // Leaving waits for an unconfirmed response: only this page can send the same one again.
+  const sending = busy || Boolean(attempt.current);
+  useStudioUnsavedChanges({ dirty: edited.current && !task?.decision, saving: sending, dialogs: api.dialogs, subject: "response" });
+  const page = {
+    title: task?.title ?? "User task", subject: "task", loading, error: loadError,
+    // The answer of an action is newer than that of a read during it.
+    onRefresh: async () => { if (!busyRef.current) await refresh(); },
+    breadcrumbs: <StudioShellBreadcrumbs items={[{ label: "User tasks", onClick: onBack, disabled: sending }]} current={task?.title ?? "User task"} />
+  };
+  if (!task) return <StudioDetailPage {...page} />;
   const terminal = task.status === "Completed" || task.status === "Cancelled";
   const pending = task.status === "CompletionPending";
   const own = task.assigneeId === identity.userId || task.claimantId === identity.userId;
@@ -161,25 +140,29 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
   const releasable = supportsRelease && task.claimantId === identity.userId && task.status === "Claimed" && identity.canAct;
   const respondable = supportsResponse && own && !terminal && !pending && task.actions.length > 0;
   const manageable = supportsReassign && identity.canManage && !terminal && !pending;
-  return frame(<>
-    <StudioPageHeader title={task.title} refresh={{ id: "user-task-detail", label: "Refresh task", onRefresh: refresh, autoRefresh: !pending, disabled: busy }} description={task.description ? <span className="user-task-description">{task.description}</span> : undefined} actions={<div ref={taskTools} className="user-task-detail-tools">
+  return <StudioDetailPage {...page} status={<TaskStatus status={task.status} />}
+    actions={<div ref={taskTools} className="user-task-detail-tools">
       <StudioButton aria-controls="user-task-history-dialog" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}><HistoryIcon size={16} aria-hidden="true" />History</StudioButton>
-      {manageable ? <OverflowMenu ariaLabel="Task actions" items={[{ id: "reassign", label: "Reassign task", onSelect: () => { setTarget(null); setReassignError(""); setReassignOpen(true); }, disabled: busy || stale || Boolean(attempt.current) }]} /> : null}
-    </div>}><TaskStatus status={task.status} /></StudioPageHeader>
-    {accessNotice}
-    {readOnly && !terminal ? <StudioAlert tone="info">{recordAllowsActions ? "This backend provides read-only access to task records." : "This task record is read-only."}</StudioAlert> : null}
-    {notice ? <p role={stale || Object.keys(errors).length ? "alert" : "status"}>{notice}</p> : null}
-    {(task.form || claimable || releasable || respondable) ? <section className="user-task-response-card" aria-label="Task response">
-      <h2>{readOnly ? "Task form" : "Your response"}</h2>
-      {task.form ? Renderer ? <div className="user-task-response" data-final={terminal || undefined}><Renderer form={task.form} value={data} onChange={next => { edited.current = true; setData(next); if (validationNotice) { setNotice(""); setValidationNotice(false); } setErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => Object.is(data[key], next[key])))); }} readOnly={!canComplete || busy || Boolean(attempt.current)} errors={errors} /></div>
+      {manageable ? <OverflowMenu ariaLabel="Task actions" items={[{ id: "reassign", label: "Reassign task", onSelect: () => { setTarget(null); setReassignError(""); setReassignOpen(true); }, disabled: stale || sending }]} /> : null}
+    </div>}
+    notice={<>
+      {accessNotice}
+      {readOnly && !terminal ? <StudioAlert tone="info">{recordAllowsActions ? "This backend provides read-only access to task records." : "This task record is read-only."}</StudioAlert> : null}
+      {supportsResponse && pending ? <StudioAlert tone="info">Your response is recorded. The workflow will continue when delivery completes. You can leave this page.</StudioAlert> : null}
+      {failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : null}
+      {attempt.current && !busy ? <StudioAlert tone="warning">Your response may not have arrived. {stale ? "Refresh" : "Retry it, or refresh"} the task to check. You can leave once it is confirmed.</StudioAlert> : null}
+    </>}>
+    {task.description ? <p className="user-task-description">{task.description}</p> : null}
+    {(task.form || claimable || releasable || respondable) ? <StudioPageSection title={readOnly ? "Task form" : "Your response"}>
+      {task.form ? Renderer ? <div ref={responseRef} className="user-tasks user-task-response" data-final={terminal || undefined}><Renderer form={task.form} value={data} onChange={next => { edited.current = true; setData(next); if (Object.keys(errors).length > 0) setFailure(""); setErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => Object.is(data[key], next[key])))); }} readOnly={!canComplete || sending} errors={errors} /></div>
         : <StudioResultState tone="danger" title="Form integration unavailable" description={readOnly ? "Install the matching integration to view this form." : "Install the matching form integration before completing this task."} /> : null}
       {supportsResponse && unavailableFieldControls.length ? <StudioAlert tone="danger">This task form cannot be completed because these field controls are unavailable: {unavailableFieldControls.map(item => `${item.field.label} (${item.result.reason ?? item.result.status})`).join("; ")}. Install the contributing module or contact the Studio administrator.</StudioAlert> : null}
-      {(claimable || releasable || respondable) && <div className="user-task-actions">
+      {(claimable || releasable || respondable) && <div className="user-task-response-actions">
         {claimable ? <StudioButton disabled={busy || stale} onClick={() => void act("claim")}>Claim task</StudioButton> : null}
-        {releasable ? <StudioButton disabled={busy || stale || Boolean(attempt.current)} onClick={() => void act("release")}>Release task</StudioButton> : null}
+        {releasable ? <StudioButton disabled={stale || sending} onClick={() => void act("release")}>Release task</StudioButton> : null}
         {respondable ? task.actions.map((action, index) => <StudioButton variant={index === 0 ? "primary" : "default"} key={action} disabled={!canComplete || busy || Boolean(task.form && !Renderer) || Boolean(attempt.current && attempt.current.action !== action)} onClick={() => void act("complete", action)}>{attempt.current?.action === action ? `Retry ${action}` : action}</StudioButton>) : null}
       </div>}
-    </section> : null}
+    </StudioPageSection> : null}
     <StudioDialog open={historyOpen} id="user-task-history-dialog" title="Task history" onClose={() => setHistoryOpen(false)}
       footer={<StudioDialogFooter cancelLabel="Close" onCancel={() => setHistoryOpen(false)} />}>
       <ol className="user-task-history-list">{task.history.map((entry, index) => <li key={`${entry.at}-${index}`}><strong>{entry.operation}{entry.action ? ` · ${entry.action}` : ""}</strong><span> · {taskPerson(identity, entry.actorId, entry.actorName)} · <StudioTimestamp value={entry.at} /></span></li>)}</ol>
@@ -191,10 +174,10 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
         taskTools.current?.querySelector<HTMLButtonElement>('[aria-label="Task actions"]')?.focus();
       }}
       footer={<StudioDialogFooter onCancel={() => setReassignOpen(false)} cancelDisabled={busy} confirmType="button"
-        confirmDisabled={!target || busy || stale || Boolean(attempt.current)} onConfirm={() => void act("reassign")} confirmLabel="Reassign" />}>
+        confirmDisabled={!target || stale || sending} onConfirm={() => void act("reassign")} confirmLabel="Reassign" />}>
       {reassignError ? <StudioAlert tone="danger">{reassignError}</StudioAlert> : null}
-      <TaskTargetPicker api={api} value={target} fieldRef={assigneeField} disabled={busy || stale || Boolean(attempt.current)}
+      <TaskTargetPicker api={api} value={target} fieldRef={assigneeField} disabled={stale || sending}
         onChange={next => { setTarget(next); setReassignError(""); }} />
     </StudioDialog> : null}
-  </>);
+  </StudioDetailPage>;
 }

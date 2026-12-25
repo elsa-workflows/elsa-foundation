@@ -69,9 +69,10 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
             var logger = settings.Logs.CreateLogger<SqliteEmbeddedHostedService>();
             var workers = JobWorkers.Create(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
                 Foundation.MatchesScheduleAsync(job, actor, schedule, host.ScheduleActorType, token));
-            var owner = Foundation.CreateInlineQualification(settings.Actor, settings.Schedule, settings.ProtectChildBirths,
-                settings.InlineStarts, settings.EndProcess, logger);
+            var owner = Foundation.CreateHostedService(settings.Actor, settings.EndProcess, logger: logger,
+                auxiliaryActor: settings.Schedule, protectChildBirths: settings.ProtectChildBirths);
             owner.JobWorkers = workers;
+            owner.InlineStarts = settings.InlineStarts;
             return new LocalOwners([owner], workers);
         }
     }

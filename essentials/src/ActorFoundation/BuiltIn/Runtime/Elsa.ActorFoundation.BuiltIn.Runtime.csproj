@@ -10,6 +10,6 @@
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Kernel.Runtime.Hosting" />     <!-- the node's host-admin release (PartitionRuntime.ReleaseAsync) -->
+    <InternalsVisibleTo Include="Kernel.Runtime.Hosting" />     <!-- the node's bounded stop and its initial placement -->
   </ItemGroup>
 </Project>

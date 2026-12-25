@@ -23,9 +23,6 @@ internal static class RootSelection
         return cursor.Seal(Context("root-terminal-selection/1", tenant, reference), mark);
     }
 
-    internal static bool MatchesTerminal(FoundationReadCursor cursor, string? selection, string tenant, string reference, long revision, long at) =>
-        OpenTerminal(cursor, selection, tenant, reference) is { } stamp && stamp.Revision == revision && stamp.At == at;
-
     internal static FoundationTerminalStamp? OpenTerminal(FoundationReadCursor cursor, string? selection, string tenant, string reference)
     {
         Span<byte> mark = stackalloc byte[Size];

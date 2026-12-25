@@ -44,19 +44,22 @@ public sealed class SqliteEmbeddedHostedService : IEngineNode
     internal static SqliteEmbeddedHostedService ForShipped(string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, bool fenceInBatch, ILogger<SqliteEmbeddedHostedService>? logger,
         Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind,
-        Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null) =>
+        Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null) =>
         new(hosted => new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) =>
             {
                 var (path, requests) = bind();
                 Volatile.Write(ref hosted._requests, requests);
                 return SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, escalate, options,
-                    fenceInBatch, token, fault, requests, auxiliaryActor, protectChildBirths, inlineStarts,
+                    fenceInBatch, token, fault, requests, auxiliaryActor, protectChildBirths, hosted.InlineStarts,
                     jobWorkers: hosted.JobWorkers);
             }, logger), (options ?? new LoopOptions()).DisposeDeadline, logger);
 
     /// <summary>Runs the background jobs of this store. Set it before the start.</summary>
     internal JobWorkers? JobWorkers { get; set; }
+
+    /// <summary>The starts this node may run before their first commit. Set it before the start.</summary>
+    internal InlineRootRequests? InlineStarts { get; set; }
 
     /// <summary>The shutdown fault, if any, or the last fault recorded by the node.</summary>
     public Exception? LastError => _service.LastError;

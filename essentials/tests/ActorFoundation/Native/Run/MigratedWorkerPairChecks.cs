@@ -95,7 +95,7 @@ internal static class MigratedWorkerPairChecks
         var pickup = CheckJobWorkers.For(scope.Tenant, actor, (dispatch, _) => ValueTask.FromResult(
             dispatch.Queued.Job.Tenant == scope.Tenant && dispatch.Queued.Job.Key is "a" or "b" &&
             dispatch.Model == Kind && dispatch.Binding.TypeData == "pair"));
-        var remote = postgres ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect) : null;
+        var remote = postgres ? PostgresPreviewHosting.CreateRequests(open, node, Kind, protectRootStart: Protect) : null;
         var local = postgres ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
         var starts = postgres ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
 

@@ -59,4 +59,3 @@ internal sealed record TriggerChangeResult(string RequestId, string Disposition,
 internal sealed record TriggerProblem(string Code, string Message, IReadOnlyDictionary<string, string>? Errors = null);
 internal sealed record TriggerPreviewProof(string Actor, TriggerScope Scope, string TriggerId, long Revision,
     string CommandFingerprint, string ObservationFingerprint, DateTimeOffset ExpiresAt);
-internal sealed record TriggerResourcePermission(string TriggerId, string? DefinitionId = null, string? SlotName = null);

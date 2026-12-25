@@ -23,7 +23,7 @@ async function openDialog(postJson: ReturnType<typeof vi.fn>, laterPage = async 
   const getJson = vi.fn(async (path: string) => !path.includes("user-task-targets") ? task : path.includes("skip=0") ? firstPage : laterPage(path));
   const api = { notifications: { notify: vi.fn() }, backend: { http: { getJson, postJson } },
     backendSession: { capabilities: { capabilities: [{ id: "elsa.api.user-tasks", contractVersion: "1", links }] } } } as unknown as ElsaStudioModuleApi;
-  flushSync(() => root.render(<TaskDetail api={api} id="task" identity={manager} />));
+  flushSync(() => root.render(<TaskDetail api={api} id="task" identity={manager} onBack={vi.fn()} />));
   press(await found<HTMLButtonElement>('button[aria-label="Task actions"]'));
   press(await found<HTMLElement>('[role="menuitem"]'));
   await vi.waitFor(() => expect(names()).toContain("Bob Builder"));
