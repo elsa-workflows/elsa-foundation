@@ -30,6 +30,30 @@ describe("Executable Inspector toolbar", () => {
     await unmount();
   });
 
+  it("looks a definition up again on Refresh, with its buttons in place but off until the executable is in", async () => {
+    let definitionReads = 0;
+    let held: Promise<void> | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/executables/artifact-1")) { await held; return response(executableDetail()); }
+      if (url.includes("/activities")) return response({ activities: [] });
+      if (url.includes("/definitions/definition-1")) return ++definitionReads === 1
+        ? response(null, 500) : response({ definition: definition(), draft: null, versions: [] });
+      return response(null, 404);
+    }));
+    const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1");
+    await vi.waitFor(() => expect(toolbarButton(container, "Open source definition")?.title).toContain("could not be loaded"), { timeout: 5_000 });
+    expect(toolbarButton(container, "Run")!.disabled).toBe(false);
+
+    let release!: () => void; held = new Promise(resolve => { release = resolve; });
+    refreshButton(container)!.click();
+    await vi.waitFor(() => expect(toolbarButton(container, "Run")!.disabled).toBe(true));
+    release();
+    await vi.waitFor(() => expect(toolbarButton(container, "Open source definition")!.disabled).toBe(false));
+    expect(toolbarButton(container, "Run")!.disabled).toBe(false);
+    await unmount();
+  });
+
   it("renders Run as the filled primary StudioButton, quiet return navigation and default actions", async () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}

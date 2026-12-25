@@ -164,7 +164,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     return () => { loadId.current++; };
   }, [load]);
 
-  // The toolbar keeps the executable during a refresh, so that its buttons stay in place.
+  // The toolbar keeps the executable during a refresh, so that its buttons stay in place while they are off.
   const toolbarData = data?.context === context && data.detail.artifactId === artifactId
     && data.requestedSourceReferenceId === sourceReferenceId ? data : null;
   const currentData = state === "ready" ? toolbarData : null;
@@ -221,7 +221,8 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     }
 
     let cancelled = false;
-    setSourceDefinition({ status: "loading", definitionId });
+    setSourceDefinition(current => current.status === "ready" && current.definitionId === definitionId
+      ? current : { status: "loading", definitionId });
     getDefinition(context, definitionId).then(
       details => { if (!cancelled) setSourceDefinition({ status: "ready", definitionId, definition: details.definition, draft: details.draft ?? null }); },
       error => {
@@ -233,7 +234,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     );
 
     return () => { cancelled = true; };
-  }, [chosenReference?.definitionId, context]);
+  }, [chosenReference, context]); // Every load brings a new reference object, so a refresh looks the definition up again.
 
   const graph = useMemo(
     () => data ? buildExecutableActivityGraph(
@@ -310,16 +311,18 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
               runningArtifactId={executableRun.runningArtifactId}
               iconSize={14}
               variant="primary"
+              disabled={state === "loading"}
               onRequest={executableRun.request}
             />
           ) : null}
           {toolbarData && explainAction ? (
-            <StudioButton type="button" onClick={explain}><Sparkles size={13} /> Explain</StudioButton>
+            <StudioButton type="button" disabled={state === "loading"} onClick={explain}><Sparkles size={13} /> Explain</StudioButton>
           ) : null}
           {toolbarData ? (
             <SourceDefinitionAction
               reference={chosenReference}
               sourceDefinition={currentSourceDefinition}
+              disabled={state === "loading"}
               onOpen={openSourceDefinition}
             />
           ) : null}
@@ -741,9 +744,10 @@ function readFullBindingValue(binding: WorkflowExecutableInputBinding): string |
   return null;
 }
 
-function SourceDefinitionAction({ reference, sourceDefinition, onOpen }: {
+function SourceDefinitionAction({ reference, sourceDefinition, disabled, onOpen }: {
   reference: WorkflowExecutableReference | null;
   sourceDefinition: SourceDefinitionState;
+  disabled: boolean;
   onOpen(): void;
 }) {
 
@@ -752,7 +756,7 @@ function SourceDefinitionAction({ reference, sourceDefinition, onOpen }: {
   return (
     <StudioButton
       type="button"
-      disabled={!!disabledReason}
+      disabled={disabled || !!disabledReason}
       title={disabledReason ?? undefined}
       aria-label={disabledReason ? `Open source definition unavailable: ${disabledReason}` : "Open source definition"}
       onClick={onOpen}

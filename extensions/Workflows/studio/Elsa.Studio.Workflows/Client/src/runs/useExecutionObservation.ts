@@ -126,7 +126,8 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
       : { key, value: null, status: "loading", error: "", revision: value?.key === key ? value.revision : 0 });
     void poll();
     return () => { disposed = true; request.current?.abort(); if (timer !== undefined) window.clearTimeout(timer); };
-  }, [allowed, context, following, key, online, refreshRevision, visible]);
+  // settledRefresh is left out: a finished refresh must not restart the poll loop.
+  }, [allowed, context, following, key, online, refreshRevision, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = allowed && state?.key === key ? state : null;
   const failed = current?.status === "disconnected" || current?.status === "unavailable" || current?.status === "expired";
