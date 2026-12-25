@@ -46,11 +46,11 @@ describe("StudioCollectionPage", () => {
     const row = (host: HTMLElement) => host.querySelectorAll<HTMLElement>("tbody tr")[1];
     const page = (host: HTMLElement) => host.querySelector("section");
     /** Leaves the list for the opened item, whose breadcrumb leads back through a new history entry. */
-    const followBreadcrumb = () => {
+    const clickBreadcrumb = (onClick: () => void) => {
       unmount?.();
       const host = document.body.appendChild(document.createElement("div"));
       const root = createRoot(host);
-      flushSync(() => root.render(<StudioBreadcrumbs items={[{ label: "Secrets", onClick: () => window.history.pushState(null, "", "/secrets") }]} />));
+      flushSync(() => root.render(<StudioBreadcrumbs items={[{ label: "Secrets", onClick }]} />));
       host.querySelector("button")!.click();
       flushSync(() => root.unmount());
       host.remove();
@@ -88,13 +88,24 @@ describe("StudioCollectionPage", () => {
 
     it("continues at the opened item through a breadcrumb, also after Back and Forward and past a page that shows an empty list first", () => {
       visit();
-      followBreadcrumb();
+      clickBreadcrumb(() => window.history.pushState(null, "", "/secrets"));
       visit({ items: [], loading: true });
       const host = visit();
       expect(document.activeElement).toBe(row(host));
     });
 
     it("starts at the top on an ordinary visit", () => {
+      window.history.pushState(null, "", "/secrets");
+      const host = visit();
+      expect(document.activeElement).toBe(page(host));
+    });
+
+    it.each([
+      ["leads to another page", () => window.history.pushState(null, "", "/feeds")],
+      ["was cancelled", () => {}]
+    ])("starts at the top on an ordinary visit after a breadcrumb that %s", (_, onClick) => {
+      window.history.pushState(null, "", "/secrets/item");
+      clickBreadcrumb(onClick);
       window.history.pushState(null, "", "/secrets");
       const host = visit();
       expect(document.activeElement).toBe(page(host));

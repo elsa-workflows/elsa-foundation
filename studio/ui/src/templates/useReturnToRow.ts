@@ -2,23 +2,22 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 const openedItemKey = "elsa.studio.openedItem";
 const openedItems = new Map<string, string>();
-let returning = false;
-
-/** Tells the list that opens next that the user comes back to it. A breadcrumb leads there through a new history entry, which doesn't know the item. */
-export function returnToList() {
-  returning = true;
-}
 
 function rememberOpened(key: string) {
   window.history.replaceState({ ...window.history.state, [openedItemKey]: key }, "");
   openedItems.set(window.location.pathname, key);
 }
 
-function readOpened(): string | null {
-  const opened = returning ? openedItems.get(window.location.pathname) : undefined;
-  returning = false;
-  // From here on the entry knows the item, also for a page that first shows another list while it loads.
+/**
+ * A breadcrumb leads back through a new history entry, which doesn't know the opened item yet. Call this right after
+ * the breadcrumb changed the address, before the list renders.
+ */
+export function rememberOpenedAfterBreadcrumb() {
+  const opened = openedItems.get(window.location.pathname);
   if (opened !== undefined) rememberOpened(opened);
+}
+
+function readOpened(): string | null {
   return window.history.state?.[openedItemKey] ?? null;
 }
 

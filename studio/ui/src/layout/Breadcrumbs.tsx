@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from "react";
 import { createPortal } from "react-dom";
-import { returnToList } from "../templates/useReturnToRow";
+import { rememberOpenedAfterBreadcrumb } from "../templates/useReturnToRow";
 import "./Breadcrumbs.css";
 
 export interface StudioBreadcrumbLink {
@@ -16,7 +16,7 @@ export interface StudioBreadcrumbsProps extends Omit<React.ComponentPropsWithout
 }
 
 export function StudioBreadcrumbs({ items, current, renderLink, className, ...props }: StudioBreadcrumbsProps) {
-  return <nav className={["studio-breadcrumbs", className].filter(Boolean).join(" ")} aria-label="Breadcrumb" onClickCapture={returnToList} {...props}>
+  return <nav className={["studio-breadcrumbs", className].filter(Boolean).join(" ")} aria-label="Breadcrumb" onClick={rememberOpenedAfterBreadcrumb} {...props}>
     <ol>
       {items.map((item, index) => <li key={`${"href" in item ? item.href : "action"}:${index}`}>
         {index > 0 ? <span className="studio-breadcrumb-separator" aria-hidden="true">›</span> : null}
