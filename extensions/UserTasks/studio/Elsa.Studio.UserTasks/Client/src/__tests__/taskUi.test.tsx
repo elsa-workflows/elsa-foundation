@@ -690,10 +690,14 @@ it("keeps a new form's editor open when its first save gives it an address", asy
   const show = () => { const Route = routes.find(route => route.path === (window.location.pathname === "/user-tasks/forms" ? "/user-tasks/forms" : "/user-tasks/forms/:formId"))!.component; root.render(<Route navigate={navigate} />); };
   const navigate = (path: string) => { window.history.pushState(null, "", path); show(); };
   await act(async () => show());
+  const frames: FrameRequestCallback[] = [];
+  const frame = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
   await startNewForm();
   const field = (label: string) => [...container.querySelectorAll("label")].find(item => item.textContent?.startsWith(label))!.control as HTMLInputElement;
   await input(field("Form ID"), "purchase"); await click("Text input");
   const label = field("Label"); label.focus();
+  frames.splice(0).forEach(callback => callback(0)); frame.mockRestore();
+  expect(document.activeElement).toBe(label);
   await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Save"]')!.click());
   await vi.waitFor(() => expect(window.location.pathname).toBe("/user-tasks/forms/purchase"));
   expect(label.isConnected).toBe(true); expect(document.activeElement).toBe(label);

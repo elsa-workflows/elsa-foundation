@@ -184,8 +184,8 @@ export function FormLifecyclePage({ api, formId, navigate, onCreated }: { api: E
     lastRequestedSignature.current = formSignature(emptyForm);
     autosavePausedRef.current = false; setAutosavePaused(false); setAutosaveStatus("idle"); setLastSaveSource(null);
     setFormError(""); setConflict(false); setShowValidation(false); setEditorLoading(false); setEditing(true);
-    // The dialog can't return the focus: the button that opened it is gone.
-    requestAnimationFrame(() => editorElement.current?.focus({ preventScroll: true }));
+    // The dialog can't return the focus: the button that opened it is gone. The user can be in a field before this frame.
+    requestAnimationFrame(() => { if (document.activeElement === document.body) editorElement.current?.focus({ preventScroll: true }); });
   };
 
   const closeEditor = (restoreFocus = true) => {
