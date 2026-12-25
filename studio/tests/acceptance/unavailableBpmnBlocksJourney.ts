@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { blocksMenu } from "./blockCommands";
 import { studioBackendLink } from "./studioBackendLink";
+import { closeSidePanels } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -60,10 +61,7 @@ export async function unavailableBpmnBlocksJourney(page: Page, info: TestInfo, c
   }
   async function collapsePanels() {
     if (page.viewportSize()!.width > 600) return;
-    for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-      const control = page.getByRole("button", { name: label, exact: true });
-      if (await control.isVisible()) await control.click();
-    }
+    await closeSidePanels(page);
   }
 
   try {

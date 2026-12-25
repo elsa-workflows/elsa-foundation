@@ -641,8 +641,7 @@ function renderOperations(options: {
     setOperation: vi.fn(),
     setStatus: vi.fn(),
     setError: vi.fn(),
-    setActiveRightPanelId: vi.fn(),
-    setInspectorCollapsed: vi.fn(),
+    showPanel: vi.fn(),
     setAutosavePaused: vi.fn()
   };
 

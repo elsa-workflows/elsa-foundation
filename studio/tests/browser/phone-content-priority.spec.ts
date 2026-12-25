@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-for (const host of ["workflow", "activity"]) for (const theme of ["light", "dark"]) for (const saved of [false, true]) {
-  test(`${host} ${theme} ${saved ? "saved widths" : "fresh"} phone canvas and explicit tools retain preferences`, async ({ page }, info) => {
-    const prefix = host === "workflow" ? "elsa-studio-workflow" : "elsa-studio-activity-graph";
-    await page.addInitScript(({ prefix, saved }) => {
-      if (saved) { localStorage.setItem(`${prefix}-palette-width`, "460"); localStorage.setItem(`${prefix}-inspector-width`, "560"); }
-    }, { prefix, saved });
+for (const theme of ["light", "dark"]) for (const saved of [false, true]) {
+  test(`${theme} ${saved ? "saved widths" : "fresh"} phone canvas and explicit tools retain preferences`, async ({ page }, info) => {
+    await page.addInitScript(saved => {
+      if (saved) { localStorage.setItem("elsa-studio-activity-graph-palette-width", "460"); localStorage.setItem("elsa-studio-activity-graph-inspector-width", "560"); }
+    }, saved);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`/?mode=activity-duplicate-editor&composition=sequence&host=${host}&theme=${theme}&long-label`);
+    await page.goto(`/?mode=activity-duplicate-editor&composition=sequence&host=activity&theme=${theme}&long-label`);
     const canvas = page.locator(".wf-canvas-shell");
     await expect(page.getByRole("button", { name: "Expand activities panel", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
@@ -57,7 +56,7 @@ for (const host of ["workflow", "activity"]) for (const theme of ["light", "dark
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(text).toBeFocused(); await expect(text).toContainText(".phone");
     await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
-    expect(await page.evaluate(prefix => [localStorage.getItem(`${prefix}-palette-width`), localStorage.getItem(`${prefix}-inspector-width`), localStorage.getItem(`${prefix}-palette-collapsed`), localStorage.getItem(`${prefix}-inspector-collapsed`)], prefix)).toEqual(saved ? ["460", "560", "false", "false"] : ["260", "320", "false", "false"]);
+    expect(await page.evaluate(() => [localStorage.getItem("elsa-studio-activity-graph-palette-width"), localStorage.getItem("elsa-studio-activity-graph-inspector-width"), localStorage.getItem("elsa-studio-activity-graph-palette-collapsed"), localStorage.getItem("elsa-studio-activity-graph-inspector-collapsed")])).toEqual(saved ? ["460", "560", "false", "false"] : ["260", "320", "false", "false"]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

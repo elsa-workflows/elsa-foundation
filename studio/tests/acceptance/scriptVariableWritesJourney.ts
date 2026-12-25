@@ -1,4 +1,5 @@
 import { expect, type Page, type Response, type TestInfo } from "@playwright/test";
+import { openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Writes = { variables: Array<{ name: string; scopeId: string; referenceKey: string }>; mayWriteEveryVisibleVariable: boolean };
@@ -73,8 +74,7 @@ export async function scriptVariableWritesJourney(page: Page, info: TestInfo, ca
     await expect(node).toBeAttached();
     // The same keyboard selection works when the inspector covers most of the narrow canvas.
     await node.press("Enter");
-    const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expandInspector.isVisible()) await expandInspector.click();
+    await openInspector(page);
     await expect(scriptRow()).toBeVisible();
     return analyzed(response, state);
   }

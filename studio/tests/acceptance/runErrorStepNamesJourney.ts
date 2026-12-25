@@ -3,6 +3,7 @@ import { attachActivityDataJson } from "./activityDataJourneySupport";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
+import { closeSidePanels, openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Execution = { activityExecutionId: string; authoredActivityId: string; executableNodeId: string; status: string };
@@ -157,7 +158,7 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   // Test Run of the draft, started from the editor with the same order.
   await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${encodeURIComponent(created.definition.id)}`));
   await expect(step(page)).toContainText(stepName);
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const orderInput = page.getByRole("textbox", { name: "Order", exact: true });
   await orderInput.fill(JSON.stringify(order));
   const start = page.getByRole("button", { name: "Start Test Run", exact: true });
@@ -182,19 +183,11 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   // The run is shown on the editor's canvas; the failed step's run data opens in the Inspector.
   const runData = page.getByRole("tab", { name: "Run data", exact: true });
   await expect(async () => {
-    if (phone) {
-      // At phone width an open panel is a sheet over the canvas; leave it before reaching for the step.
-      const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-      if (await back.isVisible()) await back.click();
-      for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
-        const collapse = page.getByRole("button", { name, exact: true });
-        if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-      }
-    }
+    // A phone shows a panel as a sheet over the canvas; leave it before reaching for the step.
+    if (phone) await closeSidePanels(page);
     await step(page).press("Enter");
-    const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.isVisible()) await expand.click();
-    await page.getByRole("tab", { name: "Inspector", exact: true }).click({ timeout: 5_000 });
+    await openInspector(page);
+    await page.getByRole("tab", { name: "Activity", exact: true }).click({ timeout: 5_000 });
     await expect(runData).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
   if (await runData.getAttribute("aria-selected") !== "true") await runData.click();

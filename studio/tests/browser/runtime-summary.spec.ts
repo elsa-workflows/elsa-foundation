@@ -1,3 +1,4 @@
+import { expectSaved } from "../workflowEditor";
 import { expect, test } from "@playwright/test";
 import axe from "axe-core";
 
@@ -66,7 +67,7 @@ test("runtime summary preserves waiting, faults and observation warnings", async
 
 test("the composed editor Runtime panel follows its real execution observer", async ({ page }) => {
   await page.goto("/?mode=activity-duplicate-editor&run-canvas=unique&execution-motion=causal&theme=light&backend=fixture-backend&runtime-summary");
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   await page.getByRole("tab", { name: "Runtime", exact: true }).click();
   const panel = page.getByRole("region", { name: "Test run summary", exact: true });
@@ -77,9 +78,7 @@ test("the composed editor Runtime panel follows its real execution observer", as
   const artifact = panel.getByRole("link", { name: "View artifact", exact: true });
   await expect(artifact).toHaveAttribute("href", "/workflows/executables/editor-artifact?backend=fixture-backend");
   await page.screenshot({ path: test.info().outputPath("composed-runtime-summary.png"), fullPage: true });
-  // This fixture deliberately leaves autosave off; save before exercising guarded navigation.
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await expectSaved(page);
   await artifact.click();
   await expect(page).toHaveURL(/\/workflows\/executables\/editor-artifact\?backend=fixture-backend$/);
 });

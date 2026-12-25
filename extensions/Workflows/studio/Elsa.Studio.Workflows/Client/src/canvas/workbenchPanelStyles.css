@@ -116,7 +116,6 @@
 
 .wf-palette-body {
   display: flex;
-  height: calc(100% - 40px);
   flex-direction: column;
   min-height: 0;
 }

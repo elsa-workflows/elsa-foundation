@@ -942,7 +942,6 @@ export function ActivityGraphImplementationEditor({
     return {
       id: panel.id,
       title: panel.title,
-      side: panel.side,
       order: panel.order ?? 500,
       icon: null,
       render: () => <Panel context={panelContext} />
@@ -984,9 +983,8 @@ export function ActivityGraphImplementationEditor({
           />
         </div>
       )
-    },
-    ...contributedPanelTabs.filter(tab => tab.side === "left")
-  ].sort(compareWorkflowPanelTabs);
+    }
+  ];
   const rightPanelTabs: WorkflowEditorPanelTab[] = [
     {
       id: "inspector",
@@ -1047,7 +1045,7 @@ export function ActivityGraphImplementationEditor({
         </>
       )
     },
-    ...contributedPanelTabs.filter(tab => tab.side === "right")
+    ...contributedPanelTabs
   ].sort(compareWorkflowPanelTabs);
   const activeLeftPanel = leftPanelTabs.find(tab => tab.id === activeLeftPanelId) ?? leftPanelTabs[0];
   const activeRightPanel = rightPanelTabs.find(tab => tab.id === activeRightPanelId) ?? rightPanelTabs[0];

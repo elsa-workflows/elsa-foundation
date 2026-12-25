@@ -1,20 +1,19 @@
 import { expect, test } from "@playwright/test";
+import { editorViews, inspectorOpener } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   test(`separates workflow views and retains edited declarations (${theme}, ${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=activity-duplicate-editor&theme=${theme}`);
-    const canvas = page.locator(".wf-canvas-shell");
-    await expect(canvas).toHaveAttribute("aria-label", "Workflow designer canvas");
-    expect(await canvas.evaluate(element => element.tagName)).toBe("SECTION");
+    await expect(page.getByRole("region", { name: "Workflow designer canvas", exact: true })).toBeVisible();
     if (width < 600) {
-      await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Expand activities panel", exact: true })).toBeVisible();
+      await expect(inspectorOpener(page)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Activities", exact: true })).toBeVisible();
     }
-    const views = page.getByRole("tablist", { name: "Editor view tabs" });
-    await expect(views.getByRole("tab")).toHaveText(["Designer", "Code", "Properties", "Variables", "Inputs", "Outputs", "Versions"]);
+    const views = editorViews(page);
+    await expect(views.getByRole("tab")).toHaveText(["Designer", "Properties", "Variables", "Inputs", "Outputs", "Versions", "Code"]);
     await views.getByRole("tab", { name: "Properties", exact: true }).click();
-    await expect(page.locator(".wf-canvas-shell .wf-properties-view h3")).toHaveText(["Information", "Failure handling", "Persistence", "Recorded values"]);
+    await expect(page.locator(".wf-properties-view h3")).toHaveText(["Information", "Failure handling", "Persistence", "Recorded values"]);
     const declarations = [
       { tab: "Variables", add: "Add variable", field: "Variable name", value: "Customer" },
       { tab: "Inputs", add: "Add input", field: "Input name", value: "Order" },
@@ -58,8 +57,9 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     await versions.press("Home");
     await expect(views.getByRole("tab", { name: "Designer", exact: true })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("End");
-    await expect(versions).toHaveAttribute("aria-selected", "true");
-    await expect(versions).toBeInViewport();
+    const code = views.getByRole("tab", { name: "Code", exact: true });
+    await expect(code).toHaveAttribute("aria-selected", "true");
+    await expect(code).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     await page.screenshot({ path: testInfo.outputPath("workflow-view-tabs.png") });
   });

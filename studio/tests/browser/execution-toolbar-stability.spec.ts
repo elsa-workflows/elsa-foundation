@@ -9,7 +9,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&execution-motion=causal&evidence-latency&theme=${theme}`);
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
 
     const runtime = page.getByRole("region", { name: "Test run summary", exact: true });

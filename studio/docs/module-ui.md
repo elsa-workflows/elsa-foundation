@@ -282,12 +282,12 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 | Prop | Use it for |
 |---|---|
 | `subject` | What is being edited, in lower case. The page words its messages with it. |
-| `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. |
+| `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. A failure can show more below its message through `detail`, such as a trace id. |
 | `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
 | `primaryAction` | Publishing. `disabledReason` says why there is nothing to do. `options` turn it into a split button with other ways to do the same. While there are errors in `issues`, the button and its options open the list of issues instead. A `disabledReason` stops only the button: set `disabled` on options that can't run either. |
 | `secondaryAction` | Trying the item out, such as a test run. It has the same fields as the primary action, but errors don't stop it. |
 | `history` | Undo and Redo. |
-| `issues`, `checking` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view. Pass an empty list when all is well: without it there is no status bar. An issue with `tone: "warning"` doesn't stop the primary action. Set `checking` while the server still looks; the primary action stays available, so the server has to check again. |
+| `issues`, `checking` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view; leave it out when there is no such place. `detail` adds a line on where it is and what to try, and `fix` a button that corrects it at once. After the server refused something, open the list with `showIssues()` on the `ref` of the page. Pass an empty list when all is well: without it there is no status bar. An issue with `tone: "warning"` doesn't stop the primary action. Set `checking` while the server still looks, or to a text that says what the check waits for, such as "Save to check for issues"; the primary action stays available, so the server has to check again. |
 | `views` | The tabs. A view is mounted when it is first opened and keeps its state while another one is shown. |
 | `menu` | The less used actions on the whole item. |
 | `loading`, `error`, `onRetry` | Loading the item. Leave the other props out until it is there. |
@@ -295,10 +295,12 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 
 On a phone, buttons below the canvas open the panels as a sheet. Give the workspace a `ref`: call `revealInspector()` when the
 user selects something with the pointer, and `focusInspector()` when they do so with the keyboard or through an issue. `showCanvas()`
-closes the sheet and restores a maximized panel.
+closes the sheet and restores a maximized panel. For news that the user did not ask for, such as a test run that started, call
+`openInspector()`: it opens the right panel and leaves the focus where it is.
 
 The right panel can have `tabs`, `activeTab` and `onSelectTab` instead of `content`. Their content is mounted when the user first
-opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. Leave the `palette` out when the item can't be changed. The
+opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. Leave the
+`palette` out when the item can't be changed. The
 [task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
 
 ## Page parts

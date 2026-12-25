@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { expectOneTabNamed, openNewTab, openPage, readActiveTab, showAreaPages, switchToTab } from "../areaNavigation";
 import { holdToastForPlacement } from "./toastPlacementControl";
 import { studioBackendLink } from "./studioBackendLink";
+import { openInspector, saveStatus, setAutosave } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 interface Asset { id: string; revision: string; sourceHash: string }
@@ -244,16 +245,9 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${submitted.definition.id}`));
       await expect(page.locator('.wf-sequence-step[data-id="decide"]')).toBeVisible();
       // Autosave off, so the pick below stays an unsaved edit that only the open tab holds.
-      const saveStatus = page.locator(".wf-editor-save-status");
-      await info.attach("save-status-before-autosave-off", { body: await saveStatus.textContent() ?? "", contentType: "text/plain" });
-      await page.getByRole("button", { name: "More workflow actions", exact: true }).click();
-      const autosave = page.getByRole("menuitemcheckbox", { name: /Autosave/ });
-      if (await autosave.getAttribute("aria-checked") === "true") await autosave.click();
-      await page.keyboard.press("Escape");
-      // Turning autosave off drops a pending autosave, so the header stops claiming one (#4085).
-      await expect(saveStatus).not.toContainText("Autosaving");
+      await setAutosave(page, false);
       await page.locator('.wf-sequence-step[data-id="decide"]').press("Enter");
-      if (page.viewportSize()!.width <= 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+      if (page.viewportSize()!.width <= 600) await openInspector(page);
       const picker = page.getByRole("combobox", { name: "Business decision", exact: true });
       await expect(picker.locator("option", { hasText: existingDecision })).toHaveCount(1);
       await picker.selectOption(existingId); await expect(picker).toHaveValue(existingId);
@@ -284,7 +278,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       // A fresh decision has no published version yet, and the picker says so beside the new selection.
       const pickerPanel = page.locator(".decision-version-picker");
       await expect(pickerPanel.getByRole("alert").filter({ hasText: "This decision has no published version" })).toBeVisible();
-      await expect(saveStatus).not.toContainText("Autosaving");
+      await expect(saveStatus(page)).toHaveText("Unsaved changes");
       await part("decision-picker-returned", pickerPanel);
     } catch (failure) {
       // Clean up best-effort without letting a cleanup failure replace the journey's own error.

@@ -1,6 +1,8 @@
+import "./WorkflowEditor.css";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import type { StudioLinkTarget } from "../shared/StudioLink";
 import { captureCanvasFocusIntent, type CanvasFocusIntent } from "../canvas/useGraphCanvasInteractions";
+import { showNodeWhenSettled } from "../canvas/useSelectionInView";
 
 import { useWorkflowNativeBlockCommit } from "../blocks/useWorkflowNativeBlockCommit";
 import type { GraphAuthoringView } from "../canvas/GraphAuthoringView";
@@ -15,11 +17,11 @@ import { workflowPromotionState } from "../blocks/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../blocks/nativeBlockValidationApi";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
-import { StudioDialog, StudioDialogFooter, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
+import { StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Boxes, Code2, Download, History, LogIn, LogOut, ListTree, Variable, Package, PackageOpen, Play, Plus, SlidersHorizontal, Sparkles, Upload, Workflow as WorkflowIcon } from "lucide-react";
+import { Boxes, Download, PackageOpen, Plus, Sparkles, Upload } from "lucide-react";
 import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
@@ -53,7 +55,7 @@ import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
 import { WorkflowCodeView } from "./WorkflowCodeView";
 import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing";
 import { getWorkflowStartEnabled } from "../workflow-model/workflowStart";
-import { WorkflowDataView, WorkflowPropertiesView } from "./WorkflowPropertiesView";
+import { useDescriptorOptions, WorkflowDataView, WorkflowPropertiesView } from "./WorkflowPropertiesView";
 import { loadActivityIconRegistry } from "../activities/activityIconView";
 import { weaverUnavailableTitle } from "./constants";
 
@@ -61,7 +63,7 @@ const AttachedRunActivityInspector = React.lazy(async () => ({ default: (await i
 const WorkflowOrganizationButton = React.lazy(async () => ({ default: (await import("../definitions/WorkflowOrganizationButton")).WorkflowOrganizationButton }));
 
 void loadActivityIconRegistry().catch(() => undefined);
-import type { CanvasView, WorkflowDesignerPanelContext, WorkflowEditorError, WorkflowEditorOperation, WorkflowEditorPanelTab, WorkflowErrorInput, WorkflowTestDriveSetupState } from "./editorTypes";
+import type { CanvasView, WorkflowDesignerPanelContext, WorkflowEditorError, WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestDriveSetupState } from "./editorTypes";
 import type { WorkflowNodeActions, WorkflowSlotNavigation } from "../canvas/contexts";
 import {
   createNodeId,
@@ -81,12 +83,15 @@ import {
 import { ActivityCanvasContextMenu } from "./ActivityCanvasContextMenu";
 import { matchActivityClipboardShortcut } from "./clipboard/duplicateActivities";
 import { useActivityClipboard } from "./clipboard/useActivityClipboard";
-import { WorkflowAlert } from "../shared/WorkflowAlert";
-import { WorkflowEditorToolbar } from "./WorkflowEditorToolbar";
+import { WorkflowAlert, WorkflowErrorDetail } from "../shared/WorkflowAlert";
+import { WorkflowActionMessage } from "./WorkflowActionMessage";
+import { WorkflowDraftStatus, livePublicationLine } from "./WorkflowDraftStatus";
+import { toEditorIssues } from "../validation/validationIssues";
+import { StudioLink } from "../shared/StudioLink";
 import { ConnectMenu } from "../canvas/graph";
-import { PanelTabList, compareWorkflowPanelTabs } from "../shared/PanelTabList";
+import { PanelTabList } from "../shared/PanelTabList";
 import { ScopeBreadcrumb } from "../canvas/ScopeBreadcrumb";
-import { ValidationPanel, WorkflowRuntimePanel } from "./editorPanels";
+import { WorkflowRuntimePanel } from "./editorPanels";
 import { AttachedTestRunControls } from "../test-runs/AttachedTestRunControls";
 import { useTestRunObservation } from "../test-runs/useTestRunObservation";
 import { useTestRunRestoration } from "../test-runs/useTestRunRestoration";
@@ -110,7 +115,6 @@ import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { describeExecutableRunError } from "../run-workflow/executableRunHelpers";
 import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDefinitionRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
 import { LazyWorkflowTestDrivePanel } from "../test-runs/lazyTestDriveUi";
-import { useSidePanelLayout } from "../shared/useSidePanelLayout";
 import { useDraftHistory } from "./useDraftHistory";
 import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
@@ -138,7 +142,6 @@ import {
   type CompensationStep
 } from "../compensation/compensationScope";
 import { GraphAuthoringCanvas } from "../canvas/GraphAuthoringCanvas";
-import { GraphAuthoringWorkbench } from "../canvas/GraphAuthoringWorkbench";
 import { filterGraphAuthoringContributions } from "../canvas/graphAuthoringContributions";
 import {
   InspectorPanel,
@@ -219,7 +222,6 @@ export function WorkflowEditor({
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateNavigationPending, setTemplateNavigationPending] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
-  const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     let active = true;
     void import("../templates/workflowTemplates").then(module => module.workflowTemplatesPath(context)).then(path => { if (active) setTemplatesAvailable(!!path); }).catch(() => { if (active) setTemplatesAvailable(false); });
@@ -261,20 +263,19 @@ export function WorkflowEditor({
   const [error, setErrorState] = useState<WorkflowEditorError | null>(null);
   const setError = useCallback((value: WorkflowErrorInput) => setErrorState(normalizeWorkflowError(value)), []);
   const [status, setStatus] = useState("");
+  const clearStatus = useCallback(() => setStatus(""), []);
   const notificationScope = useMemo(() => ({ context, definitionId, documentAdapter }), [context, definitionId, documentAdapter]);
   const captureNotificationGuard = useNotificationGuard(notificationScope);
   const publishedRunNotification = useRef<(() => boolean) | null>(null);
   const [operation, setOperation] = useState<WorkflowEditorOperation>("idle");
   const [expandedPaletteCategories, setExpandedPaletteCategories] = useState<Set<string>>(() => new Set());
   const [paletteSearch, setPaletteSearch] = useState("");
-  const [activeLeftPanelId, setActiveLeftPanelId] = useState("activities");
   const [activeRightPanelId, setActiveRightPanelId] = useState(requestedPanel === "artifacts" ? "artifacts" : "inspector");
   const [testDriveSetup, setTestDriveSetup] = useState<WorkflowTestDriveSetupState | null>(null);
   const [inspectorView, setInspectorView] = useState<"configuration" | "run-data">("configuration");
   const [activeInspectorTabId, setActiveInspectorTabId] = useState<ActivityInspectorTabId>("inputs");
   const [canvasView, setCanvasView] = useState<CanvasView>("designer");
   const [httpTestRequestActivityId, setHttpTestRequestActivityId] = useState<string | null>(null);
-  const [validationPanelOpen, setValidationPanelOpen] = useState(false);
   const [validationFocus, setValidationFocus] = useState<{ nodeId: string; inputKey: string; request: number } | null>(null);
   const [pendingReviewValidationMessage, setPendingReviewValidationMessage] = useState<string | null>(null);
   const validationFocusRequest = useRef(0);
@@ -308,7 +309,7 @@ export function WorkflowEditor({
 
   // Draft persistence (serialised save queue + debounced autosave) and the definition data load both live
   // in dedicated hooks; `markSaved`/`reload` let the loader seed the save baseline and reload after promote.
-  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, setStatus, setError, lineageHold });
+  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
   const {
     details,
     setDetails,
@@ -335,7 +336,7 @@ export function WorkflowEditor({
   const commitNativeBlock = useWorkflowNativeBlockCommit(editorDoc, { prepareEdit, recordEdit, cancelPreparedEdit });
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun, setPublishedArtifact } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
-  const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta } = useDefinitionMetadata({ context, documentAdapter, details, setDetails, setStatus });
+  const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 
@@ -368,13 +369,18 @@ export function WorkflowEditor({
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const elements = isBpmnDesigner ? bpmnPaletteElements : emptyGraphElements;
   const availableDesignerPanels = filterGraphAuthoringContributions(workflowDesignerPanels, "workflow-definition");
-  const sidePanelLayout = useSidePanelLayout();
-  const { setInspectorCollapsed } = sidePanelLayout;
+  const pageRef = useRef<StudioEditorPageHandle>(null);
+  const workspaceRef = useRef<StudioEditorWorkspaceHandle>(null);
+  const dataDescriptors = useDescriptorOptions(context);
+  const showPanel = useCallback((id: string) => {
+    setCanvasView("designer");
+    setActiveRightPanelId(id);
+    workspaceRef.current?.openInspector();
+  }, []);
+  const ready = Boolean(details && draft);
   useEffect(() => {
-    if (requestedPanel !== "artifacts") return;
-    setActiveRightPanelId("artifacts");
-    setInspectorCollapsed(false);
-  }, [requestedPanel, setInspectorCollapsed]);
+    if (ready && requestedPanel === "artifacts") showPanel("artifacts");
+  }, [ready, requestedPanel, showPanel]);
   useEffect(() => {
     setActiveInspectorTabId(current =>
       resolveActivityInspectorTabId(current, inspectedSupportsScopedVariables, inspectedSlots.length > 0
@@ -414,13 +420,11 @@ export function WorkflowEditor({
     return groupActivityPalette(matches);
   }, [paletteCatalog, paletteSearch, paletteGroups]);
   const busy = operation !== "idle" || editorDoc.pinned;
-  const canRunTest = !!draft?.state.rootActivity && !busy && operations?.testRuns.state !== "unavailable";
 
   // Draft validation surface (#453): fetch server-derived validations after the draft settles (when the
   // backend advertises the relation), and combine them with the draft's reconciled errors and
   // designer-side structural checks so the editor panel agrees with the promotion gate.
   const draftValidations = useDraftValidations({ context, draft, persistedDraft, enabled: !documentAdapter });
-  const publicationValidationRef = useRef<HTMLDivElement>(null);
   const [publicationPlacement, setPublicationPlacement] = useState<{ draftId: string; signature: string; errors: ValidationError[] } | null>(null);
   const authoredSignature = draft ? getDraftSignature(draft) : null;
   const publicationPlacementErrors = publicationPlacement && publicationPlacement.draftId === draft?.id && publicationPlacement.signature === authoredSignature
@@ -429,17 +433,10 @@ export function WorkflowEditor({
     setPublicationPlacement(current => current && (current.draftId !== draft?.id || current.signature !== authoredSignature) ? null : current);
   }, [draft?.id, authoredSignature]);
   useEffect(() => {
-    if (!publicationPlacementErrors) return;
-    const frame = requestAnimationFrame(() => {
-      publicationValidationRef.current?.scrollIntoView({ block: "nearest" });
-      publicationValidationRef.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
+    if (publicationPlacementErrors) pageRef.current?.showIssues();
   }, [publicationPlacementErrors]);
   const onPublicationPlacementRefused = useCallback((snapshot: WorkflowDraft, errors: ValidationError[]) => {
     setPublicationPlacement({ draftId: snapshot.id, signature: getDraftSignature(snapshot), errors });
-    setValidationPanelOpen(true);
-    setCanvasView("designer");
   }, []);
 
   // Executable-artifact export (#493, foundation #1304): available only when the workflow has a
@@ -549,6 +546,7 @@ export function WorkflowEditor({
     nodes: authoringNodes,
     edges: authoringEdges,
     canvasRef,
+    reactFlowInstance,
     setReactFlowInstance,
     queueCanvasNodeFocus,
     onMoveEnd,
@@ -611,7 +609,7 @@ export function WorkflowEditor({
         select(nodeId ?? null);
         runSelection.unavailable();
       }
-      setInspectorView("run-data"); setActiveRightPanelId("inspector"); setInspectorCollapsed(false);
+      setInspectorView("run-data"); showPanel("inspector");
     } });
   const nodes = useMemo(() => {
     const activities = new Map((scope?.slot.activities ?? (scopeOwner ? [scopeOwner] : [])).map(activity => [activity.nodeId, activity]));
@@ -625,10 +623,11 @@ export function WorkflowEditor({
   }, [catalogByVersion, runCanvas.nodes, scope?.slot.activities, scopeOwner]);
   // An expired Test Run cannot be read any more, so the Inspector stops offering its run data.
   const runDataOffered = runCanvas.eligible && !testRunExpired;
-  // Selecting an activity while a run is attached reveals the Inspector and keeps the activity view the
+  // Selecting an activity while a run is attached opens the Inspector and keeps the activity view the
   // author chose (#4845).
   const revealEditorInspector = () => {
-    if (runCanvas.attached) { setActiveRightPanelId("inspector"); setInspectorCollapsed(false); }
+    if (runCanvas.attached) showPanel("inspector");
+    else workspaceRef.current?.revealInspector();
   };
   const selectEditorNode = (nodeId: string | null) => {
     select(nodeId);
@@ -834,8 +833,7 @@ export function WorkflowEditor({
     setOperation,
     setStatus,
     setError,
-    setActiveRightPanelId,
-    setInspectorCollapsed,
+    showPanel,
     setAutosavePaused,
     onPublicationPlacementRefused,
     collectLocalValidation
@@ -856,7 +854,7 @@ export function WorkflowEditor({
     return null;
   }, [draft, loadDraft]);
 
-  const editorRootRef = useRef<HTMLElement | null>(null);
+  const editorRootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -972,11 +970,10 @@ export function WorkflowEditor({
       }, catalogByVersion) }
     } : null);
     select(nodes.find(node => node.id === ownerNodeId || node.data.runtimeNodeId === ownerNodeId)?.id ?? ownerNodeId);
-    setActiveRightPanelId("inspector");
     setInspectorView("configuration");
     setActiveInspectorTabId("slots");
-    setInspectorCollapsed(false);
-  }, [flushPendingHistory, canAddActivitiesToCanvas, catalogByVersion, editDraft, nodes, select, setInspectorCollapsed]);
+    showPanel("inspector");
+  }, [flushPendingHistory, canAddActivitiesToCanvas, catalogByVersion, editDraft, nodes, select, showPanel]);
 
   const updateSelectedPresentation = useCallback((
     presentation: { displayName?: string | null; description?: string | null }
@@ -1189,7 +1186,7 @@ export function WorkflowEditor({
 
   const { versionChange, openVersionChange, cancelVersionChange, applyVersionChange, saveFromToolbar, saveAndGoBack } = useWorkflowEditorSaveCommands({
     draft, canEdit: editorDoc.canEdit, lineage: lineageHold.lineage, saveDraft, loadDraft, save, flushDefinitionMeta, onBack,
-    setAutosavePaused, setError, setStatus, setNavigationPending: setTemplateNavigationPending, recommendation: inspectedRecommendation
+    setAutosavePaused, setError, setNavigationPending: setTemplateNavigationPending, recommendation: inspectedRecommendation
   });
 
   // Navigates the designer to the activity that owns an invalid scoped variable reference so the
@@ -1205,10 +1202,10 @@ export function WorkflowEditor({
       return item ? getActivityDisplay(item) : activity.nodeId;
     }, catalogByVersion);
     if (!target) return;
-    setCanvasView("designer");
     navigateToScope(target.frames, target.canvasNodeId);
-    setInspectorCollapsed(false);
-  }, [draft?.state.rootActivity, catalogByVersion, setInspectorCollapsed, navigateToScope]);
+    showPanel("inspector");
+    return target.canvasNodeId;
+  }, [draft?.state.rootActivity, catalogByVersion, showPanel, navigateToScope]);
 
   // "Go to" for a validation error: a compensation scope row's path selects that row's activity inside the scope.
   const goToValidationNode = useCallback((nodeId: string, path?: string) => {
@@ -1217,15 +1214,15 @@ export function WorkflowEditor({
     const compensationTarget = compensationValidationTarget(scope, path);
     const targetNodeId = compensationTarget ?? nodeId;
     const targetPath = parseValidationErrorPath(path);
-    setValidationPanelOpen(true);
-    setActiveRightPanelId("inspector");
     setInspectorView("configuration");
     setActiveInspectorTabId("inputs");
     if (!compensationTarget && targetPath.bag === "inputs" && targetPath.referenceKey) {
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
     }
-    repairVariableReference(targetNodeId);
-  }, [draft?.state.rootActivity, catalogByVersion, repairVariableReference]);
+    const canvasNodeId = repairVariableReference(targetNodeId);
+    // The user can have moved the canvas away from the activity.
+    if (canvasNodeId && canvasRef.current && reactFlowInstance) showNodeWhenSettled(canvasRef.current, reactFlowInstance, canvasNodeId);
+  }, [draft?.state.rootActivity, catalogByVersion, reactFlowInstance, repairVariableReference]);
 
   // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
   // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
@@ -1250,7 +1247,6 @@ export function WorkflowEditor({
   // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
   // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
   const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {
-    setCanvasView("designer");
     repairVariableReference(nodeId);
     setActiveInspectorTabId("inputs");
     const label = variableRenameLabel(nodeId, inputKey).input;
@@ -1268,7 +1264,7 @@ export function WorkflowEditor({
   // Dismissing removes the focused button; focus returns to the editor view tabs rather than the page.
   const dismissVariableRename = useCallback(() => {
     variableRename.dismiss();
-    editorRootRef.current?.querySelector<HTMLElement>("[role='tablist'][aria-label='Editor view tabs'] [role='tab'][aria-selected='true']")?.focus();
+    editorRootRef.current?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']")?.focus();
   }, [variableRename]);
   const locatablePublicationValidation = useCallback((message: string) => {
     const matches = combinedValidationErrors.filter(error => error.message === message);
@@ -1326,33 +1322,20 @@ export function WorkflowEditor({
   // run on every render.
   const publishedEquivalent = useDraftEquivalence(context, definitionId, currentTestRun);
 
-  if (!details) {
-    return (
-      <div className="wf-empty wf-editor-empty" role={error ? "alert" : "status"}>
-        {error?.message ? <>
-          <p>{error.message}</p>
-          <p>Selected workflow definition: <code>{definitionId}</code></p>
-        </> : <p>Loading workflow editor…</p>}
-        {error ? <div className="wf-actions wf-empty-actions">
-          <button type="button" onClick={retryLoad}>Retry loading this workflow</button>
-          <button type="button" onClick={onBack}>Browse workflows</button>
-        </div> : null}
-      </div>
-    );
-  }
+  const subject = documentAdapter ? "template" : "workflow";
+  const breadcrumbs = <StudioShellBreadcrumbs
+    items={[backTo ?? (documentAdapter ? { href: "/workflows/templates", label: "Templates" } : { href: "/workflows/definitions", label: "Definitions" })]}
+    current={details?.definition.name ?? definitionId}
+    renderLink={item => <StudioLink href={item.href} onClick={event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (!documentAdapter || !editableDraft) onBack();
+      else if (!templateNavigationPending) saveAndGoBack(editableDraft);
+    }}>{item.label}</StudioLink>} />;
 
-  if (!draft) {
-    return (
-      <div className="wf-empty wf-editor-empty" role={error ? "alert" : "status"}>
-        <p>This workflow definition has no current draft.</p>
-        <p>Selected workflow definition: <code>{definitionId}</code></p>
-        {error?.message ? <p>{error.message}</p> : null}
-        <div className="wf-actions wf-empty-actions">
-          <button type="button" onClick={retryLoad}>Reload this workflow</button>
-          <button type="button" onClick={onBack}>Browse workflows</button>
-        </div>
-      </div>
-    );
+  if (!details || !draft) {
+    return <StudioEditorPage title={details?.definition.name ?? (documentAdapter ? "Template" : "Workflow")} subject={subject} breadcrumbs={breadcrumbs}
+      loading={!details && !error} error={error?.message ?? (details ? `This ${subject} has no draft to edit.` : null)} onRetry={retryLoad} />;
   }
 
   // The inspected node is either a canvas node (labelled by its node data) or the scope owner, which
@@ -1371,61 +1354,44 @@ export function WorkflowEditor({
         inspectedCatalogItem?.activityTypeKey ?? inspectedNode.activityVersionId))
     : "";
 
-  const visibleStatus = renderedTestRun && status.startsWith("Test run") ? "" : status;
   const openWorkflowRun = (workflowExecutionId: string, initialTab?: "issues") => {
     const tabQuery = initialTab ? `?tab=${encodeURIComponent(initialTab)}` : "";
     window.history.pushState({}, "", qualifyStudioBackendPath(`/workflows/instances/${encodeURIComponent(workflowExecutionId)}${tabQuery}`));
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
-  const contributedPanelTabs = availableDesignerPanels
-    .map(panel => {
-      const ContributedPanel = panel.component;
-      return {
-        id: panel.id,
-        title: panel.title,
-        side: panel.side,
-        order: panel.order ?? 500,
-        icon: null,
-        render: () => panelContext && <ContributedPanel context={panelContext} />
-      };
-    });
-  const leftPanelTabs: WorkflowEditorPanelTab[] = [
-    {
-      id: "activities",
-      title: elements.length ? "Elements" : "Activities",
-      order: 0,
-      icon: <Boxes size={15} />,
-      render: () => (
-        <>
-          <ActivityPalettePanel
-            paletteSearch={paletteSearch}
-            onSearchChange={setPaletteSearch}
-            groups={filteredPaletteGroups}
-            elements={elements}
-            disabled={!canAddActivitiesToCanvas}
-            onElementClick={onElementClick}
-            onElementDragStart={onElementDragStart}
-            onElementDragEnd={onElementDragEnd}
-            onElementPointerDown={onElementPointerDown}
-            expandedCategories={expandedPaletteCategories}
-            onToggleCategory={togglePaletteCategory}
-            onActivityClick={isCompensationScopeCanvas ? addCompensationStepFromPalette : onPaletteClick}
-            onActivityDragStart={onPaletteDragStart}
-            onActivityDragEnd={onPaletteDragEnd}
-            onActivityPointerDown={onPalettePointerDown}
-          />
-        </>
-      )
-    },
-    ...contributedPanelTabs.filter(tab => tab.side === "left")
-  ].sort(compareWorkflowPanelTabs);
-  const rightPanelTabs: WorkflowEditorPanelTab[] = [
+  const palette = {
+    title: elements.length ? "Elements" : "Activities",
+    content: <ActivityPalettePanel
+      paletteSearch={paletteSearch}
+      onSearchChange={setPaletteSearch}
+      groups={filteredPaletteGroups}
+      elements={elements}
+      disabled={!canAddActivitiesToCanvas}
+      onElementClick={element => { onElementClick(element); workspaceRef.current?.showCanvas(); }}
+      onElementDragStart={onElementDragStart}
+      onElementDragEnd={onElementDragEnd}
+      onElementPointerDown={onElementPointerDown}
+      expandedCategories={expandedPaletteCategories}
+      onToggleCategory={togglePaletteCategory}
+      onActivityClick={activity => {
+        if (isCompensationScopeCanvas) addCompensationStepFromPalette(activity);
+        else onPaletteClick(activity);
+        workspaceRef.current?.showCanvas();
+      }}
+      onActivityDragStart={onPaletteDragStart}
+      onActivityDragEnd={onPaletteDragEnd}
+      onActivityPointerDown={onPalettePointerDown}
+    />
+  };
+  const returnToEditing = () => { editorDoc.returnToEditing(); runCanvas.detach(); };
+  // A panel that loads its data when it opens has to be mounted again when it is opened again.
+  const whileOpen = (id: string, panel: React.ReactNode) => activeRightPanelId === id ? panel : null;
+  const inspectorTabs = [
     {
       id: "inspector",
-      title: "Inspector",
+      label: "Activity",
       order: 0,
-      icon: <ListTree size={15} />,
-      render: () => <>
+      content: <>
         {runDataOffered ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
           tabs={[{ id: "configuration", title: "Configuration" }, { id: "run-data", title: "Run data" }]} /></div> : null}
         {inspectorView === "run-data" && runDataOffered ? <div className="wf-inspector-tab-panel">
@@ -1508,12 +1474,11 @@ export function WorkflowEditor({
     },
     {
       id: "runtime",
-      title: "Runtime",
+      label: "Runtime",
       order: 5,
-      icon: <Play size={15} />,
-      render: () => <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
+      content: <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
           attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) { runCanvas.attach(); setInspectorView("run-data"); } },
-          detach: () => { editorDoc.returnToEditing(); runCanvas.detach(); } }} /> : restoration.receipt ? <div className="wf-attached-test-run" role="group" aria-label="Previous Test Run">
+          detach: returnToEditing }} /> : restoration.receipt ? <div className="wf-attached-test-run" role="group" aria-label="Previous Test Run">
           {restoration.expired ? <span role="status">The previous Test Run has expired. Start a new Test Run to test this draft.</span> : <>
             <span>Restore the previous Test Run after verifying the saved design and current access.</span>
             <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
@@ -1525,10 +1490,9 @@ export function WorkflowEditor({
     },
     {
       id: "test-drive",
-      title: "Test Run",
+      label: "Test Run",
       order: 6,
-      icon: <Play size={15} />,
-      render: () => (
+      content: (
         <LazyWorkflowTestDrivePanel
           context={context}
           draft={draft}
@@ -1544,10 +1508,9 @@ export function WorkflowEditor({
     },
     {
       id: "artifacts",
-      title: "Artifacts",
+      label: "Artifacts",
       order: 10,
-      icon: <Package size={15} />,
-      render: () => (
+      content: whileOpen("artifacts",
         <WorkflowArtifactsPanel
           context={context}
           ai={ai}
@@ -1559,19 +1522,12 @@ export function WorkflowEditor({
         />
       )
     },
-    ...contributedPanelTabs.filter(tab => tab.side === "right")
-  ].filter(tab => !documentAdapter || !["runtime", "test-drive", "artifacts"].includes(tab.id)).sort(compareWorkflowPanelTabs);
-  const activeLeftPanel = leftPanelTabs.find(tab => tab.id === activeLeftPanelId) ?? leftPanelTabs[0];
-  const activeRightPanel = rightPanelTabs.find(tab => tab.id === activeRightPanelId) ?? rightPanelTabs[0];
-  const canvasViewTabs: StudioTabItem[] = [
-    { id: "designer", label: "Designer", icon: <WorkflowIcon size={14} />, panelIndex: null },
-    { id: "code", label: "Code", icon: <Code2 size={14} />, panelIndex: null },
-    { id: "properties", label: "Properties", icon: <SlidersHorizontal size={14} />, panelIndex: null },
-    { id: "variables", label: "Variables", icon: <Variable size={14} />, panelIndex: null },
-    { id: "inputs", label: "Inputs", icon: <LogIn size={14} />, panelIndex: null },
-    { id: "outputs", label: "Outputs", icon: <LogOut size={14} />, panelIndex: null },
-    { id: "versions", label: "Versions", icon: <History size={14} />, panelIndex: null }
-  ];
+    ...availableDesignerPanels.map(({ id, title, order = 500, component: ContributedPanel }) => ({
+      id, label: title, order, content: panelContext && whileOpen(id, <ContributedPanel context={panelContext} />)
+    }))
+  ].filter(tab => !documentAdapter || !["runtime", "test-drive", "artifacts"].includes(tab.id))
+    .sort((left, right) => left.order - right.order || left.label.localeCompare(right.label));
+  const activeInspectorTab = inspectorTabs.some(tab => tab.id === activeRightPanelId) ? activeRightPanelId : "inspector";
 
   // Promotion replaces the block and the workflow-owned references the planner rewrote (outputs reading block
   // results) in the same single history edit that native block commands use.
@@ -1599,252 +1555,62 @@ export function WorkflowEditor({
     focusReplacement: queueCanvasNodeFocus
   };
 
-  const hasUnsavedChanges = !documentAdapter && !!editableDraft && !!persistedDraft
-    && getDraftSignature(editableDraft) !== getDraftSignature(persistedDraft);
-
-  return (
-    <section ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none" inert={templateNavigationPending} aria-busy={templateNavigationPending}>
-      <WorkflowEditorToolbar
-        templateMode={!!documentAdapter}
-        name={details.definition.name}
-        publicationStatus={publicationStatus}
-        hasUnsavedChanges={hasUnsavedChanges}
-        status={visibleStatus}
-        saving={saving}
-        busy={busy}
-        autosaveEnabled={autosaveEnabled}
-        onAutosaveChange={setAutosaveEnabled}
-        canUndo={canUndoNow && !editorDoc.pinned}
-        canRedo={canRedoNow && !editorDoc.pinned}
-        canAutoLayout={canAutoLayout && !editorDoc.pinned}
-        onUndo={() => { if (!editorDoc.pinned) undo(); }}
-        onRedo={() => { if (!editorDoc.pinned) redo(); }}
-        onAutoLayout={autoLayout}
-        canvasToolsSlot={setCanvasToolsHost}
-        backTo={backTo}
-        onBack={() => {
-          if (!documentAdapter || !editableDraft) { onBack(); return; }
-          if (templateNavigationPending) return;
-          saveAndGoBack(editableDraft);
-        }}
-        onSave={saveFromToolbar}
-        publicationUnavailableReason={publicationUnavailableReason}
-        onPublish={mode => { if (operations?.publishing.state !== "unavailable") void preparePublication(mode); }}
-        onRunPublished={() => { void runPublishedWorkflow(); }}
-        canRunPublished={canRunPublished}
-        runPublishedTitle={runPublishedTitle}
-        onRun={() => { if (operations?.testRuns.state !== "unavailable") void run(); }}
-        canRun={canRunTest}
-        runTitle={operations?.testRuns.state === "unavailable" ? operations.testRuns.reason ?? "Test runs are unavailable on this backend." : draft.state.rootActivity ? "Run a transient test of the current design" : "Add a root activity before running"}
-
-        moreActions={documentAdapter ? [{ label: "Document", actions: [{ label: "Save a copy", icon: <Boxes size={15} />, onSelect: () => setSaveTemplateOpen(true) }, { label: "Export JSON", icon: <Download size={15} />, onSelect: exportJson }] }] : [
-          ...(templatesAvailable ? [{ label: "Templates", actions: [{ label: "Save as template", icon: <Boxes size={15} />, disabled: busy, onSelect: () => setSaveTemplateOpen(true) }] }] : []),
-          {
-            label: "Weaver",
-            actions: [
-              ...(findRisksAction ? [{
-                label: "Review risks",
-                icon: <Sparkles size={15} />,
-                disabled: busy || !aiProviderAvailable,
-                title: aiProviderAvailable ? "Ask Weaver to review this draft for risks" : weaverUnavailableTitle,
-                onSelect: () => dispatchAiAction(ai, findRisksAction, { definition: details.definition, draft })
-              }] : []),
-              ...(proposeUpdateAction ? [{
-                label: "Propose update",
-                icon: <Sparkles size={15} />,
-                disabled: busy || !aiProviderAvailable,
-                title: aiProviderAvailable ? "Ask Weaver to propose a reviewed update" : weaverUnavailableTitle,
-                onSelect: () => dispatchAiAction(ai, proposeUpdateAction, { definition: details.definition, draft })
-              }] : [])
-            ]
-          },
-          {
-            label: "Import & export",
-            actions: [
-              { label: "Export JSON", icon: <Download size={15} />, onSelect: exportJson },
-              ...(executableArtifactExport.supported ? [{
-                label: operation === "exportingArtifact" ? "Exporting artifact…" : "Export artifact",
-                icon: <PackageOpen size={15} />,
-                disabled: busy || !publishedExecutable,
-                title: publishedExecutable
-                  ? "Download the compiled executable artifact for a runtime engine"
-                  : "Publish this workflow first: only a published version has a compiled executable artifact",
-                onSelect: () => void exportExecutableArtifact()
-              }] : []),
-              ...(canUseBpmnInterchange ? [
-                {
-                  label: "Import BPMN",
-                  icon: <Upload size={15} />,
-                  disabled: busy,
-                  title: "Import a BPMN 2.0 document, replacing this process",
-                  onSelect: () => bpmnFileInputRef.current?.click()
-                },
-                {
-                  label: "Export BPMN",
-                  icon: <Download size={15} />,
-                  title: "Export as BPMN 2.0 XML with diagram interchange",
-                  onSelect: () => void exportBpmn()
-                }
-              ] : [])
-            ]
-          }
-        ]}
-      />
-      {canUseBpmnInterchange ? (
-        <input
-          ref={bpmnFileInputRef}
-          type="file"
-          accept=".bpmn,.xml"
-          style={{ display: "none" }}
-          aria-label="Import BPMN file"
-          onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) setBpmnImportFile(file);
-          }}
-        />
-      ) : null}
-
-      {saveTemplateOpen ? <React.Suspense fallback={<p role="status">Loading template dialog…</p>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
-      {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
-        inputs={publishedRun.pending.inputs}
-        editors={runInputEditors}
-        busy={!!publishedRun.runningArtifactId}
-        returnFocusTo={publishedRun.pending.opener}
-        onSubmit={inputs => { void publishedRun.confirm(inputs); }}
-        onCancel={publishedRun.cancel}
-      /> : null}
-      {error ? (
-        <WorkflowAlert
-          error={error}
-          onDismiss={() => setError("")}
-          scope={notificationScope}
-          onCopied={label => {
-            setStatus(current => current === `Could not copy ${label}.` ? "" : current);
-            notifySuccess(`${label} copied.`);
-          }}
-          onCopyFailed={label => setStatus(`Could not copy ${label}.`)}
-        />
-      ) : null}
-      {isBpmnDesigner ? <BpmnNotRunnableNotice resource="workflow" /> : null}
-
-      {versionChange ? (
-        <React.Suspense fallback={<p role="status">Loading exact version review…</p>}>
-          <ActivityVersionChangeDialog
-            context={context}
-            draft={draft}
-            occurrence={versionChange.occurrence}
-            current={versionChange.current}
-            recommendation={versionChange.recommendation}
-            onApply={applyVersionChange}
-            onCancel={cancelVersionChange}
-          />
-        </React.Suspense>
-      ) : null}
-
-      {publicationReview ? (
-        <PublicationReviewDialog
-          review={publicationReview}
-          busy={busy}
-          onReview={reviewPublication}
-          onPublish={confirmPublication}
-          onCancel={cancelPublication}
-          onOpenPublishedExecutable={openPublishedExecutable}
-          canOpenValidationIssue={message => !!locatablePublicationValidation(message)}
-          onOpenValidationIssue={openValidationIssueFromReview}
-        />
-      ) : null}
-
-      {httpTestRequestActivityId ? (
-        <React.Suspense fallback={<p role="status">Loading HTTP request tool…</p>}>
-          <HttpTestRequestDialog
-            context={context}
-            open
-            artifactId={publishedRuntimeExecutable?.artifactId ?? null}
-            authoredActivityId={httpTestRequestActivityId}
-            onClose={() => setHttpTestRequestActivityId(null)}
-            publicationUnavailableReason={publicationUnavailableReason}
-            onPublishDraft={() => {
-              setHttpTestRequestActivityId(null);
-              void preparePublication("review");
-            }}
-            onOpenPublishedVersion={() => {
-              setHttpTestRequestActivityId(null);
-              openPublishedExecutable();
-            }}
-          />
-        </React.Suspense>
-      ) : null}
-
-      {expressionValidationWarning ? (
-        <StudioDialog open role="alertdialog" title="Expression validation is unavailable" onClose={cancelUnavailableExpressionValidation}
-          dismissOnOutsideClick={false}
-          description="The backend cannot currently verify every expression. No known blocking error was found, but this Test Run may fail. Proceed only if you accept that risk."
-          footer={<StudioDialogFooter onCancel={cancelUnavailableExpressionValidation} confirmLabel="Proceed with Test Run"
-            confirmType="button" onConfirm={() => { void confirmUnavailableExpressionValidation(); }} />} />
-      ) : null}
-
-      <GraphAuthoringWorkbench
-        resourceKind="workflow-definition"
-        layout={sidePanelLayout}
-        palette={activeLeftPanel ? {
-          ariaLabel: elements.length ? "Elements panel" : "Activities panel",
-          tabLabel: elements.length ? "Elements panel tabs" : "Activities panel tabs",
-          tabs: leftPanelTabs,
-          activeTabId: activeLeftPanel.id,
-          onSelect: setActiveLeftPanelId
-        } : undefined}
-        canvas={<section className="wf-canvas-shell" aria-label="Workflow designer canvas">
-          <div className="wf-canvas-tabs">
-            <StudioTabs
-              tabs={canvasViewTabs}
-              activeTab={canvasView}
-              onSelect={tabId => setCanvasView(tabId as CanvasView)}
-              ariaLabel="Editor view tabs"
-              compact
-            />
-          </div>
-          {canvasView === "code" ? (
-            <WorkflowCodeView draft={editableDraft ?? draft} inspectionSnapshot={editorDoc.pinned ? draft : undefined} onApply={applyEditedJson} />
-          ) : canvasView === "properties" ? (
-            <WorkflowPropertiesView
-              details={details}
-              draft={draft}
-              context={context}
-              organization={!documentAdapter && <React.Suspense fallback={null}>
-                <WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
-              </React.Suspense>}
-              readOnly={editorDoc.pinned}
-              onStateChange={updateDraftState}
-              onDefinitionMetaChange={updateDefinitionMeta}
-            />
-          ) : canvasView === "versions" ? (
-            <div className="wf-properties-view wf-versions-view">
-              <section className="wf-properties-section">
-                <h3>Versions</h3>
-                <WorkflowVersionHistory
-                  definitionId={details.definition.id}
-                  versions={details.versions ?? []}
-                  latestVersionId={details.definition.latestVersionId}
-                  publishedVersionId={details.definition.publishedVersionId}
-                  workingDraft={Boolean(details.draft) && !editorDoc.pinned}
-                  workingDraftSourceVersion={details.definition.draftSourceVersion}
-                  loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
-                  weaver={documentAdapter ? undefined : versionWeaver}
-                />
-              </section>
-            </div>
-          ) : canvasView !== "designer" ? (
-            <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
-              <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
-              <WorkflowDataView section={canvasView} draft={draft} context={context} onStateChange={updateDraftState} />
-              </VariableRenameContext.Provider>
-            </fieldset>
-          ) : (
-          <>
-          <ScopeBreadcrumb frames={visibleFrames} onNavigate={next => navigateToScope(next, null)} />
+  const errorCopying = {
+    scope: notificationScope,
+    onCopied: (label: string) => {
+      setStatus(current => current === `Could not copy ${label}.` ? "" : current);
+      notifySuccess(`${label} copied.`);
+    },
+    onCopyFailed: (label: string) => setStatus(`Could not copy ${label}.`)
+  };
+  const saveNow = () => { if (!busy) saveFromToolbar(); };
+  const saveWhenEditing = editorDoc.pinned ? undefined : saveNow;
+  const pageSaveState: StudioEditorSaveState = metadataFailed
+    ? { state: "failed", message: "The server did not accept the name and description.", onRetry: saveWhenEditing }
+    : saveState.state === "failed" ? {
+      state: "failed", message: saveState.error.message, onRetry: saveWhenEditing,
+      detail: <WorkflowErrorDetail error={saveState.error} {...errorCopying} />
+    }
+    : saveState.state === "unsaved" ? { ...saveState, onSave: saveWhenEditing }
+    : saveState;
+  const pinnedReason = editorDoc.pinned ? "Go back to editing first." : undefined;
+  const publishing = operation === "publicationPreflight" || operation === "promoting" || operation === "publishing";
+  const startingTestRun = operation === "testRunPreparing" || operation === "testRunStarting";
+  const issues = [
+    ...toEditorIssues(combinedValidationErrors, { activityLabels, onSelectNode: goToValidationNode, onSetAsStartNode: isFlowchartScope ? setStartNode : undefined }),
+    ...(draftValidations.available === false || draftValidations.status === "error"
+      ? [{ id: "unavailable", tone: "warning" as const, message: "The server can't check this workflow now. Some problems may only show when you publish." }] : [])
+  ];
+  const weaverActionTitle = aiProviderAvailable ? undefined : weaverUnavailableTitle;
+  const menu: OverflowMenuItem[] = [
+    { id: "autosave", label: "Autosave", selection: { type: "checkbox", checked: autosaveEnabled }, onSelect: () => setAutosaveEnabled(!autosaveEnabled) },
+    ...(documentAdapter ? [{ id: "copy", label: "Save a copy…", icon: <Boxes size={15} />, onSelect: () => setSaveTemplateOpen(true) }]
+      : templatesAvailable ? [{ id: "template", label: "Save as template…", icon: <Boxes size={15} />, disabled: busy, onSelect: () => setSaveTemplateOpen(true) }] : []),
+    ...(!documentAdapter && findRisksAction ? [{ id: "risks", group: "Weaver", label: "Review risks", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: weaverActionTitle,
+      onSelect: () => dispatchAiAction(ai, findRisksAction, { definition: details.definition, draft }) }] : []),
+    ...(!documentAdapter && proposeUpdateAction ? [{ id: "propose", group: "Weaver", label: "Propose an update", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: weaverActionTitle,
+      onSelect: () => dispatchAiAction(ai, proposeUpdateAction, { definition: details.definition, draft }) }] : []),
+    { id: "export", group: "Import and export", label: "Export JSON", icon: <Download size={15} />, onSelect: exportJson },
+    ...(!documentAdapter && executableArtifactExport.supported ? [{ id: "artifact", group: "Import and export", label: "Export artifact", icon: <PackageOpen size={15} />, disabled: busy || !publishedExecutable,
+      title: publishedExecutable ? "Download the compiled workflow for a runtime engine" : "Publish this workflow first. Only a published version is compiled.",
+      onSelect: () => { void exportExecutableArtifact(); } }] : []),
+    ...(!documentAdapter && canUseBpmnInterchange ? [
+      { id: "import-bpmn", group: "Import and export", label: "Import BPMN…", icon: <Upload size={15} />, disabled: busy, title: "Replaces this process", onSelect: () => bpmnFileInputRef.current?.click() },
+      { id: "export-bpmn", group: "Import and export", label: "Export BPMN", icon: <Download size={15} />, onSelect: () => { void exportBpmn(); } }
+    ] : [])
+  ];
+  const dataViews = ([["variables", "Variables"], ["inputs", "Inputs"], ["outputs", "Outputs"]] as const).map(([id, label]) => ({
+    id, label, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
+      <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
+        <WorkflowDataView section={id} draft={draft} descriptors={dataDescriptors} onStateChange={updateDraftState} />
+      </VariableRenameContext.Provider>
+    </fieldset>
+  }));
+  const designer = <StudioEditorWorkspace ref={workspaceRef} storageId="workflow" canvasLabel="Workflow designer canvas" palette={palette}
+    inspector={{ title: "Inspector", tabs: inspectorTabs, activeTab: activeInspectorTab, onSelectTab: setActiveRightPanelId }}>
+    <div className="wf-canvas-shell">
+          {frames.length ? <ScopeBreadcrumb frames={visibleFrames} onNavigate={next => navigateToScope(next, null)} /> : null}
           {draft.state.rootActivity ? <NativeBlockCommands
-            toolbarHost={canvasToolsHost}
             endpoint={context}
             bpmnImportFile={frames.length === 0 ? bpmnImportFile : null}
             onBpmnImportFileConsumed={() => setBpmnImportFile(null)}
@@ -1974,7 +1740,10 @@ export function WorkflowEditor({
               onNodeClick: (_, node) => {
                 closeActivityContextMenu();
                 if (runCanvas.attached) selectEditorNode(node.id);
-                else canvas.inspectSelectedNode(node.id);
+                else {
+                  canvas.inspectSelectedNode(node.id);
+                  revealEditorInspector();
+                }
               },
               onNodeContextMenu: isUnsupportedDesigner || editorDoc.pinned ? undefined : (event, node) => {
                 event.preventDefault();
@@ -1986,8 +1755,10 @@ export function WorkflowEditor({
               onNodeDragStop: isUnsupportedDesigner || editorDoc.pinned ? undefined : commitLayout,
               nodesConnectable: canCreateActivityFromPort,
               nodesDraggable: !isUnsupportedDesigner && !editorDoc.pinned,
-              deleteKeyCode: isUnsupportedDesigner || editorDoc.pinned ? null : ["Backspace", "Delete"]
+              // The key is heard on the whole page, and this canvas stays mounted behind the other tabs.
+              deleteKeyCode: canvasView !== "designer" || isUnsupportedDesigner || editorDoc.pinned ? null : ["Backspace", "Delete"]
             }}
+            onAutoLayout={canAutoLayout && !editorDoc.pinned ? autoLayout : undefined}
             overlays={<>
             {insideEmptySlot ? (
               <SlotEmptyState
@@ -2022,39 +1793,184 @@ export function WorkflowEditor({
             ) : null}
             </>}
           />}
-          <div ref={publicationValidationRef} role="region" aria-label="Workflow validation" tabIndex={-1}>
-          <ValidationPanel
-            draft={draft}
-            errors={combinedValidationErrors}
-            onRepair={repairVariableReference}
-            onSelectNode={goToValidationNode}
-            onSetAsStartNode={isFlowchartScope ? setStartNode : undefined}
-            activityLabels={activityLabels}
-            unavailable={draftValidations.available === false || draftValidations.status === "error"}
-            pending={localDraftValidation.pending || (!documentAdapter && draftValidations.available !== false && draftValidations.status !== "ready" && draftValidations.status !== "error")}
-            expanded={validationPanelOpen}
-            onExpandedChange={setValidationPanelOpen}
-          />
-          </div>
-          </>
-          )}
-        </section>}
-        inspector={{
-          ariaLabel: "Inspector panel",
-          tabLabel: "Inspector panel tabs",
-          tabs: rightPanelTabs,
-          keepMountedTabIds: runCanvas.attached ? ["inspector", "runtime"] : [],
-          activeTabId: activeRightPanel.id,
-          onSelect: setActiveRightPanelId
+    </div>
+  </StudioEditorWorkspace>;
+
+  return (
+    <div ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none" inert={templateNavigationPending} aria-busy={templateNavigationPending}>
+      <StudioEditorPage
+        ref={pageRef}
+        title={details.definition.name}
+        subject={subject}
+        breadcrumbs={breadcrumbs}
+        status={<WorkflowDraftStatus template={!!documentAdapter} />}
+        live={documentAdapter ? undefined : livePublicationLine(publicationStatus)}
+        save={pageSaveState}
+        history={{ canUndo: canUndoNow && !editorDoc.pinned, canRedo: canRedoNow && !editorDoc.pinned, onUndo: undo, onRedo: redo }}
+        secondaryAction={documentAdapter ? undefined : {
+          label: "Test run",
+          busyLabel: "Starting…",
+          busy: startingTestRun,
+          disabledReason: operations?.testRuns.state === "unavailable" ? operations.testRuns.reason ?? "Test runs are unavailable on this server."
+            : pinnedReason ?? (!draft.state.rootActivity ? "Add an activity first." : busy ? "Wait until the current action is done." : undefined),
+          onAction: run,
+          options: [{ id: "live", label: "Run live version", detail: details.definition.publishedVersion ?? undefined, disabled: !canRunPublished, title: runPublishedTitle, onSelect: () => { void runPublishedWorkflow(); } }]
         }}
+        primaryAction={documentAdapter ? undefined : {
+          label: "Publish",
+          busyLabel: "Publishing…",
+          busy: publishing,
+          disabledReason: publicationUnavailableReason ?? pinnedReason ?? (busy ? "Wait until the current action is done." : undefined),
+          onAction: () => { void preparePublication("publish"); },
+          options: [{ id: "review", label: "Review & publish", disabled: Boolean(publicationUnavailableReason) || busy, onSelect: () => { void preparePublication("review"); } }]
+        }}
+        menu={menu}
+        notice={<>
+      {error ? (
+        <WorkflowAlert
+          error={error}
+          onDismiss={() => setError("")}
+          {...errorCopying}
+        />
+      ) : null}
+      {editorDoc.pinned ? <StudioAlert>
+        This is the workflow as it was tested. You can't change it here, and your own changes are kept. <StudioButton size="sm" onClick={returnToEditing}>Return to editing</StudioButton>
+      </StudioAlert> : null}
+      {isBpmnDesigner ? <BpmnNotRunnableNotice resource="workflow" /> : null}
+        </>}
+        issues={editorDoc.pinned ? undefined : issues}
+        checking={localDraftValidation.pending || draftValidations.status === "loading"
+          || (!documentAdapter && draftValidations.available !== false && draftValidations.status === "idle"
+            && (saveState.state === "unsaved" || saveState.state === "failed" ? "Save to check for issues" : true))}
+        activeView={canvasView}
+        onSelectView={view => setCanvasView(view as CanvasView)}
+        views={[
+          { id: "designer", label: "Designer", content: designer },
+          { id: "properties", label: "Properties", content: (
+            <WorkflowPropertiesView
+              details={details}
+              draft={draft}
+              context={context}
+              organization={!documentAdapter && <React.Suspense fallback={null}>
+                <WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
+              </React.Suspense>}
+              readOnly={editorDoc.pinned}
+              onStateChange={updateDraftState}
+              onDefinitionMetaChange={updateDefinitionMeta}
+            />
+          ) },
+          ...dataViews,
+          { id: "versions", label: "Versions", content: (
+            <div className="wf-properties-view wf-versions-view">
+              <section className="wf-properties-section">
+                <h3>Versions</h3>
+                <WorkflowVersionHistory
+                  definitionId={details.definition.id}
+                  versions={details.versions ?? []}
+                  latestVersionId={details.definition.latestVersionId}
+                  publishedVersionId={details.definition.publishedVersionId}
+                  workingDraft={Boolean(details.draft) && !editorDoc.pinned}
+                  workingDraftSourceVersion={details.definition.draftSourceVersion}
+                  loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
+                  weaver={documentAdapter ? undefined : versionWeaver}
+                />
+              </section>
+            </div>
+          ) },
+          { id: "code", label: "Code", content: (
+            <WorkflowCodeView draft={editableDraft ?? draft} inspectionSnapshot={editorDoc.pinned ? draft : undefined} onApply={applyEditedJson} />
+          ) }
+        ]}
       />
-      {/* Below the workbench: the notice arrives after a rename commits, and above it would move the tabs under a click. */}
+      {/* Below the page: the notice arrives after a rename commits, and above it would move the tabs under a click. */}
       <VariableRenameNotice
         outcome={variableRename.outcome}
         labelFor={variableRenameLabel}
         onSelectReference={goToRenamedReference}
         onDismiss={dismissVariableRename}
       />
-    </section>
+      <WorkflowActionMessage message={status} onExpired={clearStatus} />
+      {canUseBpmnInterchange ? (
+        <input
+          ref={bpmnFileInputRef}
+          type="file"
+          accept=".bpmn,.xml"
+          style={{ display: "none" }}
+          aria-label="Import BPMN file"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) setBpmnImportFile(file);
+          }}
+        />
+      ) : null}
+
+      {saveTemplateOpen ? <React.Suspense fallback={<p role="status">Loading template dialog…</p>}><SaveWorkflowTemplateDialog context={context} draft={draft} name={details.definition.name + (documentAdapter ? " copy" : "")} description={details.definition.description} onClose={() => setSaveTemplateOpen(false)} /></React.Suspense> : null}
+      {!documentAdapter && publishedRun.pending ? <WorkflowRunInputDialog
+        inputs={publishedRun.pending.inputs}
+        editors={runInputEditors}
+        busy={!!publishedRun.runningArtifactId}
+        returnFocusTo={publishedRun.pending.opener}
+        onSubmit={inputs => { void publishedRun.confirm(inputs); }}
+        onCancel={publishedRun.cancel}
+      /> : null}
+
+      {versionChange ? (
+        <React.Suspense fallback={<p role="status">Loading exact version review…</p>}>
+          <ActivityVersionChangeDialog
+            context={context}
+            draft={draft}
+            occurrence={versionChange.occurrence}
+            current={versionChange.current}
+            recommendation={versionChange.recommendation}
+            onApply={applyVersionChange}
+            onCancel={cancelVersionChange}
+          />
+        </React.Suspense>
+      ) : null}
+
+      {publicationReview ? (
+        <PublicationReviewDialog
+          review={publicationReview}
+          busy={busy}
+          onReview={reviewPublication}
+          onPublish={confirmPublication}
+          onCancel={cancelPublication}
+          onOpenPublishedExecutable={openPublishedExecutable}
+          canOpenValidationIssue={message => !!locatablePublicationValidation(message)}
+          onOpenValidationIssue={openValidationIssueFromReview}
+        />
+      ) : null}
+
+      {httpTestRequestActivityId ? (
+        <React.Suspense fallback={<p role="status">Loading HTTP request tool…</p>}>
+          <HttpTestRequestDialog
+            context={context}
+            open
+            artifactId={publishedRuntimeExecutable?.artifactId ?? null}
+            authoredActivityId={httpTestRequestActivityId}
+            onClose={() => setHttpTestRequestActivityId(null)}
+            publicationUnavailableReason={publicationUnavailableReason}
+            onPublishDraft={() => {
+              setHttpTestRequestActivityId(null);
+              void preparePublication("review");
+            }}
+            onOpenPublishedVersion={() => {
+              setHttpTestRequestActivityId(null);
+              openPublishedExecutable();
+            }}
+          />
+        </React.Suspense>
+      ) : null}
+
+      {expressionValidationWarning ? (
+        <StudioDialog open role="alertdialog" title="Expression validation is unavailable" onClose={cancelUnavailableExpressionValidation}
+          dismissOnOutsideClick={false}
+          description="The backend cannot currently verify every expression. No known blocking error was found, but this Test Run may fail. Proceed only if you accept that risk."
+          footer={<StudioDialogFooter onCancel={cancelUnavailableExpressionValidation} confirmLabel="Proceed with Test Run"
+            confirmType="button" onConfirm={() => { void confirmUnavailableExpressionValidation(); }} />} />
+      ) : null}
+
+    </div>
   );
 }

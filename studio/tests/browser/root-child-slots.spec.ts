@@ -55,7 +55,7 @@ for (const theme of ["light", "dark"]) {
     await page.locator(".wf-slot-row > button").filter({ hasText: "Then" }).click();
     await expect(page.locator(".wf-inspector-context h3")).toHaveText("Write Line");
     await expect(page.locator(".react-flow__node[data-id='then-sibling']")).toBeVisible();
-    await page.getByRole("button", { name: "Root", exact: true }).click();
+    await page.locator(".react-flow__pane").click({ position: { x: 20, y: 20 } });
     await page.getByRole("tab", { name: "Slots", exact: true }).click();
     await page.locator(".wf-slot-row > button").filter({ hasText: "Else" }).click();
     await expect(page.locator(".wf-sequence-step[data-id='else-leaf']")).toBeVisible();
