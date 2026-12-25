@@ -3041,7 +3041,7 @@ describe("workflows module", () => {
     const text = (container: HTMLElement) => container.querySelector(".wf-park-recovery [role='status']")?.textContent ?? null;
     const retryButton = (container: HTMLElement) => container.querySelector<HTMLButtonElement>(".wf-park-recovery button");
 
-    async function openRun(recovery: (method: string, body?: Record<string, string>) => unknown, canManage = true) {
+    async function openRun(recovery: (method: string, body?: Record<string, string>) => unknown, canManage = true, isCompleted = () => false) {
       vi.stubGlobal("ResizeObserver", class {
         observe() {}
         unobserve() {}
@@ -3051,7 +3051,7 @@ describe("workflows module", () => {
         const url = String(input);
         if (url.endsWith("/wfexec-1/recovery")) return recovery(init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : undefined);
         if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
-          return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Running", needsAttention: true, completedAt: null, canManage }), permissions: { canManage, canInspectValues: false } }));
+          return response(workflowInstanceDetails({ instance: workflowInstance({ status: isCompleted() ? "Completed" : "Running", needsAttention: !isCompleted(), completedAt: null, canManage }), permissions: { canManage, canInspectValues: false } }));
         if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
         if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
         if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
@@ -3070,7 +3070,7 @@ describe("workflows module", () => {
       const waiting = ["first", "second"];
       const commands: Record<string, string>[] = [];
       const { container, unmount } = await openRun((method, body) => {
-        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ incidentId: `incident-${token}`, token })) });
+        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ activityExecutionId: `activity-${token}`, token })) });
         commands.push(body!);
         waiting.splice(waiting.indexOf(body!.token), 1, ...(body!.token === "second" ? ["third"] : []));
         return response(null, 202);
@@ -3087,10 +3087,25 @@ describe("workflows module", () => {
       await unmount();
     });
 
+    it("says that the retry worked once the run is completed, and keeps the focus there", async () => {
+      let retried = false;
+      const { container, unmount } = await openRun(method => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: [{ activityExecutionId: "activity-1", token: "first" }] });
+        retried = true;
+        return response(null, 202);
+      }, true, () => retried);
+      await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
+      retryButton(container)!.focus();
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toBe("The retry worked. The run is completed."));
+      expect(document.activeElement?.textContent).toBe("The retry worked. The run is completed.");
+      await unmount();
+    });
+
     it("shows why a retry was refused and offers what still waits", async () => {
       let token = "stale";
       const { container, unmount } = await openRun(method => {
-        if (method === "GET") return response({ status: "NotParked", activityRetries: [{ incidentId: "incident-1", token }] });
+        if (method === "GET") return response({ status: "NotParked", activityRetries: [{ activityExecutionId: "activity-1", token }] });
         token = "current";
         return response({ status: "StaleActivityRetrySelection" }, 409);
       });
@@ -3104,7 +3119,7 @@ describe("workflows module", () => {
     it("retries the others when somebody else already retried one", async () => {
       let waiting = ["first", "second", "third"];
       const { container, unmount } = await openRun((method, body) => {
-        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ incidentId: `incident-${token}`, token })) });
+        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ activityExecutionId: `activity-${token}`, token })) });
         waiting = waiting.filter(token => token !== body!.token);
         return body!.token === "first" ? response({ status: "StaleActivityRetrySelection" }, 409) : response(null, 202);
       });
@@ -3116,7 +3131,7 @@ describe("workflows module", () => {
     });
 
     it("takes the button away while the connection is lost, without blaming permissions", async () => {
-      const { container, unmount } = await openRun(() => response({ status: "NotParked", activityRetries: [{ incidentId: "incident-1", token: "first" }] }));
+      const { container, unmount } = await openRun(() => response({ status: "NotParked", activityRetries: [{ activityExecutionId: "activity-1", token: "first" }] }));
       await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
       vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
       window.dispatchEvent(new Event("offline"));

@@ -1791,7 +1791,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             onLoadMoreIncidentAssociations={loadMoreIncidentAssociations}
             focusInputKey={focusInputKey}
             onSelectActivityExecution={selectActivityExecution}
-            incidentsWaitingForRetry={activityRetries.incidentIds}
+            activitiesWaitingForRetry={activityRetries.activityExecutionIds}
             onOpenDefinition={unattributedChildDefinition ? undefined : openDefinitionDesigner}
             definitionAccess={definitionAccess}
             activityCatalog={currentData.activityCatalog}
@@ -2414,7 +2414,7 @@ function WorkflowInstanceInspector({
   focusInputKey,
   onSelectActivityExecution,
   onOpenDefinition,
-  incidentsWaitingForRetry,
+  activitiesWaitingForRetry,
   definitionAccess,
   graphNodeIds,
   rootNodeId,
@@ -2455,7 +2455,7 @@ function WorkflowInstanceInspector({
   focusInputKey: string | null;
   onSelectActivityExecution(activityExecutionId: string, inspectorTab?: InstanceInspectorTab): void;
   onOpenDefinition?(definitionId: string): void;
-  incidentsWaitingForRetry?: ReadonlySet<string>;
+  activitiesWaitingForRetry?: ReadonlySet<string>;
   definitionAccess?: DefinitionAccessObservation;
   graphNodeIds?: Set<string>;
   rootNodeId?: string | null;
@@ -2598,7 +2598,7 @@ function WorkflowInstanceInspector({
                     summary={summary}
                     incidentRootCauseProviders={incidentRootCauseProviders}
                     onOpenDefinition={onOpenDefinition}
-                    incidentsWaitingForRetry={incidentsWaitingForRetry}
+                    activitiesWaitingForRetry={activitiesWaitingForRetry}
                     definitionAccess={definitionAccess}
                   />
                   <WorkflowUnmatchedEvidence details={details} graphNodeIds={graphNodeIds} rootNodeId={rootNodeId} activityCatalog={activityCatalog} executableGraph={executableGraph} />
@@ -2830,7 +2830,7 @@ export function WorkflowIncidentList({
   onLoadMoreIncidentAssociations,
   incidentRootCauseProviders = [],
   onOpenDefinition,
-  incidentsWaitingForRetry,
+  activitiesWaitingForRetry,
   definitionAccess
 }: {
   context?: StudioEndpointContext;
@@ -2851,7 +2851,7 @@ export function WorkflowIncidentList({
   onLoadMoreIncidentAssociations?(): Promise<void>;
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
   onOpenDefinition?(definitionId: string): void;
-  incidentsWaitingForRetry?: ReadonlySet<string>;
+  activitiesWaitingForRetry?: ReadonlySet<string>;
   definitionAccess?: DefinitionAccessObservation;
 }) {
   useStudioTimeZone();
@@ -2967,7 +2967,7 @@ export function WorkflowIncidentList({
           context={context}
           summary={summary}
           onOpenDefinition={onOpenDefinition}
-          waitsForRetry={incidentsWaitingForRetry?.has(incidentDetails.incidentId)}
+          waitsForRetry={activitiesWaitingForRetry?.has(readIncidentActivityExecutionId(incidentDetails) ?? "")}
           definitionAccess={definitionAccess}
           incidentRootCauseProviders={incidentRootCauseProviders}
           onClose={() => setIncidentDetailsId(null)}

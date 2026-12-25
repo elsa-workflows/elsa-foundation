@@ -11,7 +11,7 @@ export type WorkflowParkRecovery =
 
 /** A failed activity of a running run that waits for somebody to retry it. */
 export interface ActivityRetry {
-  incidentId: string;
+  activityExecutionId: string;
   token: string;
 }
 

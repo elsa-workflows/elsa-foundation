@@ -21,8 +21,8 @@ interface ActivityRetriesOptions {
 }
 
 interface ActivityRetriesApi {
-  /** The incidents whose activity waits for a retry. */
-  incidentIds: ReadonlySet<string>;
+  /** The activity executions that wait for a retry. */
+  activityExecutionIds: ReadonlySet<string>;
   /** Says that failed activities wait, with the button that retries them. */
   status: ReactNode;
   clearFeedback(): void;
@@ -106,11 +106,11 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
 
   const error = failure ?? (canRetry && unread ? "The failed activities could not be loaded. Refresh the run to try again." : null);
   const text = error ?? (pending ? "Retrying." : items.length > 0 ? describeWaiting(items.length, retried)
-    : retried && running ? "Retry started."
+    : retried && details ? describeOutcome(details.instance.status)
     : waits && !canManage ? "A failed activity waits for a retry by somebody who can manage this run." : null);
 
   return {
-    incidentIds: new Set(items.map(item => item.incidentId)),
+    activityExecutionIds: new Set(items.map(item => item.activityExecutionId)),
     status: text ? <div className="wf-operator-status wf-park-recovery" data-tone={error ? "error" : "info"}>
       <span ref={message} role="status" tabIndex={-1}>{text}</span>
       {waiting && items.length > 0 ? <span ref={button}>
@@ -120,6 +120,11 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
     </div> : null,
     clearFeedback
   };
+}
+
+function describeOutcome(status: string) {
+  if (status === "Running") return "Retry started.";
+  return status === "Completed" ? "The retry worked. The run is completed." : `The run ended after the retry: ${status}.`;
 }
 
 function describeWaiting(count: number, retried: boolean) {
