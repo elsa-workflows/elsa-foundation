@@ -11,35 +11,6 @@ namespace Elsa.Workflows.Runtime.Api;
 /// <summary>Registers the exact executable and run inspection used by the Runtime HTTP API and its consumers.</summary>
 internal static class RuntimeHttpInspectionServices
 {
-    private static readonly LegacyRuntimeApiReaderRegistration ExecutableRetention = new(
-        typeof(LegacyWorkflowExecutableRetentionReader),
-        ServiceDescriptor.Scoped<IWorkflowExecutableRetentionReader>(static sp =>
-            sp.GetRequiredService<LegacyWorkflowExecutableRetentionReader>()));
-
-    private static readonly LegacyRuntimeApiReaderRegistration ActivityInspection = new(
-        typeof(ActivityExecutionInspectionService),
-        ServiceDescriptor.Scoped<IActivityExecutionInspectionService>(static sp =>
-            sp.GetRequiredService<ActivityExecutionInspectionService>()));
-
-    private static readonly LegacyRuntimeApiReaderRegistration ActivityBrowse = new(
-        typeof(ActivityExecutionBrowseSource), ServiceDescriptor.Scoped<IActivityExecutionBrowseSource, ActivityExecutionBrowseSource>());
-
-    internal static bool OwnsStoredReader(ServiceDescriptor descriptor) =>
-        ExecutableRetention.Owns(descriptor) || ActivityInspection.Owns(descriptor) || ActivityBrowse.Owns(descriptor);
-
-    internal static void AddLegacyExecutableRetentionReader(IServiceCollection services)
-    {
-        services.TryAddScoped<LegacyWorkflowExecutableRetentionReader>();
-        services.TryAdd(ExecutableRetention.Default);
-    }
-
-    internal static void AddStoredActivityInspection(IServiceCollection services)
-    {
-        services.TryAddScoped<ActivityExecutionInspectionService>();
-        services.TryAdd(ActivityInspection.Default);
-        services.TryAdd(ActivityBrowse.Default);
-    }
-
     internal static void AddExecutableInspectionServices(IServiceCollection services)
     {
         services.TryAddScoped(sp => new WorkflowExecutableInspector(sp.GetRequiredService<IWorkflowExecutableStore>(),
@@ -53,15 +24,11 @@ internal static class RuntimeHttpInspectionServices
         AddExecutableInspectionValidator(services);
     }
 
-    internal static void AddRunInspectionServices(IServiceCollection services,
-        Func<IServiceProvider, IWorkflowRunInspection>? create = null)
+    internal static void AddRunInspectionServices(IServiceCollection services)
     {
         // Other domains use the endpoint's run services through the single exact Runtime Core contract.
         WorkflowRunInspectionStartupTask.Validate(services);
-        if (create is null)
-            services.TryAddScoped<IWorkflowRunInspection, WorkflowRunInspection>();
-        else
-            services.TryAddScoped(create);
+        services.TryAddScoped<IWorkflowRunInspection, WorkflowRunInspection>();
 
         if (services.LastOrDefault(item => item.ServiceType == typeof(WorkflowRunInspectionStartupTask))
                 ?.ImplementationInstance is not WorkflowRunInspectionStartupTask validator || !validator.Owns(services))

@@ -1198,7 +1198,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 _sequenceActivity)
             .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
-        var inspector = new WorkflowExecutableInspector(_store, _referenceStore, new UnobservedTestRunStore());
+        var inspector = new WorkflowExecutableInspector(_store, _referenceStore, new NoRetention(), TimeProvider.System);
         var sources = await inspector.GetInputSourcesAsync(published.ArtifactId, published.SourceReferenceId);
 
         Assert.Collection(
@@ -2010,5 +2010,11 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             Requests.Add(request);
             return inner.CompileAsync(request, cancellationToken);
         }
+    }
+
+    private sealed class NoRetention : IWorkflowExecutableRetentionReader
+    {
+        public ValueTask<WorkflowExecutableRetention> ReadAsync(WorkflowExecutableRetentionQuery query, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new WorkflowExecutableRetention());
     }
 }

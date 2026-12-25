@@ -13,34 +13,24 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Api.Services;
 
 /// <summary>
-/// The default <see cref="IWorkflowRunInspection"/> (spec 1193 slice G, D4): the reads the run endpoints make, through the
-/// same services, mapped to the Core models. <c>GET runtime/workflows/instances/{id}</c> gives the instance, its incidents
-/// and one page of its activity executions; <c>.../activity-executions/{activityExecutionId}</c> the selected execution; its
-/// <c>state-view</c> the module projection; and, only for the evidence the caller names, the separately authorized and
-/// audited value-payload read. Each service applies the run endpoints' own per-run authority for the current request, so
-/// this read is never broader than the run page's. It decides no endpoint permission; the consumer does.
+/// The default <see cref="IWorkflowRunInspection"/>: the reads the run endpoints make, through the same services, mapped to
+/// the Core models. <c>GET runtime/workflows/instances/{id}</c> gives the instance, its incidents and one page of its
+/// activity executions; <c>.../activity-executions/{activityExecutionId}</c> the selected execution. Each service applies the
+/// run endpoints' own per-run authority for the current request, so this read is never broader than the run page's. It
+/// decides no endpoint permission; the consumer does.
 /// </summary>
 /// <remarks>
-/// It is stricter than the run page in three ways, because its consumer discloses to a model rather than to the actor's
-/// own screen: a sensitive value is never released or resolved, even when a capture policy captured it; an incident message
-/// that could echo a sensitive input, along its causal chain, or that a child-control consumer raised or poisoned scheduler
-/// work recorded, is withheld, even with value inspection; and so is the state view of an activity with a sensitive input. A missing activity execution inspection, state view or payload read is reported as unsupported by this backend;
-/// an activity execution this Run recorded (an incident names it, or the run's activity state still holds it) but whose
-/// inspection record is gone, or a value whose evidence vanished, as pruned.
+/// It is stricter than the run page, because its consumer discloses to a model rather than to the actor's own screen: it
+/// resolves no recorded value and reports that as unsupported, and an incident message that could echo a sensitive input,
+/// along its causal chain, or that a child-control consumer raised or poisoned scheduler work recorded, is withheld, even
+/// with value inspection. An activity execution an incident names but whose inspection record is gone is reported as pruned.
 /// </remarks>
 internal sealed class WorkflowRunInspection(
     IWorkflowInstanceDetailsService details,
-    IActivityExecutionInspectionService? activities = null,
-    IActivityExecutionStateViewService? stateViews = null,
-    IActivityExecutionValuePayloadReader? payloads = null,
-    TimeProvider? timeProvider = null,
-    IWorkflowExecutionStateStore? runs = null,
-    IActivityInspectionContextAsync? authorization = null,
-    IActivityExecutionStateStore? activityStates = null,
-    IWorkflowExecutableInspection? executables = null) : IWorkflowRunInspection
+    IActivityExecutionInspectionService activities,
+    TimeProvider timeProvider,
+    IWorkflowExecutableInspection executables) : IWorkflowRunInspection
 {
-    /// <summary>At most this many values of the selected activity execution are resolved in one read; the rest stay resolvable.</summary>
-    internal const int ResolveLimit = 32;
     internal const string SensitiveIncidentMessage = "Incident details are withheld because their text could echo a sensitive input or data this read cannot inspect.";
 
     public async ValueTask<WorkflowRunInspectionDetails?> GetAsync(WorkflowRunInspectionRequest request, CancellationToken cancellationToken = default)
@@ -48,21 +38,20 @@ internal sealed class WorkflowRunInspection(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         // The read is attributed to its start: everything it reports is as of this time or later.
-        var readAt = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        var readAt = timeProvider.GetUtcNow();
         var id = request.WorkflowExecutionId;
         if (string.IsNullOrWhiteSpace(id)) return null;
         var pageSize = Math.Clamp(request.ActivityPageSize, 1, WorkflowRunInspectionRequest.MaxActivityPageSize);
         var view = await details.GetAsync(new GetWorkflowInstance(id, pageSize, request.ActivityContinuationToken), cancellationToken);
         if (view is null || view.Instance.WorkflowExecutionId != id) return null;
         var canInspectValues = view.Permissions?.CanInspectValues == true;
-        var canResolveValues = canInspectValues && await CanResolveAsync(id, cancellationToken);
         var sensitive = await SensitiveNodesAsync(view.Instance.ArtifactId, cancellationToken);
         // One verdict per activity execution (its Executable node and its own value evidence), shared by every incident that
         // names it, directly or as its causal child, and bounded in reads.
         var lookups = new Dictionary<string, bool>(StringComparer.Ordinal);
         var chain = new IncidentChain(view.Incidents);
         var selection = string.IsNullOrWhiteSpace(request.ActivityExecutionId) ? null
-            : await SelectAsync(view, request.ActivityExecutionId, canInspectValues, request.ResolveEvidenceIds, sensitive, lookups, chain, cancellationToken);
+            : await SelectAsync(view, request.ActivityExecutionId, canInspectValues, sensitive, lookups, chain, cancellationToken);
         var incidents = new List<WorkflowRunInspectionIncident>();
         foreach (var incident in view.Incidents)
         {
@@ -78,24 +67,15 @@ internal sealed class WorkflowRunInspection(
             new(view.Activities.Select(Summary).ToArray(), view.Instance.ActivityCount, view.ActivityNextContinuationToken),
             selection,
             canInspectValues,
-            canResolveValues,
+            CanResolveValues: false,
             view.PersistenceMode,
             view.InspectionGranularity,
             readAt);
     }
 
-    // The run endpoints' own payload grant for this Run; without the services that decide it, fail closed.
-    private async Task<bool> CanResolveAsync(string workflowExecutionId, CancellationToken cancellationToken)
-    {
-        if (runs is null || authorization is null) return false;
-        var state = await runs.FindAsync(workflowExecutionId, cancellationToken);
-        return state is not null && await authorization.CanResolveSensitiveValuePayloadsAsync(state, cancellationToken);
-    }
-
     // The executable nodes with a sensitive input binding; null (every node treated as sensitive) when the Executable cannot be read.
     private async Task<HashSet<string>?> SensitiveNodesAsync(string artifactId, CancellationToken cancellationToken)
     {
-        if (executables is null) return null;
         var executable = await executables.GetAsync(artifactId, cancellationToken);
         if (executable is null) return null;
         var nodes = new HashSet<string>(StringComparer.Ordinal);
@@ -204,7 +184,7 @@ internal sealed class WorkflowRunInspection(
     {
         if (sensitive is null || executableNodeId is not null && sensitive.Contains(executableNodeId)) return true;
         if (lookups.TryGetValue(activityExecutionId, out var known)) return known;
-        if (activities is null || lookups.Count >= SensitivityLookupLimit) return lookups[activityExecutionId] = true;
+        if (lookups.Count >= SensitivityLookupLimit) return lookups[activityExecutionId] = true;
         var execution = await activities.GetAsync(new GetActivityExecution(workflowExecutionId, activityExecutionId), cancellationToken);
         return lookups[activityExecutionId] = execution is null || execution.WorkflowExecutionId != workflowExecutionId
             || execution.ActivityExecutionId != activityExecutionId || IsSensitiveNode(execution.ExecutableNodeId, sensitive) || HasSensitiveInput(execution);
@@ -214,29 +194,19 @@ internal sealed class WorkflowRunInspection(
         execution.ValueSnapshots.Any(item => item.IsSensitive && item.Subject == nameof(ActivityExecutionInspectionValueSubject.ActivityInput));
 
     private async Task<WorkflowRunInspectionSelection> SelectAsync(WorkflowInstanceDetailsView run, string activityExecutionId, bool canInspectValues,
-        IReadOnlySet<string>? resolve, HashSet<string>? sensitive, Dictionary<string, bool> lookups, IncidentChain chain, CancellationToken cancellationToken)
+        HashSet<string>? sensitive, Dictionary<string, bool> lookups, IncidentChain chain, CancellationToken cancellationToken)
     {
-        if (activities is null) return new(activityExecutionId, null, WorkflowRunUnavailableReason.Unsupported);
         var workflowExecutionId = run.Instance.WorkflowExecutionId;
         var execution = await activities.GetAsync(new GetActivityExecution(workflowExecutionId, activityExecutionId), cancellationToken);
         if (execution is null || execution.WorkflowExecutionId != workflowExecutionId || execution.ActivityExecutionId != activityExecutionId)
         {
             // Recorded for this Run but no longer inspectable: pruned. "Recorded" does not depend on the caller's page: an
-            // incident of the Run names it, or the Run's activity state still holds it. Otherwise the Run has no such execution.
-            var recorded = run.Incidents.Any(item => item.ActivityExecutionId == activityExecutionId)
-                || activityStates is not null && await activityStates.FindAsync(workflowExecutionId, activityExecutionId, cancellationToken) is not null;
+            // incident of the Run names it. Otherwise the Run has no such execution.
+            var recorded = run.Incidents.Any(item => item.ActivityExecutionId == activityExecutionId);
             lookups[activityExecutionId] = true;
             return new(activityExecutionId, null, recorded ? WorkflowRunUnavailableReason.Pruned : null);
         }
-        var values = new List<WorkflowRunInspectionValue>();
-        var reads = 0;
-        foreach (var snapshot in execution.ValueSnapshots)
-        {
-            var requested = resolve is not null && resolve.Contains(snapshot.EvidenceId) && reads < ResolveLimit;
-            var (value, read) = await ValueAsync(execution, snapshot, requested, cancellationToken);
-            if (read) reads++;
-            values.Add(value);
-        }
+        var values = execution.ValueSnapshots.Select(Value).ToArray();
         var nodeSensitive = IsSensitiveNode(execution.ExecutableNodeId, sensitive) || HasSensitiveInput(execution);
         lookups[activityExecutionId] = nodeSensitive;
         // Each of its incidents: the selected activity's own sensitivity, and that of a causal child it propagated from.
@@ -259,59 +229,27 @@ internal sealed class WorkflowRunInspection(
                 bookmark.ExpiresAt)).ToArray(),
             incidents,
             values,
-            nodeSensitive ? new(false, null, null, null, null, Withheld: true) : await StateViewAsync(workflowExecutionId, activityExecutionId, cancellationToken)),
+            new(false, nodeSensitive ? null : WorkflowRunUnavailableReason.Unsupported, null, null, null, Withheld: nodeSensitive)),
             null);
     }
 
-    // The evidence record as the activity execution read discloses it; the value itself only through the payload read.
-    // Returns whether the payload read was made.
-    private async Task<(WorkflowRunInspectionValue Value, bool Read)> ValueAsync(ActivityExecutionInspectionView execution,
-        ActivityExecutionInspectionValueSnapshotView snapshot, bool resolve, CancellationToken cancellationToken)
+    // The evidence record as the activity execution read discloses it, without the value: this read resolves none.
+    private static WorkflowRunInspectionValue Value(ActivityExecutionInspectionValueSnapshotView snapshot)
     {
-        (WorkflowRunInspectionValue, bool) Value(WorkflowRunValueDisclosure disclosure, WorkflowRunUnavailableReason? reason = null, JsonElement? value = null,
-            bool read = false) =>
-            (new(snapshot.EvidenceId, snapshot.Name, snapshot.Subject, snapshot.InputKey, snapshot.CaptureMode, snapshot.CaptureState, snapshot.AccessState ?? "unavailable",
-                snapshot.IsSensitive, snapshot.CapturedAt, snapshot.CaptureReason, snapshot.Type?.Kind, snapshot.Type?.Id, snapshot.WithheldKind,
-                snapshot.SecretReferenceName, disclosure, reason, value), read);
-
-        // A withheld record has no value, whatever it carries. A sensitive value is withheld too: this read never releases one,
-        // even when a capture policy captured it; the run page's own payload read stays the only way to see it.
-        if (snapshot.WithheldKind is not null || snapshot.IsSensitive) return Value(WorkflowRunValueDisclosure.Withheld);
-        if (snapshot.CaptureState is "notCaptured" or "metadataOnly" or "captureFailed" or "unavailable")
-            return Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.NotCaptured);
-        switch (snapshot.AccessState)
-        {
-            case "redacted" or "resolutionPermissionRequired":
-                return Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.NotPermitted);
-            case "resolutionAvailable" when !resolve:
-                return Value(WorkflowRunValueDisclosure.Resolvable);
-            case "resolutionAvailable" when payloads is null:
-                return Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.Unsupported);
-            case "resolutionAvailable":
-                var read = await payloads!.ReadAsync(execution.WorkflowExecutionId, execution.ActivityExecutionId, snapshot.EvidenceId, cancellationToken);
-                return read.Outcome switch
-                {
-                    ActivityExecutionValuePayloadReadOutcome.Resolved when read.Value is not null =>
-                        Value(WorkflowRunValueDisclosure.Resolved, null, read.Value.Payload.Clone(), read: true),
-                    ActivityExecutionValuePayloadReadOutcome.Denied => Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.NotPermitted, read: true),
-                    ActivityExecutionValuePayloadReadOutcome.NotFound => Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.Pruned, read: true),
-                    _ => Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.NotCaptured, read: true)
-                };
-            default:
-                return Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.NotCaptured);
-        }
-    }
-
-    private async Task<WorkflowRunInspectionStateView> StateViewAsync(string workflowExecutionId, string activityExecutionId, CancellationToken cancellationToken)
-    {
-        if (stateViews is null) return new(false, WorkflowRunUnavailableReason.Unsupported, null, null, null);
-        var view = await stateViews.GetAsync(new GetActivityExecutionStateView(workflowExecutionId, activityExecutionId), cancellationToken);
-        // The inspected execution is visible, but this backend keeps no activity state for it to project.
-        if (view is null) return new(false, WorkflowRunUnavailableReason.Unsupported, null, null, null);
-        if (!view.Available)
-            return new(false, view.UnavailableReason == ActivityStateView.NoProjector ? WorkflowRunUnavailableReason.Unsupported : WorkflowRunUnavailableReason.NotCaptured,
-                null, null, null);
-        return new(true, null, view.ViewKind, view.ViewVersion, view.View?.Clone());
+        // A withheld record has no value, whatever it carries. A sensitive value is withheld too, even when a capture policy
+        // captured it; the run page's own payload read stays the only way to see it.
+        var (disclosure, reason) = snapshot.WithheldKind is not null || snapshot.IsSensitive
+            ? (WorkflowRunValueDisclosure.Withheld, (WorkflowRunUnavailableReason?)null)
+            : (WorkflowRunValueDisclosure.Unavailable, (snapshot.CaptureState, snapshot.AccessState) switch
+            {
+                ("notCaptured" or "metadataOnly" or "captureFailed" or "unavailable", _) => WorkflowRunUnavailableReason.NotCaptured,
+                (_, "redacted" or "resolutionPermissionRequired") => WorkflowRunUnavailableReason.NotPermitted,
+                (_, "resolutionAvailable") => WorkflowRunUnavailableReason.Unsupported,
+                _ => WorkflowRunUnavailableReason.NotCaptured
+            });
+        return new(snapshot.EvidenceId, snapshot.Name, snapshot.Subject, snapshot.InputKey, snapshot.CaptureMode, snapshot.CaptureState,
+            snapshot.AccessState ?? "unavailable", snapshot.IsSensitive, snapshot.CapturedAt, snapshot.CaptureReason, snapshot.Type?.Kind, snapshot.Type?.Id,
+            snapshot.WithheldKind, snapshot.SecretReferenceName, disclosure, reason, null);
     }
 
     private static WorkflowRunInspectionInstance Instance(WorkflowInstanceSummaryView instance) =>
