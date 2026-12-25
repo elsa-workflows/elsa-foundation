@@ -56,6 +56,21 @@ internal static partial class KernelAuthoredEventChecks
             await MatchedAsync(open, token);
             await VerifyDeliveryAsync(second, "second live waiter", "live", "second incarnation", "event\0id", key);
 
+            await StartAsync("live-waiter", "held live waiter");
+            await SubscribedAsync(key, "live");
+            var held = await ingress.RequestAsync(scope, target, "held", "ignored", "held payload", null,
+                new(null, await ReplyClockAsync(open, token) + 6000), token);
+            var heldReplay = await ingress.SendAsync(scope, target, "held", "ignored", "ignored", options, token);
+            await using (var db = open())
+            {
+                var receiptOnly = await db.Database.SqlQuery<bool>($"""
+                    SELECT "Payload" IS NULL AND "KeepUntil" IS NULL AND "ReceiptUntil" IS NOT NULL AS "Value"
+                    FROM "elsa_engine_event_publication" WHERE "EventId" = {DurableKeyJson.Write("held")}
+                    """).SingleAsync(token);
+                Check(held is { Status: Contract.ActorStatus.Finished, Error: null } && heldReplay.Outcome == Contract.AdmissionOutcome.Duplicate && receiptOnly,
+                    "an event whose sender waits for the answer leaves only a receipt, which refuses the same id later");
+            }
+
             var unmatched = new Contract.Target.Event("unmatched");
             var missing = await ingress.RequestAsync(scope, unmatched, "unmatched", Contract.Kinds.Event, "discarded", null,
                 new(null, await ReplyClockAsync(open, token) + 6000), token);

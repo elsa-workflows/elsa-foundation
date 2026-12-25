@@ -81,15 +81,16 @@ public interface IScheduleOccurrenceAcceptor
 
 /// <summary>
 /// The schedule actor (owner decision of 24 November, card 3 B): one durable actor per recurring start trigger, keyed by
-/// the trigger, with one self-timer for the next occurrence. /// The publication, the consumed timer and the next timer commit in one turn, so an occurrence that commits publishes
+/// the trigger, with one self-timer for the next occurrence.
+/// The publication, the consumed timer and the next timer commit in one turn, so an occurrence that commits publishes
 /// once; the next timer counts from the turn's time, so an owner that wakes after downtime fires the due occurrence once
 /// and moves on, as the old core's pump does.
 /// A managed schedule uses a timed job to offer the exact authenticated occurrence to the host. Its control revision
 /// orders Set and Stop across publications. A separate generation identifies each newly armed occurrence.
 /// <list type="bullet">
-/// <item>Set (<see cref="SetAsync"/>) creates the actor or applies a newer revision; an older one is ignored, and an
+/// <item>Set (<see cref="SetKind"/>) creates the actor or applies a newer revision; an older one is ignored, and an
 /// unchanged schedule keeps its timer.</item>
-/// <item>Stop (<see cref="StopAsync"/>) disarms it and leaves it idle, so a later Set re-arms it; only the foundation's
+/// <item>Stop (<see cref="StopKind"/>) disarms it and leaves it idle, so a later Set re-arms it; only the foundation's
 /// Terminate ends it, and an ended actor takes nothing more. Suspend and the other operator commands change nothing.</item>
 /// <item>A schedule it cannot read (an interval below <see cref="RecurringSchedule.MinInterval"/>, a cron expression on a
 /// host without a calendar or that the calendar refuses) leaves it idle with the reason in its state.</item>
@@ -104,8 +105,6 @@ public sealed class ScheduleActor : IActorType
     public const string FireKind = "schedule.fire";
     /// <summary>Disarms at a revision. Managed schedules use a <see cref="ScheduleStop"/> payload.</summary>
     public const string StopKind = "schedule.stop";
-    /// <summary>The wait name of a schedule's start registration.</summary>
-    public const string StartWait = "schedule";
 
     /// <summary>The bounded duration of one managed acceptance window or a legacy start publication.</summary>
     public static readonly TimeSpan PublicationWindow = TimeSpan.FromMinutes(1);

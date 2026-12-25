@@ -20,6 +20,8 @@ namespace Kernel.Sim;
 /// </summary>
 internal static class ScheduleChecks
 {
+    private const string StartWait = "schedule";
+
     private const string EveryHalfMinute = "*/30 * * * * *";
 
     /// <summary>A stand-in for the host's cron reading: one expression, every 30 seconds on the clock.</summary>
@@ -82,7 +84,7 @@ internal static class ScheduleChecks
             var outcomes = new List<Contract.AdmissionOutcome>();
             foreach (var s in table.All)
             {
-                await driver.Ingress.SetStartAsync(scope, s.StartKey, ScheduleActor.StartWait, WorkflowActor.WorkflowActor.Start(s.Start()));
+                await driver.Ingress.SetStartAsync(scope, s.StartKey, StartWait, WorkflowActor.WorkflowActor.Start(s.Start()));
                 outcomes.Add((await SetScheduleAsync(driver.Ingress, scope, s.Key,
                     new ScheduleHeader(new(s.Kind, s.Value), s.StartKey, 1))).Outcome);
             }
@@ -220,7 +222,7 @@ internal static class ScheduleChecks
         // A run registration removed (an unpublished definition) leaves the occurrence nothing to start.
         var flowSchedule = table.All.Single(s => s.Workflow == "flow-tick");
         var flowBefore = (await Runs("flow-tick")).Finished;
-        await driver.Ingress.SetStartAsync(scope, flowSchedule.StartKey, ScheduleActor.StartWait, null);
+        await driver.Ingress.SetStartAsync(scope, flowSchedule.StartKey, StartWait, null);
         await Step(2 * 61_000);
         check((await Runs("flow-tick")).Finished == flowBefore, $"without its run registered, an occurrence starts nothing ({flowBefore}, {(await Runs("flow-tick")).Finished})");
         check((await Runs("tick")).Running == 0 && (await Runs("flow-tick")).Running == 0 && (await Runs("cron-tick")).Running == 0 && (await Runs("deep-start")).Running == 0, "every scheduled run finished");
@@ -252,7 +254,7 @@ internal static class ScheduleChecks
             authorizeOperator: (_, _) => true, alsoTypes: [actor]);
         var scope = ContractScopes.Bind("managed-schedules");
         await driver.TakeAll();
-        await driver.Ingress.SetStartAsync(scope, "legacy-start", ScheduleActor.StartWait, WorkflowActor.WorkflowActor.Start(
+        await driver.Ingress.SetStartAsync(scope, "legacy-start", StartWait, WorkflowActor.WorkflowActor.Start(
             new PrototypeSchedules(Registry(), CronError).All.Single(x => x.Workflow == "tick").Start()));
         var first = new ScheduleHeader(new(RecurringSchedule.Interval, "PT1S"), "legacy-start", 10) { Authority = "blue" };
         var born = await driver.Ingress.SendAsync(scope, new Contract.Target.Key("managed", new(ScheduleActor.ActorType,

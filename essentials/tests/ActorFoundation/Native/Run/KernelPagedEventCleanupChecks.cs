@@ -76,6 +76,31 @@ internal static partial class KernelAuthoredEventChecks
             Check(await SweepAsync(now) && await SmallAsync() == (2, 1) && !await SweepAsync(now), "the next sweep deletes the rest");
             Check(await HorizonsAsync() == string.Join(',', Enumerable.Range(0, 3).Select(tenant => until + small - 3 + (tenant - small % 3 + 3) % 3)),
                 "each tenant's horizon stands at its latest expired publication");
+
+            await using (var db = open())
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                await RootPublicEventPublications.InsertAsync(db, scope.Tenant, key, "awaited", "awaited", Guid.NewGuid(), "awaited", "kept", now - 20_000,
+                    receiveThrough: null, until, token);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Tenant", "Registration", "RetainFrom", "CatchAfter", "CatchThrough")
+                    SELECT "Key", '0/waiter', 'wait', 0, "Tenant", 'registration', "KeepUntil", "Ordinal" - 1, "Ordinal"
+                    FROM "elsa_engine_event_publication" WHERE "Occurrence" = 'awaited'
+                    """, token);
+                await transaction.CommitAsync(token);
+            }
+            Check(!await SweepAsync(now), "an expired event stays for a wait that was there before the deadline and has not looked at it yet");
+            await using (var db = open())
+                await db.Database.ExecuteSqlRawAsync("""
+                    UPDATE "elsa_engine_subscription" SET "CatchAfter" = "CatchThrough", "CatchThrough" = NULL WHERE "Actor" = '0/waiter'
+                    """, token);
+            Check(!await SweepAsync(until) && await SweepAsync(until + 1), "the event is deleted after that, but not before its deadline has passed");
+            await using (var db = open())
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                Check(await RootPublicEventPublications.RetentionThresholdAsync(db, scope.Tenant, until - 5_000, token) == until + 1,
+                    "a wait that starts after the clock moved back does not count on events that are already deleted");
+            }
             return 0;
 
             Task<int> AddReceiptsAsync(KernelDb db, string publication, int count) =>
