@@ -2309,6 +2309,7 @@ function WorkflowInstanceCanvas({
             onInit={setFlowInstance}
             onSelectActivity={onSelectActivity}
             onSelectEvidence={onSelectEvidence}
+            focusNodeId={focusCanvasNodeId}
             focusRequestId={focusRequestId}
             focusMode={focusMode}
             onFocusModeChange={onFocusModeChange}
@@ -2333,6 +2334,7 @@ function ReadOnlyWorkflowFlow({
   onInit,
   onSelectActivity,
   onSelectEvidence,
+  focusNodeId,
   focusRequestId,
   focusMode,
   onFocusModeChange
@@ -2342,6 +2344,7 @@ function ReadOnlyWorkflowFlow({
   onInit(instance: WorkflowRunFlowInstance): void;
   onSelectActivity(nodeId: string): void;
   onSelectEvidence(evidenceId: string | null): void;
+  focusNodeId: string | null;
   focusRequestId: number;
   focusMode?: RunCanvasFocusMode;
   onFocusModeChange?(mode: RunCanvasFocusMode): void;
@@ -2367,7 +2370,7 @@ function ReadOnlyWorkflowFlow({
       onPaneClick={() => onSelectEvidence(null)}
     >
       <Background />
-      <FitReadOnlyFlowView nodeCount={flowNodes.length} focusRequestId={focusRequestId} minReadableZoom={READ_ONLY_READABLE_ZOOM} />
+      <FitReadOnlyFlowView nodeCount={flowNodes.length} focusRequestId={focusRequestId} focusNodeId={focusMode === "off" ? null : focusNodeId} minReadableZoom={READ_ONLY_READABLE_ZOOM} />
       <WorkflowReadOnlyMiniMap nodeCount={flowNodes.length} />
       <ReadOnlyFlowControls nodeCount={flowNodes.length} focusMode={focusMode} onFocusModeChange={onFocusModeChange} />
       <RetainFlowViewport />
