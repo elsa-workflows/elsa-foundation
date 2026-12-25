@@ -857,10 +857,15 @@ export function WorkflowEditor({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      // An undo below the open menu could change what its actions are about.
-      if (canvasMenu || templateNavigationPending || canvasView !== "designer" || editorDoc.pinned) return;
+      if (templateNavigationPending || canvasView !== "designer" || editorDoc.pinned) return;
       if (!(event.metaKey || event.ctrlKey)) return;
       const clipboardShortcut = matchActivityClipboardShortcut(event);
+      const key = event.key.toLowerCase();
+      if (canvasMenu) {
+        // An undo below the open menu could change what its actions are about, and the browser has its own Ctrl+D.
+        if (clipboardShortcut || key === "z" || key === "y") event.preventDefault();
+        return;
+      }
       if (clipboardShortcut === "copy") {
         if (isActivityClipboardShortcutBlocked(event, editorRootRef.current)) return;
         if (hasNonCollapsedTextSelection()) return;
@@ -878,7 +883,6 @@ export function WorkflowEditor({
         return;
       }
       if (isWorkflowEditorKeyboardTarget(event)) return;
-      const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) {
         event.preventDefault();
         undo();
@@ -1131,13 +1135,13 @@ export function WorkflowEditor({
     if (nodeId && !selectedCanvasNodeIds.includes(nodeId)) select(nodeId);
     setCanvasMenu(nodeId ? { ...at, kind: "activities", nodeId } : { ...at, kind: "canvas" });
   };
-  const nextPorts = canvasMenu?.kind === "activities"
-    ? nodes.find(node => node.id === canvasMenu.nodeId)?.data.sourcePorts.filter(port => !port.missing) ?? []
-    : [];
+  const menuNodeIndex = canvasMenu?.kind === "activities" ? nodes.findIndex(node => node.id === canvasMenu.nodeId) : -1;
+  const menuNode = nodes[menuNodeIndex];
+  const nextPorts = menuNode?.data.sourcePorts.filter(port => !port.missing) ?? [];
   const addActivityFromCanvasMenu = () => {
     const anchor = { clientX: canvasMenu!.x, clientY: canvasMenu!.y };
     const nodeId = canvasMenu!.kind === "activities" ? canvasMenu!.nodeId : null;
-    if (scope?.slot.mode === "sequence") openSequenceInsertMenu(nodeId ? nodes.findIndex(node => node.id === nodeId) + 1 : nodes.length, anchor);
+    if (scope?.slot.mode === "sequence") openSequenceInsertMenu(nodeId ? menuNodeIndex + 1 : nodes.length, anchor);
     else if (nodeId) {
       if (nextPorts.length > 1) setCanvasMenu({ kind: "outcomes", nodeId, ports: nextPorts, x: anchor.clientX, y: anchor.clientY });
       else nodeActions!.addAfter(nodeId, nextPorts[0].name, anchor);
@@ -1711,7 +1715,7 @@ export function WorkflowEditor({
                 if (activity) insertSequenceActivity(activity, index);
               }}
               onMove={moveSequenceActivity}
-              onDelete={nodeId => deleteCanvasNodes([nodeId])}
+              onDelete={deleteCanvasNodes}
               onContextMenu={canAddActivitiesToCanvas ? openCanvasMenu : undefined}
               onDuplicate={nodeId => duplicateSelectedActivities([nodeId])}
               onSetWorkflowStart={setWorkflowStart}
@@ -1810,6 +1814,12 @@ export function WorkflowEditor({
             addActivity={(canvasMenu.kind === "canvas" ? canDuplicateActivities || !scope : canCreateActivityFromPort && (scope?.slot.mode === "sequence" || nextPorts.length)) ? addActivityFromCanvasMenu : undefined}
             addAfter={(nodeId, portName) => nodeActions?.addAfter(nodeId, portName, { clientX: canvasMenu.x, clientY: canvasMenu.y })}
             setAsStart={isFlowchartScope && canvasMenu.kind === "activities" && canvasMenu.nodeId !== flowchartStartNodeId ? () => setStartNode(canvasMenu.nodeId) : undefined}
+            workflowStart={menuNode?.data.workflowStartEnabled === undefined ? undefined
+              : { enabled: menuNode.data.workflowStartEnabled, toggle: () => setWorkflowStart(menuNode.id, !menuNode.data.workflowStartEnabled) }}
+            move={menuNode && scope?.slot.mode === "sequence" ? {
+              up: menuNodeIndex > 0 ? () => moveSequenceActivity(menuNode.id, menuNodeIndex - 1) : undefined,
+              down: menuNodeIndex < nodes.length - 1 ? () => moveSequenceActivity(menuNode.id, menuNodeIndex + 2) : undefined
+            } : undefined}
             copy={copySelectedActivities}
             canPaste={hasCopiedActivities()}
             paste={() => pasteCopiedActivities(canvasMenu.kind === "activities" ? { insertAfterNodeId: canvasMenu.nodeId } : { at: canvas.toCanvasPosition(canvasMenu.x, canvasMenu.y) ?? undefined })}

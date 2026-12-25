@@ -48,7 +48,7 @@ interface SequenceDesignerEditProps {
   onInsert(index: number, anchor: { clientX: number; clientY: number }): void;
   onDropActivity(activityVersionId: string, index: number): void;
   onMove(nodeId: string, boundaryIndex: number): void;
-  onDelete(nodeId: string): void;
+  onDelete(nodeIds: string[]): void;
   onDuplicate?(nodeId: string): void;
   onSetWorkflowStart?(nodeId: string, enabled: boolean): void;
   /** A right-click on a step, or on the canvas around the steps. */
@@ -224,7 +224,8 @@ export function SequenceDesigner({
                   onExtendSelection={(targetIndex, event) => selectStep(targetIndex, event)}
                   onFocus={() => setRovingNodeId(node.id)}
                   onMove={boundaryIndex => onMove?.(node.id, boundaryIndex)}
-                  onDelete={() => onDelete?.(node.id)}
+                  onDelete={() => onDelete?.([node.id])}
+                  onDeleteSelection={() => onDelete?.(node.selected ? nodes.filter(step => step.selected).map(step => step.id) : [node.id])}
                   onDuplicate={onDuplicate ? () => onDuplicate(node.id) : undefined}
                   onSetWorkflowStart={onSetWorkflowStart ? enabled => onSetWorkflowStart(node.id, enabled) : undefined}
                   onOpenSlot={onOpenSlot}
@@ -260,6 +261,7 @@ function SequenceStep({
   onExtendSelection,
   onMove,
   onDelete,
+  onDeleteSelection,
   onDuplicate,
   onSetWorkflowStart,
   onOpenSlot,
@@ -278,6 +280,7 @@ function SequenceStep({
   onExtendSelection(index: number, event: KeyboardEvent<HTMLButtonElement>): void;
   onMove(boundaryIndex: number): void;
   onDelete(): void;
+  onDeleteSelection(): void;
   onDuplicate?: () => void;
   onSetWorkflowStart?: (enabled: boolean) => void;
   onOpenSlot?: SequenceDesignerProps["onOpenSlot"];
@@ -325,7 +328,7 @@ function SequenceStep({
     if (!readOnly && (event.key === "Delete" || event.key === "Backspace")) {
       event.preventDefault();
       event.stopPropagation();
-      onDelete();
+      onDeleteSelection();
     }
   };
 

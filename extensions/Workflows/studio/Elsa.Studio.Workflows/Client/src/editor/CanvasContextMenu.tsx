@@ -16,6 +16,10 @@ export interface CanvasContextMenuProps {
   addActivity?(): void;
   addAfter(nodeId: string, portName: string): void;
   setAsStart?(): void;
+  /** Whether this trigger starts new workflows, for an activity that can. */
+  workflowStart?: { enabled: boolean; toggle(): void };
+  /** The place of a step in its sequence. The first step can't go up and the last can't go down. */
+  move?: { up?(): void; down?(): void };
   copy(): void;
   paste(): void;
   duplicate?(): void;
@@ -29,6 +33,16 @@ export function CanvasContextMenu({ target, selectedCount, canPaste, onClose, ..
   const one = selectedCount === 1;
   const paste = { id: "paste", label: "Paste", shortcut: "Mod+V", disabled: !canPaste, title: canPaste ? undefined : "Copy an activity first.", onSelect: actions.paste };
   const separator = { type: "separator" as const };
+  const { addActivity, setAsStart, workflowStart, move } = actions;
+  const forOne: OverflowMenuItem[] = !one ? [] : [
+    ...(addActivity ? [{ id: "add", label: "Add next activity…", onSelect: addActivity }] : []),
+    ...(move ? [
+      { id: "up", label: "Move up", disabled: !move.up, onSelect: () => move.up?.() },
+      { id: "down", label: "Move down", disabled: !move.down, onSelect: () => move.down?.() }
+    ] : []),
+    ...(setAsStart ? [{ id: "start", label: "Set as start", onSelect: setAsStart }] : []),
+    ...(workflowStart ? [{ id: "workflow-start", label: workflowStart.enabled ? "Disable workflow start" : "Enable workflow start", onSelect: workflowStart.toggle }] : [])
+  ];
   const items: OverflowMenuItem[] = target.kind === "outcomes" ? target.ports.map(port => (
     { id: port.name, label: port.displayName, onSelect: () => actions.addAfter(target.nodeId, port.name) }
   )) : target.kind === "connection" ? [
@@ -36,12 +50,11 @@ export function CanvasContextMenu({ target, selectedCount, canPaste, onClose, ..
     separator,
     { id: "delete", label: "Delete connection", destructive: true, onSelect: () => actions.deleteConnection(target.edgeId) }
   ] : target.kind === "canvas" ? [
-    ...(actions.addActivity ? [{ id: "add", label: "Add activity…", onSelect: actions.addActivity }] : []),
+    ...(addActivity ? [{ id: "add", label: "Add activity…", onSelect: addActivity }] : []),
     paste
   ] : [
-    ...(one && actions.addActivity ? [{ id: "add", label: "Add next activity…", onSelect: actions.addActivity }] : []),
-    ...(one && actions.setAsStart ? [{ id: "start", label: "Set as start", onSelect: actions.setAsStart }] : []),
-    ...(one && (actions.addActivity || actions.setAsStart) ? [separator] : []),
+    ...forOne,
+    ...(forOne.length ? [separator] : []),
     { id: "copy", label: "Copy", shortcut: "Mod+C", onSelect: actions.copy },
     paste,
     ...(actions.duplicate ? [{ id: "duplicate", label: "Duplicate", shortcut: "Mod+D", onSelect: actions.duplicate }] : []),

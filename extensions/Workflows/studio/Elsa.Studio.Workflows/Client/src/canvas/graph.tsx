@@ -264,7 +264,7 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const returnFocusRef = useRef(document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null);
   const listboxId = React.useId();
   const hasElements = elements.length > 0 && !!onPickElement;
 

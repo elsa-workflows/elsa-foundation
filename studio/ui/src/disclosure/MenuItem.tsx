@@ -22,7 +22,7 @@ export function MenuItem({ id, item, active, onActivate, onFocus }: {
     aria-checked={item.selection ? item.selection.checked : checkable ? item.checked : undefined} className="studio-overflow-menu-item"
     data-checkable={checkable || undefined}
     aria-describedby={item.describedBy} data-destructive={item.destructive || undefined} disabled={item.disabled} title={item.title}
-    aria-keyshortcuts={item.shortcut?.replace("Mod", isMac ? "Meta" : "Control")}
+    aria-keyshortcuts={item.shortcut?.replace("Mod", isMac ? "Meta" : "Control").replace("←", "ArrowLeft").replace("→", "ArrowRight")}
     tabIndex={active ? 0 : -1} onFocus={onFocus} onClick={event => onActivate(item, event.currentTarget)}>
     {checkable ? <>
       <span className="studio-overflow-menu-check" aria-hidden="true">{item.checked ? "✓" : ""}</span>

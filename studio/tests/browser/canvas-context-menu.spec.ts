@@ -158,4 +158,14 @@ test("a step of a sequence has the same menu, and paste puts the copy after it",
   await steps.first().click({ button: "right" });
   await item(page, "Paste").click();
   await expect(steps).toHaveText(["Notify buyer", "Notify buyer (copy)", "For Each", "Write Line"]);
+
+  await steps.first().click({ button: "right" });
+  await expect(item(page, "Move up")).toBeDisabled();
+  await item(page, "Move down").click();
+  await expect(steps).toHaveText(["Notify buyer (copy)", "Notify buyer", "For Each", "Write Line"]);
+
+  await steps.first().click();
+  await steps.nth(1).click({ modifiers: ["Shift"] });
+  await page.keyboard.press("Delete");
+  await expect(steps).toHaveText(["For Each", "Write Line"]);
 });

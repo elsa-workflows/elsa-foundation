@@ -27,7 +27,10 @@ export function ContextMenu({ at, label, items, onClose }: ContextMenuProps) {
   const openedFrom = useRef<Element | null>(null);
   const enabled = enabledMenuIndexes(items.map(item => !isAction(item) || Boolean(item.disabled)));
   const [activeIndex, setActiveIndex] = useState(() =>
-    enabled.find(index => (items[index] as { selection?: { checked: boolean } }).selection?.checked) ?? enabled[0] ?? 0);
+    enabled.find(index => {
+      const item = items[index];
+      return isAction(item) && item.selection?.checked;
+    }) ?? enabled[0] ?? 0);
 
   useLayoutEffect(() => { openedFrom.current = document.activeElement; }, []);
 
