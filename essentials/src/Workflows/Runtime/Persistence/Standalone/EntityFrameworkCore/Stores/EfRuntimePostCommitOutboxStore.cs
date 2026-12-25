@@ -8,7 +8,7 @@ using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.Runti
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
-/// <summary>Hands accepted trigger requests to one deliverer at a time and names the executables they still need.</summary>
+/// <summary>Hands accepted trigger requests to one deliverer at a time.</summary>
 internal sealed class EfRuntimePostCommitOutboxStore(RuntimeDbContext context, IPersistenceAccessContextAccessor accessContextAccessor)
     : IRuntimePostCommitOutboxStore
 {
@@ -33,11 +33,12 @@ internal sealed class EfRuntimePostCommitOutboxStore(RuntimeDbContext context, I
             .ThenBy(row => row.Id)
             .Take(Math.Min(request.Limit, ProviderPageSize))
             .ToArrayAsync(cancellationToken);
+        // Every row is read before the first claim is written, so a corrupt one leaves no claim behind that nobody holds.
+        var items = Array.ConvertAll(candidates, row => ReadChecked(row, scope));
         var claims = new List<RuntimePostCommitOutboxClaim>(candidates.Length);
-        foreach (var row in candidates)
+        foreach (var (row, item) in candidates.Zip(items))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var item = ReadChecked(row, scope);
             // This context may still track the row as it was before a peer changed it.
             if (!RuntimePostCommitOutboxClaimTransitions.CanClaim(item, request)) continue;
             var claim = RuntimePostCommitOutboxClaimTransitions.Claim(item, request);

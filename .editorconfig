@@ -81,7 +81,7 @@ dotnet_style_object_initializer = true:suggestion
 dotnet_style_collection_initializer = true:suggestion
 dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
 # Measured at suggestion, not warning: several persisted-state records
-# (DurableValueState, SchedulerState, ActivityTransition) hand-expand their
+# (DurableValueState, ActivityTransition) hand-expand their
 # backing fields deliberately, so this has a real tail.
 dotnet_style_prefer_auto_properties = true:suggestion
 dotnet_style_prefer_conditional_expression_over_assignment = true:silent
