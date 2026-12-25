@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Kernel.Statecharts</RootNamespace>
+    <AssemblyName>Kernel.Statecharts</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kernel.Statecharts.Run" />
+    <InternalsVisibleTo Include="Kernel.Statecharts.Native" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Statecharts.OrderFixture" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj" />
+  </ItemGroup>
+</Project>

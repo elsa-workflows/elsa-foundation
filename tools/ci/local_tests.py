@@ -1184,11 +1184,11 @@ def self_test() -> int:
     check("this process is alive and a finished one is not", process_alive(os.getpid()) and not process_alive(finished.pid))
 
     # Restore and build.
-    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "prototypes/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
+    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "elsewhere/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
                                            {"tests/A/A.Tests.csproj", "src/A/A.csproj"})
     check("the filter holds the solution's projects once, relative to the work directory",
           filter_json == {"solution": {"path": "../../Elsa.Server.slnx", "projects": ["tests/A/A.Tests.csproj"]}})
-    check("a project outside the solution is built by path", outside == ["prototypes/P/P.Tests.csproj"])
+    check("a project outside the solution is built by path", outside == ["elsewhere/P/P.Tests.csproj"])
     root = os.path.abspath(os.sep + os.path.join("repo", "w"))
     absolute = os.path.join(root, "src", "A", "A.csproj")
     output = (f"  Determining projects to restore...\n{absolute} : error NU1004: The project reference B has changed. [{absolute}]\n"

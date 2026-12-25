@@ -28,7 +28,7 @@ Built, in `prototypes/kernel-model` at main `433c79341`:
 | Native `Parallel` with a threshold join and fault counting | [Activities.cs](../../essentials/src/Workflows/Runtime/Native/Model/Activities.cs) | The join and fault rules a combiner reuses. |
 | Native `ForEach`, sequential only; it copies its items into its state | [Activities.cs](../../essentials/src/Workflows/Runtime/Native/Model/Activities.cs), NATIVE.md | The parallel form is the [`ParallelForEach`](../../essentials/src/Activities/ControlFlow/ParallelForEach/README.md) activity, [below](#release-1-a-documented-cap). |
 | Effect keys `{instance origin}/{node}/{iteration path}/{attempt}`; ForEach's iteration is the body's `currentIndex` | [EffectKey.cs](../../essentials/tests/ActorFoundation/Legacy/Workflows/EffectKey.cs), `ForEach.IterationOf`, [ownership and fencing](ownership-and-fencing.md#side-effects) | The key every leaf effect carries. |
-| **The ETL fan-out spike:** a combiner tree with fanout 64 and credit 8, children spread over 4 partitions, against a direct baseline with the same credit | `models/Etl/EtlModel.cs`, `models/Etl.Run`, [ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md) | The measured evidence below. In-memory store, real `Worker` and `WorkflowInstance`. |
+| **The ETL fan-out spike:** a combiner tree with fanout 64 and credit 8, children spread over 4 partitions, against a direct baseline with the same credit | `models/Etl/EtlModel.cs`, `models/Etl.Run`, [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) | The measured evidence below. In-memory store, real `Worker` and `WorkflowInstance`. |
 
 ## What one parent costs without the pattern
 
@@ -308,6 +308,6 @@ the rest of the kernel's. Rejected options are kept for the record.
 
 The [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) states the question, the placement options
 and ETL's fit. [Fairness and backpressure](fairness-and-backpressure.md) covers credits and the ingress threshold. The
-prototype's [ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md), [NATIVE.md](../../prototypes/kernel-model/NATIVE.md),
-[COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md) and [WRITES.md](../../prototypes/kernel-model/WRITES.md)
+prototype's [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md), [NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md),
+[COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md) and [WRITES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md)
 hold the built and measured evidence cited here.

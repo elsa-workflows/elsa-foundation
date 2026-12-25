@@ -156,7 +156,7 @@ public sealed class Projector(IKernelStore store, int partition, int take = 100,
 public enum RoundResult { Done, More, Failed }
 
 /// <summary>
-/// The projection of one node's set (K1): a projector per virtual partition, and rounds only for partitions whose journal
+/// The projection of one node's set: a projector per virtual partition, and rounds only for partitions whose journal
 /// moved. A landed commit nudges the partitions whose position it moved, a commit whose outcome is unknown the ones it
 /// may have moved, and a take the partition it took. One drain at a time runs a round for each nudged partition, again
 /// at once while a round moves on and leaves more, and again after a delay that doubles up to a second while a round

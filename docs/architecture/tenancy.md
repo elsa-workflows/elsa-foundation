@@ -195,7 +195,7 @@ tenants opaque ids, which the grammar allows.
 a placement prefix computed outside the database, and the placement hash runs over the spelling's UTF-16 code units
 (`InstanceRef.Spread`, `Addresses.cs` 22–27), while the pinned collation on SQL Server and MySQL folds case, and on
 MySQL accents too. Executed in this repair, the size probe ran the real hash
-([experiments/Astra4.Sizes](../../prototypes/kernel-model/experiments/Astra4.Sizes/README.md)): `Spread("a_Invoice", 1024)` is 460 and
+([experiments/Astra4.Sizes](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/experiments/Astra4.Sizes/README.md)): `Spread("a_Invoice", 1024)` is 460 and
 `Spread("a_invoice", 1024)` is 300, and `a_café` and `a_cafe` give 1000 and 796. Two first uses of one key under two
 spellings would get two actor ids with different prefixes, reach two partitions and two owners, and no comparison
 under the pin could merge them. So a keyed request resolves its actor id before it is routed:

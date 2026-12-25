@@ -37,7 +37,7 @@ public static class Smoke
         yield return Workflow("smoke-child", Sequence("root", Delay("d", 50), Set("o", "output", "child done")));
         yield return Workflow("smoke-listener", Sequence("root", Event("hear", Expr("'ping-' + input.key")), Set("o", "output", "heard")));
         yield return Workflow("smoke-wait", Sequence("root", Event("wait", "never"), Set("o", "output", "late")));
-        // NATIVE.md section 1: an All join after a decision. The decision takes True, so nothing live ever arrives from
+        // An All join after a decision. The decision takes True, so nothing live ever arrives from
         // the False branch; the untaken connection is a dead path, so the join hears from both inbound and fires.
         yield return Workflow("smoke-decision-join", Sequence("root",
                 Flowchart("flow",
@@ -79,7 +79,7 @@ public static class Smoke
         {
             Console.WriteLine($"every activity, {mode}");
             var store = new InMemoryStore(1, () => Environment.TickCount64);
-            // Round 5 C: the host's transport sees each outbound effect with the key its activity put in it.
+            // The host's transport sees each outbound effect with the key its activity put in it.
             var outbound = new List<OutboundSending>();
             var owner = new Owner("n1", 0, store, registry, new Network(), native: new NativeOptions { OnOutbound = outbound.Add });
             await owner.StartAsync();
@@ -124,7 +124,7 @@ public static class Smoke
             Check(store.Subscriptions.Count == 0, "cancelled: the subscription is gone");
         }
 
-        Console.WriteLine("Flowchart: an All join after a decision (NATIVE.md section 1)");
+        Console.WriteLine("Flowchart: an All join after a decision");
         foreach (var mode in new[] { Modes.Balanced, Modes.Durable })     // Ephemeral leaves no row to read
         {
             var store = new InMemoryStore(1, () => Environment.TickCount64);

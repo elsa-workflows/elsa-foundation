@@ -115,7 +115,7 @@ public sealed partial class World
         // I14, the counting half: attempts change only in a take (see World.Take).
         foreach (var row in Store.Messages.Values)
             if (row.Attempts != _attempts.GetValueOrDefault(row.Message.Id)) return $"I14 the attempts of {row.Message.Id} changed to {row.Attempts} outside a take";
-        // M1 (K1 D4): a Seen or Trial mark records its own partition's epoch at the take, so none is above it. (The
+        // M1: a Seen or Trial mark records its own partition's epoch at the take, so none is above it. (The
         // ownership model's S1 is the same rule with the stranded half, which I3 checks here.)
         foreach (var row in Store.Messages.Values)
             if (!row.Done && Store.Partitions[row.Message.Target.Partition].Epoch is var epoch && (row.Seen > epoch || row.Trial > epoch))
@@ -534,12 +534,12 @@ public sealed partial class World
         // A slot is a node's scope of a partition: in a set world the node's one worker serves every slot of its node.
         var slots = Enumerable.Range(0, Config.Nodes).SelectMany(n => Enumerable.Range(0, Config.Partitions).Select(p => (Node: n, Partition: p))).ToList();
         var published = false;
-        // K1b: under the node lease a lost owner's partitions wait a lease of one-second rounds, so a poison message that
+        // Under the node lease a lost owner's partitions wait a lease of one-second rounds, so a poison message that
         // kills process after process needs more rounds to be counted down.
         const int rounds = 600;
         for (var round = 0; round < rounds; round++)
         {
-            // K1b: one node lease covers every partition of a process, so a missing owner's lease runs out by itself while the
+            // One node lease covers every partition of a process, so a missing owner's lease runs out by itself while the
             // live nodes beat every round; a long silence would expire every node at once.
             Time += 1_000;
             foreach (var runtime in LiveRuntimes.ToList())
@@ -559,7 +559,7 @@ public sealed partial class World
                 {
                     var actor = Of(node, partition);
                     var worker = actor.Worker;
-                    // K1b: the runtime's node pass, as the built-in runtime's pass loop runs it: a Worker whose only partitions
+                    // The runtime's node pass, as the built-in runtime's pass loop runs it: a Worker whose only partitions
                     // are pending keeps getting passes, so that its gate reopens, one that holds none gets a pass while a
                     // heartbeat answer waits for it, and what a Worker took back by itself is adopted before it is checked.
                     if (!actor.Dead && !Actors.Any(a => a.Runtime == actor.Runtime && a.Passing)

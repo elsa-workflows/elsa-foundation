@@ -49,10 +49,10 @@ The walkthrough's data cards link to the storage reference. Its ownership chapte
 
 The following reports record prototype scope, settings and measurements.
 
-- [Prototype README](../../prototypes/kernel-model/README.md): components, runnable checks and commands.
-- [Prototype design](../../prototypes/kernel-model/DESIGN.md): implemented contracts and invariants.
-- [Findings](../../prototypes/kernel-model/FINDINGS.md): qualified results, limitations and counterexamples.
-- [Write volume](../../prototypes/kernel-model/WRITES.md): PostgreSQL write and bloat measurements under the stated workload and settings.
+- [Prototype README](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/README.md): components, runnable checks and commands.
+- [Prototype design](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md): implemented contracts and invariants.
+- [Findings](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md): qualified results, limitations and counterexamples.
+- [Write volume](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md): PostgreSQL write and bloat measurements under the stated workload and settings.
 
 The [program plan](../program-goals/clean-slate-kernel.md#milestones) records the milestones and
 their acceptance criteria. The [Essentials workflow execution guide](../../website/docs/essentials/workflow-execution.md)

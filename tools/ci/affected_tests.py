@@ -7,8 +7,7 @@ and untracked files. It defaults to the PR tier.
 
 We look for projects that own or read a changed file, then follow ProjectReference links back to their dependents.
 We check project directories, MSBuild imports, linked sources, copied files and paths built with Path.Combine.
-For example, a Studio fixture can select a server test that reads it. A prototype script may trigger the Architecture
-tests locally even when CI selects no PR shard.
+For example, a Studio fixture can select a server test that reads it.
 
 Shared build inputs and CI tooling select the whole tier. So does an unreadable PR diff. If local_tests.py
 cannot read the local diff, it can stop before selection.
@@ -50,7 +49,6 @@ SHARED_SUFFIXES = (".sln", ".slnx", ".globalconfig", ".ruleset")
 # imports or references them, so such a path no test claims has no server test to select. Their shared build inputs
 # (studio/Directory.*, studio/NuGet.config) still select everything: the Extensions' Studio projects import them.
 SEPARATE_TREES = ("studio/", "tools/studio/")
-PROTOTYPES = "prototypes/"
 
 # A relative path inside an MSBuild file: `../x`, `$(MSBuildThisFileDirectory)../x`, `$(MSBuildProjectDirectory)/../x`.
 MSBUILD_PATH = re.compile(r"(?:\$\(MSBuild(?:ThisFile|Project)Directory\)[/\\]?)?(?:\.\.[/\\])+[^\"'<>;|\s]*")
@@ -302,39 +300,10 @@ def build_graph(tree: Tree) -> Graph:
     directories = tree.read_many(directory_files)
     for path, text in directories.items():
         base = posixpath.dirname(path)
-        # Prototype roots opt out of the repository build and own their MSBuild inputs. Attribute those inputs and
-        # their imports to projects in that subtree, so an explicit server reference still reaches their consumers.
-        scoped = {project for project in projects if project.startswith(base + "/")} if path.startswith(PROTOTYPES) else set()
-        for project in scoped:
-            claims.append((path, project, True))
         for token in MSBUILD_PATH.findall(text) + MSBUILD_SIBLING.findall(text) + MSBUILD_IMPORT.findall(text):
             resolved = _resolve(base, token)
             if resolved:
-                if path.startswith(PROTOTYPES):
-                    for project in scoped:
-                        claims.append((resolved, project, True))
-                else:
-                    shared_imports.add(resolved)
-
-    # Follow imported prototype MSBuild files too. An external project importing a prototype's props must keep its
-    # tests when a nested import changes; a repository-wide Directory import still selects every shard.
-    pending = [(prefix, consumer) for prefix, consumer, _ in claims if prefix.startswith(PROTOTYPES)]
-    pending += [(path, None) for path in shared_imports if path.startswith(PROTOTYPES)]
-    visited = set()
-    while pending:
-        path, consumer = pending.pop()
-        if (path, consumer) in visited or not path.endswith((".props", ".targets")):
-            continue
-        visited.add((path, consumer))
-        text = tree.read(path)
-        for token in MSBUILD_PATH.findall(text) + MSBUILD_SIBLING.findall(text) + MSBUILD_IMPORT.findall(text):
-            resolved = _resolve(posixpath.dirname(path), token)
-            if resolved:
-                if consumer is None:
-                    shared_imports.add(resolved)
-                else:
-                    claim(consumer, resolved)
-                pending.append((resolved, consumer))
+                shared_imports.add(resolved)
 
     solution_text = tree.read(SOLUTION) if SOLUTION in tree.file_set else ""
     solution = set(re.findall(r'Path="([^"]+\.csproj)"', solution_text))
@@ -372,9 +341,6 @@ def shared_input(path: str, graph: Graph | None = None) -> str | None:
     if graph is not None and any(path == prefix or path.startswith(prefix + "/") for prefix in graph.shared_imports):
         # A wildcard import is resolved to its stable directory prefix; every matching descendant remains shared.
         return "imported by a shared Directory.* file"
-    if path.startswith(PROTOTYPES):
-        # Other prototype-local build inputs are scoped to their consumers, rather than every server shard.
-        return None
     if path.startswith(SHARED_PREFIXES):
         return "CI, map or build tooling"
     if name.startswith("Directory.") and name.endswith((".props", ".targets", ".rsp")):
@@ -408,15 +374,9 @@ def decide(paths: list[str], graph: Graph, always_run: set[str] = frozenset()) -
         why = shared_input(path, graph)
         if why:
             return Decision(True, f"`{path}` is {why}")
-        if path.endswith(".csproj") and path not in graph.projects and not path.startswith(PROTOTYPES):
+        if path.endswith(".csproj") and path not in graph.projects:
             return Decision(True, f"`{path}` is a project this change deletes")
         owners = graph.owners(path)
-        if path.startswith(PROTOTYPES) and posixpath.basename(path).startswith("Directory.") \
-                and path.endswith((".props", ".targets", ".rsp")):
-            # Implicit MSBuild inputs own their subtree even when this change deletes the file, so the head graph
-            # can still follow a server project's reference to one of the prototype projects below it.
-            prefix = posixpath.dirname(path) + "/"
-            owners += [project for project in graph.projects if project.startswith(prefix)]
         if path.endswith(".md"):
             owners = [owner for owner in owners if owner in graph.markdown_projects]
         shared = next((owner for owner in owners if owner in graph.shared_imports), None)
@@ -429,7 +389,7 @@ def decide(paths: list[str], graph: Graph, always_run: set[str] = frozenset()) -
             placed.append(path)
         if owners or placed_by_claim:
             continue
-        if path.startswith((*SEPARATE_TREES, PROTOTYPES)) or read_only_by_always_run_jobs(path):
+        if path.startswith(SEPARATE_TREES) or read_only_by_always_run_jobs(path):
             continue
         if change_scope.first_full_run_path([path]) is None:
             continue  # documentation no project reads
@@ -524,18 +484,6 @@ def fixture_tree() -> Tree:
         "EXTENSION_POINTS.md": "",
         "src/README.md": "",
         "tools/studio/Probe/browser.mjs": "",
-        "prototypes/kernel/Directory.Build.props": '<Project><Import Project="$(MSBuildThisFileDirectory)Version.props" /></Project>',
-        "prototypes/kernel/Directory.Packages.props": "<Project />",
-        "prototypes/kernel/Version.props": "<Project />",
-        "prototypes/kernel/sim/Sim.csproj": _csproj(),
-        "prototypes/kernel/sim/World.cs": "",
-        "prototypes/kernel/run.sh": "",
-        "prototypes/kernel/Shared.targets": "<Project />",
-        "prototypes/kernel/Nested.props": '<Project><Import Project="$(MSBuildThisFileDirectory)Version.props" /></Project>',
-        "prototypes/other/Other.csproj": _csproj(),
-        "tests/Prototype/Prototype.Tests.csproj": _csproj("../../prototypes/kernel/sim/Sim.csproj"),
-        "tests/Import/Import.Tests.csproj": _csproj(extra='<Import Project="../../prototypes/kernel/Shared.targets" />'),
-        "tests/Nested/Nested.Tests.csproj": _csproj(extra='<Import Project="../../prototypes/kernel/Nested.props" />'),
     })
 
 
@@ -611,69 +559,6 @@ def self_test() -> int:
     d = run("src/Orphan/Orphan.cs")
     check("an untested solution project needs the solution build", d.unbuilt == {"src/Orphan/Orphan.csproj"})
 
-    d = run("prototypes/kernel/run.sh", "prototypes/kernel/Notes.txt")
-    check("isolated prototype scripts select no server shard", not d.everything and not d.affected)
-    d = run("prototypes/kernel/sim/World.cs")
-    check("a real reference to a prototype still selects its consumer", not d.everything and d.affected == {
-        "prototypes/kernel/sim/Sim.csproj", "tests/Prototype/Prototype.Tests.csproj"})
-    d = run("prototypes/kernel/Shared.targets")
-    check("an explicit prototype import still selects its consumer", not d.everything and
-          d.affected == {"tests/Import/Import.Tests.csproj"})
-    for path in ("prototypes/kernel/Directory.Build.props", "prototypes/kernel/Version.props"):
-        d = run(path)
-        expected = {"prototypes/kernel/sim/Sim.csproj", "tests/Prototype/Prototype.Tests.csproj"}
-        if path.endswith("Version.props"):
-            expected.add("tests/Nested/Nested.Tests.csproj")
-        check(f"prototype build inputs select their own consumers: {path}", not d.everything and d.affected == expected)
-    for path in ("prototypes/kernel/global.json", "prototypes/kernel/NuGet.config", "prototypes/kernel/Kernel.slnx"):
-        check(f"prototype-local configuration does not select every shard: {path}", not run(path).everything)
-    d = run("prototypes/kernel/run.sh", "src/Leaf/Leaf.cs")
-    check("mixed prototype and server changes retain the server selection", not d.everything and d.affected == {
-        "src/Leaf/Leaf.csproj", "tests/Leaf/Leaf.Tests.csproj"})
-    check("a shared root input with prototypes still selects everything",
-          run("Directory.Build.props", "prototypes/kernel/run.sh").everything)
-    shared_files = {path: fixture_tree().read(path) for path in fixture_tree().files}
-    shared_files["Directory.Build.props"] = '<Project><Import Project="$(MSBuildThisFileDirectory)prototypes/kernel/Version.props" /></Project>'
-    check("a prototype file imported by the shared root still selects everything",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    shared_files["Directory.Build.props"] = '<Project><Import Project="prototypes/kernel/Version.props" /></Project>'
-    check("a literal prototype import from the shared root still selects everything",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    shared_files["prototypes/kernel/Nested.props"] = '<Project><Import Project="Version.props" /></Project>'
-    literal_graph = build_graph(_tree(shared_files | {"Directory.Build.props": "<Project />"}))
-    d = decide(["prototypes/kernel/Version.props"], literal_graph, arch)
-    check("a literal nested import retains the explicit external consumer",
-          not d.everything and "tests/Nested/Nested.Tests.csproj" in d.affected)
-    shared_files["Directory.Build.props"] = '<Project><Import Project="prototypes/kernel/*.props" /></Project>'
-    check("a shared wildcard prototype import selects everything under its prefix",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    check("a shared wildcard does not claim a sibling prototype root",
-          not decide(["prototypes/other/Notes.txt"], build_graph(_tree(shared_files)), arch).everything)
-    shared_files["Directory.Build.props"] = '<Project><Import Project="prototypes/kernel/Nested.props" /></Project>'
-    shared_files["prototypes/kernel/Nested.props"] = '<Project><Import Project="*.props" /></Project>'
-    check("a nested shared wildcard prototype import selects everything under its prefix",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    shared_files["prototypes/kernel/Nested.props"] = '<Project><Import Project="Version.props" /></Project>'
-    shared_files["Directory.Build.props"] = '<Project><Import Project="$(MSBuildThisFileDirectory)prototypes/kernel/Nested.props" /></Project>'
-    check("a nested prototype import from the shared root still selects everything",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    del shared_files["prototypes/kernel/Version.props"]
-    check("a deleted nested shared prototype import still selects everything",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    shared_files["Directory.Build.props"] = '<Project><Import Project="$(MSBuildThisFileDirectory)prototypes/kernel/Version.props" /></Project>'
-    check("a deleted direct shared prototype import still selects everything",
-          decide(["prototypes/kernel/Version.props"], build_graph(_tree(shared_files)), arch).everything)
-    del shared_files["prototypes/kernel/sim/Sim.csproj"]
-    shared_files["Directory.Build.props"] = "<Project />"
-    d = decide(["prototypes/kernel/sim/Sim.csproj"], build_graph(_tree(shared_files)), arch)
-    check("deleting a prototype project retains explicit consumers without selecting everything",
-          not d.everything and d.affected == {"tests/Prototype/Prototype.Tests.csproj"})
-    for filename in ("Directory.Build.props", "Directory.Packages.props"):
-        files = {path: fixture_tree().read(path) for path in fixture_tree().files}
-        files.pop(f"prototypes/kernel/{filename}", None)
-        d = decide([f"prototypes/kernel/{filename}"], build_graph(_tree(files)), arch)
-        check(f"a deleted implicit prototype build input retains referenced consumers: {filename}",
-              not d.everything and "tests/Prototype/Prototype.Tests.csproj" in d.affected)
 
     with tempfile.TemporaryDirectory() as repository:
         subprocess.run(["git", "-C", repository, "init", "--quiet"], check=True)
