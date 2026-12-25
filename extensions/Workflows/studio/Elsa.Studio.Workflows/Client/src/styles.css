@@ -33,10 +33,6 @@
   --wf-warning-soft: color-mix(in srgb, var(--studio-warning) 12%, var(--studio-surface));
   --wf-warning-text: var(--studio-warning-fg);
 
-  /* Toggle-switch thumb. A near-white constant (not a raw #fff) that stays lighter than both
-     the off track (--wf-muted-text) and the on track (--wf-accent) in light AND dark mode,
-     where the former literal #fff had no theme-aware token backing it. */
-
   /* Shared control and panel radii. */
   --wf-radius-sm: var(--studio-radius-sm);
   --wf-radius: var(--studio-radius);
