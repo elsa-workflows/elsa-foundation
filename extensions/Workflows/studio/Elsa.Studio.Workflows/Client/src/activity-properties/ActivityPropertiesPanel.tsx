@@ -942,10 +942,12 @@ function PropertyRow({
     ? describeCollectionForInput(effectiveInput)
     : null;
   const isCollectionEditor = dictionaryType != null || collectionType != null || structuredCollectionType != null;
-  // Reference contributions own their picker, labels and feedback. A literal's single-line hint
-  // must not put overlaid text-field chrome across that whole reference editor.
-  const useInlineSyntaxPicker = Boolean(!rawJson && wrapped && editingMode !== "reference" && !isCollectionEditor && !moduleOwnedStructured && (
-    editingMode === "text" || editingMode === "structured" || isSingleLineInput(input, editor?.id)
+  // A reference editor that presents the shared field takes the syntax picker inside it, like a text or literal editor.
+  // Any other reference editor owns its layout, so the picker stays in the row header instead of overlaying it.
+  const useInlineSyntaxPicker = Boolean(!rawJson && wrapped && !isCollectionEditor && !moduleOwnedStructured && (
+    editingMode === "reference"
+      ? inlineExpressionEditor?.presentsField
+      : editingMode === "text" || editingMode === "structured" || isSingleLineInput(input, editor?.id)
   ));
   const useDictionarySyntaxPicker = Boolean(wrapped && dictionaryType != null);
   const useToggleLayout = editor?.id === "studio.property.checkbox" && editingMode === "literal";
@@ -1355,7 +1357,9 @@ function PropertyRow({
   }, [canRevealInputBindings, inputBindingsOpen]);
   // A single session must never be mounted into two editor engines at once. While the dialog owns the
   // text document, unmount the compact surface; closing remounts it from the same URI-scoped session.
-  const renderedValueEditor = expanded && editingMode === "text" ? null : valueEditor;
+  const renderedValueEditor = expanded && editingMode === "text"
+    ? <p className="wf-expression-editor-hint">Open in the large editor.</p>
+    : valueEditor;
   // Scalar editors own the caption on their outline. Keep the row caption for composite,
   // unavailable and third-party editors that have not opted into that presentation contract.
   const editorPresentsField = !rawJson && !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !expanded && (

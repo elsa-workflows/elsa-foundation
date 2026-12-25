@@ -6384,6 +6384,13 @@ fieldset.wf-container-variables {
   flex: none;
 }
 
+:is(.studio-field-caption-actions, .wf-output-row-header-meta) > .wf-sensitive-toggle.authored {
+  inline-size: auto;
+  padding-inline: 6px;
+  gap: 4px;
+  font-size: var(--studio-label-size);
+}
+
 .studio-field-caption-actions > .wf-choose-data-trigger:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 1px;

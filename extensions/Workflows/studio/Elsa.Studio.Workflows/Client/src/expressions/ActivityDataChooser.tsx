@@ -1,4 +1,3 @@
-import { StudioButton } from "@elsa-workflows/studio-ui";
 import {
   createContext,
   useCallback,
@@ -13,7 +12,7 @@ import {
   type RefObject
 } from "react";
 import { AlertTriangle, LocateFixed } from "lucide-react";
-import { AnchoredPopover, SkeletonRows } from "@elsa-workflows/studio-ui";
+import { AnchoredPopover, SkeletonRows, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import { authSessionEndedEvent, type StudioExpressionEditorProps } from "@elsa-workflows/studio-sdk";
 import { matchesMemberOffer, type ActivityDataBinding, ActivityDataContextResult, ActivityDataSourceFacts, ActivityDataTarget } from "./activityDataSelectionApi";
 import {
@@ -575,77 +574,79 @@ function WholeActivityResultReferenceEditor({ descriptor, value, disabled, initi
   }, []);
 
   return (
-    <div className="wf-data-reference" data-problem={problem ? "true" : undefined}>
-      {reference ? (
-        <p className="wf-data-reference-source">
-          <ActivityOutputIcon size={14} aria-hidden="true" />
-          <span>
-            <span className="wf-visually-hidden">Source: </span>
-            <strong>{producerLabel}</strong>
-            {disambiguation ? <span className="wf-data-reference-id"> · {disambiguation}</span> : null}
-            <span aria-hidden="true"> › </span>
-            <span className="wf-visually-hidden">, </span>
-            {outputLabel}
-          </span>
-        </p>
-      ) : null}
-      {preview?.operation === "NumericToString" && !problem ? (
-        <p className="wf-data-chooser-note">{preview.sourceType.alias} → {preview.targetType.alias} · automatic</p>
-      ) : null}
-      {problem ? (
-        <p className="wf-data-reference-problem">
-          <AlertTriangle size={13} aria-hidden="true" />
-          <span>{problem}</span>
-          {preview?.rejection && canSerializeJsonString && openConversion ? (
-            <StudioButton type="button" className="wf-data-reference-conversion" onClick={openConversion}>Choose conversion</StudioButton>
+    <StudioField label={inputLabel}>
+      <div className="wf-data-reference">
+        {reference ? (
+          <p className="wf-data-reference-source">
+            <ActivityOutputIcon size={14} aria-hidden="true" />
+            <span>
+              <span className="wf-visually-hidden">Source: </span>
+              <strong>{producerLabel}</strong>
+              {disambiguation ? <span className="wf-data-reference-id"> · {disambiguation}</span> : null}
+              <span aria-hidden="true"> › </span>
+              <span className="wf-visually-hidden">, </span>
+              {outputLabel}
+            </span>
+          </p>
+        ) : null}
+        {preview?.operation === "NumericToString" && !problem ? (
+          <p className="wf-data-chooser-note">{preview.sourceType.alias} → {preview.targetType.alias} · automatic</p>
+        ) : null}
+        {problem ? (
+          <p className="wf-data-reference-problem">
+            <AlertTriangle size={13} aria-hidden="true" />
+            <span>{problem}</span>
+            {preview?.rejection && canSerializeJsonString && openConversion ? (
+              <StudioButton type="button" className="wf-data-reference-conversion" onClick={openConversion}>Choose conversion</StudioButton>
+            ) : null}
+          </p>
+        ) : null}
+        <div className="wf-data-reference-actions">
+          {reference && producer && host?.revealActivity ? (
+            <StudioButton
+              type="button"
+              aria-label={`Go to ${producerLabel}${disambiguation ? ` · ${disambiguation}` : ""}`}
+              onClick={() => host.revealActivity?.(reference.producerNodeId)}
+            >
+              <LocateFixed size={13} aria-hidden="true" /> Go to
+            </StudioButton>
           ) : null}
-        </p>
-      ) : null}
-      <div className="wf-data-reference-actions">
-        {reference && producer && host?.revealActivity ? (
-          <StudioButton
-            type="button"
-            aria-label={`Go to ${producerLabel}${disambiguation ? ` · ${disambiguation}` : ""}`}
-            onClick={() => host.revealActivity?.(reference.producerNodeId)}
-          >
-            <LocateFixed size={13} aria-hidden="true" /> Go to
-          </StudioButton>
-        ) : null}
-        {canBrowse ? (
-          <StudioButton
-            ref={replaceRef}
-            type="button"
-            className="wf-data-reference-replace"
-            aria-label={reference ? `Replace data for ${inputLabel}` : `Choose data for ${inputLabel}`}
-            aria-haspopup="dialog"
-            aria-expanded={browsing}
-            onClick={() => (browsing ? closeBrowser("none") : setBrowsingFor(targetKey))}
-          >
-            {reference ? "Replace" : "Choose data"}
-          </StudioButton>
-        ) : null}
-        {!disabled ? (
-          <StudioButton type="button" aria-label={`Clear data for ${inputLabel}`} onClick={() => onChange(null)}>Clear</StudioButton>
+          {canBrowse ? (
+            <StudioButton
+              ref={replaceRef}
+              type="button"
+              className="wf-data-reference-replace"
+              aria-label={reference ? `Replace data for ${inputLabel}` : `Choose data for ${inputLabel}`}
+              aria-haspopup="dialog"
+              aria-expanded={browsing}
+              onClick={() => (browsing ? closeBrowser("none") : setBrowsingFor(targetKey))}
+            >
+              {reference ? "Replace" : "Choose data"}
+            </StudioButton>
+          ) : null}
+          {!disabled ? (
+            <StudioButton type="button" aria-label={`Clear data for ${inputLabel}`} onClick={() => onChange(null)}>Clear</StudioButton>
+          ) : null}
+        </div>
+        {browsing && host && canBrowse ? (
+          <ActivityDataBrowser
+            key={`${target.nodeId}\u001f${target.inputKey}`}
+            host={host}
+            target={target}
+            inputLabel={inputLabel}
+            anchorRef={replaceRef}
+            open={browsing}
+            current={reference}
+            onSelect={binding => {
+              // The ordinary row owns cross-role edits; other surfaces keep this editor's whole-output contract.
+              if (changeBinding) changeBinding(binding);
+              else if (binding.expressionType === activityResultSyntax) onChange(binding.value);
+            }}
+            onClose={closeBrowser}
+          />
         ) : null}
       </div>
-      {browsing && host && canBrowse ? (
-        <ActivityDataBrowser
-          key={`${target.nodeId}\u001f${target.inputKey}`}
-          host={host}
-          target={target}
-          inputLabel={inputLabel}
-          anchorRef={replaceRef}
-          open={browsing}
-          current={reference}
-          onSelect={binding => {
-            // The ordinary row owns cross-role edits; other surfaces keep this editor's whole-output contract.
-            if (changeBinding) changeBinding(binding);
-            else if (binding.expressionType === activityResultSyntax) onChange(binding.value);
-          }}
-          onClose={closeBrowser}
-        />
-      ) : null}
-    </div>
+    </StudioField>
   );
 }
 
@@ -736,7 +737,7 @@ function ActivityDataMemberReferenceEditor({ descriptor, syntax, value, disabled
   // A saved member the host cannot name (imported, applied as code, or authored before #6692) is flagged before publish refuses it.
   const unnameable = host?.plainMemberNames && !disabled && member?.memberPath.some(segment => !isPlainMemberName(segment)) ? plainMemberNameGuidance : null;
   const problem = focusedProblem ?? host?.findingsFor(target).map(describeReferenceFinding).find(text => text != null) ?? unnameable;
-  return <div className="wf-data-reference" data-problem={problem ? "true" : undefined}>
+  return <StudioField label={descriptor.displayName || descriptor.name}><div className="wf-data-reference">
     {text ? <p className="wf-data-reference-source"><ActivityOutputIcon size={14} aria-hidden="true" /><span><span className="wf-visually-hidden">Source: </span>{text}</span></p>
       : <p className="wf-data-reference-problem">This reference is not supported here. Its value is preserved.</p>}
     {description?.typeLabel ? <p className="wf-data-chooser-note">{description.typeLabel}</p> : member && member.kind !== "ActivityResultMember" ? <p className="wf-data-chooser-note">The member type is checked when the workflow runs.</p> : null}
@@ -750,7 +751,7 @@ function ActivityDataMemberReferenceEditor({ descriptor, syntax, value, disabled
     </div> : null}
     {canBrowse && browsingFor === targetKey ? <ActivityDataBrowser key={targetKey} host={host} target={target}
       inputLabel={descriptor.displayName || descriptor.name} anchorRef={replaceRef} open current={null} onSelect={changeBinding} onClose={close} /> : null}
-  </div>;
+  </div></StudioField>;
 }
 
 function memberRootProposal(member: NonNullable<ReturnType<typeof readActivityDataMemberReference>>): ActivityDataBinding {

@@ -121,7 +121,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await page.getByRole("combobox", { name: "Output Name", exact: true }).selectOption("ReviewData");
   const valueRow = page.locator(".wf-property-row").filter({ has: page.locator(".studio-field-label, .wf-property-row-header > span", { hasText: /^Value$/ }) });
   await valueRow.locator("button.wf-syntax-picker-trigger").click(); await page.getByRole("option", { name: /^Variable/ }).click();
-  await selectVariable(page.getByRole("combobox", { name: "Variable reference", exact: true }));
+  await selectVariable(valueRow.getByRole("combobox", { name: "Value", exact: true }));
   await captureInspector("output-picker", page.getByRole("combobox", { name: "Output Name", exact: true }));
   await taskNode.click(); await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
   await selectVariable(page.locator('select[aria-label="Capture Data into a variable"]'));
