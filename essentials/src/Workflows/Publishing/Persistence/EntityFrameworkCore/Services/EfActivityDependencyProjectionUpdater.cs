@@ -42,6 +42,7 @@ internal sealed class EfActivityDependencyProjectionUpdater(
     IActivityTemplateDependencyDiscovererRegistry discoverers,
     IActivityStructureService structureService,
     IActivityDependencyProjectionRebuilder rebuilder,
+    UnreadableUsageOwners unreadable,
     IIdentityGenerator identityGenerator,
     TimeProvider timeProvider,
     ILogger<EfActivityDependencyProjectionUpdater> logger)
@@ -69,12 +70,14 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         {
             var current = await activitiesDb.ActivityDependencyProjections.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Id == ActivityDependencyProjectionState.CurrentId, cancellationToken);
-            var next = await ReadAsync(current, everything || current is null, cancellationToken);
-            if (next is null)
-                return;
+            var failed = new HashSet<(string Kind, string Id, string? TenantId)>();
+            var next = await ReadAsync(current, everything || current is null, failed, cancellationToken);
             try
             {
-                await rebuilder.RebuildAsync(next, cancellationToken);
+                if (next is not null)
+                    await rebuilder.RebuildAsync(next, cancellationToken);
+                // Not before the view is stored: what was read again is only in there from now on.
+                unreadable.Replace(failed);
                 return;
             }
             // A publication, an upgrade or another host wrote the row after it was read here.
@@ -98,6 +101,7 @@ internal sealed class EfActivityDependencyProjectionUpdater(
     private async Task<ActivityDependencyProjectionRebuild?> ReadAsync(
         ActivityDependencyProjectionState? current,
         bool everything,
+        HashSet<(string Kind, string Id, string? TenantId)> failed,
         CancellationToken cancellationToken)
     {
         var startedAt = timeProvider.GetUtcNow();
@@ -110,7 +114,6 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         items.AddRange(published);
         var owners = await ListOwnersAsync(cancellationToken);
         var changed = everything || published.Length > 0 || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
-        var asOf = startedAt;
 
         foreach (var (key, owner) in owners)
         {
@@ -118,7 +121,7 @@ internal sealed class EfActivityDependencyProjectionUpdater(
             // The view has no rows for an owner that used no activity, so only its time tells whether it changed.
             var isCurrent = before.Length > 0
                 ? before[0].Owner.Revision == owner.Reference.Revision
-                : owner.ModifiedAt < current?.AsOf - Overlap;
+                : owner.ModifiedAt < current?.AsOf - Overlap && !unreadable.Contains(key);
             if (!everything && isCurrent)
             {
                 items.AddRange(before);
@@ -127,16 +130,15 @@ internal sealed class EfActivityDependencyProjectionUpdater(
 
             var after = await ReadOwnerAsync(owner.Reference, cancellationToken);
             changed |= after is not null && before.Length + after.Count > 0;
-            // Without rows only its time leads back to an owner that can't be read, so later refreshes keep looking back that far.
-            if (after is null && before.Length == 0 && owner.ModifiedAt < asOf)
-                asOf = owner.ModifiedAt;
+            if (after is null && before.Length == 0)
+                failed.Add(key);
             items.AddRange(after ?? before);
         }
 
         if (changed)
-            return new($"rebuild-{identityGenerator.Generate()}", checked((current?.Sequence ?? 0) + 1), asOf, items);
+            return new($"rebuild-{identityGenerator.Generate()}", checked((current?.Sequence ?? 0) + 1), startedAt, items);
         // The facts are the same, so readers keep their place in them. Only the period to look back moves on.
-        return asOf - current!.AsOf < Overlap ? null : new(current.RebuildId, current.Sequence, asOf, items);
+        return startedAt - current!.AsOf < Overlap ? null : new(current.RebuildId, current.Sequence, startedAt, items);
     }
 
     private async Task<Dictionary<(string Kind, string Id, string? TenantId), Owner>> ListOwnersAsync(CancellationToken cancellationToken)

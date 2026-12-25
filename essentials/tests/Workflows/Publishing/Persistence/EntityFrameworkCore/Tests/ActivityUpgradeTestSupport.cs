@@ -149,6 +149,7 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
         new ActivityTemplateDependencyDiscovererRegistry([new TestDependencyDiscoverer()]),
         new LeafStructureService(),
         PrivilegedDesign,
+        new UnreadableUsageOwners(),
         new SequentialIdentities("rebuild"),
         TimeProvider.System,
         NullLogger<EfActivityDependencyProjectionUpdater>.Instance);
