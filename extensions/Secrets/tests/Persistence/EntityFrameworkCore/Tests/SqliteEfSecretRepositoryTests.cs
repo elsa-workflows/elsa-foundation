@@ -686,7 +686,7 @@ public sealed class SqliteEfSecretRepositoryTests
         Payload = SecretPayload.FromValue(value)
     };
 
-    private sealed class SqliteFixture : IAsyncDisposable
+    internal sealed class SqliteFixture : IAsyncDisposable
     {
         private SqliteFixture(
             string path,

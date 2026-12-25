@@ -87,47 +87,51 @@ public sealed class InMemorySecretRepository : ISecretRepository
     public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(secret);
+        var added = NewRecord(secret);
         lock (_gate)
-            return new(TryAdd(secret) is not null);
+            return new(TryAdd(added));
     }
 
     public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(secret);
         var key = Key(secret.TenantId, secret.Name);
+        var saved = NewRecord(secret);
         lock (_gate)
         {
             if (expectedRevision is null)
-                return new(Saved(TryAdd(secret)));
+                return new(TryAdd(saved) ? Saved() : Conflict());
             if (!_secrets.TryGetValue(key, out var holder))
                 return new(new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound));
             if (!string.Equals(holder.Revision, expectedRevision, StringComparison.Ordinal))
-                return new(Saved(null));
+                return new(Conflict());
 
             // Taking the old state out first is what frees the name when the secret is saved as deleted.
             _secrets.Remove(key);
-            var saved = TryAdd(secret);
-            if (saved is null)
-                _secrets[key] = holder;
-            return new(Saved(saved));
+            if (TryAdd(saved))
+                return new(Saved());
+            _secrets[key] = holder;
+            return new(Conflict());
         }
 
-        static SecretRevisionSaveResult Saved(SecretRevisionedRecord? stored) => stored is null
-            ? new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict)
-            : new SecretRevisionSaveResult(SecretRevisionSaveStatus.Saved, stored.Revision);
+        SecretRevisionSaveResult Saved() => new(SecretRevisionSaveStatus.Saved, saved.Revision);
+        static SecretRevisionSaveResult Conflict() => new(SecretRevisionSaveStatus.Conflict);
     }
 
-    /// <summary>Stores a copy under a new revision, or nothing when another secret has the place.</summary>
-    private SecretRevisionedRecord? TryAdd(Secret secret)
+    /// <summary>A copy under a new revision. Made before anything stored changes, because copying can throw.</summary>
+    private static SecretRevisionedRecord NewRecord(Secret secret) => new(secret.Copy(), Guid.NewGuid().ToString("N"));
+
+    /// <summary>Stores the record, or nothing when another secret has the place.</summary>
+    private bool TryAdd(SecretRevisionedRecord record)
     {
+        var secret = record.Secret;
         var key = Key(secret.TenantId, secret.Name);
-        var stored = new SecretRevisionedRecord(secret.Copy(), Guid.NewGuid().ToString("N"));
         if (secret.Status != SecretStatus.Deleted)
-            return _secrets.TryAdd(key, stored) ? stored : null;
+            return _secrets.TryAdd(key, record);
 
         if (!_deleted.TryGetValue(key, out var deleted))
             _deleted[key] = deleted = new Dictionary<string, SecretRevisionedRecord>(StringComparer.Ordinal);
-        return deleted.TryAdd(secret.Id, stored) ? stored : null;
+        return deleted.TryAdd(secret.Id, record);
     }
 
     private static string Key(string tenantId, string name) => $"{tenantId.Length}:{tenantId}{name.ToLowerInvariant()}";

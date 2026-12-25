@@ -155,13 +155,8 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         {
             await context.SaveChangesAsync(cancellationToken);
         }
-        catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency))
-        {
-            context.ChangeTracker.Clear();
-            return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
-        }
-        catch (Exception exception)
-            when (expectedToken is null && EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey))
+        catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(
+            exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey))
         {
             context.ChangeTracker.Clear();
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
