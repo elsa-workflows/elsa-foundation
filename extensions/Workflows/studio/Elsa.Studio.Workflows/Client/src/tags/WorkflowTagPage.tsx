@@ -94,6 +94,7 @@ export function WorkflowTagPage({ context, tagId, navigate }: { context: StudioE
       discard();
       whenActive(() => {
         getNotifications().notify({ level: "success", title: `Saved tag ${result.name}` });
+        // Without the search of the list, which could hide the new tag on return.
         if (!tagId) navigate(workflowTagPath(result.id));
       });
     } catch (failure) {
