@@ -229,6 +229,11 @@
   display: none;
 }
 
+/* On a phone the tab names need the whole width of the panel. */
+.wf-instance-detail-workbench.run-layout-narrow .wf-instance-panel-title .studio-tab-icon {
+  display: none;
+}
+
 .wf-instance-canvas-shell > header {
   display: flex;
   min-height: 58px;

@@ -36,3 +36,13 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     await expect(selectedEntry).toHaveAttribute("aria-pressed", "true");
   });
 }
+
+test("the panel of a run shows all its tab names at 360px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&timeline-entries&run-variables&theme=light");
+  const timeline = await openRunEvents(page);
+  await timeline.getByRole("list", { name: "Run history events", exact: true }).getByRole("button").filter({ hasText: "Notify buyer" }).first().click();
+  const tabs = page.getByRole("tablist", { name: "Run details tabs", exact: true });
+  await expect(tabs.getByRole("tab")).toHaveText(["Activity", /^Issues/, "Variables", "Details"]);
+  expect(await tabs.evaluate(list => list.scrollWidth - list.clientWidth)).toBe(0);
+});
