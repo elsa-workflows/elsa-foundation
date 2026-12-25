@@ -22,9 +22,6 @@ public sealed class WorkflowsRuntimeStandaloneHttpFeatureTests
         new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
 
         Assert.Contains(services, d => d.ServiceType == typeof(IStartupTask));
-        Assert.DoesNotContain(services, d => d.ServiceType == typeof(IWorkflowTriggerIndexObserver));
-        Assert.DoesNotContain(services, d => d.ServiceType == typeof(IWorkflowTriggerIndexValidator));
-        Assert.DoesNotContain(services, d => d.ServiceType == typeof(IBookmarkLifecycleObserver));
         Assert.Contains(services, d => d.ServiceType == typeof(IHttpEndpointRoutesResolver));
         // The single serialization point every refresh routes through — registered once as a singleton (review fix).
         var synchronizer = Assert.Single(services, d => d.ServiceType == typeof(IHttpEndpointRouteTableSynchronizer));
@@ -35,8 +32,7 @@ public sealed class WorkflowsRuntimeStandaloneHttpFeatureTests
     [Fact]
     public void ConfigureServices_RegistersTheConvergencePump_WithTheConfiguredBound()
     {
-        // #2190: the observers fire only on the node that made a change, so without this pump an endpoint published on
-        // another node 404s here until a restart.
+        // Without this pump a trigger that another node changed answers 404 here until a restart.
         var services = new ServiceCollection();
 
         new WorkflowsRuntimeStandaloneHttpFeature

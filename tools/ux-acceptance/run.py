@@ -169,7 +169,7 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
     if composition == 'member-reads-off':
         backend.setdefault('WorkflowDesignValidations', {})['MemberReads'] = False
     if composition == 'minimal':
-        for key in ('HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
+        for key in ('JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
                     'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'):
             backend.pop(key, None)
         for key in ('JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'):
@@ -546,7 +546,7 @@ def validate_minimal_composition(observation, title):
     for feature in features:
         if feature.get('enabled'):
             visit(feature['id'])
-    optional = {'HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
+    optional = {'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
                 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
     if reached & optional or sorted(reached) != observation.get('mandatoryClosure'):
         raise ValueError('Minimal resolved graph retains optional backend features or mismatches its closure')

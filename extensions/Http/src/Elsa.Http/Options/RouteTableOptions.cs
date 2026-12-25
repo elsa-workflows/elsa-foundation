@@ -6,9 +6,7 @@ namespace Elsa.Http.Options;
 /// </summary>
 /// <remarks>
 /// <see cref="Services.RouteTableState"/> is registered once per child shell provider and supplies synchronization
-/// and the current generation to scoped route-table facades. The public route-table constructor still accepts
-/// <c>IMemoryCache</c> for source compatibility, but cache keys and process-global shell dictionaries do not
-/// participate in isolation or correctness.
+/// and the current generation to scoped route-table facades.
 /// </remarks>
 public sealed class RouteTableOptions
 {

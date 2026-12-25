@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.AspNetCore.Routing.Template;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -24,10 +23,8 @@ using Xunit;
 
 namespace Elsa.Http.Tests;
 
-public sealed class DynamicHttpRoutePublicationTests : IDisposable
+public sealed class DynamicHttpRoutePublicationTests
 {
-    private readonly MemoryCache _compatibilityCache = new(new MemoryCacheOptions());
-
     [Fact]
     public async Task Refresh_EnrichesLegacyRouteWithDynamicOwnerAndPublicDisposition()
     {
@@ -267,7 +264,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         services.AddSingleton(new ShellSettings { Id = new ShellId("orders-shell") });
         services.AddSingleton<EndpointDataSource>(new StaticEndpointDataSource(endpointBuilder.Build()));
         new HttpFeature(new ShellFeatureContext(new ShellSettings { Id = new ShellId("orders-shell") }, [])).ConfigureServices(services);
@@ -295,7 +291,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         services.AddSingleton(new ShellSettings { Id = new ShellId("orders-shell") });
         services.AddSingleton<EndpointDataSource>(new StaticEndpointDataSource(endpointBuilder.Build()));
         new HttpFeature(new ShellFeatureContext(new ShellSettings { Id = new ShellId("orders-shell") }, [])).ConfigureServices(services);
@@ -319,7 +314,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         services.AddSingleton(new ShellSettings { Id = new ShellId("orders-shell") });
         services.AddSingleton<EndpointDataSource>(new StaticEndpointDataSource(endpointBuilder.Build()));
         new HttpFeature(new ShellFeatureContext(new ShellSettings { Id = new ShellId("orders-shell") }, [])).ConfigureServices(services);
@@ -347,7 +341,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         services.AddSingleton(new ShellSettings { Id = new ShellId("orders-shell") });
         services.AddSingleton<EndpointDataSource>(new StaticEndpointDataSource(endpointBuilder.Build()));
         new HttpFeature(new ShellFeatureContext(new ShellSettings { Id = new ShellId("orders-shell") }, [])).ConfigureServices(services);
@@ -446,23 +439,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
         Assert.Equal("orders/{id}", Assert.Single(oldLease.Snapshot.Routes).Route);
         oldLease.Dispose();
         await oldLease.Drained.WaitAsync(TimeSpan.FromSeconds(1));
-    }
-
-    [Fact]
-    public async Task CacheEvictionCannotResetTheAuthoritativeSnapshotOrGeneration()
-    {
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var table = new RouteTable(cache, NullLogger<RouteTable>.Instance);
-        await table.Refresh([new HttpRouteData("orders") { Methods = ["GET"] }]);
-
-        cache.Compact(1.0);
-
-        using var beforeReplacement = ((IRouteTableSnapshotProvider)table).AcquireSnapshot();
-        Assert.Equal(1, beforeReplacement.Snapshot.Generation);
-        Assert.Equal("orders", Assert.Single(beforeReplacement.Snapshot.Routes).Route);
-        await table.Refresh([new HttpRouteData("payments") { Methods = ["GET"] }]);
-        using var afterReplacement = ((IRouteTableSnapshotProvider)table).AcquireSnapshot();
-        Assert.Equal(2, afterReplacement.Snapshot.Generation);
     }
 
     [Fact]
@@ -624,17 +600,13 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
     }
 
-    public void Dispose() => _compatibilityCache.Dispose();
-
     private RouteTable CreateTable(string shellId) =>
         new(
-            _compatibilityCache,
             NullLogger<RouteTable>.Instance,
             Microsoft.Extensions.Options.Options.Create(new RouteTableOptions { ShellDiscriminator = shellId }));
 
     private RouteTable CreateTable(string shellId, IHttpRouteManifestProvider staticManifestProvider, string publicationBasePath = "/workflows/http") =>
         new(
-            _compatibilityCache,
             NullLogger<RouteTable>.Instance,
             Microsoft.Extensions.Options.Options.Create(new RouteTableOptions { ShellDiscriminator = shellId }),
             staticManifestProvider,
@@ -662,7 +634,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         var settings = new ShellSettings { Id = new ShellId("orders-shell") };
         services.AddSingleton(settings);
         services.AddSingleton<EndpointDataSource>(new StaticEndpointDataSource(endpoints));
@@ -677,7 +648,6 @@ public sealed class DynamicHttpRoutePublicationTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         var settings = new ShellSettings { Id = new ShellId(shellId) };
         services.AddSingleton(settings);
         new HttpFeature(new ShellFeatureContext(settings, [])).ConfigureServices(services);

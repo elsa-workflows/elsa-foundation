@@ -5,7 +5,6 @@ Elsa.Expressions.Api
 Elsa.Expressions.JavaScript
 Elsa.Expressions.JavaScript.Jint
 Elsa.Expressions.Liquid
-Elsa.Http.JavaScript
 Elsa.Workflows.Design.JavaScript
 Elsa.Workflows.Runtime.JavaScript
 Elsa3.Activities.Design.Import

@@ -283,7 +283,7 @@ try {
     $shells = Get-Content $shellPath -Raw | ConvertFrom-Json -AsHashtable
     $features = $shells.CShells.Shells.default.Features
     $features['ActivityDataSelectionProofTypes'] = @{}
-    foreach ($key in @('HttpJavaScript','JavaScriptActivities','JavaScriptEndpoints','JavaScriptExpressions','JavaScriptJintEngine','JavaScriptWorkflowsDesign','Liquid')) { $features.Remove($key) }
+    foreach ($key in @('JavaScriptActivities','JavaScriptEndpoints','JavaScriptExpressions','JavaScriptJintEngine','JavaScriptWorkflowsDesign','Liquid')) { $features.Remove($key) }
     $shells | ConvertTo-Json -Depth 100 | Set-Content $shellPath
     Copy-Item $shellPath (Join-Path $EvidenceDirectory 'shells.json')
     $environment = @{ DOTNET_PROCESSOR_COUNT = '2' }

@@ -1,11 +1,9 @@
 using Elsa.Events.Core.Contracts;
 using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
 using Elsa.Http.Services;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http.Contracts;
 using Elsa.Workflows.Runtime.Http.Models;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -70,13 +68,12 @@ public sealed class StandaloneTriggerRouteObserverTests
     {
         private readonly ServiceProvider provider;
         private readonly IServiceScope scope;
-        private readonly MemoryCache cache = new(new MemoryCacheOptions());
         internal readonly Resolver Resolver = new();
         internal IRouteTable Routes { get; }
         internal IEventHandler<StandaloneTriggerResourceCommitted> Handler { get; }
         internal Fixture()
         {
-            Routes = new RouteTable(cache, NullLogger<RouteTable>.Instance);
+            Routes = new RouteTable(NullLogger<RouteTable>.Instance);
             var services = new ServiceCollection().AddLogging();
             new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
             services.AddSingleton(Routes);
@@ -85,21 +82,18 @@ public sealed class StandaloneTriggerRouteObserverTests
             scope = provider.CreateScope();
             Handler = scope.ServiceProvider.GetRequiredService<IEventHandler<StandaloneTriggerResourceCommitted>>();
         }
-        public void Dispose() { scope.Dispose(); provider.Dispose(); cache.Dispose(); }
+        public void Dispose() { scope.Dispose(); provider.Dispose(); }
     }
     private sealed class Resolver : IHttpEndpointRoutesResolver
     {
         internal string Template = "orders";
         internal bool Fail;
         internal int Reads;
-        public ValueTask<IReadOnlyCollection<HttpRouteData>> ResolveRoutesAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyCollection<HttpRouteData>>([new(Template)]);
-        public async ValueTask<HttpEndpointRouteSet> ResolveRouteSetAsync(CancellationToken cancellationToken = default) => new(await ResolveRoutesAsync(cancellationToken), Template);
-        public ValueTask<string> ResolveRouteFingerprintAsync(CancellationToken cancellationToken = default)
+        public ValueTask<HttpEndpointRouteSet> ResolveRouteSetAsync(CancellationToken cancellationToken = default)
         {
             Reads++;
             if (Fail) throw new IOException("Owned committed-route read failure");
-            return ValueTask.FromResult(Template);
+            return ValueTask.FromResult(new HttpEndpointRouteSet([new(Template)], Template));
         }
     }
 }

@@ -2,11 +2,7 @@ using Elsa.Http.Core.Models;
 
 namespace Elsa.Http.Core.Contracts;
 
-/// <summary>
-/// Implement this to control what to return to the client in case an unhandled exception occurs while dispatching
-/// an inbound HTTP request. Contract lives in <c>Elsa.Http.Core</c>; the default
-/// implementation ships from <c>Elsa.Workflows.Runtime.Http</c>.
-/// </summary>
+/// <summary>Writes the response for a request to a workflow HTTP endpoint that timed out or faulted.</summary>
 public interface IHttpEndpointFaultHandler
 {
     ValueTask HandleAsync(HttpEndpointFaultContext context);

@@ -21,7 +21,6 @@
   "ActivitiesScripting": "JTest suites: RunJavaScript",
   "JavaScriptWorkflowsDesign": "Studio designer: JavaScript type definitions for the expression editor",
   "Http": "HTTP suites: the HTTP request and response model",
-  "HttpJavaScript": "HTTP suites: JavaScript access to the HTTP request in converted expressions",
   "KernelActivitiesHttp": "HTTP suites and most others: HttpEndpoint and WriteHttpResponse, served under /workflows/http",
   "ActivitiesRuntimeHosting": "JTest suites: the activity catalog and descriptors every activity is authored and published against",
   "ActivitiesPrimitives": "JTest suites: WriteLine, PublishEvent and the Event trigger (events suite)",

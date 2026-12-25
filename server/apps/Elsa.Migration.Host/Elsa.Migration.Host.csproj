@@ -66,7 +66,6 @@
     <!-- Http -->
     <ProjectReference Include="../../../extensions/Http/src/Activities/Elsa.Activities.Http.csproj" />
     <ProjectReference Include="../../../extensions/Http/src/Elsa.Http/Elsa.Http.csproj" />
-    <ProjectReference Include="../../../extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj" />
     <ProjectReference Include="../../../extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj" />
     <!-- Locking -->
     <ProjectReference Include="../../../essentials/src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj" />

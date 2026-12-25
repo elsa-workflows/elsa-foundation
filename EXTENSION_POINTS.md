@@ -77,7 +77,7 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| HTTP (downloadable content handlers) | [`extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md`](extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md) |
+| HTTP (route table, body parsing, response content) | [`extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md`](extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md) |
 
 ### API
 

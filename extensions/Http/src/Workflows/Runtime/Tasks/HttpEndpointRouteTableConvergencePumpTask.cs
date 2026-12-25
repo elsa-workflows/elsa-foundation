@@ -7,17 +7,12 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Workflows.Runtime.Http.Tasks;
 
 /// <summary>
-/// Recurring pump that keeps this node's HTTP route table converged with the durable index when another node publishes
-/// an endpoint or suspends on, or resumes from, an HTTP bookmark (#2190). The observers that refresh the table fire only
-/// on the node that made the change, so every node runs this pump: each tick calls
-/// <see cref="IHttpEndpointRouteTableSynchronizer.ConvergeAsync"/>, which reads the stimulus identities alone and rebuilds
-/// the table only when they no longer match what it was built from. Failure backoff comes from
-/// <see cref="BackoffSweepWorkerTask"/>.
+/// Keeps this node's HTTP route table in line with standalone triggers that another node changed. The observer that
+/// refreshes the table runs only on the node that made the change, so every node also runs this check.
 /// </summary>
 /// <remarks>
-/// Only this pump's own cancellation (the shell stopping) escapes as cancellation. Any other
-/// <see cref="OperationCanceledException"/>, such as a provider command timeout, is a failed check: it is logged and
-/// widens the interval, rather than passing for a shutdown and leaving the table stale with nothing logged.
+/// Only the shell stopping ends a check as cancellation. Any other <see cref="OperationCanceledException"/>, such as a
+/// provider command timeout, is a failed check: it is logged and widens the interval.
 /// </remarks>
 public sealed class HttpEndpointRouteTableConvergencePumpTask(
     IHttpEndpointRouteTableSynchronizer synchronizer,
@@ -31,7 +26,7 @@ public sealed class HttpEndpointRouteTableConvergencePumpTask(
     protected override async Task SweepAsync(CancellationToken cancellationToken)
     {
         if (await synchronizer.ConvergeAsync(cancellationToken))
-            Logger.LogDebug("HTTP route table refreshed: the durable endpoint index changed since the last refresh");
+            Logger.LogDebug("HTTP route table refreshed: the reserved routes changed since the last refresh");
     }
 
     protected override void OnSweepFailed(Exception exception, int consecutiveFailures, TimeSpan backoffInterval) =>
