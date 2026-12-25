@@ -44,6 +44,8 @@ answered neither question about a step, its inputs and its outputs, and needed h
   (`EchoedToOutput`), and then its input and result are withheld together. For any other activity the author marks the output.
 - A workflow answers for its own inputs. A workflow that receives a secret from another workflow has to mark that input, because
   the two are published apart from each other.
+- **The message of a failure is not a recorded value, so nothing is withheld from it.** An author who puts a secret in it shows
+  the secret to everyone with `workflows/activity-executions:inspect-values`. Without that permission the message is redacted.
 
 ### Where it is kept
 
