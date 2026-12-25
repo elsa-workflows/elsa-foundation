@@ -4,8 +4,8 @@
   "freshness_rule": "Maps are fresh when regenerating them reproduces every committed file byte for byte. Verify with: dotnet run --project tools/maps/Elsa.Maps.Generator -- check.",
   "counts": {
     "source_projects": 224,
-    "test_projects": 187,
-    "direct_project_references": 2155,
+    "test_projects": 191,
+    "direct_project_references": 2163,
     "direct_package_references": 1705,
     "feature_classes": 140,
     "specs": 210

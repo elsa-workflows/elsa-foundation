@@ -10386,6 +10386,35 @@
       ]
     },
     {
+      "path": "essentials/tests/ActorFoundation/Runtime/Conformance/Elsa.ActorFoundation.Runtime.Conformance.csproj",
+      "name": "Elsa.ActorFoundation.Runtime.Conformance",
+      "kind": "test",
+      "domain": "Elsa.ActorFoundation",
+      "sub_domain": "Runtime.Conformance",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Hosting",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.WorkflowActor",
+          "path": "essentials/src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Store.Conformance",
+          "path": "essentials/tests/ActorFoundation/Store/Conformance/Elsa.ActorFoundation.Store.Conformance.csproj"
+        }
+      ]
+    },
+    {
       "path": "essentials/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj",
       "name": "Elsa.ActorFoundation.Simulation",
       "kind": "test",
@@ -10430,7 +10459,7 @@
         {
           "type": "internal",
           "id": "Kernel.Statecharts",
-          "path": "prototypes/kernel-model/models/Statecharts/Kernel.Statecharts.csproj"
+          "path": "essentials/tests/Workflows/Runtime/Statecharts/Model/Elsa.Workflows.Runtime.Statecharts.Model.csproj"
         }
       ]
     },
@@ -10455,6 +10484,54 @@
           "type": "internal",
           "id": "Elsa.ActorFoundation.TestSupport",
           "path": "essentials/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj"
+        }
+      ]
+    },
+    {
+      "path": "essentials/tests/ActorFoundation/Store/ConformanceRun/Elsa.ActorFoundation.Store.ConformanceRun.csproj",
+      "name": "Elsa.ActorFoundation.Store.ConformanceRun",
+      "kind": "test",
+      "domain": "Elsa.ActorFoundation",
+      "sub_domain": "Store.ConformanceRun",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Kernel.Store.Conformance",
+          "path": "essentials/tests/ActorFoundation/Store/Conformance/Elsa.ActorFoundation.Store.Conformance.csproj"
+        }
+      ]
+    },
+    {
+      "path": "essentials/tests/ActorFoundation/Store/EngineRun/Elsa.ActorFoundation.Store.EngineRun.csproj",
+      "name": "Elsa.ActorFoundation.Store.EngineRun",
+      "kind": "test",
+      "domain": "Elsa.ActorFoundation",
+      "sub_domain": "Store.EngineRun",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Hosting",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Kernel.Workflows",
+          "path": "essentials/tests/ActorFoundation/Legacy/Workflows/Elsa.ActorFoundation.Legacy.Workflows.csproj"
         }
       ]
     },
@@ -18364,6 +18441,25 @@
       ]
     },
     {
+      "path": "essentials/tests/Workflows/Runtime/Statecharts/Model/Elsa.Workflows.Runtime.Statecharts.Model.csproj",
+      "name": "Elsa.Workflows.Runtime.Statecharts.Model",
+      "kind": "test",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Runtime.Statecharts.Model",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.Model.Contracts",
+          "path": "essentials/src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj"
+        }
+      ]
+    },
+    {
       "path": "essentials/tests/Workflows/Runtime/Statecharts/Native/Elsa.Workflows.Runtime.Statecharts.Native.csproj",
       "name": "Elsa.Workflows.Runtime.Statecharts.Native",
       "kind": "test",
@@ -18383,7 +18479,7 @@
         {
           "type": "internal",
           "id": "Kernel.Statecharts",
-          "path": "prototypes/kernel-model/models/Statecharts/Kernel.Statecharts.csproj"
+          "path": "essentials/tests/Workflows/Runtime/Statecharts/Model/Elsa.Workflows.Runtime.Statecharts.Model.csproj"
         }
       ]
     },
