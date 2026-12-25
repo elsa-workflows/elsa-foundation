@@ -467,6 +467,7 @@ FodyWeavers.xsd
 *.db
 *.db-shm
 *.db-wal
+*.db.host-lock
 
 # Elsa Copilot local session state (runtime cache, not source)
 **/.elsa/copilot/session-state/
