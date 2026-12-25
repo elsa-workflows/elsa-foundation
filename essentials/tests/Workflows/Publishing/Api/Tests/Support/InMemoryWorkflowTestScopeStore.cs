@@ -1,17 +1,12 @@
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
-namespace Elsa.Workflows.Runtime.Persistence.TestScopes;
+namespace Elsa.Workflows.Publishing.Api.Tests.Support;
 
-/// <summary>Process-local scope lifecycle shared by standalone callers and checkpoint-backed storage.</summary>
-internal sealed class InMemoryWorkflowTestScopeLifecycleStore(
-    object syncRoot,
-    SemaphoreSlim writeGate,
-    Dictionary<string, WorkflowTestScopeRecord> scopes) : IWorkflowTestScopeStore
+internal sealed class InMemoryWorkflowTestScopeStore : IWorkflowTestScopeStore
 {
-    public InMemoryWorkflowTestScopeLifecycleStore() : this(new object(), new SemaphoreSlim(1, 1), new(StringComparer.Ordinal))
-    {
-    }
+    private readonly object _gate = new();
+    private readonly Dictionary<string, WorkflowTestScopeRecord> _scopes = new(StringComparer.Ordinal);
 
     public ValueTask<WorkflowTestScopeRecord> CreateAsync(
         WorkflowTestScope scope,
@@ -20,11 +15,11 @@ internal sealed class InMemoryWorkflowTestScopeLifecycleStore(
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        lock (syncRoot)
+        lock (_gate)
         {
-            scopes.TryGetValue(scope.ScopeId, out var existing);
+            _scopes.TryGetValue(scope.ScopeId, out var existing);
             var record = WorkflowTestScopeTransitions.Create(existing, scope, createdAt);
-            scopes[scope.ScopeId] = record;
+            _scopes[scope.ScopeId] = record;
             return ValueTask.FromResult(record);
         }
     }
@@ -35,34 +30,26 @@ internal sealed class InMemoryWorkflowTestScopeLifecycleStore(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scopeId);
         cancellationToken.ThrowIfCancellationRequested();
-        lock (syncRoot)
+        lock (_gate)
         {
-            scopes.TryGetValue(scopeId, out var record);
+            _scopes.TryGetValue(scopeId, out var record);
             return ValueTask.FromResult(record);
         }
     }
 
-    public async ValueTask<WorkflowTestScopeCloseResult> CloseAsync(
+    public ValueTask<WorkflowTestScopeCloseResult> CloseAsync(
         WorkflowTestScopeCloseRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        await writeGate.WaitAsync(cancellationToken);
-        try
+        lock (_gate)
         {
-            lock (syncRoot)
-            {
-                scopes.TryGetValue(request.ScopeId, out var existing);
-                var result = WorkflowTestScopeTransitions.Close(existing, request);
-                if (result.Record is not null)
-                    scopes[request.ScopeId] = result.Record;
-                return result;
-            }
-        }
-        finally
-        {
-            writeGate.Release();
+            _scopes.TryGetValue(request.ScopeId, out var existing);
+            var result = WorkflowTestScopeTransitions.Close(existing, request);
+            if (result.Record is not null)
+                _scopes[request.ScopeId] = result.Record;
+            return ValueTask.FromResult(result);
         }
     }
 
@@ -73,12 +60,12 @@ internal sealed class InMemoryWorkflowTestScopeLifecycleStore(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scopeId);
         cancellationToken.ThrowIfCancellationRequested();
-        lock (syncRoot)
+        lock (_gate)
         {
-            if (!scopes.TryGetValue(scopeId, out var existing))
+            if (!_scopes.TryGetValue(scopeId, out var existing))
                 throw new InvalidOperationException("The workflow test scope was not found for closure completion.");
             var record = WorkflowTestScopeTransitions.Complete(existing, completedAt);
-            scopes[scopeId] = record;
+            _scopes[scopeId] = record;
             return ValueTask.FromResult(record);
         }
     }
@@ -90,9 +77,9 @@ internal sealed class InMemoryWorkflowTestScopeLifecycleStore(
         ArgumentNullException.ThrowIfNull(query);
         query.Validate();
         cancellationToken.ThrowIfCancellationRequested();
-        lock (syncRoot)
+        lock (_gate)
         {
-            var candidates = scopes.Values
+            var candidates = _scopes.Values
                 .Where(record => query.State is { } state
                     ? record.State == state
                     : record.State == WorkflowTestScopeState.Closing ||

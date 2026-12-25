@@ -15,7 +15,6 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
-using Elsa.Workflows.Runtime.Persistence.TestScopes;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Microsoft.Extensions.Time.Testing;
@@ -401,7 +400,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             new WorkflowExecutableHasher(),
             artifacts,
             dispatcher,
-            WorkflowTestScopeStoreFactory.CreateInMemory(),
+            new InMemoryWorkflowTestScopeStore(),
             new FixedPartitionAccessor(),
             receipts,
             new DefaultActivityDraftTestRunCancellationPolicy(),

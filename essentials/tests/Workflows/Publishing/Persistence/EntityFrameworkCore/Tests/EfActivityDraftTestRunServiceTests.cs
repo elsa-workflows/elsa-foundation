@@ -24,7 +24,6 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
-using Elsa.Workflows.Runtime.Persistence.TestScopes;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
@@ -191,7 +190,7 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
                     new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(SerializationServices.TypeRegistry()),
                     new RuntimeOutputCaptureCompiler()),
                 new Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher(), Artifacts, Dispatcher,
-                WorkflowTestScopeStoreFactory.CreateInMemory(), new Partition(), Receipts, new DefaultActivityDraftTestRunCancellationPolicy(), clock,
+                new InMemoryWorkflowTestScopeStore(), new Partition(), Receipts, new DefaultActivityDraftTestRunCancellationPolicy(), clock,
                 new WorkflowExecutableRootWriteLeaseManager(Artifacts, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock),
                 (IActivityDefinitionVersionPublicationStore)definitions, new NoEvidence(),
                 new WorkflowExecutableInputValidator(SerializationServices.TypeRegistry()));

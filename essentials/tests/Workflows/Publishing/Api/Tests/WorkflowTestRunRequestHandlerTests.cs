@@ -34,7 +34,6 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHosting;
-using Elsa.Workflows.Runtime.Persistence.TestScopes;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -51,7 +50,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
     private readonly InMemoryWorkflowExecutableStore _executableStore = new();
     private readonly InMemoryWorkflowExecutableSourceReferenceStore _sourceReferenceStore = new();
-    private readonly IWorkflowTestScopeStore _testScopeStore = WorkflowTestScopeStoreFactory.CreateInMemory();
+    private readonly IWorkflowTestScopeStore _testScopeStore = new InMemoryWorkflowTestScopeStore();
     private readonly InMemoryWorkflowTestRunStore _testRunStore;
 
     public WorkflowTestRunRequestHandlerTests() =>
@@ -1067,7 +1066,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     private static InMemoryWorkflowTestRunStore CreateTestRunStore(IWorkflowTestScopeStore? scopeStore = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IWorkflowTestScopeStore>(scopeStore ?? WorkflowTestScopeStoreFactory.CreateInMemory());
+        services.AddSingleton<IWorkflowTestScopeStore>(scopeStore ?? new InMemoryWorkflowTestScopeStore());
         var provider = services.BuildServiceProvider();
         return new InMemoryWorkflowTestRunStore(provider.GetRequiredService<IServiceScopeFactory>());
     }
