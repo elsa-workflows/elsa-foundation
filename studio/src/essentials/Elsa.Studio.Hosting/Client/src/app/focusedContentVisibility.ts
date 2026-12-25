@@ -92,7 +92,8 @@ function createFocusObserver(document: Document) {
 
   const reveal = () => {
     const focused = document.activeElement;
-    if (!(focused instanceof view.HTMLElement) || !focused.getClientRects().length
+    // Only code can focus an element with a negative tab index, such as a page that has just opened. That code decides the scroll position.
+    if (!(focused instanceof view.HTMLElement) || focused.tabIndex < 0 || !focused.getClientRects().length
       || ![...roots.keys()].some(root => root.contains(focused) && root.getClientRects().length)) {
       release();
       return;

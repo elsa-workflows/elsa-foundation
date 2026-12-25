@@ -97,6 +97,15 @@ test("choosing Home on a phone closes the page list that is open", async ({ page
   await expect(pages(page, "Build")).toHaveCount(0);
 });
 
+test("a settings page longer than a phone opens at its top", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/studio-look.html?screen=appearance");
+  await expect(page.getByRole("region", { name: "Appearance", exact: true })).toBeFocused();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.locator("main.content").evaluate(element => element.scrollTop)).toBe(0);
+  await expect(page.locator(".topbar")).toBeInViewport({ ratio: 1 });
+});
+
 test("a phone's top bar leads back to the page above", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/studio-shell.html?composition=sequence");
