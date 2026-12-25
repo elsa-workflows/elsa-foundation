@@ -27,7 +27,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
     private static readonly ReadabilityEntry[] PublishingFamilies =
     [
         new(PublishingLedgerEfModule.SchemaFamily, Publishing, [PublishingLedgerEfModule.LegacyContentSchemaVersion, PublishingLedgerEfModule.ContentSchemaVersion]),
-        new(PublishingPolicyProjectionEfModule.SchemaFamily, Publishing, [PublishingPolicyProjectionEfModule.SchemaVersion]),
+        new(PublishingPolicyEfModule.SchemaFamily, Publishing, [PublishingPolicyEfModule.SchemaVersion]),
         new(PublishingSnapshotReviewEfModule.SchemaFamily, Publishing, [PublishingSnapshotReviewEfModule.SchemaVersion])
     ];
 

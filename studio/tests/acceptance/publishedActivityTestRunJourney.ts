@@ -167,7 +167,7 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
     await source.getByRole("button", { name: "Choose value", exact: true }).click();
     await source.getByRole("button", { name: "Change value source", exact: true }).click();
     await source.getByRole("combobox", { name: "Expression type", exact: true }).selectOption("Input");
-    await source.getByRole("combobox", { name: "Input reference", exact: true }).selectOption("note");
+    await source.getByRole("combobox", { name: outputName, exact: true }).selectOption("note");
     await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   }
 

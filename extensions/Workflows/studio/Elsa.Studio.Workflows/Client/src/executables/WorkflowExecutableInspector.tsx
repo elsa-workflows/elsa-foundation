@@ -2,9 +2,9 @@ import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, Background, type Edge, type Node } from "@xyflow/react";
-import { AlertCircle, Fingerprint, ListTree, RotateCcw, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
+import { AlertCircle, Fingerprint, ListTree, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioWeaverRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import { StudioResultState, CopyableIdentifier, StudioShellBreadcrumbs, StudioButton, StudioTimestamp, TechnicalDetails } from "@elsa-workflows/studio-ui";
+import { StudioResultState, CopyableIdentifier, StudioShellBreadcrumbs, StudioButton, StudioRefreshControl, StudioTimestamp, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { getDefinition } from "../workflow-model/workflowDesignApi";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { getExecutable, getExecutableInputSources } from "../runs/runtimeApi";
@@ -164,16 +164,18 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     return () => { loadId.current++; };
   }, [load]);
 
-  const currentData = state === "ready" && data?.context === context && data.detail.artifactId === artifactId
+  // The toolbar keeps the executable during a refresh, so that its buttons stay in place while they are off.
+  const toolbarData = data?.context === context && data.detail.artifactId === artifactId
     && data.requestedSourceReferenceId === sourceReferenceId ? data : null;
-  const chosenReference = useMemo(() => findChosenReference(currentData?.detail ?? null), [currentData]);
+  const currentData = state === "ready" ? toolbarData : null;
+  const chosenReference = useMemo(() => findChosenReference(toolbarData?.detail ?? null), [toolbarData]);
   const requestedDefinitionId = chosenReference?.definitionId?.trim() || null;
   const currentSourceDefinition: SourceDefinitionState = sourceDefinition.definitionId === requestedDefinitionId
     ? sourceDefinition
     : requestedDefinitionId
       ? { status: "loading", definitionId: requestedDefinitionId }
       : { status: "absent", definitionId: null };
-  const currentDefinitionName = currentData && chosenReference && currentSourceDefinition.status === "ready"
+  const currentDefinitionName = chosenReference && currentSourceDefinition.status === "ready"
     ? currentSourceDefinition.definition.name
     : null;
   const pageTitle = formatExecutableInspectorPageTitle(
@@ -219,7 +221,8 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     }
 
     let cancelled = false;
-    setSourceDefinition({ status: "loading", definitionId });
+    setSourceDefinition(current => current.status === "ready" && current.definitionId === definitionId
+      ? current : { status: "loading", definitionId });
     getDefinition(context, definitionId).then(
       details => { if (!cancelled) setSourceDefinition({ status: "ready", definitionId, definition: details.definition, draft: details.draft ?? null }); },
       error => {
@@ -231,7 +234,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     );
 
     return () => { cancelled = true; };
-  }, [chosenReference?.definitionId, context]);
+  }, [chosenReference, context]); // Every load brings a new reference object, so a refresh looks the definition up again.
 
   const graph = useMemo(
     () => data ? buildExecutableActivityGraph(
@@ -301,23 +304,25 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
           <h2 className="wf-editor-title"><strong title={pageTitle}>{pageTitle}</strong></h2></>}
         metadata={chosenReference ? <span className="wf-executable-header-meta">{formatExecutableSourceKind(chosenReference.sourceKind)} · {formatReferenceScope(chosenReference.scope)}</span> : null}
         actions={<>
-          <StudioButton type="button" size="sm" aria-label="Refresh executable" title="Refresh executable" onClick={() => void load()}><RotateCcw size={14} /> Refresh</StudioButton>
-          {currentData ? (
+          <StudioRefreshControl refresh={{ id: "executable", label: "Refresh executable", onRefresh: load }} />
+          {toolbarData ? (
             <ExecutableRunButton
               target={publishedRunTarget}
               runningArtifactId={executableRun.runningArtifactId}
               iconSize={14}
               variant="primary"
+              disabled={state === "loading"}
               onRequest={executableRun.request}
             />
           ) : null}
-          {currentData && explainAction ? (
-            <StudioButton type="button" onClick={explain}><Sparkles size={13} /> Explain</StudioButton>
+          {toolbarData && explainAction ? (
+            <StudioButton type="button" disabled={state === "loading"} onClick={explain}><Sparkles size={13} /> Explain</StudioButton>
           ) : null}
-          {currentData ? (
+          {toolbarData ? (
             <SourceDefinitionAction
               reference={chosenReference}
               sourceDefinition={currentSourceDefinition}
+              disabled={state === "loading"}
               onOpen={openSourceDefinition}
             />
           ) : null}
@@ -739,9 +744,10 @@ function readFullBindingValue(binding: WorkflowExecutableInputBinding): string |
   return null;
 }
 
-function SourceDefinitionAction({ reference, sourceDefinition, onOpen }: {
+function SourceDefinitionAction({ reference, sourceDefinition, disabled, onOpen }: {
   reference: WorkflowExecutableReference | null;
   sourceDefinition: SourceDefinitionState;
+  disabled: boolean;
   onOpen(): void;
 }) {
 
@@ -750,7 +756,7 @@ function SourceDefinitionAction({ reference, sourceDefinition, onOpen }: {
   return (
     <StudioButton
       type="button"
-      disabled={!!disabledReason}
+      disabled={disabled || !!disabledReason}
       title={disabledReason ?? undefined}
       aria-label={disabledReason ? `Open source definition unavailable: ${disabledReason}` : "Open source definition"}
       onClick={onOpen}

@@ -47,10 +47,10 @@ Expect two passing tests. With `Start = 5`, `End = 0` and `Step = -1`, the last 
 - **Inner loop:** run the affected provider test project as a whole. The [solution-filter guide](../reference/developer-solution-filters.md) identifies the Testcontainers-backed profile; those tests need Docker. Use the E2E guide for persistence behavior exercised through a rebuilt Workbench.
 - **Evidence:** Foundation PR CI runs no Testcontainers suite. The EF container matrix and the Secrets/PostgreSQL composition job run in `CI`'s nightly schedule and on manual dispatch only (#2632), not as a required PR check. Run the affected provider suite locally, or dispatch `CI` on the branch, and record the result; do not use the nightly's existence as evidence for an affected suite that did not run.
 
-### Kernel prototype
+### Workflow engine
 
-- **Inner loop:** build and run the standalone kernel model under `prototypes/kernel-model` as its README describes; it has its own projects and no server consumer.
-- **Evidence:** the `Kernel` workflow (not a required check) runs its gate on a PR that changes the kernel model or the engine's actor foundation, and the larger sizes nightly. Run either on a branch with `gh workflow run kernel.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
+- **Inner loop:** run the engine check that covers the change; see the [engine checks](../../essentials/tests/ActorFoundation/README.md).
+- **Evidence:** the `Kernel` workflow (not a required check) runs its gate on a PR that changes the engine, and the larger sizes nightly. Run either on a branch with `gh workflow run kernel.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
 
 ### Cross-repository change
 

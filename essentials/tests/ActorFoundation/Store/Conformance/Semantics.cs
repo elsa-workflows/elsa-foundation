@@ -673,7 +673,7 @@ public static class Semantics
             Context.Equal(s3, (await c.S.FindSubscriptionsAsync("k2")).Single(), "k2");
             Context.Equal(0, (await c.S.FindSubscriptionsAsync("k3")).Count, "a key nobody waits for");
         }),
-        // FINDINGS 25.2 (M6): required since round 4; they were reference cases where the contract was silent.
+        // Subscriptions are idempotent.
         new("subscriptions: subscribing twice keeps one", Level.Required, async c =>
         {
             var lease = await c.Take(0);
@@ -1201,7 +1201,7 @@ public static class Semantics
                 var chunk = survivors.Skip(at).Take(125).Select(id => Make.Delete(id, 1)).ToList();
                 await c.Lands(() => c.Commit(0, lease.Epoch, 1450 + at, chunk));
             }
-            // Single-turn recreation commands isolate the projection page from the MySQL batch-write defect recorded in FINDINGS 25.7.
+            // Single-turn recreation commands isolate the projection page from the MySQL provider's batch-write defect.
             for (var at = 0; at < survivors.Count; at++)
                 await c.Lands(() => c.Commit(0, lease.Epoch, 1700 + at, [Make.New(survivors[at])]));
             var mixed = await c.S.ReadJournalAsync(0, 1450, 1000);
@@ -1266,7 +1266,7 @@ public static class Semantics
         }),
         new("fence: a stale owner's delete, unsubscribe and hold after its successor's commit answer 'not landed' and write nothing", Level.Required, async c =>
         {
-            // ENGINES.md E1, MONGO.md M5, for the writes round 3 added: with the fence in the batch the stale journal row
+            // With the fence in the batch the stale journal row
             // meets the successor's first, and the store must still answer as the fence, not with a key violation.
             await c.S.AddAsync(Make.M("m", 0));
             var old = await c.Take(0);

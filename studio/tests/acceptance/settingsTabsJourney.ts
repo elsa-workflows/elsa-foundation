@@ -135,9 +135,9 @@ async function checkFeedIconActions(page: Page, section: Locator, capture: (name
   const deleteButton = feeds.getByRole("button", { name: /^Delete / }).first();
 
   // Measure the page's icon actions first: the modal Edit feed dialog takes them out of the accessibility tree.
-  for (const button of [refresh, edit, deleteButton]) {
-    await expect(button).toHaveCSS("width", "28px");
-    await expect(button).toHaveCSS("height", "28px");
+  for (const [button, size] of [[refresh, "32px"], [edit, "28px"], [deleteButton, "28px"]] as const) {
+    await expect(button).toHaveCSS("width", size);
+    await expect(button).toHaveCSS("height", size);
     await expect(button.locator("svg")).toHaveCSS("width", "16px");
   }
   await edit.press("Enter");

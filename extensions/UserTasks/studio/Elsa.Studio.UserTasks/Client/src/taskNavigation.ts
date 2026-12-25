@@ -1,12 +1,5 @@
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 
-export interface FormNavigation {
-  formId?: string;
-  navigate?(path: string): void;
-  /** Gives a new form its own address after its first save, while its editor stays open. */
-  onCreated?(id: string): void;
-}
-
 export const formsPath = (id?: string) => qualifyStudioBackendPath("/user-tasks/forms" + (id ? `/${encodeURIComponent(id)}` : ""));
 
 export interface TaskBrowseLocation { view: string; search: string; focusTask?: string | null }

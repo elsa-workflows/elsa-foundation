@@ -16,7 +16,7 @@ public sealed record LoopOptions
     public TimeSpan BalanceEvery { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// K1b: the node lease's heartbeat, on a loop of its own. At least three per lease and at most half the window apart;
+    /// The node lease's heartbeat, on a loop of its own. At least three per lease and at most half the window apart;
     /// null takes the longest such cadence up to a second. Unused while the store keeps a lease per partition.
     /// </summary>
     public TimeSpan? HeartbeatEvery { get; init; }
@@ -43,7 +43,7 @@ public sealed record LoopOptions
 /// that runs one task at a time: what a pass starts and awaits elsewhere (a background job's continuation) comes back on
 /// it, between the loops' awaits, and never beside them. A worker is a single-threaded state machine.
 /// <para>
-/// K1b: under the node lease a third loop sends the node's heartbeat on its own cadence
+/// Under the node lease a third loop sends the node's heartbeat on its own cadence
 /// (<see cref="LoopOptions.HeartbeatEvery"/>), off that scheduler, never behind a pass or a round: the host's pass gate
 /// decides whether it renews, and any failure is a missed renewal. Its answer renews the Workers' guards at once; the
 /// stand-down it asks for runs at their next pass, which the heartbeat wakes the pass loop for.
@@ -112,7 +112,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private volatile bool _gone;
     private Task _releases = Task.CompletedTask;     // host-admin releases under way, joined by the halt (under _halting)
 
-    /// <param name="beside">K1b slice 5b: a loop of the host's own that runs beside the node's loops, off the node's
+    /// <param name="beside">A loop of the host's own that runs beside the node's loops, off the node's
     /// scheduler, and ends when a stop has ended or on a kill: layer 2's watchdog (<c>Watchdog.RunAsync</c>), which closes a stuck
     /// owner-path call's connection at twice the lease and ends the process, by the host's policy, only when it cannot.</param>
     /// <param name="beforeRelease">Optional graceful drain after the last scheduler pass and before returning
@@ -215,7 +215,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         return every;
     }
 
-    /// <summary>K1b: the heartbeats sent, and those that renewed.</summary>
+    /// <summary>The heartbeats sent, and those that renewed.</summary>
     public (long Sent, long Renewed) Heartbeats => (Interlocked.Read(ref _beats), Interlocked.Read(ref _renewals));
     private long _beats, _renewals;
 
@@ -662,7 +662,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         {
             try
             {
-                await _runtime.NodePassAsync(kill);     // K1b: give pending scopes and heartbeat answers a pass
+                await _runtime.NodePassAsync(kill);     // Give pending scopes and heartbeat answers a pass
                 if (Now >= pollAt)
                 {
                     pollAt = Now + (long)_options.PollInterval.TotalMilliseconds;

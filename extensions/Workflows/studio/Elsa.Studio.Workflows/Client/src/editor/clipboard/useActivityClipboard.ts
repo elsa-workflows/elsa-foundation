@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ActivityCatalogItem, WorkflowDraft } from "../../workflow-model/workflowTypes";
 import { resolveScope, type ScopeFrame } from "../../workflow-model/workflowAdapter";
 import type { WorkflowDraftRecipe } from "../workflowDocument";
 import {
+  canAddCopies,
   pasteActivitiesIntoDraft,
   snapshotSelectedActivities,
   type ActivityClipboardSnapshot
@@ -69,12 +70,14 @@ export function useActivityClipboard({
     setContextMenu(null);
   }, [definitionId]);
 
+  const scope = useMemo(
+    () => disabled ? null : resolveScope(draft?.state.rootActivity ?? null, frames, catalogByVersion),
+    [catalogByVersion, disabled, draft, frames]
+  );
+  const canDuplicate = !!scope && canAddCopies(scope.slot, 1);
+
   const snapshotFrom = useCallback((nodeIds: string[]) => {
-    if (!draft || disabled) return null;
-    const root = draft.state.rootActivity;
-    if (!root) return null;
-    const scope = resolveScope(root, frames, catalogByVersion);
-    if (!scope) return null;
+    if (!draft || !scope) return null;
     return snapshotSelectedActivities({
       selectedNodeIds: nodeIds,
       scopeActivities: scope.slot.activities,
@@ -83,7 +86,7 @@ export function useActivityClipboard({
       layout: draft.layout,
       presentation: draft.activityPresentation ?? []
     });
-  }, [catalogByVersion, disabled, draft, frames]);
+  }, [catalogByVersion, draft, scope]);
 
   const applySnapshot = useCallback((snapshot: ActivityClipboardSnapshot, status: string, insertAfterNodeId?: string) => {
     if (disabled) return false;
@@ -140,15 +143,24 @@ export function useActivityClipboard({
       setStatus(snapshot.activities.length === 1 ? "Can't paste an older copy. Copy the activity again." : "Can't paste an older copy. Copy the activities again.");
       return false;
     }
+    if (scope && !canAddCopies(scope.slot, snapshot.activities.length)) {
+      setStatus(`Can't paste here. ${scope.slot.label} holds only one activity.`);
+      return false;
+    }
     return applySnapshot(
       snapshot,
       snapshot.activities.length === 1 ? "Pasted 1 activity." : `Pasted ${snapshot.activities.length} activities.`
     );
-  }, [applySnapshot, definitionId, disabled, originKey, resourceKind, setStatus]);
+  }, [applySnapshot, definitionId, disabled, originKey, resourceKind, scope, setStatus]);
 
   const duplicate = useCallback((nodeIds = selectedNodeIds) => {
     const snapshot = snapshotFrom(nodeIds);
     if (!snapshot) return false;
+    if (scope && !canDuplicate) {
+      setStatus(`Can't duplicate here. ${scope.slot.label} holds only one activity.`);
+      // The refusal answers the shortcut, which the browser would otherwise take as "bookmark this page".
+      return true;
+    }
     clipboardRef.current = snapshot;
     copyIdRef.current = rememberActivityCopyOrigin(originKey, { resourceKind, definitionId, count: snapshot.activities.length, tabId: currentActivityClipboardTabId() }).copyId;
     return applySnapshot(
@@ -156,12 +168,12 @@ export function useActivityClipboard({
       snapshot.activities.length === 1 ? "Duplicated 1 activity." : `Duplicated ${snapshot.activities.length} activities.`,
       snapshot.activities.at(-1)?.nodeId
     );
-  }, [applySnapshot, definitionId, originKey, resourceKind, selectedNodeIds, snapshotFrom]);
+  }, [applySnapshot, canDuplicate, definitionId, originKey, resourceKind, scope, selectedNodeIds, setStatus, snapshotFrom]);
 
   const openContextMenu = useCallback((x: number, y: number, nodeIds: string[]) => {
-    if (disabled || nodeIds.length === 0) return;
+    if (!canDuplicate || nodeIds.length === 0) return;
     setContextMenu({ x, y, nodeIds });
-  }, [disabled]);
+  }, [canDuplicate]);
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
@@ -169,6 +181,7 @@ export function useActivityClipboard({
     copy,
     paste,
     duplicate,
+    canDuplicate,
     contextMenu,
     openContextMenu,
     closeContextMenu

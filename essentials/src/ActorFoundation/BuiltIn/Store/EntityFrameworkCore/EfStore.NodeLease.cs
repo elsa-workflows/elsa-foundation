@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// K1b, the node lease on the EF store (ownership-and-fencing.md, "The partition record" and "The node's heartbeat"):
+/// The node lease on the EF store (ownership-and-fencing.md, "The partition record" and "The node's heartbeat"):
 /// the take's order and bounds, the node heartbeat, and the retake that writes the taker's record and may count deaths.
 /// </summary>
 public sealed partial class EfStore
@@ -19,14 +19,14 @@ public sealed partial class EfStore
     /// <summary>MUTATION, for NL-9: the take's transaction runs at REPEATABLE READ, so its read of a node record holds until it ends.</summary>
     public bool RepeatableReadTake { get; init; }
 
-    /// <summary>MUTATION, for NL-C1: the PostgreSQL take locks every other owner's node record with FOR SHARE.</summary>
+    /// <summary>MUTATION: the PostgreSQL take locks every other owner's node record with FOR SHARE.</summary>
     public bool LockNodeRead { get; init; }
 
     /// <summary>MUTATION, for NL-9: the heartbeat reads membership (the node count and the free list) inside its transaction, while it holds its own record.</summary>
     public bool MembershipInHeartbeat { get; init; }
 
     /// <summary>
-    /// The take's transaction. NL-C1: READ COMMITTED on every engine, whatever the store's configured isolation; SQLite
+    /// The take's transaction. READ COMMITTED on every engine, whatever the store's configured isolation; SQLite
     /// has one writer, so its take cannot hold a read lock while it waits. Its lock waits are bounded by the lease: the
     /// engine's lock timeout (whole milliseconds; MySQL's in whole seconds, at least one) and the command timeout (whole
     /// seconds, at least one), which is also how long SQLite's provider retries a busy database. A timeout fails the

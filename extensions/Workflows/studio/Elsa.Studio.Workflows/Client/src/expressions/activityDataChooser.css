@@ -227,14 +227,6 @@
   display: grid;
   gap: 6px;
   min-width: 0;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-  padding: 7px 9px;
-}
-
-.wf-data-reference[data-problem="true"] {
-  border-color: color-mix(in srgb, var(--wf-warning) 55%, var(--wf-border));
 }
 
 .wf-data-reference-source,
@@ -263,7 +255,8 @@
   color: var(--wf-accent);
 }
 
-.wf-data-reference-problem {
+/* Outranks the muted text of a property row, so that a problem stands out from the notes around it. */
+.wf-data-reference .wf-data-reference-problem {
   color: var(--wf-warning-text);
 }
 

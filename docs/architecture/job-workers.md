@@ -239,12 +239,12 @@ for a free slot. The jobs of schedules always run in the host that takes them, i
   (FINDINGS section 7), survives only as the mutation `Flaw.JobPoisonAsError`
   ([Addresses.cs](../../essentials/src/ActorFoundation/BuiltIn/Runtime/Addresses.cs)), which the simulation must catch.
 - **The effect key.** `EffectKey.For` in [EffectKey.cs](../../essentials/tests/ActorFoundation/Legacy/Workflows/EffectKey.cs)
-  (layer 3), checked by the simulation's N7 ([NATIVE.md](../../prototypes/kernel-model/NATIVE.md), section 6) and
+  (layer 3), checked by the simulation's N7 ([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), section 6) and
   described in [ownership and fencing](ownership-and-fencing.md#side-effects).
 - **Reply addresses.** `Requests` and `IReplyTransport` in
   [Replies.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Replies.cs): a request waits for a reply that an
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
-- **The local lease guard** ([LEASE.md](../../prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
+- **The local lease guard** ([LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
 - **Still pending:** workers outside an Elsa host. The standalone Job/Queue/Reply spike and the
   mechanisms in the November candidate topology are also absent from main.
@@ -429,7 +429,7 @@ No bridge, consumption proof or second store is involved: the outbox is the reci
 
 A renewal must reach the job actor's owner. If every heartbeat is a durable message, a worker pays an inbox row per
 heartbeat: on PostgreSQL an outside insert alone writes about 0.5 kB of WAL, before its seen mark and consumption
-([WRITES.md](../../prototypes/kernel-model/WRITES.md#the-cost-run-bytes-per-commit-without-chaos), the outside-start
+([WRITES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md#the-cost-run-bytes-per-commit-without-chaos), the outside-start
 setup row). A thousand workers renewing every three seconds would write that 333 times a second.
 
 The alternative delivers a renewal to the owner over the runtime's transport, as the wake signal already travels, and
@@ -439,7 +439,7 @@ keeps it in memory. The rules that keep it inside the commit contract:
   compares it with the renewed `LeaseUntil` in memory: if the lease was extended, the turn arms the next timer (one
   commit per lease period per attempt) and expires nothing.
 - **A renewal is answered only by an owner within its local lease guard.** An owner past its guard starts no new work
-  and answers no renewal ([LEASE.md](../../prototypes/kernel-model/LEASE.md)). An extension it gave therefore ends no
+  and answers no renewal ([LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md)). An extension it gave therefore ends no
   later than its node lease plus one attempt lease.
 - **A takeover grants a grace.** A new owner cannot know the renewals its predecessor received, so it extends every
   attempt in flight to one attempt lease past its take. That covers every extension the predecessor could have given.

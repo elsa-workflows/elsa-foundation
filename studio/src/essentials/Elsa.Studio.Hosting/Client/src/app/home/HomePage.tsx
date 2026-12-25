@@ -1,6 +1,6 @@
 import { StudioPageHeader, StudioButton, StudioDialog, StudioField } from "@elsa-workflows/studio-ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { House, Plus, RefreshCw } from "lucide-react";
+import { House, Plus } from "lucide-react";
 import {
   isHomeWidgetFeatureEnabled,
   useAuthSession,
@@ -59,6 +59,8 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState(api.runtime.dashboard?.defaultRefreshIntervalMs ?? 300_000);
   const [active, setActive] = useState(!globalThis.document.hidden);
+  const [loadingWidgets, setLoadingWidgets] = useState(0);
+  const trackWidgetLoading = useCallback(() => { setLoadingWidgets(count => count + 1); return () => setLoadingWidgets(count => count - 1); }, []);
   const [completedWidgetIds, setCompletedWidgetIds] = useState<ReadonlySet<string>>(() => new Set());
   const markComplete = useCallback((id: string) => setCompletedWidgetIds(current => current.has(id) ? current : new Set([...current, id])), []);
   const widgetSettings = useMemo(() => {
@@ -187,12 +189,13 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
 
   return (
     <section ref={pageRef} className={`studio-page dashboard-page home-page${editing ? " home-page--editing" : ""}`}>
-      <StudioPageHeader headingLevel={2} title="Home" description={editing ? "Add, remove and reorder widgets. Changes save as you go." : "What to know and do next."} actions={available.length || editing ? <>
+      <StudioPageHeader headingLevel={2} title="Home" description={editing ? "Add, remove and reorder widgets. Changes save as you go." : "What to know and do next."}
+        refresh={available.length || editing ? { id: "home", label: "Refresh Home", onRefresh: () => setRefreshVersion(value => value + 1), refreshing: loadingWidgets > 0 } : undefined}
+        actions={available.length || editing ? <>
           <StudioField label="Refresh interval"><select value={refreshIntervalMs} onChange={event => setRefreshIntervalMs(Number(event.target.value))}>
             {([[0, "Off"], [60_000, "1 minute"], [300_000, "5 minutes"], [900_000, "15 minutes"], [1_800_000, "30 minutes"]] as const)
               .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></StudioField>
-          <StudioButton type="button" onClick={() => setRefreshVersion(value => value + 1)}><RefreshCw size={15} /> Refresh all</StudioButton>
           {editing ? (
             <>
               <StudioButton type="button" onClick={() => { setPickerOpen(true); setPickerQuery(""); }}><Plus size={15} /> Add widget</StudioButton>
@@ -217,6 +220,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
               settings={widgetSettings.get(entry.id)}
               refreshIntervalMs={refreshIntervalMs}
               globalRefreshVersion={refreshVersion}
+              trackLoading={trackWidgetLoading}
               active={active}
               cacheScopeKey={cacheScopeKey}
               pinned={pinnedWidgetIds.includes(entry.id)}

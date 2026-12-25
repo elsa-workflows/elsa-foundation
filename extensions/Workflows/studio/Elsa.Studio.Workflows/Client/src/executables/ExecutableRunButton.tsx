@@ -8,6 +8,7 @@ export function ExecutableRunButton({
   ariaLabel,
   iconSize = 13,
   variant = "default",
+  disabled = false,
   onRequest
 }: {
   target: ExecutableWorkflowRunTarget | null;
@@ -15,6 +16,7 @@ export function ExecutableRunButton({
   ariaLabel?: string;
   iconSize?: number;
   variant?: StudioButtonVariant;
+  disabled?: boolean;
   onRequest(target: ExecutableWorkflowRunTarget): Promise<void>;
 }) {
   return (
@@ -22,7 +24,7 @@ export function ExecutableRunButton({
       type="button"
       variant={variant}
       aria-label={ariaLabel}
-      disabled={!target || Boolean(runningArtifactId)}
+      disabled={disabled || !target || Boolean(runningArtifactId)}
       title={target ? undefined : "No live published reference is available to run."}
       onClick={() => { if (target) void onRequest(target); }}
     >

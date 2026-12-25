@@ -729,6 +729,26 @@ describe("review regression cases", () => {
     });
     window.history.pushState({}, "", "/");
   });
+  it("keeps the trigger's buttons in place during a refresh, but not usable", async () => {
+    discovery.document.capabilities[0].links.push({ rel: "types", href: "custom/types" });
+    const saved: TriggerView = { ...trigger(), actions: [{ action: "EnableTrigger", allowed: true }, { action: "DeleteTrigger", allowed: true }] };
+    let held = Promise.resolve();
+    const context = { baseUrl: "https://backend.example/", http: { getJson: vi.fn(async (path: string) => {
+      if (path.endsWith("trigger-identity")) return actor;
+      if (path.endsWith("triggers/trigger-1")) { await held; return saved; }
+      return { items: [] };
+    }) } } as unknown as StudioEndpointContext;
+    window.history.pushState({}, "", "/workflows/triggers/trigger-1");
+    const { container } = mount(<TriggersRoute api={apiStub(context)} view="details" navigate={vi.fn()} />);
+    await vi.waitFor(() => expect(button(container, "Enable trigger")?.disabled).toBe(false));
+
+    let release!: () => void; held = new Promise(resolve => { release = resolve; });
+    flushSync(() => control(container, "Refresh trigger").click());
+    await vi.waitFor(() => expect(button(container, "Enable trigger").disabled).toBe(true));
+    release();
+    await vi.waitFor(() => expect(button(container, "Enable trigger").disabled).toBe(false));
+    window.history.pushState({}, "", "/");
+  });
   it("renders inline table findings with semantic tones in the Triggers list and panel findings on Trigger details", async () => {
     discovery.document.capabilities[0].links.push(
       { rel: "types", href: "custom/types" },

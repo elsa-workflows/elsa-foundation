@@ -30,7 +30,8 @@ export function WorkflowNodeContextToolbar({ nodeId, data, selected, position = 
   const toggleIndex = outcomes.length > 0 ? 1 : 0;
   const startNodeIndex = toggleIndex + (canToggleStart ? 1 : 0);
   const duplicateIndex = startNodeIndex + (canSetAsStartNode ? 1 : 0);
-  const toolbarActionCount = duplicateIndex + 2;
+  const deleteIndex = duplicateIndex + (actions?.duplicate ? 1 : 0);
+  const toolbarActionCount = deleteIndex + 1;
   const activeActionIndex = Math.min(focusedActionIndex, toolbarActionCount - 1);
 
   const closeOutcomes = (restoreFocus = true) => {
@@ -195,7 +196,7 @@ export function WorkflowNodeContextToolbar({ nodeId, data, selected, position = 
             actions.setAsStartNode?.(nodeId);
           }}
         ><Flag size={14} aria-hidden="true" /></button> : null}
-        <button
+        {actions.duplicate ? <button
           type="button"
           className="wf-node-context-action"
           tabIndex={activeActionIndex === duplicateIndex ? 0 : -1}
@@ -205,18 +206,18 @@ export function WorkflowNodeContextToolbar({ nodeId, data, selected, position = 
           onMouseDown={event => event.stopPropagation()}
           onClick={event => {
             event.stopPropagation();
-            actions.duplicate(nodeId);
+            actions.duplicate?.(nodeId);
           }}
         >
           <Copy size={14} aria-hidden="true" />
-        </button>
+        </button> : null}
         <button
           type="button"
           className="wf-node-context-action wf-node-context-action-delete"
-          tabIndex={activeActionIndex === duplicateIndex + 1 ? 0 : -1}
+          tabIndex={activeActionIndex === deleteIndex ? 0 : -1}
           aria-label={`Delete ${data.label}`}
           title="Delete activity"
-          onFocus={() => setFocusedActionIndex(duplicateIndex + 1)}
+          onFocus={() => setFocusedActionIndex(deleteIndex)}
           onMouseDown={event => event.stopPropagation()}
           onClick={event => {
             event.stopPropagation();

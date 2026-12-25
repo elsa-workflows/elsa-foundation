@@ -35,7 +35,7 @@ Built, in `prototypes/kernel-model` at main `433c79341`, with the rows K1 change
 | One loop per node calls the passes of its scopes one after another, in scope order; the node's host runs one worker pass per round for all of them | `RuntimeNode.LoopAsync`, `DurableHost` (the one-pass rule) | Every scope of the node waits on the same pass, so a long pass delays the whole set. |
 | A node holds its fair share of partitions, by node count, moving the fewest | `PartitionRuntime.BalanceAsync`, `Balancer.Plan` | Balances partitions, not load. A node's set may be scattered. |
 | A poison trial stops every other turn in the process | `TrialGate`, FINDINGS F11 | A deliberate, rare fairness cost. Under one worker per node it holds back every partition of the set (K1 slice 5b). |
-| The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the kernel; measured locally, below. |
+| The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the kernel; measured locally, below. |
 | A Native invocation inbox with a capacity: input above `Capacity` or `ReceiptCapacity` is answered `Full` or `ReceiptFull` | [InvocationInbox.cs](../../essentials/src/Workflows/Runtime/Native/Model/InvocationInbox.cs), `models/Admission.Run` (its `IgnoreCapacity` control) | A bounded inbox inside one instance's state, in layer 3, that refuses by reply. M0 research, not the production contract. |
 
 Not built in the prototype's layers 1 and 2: a tenant field (the prototype's `InstanceRow` and `Message` have none),
@@ -177,7 +177,7 @@ owner or position leaving every stored estimate unchanged. The physical index an
 
 **The pressure list (decision 2).** The owner writes its estimate into a new `backlog` column of the virtual partition's
 fence row, with its next commit, which already updates that row, so this adds bytes and no round trip; it adds one
-assignment to the owned commit SQL on all four engines ([COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md)). Under the node lease amendment (19 November) the
+assignment to the owned commit SQL on all four engines ([COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md)). Under the node lease amendment (19 November) the
 heartbeat no longer writes partition rows, so only commits write the estimate: an owner with work commits at least its
 seen marks while messages arrive, and its last commit before the partition falls idle writes the estimate it leaves.
 When a sampled estimate crosses the low- or high-water mark and the partition has had no commit for one heartbeat
@@ -264,7 +264,7 @@ tenant: a later option, if measurements show the need.
 ## Virtual partitions and the Cluster profile
 
 - **Per virtual partition.** The owner's decisions of 16 November fix 1,024 virtual partitions with a fence row each
-  ([PARTITIONS.md](../../prototypes/kernel-model/PARTITIONS.md)). The bound, the estimate and the `backlog` field are per
+  ([PARTITIONS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md)). The bound, the estimate and the `backlog` field are per
   virtual partition, so the store-wide ingress threshold is 1,024 times the high-water mark. Internal arrivals can take
   the due rows above it.
 - **Range ownership (built in K1).** A node's one worker owns a set of virtual partitions, possibly scattered, with
@@ -355,6 +355,6 @@ the rest of the kernel's. Rejected options are kept for the record.
 The [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) states the question and the release 1
 scope. The [storage model](storage-model.md) gives the poll and the inbox records, and [ownership and
 fencing](ownership-and-fencing.md) the fence row this page extends. The prototype's
-[DESIGN.md](../../prototypes/kernel-model/DESIGN.md), [FINDINGS.md](../../prototypes/kernel-model/FINDINGS.md) sections 9
-and 19, [PARTITIONS.md](../../prototypes/kernel-model/PARTITIONS.md) and
-[ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md) hold the built and measured evidence cited here.
+[DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md), [FINDINGS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md) sections 9
+and 19, [PARTITIONS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md) and
+[ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) hold the built and measured evidence cited here.

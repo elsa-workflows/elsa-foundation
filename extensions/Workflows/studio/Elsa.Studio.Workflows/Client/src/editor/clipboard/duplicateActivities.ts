@@ -45,6 +45,11 @@ export interface ActivityDuplicatePlan {
 
 export type ActivityClipboardShortcut = "copy" | "paste" | "duplicate";
 
+/** A slot such as the Then of an If holds one activity, so it takes a copy only while it is empty. */
+export function canAddCopies(slot: ChildSlot, count: number) {
+  return slot.cardinality === "many" || slot.activities.length + count <= 1;
+}
+
 export function matchActivityClipboardShortcut(event: {
   key: string;
   metaKey: boolean;
@@ -127,7 +132,7 @@ export function planActivityDuplicate(options: {
   offset?: { x: number; y: number };
 }): ActivityDuplicatePlan | null {
   const scope = resolveScope(options.draft.state.rootActivity, options.frames, options.catalog);
-  if (!scope || scope.slot.cardinality !== "many") return null;
+  if (!scope || !canAddCopies(scope.slot, options.snapshot.activities.length)) return null;
   if (options.snapshot.activities.length === 0) return null;
 
   const usedIds = options.draft.state.rootActivity
@@ -222,7 +227,7 @@ export function applyActivityDuplicatePlan(
   const rootActivity = draft.state.rootActivity;
   if (!rootActivity || plan.activities.length === 0) return null;
   const scope = resolveScope(rootActivity, frames, catalog);
-  if (!scope || scope.slot.cardinality !== "many") return null;
+  if (!scope) return null;
 
   const afterIndex = scope.slot.mode === "sequence" && insertAfterNodeId
     ? scope.slot.activities.findIndex(activity => activity.nodeId === insertAfterNodeId)

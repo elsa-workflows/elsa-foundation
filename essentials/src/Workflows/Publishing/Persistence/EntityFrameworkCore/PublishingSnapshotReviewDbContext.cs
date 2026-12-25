@@ -6,14 +6,13 @@ using Elsa.Persistence.EntityFramework;
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 
 /// <summary>
-/// Provider-neutral EF model for the Publishing ledger: snapshot reviews, policies, projection intents,
-/// publication records, activity-publication receipts and activity draft test runs (P01-P06).
+/// Provider-neutral EF model for the Publishing ledger: snapshot reviews, policies, publication records,
+/// activity-publication receipts and activity draft test runs.
 /// </summary>
 public abstract class PublishingSnapshotReviewDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<PublicationSnapshotReviewEntity> SnapshotReviews => Set<PublicationSnapshotReviewEntity>();
     public DbSet<PublicationPolicyEntity> Policies => Set<PublicationPolicyEntity>();
-    public DbSet<PublicationProjectionIntentEntity> ProjectionIntents => Set<PublicationProjectionIntentEntity>();
     public DbSet<PublicationRecordEntity> PublicationRecords => Set<PublicationRecordEntity>();
     public DbSet<ActivityPublicationReceiptEntity> ActivityPublicationReceipts => Set<ActivityPublicationReceiptEntity>();
     public DbSet<ActivityDraftTestRunEntity> ActivityDraftTestRuns => Set<ActivityDraftTestRunEntity>();
@@ -24,7 +23,6 @@ public abstract class PublishingSnapshotReviewDbContext(DbContextOptions options
         modelBuilder.HasElsaDefaultSchema(this);
         modelBuilder.ApplyConfiguration(new PublicationSnapshotReviewEntityConfiguration());
         modelBuilder.ApplyConfiguration(new PublicationPolicyEntityConfiguration());
-        modelBuilder.ApplyConfiguration(new PublicationProjectionIntentEntityConfiguration());
         modelBuilder.ApplyConfiguration(new PublicationRecordEntityConfiguration());
         modelBuilder.ApplyConfiguration(new ActivityPublicationReceiptEntityConfiguration());
         modelBuilder.ApplyConfiguration(new ActivityDraftTestRunEntityConfiguration());
@@ -58,7 +56,6 @@ public abstract class PublishingSnapshotReviewDbContext(DbContextOptions options
         "WorkflowDefinitionId", "WorkflowDefinitionIdHash", "WorkflowDefinitionVersionId",
         "PublicationId", "PublicationIdHash", "SlotId", "SlotIdHash",
         "ArtifactId", "SourceReferenceId",
-        "IntentId", "IntentIdHash", "ProjectionKind", "ProjectionKindHash", "Operation",
         "ReceiptKeyHash", "IdempotencyKey", "ReceiptTenantId",
         "TestRunId", "TestRunIdHash"
     ];

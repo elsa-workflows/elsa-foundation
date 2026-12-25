@@ -37,3 +37,5 @@ export * from "./stat/StatTile";
 export * from "./disclosure";
 export * from "./templates/CollectionPage";
 export * from "./templates/DetailPage";
+export * from "./templates/EditorPage";
+export * from "./templates/EditorWorkspace";

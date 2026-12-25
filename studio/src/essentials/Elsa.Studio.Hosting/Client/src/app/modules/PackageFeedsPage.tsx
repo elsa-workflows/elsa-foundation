@@ -1,4 +1,4 @@
-import { SkeletonRows, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioField, StudioIconButton, StudioPageHeader, StudioTabPanel, StudioTabs, StudioToolbar, StudioToolbarGroup } from "@elsa-workflows/studio-ui";
+import { SkeletonRows, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioField, StudioIconButton, StudioPageHeader, StudioTabPanel, StudioTabs } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useRef, useState, useId } from "react";
 import { PackagePlus, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { defaultStudioHostId } from "../../sdk";
@@ -60,13 +60,8 @@ export function PackageFeedsPage({ api }: { api: ElsaStudioModuleApi }) {
 
   return (
     <section className="modules-page package-feeds-page">
-      <StudioPageHeader headingLevel={2} title={<>Package feeds</>} description={<>Manage Nuplane feeds, reconciliation, and retention separately for Studio and Server.</>} actions={<><StudioToolbar>
-          <StudioToolbarGroup>
-            <StudioIconButton aria-label="Refresh package feeds" onClick={() => void activeQuery.refetch()} disabled={isLoading}>
-              <RefreshCcw size={16} aria-hidden="true" />
-            </StudioIconButton>
-          </StudioToolbarGroup>
-        </StudioToolbar></>} />
+      <StudioPageHeader headingLevel={2} title={<>Package feeds</>} description={<>Manage Nuplane feeds, reconciliation, and retention separately for Studio and Server.</>}
+        refresh={{ id: activeHost.id, label: "Refresh package feeds", onRefresh: async () => { await activeQuery.refetch(); }, refreshing: isLoading }} />
 
       <StudioTabs tabs={hostTabs} activeTab={activeHostId} onSelect={tabId => setActiveHostId(tabId as HostId)} baseId={hostTabsBaseId} ariaLabel="Hosts" />
       {hostTabs.map((item, index) => item.id !== activeHostId ? (

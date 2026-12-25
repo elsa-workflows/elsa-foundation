@@ -450,7 +450,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
 
     await vi.waitFor(() => {
-      const picker = rendered.container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']");
+      const picker = rendered.container.querySelector<HTMLSelectElement>("[aria-label='Message property'] select");
       expect([...picker!.options].map(option => option.textContent)).toContainEqual(expect.stringContaining("Customer ID"));
     });
   });
@@ -592,7 +592,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
 
     await vi.waitFor(() => {
-      const picker = rendered.container.querySelector<HTMLSelectElement>("select[aria-label='Variable reference']");
+      const picker = rendered.container.querySelector<HTMLSelectElement>("[aria-label='Message property'] select");
       const option = [...picker!.options].find(candidate => candidate.textContent?.includes("RunningTotal"));
       expect(option?.value.startsWith("workflow")).toBe(true);
     });

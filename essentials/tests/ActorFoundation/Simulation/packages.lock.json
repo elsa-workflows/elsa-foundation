@@ -77,7 +77,7 @@
           "Kernel.Workflows": "[1.0.0, )"
         }
       },
-      "kernel.statecharts": {
+      "Kernel.Statecharts": {
         "type": "Project",
         "dependencies": {
           "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kernel.EntityFramework;
 
-/// <summary>Which code writes the commit: Entity Framework's SaveChanges, or the store's own SQL (round 5 B, COMMIT-SQL.md).</summary>
+/// <summary>Which code writes the commit: Entity Framework's SaveChanges, or the store's own SQL.</summary>
 public enum CommitSql { EntityFramework, Owned }
 
 /// <summary>One fence row of a commit: the virtual partition, what the owner believes, and where the position moves.</summary>
@@ -283,8 +283,8 @@ internal abstract class CommitDialect
     protected abstract void Lock(OwnedCommand c, IReadOnlyList<int> ids);
 
     /// <summary>
-    /// The k fence rows, locked before the fence's UPDATE so that two owners over overlapping rows cannot wait for each other
-    /// (K1, ENGINES.md E9): in ascending Id, one statement. Rows in another order come only from the UnorderedFenceLocks
+    /// The k fence rows, locked before the fence's UPDATE so that two owners over overlapping rows cannot wait for each other:
+    /// in ascending Id, one statement. Rows in another order come only from the UnorderedFenceLocks
     /// mutation, and are locked one statement per row in that order.
     /// </summary>
     protected void LockRows(OwnedCommand c, IReadOnlyList<FenceRow> rows)
@@ -402,7 +402,7 @@ internal abstract class ReturningDialect(string now, string @true, string @false
 internal sealed class PgCommitDialect() : ReturningDialect(EfStore.RootClockMilliseconds, "true", "false")
 {
     /// <summary>
-    /// The engine's dialect of the owned commit (COMMIT-SQL.md); every engine has one since round 5 B4. Its small-set
+    /// The engine's dialect of the owned commit; every engine has one. Its small-set
     /// threshold (<see cref="CommitDialect.ValuesRows"/>) is measured with the EF conformance runner's commit-bench, database
     /// CPU per commit for Durable and Balanced workflows at batches 1 to 16 (#6350): plain statements cost less up to 4 rows on
     /// PostgreSQL (without automatic preparation; equal with it), up to 8 on MySQL, and for single rows on SQLite (client CPU);
@@ -434,8 +434,8 @@ internal sealed class PgCommitDialect() : ReturningDialect(EfStore.RootClockMill
 
 /// <summary>
 /// SQL Server (SqlClient): one T-SQL batch per round trip. The server checks every count itself (IF @@ROWCOUNT <> n
-/// THROW), so a stale owner's batch stops at the fence before it touches a message row (E9: the partition row is the
-/// first lock, as in the take; E1 cannot arise), and the client reads only the fence's time and the seqs. Error 51010 is
+/// THROW), so a stale owner's batch stops at the fence before it touches a message row (the partition row is the
+/// first lock, as in the take), and the client reads only the fence's time and the seqs. Error 51010 is
 /// the fence, 51011 a count, 51029 an actor alias that names another row; each is answered as "not landed". SQL Server
 /// compiles and caches a plan per batch text, so the counts it compares with are parameters too.
 /// </summary>
@@ -546,7 +546,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
             matched = $"""UPDATE p SET "Position" = f."vNp" FROM {FenceSet(c, "f", rows, false)} INNER LOOP JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""";
         }
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
-        // FenceIgnoresCount mutation skips both, else the server's check alone would mask it (COMMIT-SQL.md, the pins).
+        // FenceIgnoresCount mutation skips both, else the server's check alone would mask it.
         c.Statement(matched);
         c.Statement($"DECLARE @kernel_fenced int = @@ROWCOUNT;" + (ignoreCount ? "" : $" IF @kernel_fenced <> {Count(c, rows.Count)} {Throw(FenceMissed, "kernel fence: the partition is no longer held by this owner at this position")}"));
         c.Statement($"""SELECT @kernel_fenced AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);

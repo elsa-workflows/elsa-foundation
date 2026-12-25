@@ -14,7 +14,7 @@ internal sealed partial class PostgresRootWorkerStatements
     // skips (seen this epoch or filtered out) and its targets' earlier pending rows, not with the due backlog: sorting every due row by Seq filtered
     // and sorted the whole backlog on each poll, and behind 200,000 due timers each poll took seconds. The poll first picks
     // the targets to read. Rows sent without a delay (Due 0) pick theirs first in, first out by Seq across the owned set
-    // (PARTITIONS.md, fairness); delayed rows that have come due pick theirs per owned partition in due order on
+    // for fairness; delayed rows that have come due pick theirs per owned partition in due order on
     // IX_elsa_engine_message_Partition_Due, from a random start partition so a backlog in one does not keep the others waiting, and
     // the reads stop once a page of rows is found. Each picked target then gives its due rows in Seq order on
     // IX_elsa_engine_message_Partition_Target_Seq, so a target's rows in a page are a Seq prefix of its due rows, as the settled read

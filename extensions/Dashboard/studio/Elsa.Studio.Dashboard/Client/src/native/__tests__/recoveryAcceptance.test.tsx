@@ -280,7 +280,7 @@ describe("native product recovery", () => {
     module.backend.http.getJson = vi.fn(async () => resource()) as typeof module.backend.http.getJson;
     let complete!: (value: QueryResult) => void; let signal!: AbortSignal;
     module.backend.http.postJson = vi.fn((_url: string, _body: unknown, init?: unknown) => { signal = (init as { signal: AbortSignal }).signal; return new Promise<QueryResult>(resolve => { complete = resolve; }); }) as typeof module.backend.http.postJson;
-    const view = mount(<QuestionTile api={api} dashboard={saved} tile={tile} refresh={0} draftLayout={false} navigate={vi.fn()} />);
+    const view = mount(<QuestionTile api={api} dashboard={saved} tile={tile} refresh={0} trackLoading={() => () => {}} draftLayout={false} navigate={vi.fn()} />);
     await waitUntil(() => typeof complete === "function"); click(view, "Cancel refresh");
     expect(signal.aborted).toBe(true); expect(view.textContent).toContain("Refresh cancelled"); expect(view.querySelector(".named-result")).toBeNull();
     complete(result("PRIVATE-LATE-RESULT")); await new Promise(resolve => setTimeout(resolve, 0));
@@ -296,7 +296,7 @@ describe("bounded actor-scoped native request admission", () => {
     let active = 0; let maximum = 0; const releases: (() => void)[] = [];
     const post = vi.fn((_url: string) => { active++; maximum = Math.max(maximum, active); return new Promise<QueryResult>(resolve => { releases.push(() => { active--; resolve(result("CURRENT-VIEWER")); }); }); });
     module.backend.http.postJson = post as typeof module.backend.http.postJson;
-    const view = mount(<>{[1, 2, 3, 4].map(index => <QuestionTile key={index} api={api} dashboard={saved} tile={{ id: `t${index}`, questionId: "q1", size: "medium" }} refresh={0} draftLayout={false} navigate={vi.fn()} />)}</>);
+    const view = mount(<>{[1, 2, 3, 4].map(index => <QuestionTile key={index} api={api} dashboard={saved} tile={{ id: `t${index}`, questionId: "q1", size: "medium" }} refresh={0} trackLoading={() => () => {}} draftLayout={false} navigate={vi.fn()} />)}</>);
     await waitUntil(() => post.mock.calls.length >= 2); expect(post).toHaveBeenCalledTimes(2);
     releases.shift()!(); await waitUntil(() => post.mock.calls.length === 3);
     releases.shift()!(); await waitUntil(() => post.mock.calls.length === 4);

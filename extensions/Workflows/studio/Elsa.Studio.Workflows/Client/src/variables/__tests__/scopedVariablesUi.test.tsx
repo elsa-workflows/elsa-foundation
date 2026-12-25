@@ -173,7 +173,8 @@ describe("variable picker", () => {
       visibleVariables[0]
     ];
     const { container, onChange } = renderPicker({ reference: null, variables });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Variable reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
+    expect(select.labels[0].textContent).toBe("Source");
 
     select.value = "node-c::k2";
     flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -189,7 +190,7 @@ describe("variable picker", () => {
     const { container, onChange } = renderPicker({
       reference: { referenceKey: "missing", declaringScopeId: "old-scope" }
     });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Variable reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
 
     expect(select.value).toBe("old-scope::missing");
     expect(select.selectedOptions[0].textContent).toContain("not visible from this scope");
@@ -208,7 +209,7 @@ describe("variable picker", () => {
 
   it("disables changes while loading without erasing the current reference", () => {
     const { container } = renderPicker({ status: "loading", variables: [] });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Variable reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
 
     expect(select.disabled).toBe(true);
     expect(select.value).toBe("workflow::k1");
@@ -219,7 +220,7 @@ describe("variable picker", () => {
     const retry = vi.fn();
     const { container, onChange } = renderPicker({ status: "error", variables: [], retry });
 
-    expect(container.querySelector<HTMLSelectElement>("select[aria-label='Variable reference']")?.value).toBe("workflow::k1");
+    expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("workflow::k1");
     expect(container.textContent).toContain("Variable scope information could not be loaded");
     clickButton([...container.querySelectorAll("button")].find(button => button.textContent === "Retry")!);
     expect(retry).toHaveBeenCalledTimes(1);
@@ -244,7 +245,7 @@ describe("variable picker", () => {
     );
 
     expect(container.textContent).toContain("current value is preserved and read-only");
-    expect(container.querySelector("select[aria-label='Variable reference']")).toBeNull();
+    expect(container.querySelector("select")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 });

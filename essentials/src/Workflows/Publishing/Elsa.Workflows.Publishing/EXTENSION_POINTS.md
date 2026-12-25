@@ -29,7 +29,6 @@ compilation enrichment is the documented **contributor** (fan-in) exception.
 | `IWorkflowActivationAuthority` *(Core — Elsa.Workflows.Runtime.Core)* | `InMemoryWorkflowActivationAuthority` (singleton) | Activation-slot authority and revision CAS must survive restart. Owned by Runtime, not Publishing. |
 | `IPublicationRecordStore` | `InMemoryPublicationRecordStore` (singleton) | Publication lifecycle/audit history must survive restart. |
 | `IPublicationPolicyStore` | `InMemoryPublicationPolicyStore` (singleton) | Host/workflow policy and revision CAS must survive restart. |
-| `IPublicationProjectionIntentStore` | `InMemoryPublicationProjectionIntentStore` (singleton) | Existing projection-intent rows must stay readable. No built-in component writes intents (see below). |
 | `IActivityPublicationReceiptStore` | `InMemoryActivityPublicationReceiptStore` (singleton) | Activity publication outcomes and idempotency bindings must survive restart or be shared across nodes. |
 | `IPublicationPolicyResolver` | `PublicationPolicyResolver` (singleton) | A host needs a different policy source while preserving explicit-request precedence and safe defaults. |
 | `IPublicationPreflightService` | `PublicationPreflightService` (singleton) | A host adds claim constraints beyond provider cardinality. |
@@ -79,13 +78,8 @@ The evaluator must preserve the validator's refusal even without an error diagno
   writes are revision-checked. `FindByDefinitionIdsAsync(definitionIds)` resolves workflow overrides in a
   bounded batch when `SupportsBatchDefinitionLookup` is true; otherwise readers treat the configured primary
   slot as unknown. In-memory and EF providers support this capability.
-- `IPublicationProjectionIntentStore` durably transitions idempotent prepare/activate/remove intents. Providers
-  must preserve deterministic intent IDs, attempt state, retry timing, and failure details across restart. It has
-  no writer: its only one, `PublicationProjectionReconciler`, had not been registered since activation moved to the
-  runtime coordinator and was removed (#2193). The contract and its EF table remain so existing rows stay readable;
-  removing them is a pending schema decision.
 
-The supplied EF Core provider implements these four contracts. Compose
+The supplied EF Core provider implements both stores. Compose
 `services.AddPublishingEntityFrameworkCore(...)`; its tables, indexes, CAS behavior, and serializers are
 provider-neutral with respect to this engine feature.
 
@@ -153,17 +147,15 @@ therefore be a record other than the candidate, and the publish handler reads th
 
 A Publishing persistence package that backs the engine's authority state should:
 
-1. Implement the three Publishing-owned authority stores (`IPublicationRecordStore`,
-   `IPublicationPolicyStore`, `IPublicationProjectionIntentStore`) plus `IActivityPublicationReceiptStore` and
-   register them as one composition unit. Activation is not among them: it is `IWorkflowActivationAuthority`,
+1. Implement the two Publishing-owned authority stores (`IPublicationRecordStore`,
+   `IPublicationPolicyStore`) plus `IActivityPublicationReceiptStore` and register them as one composition unit. Activation is not among them: it is `IWorkflowActivationAuthority`,
    backed by the Runtime EF Core store family, and a Publishing persistence package must neither implement
    nor register it.
 2. Compose Runtime persistence that enforces unique activation-slot identity and compare-and-swap revisions
    in storage, not only in process memory; do not recreate that authority inside Publishing.
-3. Index publication records by slot and projection intents by publication.
+3. Index publication records by slot.
 4. Version wire documents and provide upcasters/fixtures for every prior version.
-5. Prove restart behavior, stale-revision rejection, idempotent intent replay, and compensation with provider
-   tests.
+5. Prove restart behavior, stale-revision rejection, and compensation with provider tests.
 6. Keep Runtime executable/reference/trigger/schedule stores in their owning Runtime persistence module; do not
    move those contracts into Publishing merely because the publish flow consumes them.
 7. Persist activity publication receipts by opaque hashed operation identity and prove same-request replay,

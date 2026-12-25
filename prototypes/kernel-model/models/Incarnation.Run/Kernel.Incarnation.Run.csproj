@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../../../essentials/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj" /></ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../../../essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj" />
-  </ItemGroup>
-</Project>

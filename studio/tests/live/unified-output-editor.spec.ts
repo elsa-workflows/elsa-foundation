@@ -63,11 +63,11 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
     await page.getByRole("combobox", { name: "Output Name", exact: true }).selectOption("Free"); await saved(); await selectOutput("Sum");
   }
   await source("Sum").getByRole("button", { name: "Choose value", exact: true }).click();
-  await source("Sum").getByRole("combobox", { name: "Input reference", exact: true }).selectOption("a"); await saved();
+  await source("Sum").getByRole("combobox", { name: "Sum", exact: true }).selectOption("a"); await saved();
   await expect(source("Sum").getByText("Input", { exact: true })).toBeVisible();
   await selectOutput("Mapped");
-  await expect(source("Mapped").getByRole("combobox", { name: "Variable reference", exact: true })).toHaveValue("workflow::total");
-  await expect(source("Mapped").getByRole("combobox", { name: "Variable reference", exact: true }).locator('option[value="workflow::total"]')).toBeEnabled();
+  await expect(source("Mapped").getByRole("combobox", { name: "Mapped", exact: true })).toHaveValue("workflow::total");
+  await expect(source("Mapped").getByRole("combobox", { name: "Mapped", exact: true }).locator('option[value="workflow::total"]')).toBeEnabled();
   await capture(page, info, "mapped-private-variable");
   await selectOutput("Sum");
   const member = page.locator('[data-contract-kind="output"][data-contract-selected="true"]');
@@ -90,7 +90,7 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
   await review.getByRole("button", { name: "Go to setting", exact: true }).first().click();
   await expect(source("Beta")).toBeVisible();
   await expect(source("Beta").getByText(/Remove this connection or the assignment before publishing/)).toBeVisible();
-  await expect(source("Beta").getByRole("combobox", { name: "Variable reference", exact: true })).toBeDisabled(); await capture(page, info, "conflict-targeted-beta");
+  await expect(source("Beta").getByRole("combobox", { name: "Beta", exact: true })).toBeDisabled(); await capture(page, info, "conflict-targeted-beta");
   await source("Beta").getByRole("button", { name: "Remove connection", exact: true }).click(); await saved();
   await expect(source("Beta").getByRole("button", { name: "Go to step", exact: true })).toBeVisible();
   await member.getByRole("textbox", { name: "Name", exact: true }).fill("RenamedBeta"); await member.getByRole("textbox", { name: "Name", exact: true }).press("Tab"); await saved();

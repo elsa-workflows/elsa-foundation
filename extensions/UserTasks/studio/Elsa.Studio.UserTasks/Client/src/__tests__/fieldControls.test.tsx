@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createContributionRegistry, studioSlots, type StudioUserTaskFieldControlContribution } from "@elsa-workflows/studio-sdk";
-import { parseTaskFormSource, serializeTaskFormSource, validateTaskForm } from "../formDesignerModel";
+import { parseTaskFormSource, serializeTaskFormSource, validateTaskFields } from "../formDesignerModel";
 import { builtInTaskFieldControls, resolveTaskFieldControl, validateTaskFieldControlConfiguration } from "../fieldControls";
 import type { TaskField } from "../taskApi";
 
@@ -66,6 +66,6 @@ describe("user-task field controls", () => {
 
     const unavailable = parseTaskFormSource(serialized, form, builtInTaskFieldControls);
     expect(unavailable.fields[0]).toMatchObject({ controlId: control.id, configuration: { precision: 2 } });
-    expect(validateTaskForm(unavailable, builtInTaskFieldControls).join(" ")).toContain("unavailable");
+    expect(validateTaskFields(unavailable.fields, builtInTaskFieldControls)[0].join(" ")).toContain("unavailable");
   });
 });

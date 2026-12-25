@@ -29,7 +29,7 @@ import { runtimeValueContextId } from "./activities/RuntimeValueEvidence";
 import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
-import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, RefreshCw, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioWorkflowRunRelatedLinkContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../shared/capabilities";
@@ -105,7 +105,7 @@ import { focusRunCanvasNode, readStoredRunCanvasFocusMode, writeStoredRunCanvasF
 import { FitReadOnlyFlowView, useReadOnlyFlowNodes } from "../canvas/useReadOnlyFlowCanvas";
 import { READ_ONLY_READABLE_ZOOM } from "../canvas/readableFitViewport";
 import { WorkflowReadOnlyMiniMap } from "../canvas/WorkflowReadOnlyMiniMap";
-import { AnchoredPopover, StudioResultState, StudioDialog, CopyableIdentifier, OverflowMenu, StudioShellBreadcrumbs, StudioButton, StudioTimestamp, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
+import { AnchoredPopover, StudioRefreshControl, StudioResultState, StudioDialog, CopyableIdentifier, OverflowMenu, StudioShellBreadcrumbs, StudioButton, StudioTimestamp, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../shared/StudioLink";
 import "../shared/cleanListTables.css";
 import { RetainFlowViewport } from "../canvas/RetainFlowViewport";
@@ -292,6 +292,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const failedMetadataContext = useRef<string | null>(null);
   const [metadataRevision, setMetadataRevision] = useState(0);
   const reloadDetailsRequested = useRef(false);
+  const [reloadingDetails, setReloadingDetails] = useState(false);
   const data = loadedBrowserContext.current === browserContext && observation.status !== "unavailable" ? loadedData : null;
   const currentData = state === "ready" && data?.details.instance.workflowExecutionId === workflowExecutionId
     ? data
@@ -616,9 +617,11 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       const preserveCanvas = loadedBrowserContext.current === browserContext && hasLoadedData;
       reloadDetailsRequested.current = false;
       loadingBrowserContext.current = browserContext;
+      setReloadingDetails(preserveCanvas);
       void load(details, preserveCanvas).finally(() => {
         if (loadingBrowserContext.current !== browserContext) return;
         loadingBrowserContext.current = null;
+        setReloadingDetails(false);
         if (reloadDetailsRequested.current) setMetadataRevision(value => value + 1);
       });
       return;
@@ -1552,6 +1555,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           </></>
         </div>
         <div className="wf-detail-header__actions">
+          <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution", refreshing: observation.refreshing || reloadingDetails,
+            onRefresh: () => { cancellation.clearFeedback(); refreshWorkspace(); } }} />
           {currentData ? (
             <StudioButton
               type="button"
@@ -1568,7 +1573,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
               <Play size={14} aria-hidden="true" /> Playback
             </StudioButton>
           ) : null}
-          <StudioButton size="sm" aria-label="Refresh execution" title="Refresh execution" onClick={() => { cancellation.clearFeedback(); refreshWorkspace(); }}><RefreshCw size={14} aria-hidden="true" /> <span className="wf-detail-header__optional-label">Refresh</span></StudioButton>
           {currentData && selectedDefinitionCanBeReviewed && selectedDefinitionId ? <StudioButton size="sm"
             onClick={() => openDefinitionDesigner(selectedDefinitionId)}><WorkflowIcon size={14} aria-hidden="true" /> Open definition</StudioButton> : null}
           {currentData && (instanceAction || cancellableRun) ? <><KeepFocusWhenRemoved

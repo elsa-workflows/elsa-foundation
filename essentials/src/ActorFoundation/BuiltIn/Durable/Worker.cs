@@ -64,8 +64,7 @@ public sealed record WorkerOptions
 
     /// <summary>
     /// The host's monotonic clock in milliseconds. Only differences are used: the database tells the time. The default
-    /// is the one clock the kernel names, for hosts that pass none; the simulation always passes its own (FINDINGS
-    /// section 24).
+    /// is the one clock the kernel names, for hosts that pass none; the simulation always passes its own.
     /// </summary>
     public Func<long> Monotonic { get; init; } = static () => Environment.TickCount64;
 
@@ -99,7 +98,7 @@ public sealed record WorkerOptions
 
     /// <summary>Called when a turn starts, with the worker's idea of database time. For tests.</summary>
     public Action<InstanceRef, IReadOnlyList<Message>, long>? OnTurn { get; init; }
-    /// <summary>K1: the partitions whose journal a landed commit moved, or that a take or gain just took (<see cref="NodeProjection.Nudge"/>).</summary>
+    /// <summary>The partitions whose journal a landed commit moved, or that a take or gain just took (<see cref="NodeProjection.Nudge"/>).</summary>
     public Action<IReadOnlyCollection<int>>? OnJournal { get; init; }
     /// <summary>Original stored metadata when a newly polled delivery is held; for the simulation's history oracle.</summary>
     public Action<Stored>? OnObservedDelivery { get; init; }
@@ -223,12 +222,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         public long Position = position;
     }
     private readonly SortedDictionary<int, Held> _held = [];
-    // K1b, the node lease ("Liveness follows the Worker's passes"): the partitions a guard expiry stood down, at the epoch
+    // The node lease ("Liveness follows the Worker's passes"): the partitions a guard expiry stood down, at the epoch
     // they were held. They count as held for the host's pass gate, no answer releases them, and they move only through a
     // retake that counts a death. Reset leaves them.
     private readonly SortedDictionary<int, long> _pending = [];
     private long _lastPass, _takesStarted, _takeAt, _retakeAt;     // when the take, or the reset's retake, in flight started: for the gate
-    private Answered? _answered;     // K1b: the last answer's stand-down side, for the next pass
+    private Answered? _answered;     // The last answer's stand-down side, for the next pass
     private Answered? _takenAnswer;  // the answer the last judgement took, under _turnSync
 
     /// <summary>When the recorded answer was sent; for witnesses of which answer a drain round left pending.</summary>
@@ -240,15 +239,15 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private bool _retaking, _retakeStoodDown;      // a stand-down during a retake (RetakeAsync) cancels it
     private readonly HashSet<int> _retakeLost = [];     // partitions given up during a retake: it does not take them back
     private readonly HashSet<int> _retakeSet = [];      // what a retake after a reset takes back: the Worker's still, for ClaimedPartitions
-    private readonly HashSet<int> _handingOver = [];    // K1b: what a LoseAsync under way gives up: never kept pending
-    private readonly HashSet<int> _broughtBack = [];    // K1b: pending partitions an answer's retake took back, for the host's runtime to adopt
-    private readonly HashSet<int> _givenUp = [];        // K1b: partitions the host gave up while their gain or counting retake was in flight
+    private readonly HashSet<int> _handingOver = [];    // What a LoseAsync under way gives up: never kept pending
+    private readonly HashSet<int> _broughtBack = [];    // Pending partitions an answer's retake took back, for the host's runtime to adopt
+    private readonly HashSet<int> _givenUp = [];        // Partitions the host gave up while their gain or counting retake was in flight
 
     public Worker(string node, int partition, IKernelStore store, IActorType type, WorkerOptions? options = null)
         : this(node, [partition], store, type, options) { }
 
     /// <summary>
-    /// A worker for a set of virtual partitions (K1): it takes, polls, flushes and releases them together, each under its
+    /// A worker for a set of virtual partitions: it takes, polls, flushes and releases them together, each under its
     /// own fence row, epoch and position. A batch over several of them needs <see cref="IKernelStore.OwnedSetsAvailable"/>.
     /// </summary>
     public Worker(string node, IReadOnlyCollection<int> partitions, IKernelStore store, IActorType type, WorkerOptions? options = null)
@@ -570,7 +569,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     {
         if (_releasing) return null;
         if (Owns && !LeaseUsable()) return null;
-        // K1b: the last heartbeat answer's stand-down side, under the host's turn, before the pass reads or writes.
+        // The last heartbeat answer's stand-down side, under the host's turn, before the pass reads or writes.
         if (Volatile.Read(ref _answered) is not null && !cancellationToken.IsCancellationRequested) await AnsweredAsync(cancellationToken);
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
@@ -692,7 +691,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         return false;
     }
 
-    internal IKernelStore Store => _store;      // K1b: the host's heartbeat goes to the Workers' store
+    internal IKernelStore Store => _store;      // The host's heartbeat goes to the Workers' store
     internal TimeSpan Lease => _options.Lease;
 
     /// <summary>
@@ -715,7 +714,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         } while (Interlocked.CompareExchange(ref _safeUntil, until, seen) != seen);
     }
 
-    /// <summary>What the host records just before it sends the node's heartbeat, to judge its answer by (K1b).</summary>
+    /// <summary>What the host records just before it sends the node's heartbeat, to judge its answer by.</summary>
     public sealed record HeartbeatSent(long At, long Generation, IReadOnlyList<PartitionFence> Held, long Takes = 0, bool Taking = false)
     {
         internal IReadOnlyDictionary<int, long>? PendingAtSend { get; init; }
@@ -769,13 +768,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>
-    /// K1b: a heartbeat answer waits for the stand-down side, which runs at the start of the next pass. The host gives the
+    /// A heartbeat answer waits for the stand-down side, which runs at the start of the next pass. The host gives the
     /// Worker a pass, whether or not it holds a partition: an answer can release rows of a Worker that holds none.
     /// </summary>
     public bool AnswerWaiting => Volatile.Read(ref _answered) is not null;
 
     /// <summary>
-    /// K1b: the stand-down side of the last answer, at the start of a pass. Every partition held at the send that the
+    /// The stand-down side of the last answer, at the start of a pass. Every partition held at the send that the
     /// answer omits or lists at another epoch, and still held at that epoch, is stood down through <see cref="LoseAsync"/>:
     /// when nothing of those partitions is in flight their memory goes and the rest keep their epochs, otherwise the Worker
     /// resets and takes the rest back. While a release or retake is in flight the answer stays recorded, for a later pass.
@@ -823,7 +822,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>
-    /// K1b: the partitions an answer's retake brought back since the last call, by the Worker itself and no activation of
+    /// The partitions an answer's retake brought back since the last call, by the Worker itself and no activation of
     /// its runtime's. The host hands them to its runtime, which activates the ones it does not know.
     /// </summary>
     internal IReadOnlyCollection<int> TakeBroughtBack()
@@ -837,7 +836,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>
-    /// The retake of pending partitions (K1b), one at a time at the epoch each was held, counting a death for its
+    /// The retake of pending partitions, one at a time at the epoch each was held, counting a death for its
     /// previous-epoch trial messages, as a take from an expired owner does. A partition retaken is added to the set
     /// without a reset; one refused is no longer pending; one whose answer is lost stays pending, for the next answer.
     /// </summary>
@@ -921,11 +920,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         return false;
     }
 
-    /// <summary>K1b: the partitions a guard expiry stood down, at the epochs they were held. A detached copy.</summary>
+    /// <summary>The partitions a guard expiry stood down, at the epochs they were held. A detached copy.</summary>
     public IReadOnlyDictionary<int, long> Pending { get { lock (_turnSync) return new Dictionary<int, long>(_pending); } }
 
     /// <summary>
-    /// For the host's pass gate (K1b): a Worker that holds partitions, pending ones included, is live while it has completed
+    /// For the host's pass gate: a Worker that holds partitions, pending ones included, is live while it has completed
     /// a pass within the last lease; one that holds none is live.
     /// </summary>
     public bool Live
@@ -946,7 +945,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
     }
 
-    /// <summary>K1b: the host's pass gate, set by its heartbeat (<see cref="NodeHeartbeat"/>). While it is closed the Worker takes nothing.</summary>
+    /// <summary>The host's pass gate, set by its heartbeat (<see cref="NodeHeartbeat"/>). While it is closed the Worker takes nothing.</summary>
     public Func<bool>? TakesOpen { get; set; }
     private bool TakesClosed => TakesOpen is { } open && !open() && !Has(Flaw.TakeRenewsWedgedHost);     // MUTATION: a wedged host takes
 
@@ -1147,7 +1146,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (!cancellationToken.IsCancellationRequested) await ReleasePendingAsync(cancellationToken);
     }
 
-    // K1b, the coordinator's rule for a host's give-up of a pending partition (19-20 November): a pending partition moves
+    // The coordinator's rule for a host's give-up of a pending partition (19-20 November): a pending partition moves
     // only through its counting retake. A release runs that retake now and releases at the epoch it returns; a refused
     // retake leaves nothing to release. One the release cannot retake now (the gate closed, a take or retake in flight, a
     // failed or unknown call) stays pending and given up: its retake at the next answer counts the death and releases.
@@ -1164,7 +1163,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         IReadOnlyList<PartitionFence> held;     // every change of the set resets, so the generation guards it
         lock (_turnSync)
         {
-            // K1b: the host gives everything up. A pending partition is given up through its counting retake (above); a
+            // The host gives everything up. A pending partition is given up through its counting retake (above); a
             // gain or counting retake in flight releases what its reply returns instead of installing it.
             _givenUp.UnionWith(_gaining);
             _givenUp.UnionWith(_pending.Keys);
@@ -1193,7 +1192,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 // The drain's own flush was refused or lost, and that reset this worker without a retake. Over several
                 // partitions the ones still leased to it are given up at the captured epochs. The store's epoch guard
                 // makes this a no-op for a partition that moved or was taken again since, and nothing here resets.
-                // K1b: a guard expiry during the drain made them pending: they move only through their counting retake.
+                // A guard expiry during the drain made them pending: they move only through their counting retake.
                 lock (_turnSync) held = [.. held.Where(f => !_pending.ContainsKey(f.Partition))];
                 if (held.Count > 1 && !cancellationToken.IsCancellationRequested)
                     try { await _store.ReleaseAsync(held, cancellationToken); }     // the epoch guard may make it a no-op: not counted as freed
@@ -1339,7 +1338,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// (a cancellation, a retake in flight that gives them up later), leaves its partitions out.</returns>
     internal async Task<IReadOnlyList<int>> LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
     {
-        // K1b: a guard expiry during the hand-over keeps nothing of these partitions pending: the host gave them up.
+        // A guard expiry during the hand-over keeps nothing of these partitions pending: the host gave them up.
         lock (_turnSync)
         {
             WithdrawQualifiedResultOwners(partitions);
@@ -1382,7 +1381,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _retakeLost.UnionWith(partitions);
                 return;
             }
-            // K1b: a pending partition, or one whose gain or counting retake is in flight, is given up too. It stays pending;
+            // A pending partition, or one whose gain or counting retake is in flight, is given up too. It stays pending;
             // its counting retake (at the next answer, or the one in flight) counts the death and releases at the epoch it
             // returns, instead of installing. The coordinator's rule for a host's give-up of a pending partition.
             foreach (var partition in partitions)
@@ -1435,7 +1434,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         // The store's epoch guard makes it a no-op for a row that moved or was taken again since.
         var guarded = leaving.Count == 0;     // then the release may be a no-op by the epoch guard: not counted as freed
         if (guarded) leaving = captured;
-        lock (_turnSync) leaving = [.. leaving.Where(f => !_pending.ContainsKey(f.Partition))];      // K1b: a guard expiry made them pending
+        lock (_turnSync) leaving = [.. leaving.Where(f => !_pending.ContainsKey(f.Partition))];      // A guard expiry made them pending
         try
         {
             if (leaving.Count == 1) await _store.ReleaseAsync(leaving[0].Partition, leaving[0].Epoch, cancellationToken);
@@ -1632,7 +1631,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         // Finding F1: caught up when a poll comes back short and every row this owner wrote meanwhile has come back with it.
         // A poll proves it only for the set it read: a partition gained while it was in flight has not been read yet.
         if (polled.Messages.Count < _options.PollLimit && _behind.Count == 0 && Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
-        // K1 D1: a full poll that read something new is read on at the next pass, without waiting for a hint or the poll
+        // A full poll that read something new is read on at the next pass, without waiting for a hint or the poll
         // interval. One poll serves the node's whole set, so a backlog in one partition must not slow the others' reads.
         if (polled.Messages.Count >= _options.PollLimit && read > 0) _woken = true;
         return candidates is not null && reads is not null ? new(generation, fences, candidates, reads) : null;

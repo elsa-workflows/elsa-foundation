@@ -1,4 +1,3 @@
-.browser-form-designer { min-height: 100vh; background: var(--studio-bg); color: var(--studio-text); }
-.browser-form-designer > .user-tasks--editing { height: 100vh; min-height: 100vh; }
-.browser-form-designer .user-task-form-editor { min-height: calc(100vh - 8rem); }
-.browser-form-designer [data-testid="published-form"] { display: none; }
+.browser-form-designer { height: 100vh; background: var(--studio-bg); color: var(--studio-text); }
+.browser-form-designer > .studio-editor-page { height: 100%; }
+.browser-form-designer > [data-testid="notice"] { display: none; }
