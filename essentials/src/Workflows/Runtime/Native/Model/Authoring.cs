@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Kernel.Native;
 
-// The authoring surface, ported from Elsa 4 (see NATIVE.md, section 1). A leaf returns a closed transition; a stateful
+// The authoring surface. A leaf returns a closed transition; a stateful
 // activity suspends with state and triggers and resumes on a fresh object; a composite schedules children and gets
 // their callbacks. Inputs are properties bound by the definition; the output is one typed result. Activities never see
 // the kernel, a store or another instance: what they want from the world is a trigger or an effect in their transition.

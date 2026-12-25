@@ -40,6 +40,21 @@ it("disables interaction when a manually paused view becomes hidden", async () =
   vi.spyOn(document, "hidden", "get").mockReturnValue(true); flushSync(() => document.dispatchEvent(new Event("visibilitychange")));
   expect(observed.status).toBe("paused"); expect(observed.value?.instance.status).toBe("Running"); expect(observed.canInteract).toBe(false);
 });
+it("reports a requested refresh until it is answered, also when following stops meanwhile, but no regular poll", async () => {
+  render(); await settle(); expect(observed.refreshing).toBe(false);
+  let answer!: (value: WorkflowInstanceDetails) => void;
+  api.read.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+  await vi.advanceTimersByTimeAsync(2000); await settle(); expect(api.read).toHaveBeenCalledTimes(2); expect(observed.refreshing).toBe(false);
+  flushSync(() => observed.refresh()); await settle(); expect(observed.refreshing).toBe(true);
+  flushSync(() => observed.setFollowing(false)); await settle(); expect(observed.refreshing).toBe(true);
+  answer(details("Completed")); await settle();
+  expect(observed.refreshing).toBe(false); expect(observed.value?.instance.status).toBe("Completed");
+});
+it("ends a requested refresh that fails", async () => {
+  render(); await settle();
+  api.read.mockRejectedValue(new Error("offline")); flushSync(() => observed.refresh()); expect(observed.refreshing).toBe(true);
+  await settle(); expect(observed.refreshing).toBe(false); expect(observed.status).toBe("disconnected");
+});
 it("publishes confirmed runtime state while ancillary evidence is pending, without overlapping reads", async () => {
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });

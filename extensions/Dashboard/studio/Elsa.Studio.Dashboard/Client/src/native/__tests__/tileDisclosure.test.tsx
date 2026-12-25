@@ -20,7 +20,7 @@ function mount(props: Props) {
 function fixture() {
   const module = stubApi(); const api = new DashboardApi(module.backend); const saved = dashboard();
   module.backend.http.getJson = vi.fn(async (url: string) => question(decodeURIComponent(url.split("/").pop()!))) as typeof module.backend.http.getJson;
-  return { module, props: { api, dashboard: saved, tile: saved.tiles![0], refresh: 0, draftLayout: false, navigate: vi.fn() } satisfies Props };
+  return { module, props: { api, dashboard: saved, tile: saved.tiles![0], refresh: 0, trackLoading: () => () => {}, draftLayout: false, navigate: vi.fn() } satisfies Props };
 }
 afterEach(() => { disposers.splice(0).forEach(dispose => dispose()); vi.restoreAllMocks(); });
 

@@ -5,7 +5,7 @@ using MySql.EntityFrameworkCore.Infrastructure.Internal;
 
 namespace Kernel.EntityFramework;
 
-#pragma warning disable EF1001 // EF Core 10.0.15 and MySql.EntityFrameworkCore 10.0.12; see ENGINES.md.
+#pragma warning disable EF1001 // EF Core 10.0.15 and MySql.EntityFrameworkCore 10.0.12.
 internal sealed class MySqlCommandBatchPreparer(CommandBatchPreparerDependencies dependencies)
     : CommandBatchPreparer(dependencies)
 {
@@ -31,7 +31,7 @@ internal sealed class MySqlCommandBatchPreparer(CommandBatchPreparerDependencies
                 var columns = ordered[i].ColumnModifications;
                 var next = columns.Count(c => c.UseOriginalValueParameter) + columns.Count(c => c.UseCurrentValueParameter);
                 // A homogeneous run of inserts has no internal IsValid failure: parameters are added
-                // only when Oracle completes that run. Keep it intact for E7's large flushes.
+                // only when Oracle completes that run. Keep it intact for large flushes.
                 if (i > start && parameters + next > maximumParameters && !SameInsertGroup(ordered[i - 1], ordered[i]))
                 {
                     sets.Add(ordered.GetRange(start, i - start));

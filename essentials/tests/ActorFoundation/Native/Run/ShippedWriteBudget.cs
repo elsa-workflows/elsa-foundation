@@ -52,7 +52,7 @@ internal static class ShippedWriteBudget
                 settings.GssEncryptionMode == GssEncryptionMode.Require)
                 throw new ArgumentException("The wire meter requires a disposable plaintext loopback PostgreSQL connection.");
             observerOptions.UseNpgsql(connection);
-            wire = Wire.Start("postgres", $"Host=127.0.0.1;Port={settings.Port}");
+            wire = Wire.Start("127.0.0.1", settings.Port);
             settings.Port = wire.LocalPort;
             settings.GssEncryptionMode = GssEncryptionMode.Disable;
             settings.Pooling = true;

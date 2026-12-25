@@ -6,7 +6,7 @@
 
 .ad-page *, .ad-page *::before, .ad-page *::after { box-sizing: border-box; }
 .ad-page button:where(:not(.studio-button)), .ad-page input:not(:where(.studio-search-input)), .ad-page select, .ad-page textarea { font: inherit; }
-.ad-page button:where(:not(.studio-button)) { color: inherit; }
+.ad-page button:where(:not(.studio-button, .studio-icon-button)) { color: inherit; }
 .ad-page button:focus-visible, .ad-page input:focus-visible, .ad-page select:focus-visible, .ad-page textarea:focus-visible { outline: 3px solid var(--studio-focus); outline-offset: 2px; }
 
 .ad-page-header, .ad-workbench-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }

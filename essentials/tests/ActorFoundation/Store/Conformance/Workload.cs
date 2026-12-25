@@ -5,7 +5,7 @@ namespace Kernel.Store.Conformance;
 
 /// <summary>
 /// The stress test's outside world and its end state, apart from whatever drives the workers: an outside producer that
-/// retries its adds until they answer, and the check of FINDINGS section 4, reading only through
+/// retries its adds until they answer, and the check of the end state, reading only through
 /// <see cref="IKernelStore"/>. The store suite's <see cref="Stress"/> drives the workers by hand; the runtime suite
 /// drives them through a runtime.
 /// </summary>
@@ -68,7 +68,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
                     await Retry(s => Events.PublishAsync(s, new EventRow("k" + n, "e" + n, "e" + n, keep)), n);
                     break;
                 case 10:
-                    // Round 3: a tree that waits until it is ended, suspended and resumed or not, terminated, and deleted or not.
+                    // A tree that waits until it is ended, suspended and resumed or not, terminated, and deleted or not.
                     var life = InstanceRef.In(p, "life" + n);
                     lifecycles.Add(life.Id);
                     await Add(new Message("x" + n, life, Kinds.Start, Start: new StartSpec("parent", "p", Json.Write(new ParentInput(random.Next(1, 4), -1, random.Next(2) == 0)))), n);
@@ -85,7 +85,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
                     }
                     break;
                 case 11:
-                    // Round 3: an instance started by an event, the subscription registered before or after the publish.
+                    // An instance started by an event, the subscription registered before or after the publish.
                     var start = new SubscriptionRow("on" + n, "", "s", OnEvent.Spec("o"));
                     var e = new EventRow("on" + n, "f" + n, "f" + n, keep);
                     string? matchedTarget = null;
@@ -155,7 +155,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
                 continue;
             }
             output.WriteLine($"partition {p}: epoch {taken.Epoch} ({taken.Epoch - 2} takes before the checker's), position {taken.Position}, {own.Count} journal rows");
-            // A delete removes its instance's journal rows (round 3), so a partition with a deleted instance has gaps; the
+            // A delete removes its instance's journal rows, so a partition with a deleted instance has gaps; the
             // last position is always there, since a delete's own row is never removed.
             var gaps = deleted.Any(d => new InstanceRef(d).Partition == p);
             if (own.Count > taken.Position || (own.Count < taken.Position && !gaps) || (own.Count > 0 && (own[^1].Position != taken.Position || own.Select(j => j.Position).Distinct().Count() != own.Count)))

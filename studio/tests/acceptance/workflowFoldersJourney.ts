@@ -80,7 +80,7 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   expect((await deleted).ok()).toBe(true);
   if (phone) await expect(folders).toBeHidden();
   else await expect(recycleBin).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("button", { name: "Refresh workflow definitions", exact: true })).toHaveText("Refresh");
+  await expect(page.getByRole("button", { name: "Refresh workflow definitions", exact: true })).toBeVisible();
   await page.mouse.move(0, 0);
   await capture(page, info, "folders-recycle-bin");
 

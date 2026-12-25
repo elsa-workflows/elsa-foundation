@@ -5,7 +5,7 @@ namespace Kernel.Durable;
 
 /// <summary>
 /// Whether an actor still runs, and how it ended. Layer 3's meaning (a workflow's status), kept here because the row
-/// carries it and the live output ends with it: a seam leak (FINDINGS section 24).
+/// carries it and the live output ends with it.
 /// </summary>
 public enum InstanceStatus { Running, Finished, Faulted, Cancelled }
 

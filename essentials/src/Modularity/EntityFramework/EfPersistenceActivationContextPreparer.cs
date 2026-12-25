@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +10,7 @@ using Elsa.Modularity.Core.Exceptions;
 using Elsa.Modularity.Core.Models;
 using Elsa.Persistence.EntityFramework.ResourceResolution;
 using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.Schema;
 using Microsoft.Extensions.Configuration;
 
 namespace Elsa.Modularity.EntityFramework;
@@ -18,7 +20,8 @@ namespace Elsa.Modularity.EntityFramework;
 public sealed class EfPersistenceActivationContextPreparer(
     IConfiguration rootConfiguration,
     IRuntimeFeatureCatalog featureCatalog,
-    IEfToolingShellDefaults hostDefaults) : IFeatureActivationContextPreparer
+    IEfToolingShellDefaults hostDefaults,
+    ISupersededAssemblySource? superseded = null) : IFeatureActivationContextPreparer
 {
     public async Task<FeatureActivationContext> PrepareAsync(
         FeatureActivationContext context,
@@ -31,10 +34,11 @@ public sealed class EfPersistenceActivationContextPreparer(
         {
             var sourceToken = rootConfiguration.GetReloadToken();
             var catalog = await featureCatalog.GetSnapshotAsync(cancellationToken);
+            var assemblies = await LoadedAssemblies.ExceptReplacedAsync(superseded, cancellationToken);
             var current = Compose(context.Shell.ShellId, context.Shell.Configuration,
-                context.Shell.Features.Select(x => new FeatureApplyItem(x.Key, true, x.Value)), catalog);
+                context.Shell.Features.Select(x => new FeatureApplyItem(x.Key, true, x.Value)), catalog, assemblies);
             var candidate = Compose(context.Shell.ShellId, context.Shell.Configuration,
-                context.Request.Features, catalog);
+                context.Request.Features, catalog, assemblies);
             var selected = current.Participants.Concat(candidate.Participants)
                 .Where(x => x.SelectionKind != "Legacy")
                 .Select(x => x.FeatureId)
@@ -72,7 +76,8 @@ public sealed class EfPersistenceActivationContextPreparer(
         string shellId,
         JsonElement shellConfiguration,
         IEnumerable<FeatureApplyItem> features,
-        RuntimeFeatureCatalogSnapshot catalog)
+        RuntimeFeatureCatalogSnapshot catalog,
+        IReadOnlyList<Assembly> assemblies)
     {
         var shell = new JsonObject
         {
@@ -93,7 +98,7 @@ public sealed class EfPersistenceActivationContextPreparer(
         hostDefaults.Configure(builder, rootConfiguration);
         builder.FromConfiguration(authored.GetSection("Shell"));
         var settings = builder.Build();
-        return EfPersistencePreparation.Prepare(settings, catalog.FeatureMap, rootConfiguration);
+        return EfPersistencePreparation.Prepare(settings, catalog.FeatureMap, rootConfiguration, assemblies);
     }
 
     private static FeatureActivationRefusedException Refused(string reason) =>

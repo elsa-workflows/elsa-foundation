@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioHttpError, reviewStudioNavigation, settleStudioNavigationReview, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { SecretEditorPage } from "../SecretEditorPage";
@@ -24,10 +25,8 @@ describe("secrets page", () => {
     await waitForText(container, "Payments API");
 
     const header = container.querySelector<HTMLElement>(".studio-page-header")!;
-    const create = header.querySelector<HTMLButtonElement>(".studio-page-actions button");
-    expect(create).not.toBeNull();
+    const create = header.querySelector<HTMLButtonElement>("button[data-variant='primary']");
     expect(create?.textContent).toContain("New secret");
-    expect(create?.getAttribute("data-variant")).toBe("primary");
     expect(header.querySelectorAll("button[data-variant='primary']")).toHaveLength(1);
   });
 
@@ -120,6 +119,48 @@ describe("secrets page", () => {
     expect(putJson).toHaveBeenCalledWith("/secrets/payments.api", { displayName: "Updated payments", description: "Token for payment provider" });
   });
 
+  it("shows the saved text in a list on another tab that was read before the save", async () => {
+    let current = paymentSecret();
+    let finishSave!: () => void;
+    let answerOldRead: (() => void) | undefined;
+    const putJson = vi.fn(async () => {
+      await new Promise<void>(resolve => { finishSave = resolve; });
+      return current = paymentSecret({ displayName: "Renamed API" });
+    });
+    let holdReads = false;
+    const { container, setVisible, openSecondList, listRequests } = render({ putJson, getItems: () => {
+      const items = [current];
+      return holdReads ? new Promise(resolve => { answerOldRead = () => resolve(items); }) : items;
+    } });
+    await waitForText(container, "Payments API");
+    await openEditor(container);
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Renamed API"));
+    clickButton(container, "Save");
+    await waitFor(() => putJson.mock.calls.length === 1);
+    holdReads = true;
+    setVisible(false);
+    openSecondList();
+    await waitFor(() => answerOldRead !== undefined);
+    const reads = listRequests.length;
+    holdReads = false;
+    finishSave();
+    await waitFor(() => listRequests.length > reads);
+    answerOldRead!();
+    await waitFor(() => container.querySelector("a[data-secret-open]")?.textContent === "Renamed API");
+  });
+
+  it("does not take the focus from the search field when the opened secret appears later", async () => {
+    window.history.replaceState(null, "", "/security/secrets?focusSecret=payments.api");
+    let finish!: (items: unknown[]) => void;
+    const { container } = render({ getItems: () => new Promise(resolve => { finish = resolve; }) });
+    await waitFor(() => !!finish);
+    const search = container.querySelector<HTMLInputElement>("input[aria-label='Search secrets']")!;
+    search.focus();
+    finish([paymentSecret()]);
+    await waitForText(container, "Payments API");
+    expect(document.activeElement).toBe(search);
+  });
+
   it("shows a change made elsewhere after a refresh, not as an unsaved edit", async () => {
     let current = paymentSecret();
     const { container } = render({ getItems: () => [current], getSecret: () => current });
@@ -127,7 +168,7 @@ describe("secrets page", () => {
     await openEditor(container);
     current = paymentSecret({ displayName: "Renamed elsewhere" });
     await waitFor(() => container.querySelector(".studio-detail-page") === document.activeElement);
-    clickButton(container, "Refresh");
+    container.querySelector<HTMLButtonElement>('button[aria-label="Refresh secret"]')!.click();
     await waitFor(() => container.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value === "Renamed elsewhere");
     expect(container.textContent).not.toContain("You have unsaved changes.");
   });
@@ -197,24 +238,12 @@ describe("secrets page", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("does not toast a test result from an obsolete backend context", async () => {
-    let finish!: (value: unknown) => void;
-    const postJson = vi.fn(() => new Promise(resolve => { finish = resolve; }));
-    const { container, changeEndpoint } = render({ postJson });
-    await waitForText(container, "Payments API");
-    await clickSecretAction(container, "payments.api", "Test");
-    changeEndpoint("https://other-context.example");
-    finish({ succeeded: true, code: "resolved" });
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(notifications.notify).not.toHaveBeenCalled();
-  });
-
   it.each(["Test", "Revoke"])("does not toast a retired %s after hiding and showing the retained tab", async action => {
     let finish!: (value: unknown) => void;
     const work = new Promise(resolve => { finish = resolve; });
     let revoked = false;
     const postJson = vi.fn().mockImplementationOnce(async () => {
-      const result = await work; revoked = action === "Revoke"; return result;
+      const result = await work; revoked = action === "Revoke"; return revoked ? paymentSecret({ status: "revoked" }) : result;
     }).mockResolvedValue({ succeeded: true, code: "resolved" });
     let holdList = false;
     let listCalls = 0;
@@ -242,7 +271,7 @@ describe("secrets page", () => {
   it.each(["success", "failure"] as const)("reconciles an owned revoke %s after the resumed list read precedes its result", async outcome => {
     let finish!: () => void; let revoked = false;
     const delayed = new Promise<void>(resolve => { finish = resolve; });
-    const postJson = vi.fn(async () => { await delayed; if (outcome === "failure") throw new Error("Revoke refused."); revoked = true; return {}; });
+    const postJson = vi.fn(async () => { await delayed; if (outcome === "failure") throw new Error("Revoke refused."); revoked = true; return paymentSecret({ status: "revoked" }); });
     const { container, setVisible, listRequests } = render({ postJson, getItems: () => [paymentSecret({ status: revoked ? "revoked" : "active" })] });
     await waitForText(container, "Payments API"); await clickSecretAction(container, "payments.api", "Revoke");
     await waitFor(() => postJson.mock.calls.length === 1);
@@ -262,7 +291,7 @@ describe("secrets page", () => {
     const work = new Promise<boolean>(resolve => { finish = resolve; });
     const confirm = vi.fn(() => work);
     let accepted = false;
-    const mutation = vi.fn(async () => { accepted = true; return {}; });
+    const mutation = vi.fn(async () => { accepted = true; return paymentSecret({ status: "revoked" }); });
     const view = render({ confirm, postJson: mutation, deleteJson: mutation,
       getItems: () => action === "Delete" && accepted ? [] : [paymentSecret({ status: accepted ? "revoked" : "active" })] });
     await waitForText(view.container, "Payments API");
@@ -281,7 +310,7 @@ describe("secrets page", () => {
     view.unmount();
   });
 
-  it.each(["cancel", "backend replacement"] as const)("does not write after confirmation %s", async change => {
+  it("does not write after a cancelled confirmation", async () => {
     let finish!: (confirmed: boolean) => void;
     const work = new Promise<boolean>(resolve => { finish = resolve; });
     const confirm = vi.fn(() => work), postJson = vi.fn();
@@ -289,15 +318,15 @@ describe("secrets page", () => {
     await waitForText(view.container, "Payments API");
     await clickSecretAction(view.container, "payments.api", "Revoke");
     await waitFor(() => confirm.mock.calls.length === 1);
-    if (change === "backend replacement") view.changeEndpoint("https://replacement.example");
-    finish(change !== "cancel"); await work; await Promise.resolve();
+    finish(false); await work; await Promise.resolve();
     expect(postJson).not.toHaveBeenCalled();
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
   it.each(["Revoke", "Delete"] as const)("shows the result of %s when the refresh after it fails", async action => {
     let accepted = false;
-    const accept = vi.fn(async () => { accepted = true; return {}; });
+    // Someone renamed the secret since the list was loaded.
+    const accept = vi.fn(async () => { accepted = true; return paymentSecret({ status: "revoked", displayName: "Renamed API" }); });
     const { container } = render({ postJson: accept, deleteJson: accept, getItems: () => {
       if (accepted) throw new Error("temporary network failure");
       return [paymentSecret({ status: "active" }), secret({ id: "other", name: "other", displayName: "Other" })];
@@ -305,11 +334,31 @@ describe("secrets page", () => {
     await waitForText(container, "Payments API");
     await clickSecretAction(container, "payments.api", action);
     await waitForText(container, "Secrets could not be loaded");
-    if (action === "Revoke") expect(container.querySelector(".studio-status-chip")?.textContent).toBe("Revoked");
-    else {
+    if (action === "Revoke") {
+      expect(container.querySelector(".studio-status-chip")?.textContent).toBe("Revoked");
+      expect(container.textContent).toContain("Renamed API");
+    } else {
       expect(container.textContent).not.toContain("Payments API");
       expect(document.activeElement).toBe(container.querySelector("[role=group][tabindex='-1']"));
     }
+  });
+
+  it.each(["Revoke", "Delete"] as const)("does not show an answer from before %s while another filter loads", async action => {
+    let accepted = false;
+    let answerOldRead!: () => void;
+    const accept = vi.fn(async () => { accepted = true; return paymentSecret({ status: "revoked" }); });
+    const read = () => action === "Delete" && accepted ? [] : [paymentSecret({ status: accepted ? "revoked" : "active" })];
+    const { container, listRequests } = render({ postJson: accept, deleteJson: accept, getItems: url => {
+      const items = read();
+      return url.includes("typeName") && !accepted ? new Promise(resolve => { answerOldRead = () => resolve(items); }) : items;
+    } });
+    await waitForText(container, "Payments API");
+    selectValue(filter(container, "Type"), "text");
+    await waitFor(() => listRequests.length === 2);
+    await clickSecretAction(container, "payments.api", action);
+    await waitFor(() => listRequests.length === 3);
+    answerOldRead();
+    await waitFor(() => action === "Delete" ? !container.textContent?.includes("Payments API") : container.querySelector(".studio-status-chip")?.textContent === "Revoked");
   });
 
   it("clears entered rotation material and visibility when the target secret changes", async () => {
@@ -354,38 +403,6 @@ describe("secrets page", () => {
     expect(name.value).toBe("AuthoredSecret"); expect(value.value).toBe("material");
   });
 
-  it("ignores an older descriptor failure after the endpoint changes and a newer request succeeds", async () => {
-    let endpoint = "old";
-    let obsoleteRequests = 0;
-    let finishObsolete!: (reason: Error) => void;
-    const obsoleteResponse = new Promise((_resolve, reject) => { finishObsolete = reject; });
-    const { container, changeEndpoint } = render({ getDescriptors: () => {
-      if (endpoint === "old") {
-        obsoleteRequests++;
-        return obsoleteResponse;
-      }
-      return {
-        types: [{ name: "text", displayName: "Text", description: "", editorHint: "text", supportedStoreNames: ["encrypted"] }],
-        stores: [{ name: "encrypted", displayName: "Encrypted", description: "", capabilities: 1, isReadOnly: false }],
-        scopes: [{ name: "module.current", displayName: "Current module scope" }]
-      };
-    } });
-    await waitFor(() => obsoleteRequests === 1);
-
-    endpoint = "new";
-    changeEndpoint("/new-endpoint");
-    await waitFor(() => !container.querySelector<HTMLButtonElement>(".studio-page-actions button")?.disabled);
-    clickButton(container, "New secret");
-    await waitFor(() => !!container.querySelector(".secrets-create-shell[role=dialog] select[id^='scope-select-']"));
-    const scopeSelect = container.querySelector<HTMLSelectElement>(".secrets-create-shell[role=dialog] select[id^='scope-select-']")!;
-    await waitFor(() => [...scopeSelect.options].some(option => option.value === "module.current"));
-
-    finishObsolete(new Error("old endpoint failed"));
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(container.querySelector("[role='alert']")).toBeNull();
-    expect([...scopeSelect.options].map(option => option.value)).toContain("module.current");
-  });
-
   it("disables the page-level descriptor retry while its request is pending", async () => {
     let descriptorRequests = 0;
     let finishRetry!: (value: unknown) => void;
@@ -400,7 +417,7 @@ describe("secrets page", () => {
 
     retry.click();
     await waitFor(() => descriptorRequests === 2);
-    expect(retry.disabled).toBe(true);
+    await waitFor(() => retry.disabled);
     finishRetry({
       types: [{ name: "text", displayName: "Text", description: "", editorHint: "text", supportedStoreNames: ["encrypted"] }],
       stores: [{ name: "encrypted", displayName: "Encrypted", description: "", capabilities: 1, isReadOnly: false }]
@@ -437,6 +454,46 @@ describe("secrets page", () => {
     container.querySelector<HTMLButtonElement>("button[aria-label='Refresh secrets']")!.click();
     await waitFor(() => listRequests.length === before + 2 && container.querySelector<HTMLButtonElement>("button[aria-label='Refresh secrets']")?.disabled === false);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(101);
+  });
+
+  it("counts a deleted secret once when two parts of the list hold it", async () => {
+    let deleted = false;
+    const moved = inventoryPage()[99] as { name: string };
+    const { container } = render({ totalCount: 101, deleteJson: vi.fn(async () => { deleted = true; }), getItems: url => {
+      if (deleted) throw new Error("temporary network failure");
+      return url.includes("page=1") ? [moved, secret({ id: "101", name: "last.secret", displayName: "Last secret" })] : inventoryPage();
+    } });
+    await waitForText(container, "100 of 101 secrets");
+    clickButton(container, "Load more");
+    await waitForText(container, "Last secret");
+    await clickSecretAction(container, moved.name, "Delete");
+    await waitForText(container, "100 secrets");
+  });
+
+  it("still offers the rest of a long list after a delete whose refresh fails", async () => {
+    let deleted = false;
+    const { container } = render({ totalCount: 201, deleteJson: vi.fn(async () => { deleted = true; }), getItems: () => {
+      if (deleted) throw new Error("temporary network failure");
+      return inventoryPage();
+    } });
+    await waitForText(container, "100 of 201 secrets");
+    await clickSecretAction(container, (inventoryPage()[0] as { name: string }).name, "Delete");
+    await waitForText(container, "99 of 200 secrets");
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === "Load more")).toBe(true);
+  });
+
+  it("offers the scopes of the kept list when its refresh fails", async () => {
+    let lists = 0;
+    const { container } = render({ getItems: () => {
+      if (++lists > 1) throw new Error("temporary network failure");
+      return [paymentSecret({ scope: "scope.A" })];
+    } });
+    await waitForText(container, "Payments API");
+    clickButton(container, "New secret");
+    await waitFor(() => container.querySelector(".secrets-create-form") !== null);
+    clickButton(container, "Cancel");
+    await waitForText(container, "Secrets could not be loaded");
+    expect([...filter(container, "Scope").options].map(option => option.value)).toEqual(["", "scope.A"]);
   });
 
   it("offers the scopes seen so far and keeps the selected one", async () => {
@@ -482,7 +539,7 @@ describe("secrets page", () => {
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Search secrets']")?.value).toBe("draftB");
   });
 
-  it("keeps the last results when a search fails, and retries that search", async () => {
+  it("shows no results of another search when a search fails, and retries that search", async () => {
     let fail = true;
     const { container, listRequests } = render({ getItems: url => {
       if (getSearchTerm(url) !== "smtp") return [paymentSecret()];
@@ -491,8 +548,8 @@ describe("secrets page", () => {
     } });
     await waitForText(container, "Payments API");
     change(container.querySelector<HTMLInputElement>("input[aria-label='Search secrets']")!, "smtp");
-    await waitForText(container, "Secrets could not be loaded.");
-    expect(container.textContent).toContain("Payments API");
+    await waitForText(container, "Secrets could not be loaded");
+    expect(container.textContent).not.toContain("Payments API");
     expect(container.textContent).not.toContain("private-backend-detail");
     fail = false;
     clickButton(container, "Try again");
@@ -504,13 +561,14 @@ describe("secrets page", () => {
     let denied = false;
     const { container } = render({ getItems: () => {
       if (denied) throw new StudioHttpError(403, "Forbidden");
-      return [paymentSecret()];
+      return [paymentSecret({ scope: "scope.A" })];
     } });
     await waitForText(container, "Payments API");
     denied = true;
     selectValue(filter(container, "Status"), "active");
-    await waitForText(container, "You don't have permission to view secrets.");
+    await waitForText(container, "You don't have permission to view this list.");
     expect(container.textContent).not.toContain("Payments API");
+    expect([...filter(container, "Scope").options].map(option => option.value)).toEqual([""]);
   });
 
   it("keeps an empty search distinct from an empty collection", async () => {
@@ -562,35 +620,6 @@ describe("secrets page", () => {
     expect(container.querySelector("footer")?.textContent).toBe("1 secret");
   });
 
-  it("ignores a pending result after its endpoint context changes", async () => {
-    let finishOldContext!: () => void;
-    let oldContextFinished!: () => void;
-    const oldContextResponseFinished = new Promise<void>(resolve => { oldContextFinished = resolve; });
-    const { container, changeEndpoint } = render({
-      getItems: (_url, baseUrl) => {
-        if (!baseUrl) {
-          return new Promise(resolve => {
-            finishOldContext = () => {
-              resolve([secret({ id: "old", name: "old.tenant", displayName: "Old context result" })]);
-              oldContextFinished();
-            };
-          });
-        }
-        return [secret({ id: "new", name: "new.tenant", displayName: "Current context result" })];
-      }
-    });
-    await waitFor(() => !!finishOldContext);
-
-    changeEndpoint("https://other-context.example");
-    await waitForText(container, "Current context result");
-    finishOldContext();
-    await oldContextResponseFinished;
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(container.querySelector("[data-secret-open='new.tenant']")).not.toBeNull();
-    expect(container.querySelector("[data-secret-open='old.tenant']")).toBeNull();
-  });
-
   it("does not turn descriptor scope suggestions into inventory filters", async () => {
     const { container } = render({
       getItems: () => [],
@@ -640,7 +669,7 @@ describe("secrets page", () => {
     expect(container.querySelector(".studio-detail-page")).not.toBeNull();
     await waitFor(() => metadataRequests.length === 1);
     expect(metadataRequests).toEqual([`/secrets/${encodeURIComponent(laterSecret.name)}`]);
-    expect(getSecret).toHaveBeenCalledWith(laterSecret.name, "");
+    expect(getSecret).toHaveBeenCalledWith(laterSecret.name);
     await waitFor(() => container.querySelector(".studio-detail-page form") !== null);
     await returnToList(container);
     await waitFor(() => !container.querySelector(".studio-detail-page"));
@@ -761,8 +790,8 @@ describe("secrets page", () => {
 });
 
 function render(options: {
-  getItems?(url: string, baseUrl: string): unknown[] | Promise<unknown[]>;
-  getSecret?(name: string, baseUrl: string): unknown | Promise<unknown>;
+  getItems?(url: string): unknown[] | Promise<unknown[]>;
+  getSecret?(name: string): unknown | Promise<unknown>;
   totalCount?: number;
   getTotalCount?(items: unknown[], url: string): number;
   getDescriptors?(): unknown | Promise<unknown>;
@@ -781,10 +810,9 @@ function render(options: {
     prompt: vi.fn(async () => null),
     alert: vi.fn(async () => {})
   };
-  const createContext = (baseUrl = ""): StudioEndpointContext => {
-    const metadataByName = new Map<string, unknown>();
-    return ({
-    baseUrl,
+  const metadataByName = new Map<string, unknown>();
+  const context: StudioEndpointContext = {
+    baseUrl: "",
     http: {
       requestJson: vi.fn(),
       getJson: async <T,>(url: string): Promise<T> => {
@@ -798,12 +826,12 @@ function render(options: {
         if (url.startsWith("/secrets/")) {
           metadataRequests.push(url);
           const name = decodeURIComponent(url.split("/").at(-1)!);
-          const record = options.getSecret ? await options.getSecret(name, baseUrl) : metadataByName.get(name.toLowerCase());
+          const record = options.getSecret ? await options.getSecret(name) : metadataByName.get(name.toLowerCase());
           if (!record) throw Object.assign(new Error("Secret not found."), { status: 404 });
           return record as T;
         }
         listRequests.push(url);
-        const items = await options.getItems?.(url, baseUrl) ?? [paymentSecret()];
+        const items = await options.getItems?.(url) ?? [paymentSecret()];
         for (const item of items) {
           if (typeof item === "object" && item !== null && "name" in item) metadataByName.set(String(item.name).toLowerCase(), item);
         }
@@ -823,11 +851,11 @@ function render(options: {
       deleteJson: options.deleteJson ?? vi.fn(),
       postForm: vi.fn()
     }
-  });
   };
-  let currentContext = createContext();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let visible = true;
-  function Harness({ context }: { context: StudioEndpointContext }) {
+  let secondList = false;
+  function Harness() {
     const [path, setPath] = useState("/security/secrets");
     const navigate = (next: string) => settleStudioNavigationReview(reviewStudioNavigation(path, next), allowed => {
       if (!allowed) return;
@@ -840,10 +868,9 @@ function render(options: {
     if (pathname.endsWith("/edit")) return <SecretEditorPage api={api} name={decodeURIComponent(pathname.split("/").at(-2)!)} navigate={navigate} />;
     return <SecretsPage context={context} dialogs={dialogs} navigate={navigate} notifications={notifications} />;
   }
-  const renderPage = (context = currentContext) => {
-    currentContext = context;
-    flushSync(() => root.render(<React.Activity mode={visible ? "visible" : "hidden"}><Harness context={context} /></React.Activity>));
-  };
+  const renderPage = () => flushSync(() => root.render(
+    <QueryClientProvider client={client}><React.Activity mode={visible ? "visible" : "hidden"}><Harness /></React.Activity>{secondList ? <SecretsPage context={context} dialogs={dialogs} navigate={() => {}} notifications={notifications} /> : null}</QueryClientProvider>
+  ));
   renderPage();
 
   const unmount = () => {
@@ -852,7 +879,7 @@ function render(options: {
     cleanup.delete(unmount);
   };
   cleanup.add(unmount);
-  return { container: document.body, unmount, listRequests, metadataRequests, setVisible: (next: boolean) => { visible = next; renderPage(); }, changeEndpoint: (baseUrl: string) => renderPage(createContext(baseUrl)) };
+  return { container: document.body, unmount, listRequests, metadataRequests, setVisible: (next: boolean) => { visible = next; renderPage(); }, openSecondList: () => { secondList = true; renderPage(); } };
 }
 
 function filter(container: HTMLElement, label: string) {

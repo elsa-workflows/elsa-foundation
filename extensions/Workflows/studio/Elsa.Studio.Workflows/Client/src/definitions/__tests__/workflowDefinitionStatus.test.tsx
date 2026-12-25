@@ -59,7 +59,7 @@ describe("workflow definition request status", () => {
     if (hasPreviousData) {
       await waitForText(container, "Previous workflow");
       await fill(input(container, "Search all workflows"), "failed");
-      await click(button(container, "Refresh"));
+      await click(button(container, "Refresh workflow definitions"));
     }
     await waitForCondition(() => expect(container.querySelector("[role='alert']")).not.toBeNull());
 
@@ -102,7 +102,7 @@ describe("workflow definition request status", () => {
     const { container } = await renderWorkflowRoute("/workflows/definitions", fetchMock, pagedDefinitionCapabilities());
 
     await waitForText(container, "Current workflow");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForCondition(() => expect(requests).toHaveLength(2));
 
     expect(row(container, "Current workflow")).not.toBeNull();
@@ -113,7 +113,7 @@ describe("workflow definition request status", () => {
     expect(row(container, "Current workflow")).not.toBeNull();
     expect(container.querySelector("[role='status']")?.textContent?.toLowerCase()).toMatch(/previous|out of date/);
 
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Recovered workflow");
     expect(row(container, "Current workflow")).toBeNull();
   });
@@ -135,7 +135,7 @@ describe("workflow definition request status", () => {
     const { container } = await renderWorkflowRoute("/workflows/definitions?search=no-match", fetchMock, pagedDefinitionCapabilities());
 
     await waitForText(container, "No workflows match “no-match”");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "No workflows match “no-match”");
 
     await fill(input(container, "Search all workflows"), "retryable");
@@ -143,7 +143,7 @@ describe("workflow definition request status", () => {
     expect(container.textContent).not.toContain("No workflows match “retryable”");
     expect(new URLSearchParams(window.location.search).get("search")).toBe("retryable");
 
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Recovered retryable workflow");
     expect(new URL(requests.at(-1)!).searchParams.get("searchTerm")).toBe("retryable");
   });
@@ -192,9 +192,9 @@ describe("workflow definition request status", () => {
     expect(row(container, "Second-page first-query workflow")).not.toBeNull();
     expect(container.querySelector("[role='alert']")?.textContent).toContain("Couldn't load workflow definitions");
     expect(container.querySelector("[role='status']")?.textContent).toContain("The latest search “new query” failed.");
-    expect(button(container, "Refresh")).not.toBeNull();
+    expect(button(container, "Refresh workflow definitions")).not.toBeNull();
 
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Recovered new-query workflow");
     const retry = new URL(requests.at(-1)!);
     expect(retry.searchParams.get("searchTerm")).toBe("new query");

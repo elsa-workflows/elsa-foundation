@@ -9,7 +9,6 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// What a database engine other than PostgreSQL and SQLite does differently: the statements the store writes by
 /// hand, and what its errors mean. <see cref="EfStore"/> keeps the protocol; everything here is one engine's dialect.
-/// Findings are in ENGINES.md and named E1, E2, ... in the comments.
 /// </summary>
 public abstract class Engine
 {
@@ -26,23 +25,17 @@ public abstract class Engine
     public System.Data.IsolationLevel? Isolation { get; init; }
 
     /// <summary>
-    /// ENGINES.md E4. Entity Framework sets a savepoint before every SaveChanges inside a transaction, and releases it
-    /// after where the engine has a release. Each is a round trip of its own (counted on the TCP stream: one per commit
-    /// on SQL Server, two on PostgreSQL), for nothing: a commit that fails is rolled back whole. Off unless asked for.
-    /// <see cref="EfStore"/> turns it off for PostgreSQL and SQLite too.
-    /// </summary>
-    public bool Savepoints { get; init; }
-
-    /// <summary>
     /// Whether <see cref="EfStore"/> puts the fence in the batch when it is not told: true on every engine, but on SQL Server
-    /// only for the owned commit (<paramref name="ownedCommit"/>; E9, COMMIT-SQL.md). <c>fence=batch</c> said outright still wins.
+    /// only for the owned commit (<paramref name="ownedCommit"/>). <c>fence=batch</c> said outright still wins.
     /// </summary>
     public virtual bool FenceInBatchByDefault(bool ownedCommit) => true;
 
     /// <summary>Begins the commit's transaction.</summary>
     public virtual Task<IDbContextTransaction> BeginAsync(KernelDb db, CancellationToken cancellationToken)
     {
-        db.Database.AutoSavepointsEnabled = Savepoints;
+        // Entity Framework would set a savepoint before every SaveChanges and release it after: two extra round trips per
+        // commit, for nothing, because a commit that fails is rolled back whole.
+        db.Database.AutoSavepointsEnabled = false;
         return Isolation is { } level ? db.Database.BeginTransactionAsync(level, cancellationToken) : db.Database.BeginTransactionAsync(cancellationToken);
     }
 
@@ -60,16 +53,14 @@ public abstract class Engine
 
     public abstract ValueTask PublishAsync(KernelDb db, EventRow @event, CancellationToken cancellationToken);
 
-    // Merge with round 3: the store operations it added that the engine writes by hand.
-
     /// <summary>
-    /// Insert or refresh the node's row with database time; returns that time. With <paramref name="lease"/> (K1b, the node
+    /// Insert or refresh the node's row with database time; returns that time. With <paramref name="lease"/> (the node
     /// lease) it also sets <c>LeaseUntil</c> to that time plus the lease, in milliseconds.
     /// </summary>
     public abstract ValueTask<long> HeartbeatAsync(KernelDb db, string node, CancellationToken cancellationToken, long? lease = null);
 
     /// <summary>
-    /// Inside a commit, the careful path of FINDINGS 25.2: insert a wait unless it is there ({0} key, {1} instance, {2} wait,
+    /// Inside a commit, the careful path: insert a wait unless it is there ({0} key, {1} instance, {2} wait,
     /// {3} partition). Only the partition's owner writes these rows, under the fence, so the check cannot race.
     /// </summary>
     public virtual string SubscribeIfAbsent => Sql("""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT {0}, {1}, {2}, {3} WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Key" = {0} AND "Actor" = {1} AND "Wait" = {2})""");
@@ -123,7 +114,7 @@ public abstract class Engine
             model.Entity<MessageEntity>().Property(m => m.Seq).ValueGeneratedOnAdd().UseIdentityColumn();
         if (database.ProviderName == "MySql.EntityFrameworkCore")
             MySqlEngine.Messages(model);
-        // ENGINES.md E8. The take's "attempts + 1 WHERE partition = p AND trial = e" had no index to use: on InnoDB it
+        // The take's "attempts + 1 WHERE partition = p AND trial = e" had no index to use: on InnoDB it
         // scanned the clustered index and, under REPEATABLE READ, locked every row and gap of the whole table (4,622 row
         // locks), and deadlocked with another partition's commit inserting a message; on SQL Server it took an update
         // lock on every row it passed and waited behind every partition's uncommitted inserts. With this index it
@@ -153,20 +144,14 @@ public abstract class Engine
 public sealed class SqlServerEngine : Engine
 {
     /// <summary>
-    /// ENGINES.md E9. Decided 13 November: the checked fence, because when EF wrote messages before the batched fence a stale
-    /// commit held a message lock and waited for the partition row while a take held the row and waited for the message.
-    /// Decided 16 November, with the owned commit (COMMIT-SQL.md): the fence in the batch, as on every other engine. The
-    /// owned batch opens with the fence, so the partition row is the commit's first lock as it is the take's, and the E9
-    /// deadlocks do not recur (0 in the 40 s runs against EF's 74). <c>fence=checked</c> stays selectable as the 13 November fallback,
-    /// and the EF reference path (<c>commit=ef</c>) keeps it as its default: there the batch still writes message rows before the fence.
+    /// The owned batch opens with the fence, so the partition row is the commit's first lock as it is the take's. Entity
+    /// Framework writes message rows before the fence, so there the fence is checked on its own first: a stale commit would
+    /// otherwise hold a message lock and wait for the partition row while a take holds the row and waits for the message.
     /// </summary>
     public override bool FenceInBatchByDefault(bool ownedCommit) => ownedCommit;
 
-    /// <summary>Adds WITH (READPAST) to the poll. For the experiment only: it breaks the order rule (ENGINES.md E6).</summary>
-    public bool ReadPast { get; init; }
-
     /// <summary>
-    /// ENGINES.md E5. Under locking READ COMMITTED the poll waits behind any uncommitted insert, mark or delete it reaches,
+    /// Under locking READ COMMITTED the poll waits behind any uncommitted insert, mark or delete it reaches,
     /// and keeps its shared locks on rows with nvarchar(max) values until the statement ends, so a commit deadlocks with
     /// it and waits for SQL Server's deadlock monitor (rounds of up to 5 s; 11 s seen). With READ_COMMITTED_SNAPSHOT the
     /// poll reads the last committed rows and takes no locks. On unless switched off.
@@ -185,7 +170,7 @@ public sealed class SqlServerEngine : Engine
         $"""
          SELECT TOP ({"{3}"}) t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"
          FROM (SELECT {Now} AS now) t
-         LEFT JOIN "elsa_engine_message" m{(ReadPast ? " WITH (READPAST)" : "")} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
+         LEFT JOIN "elsa_engine_message" m ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
          ORDER BY m."Seq"
          """;
 

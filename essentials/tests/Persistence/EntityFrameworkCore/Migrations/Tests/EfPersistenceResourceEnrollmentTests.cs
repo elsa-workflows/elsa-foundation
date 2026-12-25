@@ -36,6 +36,7 @@ public sealed class EfPersistenceResourceEnrollmentTests
         ("WorkflowsDesignEntityFrameworkCore", "Workflows.Design", "WorkflowsDesignDbContext"),
         ("ActivitiesDesignEntityFrameworkCore", "Activities.Design", "ActivitiesDesignDbContext"),
         ("WorkflowsPublishingEntityFrameworkCore", "Workflows.Publishing", "PublishingSnapshotReviewDbContext"),
+        ("DecisionsEntityFrameworkCore", "Decisions", "DecisionsDbContext"),
         ("DiagnosticsStructuredLogsEntityFrameworkCore", "Diagnostics.StructuredLogs", "StructuredLogsDbContext"),
         ("DiagnosticsOpenTelemetryEntityFrameworkCore", "Diagnostics.OpenTelemetry", "EfOpenTelemetryDbContext")
     ];

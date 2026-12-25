@@ -84,6 +84,9 @@ importers:
       '@elsa-workflows/studio-workflows':
         specifier: workspace:*
         version: link:../../../../Workflows/studio/Elsa.Studio.Workflows/Client
+      '@tanstack/react-query':
+        specifier: ^5.101.0
+        version: 5.101.0(react@19.2.7)
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -570,6 +573,9 @@ importers:
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
         version: link:../../../../../studio/ui
+      '@tanstack/react-query':
+        specifier: ^5.101.0
+        version: 5.101.0(react@19.2.7)
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)

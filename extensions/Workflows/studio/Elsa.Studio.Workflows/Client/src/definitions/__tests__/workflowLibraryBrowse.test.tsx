@@ -238,7 +238,7 @@ describe("workflow library query boundaries", () => {
     }
     if (invalidate) {
       window.dispatchEvent(new Event(authSessionStartedEvent));
-      await click(button(container, "Refresh"));
+      await click(button(container, "Refresh workflow definitions"));
       await waitForText(container, "Favorite page 1");
     }
     const beforeBack = requests.length;

@@ -20,7 +20,7 @@ internal readonly record struct RetiredReply(string Occurrence, LiveReplyRoute R
 /// <summary>
 /// The runtime's transport between nodes for live output. Not durable: a reply may be dropped, delayed or delivered
 /// twice. Between the workers of one process it is a call. It rides on the runtime's transport between nodes, but it carries
-/// layer 2's replies, so its contract is declared here (FINDINGS section 24).
+/// layer 2's replies, so its contract is declared here.
 /// </summary>
 public interface IReplyTransport
 {

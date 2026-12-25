@@ -7,6 +7,11 @@ export interface StudioUnsavedChangesOptions {
   dirty: boolean;
   /** A save is in progress. Leaving waits until it ends. */
   saving?: boolean;
+  /**
+   * For a screen that saves by itself: leaving saves what is left, and asks only when this returns false. Leave it out
+   * while the screen holds edits that it doesn't cover.
+   */
+  save?(): Promise<boolean>;
   dialogs: Pick<StudioDialogApi, "confirm">;
   /** Lower-case name of what is being edited, such as "secret". */
   subject: string;
@@ -19,9 +24,9 @@ export interface StudioUnsavedChangesOptions {
  * Returns a function that ends the protection for good. Call it after a save that itself leaves the screen, such as
  * creating an item: the form still holds the values then.
  */
-export function useStudioUnsavedChanges({ dirty, saving = false, dialogs, subject }: StudioUnsavedChangesOptions) {
-  const state = useRef({ dirty, saving, dialogs, subject });
-  state.current = { dirty, saving, dialogs, subject };
+export function useStudioUnsavedChanges({ dirty, saving = false, save, dialogs, subject }: StudioUnsavedChangesOptions) {
+  const state = useRef({ dirty, saving, save, dialogs, subject });
+  state.current = { dirty, saving, save, dialogs, subject };
   const released = useRef(false);
   const guarded = dirty || saving;
   const tab = useStudioWorkspaceTab();
@@ -42,14 +47,19 @@ export function useStudioUnsavedChanges({ dirty, saving = false, dialogs, subjec
       if (!held()) return;
       const { intent, confirmWith } = (event as CustomEvent<StudioNavigationRequest>).detail;
       if (intent === "probe" && inTab) return;
-      if (state.current.saving || intent === "probe" || !confirmWith) {
+      if (state.current.saving && !state.current.save || intent === "probe" || !confirmWith) {
         event.preventDefault();
         return;
       }
-      confirmWith(async () => await state.current.dialogs.confirm({
-        title: "Discard unsaved changes?", message: `Your changes to this ${state.current.subject} will be lost.`,
-        confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger"
-      }) && mounted && !state.current.saving);
+      confirmWith(async () => {
+        const { save } = state.current;
+        // The user can start an edit that the save doesn't cover while it runs.
+        if (save && await save() && state.current.save) return true;
+        return await state.current.dialogs.confirm({
+          title: "Discard unsaved changes?", message: `Your changes to this ${state.current.subject} will be lost.`,
+          confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger"
+        }) && mounted && !state.current.saving;
+      });
     };
     const unload = (event: Event) => { if (held()) event.preventDefault(); };
     window.addEventListener(studioNavigationRequestedEvent, guard);

@@ -7,15 +7,15 @@ public static class Defaults
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Virtual partitions of a database that serves several nodes: PostgreSQL, SQL Server, MySQL, MongoDB. K1 slice 7:
-    /// the owner's 1,024, each with its own fence row and journal (it was 64 physical partitions before K1).
+    /// Virtual partitions of a database that serves several nodes: PostgreSQL, SQL Server, MySQL, MongoDB.
+    /// 1,024, each with its own fence row and journal.
     /// </summary>
     public const int ServerPartitions = VirtualPartitions.Provisional;
 
     /// <summary>
     /// Virtual partitions of SQLite: the same 1,024. It has one writer, so one node owns them all, as one set with one
     /// poll per pass and a flush that fences the partitions it touches. A store without owned sets (<c>commit=ef</c>)
-    /// gets a worker per partition, so a deployment that chooses it passes a smaller count. Before K1 it was 1.
+    /// gets a worker per partition, so a deployment that chooses it passes a smaller count.
     /// </summary>
     public const int SqlitePartitions = VirtualPartitions.Provisional;
 }
@@ -45,7 +45,7 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
     private int _working;              // passes and activations under way
     private TaskCompletionSource? _idle;
     private bool _balancing, _listening;
-    private Cluster? _cluster;      // K1b: what the node's last renewing heartbeat saw, for the balancing round
+    private Cluster? _cluster;      // What the node's last renewing heartbeat saw, for the balancing round
 
     // A group launching together should not make its first node take the entire store
     // and immediately give up live callers. Limit new acquisitions for at most one
@@ -397,8 +397,8 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
     /// <summary>
     /// A node's fair share of the partitions. A round says "I am alive", counts the nodes heard from, gives up what is
     /// above the share and asks for free partitions up to it (<see cref="Balancer.Plan"/>). Leases decide who should write
-    /// and the fence who can; this only decides who asks, so a wrong count costs availability, never correctness. K1b:
-    /// under the node lease the round reads the cluster the node's last renewing heartbeat saw, and none before the first.
+    /// and the fence who can; this only decides who asks, so a wrong count costs availability, never correctness.
+    /// Under the node lease the round reads the cluster the node's last renewing heartbeat saw, and none before the first.
     /// </summary>
     public async Task BalanceAsync(CancellationToken cancellationToken = default)
     {
@@ -499,11 +499,11 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
         }
     }
 
-    /// <summary>K1b: the node's lease, when the host keeps one (<see cref="INodeLeaseHost"/>); null for a host with no node lease.</summary>
+    /// <summary>The node's lease, when the host keeps one (<see cref="INodeLeaseHost"/>); null for a host with no node lease.</summary>
     public TimeSpan? NodeLease => (_host as INodeLeaseHost)?.NodeLease;
 
     /// <summary>
-    /// K1b: the node's heartbeat, through a host that keeps a node lease. False when it did not renew (the pass gate held
+    /// The node's heartbeat, through a host that keeps a node lease. False when it did not renew (the pass gate held
     /// it back, or it failed) or the host keeps none. Its host calls it on its own cadence, never behind a round's moves.
     /// The cluster it saw is the next balancing round's: under the node lease the round writes nothing of its own.
     /// </summary>
@@ -521,7 +521,7 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
     }
 
     /// <summary>
-    /// K1b: the passes no active scope gives (<see cref="INodeLeaseHost.PassAsync"/>), then the scopes the host's Workers
+    /// The passes no active scope gives (<see cref="INodeLeaseHost.PassAsync"/>), then the scopes the host's Workers
     /// brought back by themselves that this runtime does not know are activated, as a scope already held. Its host calls it
     /// with the scopes' passes.
     /// </summary>
@@ -555,11 +555,11 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
 }
 
 /// <summary>
-/// The built-in balancer's round as a pure decision (K1: fewest moves). A node's share is the partitions over the nodes
+/// The built-in balancer's round as a pure decision (fewest moves). A node's share is the partitions over the nodes
 /// heard from, rounded up so the shares cover every partition. It gives up only what is above its share, the highest
 /// first, and asks for free partitions up to it, the lowest first. A join therefore moves only the surplus above the new
 /// share and a leave only the leaver's partitions, and a node's set may be scattered, which costs nothing with a fence row
-/// per partition (PARTITIONS.md).
+/// per partition.
 /// </summary>
 public static class Balancer
 {
