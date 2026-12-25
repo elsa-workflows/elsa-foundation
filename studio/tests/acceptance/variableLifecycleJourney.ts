@@ -15,7 +15,8 @@ const cleanupRequestTimeout = 15_000;
  * the run view, with the value `count` ends up with. The lost-update mode is not authored in the designer: the Fault run
  * sets it on the node through the design API, as an engineer would.
  * The kernel keeps no write history and no overwritten value, so the write history, the commit journal, the comparison
- * of runs, the opt-in to written values and the run's lost-update count are not shown here until #6826 brings them.
+ * of runs and the run's lost-update count are not shown here until #6826 brings them. Recording a run's variable changes
+ * (#7225) is a separate choice that these workflows do not make.
  */
 export async function variableLifecycleJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
@@ -111,7 +112,8 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
                 {
                   nodeId: "set-count", activityVersionId: "elsa.intrinsic.set@1",
                   intrinsic: { kind: "Set", valueType: { alias: "Elsa.Any", collectionKind: "Single" }, variable: { referenceKey: "count", declaringScopeId: "workflow" } },
-                  inputs: [literal("value", 7)], outputs: []
+                  // Reads count at version 0 and writes 7 on it before anyone else has written.
+                  inputs: [{ referenceKey: "value", value: { expressionType: "JavaScript", value: "getVariable('count') + 7" } }], outputs: []
                 }
               ],
               connections: [connection("start", "wait-for-total"), connection("start", "pad"), connection("pad", "set-count")],
