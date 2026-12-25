@@ -1039,6 +1039,9 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             {
                 terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "timeout")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
+                // A deletion terminates the run first.
+                using (var deletion = await DeleteAsync(running, manage: true))
+                    Assert.Equal(HttpStatusCode.ServiceUnavailable, deletion.StatusCode);
 
                 // Every Terminate meets a selection another operation moved on, so the attempts run out while the run still runs.
                 terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));
