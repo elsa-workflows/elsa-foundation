@@ -10447,11 +10447,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Native.RetentionFixture",
-          "path": "essentials/tests/Workflows/Runtime/Native/RetentionFixture/Elsa.Workflows.Runtime.Native.RetentionFixture.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Statecharts.OrderFixture",
           "path": "essentials/tests/Workflows/Runtime/Statecharts/OrderFixture/Elsa.Workflows.Runtime.Statecharts.OrderFixture.csproj"
         }
@@ -17972,6 +17967,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Testing",
+          "path": "essentials/tests/Testing/Elsa.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.KernelHost.TestSupport",
           "path": "essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj"
         },
@@ -18204,25 +18204,6 @@
           "type": "internal",
           "id": "Kernel.Native.Legacy",
           "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
-        }
-      ]
-    },
-    {
-      "path": "essentials/tests/Workflows/Runtime/Native/RetentionFixture/Elsa.Workflows.Runtime.Native.RetentionFixture.csproj",
-      "name": "Elsa.Workflows.Runtime.Native.RetentionFixture",
-      "kind": "test",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.Native.RetentionFixture",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.WorkflowActor",
-          "path": "essentials/src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj"
         }
       ]
     },
