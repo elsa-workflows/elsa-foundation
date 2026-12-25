@@ -17,8 +17,8 @@ public sealed class SharedPersistenceHostFixture : IAsyncDisposable
             [DefaultResourceKey] = "primary",
             ["Elsa:Persistence:Resources:primary:Provider"] = "PostgreSql",
             ["Elsa:Persistence:Resources:primary:ConnectionName"] = "Shared",
-            // The original shared-layout fixture keeps its four-module scope. The separate
-            // diagnostics fixture below enables both stores and removes their stock SQLite targets.
+            // The diagnostics stores have stock SQLite targets. The separate diagnostics fixture below enables both
+            // stores and removes those targets.
             ["CShells:Shells:default:Features:DiagnosticsOpenTelemetryEntityFrameworkCore"] = "false",
             ["CShells:Shells:default:Features:DiagnosticsStructuredLogsEntityFrameworkCore"] = "false"
         };
