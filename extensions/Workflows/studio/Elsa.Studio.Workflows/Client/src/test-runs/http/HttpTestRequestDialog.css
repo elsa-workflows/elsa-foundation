@@ -105,6 +105,16 @@
   text-transform: none;
 }
 
+.wf-http-test-dialog .studio-dialog-footer-leading {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+}
+
+.wf-http-test-copy-status {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
 .wf-http-test-hint,
 .wf-http-test-dialog .wf-form-field small {
   margin: -6px 0 0;

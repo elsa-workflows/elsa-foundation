@@ -6,6 +6,7 @@ import { capabilityIds, clearApiCapabilityCache } from "../../../shared/capabili
 import {
   describeHttpEndpointAcceptedResponse,
   findPublishedHttpEndpoint,
+  formatHttpTestRequestAsCurl,
   getWorkflowHttpBasePath,
   makeInitialHttpTestEndpointPath,
   publishedHttpEndpointInputsUnavailableMessage,
@@ -20,6 +21,18 @@ import {
 afterEach(clearApiCapabilityCache);
 
 describe("published HTTP test request helpers", () => {
+  it("quotes shell characters in a cURL command and keeps empty headers", () => {
+    const headers = new Headers({ "x-comment": "Ada's note", "x-empty": "" });
+    expect(formatHttpTestRequestAsCurl("https://backend.example/orders?a=$x&b=[1]", "POST", headers, `{"name":"O'Connor"}`)).toBe(
+      "curl --globoff --request 'POST' 'https://backend.example/orders?a=$x&b=[1]' " +
+      `--header 'x-comment: Ada'\\''s note' --header 'x-empty;' --data-raw '{"name":"O'\\''Connor"}'`);
+  });
+
+  it("asks cURL for the headers only on a HEAD request", () => {
+    expect(formatHttpTestRequestAsCurl("https://backend.example/orders", "HEAD", new Headers())).toBe(
+      "curl --globoff --head 'https://backend.example/orders'");
+  });
+
   it.each([
     ["orders/{id:int:min(1)}", "orders/1"],
     ["orders/{id:min(1):int}", "orders/1"],

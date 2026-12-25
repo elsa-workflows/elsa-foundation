@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton, StudioDialog, StudioDialogFooter, StudioResultState, StudioField } from "@elsa-workflows/studio-ui";
+import { copyTextToClipboard } from "../../editor/editorHelpers";
 import { EditableCombobox } from "../../shared/EditableCombobox";
 import { HttpRequestHeadersEditor } from "./HttpRequestHeadersEditor";
 import { makeHttpTestRequestHeaders, type HttpTestRequestHeader } from "./httpTestRequestHeaders";
@@ -11,6 +12,7 @@ import { getExecutable, getExecutableInputSources } from "../../runs/runtimeApi"
 import {
   describeHttpEndpointAcceptedResponse,
   findPublishedHttpEndpoint,
+  formatHttpTestRequestAsCurl,
   getWorkflowHttpBasePath,
   makeInitialHttpTestEndpointPath,
   publishedHttpEndpointInputsUnavailableMessage,
@@ -75,6 +77,7 @@ export function HttpTestRequestDialog({
   const [contentType, setContentType] = useState("application/json");
   const [requestHeaders, setRequestHeaders] = useState<HttpTestRequestHeader[]>([]);
   const [requestError, setRequestError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const [result, setResult] = useState<HttpTestResult | null>(null);
   const [isSending, setIsSending] = useState(false);
 
@@ -98,6 +101,7 @@ export function HttpTestRequestDialog({
     setLoadError("");
     setLoadFailure("");
     setRequestError("");
+    setCopyStatus("");
     setResult(null);
     setRequestHeaders([]);
     setQuery("");
@@ -162,8 +166,35 @@ export function HttpTestRequestDialog({
     activeRequest.current = null;
   }, []);
 
+  const bodyDisabled = method === "GET" || method === "HEAD";
+
+  const buildRequest = (mount: string) => {
+    const route = standalone ? standalone.route : path;
+    const requestRoute = standalone && query.trim() ? `${route}?${new URLSearchParams(query).toString()}` : route;
+    return {
+      path: resolveHttpTestEndpointPath(context.baseUrl, requestRoute, mount),
+      headers: makeHttpTestRequestHeaders(requestHeaders, bodyDisabled ? null : contentType, context.headers),
+      body: bodyDisabled || requestBody === "" ? undefined : requestBody
+    };
+  };
+
+  const copyRequest = async (format: "url" | "curl") => {
+    if (!workflowHttpBasePath || !method) return;
+    setCopyStatus("");
+    setRequestError("");
+    try {
+      const request = buildRequest(workflowHttpBasePath);
+      const url = new URL(request.path, context.baseUrl).href;
+      await copyTextToClipboard(format === "url" ? url : formatHttpTestRequestAsCurl(url, method, request.headers, request.body));
+      setCopyStatus(format === "url" ? "URL copied." : "cURL copied without Studio's sign-in.");
+    } catch (error) {
+      setRequestError(error instanceof Error ? error.message : "Could not copy the request. Try again.");
+    }
+  };
+
   const sendRequest = async () => {
     if (sending.current || !endpoint || !workflowHttpBasePath || !method) return;
+    setCopyStatus("");
     setResult(null);
     const send = context.http.requestResponse;
     if (!send) {
@@ -171,14 +202,9 @@ export function HttpTestRequestDialog({
       return;
     }
 
-    const carriesBody = method !== "GET" && method !== "HEAD";
-    let requestPath: string;
-    let headers: Headers;
+    let request: ReturnType<typeof buildRequest>;
     try {
-      const route = standalone ? standalone.route : path;
-      const requestRoute = standalone && query.trim() ? `${route}?${new URLSearchParams(query).toString()}` : route;
-      requestPath = resolveHttpTestEndpointPath(context.baseUrl, requestRoute, workflowHttpBasePath);
-      headers = makeHttpTestRequestHeaders(requestHeaders, carriesBody ? contentType : null, context.headers);
+      request = buildRequest(workflowHttpBasePath);
     } catch (error) {
       setRequestError(error instanceof Error ? error.message : "Enter a valid path on the configured backend.");
       return;
@@ -198,10 +224,10 @@ export function HttpTestRequestDialog({
     try {
       // `context.http` keeps Studio's configured auth and credentials transport. This endpoint returns
       // workflow output, so retain the raw response instead of passing it through the JSON API parser.
-      const response = await send.call(context.http, requestPath, {
+      const response = await send.call(context.http, request.path, {
         method,
-        headers,
-        ...(carriesBody && requestBody !== "" ? { body: requestBody } : {}),
+        headers: request.headers,
+        body: request.body,
         cache: "no-store",
         retryOnUnauthorized: false,
         signal: controller.signal,
@@ -256,7 +282,6 @@ export function HttpTestRequestDialog({
 
   if (!open) return null;
 
-  const bodyDisabled = method === "GET" || method === "HEAD";
   const currentRequestPath = path.trim();
 
   return (
@@ -266,6 +291,11 @@ export function HttpTestRequestDialog({
         if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"], .cm-content')) event.preventDefault();
       }}
       footer={endpoint ? <StudioDialogFooter onCancel={close} cancelLabel="Close"
+        leading={<>
+          <StudioButton disabled={!currentRequestPath} onClick={() => void copyRequest("url")}>Copy URL</StudioButton>
+          <StudioButton disabled={!currentRequestPath} onClick={() => void copyRequest("curl")}>Copy cURL</StudioButton>
+          <span className="wf-http-test-copy-status" role="status">{copyStatus}</span>
+        </>}
         confirmLabel={isSending ? "Sending request…" : "Send request"} confirmDisabled={!currentRequestPath || isSending}
         confirmProps={{ form: formId }} /> : undefined}>
       <div className="wf-http-test-body">

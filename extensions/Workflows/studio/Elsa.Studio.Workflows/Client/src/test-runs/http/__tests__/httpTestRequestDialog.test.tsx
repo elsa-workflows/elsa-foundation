@@ -103,6 +103,35 @@ describe("HTTP test request dialog", () => {
     expect(getExecutable).not.toHaveBeenCalled();
   });
 
+  it("copies the edited request without sending it or including Studio's own headers", async () => {
+    advertiseWorkflowHttpBasePath();
+    vi.mocked(getExecutable).mockResolvedValue(publishedExecutable());
+    vi.mocked(getExecutableInputSources).mockResolvedValue(publishedEndpointInputs());
+    context.headers = { Authorization: "Bearer studio-token" };
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    try {
+      const container = await renderDialog();
+      await waitFor(() => expect(container.querySelector("input[aria-label='Endpoint path']")).not.toBeNull());
+      await changeInput(container.querySelector<HTMLInputElement>("input[aria-label='Endpoint path']")!, "/orders/7?expand=lines");
+
+      await click(buttonNamed(container, "Copy URL"));
+      await waitFor(() => expect(container.textContent).toContain("URL copied."));
+      expect(writeText).toHaveBeenLastCalledWith("https://backend.example/workflows/http/orders/7?expand=lines");
+
+      await click(buttonNamed(container, "Copy cURL"));
+      await waitFor(() => expect(container.textContent).toContain("cURL copied without Studio's sign-in."));
+      const command = writeText.mock.lastCall![0];
+      expect(command).toContain("--request 'POST' 'https://backend.example/workflows/http/orders/7?expand=lines'");
+      expect(command).toContain("--header 'content-type: application/json'");
+      expect(command).toContain("Ada Lovelace");
+      expect(command).not.toContain("studio-token");
+      expect(requestResponse).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("offers every published method and sends the selected method", async () => {
     advertiseWorkflowHttpBasePath();
     vi.mocked(getExecutable).mockResolvedValue(publishedExecutable());
@@ -683,6 +712,10 @@ async function setDialogOpen(open: boolean) {
       onClose={current.onClose}
     />
   ));
+}
+
+function buttonNamed(container: HTMLElement, name: string) {
+  return [...container.querySelectorAll("button")].find(button => button.textContent === name)!;
 }
 
 async function click(element: HTMLElement) {
