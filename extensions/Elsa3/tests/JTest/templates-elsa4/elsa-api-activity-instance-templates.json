@@ -144,6 +144,28 @@
                     },
                     {
                         "type": "for",
+                        "name": "Run JavaScript records its output as 'result'; Elsa 3 names it Result",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityOutput' && @.name == 'result' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.outputs.Result": "{{ $.this.body.payload }}"
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
                         "name": "Write HTTP Response records 'Headers'; Elsa 3 names it ResponseHeaders",
                         "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.name == 'Headers' && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
