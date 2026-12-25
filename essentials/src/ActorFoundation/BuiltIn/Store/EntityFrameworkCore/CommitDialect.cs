@@ -433,7 +433,7 @@ internal sealed class PgCommitDialect() : ReturningDialect(EfStore.RootClockMill
 }
 
 /// <summary>
-/// SQL Server (SqlClient): one T-SQL batch per round trip. The server checks every count itself (IF @@ROWCOUNT <> n
+/// SQL Server (SqlClient): one T-SQL batch per round trip. The server checks every count itself (IF @@ROWCOUNT &lt;&gt; n
 /// THROW), so a stale owner's batch stops at the fence before it touches a message row (the partition row is the
 /// first lock, as in the take), and the client reads only the fence's time and the seqs. Error 51010 is
 /// the fence, 51011 a count, 51029 an actor alias that names another row; each is answered as "not landed". SQL Server

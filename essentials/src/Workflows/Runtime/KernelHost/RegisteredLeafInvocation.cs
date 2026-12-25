@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>
 /// The .NET activities a host or module installs, run on the kernel: each registered leaf that runs once and finishes, or
-/// waits. /// (<see cref="Refusal"/>). A run creates the activity from the scope's services, sets its inputs by their keys, runs it
+/// waits. A run creates the activity from the scope's services, sets its inputs by their keys, runs it
 /// and answers with its result as JSON. Each input is read, and the result written, with the JSON conversion its own
 /// property or type declares (<see cref="JsonConversionContract"/>), as before the kernel, so that an enum authored by
 /// its member's name sets the input and the contract's result paths read the result. A shell that registers no types

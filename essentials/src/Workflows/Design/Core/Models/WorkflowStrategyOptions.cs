@@ -16,7 +16,7 @@ public sealed class WorkflowStrategyOptions
     public WorkflowValueRecording? ValueRecording { get; set; }
 
     /// <summary>
-    /// The alias of the <see cref="IWorkflowActivationStrategy"/> to apply when new instances are requested to be created.
+    /// The alias of an activation strategy. It is stored with the workflow but not applied: every start request starts a run.
     /// </summary>
     public string? ActivationStrategyType { get; set; }
 

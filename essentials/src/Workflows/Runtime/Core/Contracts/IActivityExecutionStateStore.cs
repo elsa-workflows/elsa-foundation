@@ -110,7 +110,7 @@ public interface IActivityExecutionStateStore
 /// <summary>The keyset position after which <see cref="IActivityExecutionStateStore.ListByCommitSequenceAsync"/> continues.</summary>
 public readonly record struct ActivityExecutionStateCommitSequenceKey(long FirstCommitSequence, string ActivityExecutionId);
 
-/// <summary>A query for the rows whose commit-sequence range reaches <paramref name="FromCommitSequence"/> (spec 1229 FR-016).</summary>
+/// <summary>A query for the rows whose commit-sequence range reaches <c>FromCommitSequence</c> (spec 1229 FR-016).</summary>
 public sealed record ActivityExecutionStateCommitSequenceQuery
 {
     public ActivityExecutionStateCommitSequenceQuery(
