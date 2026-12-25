@@ -208,9 +208,10 @@ for (const theme of ["light", "dark"]) {
       const sections = page.locator(".wf-snapshot-properties");
       await expect(sections).not.toHaveCount(0);
       await expect(sections.and(page.locator(":enabled"))).toHaveCount(0);
+      await expect(page.getByRole("status").filter({ hasText: "You can't change it here." })).toBeVisible();
     }
     await page.getByRole("tab", { name: "Code", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Apply", exact: true })).toHaveCount(0);
     // The inspector can also contain a read-only expression editor for this snapshot.
     await expect(page.locator('.wf-code-view .studio-code-editor[data-readonly="true"]')).toHaveCount(1);
     const snapshotContent = page.locator('.wf-code-view [data-studio-code-editor-surface="codemirror"] .cm-content');
@@ -218,9 +219,8 @@ for (const theme of ["light", "dark"]) {
     await expect(snapshotContent).toHaveAttribute("contenteditable", "false");
     await expect(snapshotContent).toHaveAttribute("aria-readonly", "true");
     await expect(inspector.locator('.studio-code-editor:not([data-readonly="true"])')).toHaveCount(0);
-    await page.getByRole("tab", { name: "Designer", exact: true }).click();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     await page.getByRole("button", { name: "Return to editing", exact: true }).click();
+    await page.getByRole("tab", { name: "Designer", exact: true }).click();
     await expect(node).toHaveAccessibleName(/State: authoring/);
     await expect.poll(() => node.evaluate(element => (element as HTMLElement).style.transform)).toBe(editedPosition);
     expect(await viewport.getAttribute("style")).toBe(transform);
