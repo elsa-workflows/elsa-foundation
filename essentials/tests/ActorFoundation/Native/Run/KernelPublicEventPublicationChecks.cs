@@ -169,7 +169,8 @@ internal static partial class KernelAuthoredEventChecks
                     await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
                     await RootAdmissionStatements.For(db).LockKeysAsync(db, [Qualify(key), Qualify(rawKey)], token);
                 }
-                var previous = await RootPublicEventPublications.ReadReplayAsync(db, scope.Tenant, Qualify(key), "event\0id",
+                await using var engine = EngineDialect.For(db).Open(db);
+                var previous = await RootPublicEventPublications.FindReplayAsync(engine, scope.Tenant, Qualify(key), "event\0id",
                     FoundationRootCreator.OperationDigest("event\0id"), 50, token);
                 Check(previous?.Incarnation == recreated.Publication!.Incarnation, "a clock backstep after id reuse returns the newest receipt");
                 var olderPayload = await db.Database.SqlQuery<bool>($"""
@@ -189,7 +190,7 @@ internal static partial class KernelAuthoredEventChecks
                     await RootAdmissionStatements.For(db).LockKeysAsync(db, [Qualify("pending")], token);
                 }
                 var stored = (await ReadAsync("pending"))!;
-                Check(!await RootPublicEventPublications.CleanupAsync(db, [new(scope.Tenant, Qualify("pending"), stored.Ordinal)],
+                Check(!await RootPublicEventPublications.CleanupAsync(db, [new(Qualify("pending"), stored.Ordinal)],
                     stored.ReceiptUntil!.Value + 1, token), "the sweep keeps an expired publication that is still waiting for its match step");
                 await sweep.RollbackAsync(token);
             }

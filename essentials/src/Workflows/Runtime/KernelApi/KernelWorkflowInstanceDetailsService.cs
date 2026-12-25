@@ -72,16 +72,18 @@ internal sealed class KernelWorkflowInstanceDetailsService(
     }
 
     private const string MemoryOnly = "Memory-only values are not saved.";
+    private const string SensitivityUnknown = "The host no longer has everything this workflow uses, so it cannot tell whether the value is sensitive.";
 
     // Spec 1266: each declared workflow variable, by name, under the reader's rule.
-    private static IReadOnlyList<WorkflowValueView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
-        frame is null || run.Executable is not { } executable
+    private static IReadOnlyList<WorkflowValueView>? ProjectVariables(KernelRunReader.Run run,
+        IReadOnlyDictionary<string, ValueEnvelope>? variables, bool canInspectSensitive) =>
+        variables is null || run.Executable is not { } executable
             ? null
             : executable.WorkflowVariables
                 .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
                 .Select(declaration => ProjectValue(declaration.VariableKey, declaration.Name, declaration.StorageDriverKey,
-                    frame.Values[declaration.VariableKey], canInspectSensitive))
+                    variables[declaration.VariableKey], canInspectSensitive))
                 .ToArray();
 
     private static IReadOnlyList<WorkflowValueView>? ProjectInputs(KernelRunReader.Run run, IReadOnlyList<KeyValuePair<string, ValueEnvelope>>? inputs, bool canInspectSensitive)
@@ -103,6 +105,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
         var names = JsonSerializer.Deserialize<string[]>(output.Names) ?? [];
         if (!canInspectSensitive) return names.ToDictionary(name => name, _ => WorkflowOutputView.Redacted(at), StringComparer.Ordinal);
 
+        var protection = run.Executable is { } executable ? inspection.ReadProtection(executable) : null;
         using var values = output.Values is { } bytes ? JsonDocument.Parse(bytes) : null;
         var drivers = run.Executable?.OutputStorageDrivers;
         var stored = drivers is null ? null : await inspection.ReadStoredOutputsAsync(run, cancellationToken);
@@ -110,6 +113,8 @@ internal sealed class KernelWorkflowInstanceDetailsService(
 
         WorkflowOutputView Project(string name)
         {
+            if (protection?.IsOutputSensitive(name) != false)
+                return new(null, true, protection is null ? SensitivityUnknown : WorkflowValueView.Sensitive, at);
             JsonElement value = default;
             if (stored?.TryGetValue(name, out value) == true || values?.RootElement.TryGetProperty(name, out value) == true)
                 return new(value.Clone(), false, null, at) { CaptureMode = nameof(RuntimePayloadCaptureMode.Payload) };

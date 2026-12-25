@@ -26,7 +26,7 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
             !source.CanonicalPayload.TryGetProperty("submittedIntent", out var intent)) return null;
         try
         {
-            if (saved.Deserialize<RuntimeIngressWaitCandidate>(JsonBaseline.Options) is not { Input: { } input, ObservedWaits.Count: 0 } candidate ||
+            if (saved.Deserialize<RuntimeIngressWaitCandidate>(JsonBaseline.Options) is not { Input: { } input } candidate ||
                 candidate.Metadata.GetValueOrDefault(RuntimeMetadataKeys.StandaloneHttpExactPath) is not { } path ||
                 input.Deserialize<CapturedRequest>(JsonBaseline.Options) is not { Method.Length: > 0, Headers: not null, RouteData: not null } request ||
                 !SafeRelativePath(path) ||

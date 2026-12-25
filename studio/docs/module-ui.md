@@ -171,8 +171,9 @@ export function ServicesPage({ context, navigate }: { context: StudioEndpointCon
 `useStudioPagedCollection` loads the list, also when the server returns it in one part. It supplies `items`, `loading`,
 `error`, `onRefresh` and `paging`, ignores the answer to an earlier request, and hides the items once the user lost
 access to them. A user who opens an item and comes back sees every part they had loaded. Put everything that selects
-items, such as the search, in its key. The page itself doesn't depend on the hook: a module that loads its data in
-another way passes the same props.
+items in its key, the search and filters together as the last part: the items stay while a new search loads. A change to
+another part, such as a folder or view, starts with an empty list. The page itself doesn't depend on the hook: a module
+that loads its data in another way passes the same props.
 
 | Prop | Use it for |
 |---|---|
@@ -181,8 +182,9 @@ another way passes the same props.
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
 | `filters` | Exact choices such as a type or status, as `options`. Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to put them under More filters. Let the server apply them, so that they cover every item and not only the loaded ones. |
 | `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. |
+| `aside` | A part of the list chosen from a tree or a longer list, such as a folder. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
-| `selection` | Acting on several items at once, such as deleting them. `actions` are the buttons shown while items are selected. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
+| `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
 | `empty` | What the user sees when nothing exists yet. The title defaults to "No … yet"; give your own only when the list is empty for another reason, such as a server that is not connected. |
 | `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |

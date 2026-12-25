@@ -4,8 +4,6 @@ import { clearApiCapabilityCache } from "../shared/capabilities";
 import {
   createDefinition,
   createWorkflowFolder,
-  deleteEmptyWorkflowFolder,
-  getWorkflowFolderMutationSupport,
   listDefinitions,
   listWorkflowFolders,
   moveWorkflowFolder,
@@ -314,14 +312,6 @@ describe("canonical domain clients", () => {
     expect(getJson).toHaveBeenCalledWith("/design/workflows/definition-pages?state=active&pageSize=10&unfiled=true");
   });
 
-  it("does not probe a folder endpoint when the relation is absent", async () => {
-    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? capabilities : { items: [] });
-    const context = createContext({ getJson });
-
-    expect(await listWorkflowFolders(context)).toBeNull();
-    expect(getJson).toHaveBeenCalledTimes(1);
-  });
-
   it("keeps the opaque folder continuation available to a lazy caller", async () => {
     const folderCapabilities = { capabilities: [{ id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-folders", href: "design/workflows/folders" }] }] };
     const getJson = vi.fn(async (url: string) => url === "/capabilities" ? folderCapabilities : { items: [{ id: "folder-2" }], nextContinuationToken: null });
@@ -340,8 +330,7 @@ describe("canonical domain clients", () => {
         contractVersion: "1",
         links: [
           { rel: "workflow-folder-rename", href: "design/workflows/folders/{folderId}/rename", templated: true },
-          { rel: "workflow-folder-move", href: "design/workflows/folders/{folderId}/move", templated: true },
-          { rel: "workflow-folder-delete-empty", href: "design/workflows/folders/{folderId}", templated: true }
+          { rel: "workflow-folder-move", href: "design/workflows/folders/{folderId}/move", templated: true }
         ]
       }]
     };
@@ -350,22 +339,11 @@ describe("canonical domain clients", () => {
     const deleteJson = vi.fn(async () => ({}));
     const context = createContext({ getJson, postJson, deleteJson });
 
-    expect(await getWorkflowFolderMutationSupport(context)).toEqual({ rename: true, move: true, deleteEmpty: true, deleteContents: false });
     await renameWorkflowFolder(context, "folder/a", "Operations");
     await moveWorkflowFolder(context, "folder/a", null);
-    await deleteEmptyWorkflowFolder(context, "folder/a");
 
     expect(postJson).toHaveBeenCalledWith("/design/workflows/folders/folder%2Fa/rename", { name: "Operations" });
     expect(postJson).toHaveBeenCalledWith("/design/workflows/folders/folder%2Fa/move", { parentId: null });
-    expect(deleteJson).toHaveBeenCalledWith("/design/workflows/folders/folder%2Fa");
-    expect(getJson).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports absent folder mutation relations without probing guessed endpoints", async () => {
-    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? capabilities : {});
-    const context = createContext({ getJson });
-
-    expect(await getWorkflowFolderMutationSupport(context)).toEqual({ rename: false, move: false, deleteEmpty: false, deleteContents: false });
     expect(getJson).toHaveBeenCalledTimes(1);
   });
 

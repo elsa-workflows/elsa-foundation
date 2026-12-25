@@ -113,7 +113,8 @@ public sealed record PublicationEntry(string VersionId, string SourceVersionId, 
 }
 
 /// <summary>A run and its committed activity summaries from the Actor journal.</summary>
-public sealed record RunState(IReadOnlyCollection<ActivityExecutionInspectionSummaryProjection> Activities, WorkflowExecutionState? Workflow)
+public sealed record RunState(IReadOnlyCollection<ActivityExecutionInspectionSummaryProjection> Activities, WorkflowExecutionState? Workflow,
+    IReadOnlyDictionary<string, ValueEnvelope>? Variables = null)
 {
     public IReadOnlyList<string> ExecutedNodeIds => Activities.Select(activity => activity.AuthoredActivityId).ToArray();
 
@@ -735,26 +736,25 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         if (run is null)
             return new([], null);
         var result = await run.BrowseAsync(new(workflowExecutionId, RuntimeStorePageRequest.MaximumLimit), null, CancellationToken.None);
-        var state = await WithRootVariablesAsync(run.State);
+        var variables = await ReadVariablesAsync(run.State);
         if (result is null)
-            return new([], state);
+            return new([], run.State, variables);
 
         Assert.Equal(result.Page.TotalCount, result.Page.Items.Count);
-        return new(result.Page.Items.Select(item => item.Execution).ToArray(), state);
+        return new(result.Page.Items.Select(item => item.Execution).ToArray(), run.State, variables);
     }
 
     /// <summary>
-    /// The run with its root variable frame, as the instance details route reads it (spec 1266), once the run no longer
-    /// runs: the kernel keeps the current values in the run's committed state, not in the state the browse read returns.
-    /// A redacted variable is left out of the frame.
+    /// The run's workflow variables by key, as the instance details route reads them (spec 1266), once the run no longer
+    /// runs. A redacted variable is left out.
     /// </summary>
-    private async Task<WorkflowExecutionState> WithRootVariablesAsync(WorkflowExecutionState state)
+    private async Task<IReadOnlyDictionary<string, ValueEnvelope>?> ReadVariablesAsync(WorkflowExecutionState state)
     {
-        if (state.Status == WorkflowExecutionStatus.Running || state.RootVariableFrame is not null)
-            return state;
+        if (state.Status == WorkflowExecutionStatus.Running)
+            return null;
         var details = await GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}");
         if (details["variables"] is not JsonArray variables)
-            return state;
+            return null;
         var type = new ValueTypeDescriptor("Object");
         var values = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
         foreach (var variable in variables.OfType<JsonObject>().Where(variable => variable["isRedacted"]?.GetValue<bool>() != true))
@@ -764,11 +764,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 "null" => ValueEnvelope.Null(type, ValueProtectionPolicy.InstanceInline),
                 _ => ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline)
             };
-        return state with
-        {
-            RootVariableFrame = new VariableFrameState($"{state.WorkflowExecutionId}:workflow", "workflow", state.WorkflowExecutionId,
-                parentFrameId: null, VariableFrameKind.Root, values)
-        };
+        return values;
     }
 
     /// <summary>

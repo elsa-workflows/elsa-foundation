@@ -22,7 +22,7 @@ internal static class KeptPublication
     /// <summary>Gives the event up when the workflow ends. False when it could not.</summary>
     internal static async Task<bool> AbandonAsync(KernelDb db, ActorFoundationDbContext engine, StoredActor workflow, CancellationToken token) =>
         await ReadAsync(engine, workflow, token) is not { } row ||
-        await RootPublicEventTicket.Decode(WorkflowInbox.ToKernel(row)).DeadLetterAuthoredAsync(db, row.Seq, row.Attempts, fromPark: true, token);
+        await RootPublicEventTicket.Decode(WorkflowInbox.ToKernel(row)).DeadLetterAsync(db, engine, fromPark: true, token);
 
     private static Task<StoredMessage?> ReadAsync(ActorFoundationDbContext engine, StoredActor workflow, CancellationToken token) =>
         Find(engine, workflow).AsNoTracking().SingleOrDefaultAsync(token);

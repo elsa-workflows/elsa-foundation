@@ -2,17 +2,18 @@ import React from "react";
 import { OverflowMenu } from "../disclosure/OverflowMenu";
 import { studioRowInteraction } from "../data-grid/rowInteraction";
 import { StudioTableContainer } from "../layout/Page";
-import type { StudioCollectionPageColumn, StudioCollectionPageProps } from "./CollectionPage";
+import type { StudioCollectionPageColumn, StudioCollectionPageProps, StudioCollectionPageSelection } from "./CollectionPage";
 import "./CollectionPage.css";
 
 const placeholderRows = 5;
+export const canSelect = <T,>(selection: StudioCollectionPageSelection<T>, item: T) => selection.canSelect?.(item) ?? true;
 
 /** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */
 export function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions, selection, loadingLabel }:
   Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel?: string }) {
   const cells = (render: (column: StudioCollectionPageColumn<T>, index: number) => React.ReactNode) => columns.map((column, index) =>
     <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column, index)}</td>);
-  const selectable = selection ? items.filter(item => selection.canSelect?.(item) ?? true).map(getKey) : [];
+  const selectable = selection ? items.filter(item => canSelect(selection, item)).map(getKey) : [];
   const selectedCount = selectable.filter(key => selection?.selected.has(key)).length;
   const select = (keys: readonly string[], selected: boolean) => {
     const next = new Set(selection?.selected);

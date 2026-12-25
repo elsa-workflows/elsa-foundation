@@ -55,8 +55,8 @@ public sealed class RunJavaScriptReadsPublishTests(ITestOutputHelper output)
 
     private static string Variable(RunState run, string key)
     {
-        var frame = run.Workflow?.RootVariableFrame ?? throw new Xunit.Sdk.XunitException($"The run has no root variable frame ({run.Describe()}).");
-        Assert.True(frame.Values.TryGetValue(key, out var envelope), $"The root frame has no '{key}': {string.Join(", ", frame.Values.Keys)}.");
+        var variables = run.Variables ?? throw new Xunit.Sdk.XunitException($"The run has no readable variables ({run.Describe()}).");
+        Assert.True(variables.TryGetValue(key, out var envelope), $"The run has no variable '{key}': {string.Join(", ", variables.Keys)}.");
         return envelope.InlineValue?.GetRawText() ?? $"<{envelope.Presence}>";
     }
 }

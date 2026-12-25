@@ -86,22 +86,15 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 // actual supported-host landing below the existing 402,000-byte limit. Controls stay
 // immediately visible; organization/catalog dialogs remain action-loaded. Canvas closure and
 // computed-style guards preserve authoring, Activity Definition, BPMN and read-only rendering.
-// Other budget limits and the 16 deferred-entry guards remain unchanged.
-// Backend serialization helpers and workflow input tests (#4851) added shared serialization
-// utilities that pulled ~2 kB into the eager definitions landing path. Raise the budget from
-// 402 kB to 405 kB to retain the usual margin.
-// Restoring the Recycle bin destination and its global lifecycle navigation brings the combined
-// Definitions landing closure to 409.47 kB; rebaseline this path only with the usual ~2 kB margin.
-// The Saved views breadcrumb adds 0.09 kB to its authenticated closure; retain the usual ~2 kB margin.
+// Other budget limits and the deferred-entry guards remain unchanged.
 // The activity clipboard's tab-ID claim (#6404) starts with the module so that any Studio page, not only one with the
-// editor open, answers a duplicated browser tab: about 1.2 kB on the entry, which moved the Definitions landing path
-// from 415.04 to 416.24 kB (local build). Raise that budget to 418.25 kB for the usual ~2 kB margin. The entry and the
-// Activity upgrades path (364.44 kB against 379 kB) stay under their budgets.
+// editor open, answers a duplicated browser tab: about 1.2 kB on the entry.
+// Each budget keeps about 2 kB of margin over the measured size of its landing path.
 // The standalone HTTP entry and request editor stay deferred; keep the explicit chunk guards below.
 const budgets = {
   entryJavaScript: 127_500,
-  stylesheet: 185_000,
-  definitionsLandingTotal: 418_250,
+  stylesheet: 125_000,
+  definitionsLandingTotal: 325_000,
   upgradeLandingTotal: 379_000,
   individualChunk: 500_000
 };
@@ -118,7 +111,6 @@ const deferredHeavySurfaces = [
   "WorkflowTestDrivePanel",
   "WorkflowTestRunControls",
   "CreateWorkflowDialog",
-  "WorkflowLibraryControls",
   "WorkflowTagsDialog",
   "WorkflowTagsPage",
   "workflowTestHttpAction",
@@ -126,10 +118,7 @@ const deferredHeavySurfaces = [
   "HttpTestRequestDialog"
 ];
 
-// Controls load automatically after capability discovery on a supported host.
-// They belong to its normal landing closure even though Vite emits a lazy entry.
-const excludedFromDefinitionsLanding = deferredHeavySurfaces.filter(name =>
-  name !== "WorkflowDefinitions" && name !== "WorkflowLibraryControls");
+const excludedFromDefinitionsLanding = deferredHeavySurfaces.filter(name => name !== "WorkflowDefinitions");
 const deferredInspectorSharedChunks = ["conversionSettings"];
 const variableTargetPickerMarker = "Loading visible variables… The current target is preserved.";
 const testDriveSetupMarker = "Test the captured draft with workflow inputs and one selected start.";
@@ -209,7 +198,6 @@ const workflowPages = findChunk("pages");
 if (!workflowPages.isDynamicEntry) throw new Error("The workflow pages are no longer emitted as a deferred entry.");
 collectStaticEntryFiles(workflowPages, definitionsLandingFiles);
 collectStaticEntryFiles(findChunk("WorkflowDefinitions"), definitionsLandingFiles);
-collectStaticEntryFiles(findChunk("WorkflowLibraryControls"), definitionsLandingFiles);
 const upgradeLandingFiles = new Set(entryFiles);
 collectStaticFiles("src/activity-upgrades/ActivityUpgradesPage.tsx", upgradeLandingFiles);
 const workflowEditorFiles = collectStaticEntryFiles(findChunk("WorkflowEditor"));

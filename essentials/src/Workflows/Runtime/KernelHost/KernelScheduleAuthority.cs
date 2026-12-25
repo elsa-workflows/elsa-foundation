@@ -5,6 +5,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Kernel.WorkflowActor;
@@ -26,7 +27,8 @@ internal static class KernelScheduleAuthority
     /// <returns>Null when the control has been released or its exact source or artifact no longer matches.</returns>
     internal static async ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl control, TriggerScope scope, BoundScope actors,
         IWorkflowExecutableSourceReferenceStore references, IWorkflowExecutableStore executables, KernelHostCapabilities capabilities,
-        Func<Workflow, NativeSchedule[]> selectSchedules, IPersistenceAccessContextAccessor access, TimeProvider timeProvider,
+        Func<Workflow, NativeSchedule[]> selectSchedules, WorkflowActivationStrategies strategies,
+        IPersistenceAccessContextAccessor access, TimeProvider timeProvider,
         CancellationToken cancellationToken = default, Elsa.Activities.IActivityRegistry? activityRegistry = null,
         Func<WorkflowExecutable, PersistenceMode>? selectPersistenceMode = null)
     {
@@ -58,7 +60,12 @@ internal static class KernelScheduleAuthority
         // Ephemeral keeps its schedule, and runs as Balanced.
         var mode = (selectPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode) == PersistenceMode.Durable
             ? Modes.Durable : Modes.Balanced;
-        var start = JsonSerializer.Serialize(WorkflowActor.Start(schedule.Start(mode) with { ExecutableSelection = workflow.ExecutableSelection }));
+        var native = schedule.Start(mode) with { ExecutableSelection = workflow.ExecutableSelection };
+        var start = JsonSerializer.Serialize(WorkflowActor.Start(native) with
+        {
+            Labels = WorkflowActor.PublishedLabels(native),
+            ExclusiveKey = strategies.GetExclusiveKey(workflow, correlationId: null)
+        });
         var authority = new Authority(AuthorityVersion, control.Scope, actors.Tenant, control.ScheduleKey, control.TriggerNode, owner, start);
         var header = new ScheduleHeader(new(schedule.Kind, schedule.Value), schedule.StartKey, control.Revision)
         {

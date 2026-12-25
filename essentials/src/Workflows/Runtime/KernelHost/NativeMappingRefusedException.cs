@@ -35,6 +35,7 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
     /// <summary>Why this host refuses it, and what to change.</summary>
     public string Reason { get; } = reason;
 
+    /// <summary>This host lacks something the workflow names, so another host may run it.</summary>
     internal bool IsRegistrationRefusal { get; private init; }
 
     internal static NativeMappingRefusedException Registration(string node, string reason) => new(ActivityUnsupported, node, null, reason)
@@ -51,6 +52,9 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
 
     internal static NativeMappingRefusedException ActivationStrategy(string node, string reason, string? displayName) =>
         new(ActivationStrategyUnsupported, node, null, reason, displayName);
+
+    internal static NativeMappingRefusedException UnknownActivationStrategy(string node, string reason, string? displayName) =>
+        new(ActivationStrategyUnsupported, node, null, reason, displayName) { IsRegistrationRefusal = true };
 
     /// <summary>The same refusal, naming the node by its display name too.</summary>
     internal NativeMappingRefusedException Named(string displayName) => new(Code, Node, Input, Reason, displayName)

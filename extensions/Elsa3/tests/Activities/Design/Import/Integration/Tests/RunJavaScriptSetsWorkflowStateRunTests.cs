@@ -1,8 +1,5 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Primitives.Activities;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -60,7 +57,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Equal("new", run.Workflow.CorrelationId);
         Assert.Equal("Ready", run.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName]);
-        Assert.Equal("15", run.Workflow.RootVariableFrame!.Values["total"].InlineValue!.Value.GetRawText());
+        Assert.Equal("15", run.Variables!["total"].InlineValue!.Value.GetRawText());
         Assert.Contains(run.Activities, state => state.Metadata.ContainsKey("workflowStateEffects"));
         var outputs = await Outputs(host, run.Workflow.WorkflowExecutionId);
         Assert.Equal(15, (int)Output(outputs, "Total")!["Amount"]!);
@@ -130,38 +127,8 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.Contains(run.Activities, state => state.Status == ActivityExecutionStatus.Faulted);
         Assert.Null(run.Workflow!.CorrelationId);
         Assert.False(run.Workflow.SystemMetadata.ContainsKey(RuntimeMetadataKeys.InstanceName));
-        Assert.Equal("10", run.Workflow.RootVariableFrame!.Values["total"].InlineValue!.Value.GetRawText());
+        Assert.Equal("10", run.Variables!["total"].InlineValue!.Value.GetRawText());
         Assert.False((await Outputs(host, run.Workflow.WorkflowExecutionId)).ContainsKey("Total"));
-    }
-
-    [Fact(Skip = "#6801: the kernel host registers no IWorkflowExecutionStateStore, so the retained run's variable cannot be marked sensitive.")]
-    public async Task Imported_body_cannot_declassify_a_protected_read_after_an_existing_wait()
-    {
-        await using var host = await Elsa3ImportHost.StartAsync();
-        var workflow = await ImportBody(host, "const n=getVariable('total'); setVariable('total',99); setOutput('Total',n); setCorrelationId('new'); return n;", wait: true);
-        var id = await host.ExecuteAsync(workflow);
-        await host.WaitForActiveNodeAsync(id, "wait");
-        // Set up a real protected source on the idle retained run. The resumed imported body uses production stores,
-        // session policy combination, script adapter and checkpoint acceptance, with no substituted evaluator.
-        await host.ReadAsync(async services =>
-        {
-            var store = services.GetRequiredService<IWorkflowExecutionStateStore>();
-            var retained = (await store.FindAsync(id))!;
-            var frame = retained.RootVariableFrame!;
-            var values = frame.Values.ToDictionary(pair => pair.Key, pair => pair.Value);
-            var previous = values["total"];
-            values["total"] = ValueEnvelope.Inline(previous.Type, previous.InlineValue!.Value,
-                new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true));
-            return await store.SaveAsync(retained with { RootVariableFrame = new VariableFrameState(frame.FrameId, frame.ScopeId,
-                frame.ActivationId, frame.ParentFrameId, frame.Kind, values, frame.Revision, frame.Status, frame.Versions) });
-        });
-        await host.PostAsync("runtime/workflows/stimuli", new JsonObject { ["stimulusType"] = EventStimulus.StimulusType,
-            ["stimulusHash"] = EventStimulus.Hash("order.approved"), ["mode"] = "ResumeOnly", ["input"] = new JsonObject { ["eventName"] = "order.approved" } });
-        var run = await host.WaitForSettledAsync(id);
-        Assert.Contains(run.Activities, item => item.Status == ActivityExecutionStatus.Faulted);
-        Assert.Null(run.Workflow!.CorrelationId);
-        Assert.Equal(10, run.Workflow.RootVariableFrame!.Values["total"].InlineValue!.Value.GetInt32());
-        Assert.False((await Outputs(host, id)).ContainsKey("Total"));
     }
 
     [Theory]
@@ -182,16 +149,10 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         if (!ready) Assert.Contains("VF-IMP-005", applied.DiagnosticCodes);
     }
 
-    private static async Task<PublishedWorkflow> ImportBody(Elsa3ImportHost host, string body, bool wait = false)
+    private static async Task<PublishedWorkflow> ImportBody(Elsa3ImportHost host, string body)
     {
         var collection = JsonNode.Parse(Elsa3ImportHost.Collection("script-workflow-state"))!;
         collection[0]!["root"]!["activities"]![0]!["script"]!["expression"]!["value"] = body;
-        if (wait)
-        {
-            var first = JsonNode.Parse(Elsa3ImportHost.Collection("publish-event-waiter"))![0]!["root"]!["activities"]![0]!.DeepClone();
-            collection[0]!["root"]!["activities"]!.AsArray().Insert(0, first);
-            collection[0]!["root"]!["connections"]!.AsArray().Add(JsonNode.Parse("""{"source":{"activity":"wait","port":"Done"},"target":{"activity":"seed","port":"In"}}"""));
-        }
         var handle = await host.UploadCollectionJsonAsync(collection.ToJsonString());
         var (plan, _) = await host.AnalyzeAsync(handle);
         await host.SelectAsync(handle, plan, "script-workflow-state-v1");

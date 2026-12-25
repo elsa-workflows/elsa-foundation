@@ -23,7 +23,13 @@ internal abstract class EfScheduleTransaction(KernelDb db) : IRootScheduleTransa
     public Task<StoredWorkflowBirth?> FindBirthAsync(string reference, bool confirmRetirement, CancellationToken token) =>
         RootScheduleStatements.ReadOccurrenceBirthAsync(db, reference, confirmRetirement, token);
 
-    public abstract Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
+    public async Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token) =>
+        await ExclusiveStarts.CreateAsync(db, tenant, workflow.Creator.Start!, workflow.Reference,
+            async ct => await FindBirthAsync(workflow.Reference, false, ct) is null ? null : workflow.Reference,
+            async ct => await InsertWorkflowAsync(tenant, workflow, ct) ? null : workflow.Reference, token) is null;
+
+    /// <summary>The write of <see cref="TryCreateWorkflowAsync"/>, once the workflow's exclusive key is free.</summary>
+    protected abstract Task<bool> InsertWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
 
     public abstract Task LockControlAsync(string tenant, string key, CancellationToken token);
 

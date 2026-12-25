@@ -5,7 +5,7 @@ change requires an explicit identity/migration decision, never just regenerated 
 """
 from pathlib import Path
 import hashlib,importlib.util,json
-spec=importlib.util.spec_from_file_location('canonical_fixture',Path(__file__).with_name('generate-variable-hash-vectors.py'))
+spec=importlib.util.spec_from_file_location('canonical_json',Path(__file__).with_name('canonical_json.py'))
 helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 def generate():
     result=[]

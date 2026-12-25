@@ -3,6 +3,7 @@ using Kernel.Durable;
 using Kernel.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
+using EventDispatchEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventDispatchEntity;
 
 namespace Kernel.Native.Run;
 
@@ -32,14 +33,13 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 await LockAsync(db);
-                await RootPublicEventPublications.InsertAsync(db, scope.Tenant, key, eventId, occurrence, Guid.NewGuid(),
-                    occurrence, body, now - 20_000, receiptUntil, until, token);
-                var publisher = InstanceRef.In(0, "publisher");
-                await RootPublicEventDispatch.AddAsync(db, occurrence, "cleanup-ticket", publisher.Id, publisher.Partition, token);
-                var item = await RootPublicEventDispatch.ReadPendingAsync(db, occurrence, "cleanup-ticket", publisher.Id, publisher.Partition, token)
-                    ?? throw new InvalidOperationException("The cleanup publication did not land.");
-                Check(await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, token),
-                    "the fixture has a durable dead-letter state");
+                await using var engine = EngineDialect.For(db).Open(db);
+                RootPublicEventPublications.Add(engine, scope.Tenant, key, eventId, occurrence, Guid.NewGuid(), occurrence, body, now - 20_000, receiptUntil, until);
+                engine.Add(new EventDispatchEntity
+                {
+                    Occurrence = occurrence, Ticket = "cleanup-ticket", Target = "0/publisher", Status = (int)Contract.PublicationStatus.DeadLettered
+                });
+                await engine.SaveChangesAsync(token);
                 await AddReceiptsAsync(db, occurrence, 1_341);
                 await transaction.CommitAsync(token);
             }
@@ -56,23 +56,28 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
+                await using var engine = EngineDialect.For(db).Open(db);
                 for (var index = 0; index < small; index++)
                 {
                     var id = $"small-{index:D3}";
-                    await RootPublicEventPublications.InsertAsync(db, $"{scope.Tenant}-{index % 3}", $"{key}-{index % 7}", id, id, Guid.NewGuid(),
-                        id, "small", now - 20_000, receiveThrough: null, until + index, token);
+                    RootPublicEventPublications.Add(engine, $"{scope.Tenant}-{index % 3}", $"{key}-{index % 7}", id, id, Guid.NewGuid(),
+                        id, "small", now - 20_000, receiptUntil: null, until + index);
                 }
-                // The oldest still waits for its match step, the second keeps its receipt and the third has more deliveries than a page.
-                await RootPublicEventDispatch.AddAsync(db, "small-000", "small-ticket", "publisher", 0, token);
+                // The oldest still waits for its match step, the second keeps its receipt, and two others together have more deliveries than a page.
+                engine.Add(new EventDispatchEntity { Occurrence = "small-000", Ticket = "small-ticket", Target = "0/publisher" });
+                await engine.SaveChangesAsync(token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_event_publication" SET "ReceiptUntil" = {receiptUntil} WHERE "Occurrence" = 'small-001'
                     """, token);
-                await AddReceiptsAsync(db, "small-002", 1_001);
+                await AddReceiptsAsync(db, "small-002", 600);
+                await AddReceiptsAsync(db, "small-003", 500);
                 await transaction.CommitAsync(token);
             }
 
-            Check(await SweepAsync(now) && await SmallAsync() == (small - RootPublicEventPublications.CleanupPage + 2, 1),
-                "one sweep deletes a page of expired publications, closes the one with a kept receipt and leaves the pending and the undrained one");
+            Check(await SweepAsync(now) && await SmallAsync() == (small, 0) && await ReceiptsAsync("small-002") == 0 && await ReceiptsAsync("small-003") == 100,
+                "one sweep deletes a page of receipts, and leaves the publications as long as there are more");
+            Check(await SweepAsync(now) && await SmallAsync() == (small - RootPublicEventPublications.CleanupPage + 1, 1),
+                "the next sweep deletes the page of expired publications, closes the one with a kept receipt and leaves the pending one");
             Check(await SweepAsync(now) && await SmallAsync() == (2, 1) && !await SweepAsync(now), "the next sweep deletes the rest");
             Check(await HorizonsAsync() == string.Join(',', Enumerable.Range(0, 3).Select(tenant => until + small - 3 + (tenant - small % 3 + 3) % 3)),
                 "each tenant's horizon stands at its latest expired publication");
@@ -80,8 +85,10 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await RootPublicEventPublications.InsertAsync(db, scope.Tenant, key, "awaited", "awaited", Guid.NewGuid(), "awaited", "kept", now - 20_000,
-                    receiveThrough: null, until, token);
+                await using var engine = EngineDialect.For(db).Open(db);
+                RootPublicEventPublications.Add(engine, scope.Tenant, key, "awaited", "awaited", Guid.NewGuid(), "awaited", "kept", now - 20_000,
+                    receiptUntil: null, until);
+                await engine.SaveChangesAsync(token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Tenant", "Registration", "RetainFrom", "CatchAfter", "CatchThrough")
                     SELECT "Key", '0/waiter', 'wait', 0, "Tenant", 'registration', "KeepUntil", "Ordinal" - 1, "Ordinal"
@@ -98,7 +105,8 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                Check(await RootPublicEventPublications.RetentionThresholdAsync(db, scope.Tenant, until - 5_000, token) == until + 1,
+                await using var engine = EngineDialect.For(db).Open(db);
+                Check(await RootPublicEventPublications.RetentionThresholdAsync(db, engine, scope.Tenant, until - 5_000, token) == until + 1,
                     "a wait that starts after the clock moved back does not count on events that are already deleted");
             }
             return 0;
@@ -124,12 +132,18 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var db = open();
                 return (
-                    await db.Database.SqlQuery<int>($"""
-                        SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {occurrence}
-                        """).SingleAsync(token),
+                    await ReceiptsAsync(occurrence),
                     await db.Database.SqlQuery<int>($"""
                         SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_publication" WHERE "Occurrence" = {occurrence}
                         """).SingleAsync(token));
+            }
+
+            async Task<int> ReceiptsAsync(string publication)
+            {
+                await using var db = open();
+                return await db.Database.SqlQuery<int>($"""
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {publication}
+                    """).SingleAsync(token);
             }
 
             async Task<(int Kept, int Closed)> SmallAsync()

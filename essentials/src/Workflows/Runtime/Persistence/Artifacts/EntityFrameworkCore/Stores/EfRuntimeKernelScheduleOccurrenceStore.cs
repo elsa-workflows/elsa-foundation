@@ -276,16 +276,28 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
         var current = await RequireOccurrenceAsync(scope, id, occurrence, cancellationToken);
         if (current.ActorReference is null)
         {
+            // Another host can have skipped the occurrence just before the active run ended. The run that this host started decides.
             var updated = await context.KernelScheduleOccurrences.Where(row => row.Id == id && row.Revision == current.Revision &&
-                row.ActorReference == null && row.RetiredAtUtcTicks == null)
+                row.ActorReference == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.ActorReference, actorReference)
+                    .SetProperty(row => row.RetiredAtUtcTicks, (long?)null)
                     .SetProperty(row => row.Revision, row => row.Revision + 1), cancellationToken);
             if (updated == 1) return;
             current = await RequireOccurrenceAsync(scope, id, occurrence, cancellationToken);
         }
         if (!StringComparer.Ordinal.Equals(current.ActorReference, actorReference))
             throw new InvalidDataException("The occurrence could not acknowledge the same scheduled workflow birth.");
+    }
 
+    public async ValueTask<bool> SkipAsync(RuntimeKernelScheduleOccurrence occurrence, CancellationToken cancellationToken = default)
+    {
+        Validate(occurrence);
+        var scope = Bind(occurrence.Scope);
+        var id = CompositeId(scope, occurrence.Id);
+        _ = await RequireOccurrenceAsync(scope, id, occurrence, cancellationToken);
+        var skippedAt = clock.GetUtcNow().UtcTicks;
+        return await context.KernelScheduleOccurrences.Where(row => row.Id == id && row.ActorReference == null && row.RetiredAtUtcTicks == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.RetiredAtUtcTicks, skippedAt), cancellationToken) == 1;
     }
 
     private async Task<RuntimeKernelScheduleOccurrenceEntity> RequireOccurrenceAsync(string scope, string id,
@@ -375,7 +387,8 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
     {
         var validState = row switch
         {
-            { Revision: 1, ActorReference: null, RetiredAtUtcTicks: null } => true,
+            // Pending, or skipped when it has a retirement time.
+            { Revision: 1, ActorReference: null, RetiredAtUtcTicks: null or > 0 } => true,
             { Revision: 2, RetiredAtUtcTicks: null } => IsReference(row.ActorReference),
             _ => false
         };

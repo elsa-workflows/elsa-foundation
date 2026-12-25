@@ -144,15 +144,14 @@ public sealed class StandaloneHttpTriggerTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task Fresh_and_unresolved_responses_still_prompt_for_delivery(bool replayed, bool legacy)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fresh_and_unresolved_responses_still_prompt_for_delivery(bool replayed)
     {
         using var fixture = new Fixture(mode: "WorkflowResponse", withProcessor: true);
         fixture.Port.Replayed = replayed;
         fixture.RetainedResponse = replayed
-            ? new(legacy ? RuntimeStandaloneHttpResponseState.Legacy : RuntimeStandaloneHttpResponseState.Pending)
+            ? new(RuntimeStandaloneHttpResponseState.Pending)
             : Reply();
         fixture.Processor.OnProcess = () => fixture.RetainedResponse = Reply();
 
@@ -224,10 +223,10 @@ public sealed class StandaloneHttpTriggerTests
         // A renamed template parameter changes selected resume inputs without changing incoming request intent.
         var first = new HttpTriggerSourceContext(new HttpContextAccessor { HttpContext = fixture.Http }, new Access(fixture.Reservation.Scope.Persistence));
         first.Bind(fixture.Reservation); first.CaptureRequest(new(input.Path, input.Method, input.Headers, input.Query, input.Body,
-            new Dictionary<string, string> { ["id"] = "42" }), fixture.Reservation.StimulusHash);
+            new Dictionary<string, string> { ["id"] = "42" }), fixture.Reservation.StimulusHash, input.Path, utf8Body: true);
         var second = new HttpTriggerSourceContext(new HttpContextAccessor { HttpContext = fixture.Http }, new Access(fixture.Reservation.Scope.Persistence));
         second.Bind(fixture.Reservation); second.CaptureRequest(new(input.Path, input.Method, input.Headers, input.Query, input.Body,
-            new Dictionary<string, string> { ["accountId"] = "42" }), fixture.Reservation.StimulusHash);
+            new Dictionary<string, string> { ["accountId"] = "42" }), fixture.Reservation.StimulusHash, input.Path, utf8Body: true);
         var before = await first.GetAsync(); var after = await second.GetAsync();
         Assert.True(JsonElement.DeepEquals(before.SubmittedIntent!.Value, after.SubmittedIntent!.Value));
         Assert.NotEqual(before.WaitCandidate!.Fingerprint, after.WaitCandidate!.Fingerprint);
@@ -244,7 +243,7 @@ public sealed class StandaloneHttpTriggerTests
         fixture.SourceContext.Bind(fixture.Reservation);
         Assert.False(await fixture.SourceContext.AuthorizeAsync(row, signal));
         fixture.SourceContext.CaptureRequest(new("orders", "POST", new Dictionary<string, string[]>(), new Dictionary<string, string[]>(), "{}",
-            new Dictionary<string, string>()), fixture.Reservation.StimulusHash, []);
+            new Dictionary<string, string>()), fixture.Reservation.StimulusHash, "orders", utf8Body: true);
         Assert.True(await fixture.SourceContext.AuthorizeAsync(row, signal)); // Pause alone does not remove access to an accepted receipt.
         Assert.False(await fixture.SourceContext.AuthorizeAsync(row, new("another-trigger", "key", signal.PayloadSchema, signal.Payload)));
         fixture.SourceContext.Clear();
@@ -260,7 +259,7 @@ public sealed class StandaloneHttpTriggerTests
         Assert.Equal(supported, fixture.SourceContext.SupportsResourceAuthorization);
         fixture.SourceContext.Bind(fixture.Reservation);
         fixture.SourceContext.CaptureRequest(new("orders", "POST", new Dictionary<string, string[]>(), new Dictionary<string, string[]>(), "{}",
-            new Dictionary<string, string>()), fixture.Reservation.StimulusHash, []);
+            new Dictionary<string, string>()), fixture.Reservation.StimulusHash, "orders", utf8Body: true);
         var row = new StandaloneTrigger("trigger", "HTTP", "http", 1, JsonSerializer.SerializeToElement(new { }), 1, 1, 1,
             TriggerDesiredState.Paused, new(TriggerManagementKind.Studio), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "creator", tenantId: fixture.Reservation.Scope.TenantId);
         Assert.Equal(supported, await fixture.SourceContext.AuthorizeAsync(row,

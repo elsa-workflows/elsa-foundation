@@ -1,7 +1,5 @@
 using Elsa.Locking.Core;
 using System.Text.Json;
-using CShells;
-using CShells.Configuration;
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
 using Elsa.Modularity.EntityFramework.Extensions;
@@ -11,9 +9,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,7 +44,6 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var services = scope.ServiceProvider;
 
-        Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
         var database = services.GetRequiredService<RuntimeDbContext>();
         Assert.Equal(databasePath, database.Database.GetDbConnection().DataSource);
         Assert.NotEmpty(await database.Database.GetAppliedMigrationsAsync());
@@ -96,7 +91,6 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             var shell = await host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ShellName);
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
             var services = scope.ServiceProvider;
-            Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
             Assert.Null(services.GetService<IStandaloneTriggerStore>());
             var database = services.GetRequiredService<RuntimeDbContext>();
             Assert.Equal(databasePath, database.Database.GetDbConnection().DataSource);

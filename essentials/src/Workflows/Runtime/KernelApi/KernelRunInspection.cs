@@ -22,14 +22,15 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
     IActivityRegistry? activities = null)
 {
     private static readonly RecordableValues NothingToProtect = new(new Dictionary<string, RecordableStep>(), new Dictionary<string, RecordableValue>(),
-        new HashSet<string>(), new HashSet<string>());
+        new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), false);
 
     /// <param name="HasNoIncident">
     /// The checkpoint shows that no step of the run raised an incident, so its journal need not be read for one. False
     /// when it may have one, or when the checkpoint could not be read.
     /// </param>
+    /// <param name="Variables">The declared variables by key.</param>
     /// <param name="Inputs">The declared inputs in the order of the contract, which is by name.</param>
-    internal readonly record struct Result(PersistenceMode? Mode, VariableFrameState? Variables, bool HasNoIncident,
+    internal readonly record struct Result(PersistenceMode? Mode, IReadOnlyDictionary<string, ValueEnvelope>? Variables, bool HasNoIncident,
         IReadOnlyList<KeyValuePair<string, ValueEnvelope>>? Inputs = null);
 
     /// <summary>
@@ -79,9 +80,11 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
 
         var mode = ReadMode(retained.Mode);
         var hasNoIncident = HasNoIncident(executable, status, retained);
+        // Studio follows a run by reading it every few seconds, so map the workflow only when it has something to show.
+        var hasValues = executable.WorkflowVariables.Count > 0 || executable.InputContract is { Inputs.Count: > 0 };
         // A faulted Ephemeral run is saved without its values.
         if (mode == PersistenceMode.Ephemeral && status == ActorStatus.Faulted && run.Header.TestStart is null ||
-            retained.Variables is not { } committed || ReadProtection(executable) is not { } protection) return new(mode, null, hasNoIncident);
+            retained.Variables is not { } committed || (hasValues ? ReadProtection(executable) : NothingToProtect) is not { } protection) return new(mode, null, hasNoIncident);
 
         var variables = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
         foreach (var declaration in executable.WorkflowVariables)
@@ -96,9 +99,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
             inputs!.Add(new(declaration.Name, await ProjectAsync(started, declaration.Name, Burst.InputLocation,
                 new(declaration.Type.Alias, declaration.Type.CollectionKind), protection.SensitiveInputs.Contains(declaration.Name))));
 
-        var id = run.State.WorkflowExecutionId;
-        return new(mode, new($"{id}:{VariableReference.WorkflowScopeId}", VariableReference.WorkflowScopeId, id, parentFrameId: null, VariableFrameKind.Root, variables),
-            hasNoIncident, inputs);
+        return new(mode, variables, hasNoIncident, inputs);
 
         async ValueTask<ValueEnvelope> ProjectAsync(IDictionary<string, JsonNode?>? values, string name, string at, ValueTypeDescriptor type, bool isSensitive)
         {
@@ -134,10 +135,9 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         }
     }
 
-    private RecordableValues? ReadProtection(WorkflowExecutable executable)
+    /// <summary>Which values of the workflow's runs are sensitive, or null when the host no longer has everything the workflow uses.</summary>
+    internal RecordableValues? ReadProtection(WorkflowExecutable executable)
     {
-        // Studio follows a run by reading it every few seconds, so map the workflow only when it has something to show.
-        if (executable.WorkflowVariables.Count == 0 && executable.InputContract is not { Inputs.Count: > 0 }) return NothingToProtect;
         try
         {
             return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All with { HasStorageDriver = drivers.Contains }, definition: null, activities).Recordable?.Value;

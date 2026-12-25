@@ -56,6 +56,41 @@ th > .studio-collection-select {
   vertical-align: middle;
 }
 
+/* Without a panel beside the list, its parts stand in the page itself. */
+.studio-collection-body:not([data-aside]),
+.studio-collection-body:not([data-aside]) > .studio-collection-main { display: contents; }
+
+.studio-collection-body[data-aside] {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--studio-page-gap);
+}
+
+.studio-collection-body[data-aside] > .studio-collection-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.studio-collection-aside { min-width: 0; }
+
+.studio-collection-aside-toggle { display: none; }
+
+@media (max-width: 1024px) {
+  .studio-collection-body[data-aside] { grid-template-columns: minmax(0, 1fr); }
+  .studio-collection-aside-toggle {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .studio-collection-aside-content { margin-block-start: var(--studio-space-2); }
+  .studio-collection-aside-content:not([data-open]) { display: none; }
+}
+
+.studio-collection-results .studio-copyable-identifier { min-width: 7rem; }
+
 .studio-collection-results :is(th, td)[data-kind="number"] {
   text-align: end;
   font-variant-numeric: tabular-nums;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { observeActivityDefinitions } from "../activity-definitions/activityDefinitionObservability";
 import {
@@ -34,7 +34,7 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
       (await Promise.all(receiptIds.map(receiptId => getActivityUpgradeReceipt(context, planId, receiptId, signal)))).flatMap(receipt => receipt.result ?? []),
     enabled: receiptIds.length > 0,
     // The drafts of earlier steps stay while those of the next one load, so the page doesn't jump.
-    placeholderData: (previous, query) => query?.queryKey[2] === planId ? previous : undefined
+    placeholderData: keepPreviousData
   });
 
   async function run(work: () => Promise<StepProblem | null>) {
