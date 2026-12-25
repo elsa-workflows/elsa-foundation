@@ -73,7 +73,6 @@ public sealed class JsonDataBoundaryArchitectureTests
     [InlineData("Elsa.Expressions.Core.Models.ArgumentValue", "Value")]
     [InlineData("Elsa.Activities.Design.Core.Models.ActivityArgumentValue", "Value")]
     [InlineData("Elsa.Workflows.Runtime.Core.Models.ValueEnvelope", "InlineValue")]
-    [InlineData("Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommand", "Payload")]
     [InlineData("Elsa.Workflows.Runtime.Api.Models.WorkflowOutputView", "Value")]
     [InlineData("Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerSubscriptionView", "TriggerSummary")]
     [InlineData("Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerChangeResult", "Effects")]

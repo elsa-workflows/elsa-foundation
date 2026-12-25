@@ -3,7 +3,6 @@ import { Activity, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleAlert, Ci
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton, StudioSearchInput } from "@elsa-workflows/studio-ui";
 import { browseActivityExecutions, supportsActivityExecutionBrowsing } from "../runtimeApi";
-import { isCompensationHandlerExecution } from "../../compensation/compensationRuntime";
 import { compareIsoTimestampTicks, parseIsoTimestampTicks } from "../activities/runtimeActivityOrder";
 import { formatDuration } from "../../shared/workflowFormatting";
 import type { ActivityExecutionStateSummary } from "../../workflow-model/workflowTypes";
@@ -557,7 +556,6 @@ export function RunActivitiesTimeline({
               const selected = selectedActivityExecutionId === execution.activityExecutionId;
               const visualDepth = isFiltered ? 0 : depth;
               const collapsed = !isFiltered && hasChildren && collapsedIds.has(execution.activityExecutionId);
-              const compensation = isCompensationHandlerExecution(execution);
               const showStatusChip =
                 (execution.status === "Faulted" && incidentCount === 0)
                 || execution.status === "Suspended"
@@ -626,9 +624,6 @@ export function RunActivitiesTimeline({
                               {outcome}
                             </span>
                           ))}
-                          {compensation ? (
-                            <span className="wf-activity-timeline-chip" data-tone="neutral">Compensation</span>
-                          ) : null}
                         </span>
                         {span ? (
                           <span className="wf-activity-span-track" aria-hidden="true" title={timingTitle}>

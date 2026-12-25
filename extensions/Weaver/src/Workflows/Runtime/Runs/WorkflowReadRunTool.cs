@@ -13,7 +13,7 @@ namespace Elsa.Weaver.Workflows.Runtime.Runs;
 /// Reads one exact workflow Run, read-only (spec 1193 FR-029): the Run an admitted <c>workflows.run</c> context names, and the
 /// activity execution selected there, read again through Workflows Runtime Core. It returns the instance and its Executable,
 /// status (a Run still executing is attributed to the read time), recorded incidents, one bounded page of activity
-/// executions and the selected execution's bookmarks, incidents, value evidence (values only as the run endpoints' audited
+/// executions and the selected execution's incidents, value evidence (values only as the run endpoints' audited
 /// payload read releases them; a withheld value stays withheld) and state view. What is unavailable is listed by reason.
 /// Nothing is ever changed, and no run control is offered.
 /// </summary>
@@ -39,21 +39,21 @@ internal sealed class WorkflowReadRunTool(
     private static readonly JsonSerializerOptions JsonOptions = WorkflowRunContext.JsonOptions;
 
     /// <summary>
-    /// The bounds tried in order until the result fits the budget: incidents, activity executions, values, bookmarks,
+    /// The bounds tried in order until the result fits the budget: incidents, activity executions, values,
     /// characters per value or view, characters per incident message. The last discloses identities and counts only.
     /// </summary>
     internal static readonly Tier[] Tiers =
     [
-        new(50, 50, 32, 50, 4096, 2048), new(25, 25, 16, 25, 2048, 1024), new(10, 10, 8, 10, 1024, 512), new(5, 5, 4, 5, 512, 256),
-        new(2, 2, 2, 2, 256, 128), new(1, 1, 1, 1, 0, 64), new(0, 0, 0, 0, 0, 0)
+        new(50, 50, 32, 4096, 2048), new(25, 25, 16, 2048, 1024), new(10, 10, 8, 1024, 512), new(5, 5, 4, 512, 256),
+        new(2, 2, 2, 256, 128), new(1, 1, 1, 0, 64), new(0, 0, 0, 0, 0)
     ];
 
-    internal sealed record Tier(int Incidents, int Activities, int Values, int Bookmarks, int ValueChars, int MessageChars);
+    internal sealed record Tier(int Incidents, int Activities, int Values, int ValueChars, int MessageChars);
 
     internal static readonly WeaverToolDescriptor Contract = new(ToolName, "Read workflow Run",
         "Returns one exact workflow Run named by an admitted workflows.run context (its workflowExecutionId, or the only one), read-only: the Workflow " +
         "Instance and its Executable (artifact id and Artifact Hash), status (a Run still in progress is attributed to the read time), recorded incidents, " +
-        "a page of activity executions (activityPageSize, activityContinuationToken), and the selected activity execution's bookmarks, incidents, value " +
+        "a page of activity executions (activityPageSize, activityContinuationToken), and the selected activity execution's incidents, value " +
         "evidence and state view. A withheld value stays withheld; unavailable data is listed by reason. It never retries, cancels, deletes or dispatches a Run.",
         WeaverToolMutability.ReadOnly, WeaverRisk.ReadOnly,
         """{"type":"object","properties":{"workflowExecutionId":{"type":"string","minLength":1,"maxLength":256},"activityPageSize":{"type":"integer","minimum":1,"maximum":50},"activityContinuationToken":{"type":"string","minLength":1,"maxLength":1024}},"additionalProperties":false}""",
@@ -199,11 +199,6 @@ internal sealed class WorkflowReadRunTool(
                 {
                     activityExecutionId, summary = Summary(execution.Summary), parentActivityExecutionId = execution.ParentActivityExecutionId,
                     schedulingActivityExecutionId = execution.SchedulingActivityExecutionId, attemptNumber = execution.AttemptNumber,
-                    bookmarks = execution.Bookmarks.Take(tier.Bookmarks).Select(bookmark => new
-                    {
-                        bookmarkId = bookmark.BookmarkId, stimulusType = bookmark.StimulusType, createdAt = bookmark.CreatedAt, expiresAt = bookmark.ExpiresAt
-                    }).ToArray(),
-                    bookmarkCount = execution.Bookmarks.Count, bookmarksTruncated = execution.Bookmarks.Count > tier.Bookmarks,
                     incidents = execution.Incidents.Take(tier.Incidents).Select(incident => Incident(incident, tier.MessageChars)).ToArray(),
                     incidentsTruncated = execution.Incidents.Count > tier.Incidents,
                     values, valueCount = execution.Values.Count, valuesTruncated = execution.Values.Count > values.Length,
@@ -289,7 +284,7 @@ internal sealed class WorkflowReadRunTool(
         activityType = activity.ActivityType, activityTypeVersion = activity.ActivityTypeVersion, status = activity.Status, subStatus = activity.SubStatus,
         executionSequence = activity.ExecutionSequence, scheduledAt = activity.ScheduledAt, startedAt = activity.StartedAt, completedAt = activity.CompletedAt,
         outcomes = activity.OutcomeNames.Take(OutcomeLimit).ToArray(), outcomesTruncated = activity.OutcomeNames.Count > OutcomeLimit,
-        bookmarkCount = activity.BookmarkCount, incidentCount = activity.IncidentCount
+        incidentCount = activity.IncidentCount
     };
 
     // A value as its evidence says: a released value (within the bound, otherwise a marked prefix of its JSON text), a

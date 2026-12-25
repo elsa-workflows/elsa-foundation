@@ -153,7 +153,6 @@ const activity: ActivityExecutionStateSummary = {
   branchId: null,
   iterationId: null,
   callStackDepth: null,
-  bookmarkIds: [],
   incidentIds: [],
   faultCount: 0,
   aggregateFaultCount: 0,
@@ -220,7 +219,6 @@ function inspection(valueSnapshots: ActivityExecutionInspection["valueSnapshots"
       metadata: {}
     },
     outcomeNames,
-    bookmarks: [],
     incidents: [],
     valueSnapshots,
     metadata: {}
@@ -295,18 +293,6 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(panels.map(panel => panel.hidden)).toEqual([true, true, true, false]);
   });
 
-  it("shows the Bookmarks tab only when bookmarks exist or the activity is waiting", () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={{ ...activity, bookmarkCount: 0, status: "Completed" }} activityCatalog={catalog} />);
-    expect(container.querySelector('[data-tab-id="bookmarks"]')).toBeNull();
-
-    rerender(<WorkflowActivityExecutionDetails context={context} activity={{ ...activity, bookmarkCount: 2, status: "Suspended" }} activityCatalog={catalog} />);
-    const bookmarksTab = container.querySelector('[data-tab-id="bookmarks"]');
-    expect(bookmarksTab).toBeTruthy();
-    expect(bookmarksTab?.textContent).toContain("Bookmarks");
-    expect(bookmarksTab?.textContent).toContain("2");
-  });
-
   it("uses projected incident counts and falls back only to available legacy IDs", () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
@@ -355,23 +341,6 @@ describe("WorkflowActivityExecutionDetails", () => {
     await waitFor(() => expect(container.textContent).toContain("Input failed to evaluate."));
     expect(container.querySelector('[aria-label="Activity incidents"]')).not.toBeNull();
     expect(metadataValue(container, "Incidents")).toBe("1");
-  });
-
-  it("prefers projected bookmark counts and uses legacy IDs only when the count is absent", () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-    const cases: Array<[Partial<ActivityExecutionStateSummary>, string]> = [
-      [{ bookmarkCount: 3, bookmarkIds: undefined }, "3"],
-      [{ bookmarkCount: 0, bookmarkIds: ["stale-id"] }, "0"],
-      [{ bookmarkCount: null, bookmarkIds: ["legacy-id"] }, "Unavailable"],
-      [{ bookmarkCount: undefined, bookmarkIds: ["legacy-1", "legacy-2"] }, "2"],
-      [{ bookmarkCount: undefined, bookmarkIds: undefined }, "Unavailable"]
-    ];
-
-    for (const [summary, expected] of cases) {
-      rerender(<WorkflowActivityExecutionDetails context={context} activity={{ ...activity, ...summary }} activityCatalog={catalog} />);
-      expect(metadataValue(container, "Current bookmarks")).toBe(expected);
-    }
   });
 
   it("uses frozen source-reference wording before the live catalog fallback", async () => {
@@ -1482,10 +1451,10 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(overviewPanel.querySelectorAll(".wf-activity-summary-grid .wf-activity-meta-item")).toHaveLength(3);
     const executionDetails = container.querySelector<HTMLElement>(".wf-activity-execution-details")!;
     expect(executionDetails.hasAttribute("open")).toBe(false);
-    expect(executionDetails.querySelector("summary small")?.textContent).toBe("5 values");
-    expect(executionDetails.querySelectorAll(".wf-activity-meta-item")).toHaveLength(5);
+    expect(executionDetails.querySelector("summary small")?.textContent).toBe("4 values");
+    expect(executionDetails.querySelectorAll(".wf-activity-meta-item")).toHaveLength(4);
     expect(metadataValue(container, "Activity type")).toBe(`${activity.activityType}@${activity.activityTypeVersion}`);
-    expect(container.querySelectorAll(".wf-copy-button")).toHaveLength(10);
+    expect(container.querySelectorAll(".wf-copy-button")).toHaveLength(9);
 
     const executionIdCopy = container.querySelector<HTMLButtonElement>("[aria-label='Copy activity execution ID']")!;
     writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
@@ -1514,8 +1483,8 @@ describe("WorkflowActivityExecutionDetails", () => {
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
     const executionDetails = container.querySelector<HTMLElement>(".wf-activity-execution-details")!;
 
-    await waitFor(() => expect(executionDetails.querySelector("summary small")?.textContent).toBe("6 values"));
-    expect(executionDetails.querySelectorAll(".wf-activity-meta-item")).toHaveLength(6);
+    await waitFor(() => expect(executionDetails.querySelector("summary small")?.textContent).toBe("5 values"));
+    expect(executionDetails.querySelectorAll(".wf-activity-meta-item")).toHaveLength(5);
     expect(metadataValue(container, "Attempt")).toBe("2 of 3");
   });
 
@@ -1935,21 +1904,11 @@ describe("buildInstanceCanvas", () => {
       workflowExecutionId: "wf-1",
       executableNodeId: "compiled-wl-1",
       authoredActivityId: "wl-1",
-      incidents: [{ ...incident, incidentId: targetIncident.incidentId }],
-      bookmarks: ["bookmark-1", "bookmark-2"].map(bookmarkId => ({
-        bookmarkId,
-        resumeTargetId: "target",
-        stimulusType: "timer",
-        stimulusHash: "sha256:timer",
-        createdAt: "2026-07-09T10:00:01Z",
-        metadata: {}
-      }))
+      incidents: [{ ...incident, incidentId: targetIncident.incidentId }]
     };
     expect(activityExecutionSummaryFromInspection(exactInspection)).toMatchObject({
       workflowStateEffects: exactInspection.workflowStateEffects,
-      workflowStateEffectReceipts: exactInspection.workflowStateEffectReceipts,
-      bookmarkCount: 2,
-      bookmarkIds: ["bookmark-1", "bookmark-2"]
+      workflowStateEffectReceipts: exactInspection.workflowStateEffectReceipts
     });
     const loaded = await loadActiveIncidentActivitySummaries(details, async () => exactInspection);
     const frames = enterForEachBody()!;
@@ -1966,8 +1925,6 @@ describe("buildInstanceCanvas", () => {
 
     expect(loaded.incomplete).toBe(false);
     expect(loaded.activities[0]).toMatchObject({
-      bookmarkCount: 2,
-      bookmarkIds: ["bookmark-1", "bookmark-2"],
       incidentCount: 1,
       incidentIds: [targetIncident.incidentId]
     });
@@ -2016,7 +1973,6 @@ describe("buildInstanceCanvas", () => {
     });
   });
 });
-
 
 it("keeps captured values unmounted while an activity journal is being inspected until Inputs is opened", async () => {
   vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ name: "Private input preview", captureMode: "DiagnosticSnapshot", accessState: "visible", snapshot: { kind: "string", preview: "permitted preview", length: 17, truncated: false } })]));

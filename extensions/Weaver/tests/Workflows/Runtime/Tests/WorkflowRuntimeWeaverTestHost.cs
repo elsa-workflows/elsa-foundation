@@ -100,20 +100,20 @@ internal sealed class WorkflowRuntimeWeaverTestHost : IDisposable
     /// <c>act-pruned</c> is recorded by the Run (an incident names it) but no longer inspectable.
     /// </summary>
     public static WorkflowRunInspectionDetails Run(WorkflowRunInspectionRequest request, bool inProgress = false, bool canInspectValues = true, int activities = 2,
-        int incidents = 1, bool resolved = true, bool canResolveValues = true, int bookmarks = 0, string? message = null, string? resultValue = null)
+        int incidents = 1, bool resolved = true, bool canResolveValues = true, string? message = null, string? resultValue = null)
     {
         var release = canInspectValues && canResolveValues && resolved && request.ResolveEvidenceIds?.Contains("evidence-result") == true;
         var at = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
         var status = inProgress ? "Running" : "Faulted";
         var write = new WorkflowRunInspectionActivitySummary("act-write", "write", "write", "Elsa.Activities.Primitives.Activities.WriteLine", "1.0.0", "Completed",
-            null, 1, at, at, at, ["Done"], 0, 0);
+            null, 1, at, at, at, ["Done"], 0);
         var summaries = Enumerable.Range(0, activities).Select(index => index switch
         {
             0 => write,
             1 => new WorkflowRunInspectionActivitySummary("act-fault", "fault", "fault", "Elsa.Activities.Primitives.Activities.Fault", "1.0.0", "Faulted", null, 2,
-                at, at, null, [], 0, 1),
+                at, at, null, [], 1),
             _ => new WorkflowRunInspectionActivitySummary($"act-{index}", $"node-{index}", $"node-{index}", "Elsa.Activities.Primitives.Activities.WriteLine", "1.0.0",
-                "Completed", null, index + 1, at, at, at, ["Done"], 0, 0)
+                "Completed", null, index + 1, at, at, at, ["Done"], 0)
         }).ToArray();
         var recorded = Enumerable.Range(0, incidents).Select(index => new WorkflowRunInspectionIncident(index == 0 ? "incident-1" : $"incident-{index + 1}",
             index == 0 ? "act-fault" : "act-pruned", "fault", "Error", "Active", "workflow.fault",
@@ -123,7 +123,6 @@ internal sealed class WorkflowRuntimeWeaverTestHost : IDisposable
         {
             null => null,
             "act-write" => new("act-write", new(write, "root", "root", 1,
-                Enumerable.Range(0, bookmarks).Select(index => new WorkflowRunInspectionBookmark($"bookmark-{index:D4}-{new string('b', 40)}", "Elsa.Event", at, null)).ToArray(),
                 [], [
                     Value("text", "ActivityInput", WorkflowRunValueDisclosure.Withheld, null, JsonSerializer.SerializeToElement(Canary), sensitive: true),
                     Value("result", "ActivityOutput", release ? WorkflowRunValueDisclosure.Resolved : WorkflowRunValueDisclosure.Resolvable,

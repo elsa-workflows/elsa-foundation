@@ -28,10 +28,8 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
 
         if (currentPermission is not null && await currentPermission(run.State) is { } denied)
             return (null, denied);
-        if (request.Category is { } category && !Enum.IsDefined(category))
-            throw new ArgumentException("Unknown history category.", nameof(request));
         var query = new RuntimeHistoryQuery(request.WorkflowExecutionId, request.Limit, request.Cursor,
-            request.ActivityExecutionId, request.IncludeDescendants, request.BookmarkId, request.Category, request.Name, request.Search, access);
+            request.ActivityExecutionId, request.IncludeDescendants, request.Name, request.Search, access);
         var source = run.IsolatedReads ?? host;
         var tenant = source.Tenant.Tenant;
         var position = cursor.Open(query, tenant, header.Workflow);
@@ -99,16 +97,14 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
     private RuntimeHistoryPageView Project(RuntimeHistoryQuery query, string tenant, string workflow,
         KernelHistoryCursor.Position position, ActorSequencedJournalPage snapshot)
     {
-        var readAt = time.GetUtcNow();
-        RuntimeHistoryCoverageView coverage;
+        DateTimeOffset readAt;
         try
         {
             readAt = DateTimeOffset.FromUnixTimeMilliseconds(snapshot.AsOf);
-            coverage = Coverage(snapshot);
         }
         catch (ArgumentOutOfRangeException)
         {
-            return Invalid(readAt);
+            return Invalid(time.GetUtcNow());
         }
         if (snapshot.UpperSequence < position.AfterSequence ||
             position.UpperSequence is { } pinned && pinned != snapshot.UpperSequence ||
@@ -153,10 +149,8 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
         if (previous != snapshot.ScannedThroughSequence) return Invalid(readAt);
 
         var scopeLimitation = query.IncludeDescendants ? "Some descendant activity history is unavailable." :
-            query.BookmarkId is not null ? "Kernel bookmark history is unavailable." :
             omitted ? "Some retained journal entries could not be projected." :
-            query.Category is not (null or RuntimeHistoryEventCategory.ActivityLifecycle) ||
-                query.Name is { } name && !KernelHistoryJournal.SupportedKinds.Contains(name, StringComparer.Ordinal)
+            query.Name is { } name && !KernelHistoryJournal.SupportedKinds.Contains(name, StringComparer.Ordinal)
                 ? VocabularyLimitation : null;
         var hasNext = snapshot.ScannedThroughSequence < snapshot.UpperSequence;
         var next = hasNext
@@ -165,16 +159,14 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
         var catchUp = cursor.Seal(query, tenant, workflow, hasNext
             ? new(snapshot.UpperSequence, null)
             : new(snapshot.UpperSequence, null, revision, ordinal));
-        return new(coverage, events, snapshot.UpperSequence, snapshot.ScannedThroughSequence, snapshot.Items.Count, next, catchUp,
+        return new(Coverage(snapshot), events, snapshot.UpperSequence, snapshot.ScannedThroughSequence, snapshot.Items.Count, next, catchUp,
             scopeLimitation is null, scopeLimitation, readAt);
     }
 
     // A complete raw sequence alone cannot establish that structural recording was enabled from the run's start.
     private static RuntimeHistoryCoverageView Coverage(ActorSequencedJournalPage snapshot) =>
         new("partial", VocabularyLimitation, KernelHistoryJournal.Policy, 1, KernelHistoryJournal.SupportedKinds,
-            CapturedFromStart: false, HasGaps: true, snapshot.RetainedFromSequence, snapshot.UpperSequence, snapshot.UpperSequence,
-            Math.Max(0, snapshot.RetainedFromSequence - 1), null,
-            snapshot.LastRecordedAt is { } recorded ? DateTimeOffset.FromUnixTimeMilliseconds(recorded) : null);
+            snapshot.RetainedFromSequence, snapshot.UpperSequence, Math.Max(0, snapshot.RetainedFromSequence - 1));
 
     private async ValueTask<KernelRunReader.Run?> AuthorizedRunAsync(string runId, CancellationToken cancellationToken)
     {
@@ -214,6 +206,6 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
         Empty("unsupported", "The run does not have sequenced structural history on this host.", time.GetUtcNow());
 
     private static RuntimeHistoryPageView Empty(string state, string limitation, DateTimeOffset readAt) =>
-        new(new(state, limitation, null, null, [], false, state == "invalid", 0, 0, 0, 0, null, null),
+        new(new(state, limitation, null, null, [], 0, 0, 0),
             [], 0, 0, 0, null, null, false, limitation, readAt);
 }
