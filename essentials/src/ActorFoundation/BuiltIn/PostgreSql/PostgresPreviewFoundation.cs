@@ -12,7 +12,7 @@ namespace Kernel.Foundation.Postgres;
 /// </summary>
 public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
     Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-    Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
+    Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
     Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
 {
     private readonly PostgresRootAdmission admission;
@@ -79,11 +79,6 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     ValueTask<Contract.ActorRetentionPage> Contract.IActorRetentionPolicies.DeleteExpiredAsync(Contract.BoundScope scope,
         Contract.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
         reads.DeleteExpiredAsync(scope, actorType, actor, limit, from, cancellationToken);
-
-    ValueTask<Contract.ActorRetentionQuote> Contract.IActorRetentionReads.ReadRetentionQuoteAsync(Contract.BoundScope scope,
-        string actorType, Contract.ActorRetentionWindows previous, Contract.ActorRetentionWindows proposed,
-        KeyValuePair<string, string>? definitionLabel, long? asOf, CancellationToken cancellationToken) =>
-        reads.ReadRetentionQuoteAsync(scope, actorType, previous, proposed, definitionLabel, asOf, cancellationToken);
 
     ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> Contract.IActorRecordedValues.ListRecordedValuesAsync(Contract.BoundScope scope,
         Contract.ActorRef actor, string activityExecution, CancellationToken token) =>

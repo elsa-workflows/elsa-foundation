@@ -71,6 +71,16 @@ for (const [speed, interval] of [["0.5", 2000], ["1", 1000], ["2", 500], ["4", 2
     await page.clock.runFor(interval * 4); await expect(playback).toContainText("Step 2 of 200");
   });
 }
+test("Escape closes the options after a click on their padding and returns the focus", async ({ page }) => {
+  await page.goto("/activity-playback.html");
+  const trigger = page.getByRole("button", { name: "Playback options", exact: true });
+  const options = page.getByRole("dialog", { name: "Playback options", exact: true });
+  await trigger.click();
+  await options.click({ position: { x: 3, y: 3 } });
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
 test("rapid distant seeks confirm the final target without preloading intervening pages", async ({ page }) => {
   await page.goto("/activity-playback.html"); const playback = page.getByRole("region", { name: "Activity playback", exact: true });
   await expect(playback).toContainText("Step 1 of 200");

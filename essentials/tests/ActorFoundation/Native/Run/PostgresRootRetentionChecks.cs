@@ -125,7 +125,33 @@ internal static class PostgresRootRetentionChecks
         await sweeps.RequireDeletedAsync(last);
         await EndAsync(blue, "later");
         Check(await sweeps.SweepAsync() is { Deleted: 0 }, "the next sweep follows the longer window");
+        await CheckRecordedValuesAsync();
         return 0;
+
+        // Two hosts expire recorded values at the same time.
+        async Task CheckRecordedValuesAsync()
+        {
+            const int count = 500;
+            await using var db = Open();
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "elsa_engine_recorded_value" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution", "RecordedAt", "Status", "Size", "ExpiresAt", "Payload")
+                SELECT {blue.Tenant}, 'values', 1, number, 1, 'key', 'activity', 1, {(int)Contract.ActorRecordedValueStatus.Recorded}, 1, number, '\x01'::bytea
+                FROM generate_series(1, {count}) number
+                """, stop);
+            var expired = await Task.WhenAll(ExpireAllAsync(), ExpireAllAsync());
+            Check(expired.Sum() + await ExpireAllAsync() == count, "two hosts that expire recorded values at once expire each of them once");
+            Check(await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_recorded_value"
+                WHERE "Status" = {(int)Contract.ActorRecordedValueStatus.Expired} AND "Payload" IS NULL AND "ExpiresAt" IS NULL AND "Size" = 1
+                """).SingleAsync(stop) == count, "an expired value loses its payload and keeps its record");
+        }
+
+        async Task<int> ExpireAllAsync()
+        {
+            var (total, values) = (0, (Contract.IActorRecordedValues)policies);
+            while (await values.ExpireRecordedValuesAsync(blue, stop) is > 0 and var page) total += page;
+            return total;
+        }
 
         async Task MoveRevisionAsync(int by)
         {
@@ -178,7 +204,7 @@ internal static class PostgresRootRetentionChecks
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             if (Run is { } run && command.CommandText.Contains("SKIP LOCKED", StringComparison.Ordinal) &&
-                command.CommandText.Contains("retention", StringComparison.Ordinal))
+                command.CommandText.Contains("elsa_engine_actor", StringComparison.Ordinal))
             {
                 Run = null;
                 await run();

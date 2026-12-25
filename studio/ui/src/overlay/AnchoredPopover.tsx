@@ -26,12 +26,10 @@ export interface AnchoredPopoverPosition {
   maxHeight: number;
 }
 
-export type AnchoredPopoverDismissReason = "anchor-hidden" | "outside-pointer";
+export type AnchoredPopoverDismissReason = "anchor-hidden" | "outside-pointer" | "escape";
 
 export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLAttributes<HTMLDivElement>, "role" | "aria-label" | "onKeyDown"> {
   anchorRef: RefObject<HTMLElement | null>;
-  /** Keeps nested popovers within their modal's stacking and focus scope. Defaults to document.body. */
-  portalContainer?: Element | DocumentFragment | null;
   open: boolean;
   children: ReactNode;
   className?: string;
@@ -74,7 +72,6 @@ export function calculateAnchoredPopoverPosition(
 
 export function AnchoredPopover({
   anchorRef,
-  portalContainer,
   open,
   children,
   className,
@@ -95,6 +92,9 @@ export function AnchoredPopover({
   optionsRef.current = options;
   onDismissRef.current = onDismiss;
   onPositionedRef.current = onPositioned;
+  // A modal dialog covers the page and keeps the focus, so a popover of a control inside it belongs in it too. Found
+  // while rendering, because callers move the focus into the popover as soon as it opens.
+  const container = open ? anchorRef.current?.closest('[aria-modal="true"]') ?? document.body : null;
   const positioned = open && position !== null;
 
   useLayoutEffect(() => {
@@ -136,7 +136,7 @@ export function AnchoredPopover({
       return;
     }
     updatePosition();
-  }, [open, portalContainer, updatePosition]);
+  }, [container, open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -159,7 +159,7 @@ export function AnchoredPopover({
         animationFrameRef.current = null;
       }
     };
-  }, [anchorRef, open, portalContainer, schedulePositionUpdate]);
+  }, [anchorRef, container, open, schedulePositionUpdate]);
 
   useEffect(() => {
     if (!open) return;
@@ -169,11 +169,21 @@ export function AnchoredPopover({
         onDismissRef.current?.("outside-pointer");
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      anchorRef.current?.focus();
+      onDismissRef.current?.("escape");
+    };
     document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [anchorRef, open]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!container) return null;
 
   const style: CSSProperties = {
     position: "fixed",
@@ -201,7 +211,7 @@ export function AnchoredPopover({
     >
       {children}
     </div>,
-    portalContainer ?? document.body
+    container
   );
 }
 

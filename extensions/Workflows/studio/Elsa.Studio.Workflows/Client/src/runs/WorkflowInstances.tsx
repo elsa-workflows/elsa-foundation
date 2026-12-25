@@ -241,17 +241,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     setHistoryOwnerMessage(""); setFocusHistoryInspector(true);
     appliedInitialInspectorTab.current = null; // A new exact target must open even after Issues/Details.
   }, [browserContext, initialHistoryKey, initialHistoryNavigation, parsedInitialHistory]);
-  useEffect(() => {
-    if (!overviewOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setOverviewOpen(false);
-      overviewTriggerRef.current?.focus();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [overviewOpen]);
   const [browserEvidence, setBrowserEvidence] = useState<{ context: string; items: ActivityExecutionStateSummary[] }>({ context: browserContext, items: [] });
   const [executionScopes, setExecutionScopes] = useState<{ context: string; items: Array<{ execution: ActivityExecutionStateSummary; label: string }> }>({ context: browserContext, items: [] });
   const [scopeNavigation, setScopeNavigation] = useState<{ context: string; loading: boolean; error: string; retaining?: boolean }>({ context: browserContext, loading: false, error: "" });

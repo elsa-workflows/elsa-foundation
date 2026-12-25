@@ -26,7 +26,7 @@ internal static class ExclusiveStarts
         var key = FoundationRootCreator.OperationDigest(start.ExclusiveKey);
         var dialect = EngineDialect.For(db);
         // Each start with the key reads what the one before it committed.
-        await dialect.TakeTurnAsync(db, $"exclusive-start:{tenant}_{key}", token);
+        await dialect.LockKeysAsync(db, [$"exclusive-start:{tenant}_{key}"], token);
         // A repeated start asks for the workflow it created before, which may still hold the key.
         if (await findStarted(token) is { } earlier) return earlier;
 
