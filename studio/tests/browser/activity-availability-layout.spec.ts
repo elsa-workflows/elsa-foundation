@@ -124,8 +124,8 @@ for (const width of [320, 360, 390]) {
   }
 }
 
-test("wraps unavailable activities beside open details on a desktop", async ({ page }) => {
-  await open(page, "light", 1100, 900, "&short&installed");
+test("wraps unavailable activities beside open details in a narrow window", async ({ page }) => {
+  await open(page, "light", 970, 900, "&short&installed");
   await page.getByPlaceholder("Filter activities…").fill("Approval");
   await page.getByRole("button", { name: /Send Approval Reminder Email/ }).click();
   await expect(page.getByRole("complementary", { name: "Send Approval Reminder Email details", exact: true })).toBeVisible();
@@ -233,7 +233,7 @@ for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
     await growLikeSettings(page);
     const list = page.locator(".availability-activity-list");
     await expect.poll(async () => {
-      await list.scrollIntoViewIfNeeded();
+      await list.evaluate(element => element.scrollIntoView({ block: "center" }));
       return list.evaluate(inView);
     }, { message: "The whole list box fits the page's scroll area" }).toBe(true);
     expect(await list.evaluate(element => element.scrollHeight > element.clientHeight), "The long list scrolls inside its box").toBe(true);

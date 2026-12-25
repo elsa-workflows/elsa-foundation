@@ -216,16 +216,13 @@ export interface StudioActivityDefinitionCollectionActionContribution extends St
   order?: number;
 }
 
-/** The sidebar sections the Studio host groups navigation into. */
-export type StudioNavigationSection = "workspace" | "settings";
-
 /**
- * Where a nav contribution appears in the Studio sidebar.
- * Top-level workspace destinations declare a named placement; there is no catch-all default.
- * Children inherit their parent's placement. `admin` requires host-control read when signed in;
- * authoring/runtime settings retain their own contributed role/permission requirements.
+ * Where a navigation entry appears. Studio has five areas: `home`, `build`, `operate`, `library` and
+ * Settings, which groups its entries under `settings` (Studio), `authoring` (Workflow authoring),
+ * `runtime` and `admin` (Administration). There is no catch-all. A child inherits its parent's placement.
+ * `admin` also requires host-control read when signed in.
  */
-export type StudioNavigationPlacement = "main" | "build" | "operate" | "integrations" | "settings" | "authoring" | "runtime" | "admin";
+export type StudioNavigationPlacement = "home" | "build" | "operate" | "library" | "settings" | "authoring" | "runtime" | "admin";
 export const defaultStudioNavigationOrder = 1000;
 
 export type StudioNavigationRequirement = string | readonly string[];
@@ -236,23 +233,12 @@ export interface StudioNavigationContribution extends StudioBackendAwareContribu
   path: string;
   activePathPrefix?: string;
   order?: number;
-  iconColor?: string;
   parentId?: string;
-  /** Render children as nested sidebar links or local route views. */
+  /** Render children as nested navigation links or local route views. */
   childDisplay?: "links" | "views";
   /** Include the parent's own route as a local view, such as Definitions or Overview. */
   viewLabel?: string;
-  /**
-   * The sidebar section the item is listed under. When omitted the host infers it: its own settings-style paths
-   * (modules, feeds, features, themes) land under Settings and everything else under Workspace.
-   * Prefer `placement` for new contributions.
-   */
-  section?: StudioNavigationSection;
-  /**
-   * `main` contains direct workspace links such as Home. Named groups are `build`, `operate` and
-   * `integrations`. Settings groups are `settings` (Studio), `authoring`, `runtime` and `admin`.
-   * Omit only for children inheriting a parent's placement or route-only contributions.
-   */
+  /** Omit only for a child that inherits its parent's placement, or for an entry that is a route and nothing more. */
   placement?: StudioNavigationPlacement;
   /** Hide the item when any listed feature is disabled. The contributing module's own gate still applies. */
   requiresFeature?: StudioNavigationRequirement;
@@ -260,7 +246,7 @@ export interface StudioNavigationContribution extends StudioBackendAwareContribu
   requiresRole?: StudioNavigationRequirement;
   /** Hide the item from authenticated users who lack every listed permission. `admin` implies host-control read. */
   requiresPermission?: StudioNavigationRequirement;
-  /** The icon rendered in the item's navigation tile. When omitted the host picks one from the item id. */
+  /** The icon beside the label. Entries without one get a neutral placeholder. */
   icon?: ComponentType<{ size?: number }>;
 }
 
@@ -538,7 +524,6 @@ export interface StudioFeatureAreaNavLeaf extends StudioBackendAwareContribution
   id?: string;
   title: string;
   path: string;
-  iconColor?: string;
   /** Module-owned icon, forwarded to the navigation contribution. */
   icon?: StudioNavigationContribution["icon"];
   placeholder?: boolean;
@@ -556,7 +541,6 @@ export interface StudioFeatureAreaNavParent extends StudioBackendAwareContributi
   id?: string;
   title: string;
   path: string;
-  iconColor?: string;
   /** Module-owned icon, forwarded to the navigation contribution. */
   icon?: StudioNavigationContribution["icon"];
   items: StudioFeatureAreaNavLeaf[];
@@ -584,7 +568,6 @@ export interface StudioFeatureAreaContribution {
   id: string;
   title: string;
   description?: string;
-  navGroup?: string;
   ownedPaths: string[];
   required?: boolean;
   defaultEnabled?: boolean;

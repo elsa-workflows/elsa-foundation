@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { AppearancePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/AppearancePage";
 import { ActivityDuplicateEditorFixture } from "./activityDuplicateEditorFixture";
 import { ActivityAvailabilityFixture } from "./activityAvailabilityFixture";
@@ -23,9 +24,9 @@ if (new URLSearchParams(window.location.search).get("host") === "instance") {
 }
 
 const navigation = getStudioNavigation([
-  { id: "home", label: "Home", path: "/dashboard", placement: "main", order: 10 },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main", order: 20 },
-  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", placement: "main", order: 30 },
+  { id: "home", label: "Home", path: "/dashboard", placement: "home", order: 10 },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build", order: 20 },
+  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", placement: "operate", order: 30 },
   { id: "executables", label: "Executables", path: "/workflows/executables", placement: "build" }
 ]);
 
@@ -38,7 +39,6 @@ function Fixture() {
   const path = view === "appearance" ? "/settings/appearance" : view === "availability" ? "/workflows/activity-availability"
     : new URLSearchParams(location.search).get("host") === "instance" ? "/workflows/instances/editor-execution" : "/workflows/definitions";
   return <ShellFrame navigation={navigation} panels={panels} path={path} title={view === "appearance" ? "Appearance" : "Workflows"}
-    backendBaseUrl="https://backend.example/"
     onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : "list")}>
     {view === "availability" ? <ActivityAvailabilityFixture /> : view === "appearance" ? <AppearancePage /> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "publication" ? <WorkflowPublishChoiceFixture /> : view === "dialogs" ? <>
       <button onClick={() => void dialogs.confirm({ title: "Delete workflow", message: "Delete this workflow?", tone: "danger" })}>Delete workflow</button>

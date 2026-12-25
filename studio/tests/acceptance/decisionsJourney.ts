@@ -1,6 +1,7 @@
 import { confirmNewResource } from "../newResourceDialog";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { openNewTab, openPage, readActiveTab, showAreaPages, switchToTab } from "../areaNavigation";
 import { holdToastForPlacement } from "./toastPlacementControl";
 import { studioBackendLink } from "./studioBackendLink";
 
@@ -38,8 +39,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
     await expect(settings).toBeHidden();
   }
   // Each Decisions workspace tab is named for what it holds, so several open tabs stay distinguishable.
-  const activeTab = page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { selected: true });
-  const tabTitle = (title: string) => expect(activeTab).toHaveAttribute("aria-label", title);
+  const tabTitle = (title: string) => expect.poll(() => readActiveTab(page)).toBe(title);
   const suffix = `${info.project.name}-${Date.now()}`;
   let caseCount = 0;
   async function part(name: string, locator: Locator) {
@@ -108,13 +108,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   expect((await capabilities.json()).capabilities).toEqual(expect.arrayContaining([expect.objectContaining({ id: "elsa.api.decisions", contractVersion: "1" })]));
 
   await page.goto(studioBackendLink(page, "/"));
-  const sidebar = page.locator(".sidebar");
-  const build = sidebar.getByRole("button", { name: "Build", exact: true });
-  await expect(build).toBeVisible();
-  if (await build.getAttribute("aria-expanded") !== "true") await build.click();
-  const decisions = sidebar.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Decisions", exact: true });
-  await expect(decisions).toBeVisible();
-  await decisions.click();
+  await openPage(page, "Build", "Decisions");
   await expect(surface.locator("#decisions-title")).toHaveText("Decisions");
   await expect(surface.locator(".studio-skeleton-list")).toHaveCount(0); await part("decisions-list", surface.locator("#decisions-title"));
   await tabTitle("Decisions");
@@ -127,9 +121,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   expect(await search.evaluate(element => { const field = getComputedStyle(element); return [field.outlineStyle, field.boxShadow, getComputedStyle(element.closest(".studio-search")!).outlineStyle]; })).toEqual(["none", "none", "solid"]);
   await part("decisions-search", search);
   if ((info.project.use.viewport?.width ?? 0) >= 1440) {
-    const entry = page.getByRole("link", { name: "Decisions", exact: true });
-    if (!await entry.isVisible()) await build.click();
-    await expect(entry.locator("svg.lucide-scale")).toBeVisible();
+    await expect((await showAreaPages(page, "Build")).getByRole("link", { name: "Decisions", exact: true }).locator("svg.lucide-scale")).toBeVisible();
   }
   // An empty list offers New decision a second time, in its empty state.
   const newDecision = button("New decision").first();
@@ -201,9 +193,9 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   await setCell(1, "input amount", "<= 999"); await button("Save").click();
   await expect(surface.getByText("Your unsaved work is still here.", { exact: false })).toBeVisible();
   await expect(cell(1, "input amount")).toHaveText("<= 999"); await part("decision-conflict", button("Reload server draft"));
-  const editedTab = await activeTab.getAttribute("id");
-  await page.getByRole("button", { name: "New tab", exact: true }).click(); await expect(surface).toBeHidden();
-  await page.locator(`[id="${editedTab}"]`).click(); await expect(cell(1, "input amount"), "Unsaved edits survive a visit to another tab").toHaveText("<= 999");
+  const editedTab = await readActiveTab(page);
+  await openNewTab(page); await expect(surface).toBeHidden();
+  await switchToTab(page, editedTab); await expect(cell(1, "input amount"), "Unsaved edits survive a visit to another tab").toHaveText("<= 999");
   await button("Reload server draft").click(); await confirm("Reload"); await expect(cell(1, "input amount")).toHaveText("<= 1000");
   await view("Tests"); await view("Case results"); await surface.getByText(/^Test history/).click(); await button("Load test history").click(); const inspect = surface.getByRole("button", { name: /^Inspect run / }).first(); await expect(inspect).toBeVisible(); await inspect.click();
   await expect(surface.getByText("Detailed values were not retained or are unavailable with your permissions.", { exact: true })).toBeVisible();
@@ -270,16 +262,14 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       await shortcut.focus(); await page.keyboard.press("Enter");
       const created = `Picker-created policy ${suffix}`;
       await confirmNewResource(page, "decision", created);
-      const opened = page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { selected: true });
       await expect(surface.getByRole("heading", { name: "New decision", exact: true })).toBeVisible();
       await expect(surface.getByText("Unsaved decision", { exact: true })).toBeVisible();
       await expect(surface.getByRole("tab", { name: "Rules", exact: true })).toHaveAttribute("aria-selected", "true");
       await tabTitle("New decision");
       await part("decision-picker-new-tab", surface.getByRole("heading", { name: "Rules", exact: true }));
-      expect(await opened.getAttribute("aria-label") ?? await opened.textContent()).not.toContain(workflowName);
       const createdAsset = await save();
       // Saving opens the decision in the same tab, which now carries its name rather than "New decision".
-      await tabTitle(`${created} · Draft`); await part("decision-picker-saved-tab", opened);
+      await tabTitle(`${created} · Draft`); await part("decision-picker-saved-tab", surface.getByRole("heading", { level: 1 }));
       // Back on the workflow: the list reloaded and the picker took the decision this New decision flow saved.
       // The header stops claiming an autosave, yet the workflow still reads as unsaved: its tab carries the marker (#4085).
       const workflowTab = page.getByRole("tab", { name: new RegExp(`^${workflowName}`) });

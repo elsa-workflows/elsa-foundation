@@ -187,12 +187,12 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(set(acceptance.SUPPLEMENT_PROJECTS), supplements)
         self.assertEqual(10, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual({f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')},
-                         acceptance.JOURNEY_PROJECTS['coarse pointer grouped navigation'])
+                         acceptance.JOURNEY_PROJECTS['coarse pointer area navigation'])
         # A supplementary project owns exactly one journey and never one of the standard projects.
         owners = [project for journey in supplements for project in acceptance.JOURNEY_PROJECTS[journey]]
         self.assertEqual(len(owners), len(set(owners)))
         self.assertFalse(set(owners) & acceptance.PROJECTS)
-        self.assertEqual(61, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(55, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual(set(acceptance.EVIDENCE), supplements)
 
     def test_supplementary_journey_in_a_standard_project_is_not_the_inventory(self):
@@ -201,7 +201,7 @@ class VerdictTests(unittest.TestCase):
         spec['tests'][0]['projectName'] = 'desktop-light'
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
         report = copy.deepcopy(self.report)
-        spec = next(row for row in report['suites'][0]['specs'] if row['title'] == 'coarse pointer grouped navigation')
+        spec = next(row for row in report['suites'][0]['specs'] if row['title'] == 'coarse pointer area navigation')
         spec['tests'].append(copy.deepcopy(spec['tests'][0]) | {'projectName': 'narrow-light'})
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
 
@@ -211,8 +211,8 @@ class VerdictTests(unittest.TestCase):
         report['suites'][0]['specs'] = [row for row in report['suites'][0]['specs'] if row['title'] == journey]
         self.assertEqual(len(acceptance.PROJECTS), acceptance.verdict(report, self.root, [journey]))
         touch = copy.deepcopy(self.report)
-        touch['suites'][0]['specs'] = [row for row in touch['suites'][0]['specs'] if row['title'] == 'coarse pointer grouped navigation']
-        self.assertEqual(6, acceptance.verdict(touch, self.root, ['coarse pointer grouped navigation']))
+        touch['suites'][0]['specs'] = [row for row in touch['suites'][0]['specs'] if row['title'] == 'coarse pointer area navigation']
+        self.assertEqual(6, acceptance.verdict(touch, self.root, ['coarse pointer area navigation']))
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
         with self.assertRaises(ValueError): acceptance.verdict(self.report, self.root, [journey])
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root, [])

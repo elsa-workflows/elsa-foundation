@@ -10,7 +10,6 @@ export function register(api: ElsaStudioModuleApi) {
     id: "connections",
     title: "Connections",
     description: "Manage service connections and bind workflow inputs to connection references.",
-    navGroup: "Security",
     ownedPaths: ["/security/connections"],
     required: false,
     defaultEnabled: true,
@@ -20,9 +19,8 @@ export function register(api: ElsaStudioModuleApi) {
       requiresBackend: [{id:"elsa.api.connections",contractVersion:"1"}],
       title: "Connections",
       path: "/security/connections",
-      iconColor: "var(--studio-text-muted)",
-      placement: "integrations",
-      order: 10
+      placement: "library",
+      order: 40
     },
     routes: [
       {

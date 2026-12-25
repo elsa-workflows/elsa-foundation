@@ -1,4 +1,5 @@
 import type { ElsaStudioModuleApi, StudioBackendRequirement } from "@elsa-workflows/studio-sdk";
+import { FileInput } from "lucide-react";
 import { Elsa3ReusableImportPage } from "./Elsa3ReusableImportPage";
 
 const id = "elsa3-import";
@@ -12,9 +13,9 @@ export function register(api: ElsaStudioModuleApi) {
   if (!api.backendSession) return;
 
   api.featureAreas.add({
-    id, title, description: "Import Elsa 3 workflow exports.", navGroup: "Workspace",
+    id, title, description: "Import Elsa 3 workflow exports.",
     ownedPaths: [path], required: false, defaultEnabled: true, order: 35,
-    nav: { title, path, placement: "build", parentId: "library", order: 35, iconColor: "var(--studio-nav-icon-blue)", requiresBackend },
+    nav: { title, path, icon: FileInput, placement: "library", order: 35, requiresBackend },
     routes: [{ id, path, label: title, requiresBackend, component: ({ navigate }) => <Elsa3ReusableImportPage context={api.backend} navigate={navigate} /> }]
   });
   api.activityDefinitionCollectionActions?.add({ id, routeId: id, order: 35 });

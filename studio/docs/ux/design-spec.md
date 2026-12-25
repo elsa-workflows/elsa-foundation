@@ -54,9 +54,10 @@ code.
 
 | Region | Status | Rule |
 |---|---|---|
-| Shell | `exists` | Sidebar and top bar. The top bar holds the page title, global actions and, when sign-in is on, the user menu. |
-| Navigation placement | `exists` | Home is direct; initially open Build, Operate and Integrations groups hold purpose-specific destinations. Settings stays separate. Module placement, inherited child views, permissions and disclosure behavior follow [module UI guidance](../module-ui.md#navigation). Library owns activity/template views; Workflows owns definition/executable views; Diagnostics owns its routed diagnostic views. Existing URLs remain valid. |
-| Settings shell | `exists` | `/settings` is a two-pane shell (section list + content). Sections are deep-linkable as `/settings/<id>`. Original admin paths (`/modules`, …) open the same shell and the same gate; a signed-in user without host-control read sees those sections as unavailable. The route is lazy-loaded. |
+| Shell | `exists` | A rail with the five areas, the pages of the current area, and a top bar. The top bar says where the page is (area and ancestors) and holds search, open tabs, the backend, Weaver, notifications and links. It doesn't repeat the page's title: the page heading is the title. On a phone the areas are one bar at the bottom and the top bar scrolls away with the page. |
+| Navigation placement | `exists` | Home, Build, Operate, Library and Settings. See [module UI guidance](../module-ui.md#navigation). |
+| Settings | `exists` | An area like the others: its pages are grouped under Studio, Workflow authoring, Runtime and Administration, and are deep-linkable as `/settings/<id>`. Original paths (`/modules`, …) open the same page with the same gate; a signed-in user without host-control read sees those pages as unavailable. The route is lazy-loaded. |
+| Workspace tabs | `exists` | One open page is the page itself. The tab strip appears with a second or a pinned tab, except on a phone. The menu in the top bar lists the open tabs on every screen. |
 | User menu | `exists` | See [User menu and sign-out](#user-menu-and-sign-out). |
 | Bottom dock | `exists` | Remembers the user's last state in `elsa-studio-bottom-panel-collapsed`, `elsa-studio-bottom-panel-height`, `elsa-studio-bottom-panel-maximized` and `elsa-studio-active-bottom-panel`. With no stored value the dock is collapsed on desktop and narrow screens. Default chrome values stay represented by absent keys; explicit nondefault choices persist. |
 | Bottom dock default | `exists` | Collapsed by default when no stored value, including on desktop. |
@@ -247,10 +248,11 @@ time zone.
 
 ## User menu and sign-out
 
-`exists` (ADR 0085 D7). `UserMenu` sits at the end of the topbar.
+`exists` (ADR 0085 D7). `UserMenu` sits at the foot of the area rail, and on a phone at the end of the top bar.
 
-- The trigger shows the signed-in display name (or the account id when there is none).
-- The menu repeats the name under "Signed in as" and offers **Sign out**.
+- The trigger shows the initials of the display name (or of the account id when there is none), with the full name
+  as its accessible name.
+- The menu shows the name under "Signed in as" and offers **Sign out**.
 - Sign out calls `useAuthContext().logout()`, which posts to `/_elsa/identity/logout/{provider}`.
   The session it leaves is anonymous, so `RequireAuth` sends the browser to the provider's
   challenge: the backend-owned login page. Studio renders no login page of its own.

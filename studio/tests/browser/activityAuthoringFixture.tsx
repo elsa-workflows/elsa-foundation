@@ -12,7 +12,8 @@ import { ActivityDefinitionDraftEditor } from "../../../extensions/Workflows/stu
 import { activityGraphSchema2ImplementationEditorContribution } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphContribution";
 import { inputReferenceContribution } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/expressions/inputReferenceContribution";
 import type { ActivityDefinitionDraftView, ReplaceActivityDefinitionDraftRequest } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
@@ -174,10 +175,10 @@ export function ActivityAuthoringFixture() {
     registerAgents(api); registerSecrets(api); registerConnections(api);
     return api;
   }, []);
-  const navigation = getStudioNavigation([{ id: "home", label: "Home", path: "/dashboard", placement: "main" }, { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main" }, { id: "activities", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "main" }, ...registry.navigation.list()]);
+  const navigation = getStudioNavigation([{ id: "home", label: "Home", path: "/dashboard", placement: "home" }, { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build" }, { id: "activities", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "library" }, ...registry.navigation.list()]);
   const isWorkspacePath = agentShell && workspacePath.startsWith("/agents/workspace/");
   const shellPath = agentShell ? workspacePath || "/agents/workspace/quote-activity" : "/workflows/activity-definitions";
-  return <AnonymousAuthProvider><ShellFrame navigation={navigation} panels={[]} path={shellPath} title={agentShell ? "Agents" : "Activity definitions"} backendBaseUrl="https://backend.example" enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={navigate}>
+  return <AnonymousAuthProvider><ShellFrame navigation={navigation} panels={[]} path={shellPath} title={agentShell ? "Agents" : "Activity definitions"} enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={navigate}>
     <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} testRunAvailable={!parameters.has("no-test-run")} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenVersion={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
   </ShellFrame></AnonymousAuthProvider>;
 }

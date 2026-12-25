@@ -39,10 +39,10 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 
 ### Navigation entries (SDK — Elsa.Studio.Hosting)
 
-- Kind: Contributor; additive sidebar, icon-rail and top navigation.
-- Signature: `api.navigation.add({ id, label, path, placement, order?, icon?, parentId?, requiresFeature?, requiresRole?, requiresPermission?, requiresBackend? })`; feature-area `nav` forwards `parentId`, `childDisplay` and `viewLabel`. `placement` is `main` (shell destinations such as Home), `build`, `operate` or `integrations`; Settings sections use `settings`, `authoring`, `runtime` or `admin`.
-- Register: during `register(api)`. A top-level entry without a known placement is route-only. Navigation is discoverability, not an authorization boundary; routes keep their own gates.
-- Known implementations: every first-party Studio module; homes are listed in [Navigation](../../../docs/module-ui.md#navigation).
+- Kind: Contributor; additive pages in the shell's areas and page search.
+- Signature: `api.navigation.add({ id, label, path, placement, order?, icon?, parentId?, requiresFeature?, requiresRole?, requiresPermission?, requiresBackend? })`; feature-area `nav` forwards `parentId`, `childDisplay` and `viewLabel`. `placement` is `home`, `build`, `operate` or `library`; Settings pages use `settings`, `authoring`, `runtime` or `admin`.
+- Register: during `register(api)`. A top-level entry without a placement is route-only. Navigation is discoverability, not an authorization boundary; routes keep their own gates.
+- Known implementations: every first-party Studio module; the areas are described in [Navigation](../../../docs/module-ui.md#navigation).
 
 ### Home widgets and sections (SDK — Elsa.Studio.Hosting)
 

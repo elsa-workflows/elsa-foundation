@@ -20,7 +20,7 @@ try {
   for (const path of ["/", "/qualification/custom"]) {
     await page.goto(base + path);
     await page.getByRole("heading", { name: "Acme module", level: 2, exact: true }).waitFor({ state: "visible", timeout: 30000 });
-    await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Acme module", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("link", { name: "Build", exact: true }).waitFor({ state: "visible" });
     const observed = await page.getByTestId("acme-module-marker").textContent();
     if (observed !== marker) throw new Error(`Custom contribution marker mismatch: ${observed}`);
     const runtime = await page.evaluate(() => window.__ELSA_STUDIO_RUNTIME__ ?? null);

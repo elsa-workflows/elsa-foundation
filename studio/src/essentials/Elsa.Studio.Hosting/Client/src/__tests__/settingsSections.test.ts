@@ -25,7 +25,7 @@ const modules: StudioNavigationContribution = {
   placement: "admin",
   order: 10
 };
-const home: StudioNavigationContribution = { id: "home", label: "Home", path: "/dashboard", placement: "main" };
+const home: StudioNavigationContribution = { id: "home", label: "Home", path: "/dashboard", placement: "home" };
 const navigation = [home, appearance, modules];
 
 describe("settings sections", () => {

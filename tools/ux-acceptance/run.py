@@ -57,7 +57,7 @@ CAPTURES = {
     'business decisions authoring and explanations': ['reference', 'decisions-list', 'decisions-search', 'decision-create', 'decision-table', 'decision-case-editor', 'decision-case-expectation', 'decision-cases', 'decision-regression', 'decision-published', 'decision-explanation', 'decision-conflict', 'decision-history', 'decisions-no-matches', 'decision-imported', 'decision-table-320', 'decision-table-320-scrolled', 'decision-picker', 'decision-picker-new-tab', 'decision-picker-saved-tab', 'decision-picker-selected-toast', 'decision-picker-returned', 'decision-saved-toast'],
     'feature filtering and settings dialogs': ['reference', 'features-server-no-matches', 'features-server-populated', 'features-studio-no-matches', 'features-studio-populated', 'feature-settings-dialog', 'feature-impact-dialog'],
     'collections and connection creation': ['reference', 'no-matches', 'connections-list', 'secret-create', 'secret-list', 'secret-detail', 'secret-duplicate', 'invalid-name', 'completed', 'library-initial', 'secret-created-toast', 'secret-dialog-over-toast', 'primary-action-with-toasts', 'toasts-above-expanded-dock', 'toasts-over-maximized-dock', 'notification-history'],
-    'grouped navigation and moved destinations': ['reference', 'groups', 'executables-list', 'tags-list', 'tags-create', 'tags-edit', 'library', 'workflow-authoring-settings', 'bookmarked-settings', 'diagnostic-views', 'search', 'features-navigation', 'completed', 'high-contrast'],
+    'area navigation and page search': ['reference', 'area-pages', 'executables-list', 'tags-list', 'tags-create', 'tags-edit', 'library', 'workflow-authoring-settings', 'bookmarked-settings', 'diagnostic-views', 'search', 'features-navigation', 'completed', 'high-contrast'],
     'publication blockers explain how to correct agent settings': ['reference', 'blocked', 'instructions-focused', 'model-blocked', 'model-focused', 'completed'],
     'save template toast': ['reference', 'save-form', 'saved-toast', 'template-list', 'reopened-template'],
     'workflow template metadata defaults': ['reference', 'create-focused-description', 'template-defaults', 'template-edits', 'template-catalog-entry', 'template-persisted'],
@@ -78,10 +78,10 @@ CAPTURES = {
     'preserve expression data without optional modules': ['reference', 'missing-javascript', 'missing-javascript-reopened', 'missing-liquid', 'missing-liquid-reopened', 'missing-native-control', 'missing-320'],
     'agent authoring and navigation': ['reference', 'agents-list', 'agent-create', 'agent-designer', 'agent-model', 'advanced-settings', 'inputs', 'outputs', 'input-general', 'input-presentation', 'input-advanced', 'output-general', 'output-presentation', 'output-advanced', 'completed'],
     # Supplementary journeys (studio/tests/acceptance/supplements.spec.ts) run once per their own project.
-    'coarse pointer grouped navigation': ['touch-groups-open', 'touch-group-collapsed', 'touch-local-views', 'touch-settings-section', 'touch-search', 'touch-search-no-match', 'touch-keyboard-recovery'],
+    'coarse pointer area navigation': ['touch-page', 'touch-area-pages', 'touch-settings-page', 'touch-search-no-match', 'touch-search', 'touch-keyboard-recovery'],
     'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-keyboard-recovery'],
     'activity availability load failures and recovery': ['availability-loading', 'availability-settled', 'availability-abort-error', 'availability-abort-recovered', 'availability-client-500-error', 'availability-client-500-recovered'],
-    'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-integrations-absent', 'combined-integrations-return'],
+    'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-connections-absent', 'combined-connections-return'],
     "run actions follow the caller's manage permission": ['manager-run-actions', 'manager-run-details', 'reader-run-list', 'reader-run-details'],
     'user task authoring and workflow result': ['reference', 'task-assignment', 'task-authoring', 'json-output-definitions', 'output-picker', 'frozen-task-form', 'workflow-result'],
     'user task grouped inputs persist and reopen': ['reference', 'assignment-literal-preserved', 'assignment-expression', 'selected-form-version', 'reopened-grouped-inputs'],
@@ -199,7 +199,7 @@ ADDITIONAL_ARTIFACTS = {
 
 # Structured receipts each supplementary journey must retain beside its screenshots, accessibility snapshots and trace.
 EVIDENCE = {
-    'coarse pointer grouped navigation': ['touch-device.json', 'touch-evidence.json'],
+    'coarse pointer area navigation': ['touch-device.json', 'touch-evidence.json'],
     'restricted principal settings access': ['restricted-session.json', 'restricted-capabilities.json', 'identity-capabilities.json', 'restricted-network.json'],
     "run actions follow the caller's manage permission": [],
     'activity availability load failures and recovery': ['availability-requests.json', 'client-500-receipt.json'],
@@ -208,7 +208,7 @@ EVIDENCE = {
 JOURNEYS = set(CAPTURES)
 NORMAL_JOURNEYS = JOURNEYS - MINIMAL_ONLY_JOURNEYS
 SUPPLEMENT_PROJECTS = {
-    'coarse pointer grouped navigation': TOUCH_PROJECTS,
+    'coarse pointer area navigation': TOUCH_PROJECTS,
     'restricted principal settings access': {'restricted-390-light'},
     "run actions follow the caller's manage permission": {'run-actions-390-light'},
     'activity availability load failures and recovery': {'availability-390-light'},

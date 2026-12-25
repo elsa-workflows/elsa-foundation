@@ -208,19 +208,19 @@
 }
 .wf-trigger-type-badge[data-accent="blue"],
 .wf-trigger-type-card[data-accent="blue"],
-.wf-trigger-picker-card[data-accent="blue"] { --wf-trigger-accent: var(--studio-nav-icon-blue); }
+.wf-trigger-picker-card[data-accent="blue"] { --wf-trigger-accent: var(--studio-chart-1); }
 .wf-trigger-type-badge[data-accent="violet"],
 .wf-trigger-type-card[data-accent="violet"],
-.wf-trigger-picker-card[data-accent="violet"] { --wf-trigger-accent: var(--studio-nav-icon-violet); }
+.wf-trigger-picker-card[data-accent="violet"] { --wf-trigger-accent: var(--studio-chart-4); }
 .wf-trigger-type-badge[data-accent="teal"],
 .wf-trigger-type-card[data-accent="teal"],
-.wf-trigger-picker-card[data-accent="teal"] { --wf-trigger-accent: var(--studio-nav-icon-teal); }
+.wf-trigger-picker-card[data-accent="teal"] { --wf-trigger-accent: var(--studio-chart-2); }
 .wf-trigger-type-badge[data-accent="amber"],
 .wf-trigger-type-card[data-accent="amber"],
-.wf-trigger-picker-card[data-accent="amber"] { --wf-trigger-accent: var(--studio-nav-icon-amber); }
+.wf-trigger-picker-card[data-accent="amber"] { --wf-trigger-accent: var(--studio-chart-3); }
 .wf-trigger-type-badge[data-accent="pink"],
 .wf-trigger-type-card[data-accent="pink"],
-.wf-trigger-picker-card[data-accent="pink"] { --wf-trigger-accent: var(--studio-nav-icon-pink); }
+.wf-trigger-picker-card[data-accent="pink"] { --wf-trigger-accent: var(--studio-chart-5); }
 
 /* Trigger Details & Delivery Details surface cards */
 .wf-trigger-card {

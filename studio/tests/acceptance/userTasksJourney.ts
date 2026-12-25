@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { openNewTab, openPage, switchToTab } from "../areaNavigation";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
@@ -22,10 +23,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
   const watchDirectory = (sent: { url(): string }) => { if (new URL(sent.url()).pathname.endsWith("/runtime/user-task-targets")) directoryReads.push(sent.url()); };
   page.on("request", watchDirectory);
   const signedInBackend = new URL(page.url()).searchParams.get("backend");
-  const operate = page.locator(".sidebar").getByRole("navigation", { name: "Operate", exact: true });
-  const operateToggle = operate.getByRole("button", { name: "Operate", exact: true });
-  if (await operateToggle.getAttribute("aria-expanded") === "false") await operateToggle.click();
-  await operate.getByRole("link", { name: "User tasks", exact: true }).click();
+  await openPage(page, "Operate", "User tasks");
   await expect(page).toHaveURL(/\/user-tasks(?:\?|$)/);
   expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
   await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
@@ -81,9 +79,9 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await note.fill("Reviewed purchase request");
     expect(new URL(page.url()).searchParams.get("backend")).toBe(signedInBackend);
     const retainedNote = await note.elementHandle();
-    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await openNewTab(page);
     const accessRefresh = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/runtime/user-task-identity"));
-    await page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { name: new RegExp(title) }).click();
+    await switchToTab(page, new RegExp(title));
     await (await accessRefresh).finished();
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     expect(await retainedNote!.evaluate(element => element.isConnected)).toBe(true);

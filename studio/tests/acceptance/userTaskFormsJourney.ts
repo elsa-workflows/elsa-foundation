@@ -1,20 +1,17 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { openPage } from "../areaNavigation";
 import { confirmNewResource } from "../newResourceDialog";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
 export async function userTaskFormsJourney(page: Page, info: TestInfo, capture: Capture) {
-  const operate = page.locator(".sidebar").getByRole("navigation", { name: "Operate", exact: true });
-  const toggle = operate.getByRole("button", { name: "Operate", exact: true });
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-
-  await operate.getByRole("link", { name: "User tasks", exact: true }).click();
+  await openPage(page, "Operate", "User tasks");
   await expect(page).toHaveURL(/\/user-tasks(?:\?|$)/);
   await expect(page.getByRole("heading", { name: "No tasks here", exact: true })).toBeVisible();
   await expect(page.getByText(/Task records are read-only on this backend/)).toHaveCount(0);
   await capture(page, info, "task-inbox");
 
-  await operate.getByRole("link", { name: "Task forms", exact: true }).click();
+  await openPage(page, "Operate", "Task forms");
   await expect(page).toHaveURL(/\/user-tasks\/forms(?:\?|$)/);
   await page.getByRole("button", { name: "New form", exact: true }).first().click();
   const formId = `approval-${info.project.name}-${Date.now()}`;

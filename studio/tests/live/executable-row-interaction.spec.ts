@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "../areaNavigation";
 import { signIn } from "./support/journey";
 
 test.skip(!process.env.ELSA_STUDIO_URL, "Requires a running studio/Workbench pair with a published executable.");
@@ -8,8 +9,7 @@ for (const mode of ["light", "dark"] as const) {
   test(`executable rows give consistent feedback and keep their actions separate in ${mode}`, async ({ page }, info) => {
     await page.addInitScript(mode => localStorage.setItem("elsa-studio-theme-mode", mode), mode);
     await signIn(page);
-    await page.locator(".sidebar").getByRole("link", { name: "Workflows", exact: true }).click();
-    await page.getByRole("navigation", { name: "Workflows views", exact: true }).getByRole("link", { name: "Executables", exact: true }).click();
+    await openPage(page, "Build", "Executables");
     const table = page.getByRole("table", { name: "Workflow executables", exact: true });
     const row = table.getByRole("row", { name: /^Inspect executable / }).first();
     const source = row.locator(".wf-executable-workflow-name").first();

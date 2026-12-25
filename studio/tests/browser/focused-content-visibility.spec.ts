@@ -162,23 +162,19 @@ for (const appearance of ["light", "dark"]) {
 
 for (const appearance of ["light", "dark"]) {
   test(`keeps a dock-reduced scrollport stable across repeated toast reveals and shrink (${appearance})`, async ({ page }, info) => {
-    await page.setViewportSize({ width: 390, height: 600 });
+    await page.setViewportSize({ width: 390, height: 400 });
     await page.addInitScript(() => {
       localStorage.setItem("elsa-studio-bottom-panel-collapsed", "false");
-      localStorage.setItem("elsa-studio-bottom-panel-height", "260");
+      localStorage.setItem("elsa-studio-bottom-panel-height", "140");
     });
     await page.goto(`/settings/feature-management?mode=settings&appearance=${appearance}&focus-notices&short-focus`);
     await page.evaluate(() => document.fonts.ready);
     const port = page.locator(".content");
     const link = page.getByRole("link", { name: "Inline Settings link", exact: true });
-    const resize = page.getByRole("separator", { name: "Resize bottom panel", exact: true });
+    // The dock is at its smallest here, so the rest of the shell keeps its height while the window shrinks.
+    const shellHeight = await port.evaluate(element => innerHeight - element.clientHeight);
     const setNaturalHeight = async (height: number) => {
-      const current = await port.evaluate(element => element.clientHeight);
-      const handle = (await resize.boundingBox())!;
-      await page.mouse.move(handle.x + 2, handle.y + handle.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(handle.x + 2, handle.y + handle.height / 2 - (current - height));
-      await page.mouse.up();
+      await page.setViewportSize({ width: 390, height: height + shellHeight });
       await expect.poll(() => port.evaluate(element => element.clientHeight)).toBe(height);
     };
     await setNaturalHeight(150);
@@ -222,7 +218,7 @@ for (const appearance of ["light", "dark"]) {
       await page.locator("[data-focus-occlusion-control]").evaluate(element => element.remove());
     }
     await expect.poll(() => link.evaluate(isFieldUnobscured)).toBe(true);
-    // Dragging the real dock does not steal focus from the inline control.
+    // Shrinking the window does not steal focus from the inline control.
     await setNaturalHeight(120);
     await assertStable(120);
     await page.screenshot({ path: info.outputPath("short-workspace-stable-clearance.png") });

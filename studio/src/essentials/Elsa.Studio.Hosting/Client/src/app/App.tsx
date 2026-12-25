@@ -1,33 +1,9 @@
-import { registerBuiltInSettingEditors, SkeletonRows, StudioAlert, StudioButton, StudioIconButton, StudioPageHeader, StudioResultState, StudioShellBreadcrumbTarget, StudioTabPanel, StudioTabs, tabElementIds, TechnicalDetails } from "@elsa-workflows/studio-ui";
+import { registerBuiltInSettingEditors, SkeletonRows, StudioAlert, StudioButton, StudioPageHeader, StudioResultState, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { getStudioBranding } from "./runtime";
-import React, { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Activity,
-  Blocks,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
-  CircleHelp,
-  ExternalLink,
   FileText,
-  Gauge,
-  GitBranch,
-  Github,
-  House,
-  ListChecks,
-  Maximize2,
-  Minimize2,
-  Paintbrush,
-  PackageCheck,
-  PackagePlus,
-  PackageSearch,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PlayCircle,
-  Search,
-  Server,
-  Shield,
-  Settings,
   SlidersHorizontal
 } from "lucide-react";
 import type {
@@ -37,10 +13,7 @@ import type {
   StudioDiagnosticsWidgetState,
   StudioModulesResponse,
   StudioNavigationContribution,
-  StudioNavigationPlacement,
-  StudioNavigationSection,
   StudioWeaverPromptRequest,
-  StudioPanelContribution,
   StudioFeatureAreaContribution,
   StudioContributionAvailability
 } from "../sdk";
@@ -68,40 +41,29 @@ import { ModuleManagementPage } from "./modules/ModuleManagementPage";
 import { PackageFeedsPage } from "./modules/PackageFeedsPage";
 import { registerBuiltInPropertyEditors } from "./propertyEditors";
 import { registerHome } from "./home/registerHome";
-import {
-  compareNavigationItems,
-  filterAccessibleNavigation,
-  getChildNavigationItems,
-  getNavigationPlacement,
-  getNavigationSection as resolveNavigationSection,
-  getTopLevelNavigationItems as resolveTopLevelNavigationItems,
-  getTopLevelNavigationItemsByPlacement,
-  navigationGroups,
-  resolveNavigationPlacement,
-  readNavigationGroups,
-  writeNavigationGroups,
-  type NavigationAccess
-} from "./navigation/placement";
-import { NavigationGroup } from "./navigation/NavigationGroup";
-import { NavigationContextLink, NavigationViews, findNavigationViews } from "./navigation/NavigationViews";
+import { filterAccessibleNavigation } from "./navigation/placement";
+import { NavigationIcon } from "./navigation/NavigationIcon";
+import { NavigationViews, findNavigationViews } from "./navigation/NavigationViews";
+import { getDiagnosticDestinations, getStudioNavigation } from "./navigation/studioNavigation";
 import { useShellNavigationAccess } from "./navigation/useShellNavigationAccess";
 import {
   getSettingsSectionGroups,
-  hasSettingsSections,
   isSettingsSurfacePath,
   resolveSettingsSection
 } from "./settings/settingsSections";
-import { isNavigationItemActive } from "./navigation/active";
-import elsaLogo from "../assets/images/icon.png";
+import { isNavigationItemActive, resolveActiveNavigationItem } from "./navigation/active";
+import { ShellFrame, phoneQuery } from "./shell/ShellFrame";
+import { useMediaQuery } from "./useMediaQuery";
 import { WeaverSurface } from "./weaver";
 import "./styles.css";
-import "./navigation/navigation.css";
 import { WeaverLauncher, createWeaverClient, type WeaverSessionIndicatorSession } from "./weaver";
 import "./weaver/weaverControls.css";
 import "./weaver/weaver.css";
 import { HostAuthContext } from "./auth/HostAuthContext";
 import { useWorkspaceTabs } from "./workspace/useWorkspaceTabs";
-import { WorkspaceTabStrip, type WorkspaceTabView } from "./workspace/WorkspaceTabStrip";
+import { WorkspaceNotice } from "./workspace/WorkspaceNotice";
+import { WorkspaceTabMenu, type WorkspaceTabView } from "./workspace/WorkspaceTabMenu";
+import { WorkspaceTabStrip } from "./workspace/WorkspaceTabStrip";
 import { WorkspaceTabPanels } from "./workspace/WorkspaceTabPanels";
 import { useWorkspaceShortcuts } from "./workspace/useWorkspaceShortcuts";
 import { locationPathname, resolveTabTitle, type WorkspaceTab } from "./workspace/model";
@@ -111,10 +73,7 @@ const DevDisclosurePage = import.meta.env.DEV
   : null;
 const SettingsRoute = lazy(() => import("./settings/SettingsRoute").then(module => ({ default: module.SettingsRoute })));
 
-
 type LoadState = "loading" | "ready" | "failed";
-type NavigationSection = StudioNavigationSection;
-type NavIconTileStyle = React.CSSProperties & { "--nav-icon-color": string };
 type DiagnosticsWidgetBoundaryProps = {
   children: React.ReactNode;
   title: string;
@@ -122,43 +81,6 @@ type DiagnosticsWidgetBoundaryProps = {
 type DiagnosticsWidgetBoundaryState = {
   error: string | null;
 };
-
-// Shared by the built-in entries and getDefaultNavIconColor(), which matches module entries by id.
-const navIconColors = {
-  dashboard: "var(--studio-nav-icon-blue)",
-  weather: "var(--studio-nav-icon-teal)",
-  diagnostics: "var(--studio-success-fg)",
-  modules: "var(--studio-nav-icon-violet)",
-  feeds: "var(--studio-nav-icon-amber)",
-  settings: "var(--studio-nav-icon-teal)"
-} as const;
-
-const builtInNavigation: StudioNavigationContribution[] = [
-  { id: "modules", label: "Modules", path: "/modules", activePathPrefix: "/modules", order: 10, iconColor: navIconColors.modules, placement: "admin" },
-  { id: "package-feeds", label: "Package feeds", path: "/package-feeds", activePathPrefix: "/package-feeds", order: 30, iconColor: navIconColors.feeds, placement: "admin" },
-  { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", activePathPrefix: "/diagnostics", order: 60, iconColor: navIconColors.diagnostics, placement: "operate", childDisplay: "views", viewLabel: "Overview" }
-];
-
-const appearanceNavigation: StudioNavigationContribution = {
-  id: "appearance",
-  label: "Appearance",
-  path: "/settings/appearance",
-  activePathPrefix: "/settings/appearance",
-  order: 10,
-  iconColor: navIconColors.settings,
-  placement: "settings"
-};
-
-const ModulesChangedEventName = "elsa-studio:modules-changed";
-const sidebarCollapsedStorageKey = "elsa-studio-sidebar-collapsed";
-const bottomPanelHeightStorageKey = "elsa-studio-bottom-panel-height";
-const activeBottomPanelStorageKey = "elsa-studio-active-bottom-panel";
-const bottomPanelCollapsedStorageKey = "elsa-studio-bottom-panel-collapsed";
-const bottomPanelMaximizedStorageKey = "elsa-studio-bottom-panel-maximized";
-const defaultBottomPanelHeight = 260;
-const minBottomPanelHeight = 140;
-const maxBottomPanelHeight = 560;
-const minWorkspaceHeight = 280;
 
 type ConnectionApplicationProps = {authManager:AuthProviderManager|null;backendSession:StudioManagedBackendSession;connections:StudioConnectionController;modules:readonly StudioLoadedModule[];manifest:StudioModulesResponse};
 
@@ -184,15 +106,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   const runtimeConfig = getStudioRuntimeConfig();
   const shellBaseUrl = window.location.origin;
   const backendBaseUrl = backendSession.profile.baseUrl;
-  // The shell endpoint context (host origin) routed through the authenticated HTTP client: the manifest
-  // query fetches `/_elsa/studio/modules` through this, so the boot document carries the bearer token
-  // (when a user provider is configured). Anonymous boot — no provider — falls back to the plain SDK client.
-  // No management-key header rides any request: after ADR 0037 / #248 the browser holds no host management key.
-  const shellContext = useMemo(
-    () => createStudioEndpointContext(shellBaseUrl, authManager),
-    [authManager, shellBaseUrl]
-  );
-
   // Cross-surface prompt dispatch (e.g. an "Explain this workflow" action) opens the Weaver dock and forwards the prompt.
   useEffect(() => {
     if (!api) return;
@@ -400,6 +313,16 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   }, [defaultTitleOf, workspace]);
   titleOfRef.current = tabTitleOf;
   useWorkspaceShortcuts(state === "ready" ? workspace : null);
+  const phone = useMediaQuery(phoneQuery);
+  // One unpinned tab is just the page. The tabs menu in the top bar still opens a second one.
+  const hasTabStrip = !phone && (workspace.state.tabs.length > 1 || workspace.state.tabs.some(tab => tab.pinned));
+  const tabMenuRef = useRef<HTMLButtonElement>(null);
+  const hadTabStrip = useRef(hasTabStrip);
+  useEffect(() => {
+    // Closing a tab can remove the strip that had focus.
+    if (hadTabStrip.current && !hasTabStrip && document.activeElement === document.body) tabMenuRef.current?.focus();
+    hadTabStrip.current = hasTabStrip;
+  }, [hasTabStrip]);
   const settingsSurface = isSettingsSurfacePath(path, navigation);
 
   const renderScreen = useCallback((location: string) => {
@@ -408,20 +331,11 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     const route = findRouteForPath(routes, screenPath);
     const RouteComponent = route?.component;
     const area = findFeatureAreaForPath(featureAreas, screenPath);
-    const accessibleNavigation = filterAccessibleNavigation(navigation, access);
-    const viewNavigation = findNavigationViews(screenPath, accessibleNavigation);
+    const viewNavigation = findNavigationViews(screenPath, filterAccessibleNavigation(navigation, access));
     const builtIn = screenPath === "/diagnostics" || screenPath === "/diagnostics/modules" || Boolean(DevDisclosurePage && screenPath === "/dev/disclosure");
     return (
       <>
-        {viewNavigation && !screenSettingsSurface ? <>
-          {viewNavigation.parent.id === "library" ? (
-            <StudioPageHeader className="studio-library-header" headingLevel={2} title="Library" description="Reusable building blocks for your workflows."
-              actions={accessibleNavigation.some(item => item.id === "workflows-activity-availability") ? (
-                <NavigationContextLink path="/settings/workflows-activity-availability" onNavigate={navigateTo}>Activity availability</NavigationContextLink>
-              ) : undefined} />
-          ) : null}
-          <NavigationViews {...viewNavigation} path={screenPath} onNavigate={navigateTo} />
-        </> : null}
+        {viewNavigation && !screenSettingsSurface ? <NavigationViews {...viewNavigation} path={screenPath} onNavigate={navigateTo} /> : null}
         {screenSettingsSurface ? (
           <Suspense fallback={<SkeletonRows rows={8} label="Loading settings" />}>
             {/* Legacy /modules and /package-feeds URLs must stay on this surface so the host-control gate applies. */}
@@ -429,7 +343,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
               path={screenPath}
               navigation={navigation}
               enabledFeatures={enabledFeatures}
-              onNavigate={navigateTo}
               renderSection={section => renderHostSettingsSection(section, api!, routes, navigateTo)}
             />
           </Suspense>
@@ -462,7 +375,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   if (state === "loading") {
     return (
       <>
-        <ShellFrame navigation={navigation} panels={[]} path={path} title="Loading modules" onNavigate={navigateTo} backendBaseUrl={backendBaseUrl} backendAction={(api?.shell?.list().some(slot=>slot.placement==="connection") ?? modules.some(item=>item.instance.shell?.some(slot=>slot.placement==="connection"))) ? <ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/> : undefined} enabledFeatures={enabledFeatures} accountAction={<UserMenu />}>
+        <ShellFrame navigation={navigation} panels={[]} path={path} title="Loading modules" onNavigate={navigateTo} backendAction={<ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/>} enabledFeatures={enabledFeatures} accountAction={<UserMenu />}>
           <ShellContributions api={api} modules={modules} placement="notice" navigate={navigateTo}/>
           <SkeletonRows rows={8} label="Loading Studio modules" />
         </ShellFrame>
@@ -473,7 +386,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   if (state === "failed") {
     return (
       <>
-        <ShellFrame navigation={navigation} panels={[]} path={path} title="Startup failed" onNavigate={navigateTo} backendBaseUrl={backendBaseUrl} backendAction={(api?.shell?.list().some(slot=>slot.placement==="connection") ?? modules.some(item=>item.instance.shell?.some(slot=>slot.placement==="connection"))) ? <ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/> : undefined} enabledFeatures={enabledFeatures} accountAction={<UserMenu />}>
+        <ShellFrame navigation={navigation} panels={[]} path={path} title="Startup failed" onNavigate={navigateTo} backendAction={<ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/>} enabledFeatures={enabledFeatures} accountAction={<UserMenu />}>
           <div className="error-state">{error}</div>
           <ShellContributions api={api} modules={modules} placement="notice" navigate={navigateTo}/>
           <ShellContributions api={api} modules={modules} placement="recovery" navigate={navigateTo}/>
@@ -489,6 +402,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     ?? screenLabel(path, activeRoute, navigation)
     ?? owningFeatureArea?.title
     ?? (settingsSurface ? "Settings" : "Studio");
+  const openNewTab = () => workspace.open("/", { newTab: true });
   const tabViews: WorkspaceTabView[] = workspace.state.tabs.map(tab => {
     const fallback = defaultTitleOf(tab.location);
     const title = resolveTabTitle(tab, workspace.screenKeyOf(tab.location), fallback.title);
@@ -510,36 +424,48 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         path={path}
         title={pageTitle}
         onNavigate={navigateTo}
-        backendBaseUrl={backendBaseUrl}
-        backendAction={(api?.shell?.list().some(slot=>slot.placement==="connection") ?? modules.some(item=>item.instance.shell?.some(slot=>slot.placement==="connection"))) ? <ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/> : undefined}
+        backendAction={<ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/>}
         enabledFeatures={enabledFeatures}
         assistantAction={evaluateBackendRequirements(backendSession,[{id:"elsa.api.weaver",contractVersion:"1"}]).state === "available" ? <WeaverLauncher open={assistantOpen} sessions={weaverSessions} onClick={() => setAssistantOpen(current => !current)} /> : null}
         notificationAction={<NotificationCenter navigate={navigateTo} toastDurationPreference={toastDurationPreference} onToastDurationPreferenceChange={updateToastDurationPreference} />}
         accountAction={<UserMenu />}
         contentRef={contentRef}
         toastHost={<ToastHost navigate={navigateTo} durationPreference={toastDurationPreference} />}
-        tabStrip={
-          <WorkspaceTabStrip
-            baseId={workspaceBaseId}
+        tabsAction={
+          <WorkspaceTabMenu
+            buttonRef={tabMenuRef}
             tabs={tabViews}
             activeId={workspace.state.activeId}
-            notice={workspace.notice}
-            onDismissNotice={workspace.dismissNotice}
             onActivate={workspace.activate}
-            onClose={workspace.close}
+            onNewTab={openNewTab}
             onCloseOthers={workspace.closeOthers}
             onCloseAll={workspace.closeAll}
-            onNewTab={() => workspace.open("/", { newTab: true })}
-            onPin={workspace.setPinned}
-            onMove={workspace.move}
           />
         }
+        tabStrip={<>
+          {hasTabStrip ? (
+            <WorkspaceTabStrip
+              baseId={workspaceBaseId}
+              tabs={tabViews}
+              activeId={workspace.state.activeId}
+              onActivate={workspace.activate}
+              onClose={workspace.close}
+              onCloseOthers={workspace.closeOthers}
+              onCloseAll={workspace.closeAll}
+              onNewTab={openNewTab}
+              onPin={workspace.setPinned}
+              onMove={workspace.move}
+            />
+          ) : null}
+          {workspace.notice ? <WorkspaceNotice onDismiss={workspace.dismissNotice}>{workspace.notice}</WorkspaceNotice> : null}
+        </>}
       >
         <ShellContributions api={api} modules={modules} placement="notice" navigate={navigateTo}/>
         <WorkspaceTabPanels
           baseId={workspaceBaseId}
           tabs={workspace.state.tabs}
           activeId={workspace.state.activeId}
+          hasStrip={hasTabStrip}
           renderScreen={renderScreen}
           titleOf={tabTitleOf}
           setTitle={workspace.setTitle}
@@ -594,10 +520,11 @@ function safeDecodeSegment(segment: string) {
 }
 
 function ScreenIcon({ path, navigation }: { path: string; navigation: StudioNavigationContribution[] }) {
-  if (isSettingsSurfacePath(path, navigation)) return <Settings size={14} style={{ color: navIconColors.settings }} />;
-  const item = [...navigation].reverse().find(candidate => isNavigationItemActive(candidate, path, navigation));
-  if (!item) return <FileText size={14} />;
-  return <span style={{ display: "inline-flex", color: item.iconColor ?? getDefaultNavIconColor(item.id) }}><NavIcon id={item.id} icon={item.icon} /></span>;
+  if (isSettingsSurfacePath(path, navigation)) return <SlidersHorizontal size={14} />;
+  let item = resolveActiveNavigationItem(path, navigation);
+  // A nested page, such as a diagnostics view, shows the icon of the page that holds it.
+  while (item && !item.icon) item = navigation.find(candidate => candidate.id === item?.parentId);
+  return item ? <NavigationIcon item={item} size={14} /> : <FileText size={14} />;
 }
 
 export function findRouteForPath<TRoute extends { path: string }>(routes: TRoute[], path: string) {
@@ -613,526 +540,9 @@ function routeMatchesPath(routePath: string, path: string) {
     segment.startsWith(":") || segment === pathSegments[index]);
 }
 
-/**
- * Publishes the top bar's bottom edge as `--studio-shell-header-bottom` on the document root, so host
- * overlays bounded by the header (toasts, the Notification Center) follow the
- * stacked narrow-viewport layout instead of assuming a fixed header height. The shell itself never
- * scrolls, so the edge only moves when the header or the main frame around it resizes.
- */
-function useShellHeaderBottom(headerRef: React.RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const header = headerRef.current;
-    if (!header) return;
-    const root = document.documentElement;
-    const publish = () => {
-      root.style.setProperty("--studio-shell-header-bottom", `${Math.max(0, Math.round(header.getBoundingClientRect().bottom))}px`);
-    };
-    publish();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
-    observer?.observe(header);
-    if (header.parentElement) observer?.observe(header.parentElement);
-    window.addEventListener("resize", publish);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", publish);
-      root.style.removeProperty("--studio-shell-header-bottom");
-    };
-  }, [headerRef]);
-}
-
-/** Keep bottom-anchored overlays above the dock, including floating layouts and dock resizing. */
-function useShellBottomInset(panelRef: React.RefObject<HTMLElement | null>) {
-  const [panelHeight, setPanelHeight] = useState<number>();
-  useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (!panel) return;
-    const root = document.documentElement;
-    const publish = () => {
-      const bounds = panel.getBoundingClientRect();
-      root.style.setProperty("--studio-shell-bottom-inset", `${Math.max(0, Math.round(window.innerHeight - bounds.top))}px`);
-      if (bounds.height > 0) setPanelHeight(Math.round(bounds.height));
-    };
-    publish();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
-    observer?.observe(panel);
-    if (panel.parentElement) observer?.observe(panel.parentElement);
-    window.addEventListener("resize", publish);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", publish);
-      root.style.removeProperty("--studio-shell-bottom-inset");
-    };
-  }, [panelRef]);
-  return panelHeight;
-}
-
-export function ShellFrame({
-  navigation,
-  panels,
-  path,
-  title,
-  backendBaseUrl,
-  assistantAction,
-  notificationAction,
-  accountAction,
-  backendAction,
-  enabledFeatures,
-  onNavigate,
-  tabStrip,
-  contentRef,
-  toastHost,
-  children
-}: {
-  navigation: StudioNavigationContribution[];
-  panels: StudioPanelContribution[];
-  path: string;
-  title: string;
-  backendBaseUrl: string;
-  assistantAction?: React.ReactNode;
-  notificationAction?: React.ReactNode;
-  accountAction?: React.ReactNode;
-  backendAction?: React.ReactNode;
-  enabledFeatures?: ReadonlySet<string> | readonly string[];
-  onNavigate: (path: string) => void;
-  /** The workspace tab strip, shown between the top bar and the content area once Studio is ready. */
-  tabStrip?: React.ReactNode;
-  contentRef?: React.Ref<HTMLElement>;
-  /** Fixed host feedback remains available when the dock hides the workspace. */
-  toastHost?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const [navQuery, setNavQuery] = useState("");
-  const [navCollapsed, setNavCollapsed] = useState(() => getInitialBoolean(sidebarCollapsedStorageKey, false));
-  const [desktopNavigation, setDesktopNavigation] = useState(() => typeof window.matchMedia !== "function" || window.matchMedia("(min-width: 1025px)").matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(min-width: 1025px)");
-    const update = () => setDesktopNavigation(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  const [groupChoices, setGroupChoices] = useState(() => readNavigationGroups());
-  const [breadcrumbTarget, setBreadcrumbTarget] = useState<HTMLDivElement | null>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  useShellHeaderBottom(topbarRef);
-  const backendHost = new URL(backendBaseUrl).host;
-  const access = useShellNavigationAccess(enabledFeatures);
-  const visibleNavigation = filterAccessibleNavigation(navigation, access);
-
-  useEffect(() => {
-    window.localStorage.setItem(sidebarCollapsedStorageKey, String(navCollapsed));
-  }, [navCollapsed]);
-
-  useEffect(() => {
-    if (navCollapsed) setNavQuery("");
-  }, [navCollapsed]);
-
-  useEffect(() => {
-    writeNavigationGroups(groupChoices);
-  }, [groupChoices]);
-
-  const childrenByParentId = new Map<string, StudioNavigationContribution[]>();
-  for (const item of visibleNavigation) {
-    if (!item.parentId) {
-      continue;
-    }
-
-    const children = childrenByParentId.get(item.parentId) ?? [];
-    children.push(item);
-    childrenByParentId.set(item.parentId, children);
-  }
-
-  const query = navQuery.trim().toLowerCase();
-  const matchesQuery = (item: StudioNavigationContribution) => item.label.toLowerCase().includes(query);
-  // A parent stays visible when it matches directly or when any of its children match, so a filtered
-  // child never becomes orphaned. Children are filtered independently in the render below.
-  const itemVisible = (item: StudioNavigationContribution) =>
-    !query || matchesQuery(item) || (childrenByParentId.get(item.id) ?? []).some(matchesQuery);
-
-  const mainItems = getTopLevelNavigationItemsByPlacement(visibleNavigation, "main").filter(itemVisible);
-  const groupedItems = navigationGroups.map(group => ({ ...group,
-    items: getTopLevelNavigationItemsByPlacement(visibleNavigation, group.id).filter(itemVisible)
-  })).filter(group => group.items.length > 0);
-  const settingsGroups = getSettingsSectionGroups(visibleNavigation);
-  const searchableSettingsItems = settingsGroups.flatMap(group => group.sections).filter(itemVisible);
-  const showSettingsEntry = hasSettingsSections(settingsGroups) && (!query || "settings".includes(query));
-  const settingsActive = isSettingsSurfacePath(path, navigation);
-  const hasNavResults =
-    mainItems.length + groupedItems.reduce((count, group) => count + group.items.length, 0) + searchableSettingsItems.length + (showSettingsEntry ? 1 : 0) > 0;
-
-  const branding = getStudioBranding();
-  return (
-    <div className={navCollapsed ? "studio-shell sidebar-collapsed" : "studio-shell"}>
-      <aside className="sidebar">
-        <div className="sidebar-top">
-          <a className="brand" href={qualifyStudioBackendPath("/")} onClick={event => { event.preventDefault(); onNavigate("/"); }}>
-            <span className="brand-mark" aria-hidden="true">
-              <img src={branding.logoUrl ?? elsaLogo} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = elsaLogo; }} />
-            </span>
-            <span className="nav-label">
-              <strong>{branding.productName}</strong>
-              <small>{branding.subtitle}</small>
-            </span>
-          </a>
-          <StudioIconButton
-            type="button"
-            className="sidebar-collapse-toggle"
-            aria-label={navCollapsed ? "Expand navigation" : "Collapse navigation"}
-            aria-expanded={!navCollapsed}
-            title={navCollapsed ? "Expand navigation" : "Collapse navigation"}
-            onClick={() => setNavCollapsed(current => !current)}
-          >
-            {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </StudioIconButton>
-        </div>
-
-        <label className="sidebar-search">
-          <Search size={16} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search Studio"
-            placeholder="Search Studio"
-            value={navQuery}
-            onChange={event => {
-              setNavQuery(event.target.value);
-            }}
-            onKeyDown={event => {
-              if (event.key !== "Escape") return;
-              if (navQuery) {
-                event.preventDefault();
-                setNavQuery("");
-              }
-            }}
-          />
-        </label>
-
-        {query && !hasNavResults ? (
-          <p className="sidebar-search-empty" role="status">No destinations match "{navQuery.trim()}".</p>
-        ) : null}
-
-        {mainItems.length > 0 ? (
-          <nav className="nav-section" aria-label="Main">
-            {mainItems.map(item => (
-              <NavItemGroup
-                key={item.id}
-                item={item}
-                showViewLinks={Boolean(query)} childItems={childItemsFor(item, visibleNavigation, query, matchesQuery)}
-                items={visibleNavigation}
-                path={path}
-                collapsed={navCollapsed}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </nav>
-        ) : null}
-
-        {groupedItems.map(group => (
-          <NavigationGroup key={group.id} label={group.label} rail={navCollapsed && desktopNavigation}
-            path={path} query={query} open={groupChoices[group.id] !== false}
-            active={group.items.some(item => isNavigationItemActive(item, path, visibleNavigation) || getChildNavigationItems(visibleNavigation, item).some(child => isNavigationItemActive(child, path, visibleNavigation)))}
-            onToggle={open => setGroupChoices(current => ({ ...current, [group.id]: open }))}>
-            {group.items.map(item => <NavItemGroup key={item.id} item={item}
-              showViewLinks={Boolean(query)} childItems={childItemsFor(item, visibleNavigation, query, matchesQuery)} items={visibleNavigation}
-              path={path} collapsed={navCollapsed} onNavigate={onNavigate} />)}
-          </NavigationGroup>
-        ))}
-
-        <div className="sidebar-settings">
-        {query && searchableSettingsItems.length > 0 ? (
-          <nav className="nav-section" aria-label="Settings">
-            <span className="nav-heading">Settings</span>
-            {searchableSettingsItems.map(item => (
-              <NavItemGroup
-                key={item.id}
-                item={item}
-                showViewLinks={Boolean(query)} childItems={childItemsFor(item, visibleNavigation, query, matchesQuery)}
-                items={visibleNavigation}
-                path={path}
-                collapsed={navCollapsed}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </nav>
-        ) : showSettingsEntry ? (
-          <nav className="nav-section" aria-label="Settings">
-            <a
-              className={settingsActive ? "active" : ""}
-              href={qualifyStudioBackendPath("/settings")}
-              aria-current={settingsActive ? "page" : undefined}
-              aria-label="Settings"
-              title={navCollapsed ? "Settings" : undefined}
-              onClick={event => {
-                if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab("/settings")) {
-                  event.preventDefault();
-                  return;
-                }
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                onNavigate("/settings");
-              }}
-            >
-              <span className="nav-icon-tile" style={{ "--nav-icon-color": navIconColors.settings } as NavIconTileStyle} aria-hidden="true">
-                <Settings size={18} />
-              </span>
-              <span className="nav-label">Settings</span>
-            </a>
-          </nav>
-        ) : null}
-
-        </div>
-        <div className="sidebar-footer" role="group" aria-label="Environment and account">
-          {backendAction ?? <div className="sidebar-environment" role="group" aria-label={`Configured backend endpoint: ${backendHost}`} title="Configured backend endpoint; connectivity is not measured">
-            <span className="sidebar-environment-icon" aria-hidden="true"><Server size={16} /></span>
-            <span className="sidebar-environment-copy">
-              <strong>Backend API</strong>
-              <small>{backendHost}</small>
-            </span>
-          </div>}
-          <div className="sidebar-account">{accountAction}</div>
-        </div>
-      </aside>
-
-      <div className="main-frame">
-        <header ref={topbarRef} className="topbar">
-          <div>
-            <div ref={setBreadcrumbTarget} className="studio-shell-breadcrumb-outlet" />
-            <span className="breadcrumb">Studio / {title}</span>
-            <h1>{title}</h1>
-          </div>
-          <div className="topbar-actions">
-            {notificationAction}
-            {assistantAction}
-            {branding.showHelpLink ? <a href={branding.helpUrl ?? "https://github.com/elsa-workflows/elsa-foundation"} aria-label={branding.helpUrl ? "Help" : "GitHub"}>
-              {branding.helpUrl ? <CircleHelp size={18} /> : <Github size={18} />}
-            </a> : null}
-            {branding.showPrivacyLink ? <a href={branding.privacyUrl ?? "https://docs.elsaworkflows.io"} aria-label={branding.privacyUrl ? "Privacy" : "Documentation"}>
-              {branding.privacyUrl ? <Shield size={18} /> : <ExternalLink size={18} />}
-            </a> : null}
-            {accountAction}
-          </div>
-        </header>
-        {tabStrip}
-        <main className="content" ref={contentRef}>
-          <StudioShellBreadcrumbTarget.Provider value={breadcrumbTarget}>{children}</StudioShellBreadcrumbTarget.Provider>
-        </main>
-      </div>
-      {panels.length > 0 ? <BottomPanel panels={panels} /> : null}
-      {toastHost}
-    </div>
-  );
-}
-
 function registerBuiltInContributions(api: ElsaStudioModuleApi) {
   registerBuiltInPropertyEditors(api);
   registerHome(api);
-}
-
-function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
-  const panelRef = useRef<HTMLElement>(null);
-  const panelHeight = useShellBottomInset(panelRef);
-  const initialMaximized = getInitialBoolean(bottomPanelMaximizedStorageKey, false);
-  const [height, setHeight] = useState(getInitialBottomPanelHeight);
-  const [activePanelId, setActivePanelId] = useState(getInitialActiveBottomPanelId);
-  const [collapsed, setCollapsed] = useState(() => !initialMaximized && getInitialBoolean(bottomPanelCollapsedStorageKey, true));
-  const [maximized, setMaximized] = useState(() => initialMaximized);
-  const activePanel = panels.find(panel => panel.id === activePanelId) ?? panels[0];
-  // `activePanel` is `panels.find(...) ?? panels[0]`, so it is always a member of `panels`.
-  const activePanelIndex = panels.indexOf(activePanel);
-  const ActivePanelComponent = activePanel.component;
-  const tabsBaseId = useId();
-
-  useEffect(() => {
-    if (activePanelId && !panels.some(panel => panel.id === activePanelId)) {
-      setActivePanelId("");
-    }
-  }, [activePanelId, panels]);
-
-  useEffect(() => {
-    if (height === null) window.localStorage.removeItem(bottomPanelHeightStorageKey);
-    else window.localStorage.setItem(bottomPanelHeightStorageKey, String(height));
-  }, [height]);
-
-  useEffect(() => {
-    if (activePanelId && activePanel?.id) {
-      window.localStorage.setItem(activeBottomPanelStorageKey, activePanel.id);
-    } else window.localStorage.removeItem(activeBottomPanelStorageKey);
-  }, [activePanelId, activePanel?.id]);
-
-  useEffect(() => {
-    if (collapsed) window.localStorage.removeItem(bottomPanelCollapsedStorageKey);
-    else window.localStorage.setItem(bottomPanelCollapsedStorageKey, "false");
-  }, [collapsed]);
-
-  useEffect(() => {
-    if (maximized) window.localStorage.setItem(bottomPanelMaximizedStorageKey, "true");
-    else window.localStorage.removeItem(bottomPanelMaximizedStorageKey);
-  }, [maximized]);
-
-  useEffect(() => {
-    document.body.classList.toggle("bottom-panel-maximized", maximized);
-    return () => document.body.classList.remove("bottom-panel-maximized");
-  }, [maximized]);
-
-  useEffect(() => {
-    if (!maximized) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMaximized(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [maximized]);
-
-  useEffect(() => {
-    if (maximized) {
-      return;
-    }
-
-    const handleResize = () => setHeight(current => current === null ? null : clampBottomPanelHeight(current));
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [maximized]);
-
-  function startResize(event: React.PointerEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setCollapsed(false);
-    setMaximized(false);
-
-    const startY = event.clientY;
-    const startHeight = panelHeight ?? height ?? defaultBottomPanelHeight;
-
-    document.body.classList.add("bottom-panel-resizing");
-
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      setHeight(clampBottomPanelHeight(startHeight + startY - moveEvent.clientY));
-    };
-
-    const stopResize = () => {
-      document.body.classList.remove("bottom-panel-resizing");
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", stopResize);
-      window.removeEventListener("pointercancel", stopResize);
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", stopResize);
-    window.addEventListener("pointercancel", stopResize);
-  }
-
-  function handleResizeKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    const currentHeight = panelHeight ?? height ?? defaultBottomPanelHeight;
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setCollapsed(false);
-      setHeight(current => clampBottomPanelHeight((current ?? currentHeight) + 16));
-    } else if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setHeight(current => clampBottomPanelHeight((current ?? currentHeight) - 16));
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      setHeight(minBottomPanelHeight);
-    } else if (event.key === "End") {
-      event.preventDefault();
-      setHeight(clampBottomPanelHeight(maxBottomPanelHeight));
-    }
-  }
-
-  function toggleCollapsed() {
-    setCollapsed(current => {
-      const next = !current;
-      if (next) {
-        setMaximized(false);
-      }
-      return next;
-    });
-  }
-
-  function toggleMaximized() {
-    setMaximized(current => {
-      const next = !current;
-      if (next) {
-        setCollapsed(false);
-      }
-      return next;
-    });
-  }
-
-  return (
-    <section
-      ref={panelRef}
-      className={`bottom-panel ${collapsed ? "collapsed" : ""} ${maximized ? "maximized" : ""}`}
-      style={height === null ? undefined : { "--bottom-panel-height": `${height}px` } as React.CSSProperties}
-      aria-label="Bottom panel"
-    >
-      {!collapsed && !maximized ? (
-        <div
-          className="bottom-panel-resize-handle"
-          role="separator"
-          aria-label="Resize bottom panel"
-          aria-orientation="horizontal"
-          aria-valuemin={minBottomPanelHeight}
-          aria-valuemax={getMaxBottomPanelHeight()}
-          aria-valuenow={panelHeight ?? height ?? defaultBottomPanelHeight}
-          tabIndex={0}
-          onPointerDown={startResize}
-          onKeyDown={handleResizeKeyDown}
-        />
-      ) : null}
-      <div className="bottom-panel-tabs">
-        <StudioTabs
-          className="bottom-panel-tab-list"
-          ariaLabel="Bottom panels"
-          baseId={tabsBaseId}
-          compact
-          tabs={panels.map(panel => ({ id: panel.id, label: panel.title }))}
-          activeTab={activePanel.id}
-          onSelect={id => {
-            setActivePanelId(id);
-            setCollapsed(false);
-          }}
-        />
-        <div className="bottom-panel-actions" aria-label="Bottom panel controls">
-          <StudioIconButton
-            type="button"
-            className="bottom-panel-action-button"
-            aria-label={collapsed ? "Expand bottom panel" : "Collapse bottom panel"}
-            title={collapsed ? "Expand" : "Collapse"}
-            onClick={toggleCollapsed}
-          >
-            {collapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </StudioIconButton>
-          <StudioIconButton
-            type="button"
-            className="bottom-panel-action-button"
-            aria-label={maximized ? "Restore bottom panel" : "Maximize bottom panel"}
-            title={maximized ? "Restore" : "Maximize"}
-            onClick={toggleMaximized}
-          >
-            {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-          </StudioIconButton>
-        </div>
-      </div>
-      {panels.map((panel, index) => panel.id === activePanel.id ? null : (
-        <StudioTabPanel key={panel.id} baseId={tabsBaseId} index={index} hidden>{null}</StudioTabPanel>
-      ))}
-      <div
-        className="bottom-panel-content"
-        role="tabpanel"
-        id={tabElementIds(tabsBaseId, activePanelIndex).panelId}
-        aria-labelledby={tabElementIds(tabsBaseId, activePanelIndex).tabId}
-        // When collapsed the content is visually hidden; `inert` also removes it from the tab order and
-        // the accessibility tree so keyboard/AT users don't land on off-screen controls (React 19).
-        inert={collapsed}
-      >
-        <ActivePanelComponent />
-      </div>
-    </section>
-  );
 }
 
 export function Diagnostics({
@@ -1207,30 +617,6 @@ export function Diagnostics({
       </section>
     </section>
   );
-}
-
-function getDiagnosticDestinations(navigation: StudioNavigationContribution[]) {
-  const navigationById = new Map(navigation.map(item => [item.id, item]));
-  const diagnosticsRegistered = navigationById.has("diagnostics");
-
-  function isDiagnosticsDescendant(item: StudioNavigationContribution) {
-    if (!diagnosticsRegistered) return false;
-
-    const visited = new Set([item.id]);
-    let parentId = item.parentId;
-    while (parentId) {
-      if (parentId === "diagnostics") return true;
-      if (visited.has(parentId)) return false;
-      visited.add(parentId);
-      parentId = navigationById.get(parentId)?.parentId;
-    }
-    return false;
-  }
-
-  return navigation.filter(item => {
-    if (item.id === "diagnostics" || item.path === "/diagnostics") return false;
-    return isDiagnosticsDescendant(item);
-  });
 }
 
 function describeDiagnosticDestination(item: StudioNavigationContribution) {
@@ -1435,185 +821,6 @@ function compareOrderedContributions(a: { id: string; title?: string; order?: nu
   return (a.title ?? a.id).localeCompare(b.title ?? b.id) || a.id.localeCompare(b.id);
 }
 
-function childItemsFor(
-  item: StudioNavigationContribution,
-  navigation: StudioNavigationContribution[],
-  query: string,
-  matchesQuery: (item: StudioNavigationContribution) => boolean
-) {
-  return getChildNavigationItems(navigation, item)
-    .filter(child => !query || matchesQuery(item) || matchesQuery(child));
-}
-
-function NavItemGroup({
-  item,
-  childItems,
-  items,
-  path,
-  collapsed,
-  showViewLinks = false,
-  onNavigate
-}: {
-  item: StudioNavigationContribution;
-  childItems: StudioNavigationContribution[];
-  showViewLinks?: boolean;
-  items: readonly StudioNavigationContribution[];
-  path: string;
-  collapsed: boolean;
-  onNavigate: (path: string) => void;
-}) {
-  const hasActiveChild = childItems.some(child => isNavigationItemActive(child, path, items));
-  const itemActive = isNavigationItemActive(item, path, items) || (item.childDisplay === "views" && hasActiveChild);
-  return (
-    <div className="nav-item-group">
-      <a
-        className={[itemActive ? "active" : "", hasActiveChild ? "has-active-child" : ""].filter(Boolean).join(" ")}
-        href={qualifyStudioBackendPath(item.path)}
-        aria-current={itemActive ? "page" : undefined}
-        aria-label={item.label}
-        title={collapsed ? item.label : undefined}
-        onClick={event => {
-          if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab(item.path)) {
-            event.preventDefault();
-            return;
-          }
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          onNavigate(item.path);
-        }}
-      >
-        <NavIconTile item={item} />
-        <span className="nav-label">{item.label}</span>
-      </a>
-      {childItems.length > 0 && (item.childDisplay !== "views" || showViewLinks) ? (
-        <div className="nav-children">
-          {childItems.map(child => {
-            const childActive = isNavigationItemActive(child, path, items);
-            return (
-              <a
-                key={child.id}
-                className={childActive ? "active nav-child" : "nav-child"}
-                href={qualifyStudioBackendPath(child.path)}
-                aria-current={childActive ? "page" : undefined}
-                onClick={event => {
-                  if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab(child.path)) {
-                    event.preventDefault();
-                    return;
-                  }
-                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault();
-                  onNavigate(child.path);
-                }}
-              >
-                {child.label}
-              </a>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function NavIcon({ id, icon: Icon }: Pick<StudioNavigationContribution, "id" | "icon">) {
-  // A contribution that names its own icon wins; the id-substring matches below are the host's defaults.
-  if (Icon) {
-    return <Icon size={18} />;
-  }
-  if (id === "library") return <Blocks size={18} />;
-
-  if (id === "home" || id.includes("dashboard")) {
-    return <House size={18} />;
-  }
-
-  if (id.includes("weather")) {
-    return <Activity size={18} />;
-  }
-
-  if (id.includes("diagnostics")) {
-    return <FileText size={18} />;
-  }
-
-  if (id.includes("run") || id.includes("instance")) {
-    return <PlayCircle size={18} />;
-  }
-
-  if (id.includes("task")) {
-    return <ListChecks size={18} />;
-  }
-
-  if (id === "workflows-executables") {
-    return <PackageCheck size={18} />;
-  }
-
-  if (id === "workflows-activity-definitions") {
-    return <Blocks size={18} />;
-  }
-
-  if (id === "workflows-activity-availability") {
-    return <SlidersHorizontal size={18} />;
-  }
-
-  if (id.includes("workflow")) {
-    return <GitBranch size={18} />;
-  }
-
-  if (id.includes("appearance")) {
-    return <Paintbrush size={18} />;
-  }
-
-  if (id.includes("modules")) {
-    return <PackageSearch size={18} />;
-  }
-
-  if (id.includes("feeds")) {
-    return <PackagePlus size={18} />;
-  }
-
-  return <Gauge size={18} />;
-}
-
-function NavIconTile({ item }: { item: StudioNavigationContribution }) {
-  return (
-    <span
-      className="nav-icon-tile"
-      style={{ "--nav-icon-color": item.iconColor ?? getDefaultNavIconColor(item.id) } as NavIconTileStyle}
-      aria-hidden="true"
-    >
-      <NavIcon id={item.id} icon={item.icon} />
-    </span>
-  );
-}
-
-function getDefaultNavIconColor(id: string) {
-  if (id.includes("dashboard") || id === "home") return navIconColors.dashboard;
-  if (id.includes("weather")) return navIconColors.weather;
-  if (id.includes("diagnostics")) return navIconColors.diagnostics;
-  if (id.includes("modules")) return navIconColors.modules;
-  if (id.includes("feeds")) return navIconColors.feeds;
-  return "var(--studio-accent)";
-}
-
-export { isDashboardPath, isExactSegmentPrefix, isNavigationItemActive } from "./navigation/active";
-
-export function getStudioNavigation(
-  moduleNavigation: StudioNavigationContribution[],
-  options: { hasDiagnosticWidgets?: boolean; access?: NavigationAccess } = {}
-) {
-  const hostNavigation = [
-    appearanceNavigation,
-    ...builtInNavigation,
-    ...(moduleNavigation.some(item => item.parentId === "library") ? [{ id: "library", label: "Library", path: "/library", placement: "build" as const, childDisplay: "links" as const, order: 35 }] : [])
-  ];
-  const navigation = [...hostNavigation, ...moduleNavigation]
-    .filter((item, index, items) => items.findIndex(candidate => candidate.id === item.id) === index)
-    .sort(compareNavigationItems);
-  if (options.hasDiagnosticWidgets || getDiagnosticDestinations(filterAccessibleNavigation(navigation, options.access)).length > 0) {
-    return navigation;
-  }
-  return navigation.filter(item => item.id !== "diagnostics");
-}
-
 function renderHostSettingsSection(
   section: StudioNavigationContribution,
   api: ElsaStudioModuleApi,
@@ -1637,64 +844,12 @@ function renderHostSettingsSection(
   return null;
 }
 
-export function getNavigationSection(item: Pick<StudioNavigationContribution, "id" | "path" | "section">): NavigationSection {
-  return resolveNavigationSection(item);
-}
-
-export function getNavigationPlacementForItem(item: Pick<StudioNavigationContribution, "id" | "path" | "section" | "placement">): StudioNavigationPlacement | undefined {
-  return getNavigationPlacement(item);
-}
-
-export function getTopLevelNavigationItems(navigation: StudioNavigationContribution[], section: NavigationSection) {
-  return resolveTopLevelNavigationItems(navigation, section);
-}
-
 function currentRelativeLocation() {
   return `${window.location.pathname}${window.location.search}${window.location.hash}`;
 }
 
 function resolveRuntimeBaseUrl(value: string | undefined, fallbackBaseUrl: string) {
   return value ? new URL(value, fallbackBaseUrl).toString() : fallbackBaseUrl;
-}
-
-function getMaxBottomPanelHeight() {
-  if (typeof window === "undefined") {
-    return maxBottomPanelHeight;
-  }
-
-  return Math.max(minBottomPanelHeight, Math.min(maxBottomPanelHeight, window.innerHeight - minWorkspaceHeight));
-}
-
-function clampBottomPanelHeight(value: unknown) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) {
-    return defaultBottomPanelHeight;
-  }
-
-  return Math.min(getMaxBottomPanelHeight(), Math.max(minBottomPanelHeight, Math.round(number)));
-}
-
-function getInitialBottomPanelHeight() {
-  if (typeof window === "undefined") return null;
-  const savedHeight = window.localStorage.getItem(bottomPanelHeightStorageKey);
-  return savedHeight === null ? null : clampBottomPanelHeight(savedHeight);
-}
-
-function getInitialActiveBottomPanelId() {
-  if (typeof window === "undefined") {
-    return "";
-  }
-
-  return window.localStorage.getItem(activeBottomPanelStorageKey) ?? "";
-}
-
-function getInitialBoolean(storageKey: string, fallback: boolean) {
-  if (typeof window === "undefined") {
-    return fallback;
-  }
-
-  const value = window.localStorage.getItem(storageKey);
-  return value === null ? fallback : value === "true";
 }
 
 export function App() {
@@ -1810,7 +965,7 @@ function ConnectionApplication({authManager,connections,modules,manifest}:{authM
   const session=connections.getSnapshot().active;
   if(await reviewStudioNavigation(from,path) && from===currentRelativeLocation() && session===connections.getSnapshot().active && !session?.pendingWrites)window.location.assign(path);
  };
- if(!snapshot.active || !initialized || snapshot.loading || initializationError)return <ShellFrame navigation={[]} panels={[]} path="/" title="Connection" backendBaseUrl={resolveRuntimeBaseUrl(getStudioRuntimeConfig().backendBaseUrl,window.location.origin)} onNavigate={navigate} accountAction={<UserMenu/>} backendAction={<ShellContributions modules={modules} placement="connection" navigate={navigate}/>}>
+ if(!snapshot.active || !initialized || snapshot.loading || initializationError)return <ShellFrame navigation={[]} panels={[]} path="/" title="Connection" onNavigate={navigate} accountAction={<UserMenu/>} backendAction={<ShellContributions modules={modules} placement="connection" navigate={navigate}/>}>
  {(!initialized || snapshot.loading) && !initializationError ? <SkeletonRows rows={3} label="Connecting to backend" /> : <>
    <StudioResultState
      tone={initializationError || snapshot.error ? "danger" : "neutral"}

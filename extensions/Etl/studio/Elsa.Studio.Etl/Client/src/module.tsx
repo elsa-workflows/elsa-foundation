@@ -1,4 +1,5 @@
 import React from "react";
+import { DatabaseZap } from "lucide-react";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { evaluateBackendRequirements } from "@elsa-workflows/studio-sdk";
 import { EtlDefinitionsPage } from "./EtlDefinitionsPage";
@@ -12,11 +13,11 @@ export function register(api: Pick<ElsaStudioModuleApi, "featureAreas" | "proper
   const runtime = [{id:"elsa.api.etl-runtime",contractVersion:"1"}];
   const authoringAvailable = evaluateBackendRequirements(api.backendSession,design).state === "available";
   api.featureAreas.add({
-    id: "etl", title: "ETL pipelines", navGroup: "Data", order: 55,
+    id: "etl", title: "ETL pipelines", order: 55,
     description: "Author finite HTTP and file pipelines and inspect their durable execution.",
     ownedPaths: ["/etl/definitions", "/etl/connectors", "/etl/runs"], required: false, defaultEnabled: true,
     nav: {
-      title: "ETL pipelines", path: authoringAvailable ? "/etl/definitions" : "/etl/runs", placement: authoringAvailable ? "build" : "operate", order: 35,
+      title: "ETL pipelines", icon: DatabaseZap, path: authoringAvailable ? "/etl/definitions" : "/etl/runs", placement: authoringAvailable ? "build" : "operate", order: 35,
       requiresBackend:authoringAvailable ? design : runtime,
       items: [
         { title: "File definitions", path: "/etl/definitions", requiresBackend:design },

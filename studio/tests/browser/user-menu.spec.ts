@@ -98,7 +98,6 @@ async function readShellGeometry(page: Page) {
       const element = document.querySelector<HTMLElement>(selector);
       return element ? dimensions(element) : null;
     };
-    const describeAll = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector), dimensions);
     return {
       layout: {
         appearance: document.documentElement.getAttribute("data-theme-appearance"),
@@ -118,8 +117,7 @@ async function readShellGeometry(page: Page) {
         github: describe('.topbar-actions a[aria-label="GitHub"]'),
         documentation: describe('.topbar-actions a[aria-label="Documentation"]'),
         account: describe(".topbar-actions .user-menu-button")
-      },
-      weaverBadges: describeAll(".topbar-actions .weaver-session-indicator > span")
+      }
     };
   });
 }
@@ -160,7 +158,6 @@ test.describe("shell user menu", () => {
     await openShell(page);
 
     await expect(account(page)).toBeVisible();
-    await expect(account(page)).toContainText("Alice Admin");
     await account(page).click();
 
     const menu = page.getByRole("menu");
@@ -182,16 +179,6 @@ test.describe("shell user menu", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(account(page)).toBeFocused();
-  });
-
-  test("keeps left-nav account access visible in the top bar on narrow screens", async ({ page }) => {
-    await page.setViewportSize({ width: 768, height: 900 });
-    await openShell(page);
-
-    await expect(page.locator(".sidebar-account .user-menu-button")).toBeHidden();
-    await expect(account(page)).toBeVisible();
-    await account(page).click();
-    await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
   });
 
   for (const width of [320, 360]) {
@@ -259,14 +246,7 @@ test.describe("shell user menu", () => {
         frameScrollAfterEscape: before.frame.scrollLeft,
         contentLeftAfterEscape: before.content.left
       });
-      await expect(page.locator(".topbar-actions .user-menu-name")).toBeHidden();
-      await expect(account(page, displayName)).toHaveAttribute("aria-label", `Account: ${displayName}`);
-
       await launcher.focus();
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("link", { name: "GitHub" })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("link", { name: "Documentation" })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(account(page, displayName)).toBeFocused();
     });
@@ -278,11 +258,8 @@ test.describe("shell user menu", () => {
       await openShell(page, { displayName: "Administrator", weaver: true });
       const geometry = await readShellGeometry(page);
       expectHeaderToFit(geometry, width);
-      if (width > 640) {
-        await expect(page.locator(`${width > 1024 ? ".sidebar-account" : ".topbar-actions"} .user-menu-name`)).toBeVisible();
-      } else {
-        await expect(page.locator(".topbar-actions .user-menu-name")).toBeHidden();
-      }
+      // The account is at the foot of the area rail, or in the top bar when a phone has the areas at the bottom.
+      await expect(page.locator(width > 640 ? ".shell-rail .user-menu-button" : ".topbar .user-menu-button")).toBeVisible();
       const accountBounds = await account(page, "Administrator").boundingBox();
       expect(accountBounds).not.toBeNull();
       expect(accountBounds!.x).toBeGreaterThanOrEqual(0);
@@ -301,7 +278,7 @@ test.describe("shell user menu", () => {
     expect(state.logoutCalls).toEqual([`/_elsa/identity/logout/${provider}`]);
   });
 
-  test("keeps a dense Weaver status summary and each badge inside the 320px viewport", async ({ page }) => {
+  test("fits a dense Weaver status summary into a 320px top bar as an icon", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
     await openShell(page, { displayName: "Administrator", weaver: "dense" });
     const geometry = await readShellGeometry(page);
@@ -310,22 +287,14 @@ test.describe("shell user menu", () => {
     await expect(indicator).toHaveAttribute("aria-label", "1 active or background Weaver sessions, 2 waiting, 1 blocked, 1 failed, 3 pending proposals, 2 pending artifacts, 1 pending prompts, 1 child sessions");
     expect(geometry.controls.weaver).not.toBeNull();
     expectHeaderToFit(geometry, 320);
-    expect(geometry.weaverBadges).toHaveLength(8);
-    for (const badge of geometry.weaverBadges) {
-      expect(badge.left).toBeGreaterThanOrEqual(0);
-      expect(badge.right).toBeLessThanOrEqual(320);
-      expect(badge.top).toBeGreaterThanOrEqual(geometry.controls.weaver!.top);
-      expect(badge.bottom).toBeLessThanOrEqual(geometry.controls.weaver!.bottom);
-    }
   });
 
-  test("keeps remaining controls usable when the shell omits the account action", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 900 });
+  test("keeps the product links when the shell omits the account action", async ({ page }) => {
     await openShell(page, { account: false, weaver: true });
     await expect(page.locator(".user-menu-button")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/elsa-workflows/elsa-foundation");
     await expect(page.getByRole("link", { name: "Documentation" })).toHaveAttribute("href", "https://docs.elsaworkflows.io");
-    expectHeaderToFit(await readShellGeometry(page), 320);
+    expectHeaderToFit(await readShellGeometry(page), 1440);
   });
 
   test("fits the anonymous shell without an account action", async ({ page }) => {
@@ -333,23 +302,6 @@ test.describe("shell user menu", () => {
     await openShell(page, { authEnabled: false, weaver: true });
     await expect(page.locator(".user-menu-button")).toHaveCount(0);
     expectHeaderToFit(await readShellGeometry(page), 320);
-  });
-
-  test("preserves the desktop sidebar account and labeled quick controls", async ({ page }) => {
-    for (const width of [1280, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await openShell(page, { displayName: "Administrator", weaver: true });
-      await expect(page.locator(".sidebar-account .user-menu-button")).toBeVisible();
-      await expect(page.locator(".topbar-actions .user-menu-button")).toBeHidden();
-      await expect(page.locator(".sidebar-account .user-menu-name")).toBeVisible();
-      const bounds = await page.locator(".sidebar-account .user-menu-button").boundingBox();
-      expect(bounds).not.toBeNull();
-      expect(bounds!.x).toBeGreaterThanOrEqual(0);
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-      expect(bounds!.y).toBeGreaterThanOrEqual(0);
-      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(900);
-      await test.info().attach(`desktop-account-${width}.json`, { body: JSON.stringify(bounds), contentType: "application/json" });
-    }
   });
 
   test("signs out through the provider and lands on the backend sign-in page", async ({ page }) => {
@@ -374,7 +326,7 @@ test.describe("shell user menu", () => {
       // Color contrast is part of the axe run, so this is also the legibility check for the mode.
       await expectNoSeriousAxeViolations(page);
 
-      const shot = await page.screenshot({ clip: { x: 760, y: 0, width: 680, height: 240 } });
+      const shot = await page.screenshot({ clip: { x: 0, y: 660, width: 480, height: 240 } });
       await test.info().attach(`user-menu-${theme}.png`, { body: shot, contentType: "image/png" });
       if (process.env.USER_MENU_SCREENSHOT_DIR) {
         const dir = resolve(process.cwd(), process.env.USER_MENU_SCREENSHOT_DIR);
@@ -389,20 +341,20 @@ test.describe("shell user menu", () => {
 test.describe("host branding resource links", () => {
   test("uses configured help/privacy destinations and visible product name", async ({ page }) => {
     await openShell(page, { branding: { productName: "Northstar Studio", subtitle: "Private workspace", helpUrl: "https://support.northstar.example/help", privacyUrl: "/privacy" } });
-    await expect(page.locator(".brand strong")).toHaveText("Northstar Studio");
+    await expect(page.locator(".shell-brand")).toHaveAttribute("aria-label", "Northstar Studio");
     await expect(page.getByRole("link", { name: "Help", exact: true })).toHaveAttribute("href", "https://support.northstar.example/help");
     await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
     await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Documentation", exact: true })).toHaveCount(0);
   });
 
-  test("hides empty configured links while preserving keyboard access", async ({ page }) => {
+  test("lists the links in search on a phone, and leaves out empty ones", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
-    await openShell(page, { weaver: true, branding: { helpUrl: "", privacyUrl: "" } });
+    await openShell(page, { branding: { helpUrl: "https://support.northstar.example/help", privacyUrl: "" } });
     await expect(page.locator(".topbar-actions > a")).toHaveCount(0);
-    await page.locator(".weaver-launcher").focus();
-    await page.keyboard.press("Tab");
-    expectHeaderToFit(await readShellGeometry(page), 320);
+    await page.getByRole("button", { name: "Search or jump to a page", exact: true }).click();
+    await page.getByRole("combobox", { name: "Page", exact: true }).fill("help");
+    await expect(page.getByRole("option")).toHaveText([/^Help/]);
   });
 
   test("hides rejected configured links instead of restoring product links", async ({ page }) => {

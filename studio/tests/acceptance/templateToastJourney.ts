@@ -1,4 +1,5 @@
 import { expect, type Dialog, type Page, type TestInfo } from "@playwright/test";
+import { readActiveTab, switchToTab } from "../areaNavigation";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Teardown has its own timeout budget (see test.afterEach in journeys.spec.ts); each call is bounded
@@ -106,14 +107,13 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await savedTemplate.scrollIntoViewIfNeeded();
   await expect(savedTemplate).toBeInViewport();
   await capture(page, info, "template-list");
-  const templateTabLabel = await page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { selected: true }).getAttribute("aria-label");
-  expect(templateTabLabel, "The Templates workspace tab has an accessible name").toBeTruthy();
+  const templateTab = await readActiveTab(page);
   // The toast opens another workspace tab so the source workflow keeps its unsaved edits.
-  await page.getByRole("tab", { name: new RegExp(`^${workflowName}`) }).click();
+  await switchToTab(page, new RegExp(`^${workflowName}`));
   await expect(page.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("Unsaved template text");
   await revealCanvas();
   await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();
-  await page.getByRole("tab", { name: templateTabLabel!, exact: true }).click();
+  await switchToTab(page, templateTab);
   // The original workflow deliberately retains unsaved edits. Its template copy is persisted;
   // accept only the native reload guard for this owned disposable journey.
   const allowOwnedReload = async (dialog: Dialog) => { expect(dialog.type()).toBe("beforeunload"); await dialog.accept(); };

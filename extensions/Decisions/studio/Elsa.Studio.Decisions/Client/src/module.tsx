@@ -13,7 +13,7 @@ function DecisionsRoute({ api, navigate }: { api: ElsaStudioModuleApi; navigate(
   return <Suspense fallback={<p role="status">Loading decisions…</p>}><Page key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} api={api} navigate={navigate} assetId={location.searchParams.get("decision")} versionId={location.searchParams.get("version")} isNew={location.searchParams.has("new")} handoff={location.searchParams.get(newDecisionHandoffParameter)} /></Suspense>;
 }
 export function register(api: ElsaStudioModuleApi) {
-  api.featureAreas.add({ id: "decisions", title: "Decisions", description: "Reusable business policies, decision tables and saved cases.", navGroup: "Workspace", ownedPaths: ["/decisions"], required: false, defaultEnabled: true, order: 35,
+  api.featureAreas.add({ id: "decisions", title: "Decisions", description: "Reusable business policies, decision tables and saved cases.", ownedPaths: ["/decisions"], required: false, defaultEnabled: true, order: 35,
     nav: { icon: Scale, title: "Decisions", path: "/decisions", placement: "build", order: 35, requiresBackend: decisionsCapability, requiresPermission: ["decisions:read"] },
     routes: [{ id: "decisions", path: "/decisions", label: "Decisions", requiresBackend: decisionsCapability, workspace: { resourceKey: location => { const id = location.searchParams.get("decision"); return id ? `decision:${id}:${location.searchParams.get("version") ?? "draft"}` : null; } }, component: ({ navigate }) => <DecisionsRoute api={api} navigate={navigate} /> }]
   });

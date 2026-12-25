@@ -1,7 +1,8 @@
 import React, { useEffect } from "react";
 import { AnonymousAuthProvider, AuthProvider, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioDashboardWidgetContribution, type StudioSettingEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StatusChip } from "@elsa-workflows/studio-ui";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
 import { homeLayoutLocalStoragePrefix } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
 import { HomeTaskGroup } from "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
@@ -35,9 +36,9 @@ const fixtureManager: AuthProviderManager = {
 };
 
 const moduleNavigation: StudioNavigationContribution[] = [
-  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
-  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" }
+  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
+  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "operate" }
 ];
 
 function widget(overrides: Partial<StudioDashboardWidgetContribution>): StudioDashboardWidgetContribution {
@@ -274,7 +275,7 @@ export function HomeFixture() {
   }, []);
 
   const content = (
-    <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" backendBaseUrl="https://backend.example/" onNavigate={() => undefined}>
+    <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" onNavigate={() => undefined}>
       <HomePage api={api} />
     </ShellFrame>
   );

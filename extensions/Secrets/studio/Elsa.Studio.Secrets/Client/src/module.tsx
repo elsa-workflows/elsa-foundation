@@ -12,7 +12,6 @@ export function register(api: ElsaStudioModuleApi) {
     id: "secrets",
     title: "Secrets",
     description: "Manage named secrets and bind workflow inputs to secret references.",
-    navGroup: "Security",
     ownedPaths: ["/security/secrets", "/secrets"],
     required: false,
     defaultEnabled: true,
@@ -22,9 +21,8 @@ export function register(api: ElsaStudioModuleApi) {
       requiresBackend: [{id:"elsa.api.secrets",contractVersion:"1"}],
       title: "Secrets",
       path: "/security/secrets",
-      iconColor: "var(--studio-text-muted)",
-      placement: "integrations",
-      order: 20
+      placement: "library",
+      order: 50
     },
     routes: [
       ...["/security/secrets", "/secrets"].flatMap(prefix => [

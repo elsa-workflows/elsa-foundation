@@ -71,7 +71,7 @@ function Harness() {
   controller = useWorkspaceTabs({ scope, qualifyPath: path => path, resourceKeyOf, titleOf: () => "Order flow", contentRef });
   return (
     <main ref={contentRef}>
-      <WorkspaceTabPanels baseId="ws" tabs={controller.state.tabs} activeId={controller.state.activeId} renderScreen={renderScreen} titleOf={() => "Screen"} setTitle={controller.setTitle} isActive={controller.isActive} markPendingWork={controller.markPendingWork} onCloseTab={controller.close} />
+      <WorkspaceTabPanels baseId="ws" hasStrip tabs={controller.state.tabs} activeId={controller.state.activeId} renderScreen={renderScreen} titleOf={() => "Screen"} setTitle={controller.setTitle} isActive={controller.isActive} markPendingWork={controller.markPendingWork} onCloseTab={controller.close} />
     </main>
   );
 }

@@ -1,5 +1,5 @@
 import type { StudioNavigationContribution } from "../../sdk";
-import { isSettingsSectionActive, settingsPathFor } from "../settings/settingsSections";
+import { settingsPathFor } from "../settings/settingsSections";
 
 export function isDashboardPath(path: string) {
   return path === "/" || path === "/dashboard" || path === "/overview";

@@ -21,7 +21,7 @@ export function register(api: ElsaStudioModuleApi) {
     path: "/weather",
     placement: "operate",
     order: 120,
-    iconColor: "var(--studio-nav-icon-teal)"
+    icon: CloudSun
   });
 
   api.routes.add({

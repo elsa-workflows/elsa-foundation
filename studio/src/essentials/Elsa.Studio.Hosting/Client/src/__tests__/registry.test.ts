@@ -356,18 +356,6 @@ describe("studio registry", () => {
     expect(api.expressionEditors.list()[0]?.sourceRenderer).toBe(inlineEditor.sourceRenderer);
   });
 
-  it("preserves navigation icon colors", () => {
-    const api = createStudioRegistry({
-      hostVersion: "1.0.0",
-      sdkVersion: "1.0.0",
-      ...createEndpointContext("https://studio.example/")
-    });
-
-    api.navigation.add({ id: "weather", label: "Weather", path: "/weather", iconColor: "#14b8a6" });
-
-    expect(api.navigation.list()[0]).toMatchObject({ iconColor: "#14b8a6" });
-  });
-
   it("expands feature areas into navigation and route contributions", () => {
     const api = createStudioRegistry({
       hostVersion: "1.0.0",
@@ -383,7 +371,6 @@ describe("studio registry", () => {
       id: "workflows",
       title: "Workflows",
       description: "Workflow management.",
-      navGroup: "Workspace",
       ownedPaths: ["/workflows"],
       required: true,
       defaultEnabled: true,
@@ -392,7 +379,6 @@ describe("studio registry", () => {
         title: "Workflows",
         path: "/workflows/definitions",
         icon: ParentIcon,
-        iconColor: "#0ea5e9",
         items: [
           { title: "Definitions", path: "/workflows/definitions" },
           { title: "Instances", path: "/workflows/instances", icon: ChildIcon }
@@ -430,10 +416,10 @@ describe("studio registry", () => {
       nav: {
         title: "Workflows",
         path: "/workflows/definitions",
-        placement: "main",
+        placement: "home",
         items: [
-          { title: "Definitions", path: "/workflows/definitions", placement: "main", order: 20 },
-          { title: "Runs", path: "/workflows/instances", placement: "main", order: 30 },
+          { title: "Definitions", path: "/workflows/definitions", placement: "home", order: 20 },
+          { title: "Runs", path: "/workflows/instances", placement: "home", order: 30 },
           { title: "Executables", path: "/workflows/executables", placement: "build", order: 10, requiresFeature: "executables" }
         ]
       },
@@ -441,8 +427,8 @@ describe("studio registry", () => {
     });
 
     expect(api.navigation.list()).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "workflows", placement: "main", path: "/workflows/definitions" }),
-      expect.objectContaining({ id: "workflows-runs", placement: "main", parentId: undefined }),
+      expect.objectContaining({ id: "workflows", placement: "home", path: "/workflows/definitions" }),
+      expect.objectContaining({ id: "workflows-runs", placement: "home", parentId: undefined }),
       expect.objectContaining({ id: "workflows-executables", placement: "build", requiresFeature: "executables", parentId: undefined })
     ]));
     expect(api.navigation.list()).toHaveLength(3);

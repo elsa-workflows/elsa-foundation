@@ -24,7 +24,7 @@ export function WeaverLauncher({
       onClick={onClick}
     >
       <Sparkles size={16} />
-      Weaver
+      <span>Weaver</span>
       <WeaverSessionIndicator sessions={sessions} />
     </StudioButton>
   );

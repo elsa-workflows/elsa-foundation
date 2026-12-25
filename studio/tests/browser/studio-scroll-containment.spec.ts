@@ -26,7 +26,7 @@ async function metrics(page: import("@playwright/test").Page) {
     const content = document.querySelector<HTMLElement>(".content")!;
     const escape = document.querySelector<HTMLElement>(".studio-code-editor-escape")!;
     const topbar = document.querySelector<HTMLElement>(".topbar")!;
-    const footer = document.querySelector<HTMLElement>(".sidebar-footer")!;
+    const areas = document.querySelector<HTMLElement>(".shell-areas")!;
     return {
       viewportHeight: window.innerHeight,
       documentHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
@@ -37,7 +37,7 @@ async function metrics(page: import("@playwright/test").Page) {
       escapeTop: escape.getBoundingClientRect().top,
       escapeClip: getComputedStyle(escape).clip,
       topbarTop: topbar.getBoundingClientRect().top,
-      footerTop: footer.getBoundingClientRect().top
+      areasTop: areas.getBoundingClientRect().top
     };
   });
 }
@@ -52,22 +52,19 @@ async function exerciseShellScrolling(page: import("@playwright/test").Page, wid
   expect(initial.escapeTop).toBeGreaterThan(initial.viewportHeight);
   expect(initial.contentScrollHeight).toBeGreaterThan(initial.contentClientHeight);
 
-  const sidebar = page.locator(".sidebar");
-  const sidebarBox = (await sidebar.boundingBox())!;
-  await page.mouse.move(sidebarBox.x + sidebarBox.width / 2, sidebarBox.y + sidebarBox.height / 2);
+  if (width <= 640) await page.getByRole("navigation", { name: "Areas" }).getByRole("button", { name: "Library" }).click();
+  const pages = page.getByRole("navigation", { name: "Library", exact: true });
+  const pagesBox = (await pages.boundingBox())!;
+  await page.mouse.move(pagesBox.x + pagesBox.width / 2, pagesBox.y + pagesBox.height / 2);
   await page.mouse.wheel(0, 900);
-  if (width > 640) await expect.poll(() => sidebar.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  else await flushBrowserFrames(page);
+  await expect.poll(() => pages.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const afterNavigationWheel = await metrics(page);
 
-  if (width > 640) {
-    await sidebar.evaluate(element => {
-      element.scrollTop = element.scrollHeight;
-    });
-    await page.mouse.wheel(0, 600);
-    await flushBrowserFrames(page);
-  }
+  await pages.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await page.mouse.wheel(0, 600);
+  await flushBrowserFrames(page);
   const afterNavigationEdge = await metrics(page);
+  if (width <= 640) await page.keyboard.press("Escape");
 
   await page.evaluate(() => {
     document.documentElement.style.scrollBehavior = "auto";
@@ -82,14 +79,17 @@ async function exerciseShellScrolling(page: import("@playwright/test").Page, wid
   await expect.poll(() => page.locator(".content").evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const afterContentWheel = await metrics(page);
 
+  expect(afterNavigationEdge.contentScrollTop).toBe(0);
   expect(afterNavigationWheel.windowScrollY).toBe(0);
   expect(afterNavigationEdge.windowScrollY).toBe(0);
   expect(afterNavigationEdge.documentHeight).toBeLessThanOrEqual(afterNavigationEdge.viewportHeight);
   expect(afterContentWheel.windowScrollY).toBe(0);
   expect(afterContentWheel.documentHeight).toBeLessThanOrEqual(afterContentWheel.viewportHeight);
   expect(afterContentWheel.contentScrollTop).toBeGreaterThan(0);
-  expect(afterContentWheel.topbarTop).toBe(beforeContentWheel.topbarTop);
-  if (width > 640) expect(afterContentWheel.footerTop).toBe(beforeContentWheel.footerTop);
+  if (width > 640) expect(afterContentWheel.topbarTop).toBe(beforeContentWheel.topbarTop);
+  // On a phone the top bar scrolls away with the page.
+  else expect(afterContentWheel.topbarTop).toBeLessThan(beforeContentWheel.topbarTop);
+  expect(afterContentWheel.areasTop).toBe(beforeContentWheel.areasTop);
 }
 
 for (const profile of ["expanded", "compact"] as const) {

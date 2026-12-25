@@ -154,7 +154,6 @@ function createNavigationContributions(featureArea: StudioFeatureAreaContributio
         path: item.path,
         activePathPrefix: item.path,
         order: item.order ?? (featureArea.order ?? 500) + index + 1,
-        iconColor: item.iconColor ?? parent.iconColor,
         icon: item.icon,
         parentId: item.parentId ?? (item.placement ? undefined : parent.id),
         ...copyPlacementMetadata(item)
@@ -176,7 +175,6 @@ function createNavigationContribution(
     path: nav.path,
     activePathPrefix,
     order: nav.order ?? featureArea.order,
-    iconColor: nav.iconColor,
     icon: nav.icon,
     ...copyPlacementMetadata(nav)
   };
