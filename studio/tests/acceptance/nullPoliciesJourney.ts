@@ -40,8 +40,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   async function completed(id: string) {
     const path = `/runtime/workflows/instances/${id}`;
     await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), id), { timeout: 30_000 }).toBe("Completed");
-    const detail = await api<{ instance: { blockingIncidentCount?: number }; activities: unknown[] }>(path);
-    expect(detail.instance.blockingIncidentCount ?? 0).toBe(0);
+    const detail = await api<{ instance: { needsAttention: boolean }; activities: unknown[] }>(path);
+    expect(detail.instance.needsAttention).toBe(false);
     const activityExecutions = await browseActivities(path);
     expect(activityExecutions.length).toBeGreaterThan(0);
     return { ...detail, activityExecutions };

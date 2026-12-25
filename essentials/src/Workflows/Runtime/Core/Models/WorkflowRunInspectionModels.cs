@@ -108,8 +108,7 @@ public sealed record WorkflowRunInspectionInstance(
     string? ParentWorkflowExecutionId,
     long? ActivityCount,
     int? IncidentCount,
-    int? ActiveIncidentCount,
-    int? BlockingIncidentCount,
+    bool NeedsAttention,
     string? SourceReferenceId,
     string? PublicationId);
 

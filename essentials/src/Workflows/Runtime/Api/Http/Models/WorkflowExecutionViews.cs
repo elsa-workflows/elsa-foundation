@@ -51,8 +51,8 @@ public sealed record WorkflowInstanceSummaryView(
     /// <summary>Current committed instance name, disclosed under the existing identity permission.</summary>
     public string? InstanceName { get; init; }
 
-    public int? ActiveIncidentCount { get; init; }
-    public int? BlockingIncidentCount { get; init; }
+    /// <inheritdoc cref="WorkflowExecutionState.NeedsAttention"/>
+    public bool NeedsAttention { get; init; }
 
     /// <summary>A display hint for the caller's run actions. Hosts that do not project it omit the value.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -63,14 +63,6 @@ public sealed record WorkflowInstanceSummaryView(
         long? activityCount = null,
         int? incidentCount = null,
         bool canInspectSensitiveValues = false) =>
-        From(state, activityCount, incidentCount, canInspectSensitiveValues, incidentHealth: null);
-
-    public static WorkflowInstanceSummaryView From(
-        WorkflowExecutionState state,
-        long? activityCount,
-        int? incidentCount,
-        bool canInspectSensitiveValues,
-        IncidentHealthCounts? incidentHealth) =>
         new(
             state.WorkflowExecutionId,
             state.PinnedExecutable.ArtifactId,
@@ -98,8 +90,7 @@ public sealed record WorkflowInstanceSummaryView(
             state.PinnedSource?.SourceVersion)
         {
             InstanceName = canInspectSensitiveValues ? state.SystemMetadata.GetValueOrDefault(RuntimeMetadataKeys.InstanceName) : null,
-            ActiveIncidentCount = incidentHealth?.Active,
-            BlockingIncidentCount = incidentHealth?.Blocking
+            NeedsAttention = state.NeedsAttention
         };
 }
 

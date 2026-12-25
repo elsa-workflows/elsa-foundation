@@ -32,7 +32,7 @@ public sealed partial class EfStore
     internal sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
 
     // DurableKeyJson writes JSON escapes of up to six bytes per admitted UTF-8 byte.
-    // A tagged UTF-16 wire is smaller than that bound. Charge all five label wrappers
+    // A tagged UTF-16 wire is smaller than that bound. Charge every label wrapper
     // as well as the two bounded label strings in each wrapper.
     private static readonly int RootVariableHeaderBytes = 6 * HeaderLimits.VariableHeaderReserve +
         DurableKeyJson.Write(Enumerable.Repeat(new KeyValuePair<string, string>("", ""), HeaderLimits.MaxLabels).ToArray()).Length - 2;

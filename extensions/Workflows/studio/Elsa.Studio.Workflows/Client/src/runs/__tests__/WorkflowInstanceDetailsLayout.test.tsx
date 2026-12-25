@@ -275,7 +275,7 @@ describe("Run detail page layout", () => {
 
   it("keeps the initial activity and return context for one run, then refreshes both for another run", async () => {
     const firstReturnTo = "/workflows/instances?status=Running&pageSize=10&cursor=page-two";
-    const secondReturnTo = "/workflows/instances?incidentHealth=active&pageSize=25";
+    const secondReturnTo = "/workflows/instances?needsAttention=true&pageSize=25";
     const renderRunAt = (path: string) => {
       window.history.replaceState({}, "", path);
       flushSync(() => root.render(

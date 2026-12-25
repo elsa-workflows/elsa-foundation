@@ -112,7 +112,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
 
   const createHref = taskHref("/workflows/definitions", { homeAction: "create" });
   const browseHref = taskHref("/workflows/definitions");
-  const attentionHref = taskHref("/workflows/instances", { status: "Faulted" });
+  const attentionHref = taskHref("/workflows/instances", { needsAttention: "true" });
   const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>, href: string, afterNavigate?: () => void) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.currentTarget.target || event.currentTarget.hasAttribute("download")) return;
     event.preventDefault();

@@ -5,7 +5,7 @@ import { stubApi } from "./testSupport";
 
 const definitionsPath = "/design/workflows/definitions?take=8";
 const recentRunsPath = "/runtime/workflows/instances/page?take=8";
-const attentionRunsPath = "/runtime/workflows/instances/page?status=Faulted&take=8";
+const attentionRunsPath = "/runtime/workflows/instances/page?needsAttention=true&take=8";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -92,9 +92,7 @@ describe("home dashboard data", () => {
             status: "Running",
             createdAt: "2026-10-18T11:00:00Z",
             startedAt: "2026-10-18T11:00:02Z",
-            updatedAt: "2026-10-18T11:02:00Z",
-            activeIncidentCount: 2,
-            blockingIncidentCount: 1
+            updatedAt: "2026-10-18T11:02:00Z"
           },
           {
             workflowExecutionId: "run-2",
@@ -130,9 +128,7 @@ describe("home dashboard data", () => {
         status: "Running",
         createdAt: "2026-10-18T11:00:00Z",
         startedAt: "2026-10-18T11:00:02Z",
-        updatedAt: "2026-10-18T11:02:00Z",
-        activeIncidentCount: 2,
-        blockingIncidentCount: 1
+        updatedAt: "2026-10-18T11:02:00Z"
       },
       { id: "run-2", name: "Explicit run name", definitionVersion: "2", status: "Completed" },
       { id: "run-3", name: "Explicit definition label", status: "Suspended" },

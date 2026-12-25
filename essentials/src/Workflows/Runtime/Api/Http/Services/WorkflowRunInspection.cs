@@ -257,7 +257,7 @@ internal sealed class WorkflowRunInspection(
             instance.Status, instance.SubStatus, instance.RunKind,
             Enum.TryParse<WorkflowExecutionStatus>(instance.Status, ignoreCase: false, out var status) && status.IsTerminal(),
             instance.CreatedAt, instance.StartedAt, instance.UpdatedAt, instance.CompletedAt, instance.ParentWorkflowExecutionId, instance.ActivityCount,
-            instance.IncidentCount, instance.ActiveIncidentCount, instance.BlockingIncidentCount, instance.SourceReferenceId, instance.PublicationId);
+            instance.IncidentCount, instance.NeedsAttention, instance.SourceReferenceId, instance.PublicationId);
 
     // Without value inspection the message is the endpoints' own redaction; with it, an incident of an activity with a
     // sensitive input is withheld here as well, because its exception text can echo that input.

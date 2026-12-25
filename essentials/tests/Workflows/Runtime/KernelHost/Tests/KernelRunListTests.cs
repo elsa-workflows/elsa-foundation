@@ -88,7 +88,7 @@ public sealed class KernelRunListTests
             if (query.Order == ActorListOrder.NewestFirst) matching = matching.OrderByDescending(Time).ToArray();
             var skip = from is { } token ? int.Parse(token.Value) : 0;
             var page = matching.Skip(skip).Take(2).ToArray();
-            return ValueTask.FromResult(new Page<ActorView>(page.Select((view, index) => view with { Continuation = new PageToken((skip + index + 1).ToString()) }).ToArray(),
+            return ValueTask.FromResult(new Page<ActorView>(page.Select((view, index) => view with { Continuation = new PageToken((skip + index + 1).ToString()), ListedAt = Time(view) }).ToArray(),
                 skip + 2 < matching.Length ? new PageToken((skip + 2).ToString()) : null, 1_000));
 
             static long Time(ActorView view) => view.Header.EndedAt ??
@@ -408,10 +408,10 @@ public sealed class KernelRunListTests
         var list = await client.GetFromJsonAsync<WorkflowInstanceListView>("/runtime/workflows/instances/page");
         var row = Assert.Single(list!.Items);
         Assert.Equal(Views[0].Header.Ref.Id, row.WorkflowExecutionId);
-        // The kernel does not count a run's activities or incidents, so its rows say so instead of reporting 0 and Healthy.
-        Assert.Equal((null, null, null, null), (row.ActivityCount, row.IncidentCount, row.ActiveIncidentCount, row.BlockingIncidentCount));
-        using var health = await client.GetAsync("/runtime/workflows/instances/page?incidentHealth=none");
-        Assert.Equal(HttpStatusCode.BadRequest, health.StatusCode);
+        // The kernel does not count a run's activities or incidents, so its rows say so instead of reporting 0.
+        Assert.Equal((null, null), (row.ActivityCount, row.IncidentCount));
+        var attention = await client.GetFromJsonAsync<WorkflowInstanceListView>("/runtime/workflows/instances/page?needsAttention=true");
+        Assert.Empty(attention!.Items);
         using var detail = await client.GetAsync("/runtime/workflows/instances/" + Views[0].Header.Ref.Id);
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
         var instance = (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("instance");
@@ -1632,7 +1632,8 @@ public sealed class KernelRunListTests
         await ListAsync(shell, request with { Take = 5, Cursor = first.NextCursor });
         ListWorkflowInstances[] others =
         [
-            request with { Status = "Running" }, request with { ArtifactId = "invoices@2" }, request with { RunKind = "PublishedRun" }
+            request with { Status = "Running" }, request with { ArtifactId = "invoices@2" }, request with { RunKind = "PublishedRun" },
+            request with { NeedsAttention = true }
         ];
         foreach (var other in others)
             await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, other with { Cursor = first.NextCursor }));
@@ -1650,6 +1651,57 @@ public sealed class KernelRunListTests
         var second = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 2, first.NextCursor));
         Assert.Equal(["run-1"], second.Items.Select(item => item.WorkflowExecutionId));
         Assert.False(second.HasNext);
+    }
+
+    private static ListWorkflowInstances Attention(int take) => new(null, null, null, take, NeedsAttention: true);
+
+    private static ActorView AwaitingRetry(string id, long startedAt)
+    {
+        var view = Run(id, ActorStatus.Running, "orders@1", "orders", startedAt);
+        return view with { Header = view.Header with { Labels = new Dictionary<string, string>(view.Header.Labels) { [Native.NativeLabels.AwaitsRetry] = Native.NativeLabels.Yes } } };
+    }
+
+    [Fact]
+    public async Task The_runs_that_need_attention_are_the_faulted_ones_and_those_that_wait_for_a_retry_newest_first()
+    {
+        var reads = new Reads(Run("faulted-1", ActorStatus.Faulted, "orders@1", "orders", 500, 1_000), AwaitingRetry("waiting-2", 2_000),
+            Run("faulted-3", ActorStatus.Faulted, "invoices@2", "invoices", 500, 3_000), Run("faulted-4", ActorStatus.Faulted, "orders@1", "orders", 500, 4_000),
+            AwaitingRetry("waiting-5", 5_000), Run("running", ActorStatus.Running, "orders@1", "orders", 6_000), Run("completed", ActorStatus.Finished, "orders@1", "orders", 500, 7_000));
+        using var shell = Shell(reads, HostTenant);
+
+        var all = await ListAsync(shell, Attention(25));
+        Assert.Equal(["waiting-5", "faulted-4", "faulted-3", "waiting-2", "faulted-1"], all.Items.Select(item => item.WorkflowExecutionId));
+        Assert.All(all.Items, item => Assert.True(item.NeedsAttention));
+        // The store finds a label only quickly among the runs that have not ended.
+        Assert.All(reads.Queries, query => Assert.True(query.Status == ActorStatus.Faulted || query is { Status: ActorStatus.Running, Labels.Count: 1 }));
+
+        var paged = new List<string>();
+        for (var request = Attention(2); ;)
+        {
+            var page = await ListAsync(shell, request);
+            Assert.True(page.Items.Count <= 2);
+            paged.AddRange(page.Items.Select(item => item.WorkflowExecutionId));
+            if (page.NextCursor is null) break;
+            request = request with { Cursor = page.NextCursor };
+        }
+        Assert.Equal(all.Items.Select(item => item.WorkflowExecutionId), paged);
+    }
+
+    [Fact]
+    public async Task The_filter_for_attention_combines_with_the_other_filters()
+    {
+        using var shell = Shell(new Reads(Run("faulted", ActorStatus.Faulted, "invoices@2", "invoices", 500, 1_000), AwaitingRetry("waiting", 2_000),
+            Run("running", ActorStatus.Running, "orders@1", "orders", 3_000)), HostTenant);
+
+        Assert.Equal(["faulted"], await IdsAsync(Attention(25) with { Status = "Faulted" }));
+        Assert.Equal(["waiting"], await IdsAsync(Attention(25) with { Status = "Running" }));
+        Assert.Empty(await IdsAsync(Attention(25) with { Status = "Completed" }));
+        Assert.Equal(["waiting"], await IdsAsync(Attention(25) with { DefinitionId = "orders" }));
+        Assert.Equal(["waiting"], await IdsAsync(Attention(25) with { WorkflowExecutionId = "waiting" }));
+        Assert.Empty(await IdsAsync(Attention(25) with { WorkflowExecutionId = "running" }));
+
+        async Task<string[]> IdsAsync(ListWorkflowInstances request) =>
+            [.. (await ListAsync(shell, request)).Items.Select(item => item.WorkflowExecutionId)];
     }
 
     private sealed class HidesRuns(params string[] hidden) : IActivityInspectionContextAsync

@@ -12,7 +12,8 @@ internal static partial class Compiled
     internal const string FixtureDispatchUnavailable =
         "Dispatch Workflow doesn't run on this host yet. Remove it, or start the other workflow from an HTTP endpoint or an event.";
 
-    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true)
+    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true,
+        params Activities.ActivityRegistration[] additional)
     {
         new Elsa.Activities.Scripting.ActivitiesScriptingFeature().ConfigureServices(services);
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
@@ -23,7 +24,7 @@ internal static partial class Compiled
             var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
             var installedSchedules = scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()
                 .Where(registration => serving?.OwnsRecurringTrigger(registration.Descriptor.Type) == true);
-            Activities.ActivityRegistration[] installed = [ScriptRegistration(scope.ServiceProvider), .. installedSchedules];
+            Activities.ActivityRegistration[] installed = [ScriptRegistration(scope.ServiceProvider), .. installedSchedules, .. additional];
             return FixtureActivityRegistry(capabilities, additional: installed);
         });
     }

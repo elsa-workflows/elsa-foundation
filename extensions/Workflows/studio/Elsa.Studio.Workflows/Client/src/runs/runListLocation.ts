@@ -1,7 +1,7 @@
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 
 const path = "/workflows/instances";
-const names = ["incidentHealth", "status", "runKind", "definitionId", "workflowExecutionId", "artifactId", "correlationId", "from", "to"] as const;
+const names = ["needsAttention", "status", "runKind", "definitionId", "workflowExecutionId", "artifactId", "correlationId", "from", "to"] as const;
 
 /** What the Runs list shows, as in its address. An empty value does not filter. */
 export type RunListLocation = Record<typeof names[number], string>;

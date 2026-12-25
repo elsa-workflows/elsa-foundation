@@ -2,15 +2,16 @@
 
 This guide covers incident and activity evidence in the Workflows module's run history and run inspector. The cross-repository product contract is maintained in [Foundation spec 192](https://github.com/elsa-workflows/elsa-foundation/tree/main/specs/192-incident-troubleshooting), tracked by [Foundation program 2334](https://github.com/elsa-workflows/elsa-foundation/issues/2334).
 
-## Current health and lifecycle
+## Runs that need attention
 
-Run history keeps the historical incident total separate from current health. Current counts include incidents whose status is neither `Resolved` nor `Suppressed`; a blocking count indicates that intervention is needed. A run can retain a non-zero historical total after all of its incidents are resolved or suppressed.
+The **Needs attention** view of the Runs page answers one question: which runs are waiting for a person. The server decides this, and it lists two kinds of runs:
 
-Current incident health and the runtime's reported lifecycle status are separate evidence. A node can still be reported as `Faulted` after an incident is resolved or suppressed; that status remains visible as reported, while current-health cues and counts reflect only active incidents.
+- runs that faulted;
+- runs that are still running, with a failed activity that somebody can retry. These carry **Retry needed** beside their status.
 
-The incident-health filter is available only when the Runtime host advertises the health-filter capability. On older hosts, Studio disables that filter and explains that current health cannot be used to select runs. Missing current-health counts are shown as unavailable; they are not inferred from the historical total.
+A run that completed despite an incident is finished, so the view leaves it out. Its incidents stay visible in the run's details.
 
-For hosts with forward-only paging, Studio remembers visited page cursors so **Previous** returns to the preceding page, including the first page. Changing filters or page size starts a new history. A cursor opened directly without visited history cannot provide a previous page unless the host supplies a reverse cursor. Counts and filtering remain authoritative server results.
+In the run's details, incident health and the reported lifecycle status are separate evidence. A node can still be reported as `Faulted` after an incident is resolved or suppressed; that status remains visible as reported, while the health cues reflect only active incidents.
 
 ## Following an incident to runtime evidence
 

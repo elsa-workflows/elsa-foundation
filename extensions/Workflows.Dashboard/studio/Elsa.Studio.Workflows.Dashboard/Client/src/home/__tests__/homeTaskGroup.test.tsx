@@ -181,10 +181,10 @@ describe("Home workflow task group", () => {
       const view = mount(<AuthProvider manager={authenticatedManager({ permissions: [grant] })}><HomeTaskGroup api={api} /></AuthProvider>);
       await waitUntil(() => view.container.querySelector("button.home-task-card") !== null);
       const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
-      expect(link?.getAttribute("href")).toBe("/workflows/instances?keep=one&status=Faulted#home");
+      expect(link?.getAttribute("href")).toBe("/workflows/instances?keep=one&needsAttention=true#home");
       click(link);
       expect(window.location.pathname).toBe("/workflows/instances");
-      expect(window.location.search).toBe("?keep=one&status=Faulted");
+      expect(window.location.search).toBe("?keep=one&needsAttention=true");
       expect(window.location.hash).toBe("#home");
     }
   );
@@ -192,7 +192,7 @@ describe("Home workflow task group", () => {
   it("retains the failed-runs destination when authentication is disabled", () => {
     const view = mount(<AnonymousAuthProvider><HomeTaskGroup api={stubApi()} /></AnonymousAuthProvider>);
     const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
-    expect(link?.getAttribute("href")).toBe("/workflows/instances?status=Faulted");
+    expect(link?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");
     click(link);
     expect(window.location.pathname).toBe("/workflows/instances");
   });

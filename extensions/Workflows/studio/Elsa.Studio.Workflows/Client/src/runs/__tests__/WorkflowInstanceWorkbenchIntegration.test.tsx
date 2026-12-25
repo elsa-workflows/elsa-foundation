@@ -33,7 +33,6 @@ const api = vi.hoisted(() => ({
   supportsActivityExecutionBrowsing: vi.fn(),
   browseActivityExecutions: vi.fn(),
   getActivityExecutionLayout: vi.fn(),
-  supportsWorkflowInstanceHealthFilter: vi.fn(),
   listActivities: vi.fn()
 }));
 const historyApi = vi.hoisted(() => ({ supportsWorkflowHistory: vi.fn(), getWorkflowHistoryPage: vi.fn(), getWorkflowHistoryEvent: vi.fn(), getWorkflowHistoryBookmark: vi.fn(), listWorkflowHistoryBookmarks: vi.fn() }));
@@ -60,8 +59,7 @@ vi.mock("../runtimeApi", () => ({
   getActivityExecutionInspection: async (...args: Parameters<typeof import("../runtimeApi").getActivityExecutionInspection>) => {
     args[3]?.throwIfAborted();
     return api.getActivityExecutionInspection(...args);
-  },
-  WorkflowInstanceHealthFilterUnavailableError: class extends Error {}
+  }
 }));
 vi.mock("../../activity-definitions/activityDesignApi", () => ({ listActivities: api.listActivities }));
 vi.mock("../../workflow-model/workflowDesignApi", () => designApi);

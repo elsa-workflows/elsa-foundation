@@ -214,6 +214,13 @@ internal sealed partial class Burst
         return true;
     }
 
+    /// <summary>Lets a list find the running instances that wait for a person.</summary>
+    private void LabelAwaitedRetry()
+    {
+        if (_s.InterventionEnabled)
+            turn.SetLabel(NativeLabels.AwaitsRetry, _s.Frames.Values.Any(frame => frame.Intervention is not null) ? NativeLabels.Yes : null);
+    }
+
     /// <summary>The outcome a composite hears for a child that faulted under ContinueWithIncidents (ADR 0101 decision 3).</summary>
     internal const string FaultedOutcome = "Faulted";
 

@@ -82,7 +82,7 @@ function describeRunIssue({ instance, incidents }: WorkflowInstanceDetails): str
     || blocking.some(incident => incident.severity.toLowerCase() === "error" || incident.severity.toLowerCase() === "critical")) {
     return "The workflow encountered an error before it could return an HTTP response. Inspect the run to find the cause.";
   }
-  if (blocking.length > 0 || (instance.blockingIncidentCount ?? 0) > 0) {
+  if (blocking.length > 0 || instance.needsAttention) {
     return "The workflow has a blocking issue and did not return an HTTP response. Inspect the run for details.";
   }
   return null;

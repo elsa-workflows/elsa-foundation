@@ -171,7 +171,7 @@ export interface ListWorkflowInstancesRequest {
   artifactId?: string;
   from?: string;
   to?: string;
-  incidentHealth?: string;
+  needsAttention?: string;
   take?: number;
   cursor?: string;
 }
@@ -184,10 +184,6 @@ export interface WorkflowInstanceListPage {
 export interface DeleteWorkflowInstanceResponse {
   workflowExecutionId: string;
   status: "Deleted";
-}
-
-export function supportsWorkflowInstanceHealthFilter(context: StudioEndpointContext) {
-  return hasCapabilityLink(context, capabilityIds.runtime, "workflow-instances-health-filter");
 }
 
 export function supportsWorkflowInstanceDeletion(context: StudioEndpointContext) {
@@ -233,7 +229,7 @@ export function workflowInstanceListQuery(request: ListWorkflowInstancesRequest 
   if (request.artifactId) parameters.set("artifactId", request.artifactId);
   if (request.from) parameters.set("from", request.from);
   if (request.to) parameters.set("to", request.to);
-  if (request.incidentHealth) parameters.set("incidentHealth", request.incidentHealth);
+  if (request.needsAttention) parameters.set("needsAttention", request.needsAttention);
   if (request.take) parameters.set("take", String(request.take));
   if (request.cursor) parameters.set("cursor", request.cursor);
   return parameters.toString();
