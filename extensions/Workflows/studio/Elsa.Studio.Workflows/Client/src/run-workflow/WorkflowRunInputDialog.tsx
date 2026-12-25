@@ -1,6 +1,6 @@
 import { localDateTimeToIso, resolveStudioTimeZone, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { typeAllowsNull } from "../workflow-model/typeNullability";
-import { StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
 import { Component, useId, useRef, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
 import type { StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowInput } from "../workflow-model/workflowTypes";
@@ -204,14 +204,14 @@ export function WorkflowRunInputField({ input, editors, value, error, disabled, 
         </WorkflowRunInputEditorBoundary>
       ) : fallback}
       {!isNull && getWorkflowRunInputControlKind(input) === "datetime" && value && !error ? <small>{dateOffsetPreview(value)}</small> : null}
-      {onNull && typeAllowsNull(input.type) ? <button type="button" aria-label={`${isNull ? "Enter a value" : "Send null"} for ${label}`} onClick={isNull ? () => onChange("") : onNull} disabled={disabled}>{isNull ? "Enter a value" : "Send null"}</button> : null}
+      {onNull && typeAllowsNull(input.type) ? <StudioButton size="sm" aria-label={`${isNull ? "Enter a value" : "Send null"} for ${label}`} onClick={isNull ? () => onChange("") : onNull} disabled={disabled}>{isNull ? "Enter a value" : "Send null"}</StudioButton> : null}
       {input.description ? <small id={descriptionId}>{input.description}</small> : null}
       {hasDefault && !input.isRequired ? <small>Uses default if omitted.</small> : null}
       {hasDefault && canUseEmptyString ? (
-        <button type="button" onClick={() => onChange("")} disabled={disabled}>Use empty string</button>
+        <StudioButton size="sm" onClick={() => onChange("")} disabled={disabled}>Use empty string</StudioButton>
       ) : null}
       {!input.isRequired && onOmit ? (
-        <button type="button" aria-label={`${hasDefault ? "Use default" : "Omit"} for ${label}`} onClick={onOmit} disabled={disabled}>{hasDefault ? "Use default" : "Omit"}</button>
+        <StudioButton size="sm" aria-label={`${hasDefault ? "Use default" : "Omit"} for ${label}`} onClick={onOmit} disabled={disabled}>{hasDefault ? "Use default" : "Omit"}</StudioButton>
       ) : null}
     </StudioField>
   );

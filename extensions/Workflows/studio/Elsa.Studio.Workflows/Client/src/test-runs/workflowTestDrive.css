@@ -6,24 +6,11 @@
   color: var(--studio-text);
 }
 
-.wf-test-drive-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: .75rem;
-}
-
-.wf-test-drive-heading > .studio-button {
-  flex: none;
-  white-space: nowrap;
-}
-
-.wf-test-drive-heading h3 {
+.wf-test-drive-panel h3 {
   margin: 0;
   font-size: 1rem;
 }
 
-.wf-test-drive-heading p,
 .wf-test-drive-environment,
 .wf-test-drive-description,
 .wf-test-drive-schedule p {
@@ -38,35 +25,11 @@
   gap: .85rem;
 }
 
-.wf-test-drive-panel button {
-  min-height: 2.25rem;
-  padding: 0 .75rem;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface-muted);
-  color: var(--studio-text);
-  font: inherit;
-  cursor: pointer;
-}
-
 .wf-test-drive-actions {
   display: flex;
   justify-content: flex-end;
 }
 
-.wf-test-drive-actions button {
-  border-color: color-mix(in srgb, var(--studio-accent) 50%, var(--studio-border));
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
-  font-weight: 650;
-}
-
-.wf-test-drive-panel button:disabled {
-  cursor: not-allowed;
-  opacity: .6;
-}
-
-.wf-test-drive-stale,
 .wf-test-drive-error {
   border: 1px solid color-mix(in srgb, var(--studio-warning) 45%, var(--studio-border));
   border-radius: var(--studio-radius);

@@ -74,8 +74,8 @@ interface WorkflowOperationsParams {
   setOperation(operation: SetStateAction<WorkflowEditorOperation>): void;
   setStatus(value: SetStateAction<string>): void;
   setError(value: WorkflowErrorInput): void;
-  /** Opens the panel beside the canvas on one of its tabs. */
-  showPanel(id: string): void;
+  /** Opens the test run beside the canvas, to prepare a run or to follow the one that started. */
+  showTestRun(view: "setup" | "result"): void;
   showVersions(): void;
   setAutosavePaused(paused: boolean): void;
   onPublicationPlacementRefused?(snapshot: WorkflowDraft, errors: ValidationError[]): void;
@@ -102,7 +102,7 @@ export function useWorkflowOperations({
   setOperation,
   setStatus,
   setError,
-  showPanel,
+  showTestRun,
   showVersions,
   setAutosavePaused,
   onPublicationPlacementRefused,
@@ -622,7 +622,7 @@ export function useWorkflowOperations({
         return null;
       }
       startTestRun({ draftSignature, startedHere: true, snapshot: draftSnapshot, endpointContext: context, view: nextTestRun, startLabel, workflowInputNames });
-      showPanel("runtime");
+      showTestRun("result");
       const rejected = isRejectedTestRun(nextTestRun);
       const runtimeIssue = nextTestRun.commandDispatchStatus === "AcceptedButFaulted" || (nextTestRun.incidentCount ?? 0) > 0;
       const prepared = nextTestRun.status === "Prepared" && !nextTestRun.workflowExecutionId;
@@ -643,12 +643,12 @@ export function useWorkflowOperations({
     } finally {
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, startTestRun, showPanel, setOperation, setStatus, setError]);
+  }, [captureOperationFeedback, context, startTestRun, showTestRun, setOperation, setStatus, setError]);
 
   const run = useCallback(() => {
     if (!draft?.state.rootActivity || busy) return;
-    showPanel("test-drive");
-  }, [draft?.state.rootActivity, busy, showPanel]);
+    showTestRun("setup");
+  }, [draft?.state.rootActivity, busy, showTestRun]);
 
   const runTestDrive = useCallback(async (
     draftSnapshot: WorkflowDraft,

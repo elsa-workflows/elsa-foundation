@@ -46,7 +46,7 @@ describe("workflow publication operations", () => {
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledWith(fixture.currentDraft(), [expect.objectContaining({ path: "timer", severity: "Error", message: "Move the trigger to the beginning of the sequence." })]);
     expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in the list of issues. No version was promoted or published.");
-    expect(fixture.showPanel).not.toHaveBeenCalled();
+    expect(fixture.showTestRun).not.toHaveBeenCalled();
     expect(fixture.saveDraft).not.toHaveBeenCalled();
     expect(fixture.mutationOrder).toEqual([]);
   });
@@ -65,7 +65,7 @@ describe("workflow publication operations", () => {
     await preparation;
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).not.toHaveBeenCalled();
-    expect(fixture.showPanel).not.toHaveBeenCalled();
+    expect(fixture.showTestRun).not.toHaveBeenCalled();
     expect(fixture.setError.mock.calls.some(([value]) => typeof value === "string" && value.includes("refused"))).toBe(false);
     expect(fixture.setAutosavePaused).toHaveBeenLastCalledWith(false);
   });
@@ -1376,7 +1376,7 @@ function renderOperations(options: {
     setOperation: vi.fn(),
     setStatus: vi.fn(),
     setError: vi.fn(),
-    showPanel: vi.fn(),
+    showTestRun: vi.fn(),
     showVersions: vi.fn(),
     setAutosavePaused: vi.fn(),
     onPublicationPlacementRefused: vi.fn()

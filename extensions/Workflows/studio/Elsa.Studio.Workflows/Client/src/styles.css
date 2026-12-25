@@ -3141,41 +3141,23 @@
 
 .wf-runtime-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
 }
 
-.wf-runtime-card {
+.wf-runtime-summary {
   display: grid;
   min-width: 0;
-  gap: 16px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--wf-radius-md);
-  background: var(--studio-surface);
-  padding: 20px;
+  gap: 12px;
 }
 
 .wf-test-run-controls {
   display: grid;
+  justify-items: start;
   gap: .75rem;
   border-top: 1px solid var(--studio-border);
   padding-top: .75rem;
-}
-
-.wf-test-run-controls button {
-  min-height: 2.1rem;
-  padding: 0 .7rem;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface-muted);
-  color: var(--studio-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.wf-test-run-controls button:disabled {
-  cursor: not-allowed;
-  opacity: .6;
 }
 
 .wf-test-run-execution-state {
@@ -3186,6 +3168,7 @@
 
 .wf-test-run-waits {
   display: grid;
+  justify-self: stretch;
   gap: .6rem;
 }
 
@@ -3235,15 +3218,11 @@
   gap: .6rem;
 }
 
-.wf-runtime-card > p {
-  margin: 0;
-}
-
-/* Compact status + outcome merge — replaces the old heading + standalone outcome layout */
+/* The outcome has a line of its own, so that a changed text doesn't move the buttons below it. */
 .wf-runtime-status-outcome {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
 }
 
 .wf-runtime-status-outcome .wf-runtime-outcome {
@@ -3258,7 +3237,6 @@
   line-height: 1.5;
 }
 
-.wf-runtime-note,
 .wf-runtime-reason {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
@@ -3295,17 +3273,9 @@
 }
 
 .wf-runtime-equivalence {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   line-height: 1.45;
-}
-
-.wf-runtime-equivalence svg {
-  flex-shrink: 0;
-  margin-top: 2px;
 }
 
 .wf-runtime-actions {
@@ -3315,14 +3285,6 @@
   gap: 12px;
 }
 
-.wf-runtime-artifact-link {
-  color: var(--studio-text);
-  font-size: var(--studio-body-size);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
-}
-
 .wf-runtime-identifiers {
   display: grid;
   min-width: 0;
@@ -3330,7 +3292,7 @@
   margin-bottom: 16px;
 }
 
-.wf-runtime-card .wf-runtime-meta {
+.wf-runtime-meta {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -3359,29 +3321,10 @@
   overflow-wrap: anywhere;
 }
 
-/* Borderless disclosure inside the runtime card — removes the card-within-a-card appearance */
-.wf-runtime-card .wf-runtime-details {
-  border: none;
-  border-radius: 0;
-}
-
-.wf-runtime-card .wf-runtime-details .studio-disclosure-fold-body {
-  padding: 12px 0 0;
-}
-
 @media (max-width: 480px) {
-  .wf-runtime-card {
-    padding: 16px;
-  }
-
   .wf-runtime-meta > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
-  }
-
-  .wf-runtime-status-outcome {
-    flex-direction: column;
-    gap: 6px;
   }
 }
 

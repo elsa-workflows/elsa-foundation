@@ -180,17 +180,16 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   await readFailedStep(testRun.workflowExecutionId!, proof.testRun);
   expect(proof.testRun.sourceReferenceId, "A Test Run reads its names from its own source reference").not.toBe(publication.sourceReferenceId);
   await expect(page.getByRole("region", { name: "Test run summary", exact: true })).toContainText("Workflow execution needs attention.", { timeout: 30_000 });
-  // The run is shown on the editor's canvas; the failed step's run data opens in the Inspector.
-  const runData = page.getByRole("tab", { name: "Run data", exact: true });
+  // The run is shown on the editor's canvas; the inspector holds the values of the failed step.
+  const values = page.getByRole("button", { name: /^Values of / });
   await expect(async () => {
     // A phone shows a panel as a sheet over the canvas; leave it before reaching for the step.
     if (phone) await closeSidePanels(page);
     await step(page).press("Enter");
     await openInspector(page);
-    await page.getByRole("tab", { name: "Activity", exact: true }).click({ timeout: 5_000 });
-    await expect(runData).toBeVisible({ timeout: 5_000 });
+    await expect(values).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
-  if (await runData.getAttribute("aria-selected") !== "true") await runData.click();
+  if (await values.getAttribute("aria-expanded") !== "true") await values.click();
   // On a phone the start notice lies over the Inspector until it leaves.
   const notice = page.locator(".studio-toast").filter({ hasText: "Test run started" });
   if (await notice.isVisible()) await notice.getByRole("button", { name: "Dismiss notification", exact: true }).click({ timeout: 5_000 })

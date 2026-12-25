@@ -1,4 +1,4 @@
-import { StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import { useMemo, useState, type FormEvent } from "react";
 import type {
   StudioEndpointContext,
@@ -87,15 +87,15 @@ function TestRunCommands({ context, testRun, stimulusEditors, onWaitDraftUpdated
   if (!showExecutionStatus && !canStop && !stopError && !showWaits && !executionError && !deliveryFeedback && observation.status === "connected") return null;
   return (
     <section className="wf-test-run-controls" aria-label="Test Run controls">
-      {canStop ? <button type="button" onClick={() => { void stop(); }} disabled={stopping || !canInteract}>{stopping ? "Stopping…" : "Stop Test Run"}</button> : null}
+      {canStop ? <StudioButton size="sm" onClick={() => { void stop(); }} disabled={stopping || !canInteract}>{stopping ? "Stopping…" : "Stop Test Run"}</StudioButton> : null}
       {stopError ? <p className="wf-test-drive-error" role="alert">{stopError}</p> : null}
       {showExecutionStatus && (testRun.view.status === "StopRequested" || testRun.view.status === "Stopped" && execution) && !isTerminalExecution(execution?.status) ? <p role="status">Stop requested. Waiting for runtime confirmation.</p> : null}
       {showExecutionStatus && execution && executionState ? <p className="wf-test-run-execution-state" role="status"><strong>Execution</strong> {executionState}{execution.subStatus ? ` · ${execution.subStatus}` : ""}</p> : null}
       {observation.status === "paused" ? <p role="status">Observation paused · last confirmed state</p> : null}
-      {!ended && ["disconnected", "unavailable"].includes(observation.status) ? <button type="button" onClick={observation.refresh}>Reconnect execution</button> : null}
+      {!ended && ["disconnected", "unavailable"].includes(observation.status) ? <StudioButton size="sm" onClick={observation.refresh}>Reconnect execution</StudioButton> : null}
       {executionError ? <p className="wf-test-drive-error" role="status">{executionError}</p> : null}
       {showWaits ? <div className="wf-test-run-waits">
-        <header><h4>Waiting triggers</h4><button type="button" onClick={() => { observation.refresh(); }} disabled={loading || stopping}>Refresh</button></header>
+        <header><h4>Waiting triggers</h4><StudioButton size="sm" onClick={() => { observation.refresh(); }} disabled={loading || stopping}>Refresh</StudioButton></header>
         {waitsError ? <p className="wf-test-drive-error" role="alert">{waitsError}</p> : null}
         {loading ? <p role="status">Loading waiting triggers…</p> : null}
         {canInteract && !loading && waits.length === 0 ? <p>No supported waits are active on this Test Run.</p> : null}
@@ -243,7 +243,7 @@ function WaitCard({
           /> : mode?.configurationSchema ? <StudioField className="wf-form-field" controlId={controlProps.id} label={<><span>Wait data</span></>}><textarea {...controlProps} rows={5} value={draft} disabled={disabled || deliveryPending} onChange={event => { const value = event.currentTarget.value; setDraft(value); setValidationError(""); onDraftStateChange({ modeId, draft: value, ...(attempt ? { attempt } : {}) }); }} /><small>Enter JSON matching the driver’s declared schema.</small></StudioField> : <p className="wf-test-drive-error" role="status">No installed module editor is available, and this wait does not declare a JSON Schema.</p>}
           {validationError ? <p className="wf-test-drive-error" role="alert">{validationError}</p> : null}
           {deliveryError ? <p className="wf-test-drive-error" role="alert">{deliveryError}</p> : null}
-          <button type="submit" disabled={!canDeliver || deliveryPending}>{deliveryPending ? "Delivering…" : editor?.actionLabel ?? "Deliver event"}</button>
+          <StudioButton type="submit" variant="primary" disabled={!canDeliver || deliveryPending}>{deliveryPending ? "Delivering…" : editor?.actionLabel ?? "Deliver event"}</StudioButton>
         </form>
       ) : null}
     </article>

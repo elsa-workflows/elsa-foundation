@@ -17,13 +17,13 @@ import { workflowPromotionState } from "../blocks/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../blocks/nativeBlockValidationApi";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
-import { StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
+import { DisclosureFold, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Boxes, Download, PackageOpen, Plus, Sparkles, Upload } from "lucide-react";
+import { ArrowLeft, Boxes, Download, PackageOpen, Plus, Sparkles, Upload } from "lucide-react";
 import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
-import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
+import type { ActivityCatalogItem, ActivityExecutionStateSummary, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
   collectActivityNodeIds,
   createActivityNode,
@@ -89,10 +89,12 @@ import { WorkflowDraftStatus, livePublicationLine } from "./WorkflowDraftStatus"
 import { toEditorIssues } from "../validation/validationIssues";
 import { StudioLink } from "../shared/StudioLink";
 import { ConnectMenu } from "../canvas/graph";
-import { PanelTabList } from "../shared/PanelTabList";
 import { ScopeBreadcrumb } from "../canvas/ScopeBreadcrumb";
-import { WorkflowRuntimePanel } from "./editorPanels";
+import { TestRunPanel } from "../test-runs/TestRunPanel";
 import { AttachedTestRunControls } from "../test-runs/AttachedTestRunControls";
+import { PreviousTestRunNotice } from "../test-runs/PreviousTestRunNotice";
+import { RanActivities } from "../test-runs/RanActivities";
+import { runActivityLabel } from "../test-runs/runActivityLabel";
 import { useTestRunObservation } from "../test-runs/useTestRunObservation";
 import { useTestRunRestoration } from "../test-runs/useTestRunRestoration";
 import { useTestRunExpired } from "../shared/useHasExpired";
@@ -272,7 +274,9 @@ export function WorkflowEditor({
   const [paletteSearch, setPaletteSearch] = useState("");
   const [activeRightPanelId, setActiveRightPanelId] = useState("inspector");
   const [testDriveSetup, setTestDriveSetup] = useState<WorkflowTestDriveSetupState | null>(null);
-  const [inspectorView, setInspectorView] = useState<"configuration" | "run-data">("configuration");
+  const [testRunView, setTestRunView] = useState<"setup" | "result">("setup");
+  const testRunTab = useRef<HTMLDivElement>(null);
+  const [runValuesOpen, setRunValuesOpen] = useState(false);
   const [activeInspectorTabId, setActiveInspectorTabId] = useState<ActivityInspectorTabId>("inputs");
   const [canvasView, setCanvasView] = useState<CanvasView>("designer");
   const [httpTestRequestActivityId, setHttpTestRequestActivityId] = useState<string | null>(null);
@@ -377,6 +381,15 @@ export function WorkflowEditor({
     setActiveRightPanelId(id);
     workspaceRef.current?.openInspector();
   }, []);
+  const switchTestRunView = useCallback((view: "setup" | "result") => {
+    // The button that switches leaves with its view.
+    if (testRunTab.current?.contains(document.activeElement)) testRunTab.current.focus();
+    setTestRunView(view);
+  }, []);
+  const showTestRun = useCallback((view: "setup" | "result") => {
+    switchTestRunView(view);
+    showPanel("test-run");
+  }, [showPanel, switchTestRunView]);
   const showVersions = useCallback(() => setCanvasView("versions"), []);
   useEffect(() => {
     if (requestedPanel === "versions") showVersions();
@@ -600,16 +613,13 @@ export function WorkflowEditor({
       const execution = runCanvas.activities.find(item => item.activityExecutionId === incident?.activityExecutionId);
       const nodeId = targetNodeId ?? (execution ? authoringNodes.find(node => (node.data.runtimeNodeId ?? node.id) === execution.authoredActivityId)?.id : null);
       if (execution && nodeId && runCanvas.graph) {
-        runSelection.queue(execution, runCanvas.graph, value => {
-          const item = catalog.find(candidate => candidate.activityTypeKey === value.activityType);
-          return item ? getActivityDisplay(item) : value.activityType;
-        }, execution.authoredActivityId);
+        runSelection.queue(execution, runCanvas.graph, runActivityLabel(runCanvas.graph, catalog), execution.authoredActivityId);
         select(nodeId);
       } else {
         select(nodeId ?? null);
         runSelection.unavailable();
       }
-      setInspectorView("run-data"); showPanel("inspector");
+      setRunValuesOpen(true); showTestRun("result");
     } });
   const nodes = useMemo(() => {
     const activities = new Map((scope?.slot.activities ?? (scopeOwner ? [scopeOwner] : [])).map(activity => [activity.nodeId, activity]));
@@ -621,12 +631,9 @@ export function WorkflowEditor({
       } } : node;
     });
   }, [catalogByVersion, runCanvas.nodes, scope?.slot.activities, scopeOwner]);
-  // An expired Test Run cannot be read any more, so the Inspector stops offering its run data.
-  const runDataOffered = runCanvas.eligible && !testRunExpired;
-  // Selecting an activity while a run is attached opens the Inspector and keeps the activity view the
-  // author chose (#4845).
+  // Selecting an activity while a run is attached opens the inspector and keeps the tab the author chose (#4845).
   const revealEditorInspector = () => {
-    if (runCanvas.attached) showPanel("inspector");
+    if (runCanvas.attached) showPanel(activeRightPanelId === "test-run" && testRunView === "result" ? "test-run" : "inspector");
     else workspaceRef.current?.revealInspector();
   };
   const selectEditorNode = (nodeId: string | null) => {
@@ -831,7 +838,7 @@ export function WorkflowEditor({
     setOperation,
     setStatus,
     setError,
-    showPanel,
+    showTestRun,
     showVersions,
     setAutosavePaused,
     onPublicationPlacementRefused,
@@ -975,7 +982,6 @@ export function WorkflowEditor({
       }, catalogByVersion) }
     } : null);
     select(nodes.find(node => node.id === ownerNodeId || node.data.runtimeNodeId === ownerNodeId)?.id ?? ownerNodeId);
-    setInspectorView("configuration");
     setActiveInspectorTabId("slots");
     showPanel("inspector");
   }, [flushPendingHistory, canAddActivitiesToCanvas, catalogByVersion, editDraft, nodes, select, showPanel]);
@@ -1245,7 +1251,6 @@ export function WorkflowEditor({
     const compensationTarget = compensationValidationTarget(scope, path);
     const targetNodeId = compensationTarget ?? nodeId;
     const targetPath = parseValidationErrorPath(path);
-    setInspectorView("configuration");
     setActiveInspectorTabId("inputs");
     if (!compensationTarget && targetPath.bag === "inputs" && targetPath.referenceKey) {
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
@@ -1414,7 +1419,15 @@ export function WorkflowEditor({
       onActivityPointerDown={onPalettePointerDown}
     />
   };
-  const returnToEditing = () => { editorDoc.returnToEditing(); runCanvas.detach(); };
+  const returnToEditing = () => { editorDoc.returnToEditing(); runCanvas.detach(); setActiveRightPanelId("inspector"); };
+  /** Opens the scope of an activity that ran and selects it there. */
+  const goToRanActivity = (execution: ActivityExecutionStateSummary, enter: boolean) => {
+    const root = draft.state.rootActivity;
+    const node = root && enter ? findActivityNode(root, execution.authoredActivityId, catalogByVersion) : null;
+    const target = (node ? getChildSlots(node, catalogByVersion)[0]?.activities[0]?.nodeId : null) ?? execution.authoredActivityId;
+    const path = root ? findNodeScopePath(root, target, activity => { const item = catalogByVersion.get(activity.activityVersionId); return item ? getActivityDisplay(item) : activity.nodeId; }, catalogByVersion) : null;
+    if (path) navigateToScope(path, target);
+  };
   // A panel that loads its data when it opens has to be mounted again when it is opened again.
   const whileOpen = (id: string, panel: React.ReactNode) => activeRightPanelId === id ? panel : null;
   const inspectorTabs = [
@@ -1423,20 +1436,7 @@ export function WorkflowEditor({
       label: "Activity",
       order: 0,
       content: <>
-        {runDataOffered ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
-          tabs={[{ id: "configuration", title: "Configuration" }, { id: "run-data", title: "Run data" }]} /></div> : null}
-        {inspectorView === "run-data" && runDataOffered ? <div className="wf-inspector-tab-panel">
-          <React.Suspense fallback={<p role="status">Loading activity inspection…</p>}>
-            <AttachedRunActivityInspector observationRevision={observation.revision} context={context} canvas={runCanvas} selection={runSelection} activityId={inspectedNode?.nodeId ?? null}
-              ownerId={scopeOwner?.nodeId ?? null} catalog={catalog} expressionEditors={expressionEditors} onEnter={execution => {
-                const root = draft.state.rootActivity;
-                const node = root ? findActivityNode(root, execution.authoredActivityId, catalogByVersion) : null;
-                const firstChild = node ? getChildSlots(node, catalogByVersion)[0]?.activities[0] : null;
-                const path = root ? findNodeScopePath(root, firstChild?.nodeId ?? execution.authoredActivityId, activity => { const item = catalogByVersion.get(activity.activityVersionId); return item ? getActivityDisplay(item) : activity.nodeId; }, catalogByVersion) : null;
-                if (path) navigateToScope(path, firstChild?.nodeId ?? execution.authoredActivityId);
-              }} />
-          </React.Suspense>
-        </div> : bpmnInspectorProps && !selectedNode ? (
+        {bpmnInspectorProps && !selectedNode ? (
         <BpmnElementInspector {...bpmnInspectorProps} />
       ) : (
         <VariableRenameContext.Provider value={inspectorRenameScope}>
@@ -1504,27 +1504,33 @@ export function WorkflowEditor({
       </>
     },
     {
-      id: "runtime",
-      label: "Runtime",
+      id: "test-run",
+      label: "Test run",
       order: 5,
-      content: <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
-          attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) { runCanvas.attach(); setInspectorView("run-data"); } },
-          detach: returnToEditing }} /> : restoration.receipt ? <div className="wf-attached-test-run" role="group" aria-label="Previous Test Run">
-          {restoration.expired ? <span role="status">The previous Test Run has expired. Start a new Test Run to test this draft.</span> : <>
-            <span>Restore the previous Test Run after verifying the saved design and current access.</span>
-            <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
-            {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
-          </>}
-          <button type="button" onClick={restoration.dismiss}>Dismiss</button>
-          {restoration.message && !restoration.expired ? <span role="status">{restoration.message}</span> : null}
-        </div> : null} />
-    },
-    {
-      id: "test-drive",
-      label: "Test Run",
-      order: 6,
-      content: (
-        <LazyWorkflowTestDrivePanel
+      content: <div className="wf-test-run-tab" ref={testRunTab} tabIndex={-1}>{testRun && testRunView === "result" ? <TestRunPanel testRun={testRun} context={context} observation={observation} currentDraftSignature={getDraftSignature(draft)} stimulusEditors={testStimulusEditors}
+        publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft}
+        onRunAgain={editorDoc.pinned ? undefined : () => switchTestRunView("setup")}
+        executionControls={<AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
+          attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) runCanvas.attach(); } }} />}>
+        {!testRunExpired && runCanvas.graph && testRun.view.workflowExecutionId ? <>
+          <RanActivities context={context} workflowExecutionId={testRun.view.workflowExecutionId} graph={runCanvas.graph} catalog={catalog} refreshKey={observation.revision}
+            selectedId={runSelection.execution?.activityExecutionId} selectedNodeId={selectedNodeId}
+            onSelect={execution => {
+              runSelection.queue(execution, runCanvas.graph!, runActivityLabel(runCanvas.graph!, catalog), execution.authoredActivityId);
+              setRunValuesOpen(true);
+              goToRanActivity(execution, false);
+            }} />
+          {inspectedNode ? <DisclosureFold bodyClassName="wf-ran-activity-values" label={`Values of ${inspectedLabel}`} open={runValuesOpen} onOpenChange={setRunValuesOpen}>
+            {runValuesOpen ? <React.Suspense fallback={<p role="status">Loading activity inspection…</p>}>
+              <AttachedRunActivityInspector observationRevision={observation.revision} context={context} canvas={runCanvas} selection={runSelection}
+                activityId={inspectedNode.nodeId} ownerId={scopeOwner?.nodeId ?? null} catalog={catalog} expressionEditors={expressionEditors} onEnter={execution => goToRanActivity(execution, true)} />
+            </React.Suspense> : null}
+          </DisclosureFold> : null}
+        </> : null}
+      </TestRunPanel> : <>
+        {testRun ? <StudioButton size="sm" variant="ghost" onClick={() => switchTestRunView("result")}><ArrowLeft size={14} aria-hidden="true" /> Back to the last result</StudioButton>
+          : <PreviousTestRunNotice restoration={restoration} onOpenRun={openWorkflowRun} onShow={() => { switchTestRunView("result"); void restoration.restore(); }} />}
+        {canvasView === "designer" ? whileOpen("test-run", <LazyWorkflowTestDrivePanel
           context={context}
           draft={draft}
           runInputEditors={runInputEditors}
@@ -1534,13 +1540,13 @@ export function WorkflowEditor({
           busy={busy}
           onStart={runTestDrive}
           onUpdateRun={updateTestDriveResult}
-        />
-      )
+        />) : null}
+      </>}</div>
     },
     ...availableDesignerPanels.map(({ id, title, order = 500, component: ContributedPanel }) => ({
       id, label: title, order, content: panelContext && whileOpen(id, <ContributedPanel context={panelContext} />)
     }))
-  ].filter(tab => !documentAdapter || !["runtime", "test-drive"].includes(tab.id))
+  ].filter(tab => !documentAdapter || tab.id !== "test-run")
     .sort((left, right) => left.order - right.order || left.label.localeCompare(right.label));
   const activeInspectorTab = inspectorTabs.some(tab => tab.id === activeRightPanelId) ? activeRightPanelId : "inspector";
 

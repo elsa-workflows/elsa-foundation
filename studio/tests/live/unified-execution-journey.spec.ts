@@ -43,7 +43,7 @@ for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
       }
 
       // Both observers remain active while the existing modeled wait is delivered from the editor.
-      await page.getByRole("tab", { name: "Runtime", exact: true }).press("Enter");
+      await page.getByRole("tab", { name: "Test run", exact: true }).press("Enter");
       await page.getByRole("region", { name: "Test Run controls", exact: true }).getByRole("textbox").fill(JSON.stringify({
         payload: "qualification payload"
       }));

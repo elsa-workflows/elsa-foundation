@@ -22,9 +22,7 @@ interface RunCanvasEvidence {
   context: StudioEndpointContext;
   loading: boolean;
   error: string;
-  repeated: boolean;
   details: WorkflowInstanceDetails | null;
-  graph: ExecutableActivityGraph | null;
   activities: ActivityExecutionStateSummary[];
   observations: ActivityExecutionBrowseEntry[];
   observationRevision: number;
@@ -53,7 +51,8 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
   const [evidence, setEvidence] = useState<RunCanvasEvidence | null>(null);
   const [observationRevision, setObservationRevision] = useState(observation?.revision ?? 0);
   const previousEvidence = useRef(evidence); previousEvidence.current = evidence;
-  const graphCache = useRef<{ key: string; context: StudioEndpointContext; catalog: ActivityCatalogItem[]; graph: ExecutableActivityGraph } | null>(null);
+  // Belongs to the run, so it stays while the author selects activities and moves between scopes.
+  const [runGraph, setRunGraph] = useState<{ key: string; context: StudioEndpointContext; catalog: ActivityCatalogItem[]; graph: ExecutableActivityGraph } | null>(null);
   const runId = testRun?.view.testRunId;
   const executionId = testRun?.view.workflowExecutionId;
   const artifactId = testRun?.view.artifactId;
@@ -65,19 +64,21 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
   const sharedDetails = observation ? observation.details : undefined;
   const canReadRun = sharedDetails !== null;
   const nodeKey = JSON.stringify([...new Set(nodes.map(node => node.data.runtimeNodeId ?? node.id))].sort());
-  const identity = JSON.stringify([runId, executionId, artifactId, nodeKey, authorizationVersion, observation?.identity]);
+  const graphKey = JSON.stringify([runId, executionId, artifactId, authorizationVersion, observation?.identity]);
+  const identity = JSON.stringify([graphKey, nodeKey]);
   const key = JSON.stringify([identity, ancestorId, selectedExecution?.activityExecutionId]);
   const preparedEvidence = prepared?.contextIdentity === runtimeValueContextId(context) && prepared?.workflowExecutionId === executionId
     && prepared?.ancestorId === ancestorId && prepared?.selectedActivityExecutionId === selectedExecution?.activityExecutionId ? prepared?.evidence : undefined;
   // The verified run graph is independent of occurrence selection. Prepared overlays commit with the inspector.
   const preparedCanvas = useMemo(() => preparedEvidence && evidence?.context === context && evidence.identity === identity && evidence.key !== key
     ? { ...evidence, key, loading: false, error: "", ...preparedEvidence } : null, [context, evidence, identity, key, preparedEvidence]);
+  const verifiedGraph = runGraph?.key === graphKey && runGraph.context === context && runGraph.catalog === catalog ? runGraph.graph : null;
   const refreshObservation = observation?.refresh;
   const refresh = useCallback(() => { setRevision(value => value + 1); refreshObservation?.(); }, [refreshObservation]);
 
   useEffect(() => {
-    const revoke = () => { setAuthorized(false); setEvidence(null); graphCache.current = null; };
-    const restore = () => { setAuthorized(true); setEvidence(null); graphCache.current = null; setAuthorizationVersion(value => value + 1); refresh(); };
+    const revoke = () => { setAuthorized(false); setEvidence(null); setRunGraph(null); };
+    const restore = () => { setAuthorized(true); setEvidence(null); setRunGraph(null); setAuthorizationVersion(value => value + 1); refresh(); };
     window.addEventListener(authSessionEndedEvent, revoke);
     window.addEventListener(authSessionStartedEvent, restore);
     return () => {
@@ -98,14 +99,14 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
     if (!attached || !executionId || !artifactId) return;
     if (sharedDetails === null) {
       setEvidence(null);
-      graphCache.current = null;
+      setRunGraph(null);
       return;
     }
     const controller = new AbortController();
     const previous = preparedCanvas ?? previousEvidence.current;
     const next: RunCanvasEvidence = previous?.key === key && previous.context === context
       ? { ...previous, loading: true, error: "" }
-      : { key, identity, context, loading: true, error: "", repeated: false, details: null, graph: null, activities: [], observations: [], observationRevision: 0 };
+      : { key, identity, context, loading: true, error: "", details: null, activities: [], observations: [], observationRevision: 0 };
     setEvidence(next);
     const load = async () => {
       try {
@@ -114,8 +115,7 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
         if (details.instance.workflowExecutionId !== executionId || details.instance.artifactId !== artifactId) {
           throw new Error("This execution does not match the Test Run snapshot.");
         }
-        const graphKey = JSON.stringify([artifactId, details.instance.sourceReferenceId, authorizationVersion, observation?.identity]);
-        let graph = graphCache.current?.key === graphKey && graphCache.current.context === context && graphCache.current.catalog === catalog ? graphCache.current.graph : null;
+        let graph = verifiedGraph;
         if (!graph) {
           const executable = await getExecutable(context, artifactId, details.instance.sourceReferenceId);
           if (controller.signal.aborted) return;
@@ -125,12 +125,12 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
           if (controller.signal.aborted) return;
           graph = buildExecutableActivityGraph(executable.rootActivity, catalog, sources?.authoredInputs ?? [], sources?.compiledInputs ?? [],
             sources?.accessState ?? sources?.access ?? "unavailable", executable.chosenReference?.activityPresentation ?? []);
-          graphCache.current = { key: graphKey, context, catalog, graph };
+          setRunGraph({ key: graphKey, context, catalog, graph });
         }
         const visible = (JSON.parse(nodeKey) as string[]).map(id => graph.factsByNodeId.get(id)).filter(item => item !== undefined);
-        const { activities, observations, repeated, failed } = await readVisibleActivityExecutions(context, executionId, visible.map(fact => fact.executableNodeId), ancestorId, selectedExecution ?? undefined, controller.signal);
+        const { activities, observations, failed } = await readVisibleActivityExecutions(context, executionId, visible.map(fact => fact.executableNodeId), ancestorId, selectedExecution ?? undefined, controller.signal);
         if (failed && !controller.signal.aborted) throw new Error("Some visible run data could not be loaded. Refresh to retry.");
-        if (!controller.signal.aborted) setEvidence({ ...next, loading: false, details, graph, activities, observations, repeated, observationRevision });
+        if (!controller.signal.aborted) setEvidence({ ...next, loading: false, details, activities, observations, observationRevision });
       } catch (error) {
         if (controller.signal.aborted) return;
         const message = error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError
@@ -147,16 +147,17 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
 
   const current = !attached || !canReadRun ? null : evidence?.key === key && evidence.context === context ? evidence
     : preparedCanvas;
+  const graph = attached && canReadRun ? verifiedGraph : null;
   const shownNodes = useMemo(() => {
-    if (!current?.details || !current.graph) return nodes;
+    if (!current?.details || !graph) return nodes;
     const executionIds = new Set(current.activities.map(activity => activity.activityExecutionId));
     const incidents = (current.details.incidents ?? []).filter(incident => incident.activityExecutionId && executionIds.has(incident.activityExecutionId));
     return decorateWorkflowCanvasElements(
-      applyRuntimeOverlays(nodes, current.activities, incidents, selectedNodeId, catalog, current.graph)
+      applyRuntimeOverlays(nodes, current.activities, incidents, selectedNodeId, catalog, graph)
         .map((node, index) => ({ ...node, selected: nodes[index].selected,
           data: { ...node.data, onIncidentClick: onOpenIncident ? (incidentId: string, targetNodeId?: string | null) => onOpenIncident(incidentId, targetNodeId === null ? null : targetNodeId ?? node.id) : undefined,
             ...(node.data.runtime ? { runtime: { ...node.data.runtime, selected: !!nodes[index].selected } } : {}) } })), []).nodes;
-  }, [catalog, current, nodes, onOpenIncident, selectedNodeId]);
+  }, [catalog, current, graph, nodes, onOpenIncident, selectedNodeId]);
 
   const motion = useConfirmedExecutionMotion({ identity: key, enabled: attached && !current?.error, observationStatus: observation?.status ?? "unavailable",
     observationRevision: observation?.revision ?? 0, confirmedRevision: current?.observationRevision ?? null,
@@ -165,7 +166,7 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
   return {
     nodes: decorateExecutionMotion(shownNodes, motion),
     eligible,
-    graph: current?.graph ?? null,
+    graph,
     details: current?.details ?? null,
     activities: current?.activities ?? [],
     refreshKey: revision + (current?.observationRevision ?? 0),
@@ -177,10 +178,8 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
     snapshotView,
     loading: attached && !observation?.error && (!current || current.loading),
     error: authorityChanged ? "This Test Run belongs to another backend session." : !authorized ? "Sign in again to inspect run data." : current?.error || observation?.error || "",
-    repeated: current?.repeated ?? false,
     status: isTerminalExecution(observation?.details?.instance.status) ? observation?.details?.instance.status
       : observation?.waits.length ? "Waiting" : observation?.details?.instance.status ?? current?.details?.instance.status,
-    granularity: current?.details?.inspectionGranularity,
     refresh,
     detach: () => setDismissedRunId(runId ?? null),
     attach: () => setDismissedRunId(null)

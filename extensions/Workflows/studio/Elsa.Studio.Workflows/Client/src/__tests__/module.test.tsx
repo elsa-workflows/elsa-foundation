@@ -632,7 +632,7 @@ describe("workflows module", () => {
     expect(captured.context?.currentScopeOwner?.nodeId).toBe("root");
 
     // A panel loads its data when it mounts, so another visit has to mount it again.
-    await click(buttonByText(container, "Runtime"));
+    await click(container.querySelector("[aria-label='Inspector'] [data-tab-id='test-run']"));
     expect(container.textContent).not.toContain("Module panel");
 
     await unmount();
@@ -2619,10 +2619,8 @@ describe("workflows module", () => {
     expect(calls.some(call => call.url.includes("/executables/") && call.method === "POST")).toBe(false);
     expect(container.querySelector(".wf-test-run-capsule")).toBeNull();
     expect(container.querySelector(".wf-test-run-popover")).toBeNull();
-    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
+    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Test run");
     await waitForText(container, "test-run-1");
-    expect(container.textContent).toContain("Runtime");
-    expect(container.textContent).toContain("Temporary test · your draft is unchanged");
     expect(container.textContent).toContain("artifact-transient-1");
     expect(container.textContent).toContain("wfexec-1");
     expect(container.textContent).toContain("1 activity");
@@ -2731,26 +2729,18 @@ describe("workflows module", () => {
     await waitForEnabledButton(container, "Start Test Run");
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(container, "test-run-1");
-    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
+    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Test run");
     await waitForText(container, "test-run-1");
     expect(container.textContent).toContain("artifact-transient-1");
     expect(container.textContent).toContain("wfexec-1");
 
     await click(buttonByText(container, "Activity"));
     await click(container.querySelector(".wf-canvas .react-flow__node"));
-    const configurationTab = container.querySelector("[aria-label='Activity view'] [data-tab-id='configuration']");
-    const runDataTab = container.querySelector("[aria-label='Activity view'] [data-tab-id='run-data']");
-    expect(configurationTab).toBeTruthy();
-    expect(runDataTab).toBeTruthy();
-    expect(container.querySelector("[aria-label='Activity view'] [aria-selected='true']")?.textContent).toBe("Configuration");
-    await click(runDataTab);
-    expect(container.querySelector("[aria-label='Activity view'] [aria-selected='true']")?.textContent).toBe("Run data");
-    await click(configurationTab);
     await waitForText(container, "Text");
     await fill(container.querySelector<HTMLInputElement>(".wf-property-row input[type='text']"), "Stale capsule clearing");
 
-    await click(buttonByText(container, "Runtime"));
-    await waitForText(container, "This result belongs to an earlier draft snapshot.");
+    await click(container.querySelector("[aria-label='Inspector'] [data-tab-id='test-run']"));
+    await waitForText(container, "The workflow has changed since this test run.");
     expect(container.textContent).toContain("test-run-1");
     expect(container.textContent).toContain("artifact-transient-1");
     expect(container.textContent).toContain("wfexec-1");
@@ -2794,11 +2784,10 @@ describe("workflows module", () => {
     await waitForEnabledButton(container, "Start Test Run");
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(container, "The server rejected this test run.");
-    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Runtime");
+    expect(container.querySelector("[aria-label='Inspector'] [role='tab'][aria-selected='true']")?.textContent).toContain("Test run");
     await waitForText(container, "Workflow version has no root activity to publish.");
 
     expect(container.textContent).toContain("The server rejected this test run.");
-    expect(container.textContent).toContain("Temporary test · your draft is unchanged");
     expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && String(url).includes("/drafts/draft-1/promote"))).toBe(false);
 
     await unmount();

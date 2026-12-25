@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioEditorPage } from "@elsa-workflows/studio-ui";
 import { useTestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
-import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import { TestRunPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/TestRunPanel";
 import {
   createValidationActivityLabels,
   humanizeValidationErrors
@@ -115,7 +115,7 @@ export function ValidationLabelsFixture() {
   return (
     <main className="wf-editor validation-labels-fixture" data-testid="validation-labels-fixture">
       <StudioEditorPage title="Greeting" subject="workflow" issues={toEditorIssues(errors, { activityLabels, onSelectNode: () => {} })} />
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={runState}
         context={context}
         onRunViewUpdated={setTestRun}

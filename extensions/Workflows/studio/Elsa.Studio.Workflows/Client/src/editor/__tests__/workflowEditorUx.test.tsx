@@ -14,7 +14,7 @@ import {
   isWorkflowEditorOverlayOpen
 } from "../clipboard/activityClipboardShortcuts";
 import { WorkflowAlert } from "../../shared/WorkflowAlert";
-import { WorkflowRuntimePanel } from "../editorPanels";
+import { TestRunPanel } from "../../test-runs/TestRunPanel";
 import { createValidationActivityLabels } from "../../validation/validationActivityLabels";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
 import { flowchartStructureKind } from "../../workflow-model/flowchartStartNode";
@@ -389,10 +389,10 @@ describe("accepted test runs with incidents", () => {
       commandDispatchStatus: "Accepted",
       incidentCount: 1
     };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={onOpenRun} />));
+    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={onOpenRun} />));
 
-    expect(container.querySelector(".wf-runtime-card")?.getAttribute("data-state")).toBe("accepted-with-incidents");
-    expect(container.textContent).toContain("The test run was accepted and recorded 1 incident");
+    expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted-with-incidents");
+    expect(container.textContent).toContain("The run recorded 1 incident.");
     const review = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Review incidents");
     expect(review).toBeTruthy();
     flushSync(() => review?.click());
@@ -409,11 +409,10 @@ describe("accepted test runs with incidents", () => {
       status: "DispatchAccepted",
       commandDispatchStatus: "AcceptedButFaulted"
     };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={onOpenRun} />));
+    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={onOpenRun} />));
 
-    expect(container.querySelector(".wf-runtime-card")?.getAttribute("data-state")).toBe("accepted-with-incidents");
-    expect(container.textContent).toContain("accepted with a runtime issue");
-    expect(container.textContent).toContain("Incident details may be unavailable");
+    expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted-with-incidents");
+    expect(container.textContent).toContain("The run has a runtime issue.");
     const review = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Review incidents");
     flushSync(() => review?.click());
     expect(onOpenRun).toHaveBeenCalledWith("run-legacy", "issues");
@@ -429,7 +428,7 @@ describe("accepted test runs with incidents", () => {
       status: "DispatchAccepted",
       commandDispatchStatus: "Accepted"
     };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={onOpenRun} />));
+    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={onOpenRun} />));
 
     const runLink = [...container.querySelectorAll<HTMLButtonElement>("button")]
       .find(button => button.textContent === "Open run");
@@ -479,7 +478,7 @@ describe("accepted test runs with incidents", () => {
       reason: "VF-ACT-003: Activity node 'writeline-22ab948a' omits required input 'text', which has no pinned default. Every published input must lower to exactly one canonical binding."
     };
     flushSync(() => root.render(
-      <WorkflowRuntimePanel testRun={testRun} onOpenRun={() => {}} activityLabels={activityLabels} />
+      <TestRunPanel testRun={testRun} onOpenRun={() => {}} activityLabels={activityLabels} />
     ));
 
     expect(container.querySelector(".wf-runtime-reason-text")?.textContent)
@@ -497,9 +496,9 @@ describe("accepted test runs with incidents", () => {
       status: "DispatchAccepted",
       commandDispatchStatus: "Accepted"
     };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={() => {}} />));
+    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={() => {}} />));
 
-    expect(container.querySelector(".wf-runtime-card")?.getAttribute("data-state")).toBe("accepted");
+    expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted");
     expect(container.querySelector(".wf-runtime-incident-warning")).toBeNull();
   });
 });

@@ -23,7 +23,7 @@ vi.mock("../workflowTestStimulusEditorComponents", () => stimulusEditorChunk.pro
 import { WorkflowTestDrivePanel } from "../WorkflowTestDrivePanel";
 import { httpWorkflowTestStimulusEditor } from "../workflowTestStimulusEditors";
 import { defaultHttpTestRequest } from "../http/workflowTestRequestDefaults";
-import { WorkflowRuntimePanel } from "../../editor/editorPanels";
+import { TestRunPanel } from "../TestRunPanel";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -115,7 +115,7 @@ describe("workflow Test Run setup", () => {
     const container = renderPanel({ onStart });
     await settle();
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe("HTTP 503 Service Unavailable");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("HTTP 503 Service Unavailable");
     expect(container.querySelector<HTMLButtonElement>("button[type='submit']")?.disabled).toBe(true);
     flushSync(() => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     await settle();
@@ -247,18 +247,32 @@ describe("workflow Test Run setup", () => {
     const onStart = vi.fn(async () => testRunView);
     const container = renderPanel({ onStart });
     await settle();
-    const changed = draft();
-    changed.state.inputs = [{ referenceKey: "input-order", name: "orderId", displayName: "Edited Order ID", type: { alias: "String", collectionKind: "Single" }, isRequired: true }];
+    const changed = changedDraft();
     flushSync(() => active!.root.render(<WorkflowTestDrivePanel {...panelProps({ draft: changed, onStart })} />));
 
-    expect(container.textContent).toContain("Draft changed");
+    expect(container.textContent).toContain("The workflow changed");
     expect(container.querySelector<HTMLButtonElement>("button[type='submit']")?.disabled).toBe(true);
     expect(onStart).not.toHaveBeenCalled();
     const refresh = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Refresh setup")!;
     flushSync(() => refresh.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await settle();
     expect(publishingMocks.getOptions.mock.calls.length).toBeGreaterThan(1);
-    expect(container.textContent).not.toContain("Draft changed");
+    expect(container.textContent).not.toContain("The workflow changed");
+  });
+
+  it("opens with the latest workflow and keeps the answers given before it changed", async () => {
+    let savedState: WorkflowTestDriveSetupState | null = null;
+    const onSetupStateChange = (state: WorkflowTestDriveSetupState) => { savedState = state; };
+    let container = renderPanel({ onSetupStateChange });
+    await settle();
+    changeValue(container.querySelector<HTMLInputElement>(".wf-run-input-list input")!, "order-7");
+    unmountCurrent();
+
+    container = renderPanel({ draft: changedDraft(), setupState: savedState, onSetupStateChange });
+    await settle();
+    expect(container.textContent).toContain("Edited Order ID");
+    expect(container.textContent).not.toContain("The workflow changed");
+    expect(container.querySelector<HTMLInputElement>(".wf-run-input-list input")!.value).toBe("order-7");
   });
 
   it("defaults to the first trigger and its declared default mode", async () => {
@@ -316,13 +330,15 @@ describe("workflow Test Run setup", () => {
     await settle();
     changeSelect(container.querySelector<HTMLSelectElement>("select")!, selection);
 
+    const changed = changedDraft();
+    flushSync(() => active!.root.render(<WorkflowTestDrivePanel {...panelProps({ draft: changed, onSetupStateChange })} />));
     const refresh = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Refresh setup")!;
     flushSync(() => refresh.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await settle();
     expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe(selection);
 
     unmountCurrent();
-    container = renderPanel({ setupState: savedState, onSetupStateChange });
+    container = renderPanel({ draft: changed, setupState: savedState, onSetupStateChange });
     await settle();
     expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe(selection);
   });
@@ -333,6 +349,7 @@ describe("workflow Test Run setup", () => {
     changeSelect(container.querySelector<HTMLSelectElement>("select")!, "trigger:custom-option");
     publishingMocks.getOptions.mockResolvedValue({ options: [{ ...customOption, optionId: "remaining-option" }] });
 
+    flushSync(() => active!.root.render(<WorkflowTestDrivePanel {...panelProps({ draft: changedDraft() })} />));
     const refresh = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Refresh setup")!;
     flushSync(() => refresh.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await settle();
@@ -397,14 +414,13 @@ describe("workflow Test Run setup", () => {
     expect(update[5]).toBe("The trigger action could not be sent. The Test Run preparation remains available.");
     expect(JSON.stringify(update)).not.toContain("secret-token");
 
-    flushSync(() => active!.root.render(<WorkflowRuntimePanel testRun={{
+    flushSync(() => active!.root.render(<TestRunPanel testRun={{
       draftSignature: update[0],
       view: update[1],
       startLabel: update[2],
       workflowInputNames: update[3],
       driverActionError: update[5]
     }} onOpenRun={vi.fn()} />));
-    expect(container.querySelector(".wf-runtime-details button[aria-expanded]")?.textContent).toContain("Run details");
     expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("Trigger prepared");
     expect(container.textContent).toContain("The trigger action could not be sent.");
   });
@@ -650,6 +666,12 @@ function draft(overrides: Partial<WorkflowDraft> = {}): WorkflowDraft {
     validationErrors: [],
     ...overrides
   };
+}
+
+function changedDraft() {
+  const changed = draft();
+  changed.state.inputs = [{ referenceKey: "input-order", name: "orderId", displayName: "Edited Order ID", type: { alias: "String", collectionKind: "Single" }, isRequired: true }];
+  return changed;
 }
 
 function changeValue(element: HTMLInputElement, value: string) {

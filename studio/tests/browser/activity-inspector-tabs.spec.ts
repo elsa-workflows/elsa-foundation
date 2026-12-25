@@ -59,17 +59,16 @@ test("activity Inspector tabs keep fixed context, scroll independently, and surv
   await outputs.click();
   const outerTabs = page.getByRole("tablist", { name: "Inspector panel tabs" });
   await expect(outerTabs.getByRole("tab", { name: "Inspector" })).toBeVisible();
-  await expect(outerTabs.getByRole("tab", { name: "Runtime" })).toBeVisible();
-  await expect(outerTabs.getByRole("tab", { name: "Artifacts" })).toBeVisible();
-  for (const name of ["Inspector", "Runtime", "Artifacts"] as const) {
+  await expect(outerTabs.getByRole("tab", { name: "Test run" })).toBeVisible();
+  for (const name of ["Inspector", "Test run"] as const) {
     const tab = outerTabs.getByRole("tab", { name });
     await expect(tab).toHaveAttribute("title", name);
     const label = tab.locator("span").last();
     expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   }
-  await outerTabs.getByRole("tab", { name: "Runtime" }).click();
-  await expect(inspector.getByLabel("runtime panel")).toBeVisible();
-  await outerTabs.getByRole("tab", { name: "Runtime" }).press("Home");
+  await outerTabs.getByRole("tab", { name: "Test run" }).click();
+  await expect(inspector.getByLabel("test-run panel")).toBeVisible();
+  await outerTabs.getByRole("tab", { name: "Test run" }).press("Home");
   await expect(outerTabs.getByRole("tab", { name: "Inspector" })).toBeFocused();
   await expect(outerTabs.getByRole("tab", { name: "Inspector" })).toHaveAttribute("aria-selected", "true");
   await expect(outputs).toHaveAttribute("aria-selected", "true");

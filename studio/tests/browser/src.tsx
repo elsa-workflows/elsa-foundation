@@ -21,7 +21,7 @@ import { WorkflowLazyBoundary } from "../../../extensions/Workflows/studio/Elsa.
 import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbarFrame } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
 import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { ListTree, Package, Play } from "lucide-react";
+import { ListTree, Play } from "lucide-react";
 import { PanelTabList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/PanelTabList";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
@@ -897,7 +897,7 @@ const activityInspectorTabSlots: ChildSlot[] = [{
 }];
 
 function ActivityInspectorTabsFixture() {
-  const [activeOuterPanel, setActiveOuterPanel] = useState<"inspector" | "runtime" | "artifacts">("inspector");
+  const [activeOuterPanel, setActiveOuterPanel] = useState<"inspector" | "test-run">("inspector");
   const [activeTabId, setActiveTabId] = useState<React.ComponentProps<typeof InspectorPanel>["activeTabId"]>("inputs");
   const [activity, setActivity] = useState(activityInspectorTabNode);
   const [presentation, setPresentation] = useState({
@@ -919,11 +919,10 @@ function ActivityInspectorTabsFixture() {
             label="Inspector panel tabs"
             tabs={[
               { id: "inspector", title: "Inspector", order: 0, icon: <ListTree size={15} />, render: () => null },
-              { id: "runtime", title: "Runtime", order: 5, icon: <Play size={15} />, render: () => null },
-              { id: "artifacts", title: "Artifacts", order: 10, icon: <Package size={15} />, render: () => null }
+              { id: "test-run", title: "Test run", order: 5, icon: <Play size={15} />, render: () => null }
             ]}
             activeTabId={activeOuterPanel}
-            onSelect={tabId => setActiveOuterPanel(tabId as "inspector" | "runtime" | "artifacts")}
+            onSelect={tabId => setActiveOuterPanel(tabId as "inspector" | "test-run")}
           />
         </div>
         {activeOuterPanel === "inspector" ? (
@@ -961,7 +960,7 @@ function ActivityInspectorTabsFixture() {
           />
         ) : (
           <section aria-label={`${activeOuterPanel} panel`} style={{ padding: "12px" }}>
-            {activeOuterPanel === "runtime" ? "Runtime inspector panel" : "Artifacts inspector panel"}
+            Test run
           </section>
         )}
       </aside>

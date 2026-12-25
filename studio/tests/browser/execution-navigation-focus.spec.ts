@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openExecutionInputs, openRunData } from "./executionDetails";
+import { openExecutionInputs, openActivityValues } from "./executionDetails";
 import { isActivityHeadingReadable } from "../visibleContent";
 
 for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
@@ -13,7 +13,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true })
       : page.getByLabel("Workflow canvas", { exact: true });
     await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-    if (host === "editor") await openRunData(page);
+    if (host === "editor") await openActivityValues(page);
     const details = page.getByRole("complementary", { name: host === "instance" ? "Run details panel" : "Inspector", exact: true });
     const chooser = details.locator(".wf-execution-choice");
     const next = details.getByRole("button", { name: "Next activity execution", exact: true });

@@ -121,7 +121,7 @@ const deferredHeavySurfaces = [
 const excludedFromDefinitionsLanding = deferredHeavySurfaces.filter(name => name !== "WorkflowDefinitions");
 const deferredInspectorSharedChunks = ["conversionSettings"];
 const variableTargetPickerMarker = "Loading visible variables… The current target is preserved.";
-const testDriveSetupMarker = "Test the captured draft with workflow inputs and one selected start.";
+const testDriveSetupMarker = "The workflow changed. Refresh the setup to test the latest version.";
 const testDriveControlsMarker = "No supported waits are active on this Test Run.";
 const testDriveHttpActionMarker = "The prepared HTTP action did not contain a safe server-relative URL.";
 const createWorkflowDialogMarker = "What should this workflow do?";

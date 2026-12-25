@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectRunDiagram, openExecutionInputs, openRunData } from "./executionDetails";
+import { expectRunDiagram, openExecutionInputs, openActivityValues } from "./executionDetails";
 import axe from "axe-core";
 
 for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
@@ -17,7 +17,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
     const details = host === "instance" ? page.getByRole("complementary", { name: "Run details panel", exact: true })
       : page.getByRole("complementary", { name: "Inspector", exact: true });
-    if (host === "editor") await openRunData(page);
+    if (host === "editor") await openActivityValues(page);
     if (host === "editor") await expect(details).toContainText("Choose a recorded execution");
     const chooser = details.locator(".wf-execution-choice");
     await expect(chooser).toContainText("10 recorded executions");
@@ -67,12 +67,12 @@ for (const host of ["editor", "instance"]) test(`keeps the occurrence chooser sc
   if (host === "editor") {
     await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-    await openRunData(page);
   }
   const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
   if (host === "instance") await expectRunDiagram(page, "tabs");
   await expect(canvas).toBeVisible();
   await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).press("Enter");
+  if (host === "editor") await openActivityValues(page);
   const chooser = page.locator(".wf-execution-choice");
   await chooser.press("Enter");
   await page.getByRole("list", { name: "Recorded activity executions", exact: true }).getByRole("button", { name: /^Execution 1 / }).press("Enter");

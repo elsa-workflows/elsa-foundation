@@ -1,4 +1,4 @@
-import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioAlert, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import "./workflowTestDrive.css";
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
@@ -50,7 +50,7 @@ export function WorkflowTestDrivePanel({
   onStart(snapshot: WorkflowDraft, inputs: WorkflowExecutionInputs, start: WorkflowTestRunStart, label: string, inputNames: string[], onStarted?: (view: WorkflowTestRunView) => Promise<void>): Promise<WorkflowTestRunView | null>;
   onUpdateRun(signature: string, view: WorkflowTestRunView, startLabel: string, inputNames: string[], actionResult?: { contributionId: string; value: { kind: string; [key: string]: unknown } }, actionError?: string): void;
 }) {
-  const [snapshot, setSnapshot] = useState<TestDriveSnapshot>(() => setupState?.snapshot ?? capture(draft));
+  const [snapshot, setSnapshot] = useState<TestDriveSnapshot>(() => setupState?.snapshot.signature === getDraftSignature(draft) ? setupState.snapshot : capture(draft));
   const [options, setOptions] = useState<WorkflowTestRunOption[]>([]);
   const [inputContract, setInputContract] = useState<WorkflowTestRunInputContract | null>(null);
   const [optionDiagnostics, setOptionDiagnostics] = useState<{ code: string; message: string; nodeId?: string | null }[]>([]);
@@ -60,6 +60,7 @@ export function WorkflowTestDrivePanel({
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(() => setupState?.selectedOptionId ?? null);
   const [selectedModeId, setSelectedModeId] = useState(() => setupState?.selectedModeId ?? "");
+  const heading = useRef<HTMLHeadingElement>(null);
   const selectedOptionIdRef = useRef(selectedOptionId);
   const selectedModeIdRef = useRef(selectedModeId);
   selectedOptionIdRef.current = selectedOptionId;
@@ -140,6 +141,8 @@ export function WorkflowTestDrivePanel({
   }, [context, reloadKey, snapshot]);
 
   const refresh = () => {
+    // The button leaves with the message that asked for it.
+    heading.current?.focus();
     setLoading(true);
     if (testRunSetupUnavailable) invalidateApiCapabilityCache(context);
     setSnapshot(capture(draft));
@@ -233,18 +236,14 @@ export function WorkflowTestDrivePanel({
         ? "This start option has no available modes."
         : "";
 
+  const refreshButton = <StudioButton size="sm" onClick={refresh} disabled={busy || loading}>Refresh setup</StudioButton>;
+
   return (
     <div className="wf-test-drive-panel">
-      <div className="wf-test-drive-heading">
-        <div>
-          <h3>Test Run setup</h3>
-          <p>Test the captured draft with workflow inputs and one selected start.</p>
-        </div>
-        <StudioButton onClick={refresh} disabled={busy || loading}>Refresh setup</StudioButton>
-      </div>
-      {isStale ? <div className="wf-test-drive-stale" role="status">Draft changed · Refresh setup to capture the latest version.</div> : null}
+      <h3 ref={heading} tabIndex={-1}>Test run setup</h3>
+      {isStale ? <StudioAlert>The workflow changed. Refresh the setup to test the latest version. {refreshButton}</StudioAlert> : null}
       <p className="wf-test-drive-environment">Test Run uses the connected environment. Workflow activities can still produce real side effects.</p>
-      {loadError ? <div className="wf-test-drive-error" role="alert">{loadError}</div> : null}
+      {loadError ? <StudioAlert tone="danger">{loadError} {isStale ? null : refreshButton}</StudioAlert> : null}
       {optionDiagnostics.length ? <ul className="wf-test-drive-diagnostics" aria-label="Start diagnostics">{optionDiagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${diagnostic.nodeId ?? index}`}><strong>{diagnostic.code}</strong> {diagnostic.message}{diagnostic.nodeId ? <span> · Node {diagnostic.nodeId}</span> : null}</li>)}</ul> : null}
       {options.some(option => option.isAvailable === false) ? <ul className="wf-test-drive-diagnostics" aria-label="Unavailable starts">{options.filter(option => option.isAvailable === false).map(option => <li key={option.optionId}><strong>{option.label}</strong>{option.nodeId ? ` · Node ${option.nodeId}` : ""}{option.reason ? ` · ${option.reason}` : " · Unavailable"}</li>)}</ul> : null}
       {loading ? <p role="status">Loading available starts…</p> : null}
@@ -338,7 +337,7 @@ export function WorkflowTestDrivePanel({
         ) : null}
         {actionError ? <div className="wf-test-drive-error" role="alert">{actionError}</div> : null}
         <div className="wf-test-drive-actions">
-          <button type="submit" disabled={busy || loading || isStale || Boolean(loadError) || triggerUnavailable || !snapshot.draft.state.rootActivity}>{busy ? "Starting…" : editor?.startLabel ?? "Start Test Run"}</button>
+          <StudioButton type="submit" variant="primary" disabled={busy || loading || isStale || Boolean(loadError) || triggerUnavailable || !snapshot.draft.state.rootActivity}>{busy ? "Starting…" : editor?.startLabel ?? "Start Test Run"}</StudioButton>
         </div>
       </form>
       </Suspense>

@@ -2,11 +2,12 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Wait for the actual inspector surface before deciding which nested data tab to open. */
 async function openExecutionData(scope: Page | Locator) {
-  const runData = scope.getByRole("tab", { name: "Run data", exact: true });
+  // The workflow editor folds the values of an activity away until they are asked for.
+  const values = scope.getByRole("button", { name: /^Values of / });
   const historyViews = scope.getByRole("tablist", { name: "Activity execution views", exact: true });
   const details = scope.getByRole("tablist", { name: "Activity execution details", exact: true });
-  await expect(runData.or(historyViews).or(details).first()).toBeVisible();
-  if (await runData.isVisible() && await runData.getAttribute("aria-selected") !== "true") await runData.click();
+  await expect(values.or(historyViews).or(details).first()).toBeVisible();
+  if (await values.isVisible() && await values.getAttribute("aria-expanded") !== "true") await values.click();
   await expect(historyViews.or(details).first()).toBeVisible();
   if (await historyViews.isVisible()) await historyViews.getByRole("tab", { name: "Data", exact: true }).click();
   await expect(details).toBeVisible();
@@ -18,12 +19,10 @@ export async function openExecutionInputs(scope: Page | Locator) {
   await (await openExecutionData(scope)).getByRole("tab", { name: "Inputs", exact: true }).click();
 }
 
-/** The editor inspector keeps run data on its Run data tab (#4903). */
-export async function openRunData(page: Page) {
-  const activity = page.getByRole("tab", { name: "Activity", exact: true });
-  if (await activity.count() && await activity.getAttribute("aria-selected") !== "true") await activity.click();
-  const runData = page.getByRole("tab", { name: "Run data", exact: true });
-  if (await runData.count() && await runData.getAttribute("aria-selected") !== "true") await runData.click();
+/** Opens what the test run recorded for the activity that is selected in the workflow editor. */
+export async function openActivityValues(page: Page) {
+  const values = page.getByRole("button", { name: /^Values of / });
+  if (await values.getAttribute("aria-expanded") !== "true") await values.click();
 }
 
 /** Activity output evidence lives in the Outputs tab of the activity execution details (#4903). */

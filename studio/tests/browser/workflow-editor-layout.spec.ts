@@ -17,15 +17,14 @@ for (const width of [390, 768, 1280]) test(`canvas, activity list and inspector 
   await expect(activities).toBeHidden();
 
   await page.getByRole("button", { name: "Test run", exact: true }).click();
-  await expect(inspector.getByRole("tab", { name: "Test Run", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(inspector.getByRole("tab", { name: "Runtime", exact: true })).toBeVisible();
+  await expect(inspector.getByRole("tab", { name: "Test run", exact: true })).toHaveAttribute("aria-selected", "true");
   // Only the open tab shows its content.
   await expect(inspector.getByRole("tabpanel").filter({ visible: true })).toHaveCount(1);
   // The canvas became smaller and still shows the activity.
   await expect(node).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await inspectorCloser(page).click();
-  await expect(inspector.getByRole("tab", { name: "Test Run", exact: true })).toBeHidden();
+  await expect(inspector.getByRole("tab", { name: "Test run", exact: true })).toBeHidden();
 });
 
 test("a block can be created on a phone, and closing the dialog leads back to the button", async ({ page }) => {
