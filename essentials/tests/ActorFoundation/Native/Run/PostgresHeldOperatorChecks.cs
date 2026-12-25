@@ -494,7 +494,7 @@ internal static class PostgresHeldOperatorChecks
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("""DELETE FROM "elsa_engine_journal" WHERE "Actor" """.TrimEnd(), StringComparison.Ordinal) &&
+            if (command.CommandText.Contains("DELETE FROM \"elsa_engine_journal\"", StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref BeforeScrub, null) is { } change)
                 await change();
             return result;
