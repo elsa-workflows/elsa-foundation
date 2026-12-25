@@ -198,7 +198,7 @@ public sealed partial class EfStore
 
     internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
-        // A suspended root takes only an operator's Terminate or its parent's input. A step's own Cancel (#6739) comes from
+        // A suspended root takes only an operator's Terminate or its parent's. A step's own Cancel (#6739) comes from
         // ordinary inputs, which wait until the root resumes.
         var terminated = turn.Status == InstanceStatus.Cancelled &&
             (turn.OperatorTermination || turn.Inputs is [{ FoundationRootChildInput: true }]);

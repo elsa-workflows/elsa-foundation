@@ -156,6 +156,12 @@ internal static class InlineRootPromotionChecks
                 var cancelledRecall = Recalling("cancelled", true, Wf.Node<CancelNow>("last"));
                 var finishedRecall = Recalling("finished", true, Wf.SetOutput("last", "result", "finished"));
                 var faultedRecall = Recalling("faulted", true, Wf.Node<FaultNow>("last"));
+                // The run waits for one of the children its cancelling turn starts, and not for the other.
+                Workflow StartingChild(string name, bool wait) => new("inline-cancelled-" + name, TestWf.Sequence("run", TestWf.Delay("short", 50),
+                    TestWf.Parallel("fork", null, TestWf.Dispatch("dispatch", "inline-selected-child", wait: wait), Wf.Node<CancelNow>("cancel-now"))))
+                    { ExecutableSelection = "private-125-cancelled-" + name };
+                var cancelledAttached = StartingChild("attached", wait: true);
+                var cancelledDetached = StartingChild("detached", wait: false);
                 var waitingRecall = Recalling("waiting", true, TestWf.Event("last", "no-message"));
                 var selectedChild = new Workflow("inline-selected-child", Wf.SetOutput("child", "value", "selected inline child"))
                     { ExecutableSelection = "private-125-child" };
@@ -182,6 +188,7 @@ internal static class InlineRootPromotionChecks
                     { ExecutableSelection = "private-125-mixed-mailbox" };
                 Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, parent,
                     cancelledRecallInMemory, finishedRecallInMemory, cancelledRecall, finishedRecall, faultedRecall, waitingRecall,
+                    cancelledAttached, cancelledDetached,
                     parkWorkflow, initialParkWorkflow, orderedParkWorkflow, shortJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
@@ -596,6 +603,21 @@ internal static class InlineRootPromotionChecks
                         await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
                         await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
                         $"a first turn that a step cancels while withdrawing its own wait ends Cancelled without a write ({await withdrawn.Outcome}, {await beside.Outcome})");
+
+                    // A child the cancelling turn starts and waits for never starts, so nothing is left to store. One it does not
+                    // wait for is born in the commit that records the cancelled run.
+                    var attachedStart = QueueExpected("cancelled-attached", cancelledAttached, 2);
+                    var detachedStart = QueueExpected("cancelled-detached", cancelledDetached, 2);
+                    await WaitForAsync(Task.WhenAll(attachedStart.Outcome, detachedStart.Outcome));
+                    Check(await attachedStart.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Cancelled) &&
+                        await physical.ReadFirstRootAsync(scope.Tenant, attachedStart.Reference.Id, token) is null,
+                        $"a run that a step cancels as it starts a child it waits for leaves no record ({await attachedStart.Outcome})");
+                    var detachedRow = await physical.ReadFirstRootAsync(scope.Tenant, detachedStart.Reference.Id, token);
+                    Check(await detachedStart.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Cancelled) &&
+                        detachedRow is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
+                        checkpoints.GetValueOrDefault(detachedRow.Actor.Id)?.FoundationRootChildSends is [{ Start.Parent: null }] &&
+                        await HasChildBirthAsync(childOffers[detachedStart.Reference.Id].Offer.Actor, token),
+                        $"a run that a step cancels as it starts a detached child commits with that child ({await detachedStart.Outcome})");
                 }
 
                 // A turn can recall a timer that an earlier turn of its run sent while the run was in memory (#6923). That timer has

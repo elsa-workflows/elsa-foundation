@@ -19,8 +19,8 @@ let container: HTMLElement; let root: Root;
 beforeEach(() => { container = document.createElement("div"); document.body.append(container); root = createRoot(container); });
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); });
 
-async function openDialog(postJson: ReturnType<typeof vi.fn>) {
-  const getJson = vi.fn(async (path: string) => !path.includes("user-task-targets") ? task : path.includes("skip=0") ? firstPage : secondPage);
+async function openDialog(postJson: ReturnType<typeof vi.fn>, laterPage = async (_path: string) => secondPage) {
+  const getJson = vi.fn(async (path: string) => !path.includes("user-task-targets") ? task : path.includes("skip=0") ? firstPage : laterPage(path));
   const api = { notifications: { notify: vi.fn() }, backend: { http: { getJson, postJson } },
     backendSession: { capabilities: { capabilities: [{ id: "elsa.api.user-tasks", contractVersion: "1", links }] } } } as unknown as ElsaStudioModuleApi;
   flushSync(() => root.render(<TaskDetail api={api} id="task" identity={manager} />));
@@ -57,4 +57,23 @@ it("reads further people and groups on request", async () => {
   press(button("More choices"));
   await vi.waitFor(() => expect(names()).toEqual(["Select a person or group", "Bob Builder", "Carol", "Finance"]));
   expect(button("More choices")).toBeUndefined();
+});
+
+it("keeps the chosen person when a later page fails and is asked for again", async () => {
+  const thirdPage = { users: [{ id: "a3f0", name: "Dave" }], groups: [], moreUsers: false, moreGroups: false };
+  let failed = false;
+  await openDialog(vi.fn(), async path => {
+    if (path.includes("skip=100")) return { ...secondPage, moreUsers: true };
+    if (failed) return thirdPage;
+    failed = true;
+    throw new Error("The directory is unavailable.");
+  });
+  press(button("More choices"));
+  await vi.waitFor(() => expect(names()).toContain("Carol"));
+  choose("Carol");
+  press(button("More choices"));
+  await vi.waitFor(() => expect(button("Retry loading people and groups")).toBeTruthy());
+  press(button("Retry loading people and groups"));
+  await vi.waitFor(() => expect(names()).toContain("Dave"));
+  expect(picker().selectedOptions[0].textContent).toBe("Carol");
 });

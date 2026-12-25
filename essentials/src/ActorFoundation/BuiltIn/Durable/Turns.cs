@@ -322,7 +322,7 @@ public sealed class TurnOutcome(string instance)
     internal bool ConvertsHeldJobResult(Delivery item) => item.IsWorkerJobCompletion && !item.Message.FoundationJobResult &&
         !Cancelled.Contains(item.Message.InboxKey);
 
-    /// <summary>The cancelled messages the store has a row of. The others only ever were in memory, and the worker forgets them.</summary>
+    /// <summary>The cancelled messages that may have a row. The turn knows the others were only ever in memory, and the worker forgets them.</summary>
     internal IEnumerable<InboxKey> CancelledRows => Cancelled.Where(key => !Volatile.Contains(key));
 
     internal bool Durable => Window is not null || Replied.Exists(r => r.Rpc) || !InMemory && (Row is not null || Journal is not null || CancelledRows.Any() || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
