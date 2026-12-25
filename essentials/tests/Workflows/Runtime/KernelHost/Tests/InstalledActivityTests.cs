@@ -573,8 +573,7 @@ public sealed class InstalledActivityTests
         var leaf = Node("leaf", RequiredProjectionAlias, [Literal("Json", result, "String")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var recoveryNode = Assert.Single(Native.NativeRecoveryMaterial.Describe(workflow)["nodes"]!.AsArray());
-        Assert.Equal(new[] { "kind", "contact.name" }, recoveryNode!["Hosted"]!["RequiredPaths"]!.Deserialize<string[]>());
+        Assert.Equal(["kind", "contact.name"], workflow.Nodes["leaf"].Hosted!.RequiredResultPaths.Select(path => path.Path));
         var invoker = new RegisteredLeafInvocation();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions

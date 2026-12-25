@@ -325,7 +325,7 @@ public sealed class ConversionTests
         var canonical = Native.NativeRecoveryMaterial.Describe(Mapped(Plan("Double", "Any", ValueConversionOperation.CanonicalAny))).ToJsonString();
 
         Assert.DoesNotContain("Conversion", plain, StringComparison.Ordinal);
-        Assert.Contains("\"Kind\":\"Kernel.Native.ConvertedBinding\"", text, StringComparison.Ordinal);
+        Assert.Contains("\"Kind\":\"ConvertedBinding\"", text, StringComparison.Ordinal);
         Assert.Contains("\"CaptureConversions\":{\"out\":{", text, StringComparison.Ordinal);
         Assert.NotEqual(text, canonical);
     }

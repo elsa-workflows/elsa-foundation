@@ -3,8 +3,13 @@ using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
 
-// A conservative exact-declaration/direct-CLR-module fence for this in-memory experiment, not source installation,
-// executable dependency-closure identity, a product fingerprint or cross-binary rollout qualification.
+/// <summary>
+/// Describes a workflow, so that a step saved with its inputs runs again only on the workflow it was saved for.
+/// </summary>
+/// <remarks>
+/// A run outlives the build that saved it, so this holds only what the published workflow says. What comes from the build
+/// or from an installed activity, such as a module id, an outcome the activity gained or a message, may change in an upgrade.
+/// </remarks>
 internal static class NativeRecoveryMaterial
 {
     internal static JsonObject Describe(Workflow workflow)
@@ -45,36 +50,38 @@ internal static class NativeRecoveryMaterial
     {
         null => null,
         HostExpressionBinding h => DescribeHost(h),
-        ConvertedBinding c => new JsonObject { ["Kind"] = c.GetType().FullName, ["Source"] = DescribeBinding(c.Source), ["Conversion"] = Values.From(c.Conversion), ["Part"] = c.Part },
-        _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
+        ConvertedBinding c => new JsonObject { ["Kind"] = c.GetType().Name, ["Source"] = DescribeBinding(c.Source), ["Conversion"] = Values.From(c.Conversion), ["Part"] = c.Part },
+        _ => new JsonObject { ["Kind"] = b.GetType().Name, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
     };
 
     private static JsonObject DescribeHost(HostExpressionBinding h)
     {
         var material = new JsonObject
         {
-            ["Kind"] = h.GetType().FullName,
+            ["Kind"] = h.GetType().Name,
             ["Language"] = h.Language, ["Text"] = h.Text, ["ResultType"] = h.ResultType, ["Options"] = h.Options?.DeepClone(),
             ["Parameters"] = new JsonArray(h.Parameters.Select(p => (JsonNode?)new JsonObject { ["Name"] = p.Name, ["Value"] = DescribeBinding(p.Value) }).ToArray()),
         };
         // What the expression may read by a computed name decides what it yields; one without such reads describes as before.
-        // A refused read has no variable. Why it is refused is host wording, which may change without changing a run.
-        if (h.VariableReads is { } reads)
-            material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable }).ToArray());
+        if (h.VariableReads is { } reads) material["VariableReads"] = DescribeReads(reads);
         if (h.BoundaryResultType is { } type)
             material["BoundaryResultType"] = JsonNode.Parse(type.GetRawText());
         return material;
     }
 
+    // A refused read has no variable. Why it is refused is host wording, which may change without changing a run.
+    private static JsonArray DescribeReads(IReadOnlyList<HostVariableRead> reads) =>
+        new(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable }).ToArray());
+
     private static JsonObject DescribeNode(Node n)
     {
         var material = JsonSerializer.SerializeToNode(new
         {
-            n.Id, Type = n.Type.AssemblyQualifiedName, Module = n.Type.Module.ModuleVersionId, n.Slot, n.External, n.Background,
+            n.Id, Type = n.Type.FullName, n.Slot, n.Background,
             Children = n.Children.Select(c => c.Id).ToArray(), n.Connections,
             Gateways = n.Gateways.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(), Captures = n.Captures.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
             Inputs = n.Inputs.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new
-                { p.Key, Kind = p.Value.GetType().FullName, Value = p.Value is HostExpressionBinding or ConvertedBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
+                { p.Key, Kind = p.Value.GetType().Name, Value = p.Value is HostExpressionBinding or ConvertedBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
         })!.AsObject();
         if (n.JobTimeout is { } timeout) material["JobTimeoutTicks"] = timeout.Ticks;
         // A capture's conversion is part of what the capture writes; a node without any describes as before.
@@ -85,19 +92,25 @@ internal static class NativeRecoveryMaterial
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);
         if (n.OutputAssignment is { } assignment) material["OutputAssignment"] = Values.From(assignment);
         // The workflow state a script may use is part of what it reads and writes (spec 1264); any other node describes as before.
-        if (n.Script is { } script) material["Script"] = Values.From(script);
-        // An installed activity is part of what a hosted node is; any other node describes as before.
-        if (n.Hosted is { } hosted) material["Hosted"] = Values.From(hosted);
+        if (n.Script is { } script) material["Script"] = new JsonObject
+        {
+            ["Variables"] = DescribeReads(script.Variables), ["ReadOnly"] = Values.From(script.ReadOnly), ["WorkflowState"] = script.WorkflowState
+        };
+        // Which installed activity a hosted node runs, and how the workflow binds it.
+        if (n.Hosted is { } hosted)
+        {
+            var described = new JsonObject
+            {
+                ["Activity"] = hosted.Activity, ["PinnedVersion"] = hosted.PinnedVersion, ["ResultRequired"] = hosted.ResultRequired
+            };
+            if (hosted.ProtectedInputs is { Count: > 0 } protectedInputs) described["ProtectedInputs"] = Values.From(protectedInputs);
+            if (hosted.Secrets is { } secrets) described["Secrets"] = Values.From(secrets.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray());
+            material["Hosted"] = described;
+        }
         if (n.WorkflowReferencePins.Count != 0)
             material["WorkflowReferencePins"] = Values.From(n.WorkflowReferencePins.OrderBy(pin => pin.Key, StringComparer.Ordinal).ToArray());
         // An installed composite's compiled structure is part of what it is (spec 1265); any other node has none.
         if (n.Structure is { } structure) material["Structure"] = structure.DeepClone();
-        if (n.CompositeStartChildren.Count != 0)
-            material["CompositeStartChildren"] = Values.From(n.CompositeStartChildren.Select(child => child.Id).ToArray());
-        if (n.CompositeDirectStarts.Count != 0)
-            material["CompositeDirectStarts"] = Values.From(n.CompositeDirectStarts.Select(child => child.Id).ToArray());
-        if (n.CompositeScheduledStartPaths.Count != 0)
-            material["CompositeScheduledStartPaths"] = Values.From(n.CompositeScheduledStartPaths.Select(child => child.Id).ToArray());
         return material;
     }
 }
