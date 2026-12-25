@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { createNotificationController, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -20,8 +21,8 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false 
 const storage = "workflow-template-fixture";
 const read = () => JSON.parse(localStorage.getItem(storage) ?? "[]") as WorkflowTemplate[];
 const navigation = getStudioNavigation([
-  { id: "home", label: "Home", path: "/dashboard", placement: "main", order: 10 },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main", order: 20 }
+  { id: "home", label: "Home", path: "/dashboard", placement: "home", order: 10 },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build", order: 20 }
 ]);
 const panels = new URLSearchParams(location.search).has("bottom-panel") ? [
   { id: "console", title: "Console", component: () => <p>Console stream connected.</p> },
@@ -91,7 +92,7 @@ export function WorkflowTemplatesFixture() {
     if (new URLSearchParams(window.location.search).has("bottom-panel")) url.searchParams.set("bottom-panel", "");
     window.history.pushState({}, "", url); window.dispatchEvent(new PopStateEvent("popstate"));
   };
-  return <ShellFrame navigation={navigation} panels={panels} path="/workflows/templates" title="Workflow templates" backendBaseUrl="https://backend.example/" onNavigate={() => undefined}>
+  return <ShellFrame navigation={navigation} panels={panels} path="/workflows/templates" title="Workflow templates" onNavigate={() => undefined}>
     <QueryClientProvider client={queryClient}>
       {created ? <><h1>Workflow created</h1><output data-testid="created-document">{localStorage.getItem("created-template-workflow")}</output></> :
         new URLSearchParams(window.location.search).has("source-workflow") ? <Suspense fallback={<p role="status">Loading workflow designer…</p>}><WorkflowEditor {...props} definitionId="definition-1" autosaveEnabledByDefault={false} onBack={() => navigate("/workflows/templates")} /></Suspense> :

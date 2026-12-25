@@ -192,7 +192,7 @@
   }
 }
 
-/* The workflow toolbar lays out by the width of the editor that holds it, which the shell's sidebar or an embedding
+/* The workflow toolbar lays out by the width of the editor that holds it, which the shell's page list or an embedding
    host changes independently of the viewport. Its action group is about 620px wide and never shrinks on one row, so
    the status keeps a guaranteed share of that row, or a fixed share of the title's row. Its width never depends on
    its text, so nothing moves as the status changes. A warning always gets a full row, so it is never cut off

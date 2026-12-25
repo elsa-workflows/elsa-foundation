@@ -190,7 +190,6 @@ export function register(api: ElsaStudioModuleApi) {
     path: "/diagnostics/open-telemetry",
     activePathPrefix: "/diagnostics/open-telemetry",
     order: 880,
-    iconColor: "var(--studio-success-fg)",
     parentId: "diagnostics"
   });
 

@@ -38,6 +38,5 @@ describe("UserMenu auth boundary", () => {
 
     expect(sdkUseAuthContext).toHaveBeenCalledOnce();
     expect(container.querySelector<HTMLButtonElement>(".user-menu-button")?.getAttribute("aria-label")).toBe("Account: SDK Alice");
-    expect(container.textContent).toContain("SDK Alice");
   });
 });

@@ -1040,7 +1040,7 @@ async function workflow() {
   await approve(proposal, "workflow");
   if (config.journey === "client-binding-removed") {
     // Navigate with native SPA routing: the open assistant survives while the editor binding is disposed.
-    await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
+    await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
     await expect(activity).toHaveCount(0);
     const execution = responseFor("/execute"), acknowledged = responseFor("/acknowledgements");
     await proposal.getByRole("button", { name: "Apply", exact: true }).click();
@@ -1254,10 +1254,15 @@ async function rendererUnavailable() {
   await screenshot("renderer-fallback");
 }
 
+async function openFeatures() {
+  await page.getByRole("button", { name: "Search or jump to a page", exact: true }).click();
+  await page.getByRole("combobox", { name: "Page", exact: true }).fill("Features");
+  await page.getByRole("option").filter({ has: page.getByText("Features", { exact: true }) }).click();
+}
+
 async function navigateToWorkflows() {
-  const workflows = page.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Workflows", exact: true });
-  if (!await workflows.isVisible()) await page.getByRole("button", { name: "Build", exact: true }).click();
-  await workflows.click();
+  await page.getByRole("navigation", { name: "Areas", exact: true }).getByText("Build", { exact: true }).click();
+  await page.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Workflows", exact: true }).click();
 }
 
 async function incompatibleModule() {
@@ -1283,8 +1288,8 @@ async function incompatibleModule() {
   await expect(page.locator(".empty-state")).toContainText("No Studio route is registered for " + witness.route);
   await expect(page.getByRole("link", { name: "Acme status card", exact: true })).toHaveCount(0);
   await expect(page.locator(".acme-home-settings, .acme-home-card, .acme-home-result")).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
-  await expect(page.locator(".topbar h1")).toHaveText("Home");
+  await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.locator(".shell-title")).toHaveText("Home");
   await expect(page.getByTestId("acme-home-widget")).toHaveCount(0);
   const backendReference = new URL(page.url()).searchParams.get("backend");
   need(backendReference, "The prepared backend must be explicit in native Studio resource URLs.");
@@ -1302,7 +1307,7 @@ async function incompatibleModule() {
   await expect(dock().getByRole("button", { name: "Close assistant", exact: true })).toBeEnabled();
   await expect(dock().locator(".weaver-context-chip").filter({ hasText: "Acme status card" })).toHaveCount(0);
   await expect(dock().getByTestId("acme-home-result")).toHaveCount(0);
-  result.evidence.push(retain("common-studio-usable", { url: diagnosticUrl(page.url()), title: await page.locator(".topbar h1").innerText(),
+  result.evidence.push(retain("common-studio-usable", { url: diagnosticUrl(page.url()), title: await page.locator(".shell-title").innerText(),
     providerStatus: await dock().getByTestId("weaver-provider-status").innerText(), noPromptSubmitted: requests.length === 0 }));
   await screenshot("incompatible-common-studio-usable");
   await dock().getByRole("button", { name: "Close assistant", exact: true }).click();
@@ -1372,10 +1377,8 @@ async function consumedIntentRemount() {
   result.evidence.push(retain("capability-registry-remount", { sameDocument: true, automaticDockRemount: true,
     realCapabilityRead: true, originalTimeOrigin, commandId: selected.commandId, providerCalls: callsFor(selected.commandId) }));
   // Native SPA navigation keeps that consumed-intent App state until Studio feature Apply retires the document.
-  await page.getByLabel("Search Studio", { exact: true }).fill("Features");
-  await page.getByRole("navigation", { name: /^(Settings|Search results)$/ }).getByRole("link", { name: "Features", exact: true }).filter({ visible: true }).click();
-  await expect(page).toHaveURL(studioRoute("/features"));
-  await page.getByLabel("Search Studio", { exact: true }).fill("");
+  await openFeatures();
+  await expect(page).toHaveURL(studioRoute("/settings/feature-management"));
   await page.getByRole("tab", { name: "Studio", exact: true }).click();
   const tokenResponse = await page.request.get(backend + "/_elsa/identity/token");
   need(tokenResponse.status() === 200, "Normal cookie-backed Studio management token exchange failed.");
@@ -1422,13 +1425,11 @@ async function consumedIntentRemount() {
     catalogRevisionBefore: catalog.revision, catalogRevisionAfter: catalogAfter.revision,
     configurationReadbackVerified: true }));
   await expect(dock()).toHaveCount(0);
-  // Connection startup renders a temporary searchable shell. Its query is discarded
+  // Connection startup renders a temporary searchable shell. An open search is discarded
   // when the connected AppContent mounts; the launcher exists only in that ready shell.
   await expect(page.getByRole("button", { name: "Weaver", exact: true })).toBeEnabled();
-  await page.getByLabel("Search Studio", { exact: true }).fill("Features");
-  await page.getByRole("navigation", { name: /^(Settings|Search results)$/ }).getByRole("link", { name: "Features", exact: true }).filter({ visible: true }).click();
-  await expect(page).toHaveURL(studioRoute("/features"));
-  await page.getByLabel("Search Studio", { exact: true }).fill("");
+  await openFeatures();
+  await expect(page).toHaveURL(studioRoute("/settings/feature-management"));
   const bootstrap = page.waitForRequest(request => new URL(request.url()).origin === backend
     && new URL(request.url()).pathname === "/_elsa/weaver/bootstrap");
   await nativeEnter("remount-reopen-weaver", page.getByRole("button", { name: "Weaver", exact: true }), "Reopen Weaver in the new document");
@@ -1441,7 +1442,7 @@ async function consumedIntentRemount() {
     providerId: bootstrapValue.data.provider.providerId, isAvailable: bootstrapValue.data.provider.isAvailable }));
   // Features contributes no Weaver capability. Verify the new document policy before moving
   // its explicitly reopened dock to a route where any replay could run.
-  await expect(page).toHaveURL(studioRoute("/features"));
+  await expect(page).toHaveURL(studioRoute("/settings/feature-management"));
   await expect(dock().getByTestId("weaver-provider-status")).toContainText("No Weaver capabilities are enabled for this screen.");
   await expect(dock().getByLabel("Ask Weaver", { exact: true })).toBeDisabled();
   await expect(dock()).toHaveAttribute("aria-busy", "false");
@@ -1669,7 +1670,7 @@ async function workflowBatch() {
   // Nothing unsaved may be pending, or the native navigation guard keeps the editor (correctly) and nothing remounts.
   await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
   const writesBeforeRemount = owningWrites.length;
-  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   await expect(node(nodes.a), "Studio kept the editor open: its navigation guard refused to leave (unsaved or pending work), "
     + "save status '" + (await page.locator(".wf-editor-save-status").innerText().catch(() => "")) + "'").toHaveCount(0);
   need(owningWrites.length === writesBeforeRemount, "Leaving the editor for the remount wrote the owning draft.");

@@ -1,36 +1,3 @@
-.sidebar .nav-section { gap: 3px; }
-.sidebar .nav-group-panel { display: grid; gap: 3px; }
-.studio-shell .sidebar .nav-group-panel[hidden] { display: none; }
-
-.studio-shell .sidebar .nav-group-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 32px;
-  padding: 8px 12px 5px;
-  border: 0;
-  border-radius: var(--studio-radius-sm);
-  background: transparent;
-  color: var(--studio-text-muted);
-  font-family: var(--studio-font-ui);
-  font-size: var(--studio-label-size);
-  font-weight: 500;
-}
-
-.studio-shell .sidebar .nav-group-toggle:hover { color: var(--studio-nav-text); }
-.nav-group-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
-.sidebar .nav-section-group { margin-top: 10px; }
-.sidebar .nav-section a { min-height: 34px; padding: 6px 12px; gap: 10px; }
-.studio-shell .sidebar .nav-section a .nav-icon-tile { background: transparent; color: inherit; }
-.sidebar .nav-section a.active { color: var(--studio-nav-active-text); }
-.sidebar .nav-section a.active::before { opacity: 0; }
-.sidebar-settings { margin-top: auto; padding-top: 18px; }
-.sidebar-settings > .nav-section { border-top: 1px solid var(--studio-border); padding-top: 12px; }
-.sidebar .sidebar-footer { margin-top: 0; border-top: 0; padding-top: 10px; }
-
-.studio-library-header { margin-bottom: 20px; }
-
 .studio-view-navigation {
   display: flex;
   flex-wrap: wrap;
@@ -66,26 +33,6 @@
 
 .studio-view-navigation a:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 3px; }
 
-@media (min-width: 1025px) {
-  .studio-shell .sidebar { gap: 12px; padding: 20px 12px 14px; }
-  .studio-shell .sidebar-search { min-height: 34px; }
-  .studio-shell.sidebar-collapsed .nav-group-toggle { display: none; }
-  .studio-shell.sidebar-collapsed .nav-section-group { border-top: 1px solid var(--studio-border); padding-top: 12px; }
-}
-
-@media (max-width: 1024px) {
-  .sidebar .nav-group-panel { display: flex; align-items: center; }
-  .sidebar .nav-section-group { margin-top: 0; }
-  .studio-shell .sidebar .nav-group-toggle { width: auto; flex: 0 0 auto; white-space: nowrap; }
-  .sidebar .nav-group-panel { flex: 0 0 auto; }
-  .sidebar-settings { margin: 0; padding: 0; flex: 0 0 auto; }
-  .sidebar-settings > .nav-section { padding: 0; border-top: 0; }
-}
-
 @media (pointer: coarse) {
-  .studio-shell .sidebar .nav-section a,
-  .studio-shell .sidebar .nav-group-toggle,
   .studio-view-navigation a { min-height: 44px; }
-  /* The search label is its input's hit target; keep it at the same coarse minimum as the destinations. */
-  .studio-shell .sidebar-search { min-height: 44px; }
 }
