@@ -81,8 +81,7 @@ public interface ITransactionSharingEngineStore : IEngineStore
 }
 
 /// <summary>What a host reads and admits through an opened engine store.</summary>
-public sealed record EngineStoreAccess(IIngress Ingress, IActorReads Reads, IActorRetentionPolicies RetentionPolicies,
-    Func<BoundScope, ActorRef, string, CancellationToken, ValueTask<Admission>> AdmitRetentionDelete);
+public sealed record EngineStoreAccess(IIngress Ingress, IActorReads Reads, IActorRetentionPolicies RetentionPolicies);
 
 /// <summary>Runs the actors of an engine store for the lifetime of a host.</summary>
 public interface IEngineOwner : IHostedService, IAsyncDisposable;
@@ -91,8 +90,7 @@ public interface IEngineOwner : IHostedService, IAsyncDisposable;
 /// <param name="Schedule">The schedule actor, when the host serves schedules.</param>
 /// <param name="ProtectChildBirths">Runs before a turn that starts children commits.</param>
 /// <param name="InlineStarts">The host's local starts. <see cref="InlineRootRequests.CommitOwners"/> says how many owners to run.</param>
-/// <param name="RetentionWindow">How long a finished actor is kept.</param>
 /// <param name="EndProcess">Ends the process when a stuck owner cannot be stopped.</param>
 /// <param name="Jobs">How the host runs background jobs, of its own actors and of those that other hosts own.</param>
 public sealed record EngineOwnerSettings(IActorType Actor, IActorType? Schedule, ProtectChildBirthsAsync ProtectChildBirths,
-    InlineRootRequests InlineStarts, Func<ActorHeader, TimeSpan?> RetentionWindow, Action<string> EndProcess, ILoggerFactory Logs, JobWorkerSettings Jobs);
+    InlineRootRequests InlineStarts, Action<string> EndProcess, ILoggerFactory Logs, JobWorkerSettings Jobs);

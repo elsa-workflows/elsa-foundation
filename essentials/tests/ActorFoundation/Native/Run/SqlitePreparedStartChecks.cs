@@ -135,7 +135,7 @@ internal static class SqlitePreparedStartChecks
                 "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
             await using var owner = foundation.CreateHostedServiceWithAuxiliaryActor(new TerminalActor(), new Kernel.WorkflowActor.ScheduleActor(),
-                reason => throw new InvalidOperationException(reason), _ => TimeSpan.FromMilliseconds(1), fenceInBatch: fenceInBatch);
+                reason => throw new InvalidOperationException(reason), fenceInBatch: fenceInBatch);
             await owner.StartAsync(token);
 
             var request = CallAsync("same-operation", "workflow", 20_000);
@@ -186,32 +186,14 @@ internal static class SqlitePreparedStartChecks
                     !await foundation.Proofs(scope).HasStartedAsync(late.Actor, late.Issuance, token),
                 "pruning durably disarms an expired preparation before reporting absence");
 
-            var policy = await ((Contract.IActorRetentionPolicies)foundation).TryApplyRetentionPolicyAsync(
-                scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token);
-            Require(policy.Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the host configures eligibility for terminal retirement");
-            var terminal = await foundation.CreateReads().GetAsync(scope, first.Actor, token);
-            Require(terminal?.Selection is not null, "the committed root exposes an exact retirement selection");
-            Require((await foundation.AdmitRetentionDeleteAsync(scope, first.Actor, terminal!.Selection!, token)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, "ordinary retention admits deletion of the protected root");
-            while (await foundation.ConfirmPreparedStartAsync(scope, first.Actor, first.Issuance, token) != RootStartProof.BirthRetired)
-                await Task.Delay(25, token);
-            Require(await foundation.ConfirmPreparedStartAsync(ContractScopes.Bind("other"), first.Actor, first.Issuance, token) ==
-                    RootStartProof.Unresolved, "retirement proof stays bound to the original tenant");
             var oneWayTerminal = await foundation.CreateReads().GetAsync(scope, oneWayOffer.Actor, token);
-            Require(oneWayTerminal is { Header.Status: Contract.ActorStatus.Finished, Selection: { } } &&
+            Require(oneWayTerminal is { Header.Status: Contract.ActorStatus.Finished } &&
                     await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved,
                 "the one-way creator finishes on the owner and remains protected until retirement");
             await using (var proof = Open(path))
                 await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer, token);
             Require(await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
-            Require((await foundation.AdmitRetentionDeleteAsync(scope, oneWayOffer.Actor, oneWayTerminal!.Selection!, token)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, "ordinary retention admits deletion of the exact one-way root");
-            while (await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) != RootStartProof.BirthRetired)
-                await Task.Delay(25, token);
-            Require(await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
-                "the retained birth survives terminal actor retirement and receipt removal");
-
             var reads = foundation.CreateReads();
             var views = new Dictionary<string, Contract.ActorView>();
             foreach (var (kind, root) in labelled)
@@ -230,9 +212,18 @@ internal static class SqlitePreparedStartChecks
             foreach (var kind in labelled.Keys)
                 Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
                     $"a non-retired root keeps its executable present ({kind})");
-            Require((await foundation.AdmitRetentionDeleteAsync(scope, views["finish"].Header.Ref, views["finish"].Selection!, token)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, "retention admits deletion of the finished labelled root");
-            while (await foundation.Proofs(scope).HasLiveExecutableAsync("exe-finish", token) != false) await Task.Delay(25, token);
+            var policies = (Contract.IActorRetentionPolicies)foundation;
+            Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token) is
+                { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied }, "the host configures eligibility for terminal retirement");
+            await new RetentionSweepChecks(policies, new TerminalActor(), scope, () => Open(path), token).SweepAsync();
+            Require(await foundation.ConfirmPreparedStartAsync(scope, first.Actor, first.Issuance, token) == RootStartProof.BirthRetired &&
+                    await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.BirthRetired,
+                "retention deletes the protected root and the one-way root, and their births prove it");
+            Require(await foundation.ConfirmPreparedStartAsync(ContractScopes.Bind("other"), first.Actor, first.Issuance, token) ==
+                    RootStartProof.Unresolved, "retirement proof stays bound to the original tenant");
+            Require(await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
+                "the retained birth survives terminal actor retirement and receipt removal");
+            Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-finish", token) == false, "retention deletes the finished labelled root");
             Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-wait", token) == true,
                 "retiring the only root of an executable leaves it absent, and other executables stay present");
             await owner.StopAsync(token);

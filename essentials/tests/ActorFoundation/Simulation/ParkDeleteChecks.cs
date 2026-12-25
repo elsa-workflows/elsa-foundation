@@ -204,7 +204,6 @@ internal static class ParkDeleteChecks
         var payload = Json.Write(new Contract.OperatorCommand(selection));
         Request? request = null;
         Request? competing = null;
-        Request? retention = null;
         if (beforeFirstPage) admit = AdmitCompetingDeletes;
         switch (kind)
         {
@@ -246,13 +245,6 @@ internal static class ParkDeleteChecks
         if (!beforeFirstPage) await initialOwner.DisposeAsync();
         now++;
         await using var attachOwner = beforeFirstPage ? null : await Activate(attaching);
-        if (beforeFirstPage && retention is not null)
-        {
-            await DriveUntil(attaching, retention);
-            check(retention.Answer is CreationResult { Result: "NotEligible" } && Row(child) == prefixed,
-                $"{scenario}: Retention Delete cannot take over the unresolved Park");
-        }
-
         await DriveUntil(attaching, request);
         var attached = Row(child);
         if (protectsAtOpen)
@@ -282,13 +274,6 @@ internal static class ParkDeleteChecks
             check(competing!.Answer is CreationResult { Result: "InProgress", OwningOperation: "takeover-delete" } &&
                   Row(child) == attached && retainedBefore.SequenceEqual(Kept()),
                 $"{scenario}: a competing Delete reports the owning operation before protection");
-            if (!beforeFirstPage && retention is not null)
-            {
-                await DriveUntil(attaching, retention);
-                check(retention.Answer is CreationResult { Result: "InProgress", OwningOperation: "takeover-delete" } &&
-                      Row(child) == attached && retainedBefore.SequenceEqual(Kept()),
-                    $"{scenario}: Retention Delete reports the attached operation and preserves the pending page");
-            }
         }
         if (attachOwner is not null) await attachOwner.DisposeAsync();
         else await initialOwner.DisposeAsync();
@@ -324,21 +309,10 @@ internal static class ParkDeleteChecks
             .Select(row => new ParkPageCursor(row.Seq, row.Message.InboxKey)).Order().ToArray();
         void AdmitCompetingDeletes()
         {
-            if (beforeFirstPage) AdmitRetention();
             request = Ask("takeover-delete");
             if (protectsAtOpen) return;
             competing = Ask("later-delete");
-            if (!beforeFirstPage) AdmitRetention();
         }
-        void AdmitRetention()
-        {
-            retention = requests.OpenBound("retention", now + 1_000, scope.Tenant, null);
-            var accepted = store.AdmitRetentionDelete(scope.Tenant, child.Id, selection,
-                replyTo: retention.ReplyAddress("delete-takeover"));
-            check(accepted.Outcome == InMemoryStore.OperatorAdmission.Accepted,
-                $"{scenario}: Retention Delete reaches the owner for the selected mark");
-        }
-
         Worker Owner(string node) => new(node, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         async Task<IScopeActivation> Activate(Worker worker) => (await new DurableHost([worker]).ActivateAsync(0))!;

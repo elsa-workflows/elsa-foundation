@@ -45,22 +45,18 @@ internal sealed class PostgresRootListStatements : RootListStatements
     /// <summary>
     /// The statement that projects the checkpoint rows of the actors in <paramref name="actors"/>, a derived table <c>w</c>
     /// with "vId" and the header's "vType" and "vLabels" (text, null when the statement did not change the header),
-    /// "vDefinitionKey" and "vCorrelationKey". The list row follows the Instances row (deleted once retired); the header's
-    /// columns are replaced only when it is given.
+    /// "vDefinitionKey" and "vCorrelationKey". The header's columns are replaced only when it is given.
     /// </summary>
     internal static string RootListRows(string actors) => $"""
         WITH source AS MATERIALIZED (
             SELECT i."Tenant", i."Reference", i."Status",
                 i."TerminalAt" AS "EndedAt", i."TerminalRevision",
-                i."Retired", w."vType"::jsonb AS "Type", w."vLabels"::jsonb AS "Labels",
+                w."vType"::jsonb AS "Type", w."vLabels"::jsonb AS "Labels",
                 i."ParkAt", CASE WHEN i."ParkAt" IS NOT NULL THEN i."Fault" END AS "ParkFault",
                 i."ParkRevision", {ParkResolutionSql("i").Trim()} AS "ParkResolution",
                 w."vDefinitionKey" AS "DefinitionKey", w."vCorrelationKey" AS "CorrelationKey"
             FROM {actors} JOIN "elsa_engine_actor" i ON i."Id" = w."vId"
             WHERE i."Reference" IS NOT NULL
-        ), retired AS (
-            DELETE FROM "elsa_engine_actor_list" l USING source s
-            WHERE s."Retired" AND l."Tenant" = s."Tenant" AND l."Reference" = s."Reference"
         )
         INSERT INTO "elsa_engine_actor_list" AS l ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Type", "Labels",
             "ParkAt", "ParkFault", "ParkRevision", "ParkResolution", "SortAt", "DefinitionKey", "CorrelationKey")
@@ -70,7 +66,6 @@ internal sealed class PostgresRootListStatements : RootListStatements
             CASE WHEN s."Type" IS NULL THEN stored."DefinitionKey" ELSE s."DefinitionKey" END,
             CASE WHEN s."Type" IS NULL THEN stored."CorrelationKey" ELSE s."CorrelationKey" END
         FROM source s LEFT JOIN "elsa_engine_actor_list" stored ON stored."Tenant" = s."Tenant" AND stored."Reference" = s."Reference"
-        WHERE NOT s."Retired"
         ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
             "TerminalRevision" = excluded."TerminalRevision", "Type" = excluded."Type",
             "Labels" = excluded."Labels", "ParkAt" = excluded."ParkAt", "ParkFault" = excluded."ParkFault",
@@ -101,8 +96,6 @@ internal sealed class SqliteRootListStatements : RootListStatements
     private static readonly string SortedRootListRows = ListRows();
 
     private static string ListRows() => $$"""
-        DELETE FROM "elsa_engine_actor_list" WHERE EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = {0} AND i."Retired"
-            AND i."Tenant" = "elsa_engine_actor_list"."Tenant" AND i."Reference" = "elsa_engine_actor_list"."Reference");
         INSERT INTO "elsa_engine_actor_list" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Type", "Labels",
             "ParkAt", "ParkRevision", "ParkFault", "ParkResolution", "SortAt", "DefinitionKey", "CorrelationKey" )
         SELECT i."Tenant", i."Reference", i."Status", i."TerminalAt", i."TerminalRevision",
@@ -110,7 +103,7 @@ internal sealed class SqliteRootListStatements : RootListStatements
             i."ParkAt", i."ParkRevision", CASE WHEN i."ParkAt" IS NOT NULL THEN i."Fault" END,
             CASE i."ParkClearingKind" WHEN '{{Kinds.Terminate}}' THEN '{{ParkTerminating}}' WHEN '{{Kinds.Delete}}' THEN '{{ParkDeleting}}' END
             {{$$""", COALESCE(i."TerminalAt", {{SqliteCommitDialect.MillisecondClock}}), {2}, {3}"""}}
-        FROM "elsa_engine_actor" i WHERE i."Id" = {0} AND i."Reference" IS NOT NULL AND NOT i."Retired"
+        FROM "elsa_engine_actor" i WHERE i."Id" = {0} AND i."Reference" IS NOT NULL
         ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
             "TerminalRevision" = excluded."TerminalRevision", "Type" = excluded."Type", "Labels" = excluded."Labels",
             "ParkAt" = excluded."ParkAt", "ParkRevision" = excluded."ParkRevision", "ParkFault" = excluded."ParkFault",

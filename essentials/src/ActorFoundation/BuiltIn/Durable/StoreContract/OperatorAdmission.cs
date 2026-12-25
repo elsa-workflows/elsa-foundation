@@ -9,7 +9,7 @@ namespace Kernel.Foundation.Hosting;
 internal sealed record HeldReply(string Address, long Deadline);
 
 /// <summary>A command for one workflow.</summary>
-/// <param name="Operation">The caller's id for this command. The retention worker has none.</param>
+/// <param name="Operation">The caller's id for this command.</param>
 /// <param name="Selection">What the operator saw when choosing the command, as the store's reads sealed it. Suspend and Resume take none.</param>
 internal sealed record OperatorCommandRequest(string Tenant, string Reference, string Operation, string Kind, string? Selection)
 {
@@ -23,9 +23,6 @@ internal sealed record OperatorCommandRequest(string Tenant, string Reference, s
 
     /// <summary>A Recover that tries the failed delivery again.</summary>
     internal bool RetryFailedDelivery { get; init; }
-
-    /// <summary>A Delete by the retention worker, which the retention policy must allow.</summary>
-    internal bool ByRetention { get; init; }
 
     /// <summary>Set when a caller waits for the command's result.</summary>
     internal HeldReply? Reply { get; init; }
@@ -54,8 +51,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
     {
         if (!IsWellFormed(command)) return Refuse();
         var windows = RootAdmissionWire.OperatorWindows(deduplicationWindow, command.KeepFor);
-        // The retention worker paces itself.
-        using var begun = reserved is not null || command.ByRetention ? null
+        using var begun = reserved is not null ? null
             : pressure?.Begin(command.Tenant, RootAdmissionPressure.Operator(command.Kind));
         var attempt = reserved ?? begun;
         try
@@ -82,15 +78,10 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
             var cursor = await transaction.ReadSelectionCursorAsync(token);
             if (!TryOpenSelection(cursor, command, out ended, out parked)) return stale;
         }
-        // The policy is locked before the workflow. Applying a policy locks in the same order.
-        var retention = command.ByRetention ? await transaction.ReadRetentionAsync(command.Tenant, token) : null;
         if (await transaction.FindRootAsync(command.Tenant, command.Reference, exclusive: command.Reply is not null && attempt?.IsBusy != true, token)
             is not { } root) return stale;
 
-        var operation = command.ByRetention
-            ? OperatorEnvelope.RetentionOperation(command.Tenant, command.Reference, root.Creation, ended!, retention!.Revision)
-            : command.Operation;
-        var digest = OperatorEnvelope.Digest(operation, command.RetryFailedDelivery ? parked : null);
+        var digest = OperatorEnvelope.Digest(command.Operation, command.RetryFailedDelivery ? parked : null);
         if (attempt?.IsBusy == true)
         {
             if (await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: true, token) is { } earlier) return Repeat(earlier);
@@ -99,7 +90,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
 
         // Lock the checkpoint before reading the receipt. If the command already ended the workflow, its receipt committed before the
         // owner could apply it.
-        var target = await transaction.LockTargetAsync(root, command.Tenant, command.Reference, withHeader: command.ByRetention, token);
+        var target = await transaction.LockTargetAsync(root, command.Tenant, command.Reference, token);
         if (await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: true, token) is { } prior) return Repeat(prior);
         if (!await FitsAsync()) return stale;
         string? failedDelivery = null;
@@ -125,7 +116,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         if (await transaction.TryWriteReceiptAsync(command.Tenant, digest, command.Reference, windows.ReceiptMs, token) is not { } until)
             return await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: false, token) is { } other ? Repeat(other) : stale;
 
-        var (id, header) = OperatorEnvelope.Encode(command, operation, digest, root.Creation, ended, parked,
+        var (id, header) = OperatorEnvelope.Encode(command, digest, root.Creation, ended, parked,
             parked is null ? null : windows.ParkMs, failedDelivery);
         await transaction.EnqueueAsync(new(id, partition, root.Id, command.Kind, header, command.Due ?? 0, until, command.Reply?.Address), token);
         return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(command.Reference));
@@ -136,12 +127,12 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
 
         async Task<bool> FitsAsync()
         {
-            if (target is not null) return Fits(command, target, ended, parked, retention);
+            if (target is not null) return Fits(command, target, ended, parked);
             // Without a selection a workflow that waits for its first turn counts as running.
             if (command.Selection is not null) return false;
             if (await transaction.LockPendingCreatorAsync(command.Reference, token)) return true;
             // Its first turn may have committed since.
-            return await transaction.LockTargetAsync(root, command.Tenant, command.Reference, withHeader: false, token) is { } born && Fits(command, born, null, null, null);
+            return await transaction.LockTargetAsync(root, command.Tenant, command.Reference, token) is { } born && Fits(command, born, null, null);
         }
     }
 
@@ -150,7 +141,6 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         var selects = command.Kind is Kinds.Terminate or Kinds.Delete or Kinds.Recover;
         if (!selects && command.Kind is not (Kinds.Suspend or Kinds.Resume) || selects != (command.Selection is not null) ||
             !FoundationRootCreator.IsGeneratedReference(command.Reference)) return false;
-        if (command.ByRetention) return command.Kind == Kinds.Delete && command.Reply is null;
         return FoundationMetadataLimits.IsOutsideMessageId(command.Operation) &&
             (!command.ThenDelete || command.Kind == Kinds.Terminate) &&
             (!command.RetryFailedDelivery || command.Kind == Kinds.Recover) &&
@@ -170,18 +160,15 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         parked = null;
         ended = command.Kind == Kinds.Delete ? RootSelection.OpenTerminal(cursor, selection, tenant, reference) : null;
         if (ended is not null) return ended.Revision > 0;
-        if (command.ByRetention) return false;
         parked = RootSelection.OpenPark(cursor, selection, tenant, reference) is { Revision: > 0, At: > 0 } mark ? mark : null;
         return parked is not null || command.Kind == Kinds.Terminate && RootSelection.MatchesRunning(cursor, selection, tenant, reference);
     }
 
     /// <summary>Whether the workflow still is what the operator selected and the command applies to it.</summary>
-    private static bool Fits(OperatorCommandRequest command, OperatorTarget target, FoundationTerminalStamp? ended, FoundationParkMark? parked,
-        IRetentionDecision? retention)
+    private static bool Fits(OperatorCommandRequest command, OperatorTarget target, FoundationTerminalStamp? ended, FoundationParkMark? parked)
     {
         if (ended is not null)
-            return target.Status != InstanceStatus.Running && target.Terminal == ended &&
-                retention?.Allows(target.Header, target.Status, ended.At) != false;
+            return target.Status != InstanceStatus.Running && target.Terminal == ended;
         // A parked workflow accepts nothing else while an earlier command clears it.
         if (parked is not null)
             return target.Status == InstanceStatus.Faulted && target.Park == parked && target.Terminal is null && !target.Clearing &&

@@ -166,6 +166,15 @@ public sealed partial class EfStore
         History History, InstanceStatus Status, bool Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
         string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
 
+    private const string PhysicalRootSql = """
+        SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."Header",
+            i."History", i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
+            /*root-read-clock*/ AS "AsOf",
+            i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
+        FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Reference" = i."Reference"
+            AND b."Actor" = i."Id" AND b."Tenant" = i."Tenant" AND b."Partition" = i."Partition"
+        """;
+
     internal async Task<RootImage?> ReadFirstRootAsync(string tenant, string reference,
         CancellationToken cancellationToken = default)
     {
@@ -181,16 +190,10 @@ public sealed partial class EfStore
     internal static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken)
     {
-        FormattableString query = $"""
-            SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."Header",
-                i."History", i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
-                /*root-read-clock*/ AS "AsOf",
-                i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
-            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Reference" = i."Reference"
-                AND b."Actor" = i."Id" AND b."Tenant" = i."Tenant"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference}
-                AND i."Partition" = b."Partition" AND NOT i."Retired"
-            """;
+        var query = FormattableStringFactory.Create(PhysicalRootSql + """
+
+            WHERE b."Tenant" = {0} AND b."Reference" = {1} AND NOT i."Retired"
+            """, tenant, reference);
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(physical);
     }

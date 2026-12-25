@@ -5,12 +5,12 @@ namespace Kernel.EntityFramework;
 
 /// <summary>The checkpoint columns that decide whether an operator command fits.</summary>
 internal sealed record OperatorTargetRow(InstanceStatus Status, bool Suspended, long? TerminalRevision, long? TerminalAt, long? ParkRevision,
-    long? ParkAt, bool Clearing, string? Header)
+    long? ParkAt, bool Clearing)
 {
     // A mark that is only half there still counts. No selection can match it, because a selection has both parts.
     internal OperatorTarget Read() => new(Status, Suspended,
         TerminalRevision is null && TerminalAt is null ? null : new(TerminalRevision ?? 0, TerminalAt ?? 0),
-        ParkRevision is null && ParkAt is null ? null : new(ParkRevision ?? 0, ParkAt ?? 0), Clearing, Header);
+        ParkRevision is null && ParkAt is null ? null : new(ParkRevision ?? 0, ParkAt ?? 0), Clearing);
 }
 
 /// <summary>Reads the inbox rows of operator commands back. Every engine keeps them in the same columns.</summary>
@@ -30,7 +30,7 @@ internal static class OperatorRows
             header.Creation, row.Kind, null, Due(header, row.Due), until, row.ReplyTo, new(null)
             {
                 QualifiedTerminal = header.Terminal, DeleteTarget = command.ThenDelete ? reference : null,
-                RootThenDelete = command.ThenDelete, RetentionDelete = command.ByRetention, RootHeldReply = command.Held,
+                RootThenDelete = command.ThenDelete, RootHeldReply = command.Held,
                 RecoverMode = row.Kind == Kinds.Recover
                     ? header.FailedDeliveryProof is not null ? ParkRecoveryMode.Retry : ParkRecoveryMode.Resume
                     : null,

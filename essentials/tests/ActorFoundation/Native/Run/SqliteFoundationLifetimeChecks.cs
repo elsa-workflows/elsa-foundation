@@ -331,7 +331,7 @@ internal static partial class SqliteHostLifetimeChecks
         await ProductStore.PrepareAsync(db, token, partitions);
     }
 
-    private static KernelDb OpenFoundationDb(string path, IInterceptor? interceptor = null,
+    internal static KernelDb OpenFoundationDb(string path, IInterceptor? interceptor = null,
         RootPublicEventHost? publicEventHost = null)
     {
         var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder

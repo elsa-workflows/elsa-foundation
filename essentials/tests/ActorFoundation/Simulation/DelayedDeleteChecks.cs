@@ -3,12 +3,11 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Sim;
 
-internal static class RetentionDeleteChecks
+/// <summary>A delete that waited names one end of one run, whatever happened to that run or its key since.</summary>
+internal static class DelayedDeleteChecks
 {
     internal static async Task Run(Action<bool, string> check)
     {
-        await PolicyAtDelivery(check);
-        await FractionalWindowAtDelivery(check);
         await DelayedAcrossReuse(check);
         await DeleteIdentityDuringClear(check, afterAttachment: false);
         await DeleteIdentityDuringClear(check, afterAttachment: true);
@@ -16,7 +15,7 @@ internal static class RetentionDeleteChecks
         await DelayedParkControlAcrossReuse(check, expiry: false);
         await UnresolvedPark(check);
         await RecoveryAfterSelection(check);
-        await ExpiryStartsRetention(check);
+        await ExpiryEndsRun(check);
     }
 
     private static async Task DelayedParkControlAcrossReuse(Action<bool, string> check, bool expiry)
@@ -112,84 +111,9 @@ internal static class RetentionDeleteChecks
         }
     }
 
-    private static async Task PolicyAtDelivery(Action<bool, string> check)
-    {
-        var fixture = new Fixture { Window = TimeSpan.FromDays(30) };
-        var first = fixture.Owner();
-        await using var owner = await Activate(first);
-        var actor = await fixture.Start(first, "policy-start");
-        await fixture.Send(actor, "finish", "finish");
-        await Step(first, fixture.Row(actor).Id);
-        var ended = fixture.Row(actor);
-        var selection = await fixture.Selection(actor);
-        var day31 = fixture.Now + (long)TimeSpan.FromDays(31).TotalMilliseconds;
-        var (offered, request) = fixture.Retention(actor, selection, day31);
-        var repeat = fixture.Retention(actor, selection, day31).Admission;
-        var reserved = fixture.Store.Messages.Values.Single(message => message.Message.Operator?.RetentionDelete == true).Message.Id;
-        var outside = await fixture.Send(actor, reserved, Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
-        check(offered.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            repeat.Outcome == InMemoryStore.OperatorAdmission.Duplicate && outside.Outcome == Contract.AdmissionOutcome.Refused,
-            "RD3 the host's exact retention request is idempotent and its ID is reserved against outside operators");
-
-        await owner.DisposeAsync();
-        fixture.Window = TimeSpan.FromDays(90);
-        fixture.Now = day31;
-        var resumed = fixture.Owner();
-        await using var second = await Activate(resumed);
-        await Step(resumed, ended.Id);
-        check(request.Answer is CreationResult { Result: "NotEligible" } && fixture.Row(actor) == ended &&
-            fixture.Store.Messages.Values.Single(message => message.Message.Id == reserved).Done,
-            "RD3 a queued retention Delete uses the extended policy at execution and leaves the row unchanged");
-
-        await second.DisposeAsync();
-        fixture.Now += (long)TimeSpan.FromDays(60).TotalMilliseconds;
-        var later = fixture.Owner();
-        await using var third = await Activate(later);
-        var resubmitted = fixture.Retention(actor, selection).Admission;
-        await Step(later, ended.Id);
-        check(resubmitted.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            fixture.Store.Instances[ended.Id].Retired &&
-            fixture.Store.Journal.Values.Where(row => row.Instance == ended.Id).ToArray() is [{ Revision: -1 }],
-            "RD3 the same terminal transition can be selected again after the policy window and retire once");
-    }
-
-    private static async Task FractionalWindowAtDelivery(Action<bool, string> check)
-    {
-        var fixture = new Fixture { Window = TimeSpan.FromTicks(15_000) };
-        var worker = fixture.Owner();
-        await using var active = await Activate(worker);
-        var younger = await fixture.Start(worker, "fractional-younger");
-        var older = await fixture.Start(worker, "fractional-older");
-        foreach (var actor in new[] { younger, older })
-        {
-            await fixture.Send(actor, "finish", "finish");
-            await Step(worker, fixture.Row(actor).Id);
-        }
-        var youngerRow = fixture.Row(younger);
-        var olderRow = fixture.Row(older);
-        var endedAt = fixture.Now;
-        check(fixture.Checkpoint(younger).Terminal?.At == endedAt && fixture.Checkpoint(older).Terminal?.At == endedAt,
-            "both fractional-window controls end at the same foundation clock reading");
-
-        fixture.Now = endedAt + 1;
-        var early = fixture.Retention(younger, await fixture.Selection(younger));
-        await Step(worker, youngerRow.Id);
-        check(early.Admission.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            early.Request.Answer is CreationResult { Result: "NotEligible" } && fixture.Row(younger) == youngerRow,
-            "a direct qualified offer leaves a 1.5 ms retention window open at age 1 ms");
-
-        fixture.Now = endedAt + 2;
-        var due = fixture.Retention(older, await fixture.Selection(older));
-        await Step(worker, olderRow.Id);
-        check(due.Admission.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            fixture.Store.Instances[olderRow.Id].Retired &&
-            fixture.Store.Journal.Values.Count(item => item.Instance == olderRow.Id && item.Revision == -1) == 1,
-            "a direct qualified offer retires the 1.5 ms retention candidate at age 2 ms");
-    }
-
     private static async Task DelayedAcrossReuse(Action<bool, string> check)
     {
-        var fixture = new Fixture { Window = TimeSpan.Zero };
+        var fixture = new Fixture();
         var worker = fixture.Owner();
         await using var owner = await Activate(worker);
         var a = await fixture.Start(worker, "original", callerKey: "reused");
@@ -198,13 +122,13 @@ internal static class RetentionDeleteChecks
         var endedA = fixture.Row(a);
         var markA = fixture.Checkpoint(a).Terminal;
         var selection = await fixture.Selection(a);
-        var (queued, request) = fixture.Retention(a, selection, fixture.Now + 200);
+        var (queued, request) = fixture.OperatorDeleteAt(a, selection, fixture.Now + 200);
         if (!await RejectMarkerLoss(endedA, "retirement")) return;
         await fixture.Send(a, "manual-delete", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
         await Step(worker, endedA.Id);
         if (!fixture.Store.Instances[endedA.Id].Retired)
         {
-            check(false, "RD1 the operator retires the selected life before the delayed Retention Delete becomes due");
+            check(false, "RD1 the operator retires the selected life before the delayed Delete becomes due");
             return;
         }
 
@@ -309,7 +233,7 @@ internal static class RetentionDeleteChecks
 
     private static async Task UnresolvedPark(Action<bool, string> check)
     {
-        var fixture = new Fixture { Window = TimeSpan.Zero };
+        var fixture = new Fixture();
         var worker = fixture.Owner();
         await using var owner = await Activate(worker);
         var actor = await fixture.Start(worker, "park-start");
@@ -324,24 +248,20 @@ internal static class RetentionDeleteChecks
         await Step(worker, id);
         fixture.Store.Refuses = null;
         var reparking = fixture.Checkpoint(actor);
-        var (queued, request) = fixture.Retention(actor, selection);
-        await Step(worker, id);
-        check(queued.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            reparking is { Park: not null, Row.Status: InstanceStatus.Faulted } &&
+        check(reparking is { Park: not null, Row.Status: InstanceStatus.Faulted } &&
             reparking.Row.Revision > initial.Row.Revision && reparking.Terminal == initial.Terminal &&
-            request.Answer is CreationResult { Result: "NotEligible" } &&
-            fixture.Row(actor) == reparking.Row && fixture.Store.Messages.Values.Any(message =>
+            fixture.Store.Messages.Values.Any(message =>
                 message.Message.Id == "retained" && message.KeptBy == ParkKeepReason.Consumed),
-            "RD8c a re-park keeps the exact mark but the unresolved Park remains ineligible even with a zero Faulted window");
+            "RD8c a re-park keeps the exact mark of the unresolved Park");
 
         await fixture.Send(actor, "operator-delete", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
         for (var pass = 0; pass < 8 && !fixture.Store.Instances[id].Retired; pass++) await Step(worker, id);
-        check(fixture.Store.Instances[id].Retired, "RD8c the same selection lets an operator initiate Delete without an age rule");
+        check(fixture.Store.Instances[id].Retired, "RD8c the same selection lets an operator delete the parked run");
     }
 
     private static async Task RecoveryAfterSelection(Action<bool, string> check)
     {
-        var fixture = new Fixture { Window = TimeSpan.FromSeconds(20) };
+        var fixture = new Fixture();
         var worker = fixture.Owner();
         await using var owner = await Activate(worker);
         var actor = await fixture.Start(worker, "transition-start");
@@ -384,23 +304,16 @@ internal static class RetentionDeleteChecks
               fixture.Store.Messages.Values.Single(row => row.Message.Id == "rd4-deferred").Done,
             $"RD4 the successor refuses the old transition's Delete and preserves the later terminal mark (reply {request.Answer})");
 
-        var early = fixture.Retention(actor, nextSelection);
+        await fixture.Send(actor, "delete-end", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(nextSelection)));
         await Step(successor, id);
-        check(early.Admission.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-              early.Request.Answer is CreationResult { Result: "NotEligible" } && fixture.Row(actor) == ended.Row,
-            "RD4 the newer Finished mark still has its own unexpired retention window");
-
-        fixture.Now = ended.Terminal!.At + (long)fixture.Window!.Value.TotalMilliseconds + 1;
-        var eligible = fixture.Retention(actor, nextSelection);
-        await Step(successor, id);
-        check(eligible.Admission.Outcome == InMemoryStore.OperatorAdmission.Accepted && fixture.Store.Instances[id].Retired &&
+        check(fixture.Store.Instances[id].Retired &&
               fixture.Store.Journal.Values.Where(row => row.Instance == id).ToArray() is [{ Revision: -1 }],
-            "RD4 retention retires the exact newer transition after its window closes");
+            "RD4 a Delete that names the newer transition retires it");
     }
 
-    private static async Task ExpiryStartsRetention(Action<bool, string> check)
+    private static async Task ExpiryEndsRun(Action<bool, string> check)
     {
-        var fixture = new Fixture(TimeSpan.FromMilliseconds(1)) { Window = TimeSpan.FromMilliseconds(20) };
+        var fixture = new Fixture(TimeSpan.FromMilliseconds(1));
         var worker = fixture.Owner();
         await using var owner = await Activate(worker);
         var actor = await fixture.Start(worker, "expiry-start");
@@ -430,19 +343,9 @@ internal static class RetentionDeleteChecks
                 $"RD4b expiry invalidates the old Park selection for {mode}");
         }
 
-        fixture.Now += 19;
-        var selection = await fixture.Selection(actor);
-        var (early, request) = fixture.Retention(actor, selection);
+        await fixture.Send(actor, "delete-expired", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(await fixture.Selection(actor))));
         await Step(worker, id);
-        check(early.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            request.Answer is CreationResult { Result: "NotEligible" } && fixture.Row(actor) == expired.Row,
-            "RD4b the policy measures the Faulted age from the expiry's mark even though the old Park mark has elapsed");
-
-        fixture.Now += 101;
-        var eligible = fixture.Retention(actor, selection).Admission;
-        await Step(worker, id);
-        check(eligible.Outcome == InMemoryStore.OperatorAdmission.Accepted && fixture.Store.Instances[id].Retired,
-            "RD4b the expired Park can be retired after the new Faulted window");
+        check(fixture.Store.Instances[id].Retired, "RD4b the new mark lets an operator delete the expired run");
     }
 
     private static async Task<IScopeActivation> Activate(Worker worker) => (await new DurableHost([worker]).ActivateAsync(0))!;
@@ -459,8 +362,8 @@ internal static class RetentionDeleteChecks
     private sealed class Fixture : Contract.IActorType
     {
         private const long Initial = 1_702_710_000_000;
-        private const string Node = "retention-fixture";
-        private readonly Contract.BoundScope scope = ContractScopes.Bind("retention-check");
+        private const string Node = "delete-fixture";
+        private readonly Contract.BoundScope scope = ContractScopes.Bind("delete-check");
         private readonly Requests requests = new(Node);
         private readonly InMemoryIngress ingress;
         private int nextOwner;
@@ -475,14 +378,13 @@ internal static class RetentionDeleteChecks
         }
 
         internal long Now { get; set; } = Initial;
-        internal TimeSpan? Window { get; set; }
         internal TimeSpan PollHorizon { get; init; } = new WorkerOptions().Horizon;
         internal bool WithholdPages { get; set; }
         internal InMemoryStore Store { get; }
-        public string Type => "retention-probe";
+        public string Type => "delete-probe";
 
-        internal Worker Owner() => new($"retention-owner-{++nextOwner}", 0, Store,
-            new ActorAdapter(Store, this, retentionWindow: _ => Window),
+        internal Worker Owner() => new($"delete-owner-{++nextOwner}", 0, Store,
+            new ActorAdapter(Store, this),
             new WorkerOptions { Monotonic = () => Now - Initial, Transport = new Replies(requests), Horizon = PollHorizon });
 
         internal void Replay(InMemoryStore.MessageRow old) =>
@@ -509,13 +411,6 @@ internal static class RetentionDeleteChecks
 
         internal ValueTask<Contract.Admission> SendFromAnotherTenant(Contract.ActorRef actor, string id, string payload) =>
             ingress.SendAsync(ContractScopes.Bind("other-tenant"), new Contract.Target.Ref(actor), id, Contract.Kinds.Delete, payload);
-
-        internal ((InMemoryStore.OperatorAdmission Outcome, string? Reference) Admission, Request Request)
-            Retention(Contract.ActorRef actor, string selection, long? due = null)
-        {
-            var request = requests.OpenBound("retention-selection", (due ?? Now) + 20_000, scope.Tenant, null);
-            return (Store.AdmitRetentionDelete(scope.Tenant, actor.Id, selection, due, request.ReplyAddress(Node)), request);
-        }
 
         internal ((InMemoryStore.OperatorAdmission Outcome, string? Reference) Admission, Request Request)
             OperatorDeleteAt(Contract.ActorRef actor, string selection, long due)

@@ -520,13 +520,13 @@ internal static partial class KernelAuthoredEventChecks
                     SELECT "Ordinal" AS "Value" FROM "elsa_engine_event_publication" WHERE "Tenant" = {clockScope.Tenant}
                         AND "Key" = {Qualify("swept")}
                     """).SingleAsync(token);
-                Check(!await RootPublicEventPublications.CleanupAsync(db, new(clockScope.Tenant, Qualify("swept"), swept),
+                Check(!await RootPublicEventPublications.CleanupAsync(db, [new(clockScope.Tenant, Qualify("swept"), swept)],
                     anchor + 500, token), "the sweep keeps an expired publication that is still waiting for its match step");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_event_dispatch" SET "Status" = 1 WHERE "Occurrence" IN (
                         SELECT "Occurrence" FROM "elsa_engine_event_publication" WHERE "Tenant" = {clockScope.Tenant})
                     """, token);
-                Check(await RootPublicEventPublications.CleanupAsync(db, new(clockScope.Tenant, Qualify("swept"), swept),
+                Check(await RootPublicEventPublications.CleanupAsync(db, [new(clockScope.Tenant, Qualify("swept"), swept)],
                     anchor + 500, token), "the bounded sweep closes only the selected retained publication");
                 foreach (var candidate in new[] { "swept", "retained" })
                     await RootPublicEventStarts.SetAsync(db, clockScope.Tenant, Qualify(candidate), "after-backstep", replacement, retainedUntil, token);

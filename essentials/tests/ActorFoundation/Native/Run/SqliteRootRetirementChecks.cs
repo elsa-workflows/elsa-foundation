@@ -21,12 +21,7 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(temp.FullName, "retirement.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retirement-policy", RetirementKind);
             await foundation.InstallAsync(token);
-            var policies = (Contract.IActorRetentionPolicies)foundation;
             var scope = EmbeddedTenant.Bind(RetirementKind);
-            var immediate = new Contract.ActorRetentionWindows(Finished: TimeSpan.Zero);
-            Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, immediate, 0, cancellationToken: token) is
-                { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied, Current.Revision: 1 },
-                "the shipped SQLite fixture activates immediate Finished retention before any actor ends");
             var replies = SqliteEmbeddedHosting.CreateRequests(file, "retirement-owner", RetirementKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: replies, cancellationToken: token);
@@ -34,19 +29,23 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
             var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             var executor = new RetirementActor();
+            var sweeps = new RetentionSweepChecks(foundation, executor, scope, () => OpenFoundationDb(file), token);
             await using var db = OpenFoundationDb(file);
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
             var finished = await AdmitAsync("finished");
             var expired = await AdmitAsync("expired");
             var protectedActor = await AdmitAsync("protected");
-            var fresh = await AdmitAsync("fresh");
+            var broken = await AdmitAsync("broken");
+            var aged = await AdmitAsync("aged");
+            var many = new List<Contract.ActorRef>();
+            for (var number = 0; number < 5; number++) many.Add(await AdmitAsync($"many-{number}"));
             var compound = await AdmitAsync("running");
             var racesJob = await AdmitAsync("running-job");
             var leftovers = await AdmitAsync("leftovers");
             await using (var host = OpenHost())
             {
                 await host.StartAsync(token);
-                foreach (var root in new[] { finished, expired, protectedActor, fresh, compound, racesJob, leftovers })
+                foreach (var root in (Contract.ActorRef[])[finished, expired, protectedActor, broken, aged, compound, racesJob, leftovers, .. many])
                     await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
                 var initial = (await reader.ReadFirstRootAsync(scope.Tenant, finished.Id, token))!;
                 var stamp = Seal(initial, finished);
@@ -60,21 +59,6 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await DeleteAsync(finished, "delete", stamp) is { Outcome: Contract.AdmissionOutcome.Duplicate },
                     "the original Delete operation stays replayable after retirement");
 
-                var eligible = (await reader.ReadFirstRootAsync(scope.Tenant, expired.Id, token))!;
-                Require(await RetainAsync(expired, eligible) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                    "the trusted retention operation admits an eligible terminal actor");
-                await WaitForRetirementAsync(eligible.Actor.Id, InstanceStatus.Finished);
-                Require(await RetainAsync(expired, eligible) is { Outcome: Contract.AdmissionOutcome.Duplicate },
-                    "retention derives the same operation from the same terminal mark");
-
-                var prior = (await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token))!;
-                Require(await RetainAsync(protectedActor, prior) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                    "retention stages the candidate for the owner to check");
-                while (!await db.Messages.AnyAsync(message => message.Target == prior.Actor.Id && message.Kind == Kinds.Delete && message.Done, token))
-                    await Task.Delay(25, token);
-                Require(await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Revision: 1, Status: InstanceStatus.Finished },
-                    "the owner preserves an authored deletion-protected actor under immediate durable retention");
-
                 var ended = (await reader.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!;
                 using (var probed = new SqliteLeftoverProbe(ended.Actor.Id, "i.\"Parent\" IS NULL OR"))
                 {
@@ -84,20 +68,19 @@ internal static partial class SqliteHostLifetimeChecks
                     Require(probed.Reads == SqliteLeftoverProbe.Leftovers.Length + 1,
                         $"a run is not retired with jobs, children, handles or a subscription, and is retired once they are gone ({probed.Reads} reads)");
                 }
+
+                Require(await sweeps.SweepAsync() is (0, 0, 1), "a sweep without a policy keeps every run");
+                Require((await sweeps.Policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue,
+                    cancellationToken: token)).Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the retention policy");
+                await sweeps.CheckTwoHostsAsync([expired, aged, .. many]);
+                Require(await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Revision: 1, Status: InstanceStatus.Finished },
+                    "a sweep keeps a run that its actor protects");
+                Require(await sweeps.SweepAsync() is { Deleted: 0, Unreadable: 1 } && !await sweeps.IsRetiredAsync(db, broken),
+                    "a sweep keeps and reports a run whose actor cannot say whether to protect it");
+                await sweeps.CheckLeftoversAsync(await EndAsync("later"));
                 await host.StopAsync(token);
                 Require(host.LastError is null, "the retirement owner stops cleanly");
             }
-
-            var freshImage = (await reader.ReadFirstRootAsync(scope.Tenant, fresh.Id, token))!;
-            await RetentionPolicyChecks.CheckPendingAcrossExtensionAsync(policies, scope, freshImage, () => OpenFoundationDb(file),
-                () => RetainAsync(fresh, freshImage), freshOwner: async check =>
-                {
-                    await using var restart = OpenHost(cachedWindow: TimeSpan.Zero);
-                    await restart.StartAsync(token);
-                    await check();
-                    await restart.StopAsync(token);
-                    Require(restart.LastError is null, "the restarted SQLite owner drains cleanly after the policy refusal");
-                }, extended: immediate with { Finished = TimeSpan.FromHours(1) }, token);
 
             var before = (await reader.ReadFirstRootAsync(scope.Tenant, compound.Id, token))!;
             var running = RootSelection.SealRunning(cursor, scope.Tenant, compound.Id);
@@ -154,10 +137,9 @@ internal static partial class SqliteHostLifetimeChecks
             Require(successor.LastError is null, "the successor stops cleanly");
             return 0;
 
-            SqliteEmbeddedHostedService OpenHost(TimeSpan? cachedWindow = null) =>
+            SqliteEmbeddedHostedService OpenHost() =>
                 SqliteEmbeddedHostedService.ForFoundation(file, "retirement-owner",
-                    executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies,
-                    retentionWindow: _ => cachedWindow).WithJobs(scope.Tenant, executor);
+                    executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies).WithJobs(scope.Tenant, executor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {
@@ -167,15 +149,19 @@ internal static partial class SqliteHostLifetimeChecks
                 return admission.Actor!.Value;
             }
 
+            async Task<Contract.ActorRef> EndAsync(string definition)
+            {
+                var root = await AdmitAsync(definition);
+                await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
+                return root;
+            }
+
             string Seal(EfStore.RootImage image, Contract.ActorRef reference) =>
                 RootSelection.SealTerminal(cursor, scope.Tenant, reference.Id, image.TerminalRevision!.Value, image.TerminalAt!.Value);
 
             ValueTask<Contract.Admission> DeleteAsync(Contract.ActorRef root, string id, string selection) =>
                 ingress.SendAsync(scope, new Contract.Target.Ref(root), id, Contract.Kinds.Delete,
                     Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token);
-
-            ValueTask<Contract.Admission> RetainAsync(Contract.ActorRef root, EfStore.RootImage image) =>
-                SqliteEmbeddedHosting.AdmitRetentionDeleteAsync(file, scope, root, Seal(image, root), TimeSpan.FromHours(1), token);
 
             async Task WaitForRetirementAsync(string actor, InstanceStatus expected)
             {
@@ -195,7 +181,12 @@ internal static partial class SqliteHostLifetimeChecks
         internal TaskCompletionSource JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => RetirementKind;
         public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => header.TypeData == "protected";
+        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => header.TypeData switch
+        {
+            "protected" => true,
+            "broken" => throw new InvalidOperationException("The state cannot be read."),
+            _ => false
+        };
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
         public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)

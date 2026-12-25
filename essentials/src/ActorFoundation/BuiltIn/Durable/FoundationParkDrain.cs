@@ -288,7 +288,7 @@ public sealed partial class InMemoryStore
             turn.Unsubscribe || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 ||
             StoreBatchRules.AddressPartition(next.Id) is not { } partition || !epochs.ContainsKey(partition) ||
             turn.Consumed.Concat(turn.Done).ToArray() is not [var key] ||
-            Messages.GetValueOrDefault(key) is not { Done: false, Message: { Kind: Kinds.Delete, Operator: { RetentionDelete: false } command } input } ||
+            Messages.GetValueOrDefault(key) is not { Done: false, Message: { Kind: Kinds.Delete, Operator: { } command } input } ||
             input.Target.Id != next.Id || input.TargetCreation != next.Creation || input.Due > now ||
             input.Id != deletion.Operation || command.Selection != deletion.Selection ||
             !_referenceBirths.TryGetValue(new(next.Id, next.Creation), out var binding) ||

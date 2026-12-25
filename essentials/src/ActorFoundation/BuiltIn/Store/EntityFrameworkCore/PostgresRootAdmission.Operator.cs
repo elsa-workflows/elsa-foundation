@@ -11,11 +11,6 @@ internal sealed partial class PostgresRootAdmission
     internal Task<Contract.Admission?> OperateAsync(OperatorCommandRequest command, CancellationToken token) =>
         new OperatorAdmission(new OperatorStore(create, wake), deduplicationWindow, pressure).AdmitAsync(command, token);
 
-    // Only the host's own retention worker asks this. It has no operation id: the admission derives one from the workflow's end.
-    internal async ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        string selection, CancellationToken token) =>
-        (await OperateAsync(new(scope.Tenant, actor.Id, "", Kinds.Delete, selection) { ByRetention = true }, token))!;
-
     private sealed class OperatorStore(Func<KernelDb> create, OwnerWake? wake) : IOperatorStore
     {
         public async Task<T> RunAsync<T>(Func<IOperatorTransaction, CancellationToken, Task<T>> work, bool readOnly, CancellationToken token)
@@ -39,15 +34,12 @@ internal sealed partial class PostgresRootAdmission
 
         public Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token) => ReadCursorAsync(db, token);
 
-        public async Task<IRetentionDecision> ReadRetentionAsync(string tenant, CancellationToken token) =>
-            await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, now: null, token);
-
         public Task<CreationAddress?> FindRootAsync(string tenant, string reference, bool exclusive, CancellationToken token) => exclusive
             ? _statements.LockRootAddressAsync(db, tenant, reference, token)
             : RootAddressAsync(db, tenant, reference, token);
 
-        public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, bool withHeader,
-            CancellationToken token) => (await _statements.LockOperatorTargetAsync(db, root, tenant, reference, withHeader, token))?.Read();
+        public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference,
+            CancellationToken token) => (await _statements.LockOperatorTargetAsync(db, root, tenant, reference, token))?.Read();
 
         public Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token) =>
             _statements.LockPendingCreatorAsync(db, reference, token);
