@@ -593,7 +593,7 @@ export function WorkflowEditor({
     enabled: Boolean(observation.details && testRun?.snapshot && testRun.endpointContext === context && draft && testRun.draftSignature === getDraftSignature(draft)
       && testRun.view.definitionId === definitionId && testRun.snapshot.definitionId === definitionId) });
   const runScope = [...runSelection.scopes].reverse().find(item => item.execution.authoredActivityId === scopeOwner?.nodeId)?.execution;
-  const runCanvas: ReturnType<typeof useEditorRunCanvas> = useEditorRunCanvas({ context, definitionId, testRun, observation, snapshotView: editorDoc.pinned, draftSignature: editableDraft ? getDraftSignature(editableDraft) : "", catalog, nodes: authoringNodes, edges: authoringEdges, mode: scope?.slot.mode, selectedNodeId,
+  const runCanvas: ReturnType<typeof useEditorRunCanvas> = useEditorRunCanvas({ context, definitionId, testRun, observation, snapshotView: editorDoc.pinned, draftSignature: editableDraft ? getDraftSignature(editableDraft) : "", catalog, nodes: authoringNodes, selectedNodeId,
     ancestorId: runScope?.activityExecutionId, selectedExecution: runSelection.execution, prepared: runSelection.prepared?.canvas,
     onOpenIncident: (incidentId, targetNodeId) => {
       const incident = runCanvas.details?.incidents?.find(item => item.incidentId === incidentId);
@@ -621,7 +621,6 @@ export function WorkflowEditor({
       } } : node;
     });
   }, [catalogByVersion, runCanvas.nodes, scope?.slot.activities, scopeOwner]);
-  const edges = runCanvas.edges;
   // An expired Test Run cannot be read any more, so the Inspector stops offering its run data.
   const runDataOffered = runCanvas.eligible && !testRunExpired;
   // Selecting an activity while a run is attached opens the Inspector and keeps the activity view the
@@ -1715,7 +1714,7 @@ export function WorkflowEditor({
             slotNavigation={slotNavigation}
             reactFlowProps={{
               nodes,
-              edges,
+              edges: authoringEdges,
               onInit: setReactFlowInstance,
               onMoveEnd,
               onNodesChange,

@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>One recorded value of an activity execution, without the value itself.</summary>
-/// <param name="HasPayload">Whether the value is stored and can be read apart from this record.</param>
+/// <param name="CaptureMode">Whether the value is stored and can be read apart from this record.</param>
 public sealed record ActivityExecutionInspectionValueSnapshot(
     string EvidenceId,
     string Name,
@@ -11,15 +11,10 @@ public sealed record ActivityExecutionInspectionValueSnapshot(
     RuntimePayloadCaptureMode CaptureMode,
     RuntimeValueTypeDescriptor? Type,
     DateTimeOffset CapturedAt,
-    bool HasPayload,
     string CaptureReason,
     bool IsSensitive,
     IReadOnlyDictionary<string, string> Metadata,
-    string? InputKey = null,
-    string? EvaluationId = null,
-    string? Phase = null,
-    long? Sequence = null,
-    RuntimeInputEvaluationFailure? Failure = null)
+    string? InputKey = null)
 {
     /// <summary>
     /// Adds the withheld marker to a snapshot's metadata: the <see cref="WithheldValueKind"/> and, for a secret
@@ -43,13 +38,10 @@ public sealed record ActivityExecutionInspectionValueSnapshot(
     }
 }
 
-public sealed record RuntimeInputEvaluationFailure(string Code, string Message, string? IncidentId = null);
-
 public enum ActivityExecutionInspectionValueSubject
 {
     ActivityInput,
     ActivityOutput,
-    ContainerVariable,
 
     /// <summary>The value one variable write wrote (spec 1221 FR-025).</summary>
     VariableWrite

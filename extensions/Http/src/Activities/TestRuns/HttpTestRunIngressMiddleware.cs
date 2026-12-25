@@ -4,7 +4,6 @@ using System.Text.Json;
 using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Responding;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Http.Core.Authorization;
 using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -26,6 +25,7 @@ internal sealed class HttpTestRunIngressMiddleware(
     ITestRunTargetDispatcher dispatcher,
     IWorkflowExecutionPartitionAccessor partitionAccessor,
     IOptions<HttpEndpointOptions> endpointOptions,
+    HttpEndpointAuthorization authorization,
     TimeProvider timeProvider) : IMiddleware
 {
     private const string Namespace = "/workflows/test-runs";
@@ -174,7 +174,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         CancellationTokenSource? timeoutSource,
         WorkflowTestRunReplyBudget? heldBudget)
     {
-        if (authoredOptions.Authorize && !await AuthorizeEndpointAsync(context, authoredOptions.Policy))
+        if (authoredOptions.Protection is { } protection && !await authorization.AuthorizeAsync(context, protection))
             return;
 
         var template = target.Binding.Metadata.GetValueOrDefault(HttpEndpointRouting.TemplateMetadataKey);
@@ -311,30 +311,6 @@ internal sealed class HttpTestRunIngressMiddleware(
         }
         catch (InvalidOperationException)
         {
-            return false;
-        }
-    }
-
-    private static async ValueTask<bool> AuthorizeEndpointAsync(HttpContext context, string? policy)
-    {
-        var handler = context.RequestServices.GetService<IHttpEndpointAuthorizationHandler>();
-        if (handler is null)
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return false;
-        }
-
-        try
-        {
-            var policies = string.IsNullOrWhiteSpace(policy) ? Array.Empty<string>() : [policy];
-            if (await HttpEndpointRequestAuthorization.AuthorizeAsync(handler, context, policies))
-                return true;
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return false;
-        }
-        catch (HttpEndpointAuthorizationConfigurationException)
-        {
-            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
             return false;
         }
     }

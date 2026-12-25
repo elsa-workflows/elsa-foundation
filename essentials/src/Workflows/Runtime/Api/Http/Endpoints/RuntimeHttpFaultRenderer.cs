@@ -68,9 +68,6 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
             }
             switch (exception)
             {
-                case ActivityExecutionHierarchyCursorException cursor:
-                    await ActivityExecutionProblemDetails.CursorAsync(context, cursor, context.RequestAborted);
-                    return true;
                 case ArgumentException argument:
                     await ActivityExecutionProblemDetails.InvalidRequestAsync(context, argument.Message, context.RequestAborted);
                     return true;

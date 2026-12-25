@@ -77,7 +77,7 @@ internal static class NativeRecoveryMaterial
     {
         var material = JsonSerializer.SerializeToNode(new
         {
-            n.Id, Type = n.Type.FullName, n.Slot, n.Background,
+            n.Id, Type = n.Type.Name, n.Slot, n.Background,
             Children = n.Children.Select(c => c.Id).ToArray(), n.Connections,
             Gateways = n.Gateways.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(), Captures = n.Captures.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
             Inputs = n.Inputs.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new

@@ -187,6 +187,7 @@ export function register(api: ElsaStudioModuleApi) {
     id: "open-telemetry", requiresBackend:[{id:"elsa.api.open-telemetry",contractVersion:"1"}],
     requiresPermission: "diagnostics/opentelemetry:read",
     label: "OpenTelemetry",
+    description: "Find out where the time goes in a request or a run, with distributed traces.",
     path: "/diagnostics/open-telemetry",
     activePathPrefix: "/diagnostics/open-telemetry",
     order: 880,

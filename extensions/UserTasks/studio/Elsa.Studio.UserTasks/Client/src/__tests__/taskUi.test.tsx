@@ -584,6 +584,17 @@ it("allows leaving after an accepted response while runtime delivery is still pe
   expect(back.disabled).toBe(false); await click("User tasks"); expect(closed).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ["the reason when an action fails", () => Promise.reject(new StudioHttpError(500, "Try later")), "Your response may not have arrived."],
+  ["the confirmation of a response", () => Promise.resolve({ ...task(), status: "CompletionPending", revision: 2, decision: { response: { action: "Approve", data: {} } } }), "Your response is recorded."]
+])("scrolls to %s, also while the page tells something else", async (_, answer, message) => {
+  const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll;
+  await act(async () => root.render(<TaskDetail api={api(vi.fn().mockResolvedValue(task()), vi.fn(answer))} id="task" identity={identity} onBack={vi.fn()} accessNotice={<p>Access is unknown</p>} />));
+  await vi.waitFor(() => expect(container.textContent).toContain("Access is unknown"));
+  scroll.mockClear(); await click("Approve");
+  await vi.waitFor(() => expect(scroll.mock.contexts.map(element => (element as Element).textContent).join()).toContain(message));
+});
+
 it("releases an ambiguous attempt when refresh confirms a durable pending decision", async () => {
   const receipt = { ...task(), status: "CompletionPending", revision: 2, decision: { response: { action: "Approve", data: {} } } };
   const get = vi.fn().mockResolvedValueOnce(task()).mockResolvedValue(receipt);

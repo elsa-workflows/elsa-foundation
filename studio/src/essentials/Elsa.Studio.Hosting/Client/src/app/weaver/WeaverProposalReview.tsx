@@ -1,7 +1,7 @@
 import { StudioButton, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import React, { Suspense } from "react";
 import { AlertTriangle, Check, Loader2, Play, X } from "lucide-react";
-import { presentsResourceModule, type StudioWeaverResultControlContribution, type StudioWeaverResultRendererContribution, type StudioWeaverResultRendererProps } from "../../sdk";
+import { presentsResourceModule, type StudioWeaverResultControlContribution, type StudioWeaverResultRendererContribution, type StudioWeaverResultRendererProps } from "@elsa-workflows/studio-sdk";
 import { WeaverResultBoundary } from "./WeaverResultBoundary";
 import type { WeaverActionProposal, WeaverOwnerResolutionClaim } from "./weaverTypes";
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { authSessionEndedEvent } from "../../auth";
+import { authSessionEndedEvent } from "@elsa-workflows/studio-sdk";
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [client] = useState(() => new QueryClient({

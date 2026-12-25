@@ -12,7 +12,7 @@ internal sealed class HttpWorkflowDelivery(IWorkflowEvents events, HttpWorkflowT
         var route = match.Route;
         if (!route.StartsRun && !index.StillServesWait(match))
             return ValueTask.FromResult(new EventReply(EventReplyStatus.NoReceiver));
-        var key = route.StartsRun ? route.Trigger.Start!.Key : HttpWorkflowKeys.ForRoute(match.Method, route.Template, match.Values);
+        var key = route.StartsRun ? route.Trigger.Start!.Key : HttpWorkflowKeys.ForRoute(match.Method, route.Template, match.Values, route.Options.Protection);
         return events.RequestAsync(key, payload,
             new RequestOptions(Guid.NewGuid().ToString("N"), deadline, ServedStart: route.Trigger.ServedStart)
             {

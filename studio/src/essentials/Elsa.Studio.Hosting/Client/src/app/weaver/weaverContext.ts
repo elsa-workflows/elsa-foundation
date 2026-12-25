@@ -1,4 +1,4 @@
-import type { ElsaStudioModuleApi, StudioWeaverContextAttachment, StudioWeaverContextCollection, StudioWeaverContextProviderContribution, StudioWeaverMode, StudioWeaverSurface } from "../../sdk";
+import type { ElsaStudioModuleApi, StudioWeaverContextAttachment, StudioWeaverContextCollection, StudioWeaverContextProviderContribution, StudioWeaverMode, StudioWeaverSurface } from "@elsa-workflows/studio-sdk";
 
 const DEFAULT_CONTRIBUTOR_TIMEOUT_MS = 10_000;
 const MAX_ATTACHMENTS = 32;

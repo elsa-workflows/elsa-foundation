@@ -2,34 +2,31 @@ import { registerBuiltInSettingEditors, SkeletonRows, StudioAlert, StudioButton,
 import { getStudioBranding } from "./runtime";
 import React, { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ChevronRight,
   FileText,
   SlidersHorizontal
 } from "lucide-react";
 import type {
   ElsaStudioModuleApi,
-  StudioDiagnosticsWidgetContribution,
-  StudioDiagnosticsWidgetProps,
-  StudioDiagnosticsWidgetState,
   StudioModulesResponse,
   StudioNavigationContribution,
   StudioWeaverPromptRequest,
   StudioFeatureAreaContribution,
-  StudioContributionAvailability
-} from "../sdk";
-import { AuthProvider, AnonymousAuthProvider, evaluateBackendRequirements, isStudioWorkspaceTabClick, openStudioWorkspaceTab, qualifyStudioBackendPath, reviewStudioNavigation, settleStudioNavigationReview, studioBackendCapabilitiesChangedEvent, useAuthContext } from "@elsa-workflows/studio-sdk";
+  StudioContributionAvailability,
+  AuthProviderManager,
+  StudioConnectionController,
+  StudioManagedBackendSession,
+  StudioShellContribution
+} from "@elsa-workflows/studio-sdk";
+import { AuthProvider, AnonymousAuthProvider, evaluateBackendRequirements, reviewStudioNavigation, settleStudioNavigationReview, studioBackendCapabilitiesChangedEvent, useAuthContext } from "@elsa-workflows/studio-sdk";
 import { createStudioRegistry, findFeatureAreaForPath } from "./registry";
-import type { AuthProviderManager } from "../sdk";
 import { getStudioRuntimeConfig, getStudioRuntimeSettings } from "./runtime";
 import { StudioAuthBoundary, createStudioAuthManager, createStudioEndpointContext } from "./auth/studioAuth";
 import { disposeStudioModuleInstance, initializeStudioModules, registerStudioModuleInstances, type StudioLoadedModule } from "./loader";
-import type {StudioConnectionController, StudioManagedBackendSession, StudioShellContribution} from "../sdk";
 import {watchStudioModuleChanges} from "./moduleReset";
 import {ConfiguredBackendConnection,reloadConnectionOnPageRestore} from "./connection";
 import { UserMenu } from "./components/UserMenu";
 import { QueryProvider } from "./providers/QueryProvider";
 import { useStudioManifest } from "./hooks/useStudioManifest";
-import { getHealthErrorMessage } from "./hooks/useHostHealth";
 import { dialogs } from "./dialogs";
 import { DialogHost } from "./feedback/DialogHost";
 import { NotificationCenter } from "./feedback/NotificationCenter";
@@ -37,14 +34,16 @@ import { ToastHost } from "./feedback/ToastHost";
 import { notificationController, notificationStorage } from "./notifications";
 import { readToastDurationPreference, saveToastDurationPreference, type ToastDurationPreference } from "./toastDurationPreference";
 import { useNotificationScope } from "./useNotificationScope";
-import { ModuleManagementPage } from "./modules/ModuleManagementPage";
+import { DiagnosticsPage } from "./diagnostics/DiagnosticsPage";
+import { ModuleLoadStatusPage } from "./diagnostics/ModuleLoadStatusPage";
+import { ModulesPage } from "./modules/ModulesPage";
 import { PackageFeedsPage } from "./modules/PackageFeedsPage";
 import { registerBuiltInPropertyEditors } from "./propertyEditors";
 import { registerHome } from "./home/registerHome";
 import { filterAccessibleNavigation } from "./navigation/placement";
 import { NavigationIcon } from "./navigation/NavigationIcon";
 import { NavigationViews, findNavigationViews } from "./navigation/NavigationViews";
-import { getDiagnosticDestinations, getStudioNavigation } from "./navigation/studioNavigation";
+import { getStudioNavigation } from "./navigation/studioNavigation";
 import { useShellNavigationAccess } from "./navigation/useShellNavigationAccess";
 import {
   getSettingsSectionGroups,
@@ -73,13 +72,6 @@ const DevDisclosurePage = import.meta.env.DEV
 const SettingsRoute = lazy(() => import("./settings/SettingsRoute").then(module => ({ default: module.SettingsRoute })));
 
 type LoadState = "loading" | "ready" | "failed";
-type DiagnosticsWidgetBoundaryProps = {
-  children: React.ReactNode;
-  title: string;
-};
-type DiagnosticsWidgetBoundaryState = {
-  error: string | null;
-};
 
 type ConnectionApplicationProps = {authManager:AuthProviderManager|null;backendSession:StudioManagedBackendSession;connections:StudioConnectionController;modules:readonly StudioLoadedModule[];manifest:StudioModulesResponse};
 
@@ -346,8 +338,8 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
             />
           </Suspense>
         ) : null}
-        {screenPath === "/diagnostics" ? <Diagnostics api={api!} navigation={filterAccessibleNavigation(navigation, access)} onNavigate={navigateTo} /> : null}
-        {screenPath === "/diagnostics/modules" ? <ModuleDiagnostics api={api!} /> : null}
+        {screenPath === "/diagnostics" ? <DiagnosticsPage api={api!} navigation={filterAccessibleNavigation(navigation, access)} navigate={navigateTo} /> : null}
+        {screenPath === "/diagnostics/modules" ? <ModuleLoadStatusPage api={api!} navigate={navigateTo} /> : null}
         {DevDisclosurePage && screenPath === "/dev/disclosure" ? (
           <Suspense fallback={null}>
             <DevDisclosurePage />
@@ -545,282 +537,6 @@ function registerBuiltInContributions(api: ElsaStudioModuleApi) {
   registerHome(api);
 }
 
-export function Diagnostics({
-  api,
-  navigation,
-  onNavigate
-}: {
-  api: ElsaStudioModuleApi;
-  navigation: StudioNavigationContribution[];
-  onNavigate: (path: string) => void;
-}) {
-  const widgets = api.diagnosticsWidgets.list().sort(compareOrderedContributions);
-  const destinations = getDiagnosticDestinations(navigation);
-
-  return (
-    <section className="studio-page diagnostics-view">
-      <section className="diagnostics-index" aria-labelledby="diagnostics-index-heading">
-        <StudioPageHeader headingLevel={2} title="Diagnostic tasks" titleId="diagnostics-index-heading"
-          description="Choose a tool for the task you need to complete." />
-        {destinations.length === 0 ? (
-          <p className="diagnostics-index-empty" role="status">No diagnostic tool links are available to you in this app.</p>
-        ) : (
-          <ul className="diagnostics-task-list">
-            {destinations.map(destination => (
-              <li key={destination.id}>
-                <a
-                  className="diagnostics-task-link"
-                  href={qualifyStudioBackendPath(destination.path)}
-                  onClick={event => {
-                    if (event.defaultPrevented) return;
-                    if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab(destination.path)) {
-                      event.preventDefault();
-                      return;
-                    }
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    onNavigate(destination.path);
-                  }}
-                >
-                  <DiagnosticPreview kind={getDiagnosticPreviewKind(destination)} />
-                  <span className="diagnostics-task-content">
-                    <span className="diagnostics-task-title">{destination.label}</span>
-                    <span className="diagnostics-task-description">{describeDiagnosticDestination(destination)}</span>
-                    <span className="diagnostics-task-action">
-                      Open tool
-                      <ChevronRight size={15} aria-hidden="true" />
-                    </span>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="diagnostics-widgets" aria-labelledby="diagnostics-widgets-heading">
-        <header className="diagnostics-section-heading">
-          <h2 id="diagnostics-widgets-heading">Diagnostics widgets</h2>
-          <p>Runtime and operational widgets contributed through the Studio SDK.</p>
-        </header>
-        <div className="widget-grid">
-          {widgets.length === 0 ? (
-            <div className="empty-state">
-              <FileText size={22} />
-              <span>No diagnostics widgets are registered.</span>
-            </div>
-          ) : null}
-          {widgets.map(widget => (
-            <DiagnosticsWidgetHost widget={widget} key={widget.id} />
-          ))}
-        </div>
-      </section>
-    </section>
-  );
-}
-
-function describeDiagnosticDestination(item: StudioNavigationContribution) {
-  if (item.id === "open-telemetry" && item.path === "/diagnostics/open-telemetry") {
-    return "Inspect distributed traces. Metrics and OpenTelemetry Logs are not available in this experience.";
-  }
-  if (item.id === "structured-logs" && item.path === "/diagnostics/structured-logs") {
-    return "Inspect application logs and follow the live structured log stream.";
-  }
-  if (item.id === "console" && item.path === "/diagnostics/console") {
-    return "Inspect live console output.";
-  }
-  return "Open this destination.";
-}
-
-type DiagnosticPreviewKind = "telemetry" | "logs" | "console" | "generic";
-
-function getDiagnosticPreviewKind(item: StudioNavigationContribution): DiagnosticPreviewKind {
-  if (item.id === "open-telemetry" && item.path === "/diagnostics/open-telemetry") return "telemetry";
-  if (item.id === "structured-logs" && item.path === "/diagnostics/structured-logs") return "logs";
-  if (item.id === "console" && item.path === "/diagnostics/console") return "console";
-  return "generic";
-}
-
-function DiagnosticPreview({ kind }: { kind: DiagnosticPreviewKind }) {
-  return (
-    <span className="diagnostics-task-preview" data-preview={kind} aria-hidden="true">
-      <svg viewBox="0 0 320 144" focusable="false">
-        <rect className="diagnostics-preview-canvas" width="320" height="144" rx="8" />
-        <rect className="diagnostics-preview-toolbar" width="320" height="28" rx="8" />
-        <path className="diagnostics-preview-toolbar-edge" d="M0 27.5h320" />
-        <circle className="diagnostics-preview-dot" cx="14" cy="14" r="3" />
-        <circle className="diagnostics-preview-dot" cx="25" cy="14" r="3" />
-        <circle className="diagnostics-preview-dot" cx="36" cy="14" r="3" />
-        {kind === "telemetry" ? (
-          <>
-            <rect className="diagnostics-preview-panel" x="14" y="40" width="181" height="88" rx="6" />
-            <path className="diagnostics-preview-grid-line" d="M27 63h155M27 84h155M27 105h155" />
-            <path className="diagnostics-preview-accent-line" d="m28 96 24-19 22 9 23-26 20 18 24-9 22 12 20-21" />
-            <circle className="diagnostics-preview-accent" cx="97" cy="60" r="3" />
-            <rect className="diagnostics-preview-panel" x="207" y="40" width="99" height="39" rx="6" />
-            <rect className="diagnostics-preview-muted" x="219" y="51" width="34" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-accent" x="219" y="63" width="55" height="7" rx="3.5" />
-            <rect className="diagnostics-preview-panel" x="207" y="87" width="99" height="41" rx="6" />
-            <rect className="diagnostics-preview-muted" x="219" y="98" width="46" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-soft" x="219" y="110" width="71" height="7" rx="3.5" />
-          </>
-        ) : null}
-        {kind === "logs" ? (
-          <>
-            <rect className="diagnostics-preview-panel" x="14" y="40" width="292" height="88" rx="6" />
-            <rect className="diagnostics-preview-accent" x="26" y="52" width="34" height="8" rx="4" />
-            <rect className="diagnostics-preview-muted" x="67" y="54" width="54" height="4" rx="2" />
-            <rect className="diagnostics-preview-muted" x="132" y="54" width="149" height="4" rx="2" />
-            <rect className="diagnostics-preview-soft" x="26" y="70" width="34" height="8" rx="4" />
-            <rect className="diagnostics-preview-muted" x="67" y="72" width="42" height="4" rx="2" />
-            <rect className="diagnostics-preview-muted" x="120" y="72" width="161" height="4" rx="2" />
-            <rect className="diagnostics-preview-positive" x="26" y="88" width="34" height="8" rx="4" />
-            <rect className="diagnostics-preview-muted" x="67" y="90" width="49" height="4" rx="2" />
-            <rect className="diagnostics-preview-muted" x="127" y="90" width="154" height="4" rx="2" />
-            <rect className="diagnostics-preview-muted" x="26" y="108" width="34" height="8" rx="4" />
-            <rect className="diagnostics-preview-muted" x="67" y="110" width="59" height="4" rx="2" />
-            <rect className="diagnostics-preview-muted" x="137" y="110" width="144" height="4" rx="2" />
-          </>
-        ) : null}
-        {kind === "console" ? (
-          <>
-            <rect className="diagnostics-preview-panel" x="14" y="40" width="292" height="88" rx="6" />
-            <text className="diagnostics-preview-prompt" x="27" y="63">$</text>
-            <rect className="diagnostics-preview-accent" x="43" y="55" width="102" height="6" rx="3" />
-            <rect className="diagnostics-preview-muted" x="27" y="72" width="169" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-muted" x="27" y="83" width="221" height="5" rx="2.5" />
-            <text className="diagnostics-preview-prompt" x="27" y="108">$</text>
-            <rect className="diagnostics-preview-accent" x="43" y="100" width="126" height="6" rx="3" />
-            <rect className="diagnostics-preview-muted" x="27" y="116" width="193" height="5" rx="2.5" />
-          </>
-        ) : null}
-        {kind === "generic" ? (
-          <>
-            <rect className="diagnostics-preview-panel" x="14" y="40" width="184" height="88" rx="6" />
-            <rect className="diagnostics-preview-muted" x="27" y="52" width="72" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-accent" x="27" y="65" width="88" height="7" rx="3.5" />
-            <rect className="diagnostics-preview-soft" x="27" y="81" width="157" height="7" rx="3.5" />
-            <rect className="diagnostics-preview-muted" x="27" y="97" width="141" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-muted" x="27" y="110" width="113" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-panel" x="210" y="40" width="96" height="88" rx="6" />
-            <circle className="diagnostics-preview-soft" cx="258" cy="77" r="23" />
-            <path className="diagnostics-preview-accent-line" d="M246 77h24m-12-12v24" />
-            <rect className="diagnostics-preview-muted" x="229" y="111" width="58" height="5" rx="2.5" />
-          </>
-        ) : null}
-      </svg>
-    </span>
-  );
-}
-
-function DiagnosticsWidgetHost({ widget }: { widget: StudioDiagnosticsWidgetContribution }) {
-  const [state, setState] = useState<StudioDiagnosticsWidgetState>({ status: widget.load || widget.subscribe ? "loading" : "idle" });
-  const Widget = widget.component as React.ComponentType<StudioDiagnosticsWidgetProps>;
-
-  useEffect(() => {
-    let disposed = false;
-    let cleanup: void | (() => void);
-
-    async function loadSnapshot() {
-      if (!widget.load) {
-        return;
-      }
-
-      try {
-        setState(current => ({ ...current, status: "loading", error: undefined }));
-        const snapshot = await widget.load();
-        if (!disposed) {
-          setState({ status: "ready", snapshot });
-        }
-      } catch (e) {
-        if (!disposed) {
-          setState({ status: "error", error: getHealthErrorMessage(e) });
-        }
-      }
-    }
-
-    void loadSnapshot();
-
-    if (widget.subscribe) {
-      try {
-        setState(current => ({ ...current, status: "streaming", error: undefined }));
-        cleanup = widget.subscribe(snapshot => {
-          if (!disposed) {
-            setState({ status: "streaming", snapshot });
-          }
-        });
-      } catch (e) {
-        setState({ status: "error", error: getHealthErrorMessage(e) });
-      }
-    }
-
-    return () => {
-      disposed = true;
-      if (typeof cleanup === "function") {
-        cleanup();
-      }
-    };
-  }, [widget]);
-
-  return (
-    <DiagnosticsWidgetBoundary title={widget.title}>
-      <Widget state={state} />
-    </DiagnosticsWidgetBoundary>
-  );
-}
-
-class DiagnosticsWidgetBoundary extends React.Component<DiagnosticsWidgetBoundaryProps, DiagnosticsWidgetBoundaryState> {
-  state: DiagnosticsWidgetBoundaryState = { error: null };
-
-  static getDerivedStateFromError(error: unknown): DiagnosticsWidgetBoundaryState {
-    return { error: getHealthErrorMessage(error) };
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <div className="error-state">
-          <strong>{this.props.title}</strong>
-          <span>{this.state.error}</span>
-        </div>
-      );
-    }
-
-    return this.props.children;
-  }
-}
-
-function ModuleDiagnostics({ api }: { api: ElsaStudioModuleApi }) {
-  return (
-    <section>
-      <div className="section-header">
-        <div>
-          <h2>Module load status</h2>
-          <p>Server-discovered module activation diagnostics for administration.</p>
-        </div>
-      </div>
-      <div className="diagnostics-list">
-        {api.diagnostics.list().map((diagnostic, index) => (
-          <div className="diagnostic-row" key={`${diagnostic.moduleId}-${diagnostic.status}-${index}`}>
-            <strong>{diagnostic.moduleId}</strong>
-            <span data-status={diagnostic.status}>{diagnostic.status}</span>
-            <p>{diagnostic.reason}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function compareOrderedContributions(a: { id: string; title?: string; order?: number }, b: { id: string; title?: string; order?: number }) {
-  const orderComparison = (a.order ?? 500) - (b.order ?? 500);
-  if (orderComparison !== 0) {
-    return orderComparison;
-  }
-
-  return (a.title ?? a.id).localeCompare(b.title ?? b.id) || a.id.localeCompare(b.id);
-}
-
 function renderHostSettingsSection(
   section: StudioNavigationContribution,
   api: ElsaStudioModuleApi,
@@ -832,10 +548,10 @@ function renderHostSettingsSection(
     return <div className="empty-state" role="status">{route.availability.reason ?? "This route is unavailable."}</div>;
   }
   if (section.id === "modules" || section.path === "/modules") {
-    return <ModuleManagementPage api={api} />;
+    return <ModulesPage api={api} navigate={navigate} />;
   }
   if (section.id === "package-feeds" || section.path === "/package-feeds") {
-    return <PackageFeedsPage api={api} />;
+    return <PackageFeedsPage api={api} navigate={navigate} />;
   }
   if (route?.component) {
     const Component = route.component;

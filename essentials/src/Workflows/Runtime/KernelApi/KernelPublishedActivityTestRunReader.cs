@@ -20,8 +20,8 @@ internal sealed class KernelPublishedActivityTestRunReader(KernelRunReader runs,
         if (run.Executable is { } executable &&
             await timeline.OpenAsync(run, upperRevision: null, activity: null, cancellationToken) is { } snapshot)
         {
-            var roots = await snapshot.Activities.BrowseAsync(new ActivityExecutionBrowseQuery(run.State.WorkflowExecutionId,
-                limit: 1, offset: 0, executableNodeId: executable.RootActivity.ExecutableNodeId), cancellationToken);
+            var roots = snapshot.Activities.Browse(new ActivityExecutionBrowseQuery(run.State.WorkflowExecutionId,
+                limit: 1, offset: 0, executableNodeId: executable.RootActivity.ExecutableNodeId));
             outerId = roots.Items.FirstOrDefault()?.Execution.ActivityExecutionId;
         }
 

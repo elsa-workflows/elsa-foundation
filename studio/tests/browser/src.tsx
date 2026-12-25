@@ -95,7 +95,7 @@ const elsa3ReusableImportFixture = window.location.pathname.startsWith("/workflo
 const activityUpgradeFixture = window.location.pathname.startsWith("/workflows/activity-definitions/upgrades");
 const activityDefinitionsFixture = searchParams.get("mode") === "activity-definitions" ||
   (window.location.pathname.startsWith("/workflows/activity-definitions") && !elsa3ReusableImportFixture && !activityUpgradeFixture);
-const reusableBoundaryFixture = searchParams.get("mode") === "reusable-boundary";
+const reusableActivityFixture = searchParams.get("mode") === "reusable-activity";
 const versionChangeFixture = searchParams.get("mode") === "version-change";
 const activityInspectorTabsFixture = searchParams.get("mode") === "activity-inspector-tabs";
 const validationLabelsFixture = searchParams.get("mode") === "validation-labels";
@@ -1042,7 +1042,7 @@ function RunDetailFixture() {
   );
 }
 
-function ReusableBoundaryFixture() {
+function ReusableActivityFixture() {
   const [palette, setPalette] = useState<ActivityCatalogItem[]>([]);
   const [recommendations, setRecommendations] = useState<Awaited<ReturnType<typeof listRecommendedActivityDefinitions>>>([]);
   const [selected, setSelected] = useState<ActivityNode | null>(null);
@@ -1079,7 +1079,7 @@ function ReusableBoundaryFixture() {
       await updateDraft(endpointContext, {
         id: "workflow-draft-1",
         definitionId: "workflow-definition-1",
-        state: { rootActivity: createActivityNode(activity, "invoice-boundary") },
+        state: { rootActivity: createActivityNode(activity, "invoice-evaluator") },
         layout: [],
         validationErrors: []
       });
@@ -1100,10 +1100,10 @@ function ReusableBoundaryFixture() {
       const workflowExecutionId = response.workflowExecutionId ?? response.runId ?? response.executionId;
       if (!workflowExecutionId) throw new Error("No workflow execution identity was returned.");
       setRunActivity({
-        activityExecutionId: "boundary-execution-1",
+        activityExecutionId: "reusable-execution-1",
         workflowExecutionId,
-        executableNodeId: "invoice-boundary",
-        authoredActivityId: "invoice-boundary",
+        executableNodeId: "invoice-evaluator",
+        authoredActivityId: "invoice-evaluator",
         activityType: selectedCatalogItem?.activityTypeKey ?? "",
         activityTypeVersion: selectedCatalogItem?.version ?? "",
         status: "Completed",
@@ -1600,7 +1600,7 @@ const root = createRoot(document.getElementById("root")!);
 
 async function renderRequestedFixture() {
   // Toast, bell and sheet styles live in the shared primitives sheet; load it only where they render.
-  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || dictionaryFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
+  if (searchParams.get("mode") === "compensation-scope" || reusableActivityFixture || dictionaryFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
   if (searchParams.get("mode") === "intrinsic-labels") {
     const { IntrinsicLabelsFixture } = await import("./intrinsicLabelsFixture");
     root.render(<IntrinsicLabelsFixture />);
@@ -1732,8 +1732,8 @@ async function renderRequestedFixture() {
       ? <Elsa3ReusableImportPage context={endpointContext} navigate={path => window.history.pushState({}, "", path)} />
     : activityUpgradeFixture || activityDefinitionsFixture
     ? <ActivityDefinitionRoutesFixture />
-    : reusableBoundaryFixture
-      ? <QueryClientProvider client={queryClient}><ReusableBoundaryFixture /></QueryClientProvider>
+    : reusableActivityFixture
+      ? <QueryClientProvider client={queryClient}><ReusableActivityFixture /></QueryClientProvider>
       : activityInspectorTabsFixture
         ? <ActivityInspectorTabsFixture />
         : expressionCodeIntelligenceFixture

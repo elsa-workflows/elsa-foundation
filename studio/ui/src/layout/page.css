@@ -65,6 +65,12 @@
   min-width: 0;
 }
 
+.studio-page-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--studio-space-2);
+}
+
 .studio-page-alert {
   display: flex;
   flex-wrap: wrap;

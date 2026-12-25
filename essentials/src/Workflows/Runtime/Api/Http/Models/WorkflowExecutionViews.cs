@@ -176,12 +176,8 @@ public sealed record WorkflowValueView(
 }
 
 /// <summary>
-/// A named workflow output on the instance details view (#254 Seam R1): the durably captured value a
-/// <c>SetOutput</c> leaf assigned, projected read-only from the instance's <c>output:</c>-prefixed durable
-/// values. When the configured <c>IRuntimePayloadCapturePolicy</c> declines to expose the payload (including
-/// sensitive-marked values), the output surfaces as an explicit redacted marker — the name is present,
-/// <see cref="IsRedacted"/> is true, <see cref="Value"/> is null, and <see cref="RedactionReason"/> carries the
-/// policy's reason — never silently absent.
+/// A named workflow output on the instance details view. A withheld output keeps its name: <see cref="IsRedacted"/> is
+/// true, <see cref="Value"/> is null and <see cref="RedactionReason"/> says why.
 /// </summary>
 public sealed record WorkflowOutputView(
     JsonElement? Value,
@@ -189,11 +185,6 @@ public sealed record WorkflowOutputView(
     string? RedactionReason,
     DateTimeOffset CapturedAt)
 {
-    public string? CaptureMode { get; init; }
-
-    public static WorkflowOutputView From(WorkflowOutputProjection projection) =>
-        new(projection.Value, projection.IsRedacted, projection.RedactionReason, projection.CapturedAt) { CaptureMode = projection.CaptureMode?.ToString() };
-
     public static WorkflowOutputView Redacted(DateTimeOffset capturedAt) =>
         new(null, true, "Caller is not authorized to inspect sensitive values.", capturedAt);
 }
@@ -206,27 +197,20 @@ public sealed record ActivityExecutionInspectionView(
     string ActivityType,
     string ActivityTypeVersion,
     string Status,
-    string? SubStatus,
     long ExecutionSequence,
     DateTimeOffset ScheduledAt,
     DateTimeOffset? StartedAt,
     DateTimeOffset? CompletedAt,
-    string? FirstCheckpointId,
-    string? LastCheckpointId,
     DateTimeOffset? LastCommittedAt,
-    ActivitySchedulingProvenanceView Provenance,
+    string? ParentActivityExecutionId,
     IReadOnlyCollection<string> OutcomeNames,
     IReadOnlyCollection<ActivityExecutionIncidentSummaryView> Incidents,
     IReadOnlyCollection<ActivityExecutionInspectionValueSnapshotView> ValueSnapshots,
-    ActivityExecutionAttemptView? Attempt,
-    ActivityExecutionBoundaryView? Boundary,
     IReadOnlyDictionary<string, string> Metadata)
 {
     public static ActivityExecutionInspectionView From(
         ActivityExecutionInspectionProjection projection,
-        ActivityExecutionBoundary? boundary = null,
         bool canInspectSensitiveValues = false,
-        ActivityExecutionAttemptNavigation? attemptNavigation = null,
         bool canResolveValuePayloads = false) =>
         new(
             projection.ActivityExecutionId,
@@ -236,21 +220,16 @@ public sealed record ActivityExecutionInspectionView(
             projection.ActivityType,
             projection.ActivityTypeVersion,
             projection.Status.ToString(),
-            projection.SubStatus,
             projection.ExecutionSequence,
             projection.ScheduledAt,
             projection.StartedAt,
             projection.CompletedAt,
-            projection.FirstCheckpointId,
-            projection.LastCheckpointId,
             projection.LastCommittedAt,
-            ActivitySchedulingProvenanceView.From(projection.Provenance, canInspectSensitiveValues),
+            projection.ParentActivityExecutionId,
             projection.OutcomeNames,
             projection.Incidents.Select(x => ActivityExecutionIncidentSummaryView.From(x, canInspectSensitiveValues)).ToArray(),
             projection.ValueSnapshots.Select(x => ActivityExecutionInspectionValueSnapshotView.From(
                 x, canInspectSensitiveValues, canResolveValuePayloads)).ToArray(),
-            ActivityExecutionAttemptView.From(attemptNavigation, projection.Attempt ?? projection.Provenance.Attempt),
-            ActivityExecutionBoundaryView.From(boundary),
             ActivityExecutionInspectionDisclosure.Metadata(projection.Metadata, canInspectSensitiveValues))
         {
             WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
@@ -268,113 +247,6 @@ public sealed record ActivityExecutionInspectionView(
 
     /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
-}
-
-public sealed record ActivityExecutionAttemptView(
-    int AttemptNumber,
-    string FirstAttemptActivityExecutionId,
-    string? PreviousAttemptActivityExecutionId,
-    string? NextAttemptActivityExecutionId,
-    int? TotalAttempts)
-{
-    public static ActivityExecutionAttemptView? From(ActivityExecutionAttemptLineage? attempt) =>
-        attempt is null ? null : new(
-            attempt.AttemptNumber,
-            attempt.FirstAttemptActivityExecutionId,
-            attempt.PreviousAttemptActivityExecutionId,
-            null,
-            null);
-
-    public static ActivityExecutionAttemptView? From(
-        ActivityExecutionAttemptNavigation? navigation,
-        ActivityExecutionAttemptLineage? fallback) =>
-        navigation is null
-            ? From(fallback)
-            : new(
-                navigation.Lineage.AttemptNumber,
-                navigation.Lineage.FirstAttemptActivityExecutionId,
-                navigation.Lineage.PreviousAttemptActivityExecutionId,
-                navigation.NextAttemptActivityExecutionId,
-                navigation.TotalAttempts);
-}
-
-public sealed record ActivityExecutionBoundaryView(
-    string Kind,
-    string DefinitionId,
-    string DefinitionVersionId,
-    string Version,
-    string TemplateHash,
-    IReadOnlyList<ActivityInvocationOriginSegmentView> InvocationOrigin,
-    string ExecutionScopeId,
-    bool HasChildren,
-    int DirectChildCount,
-    long CommittedDescendantCount,
-    ActivityExecutionHierarchyAggregateView Aggregate,
-    bool LayoutAvailable)
-{
-    public static ActivityExecutionBoundaryView? From(ActivityExecutionBoundary? boundary) => boundary is null ? null : new(
-        boundary.Kind,
-        boundary.DefinitionId,
-        boundary.DefinitionVersionId,
-        boundary.Version,
-        boundary.TemplateHash,
-        boundary.InvocationOrigin.Segments.Select(ActivityInvocationOriginSegmentView.From).ToArray(),
-        boundary.ExecutionScopeId,
-        boundary.HasChildren,
-        boundary.DirectChildCount,
-        boundary.CommittedDescendantCount,
-        ActivityExecutionHierarchyAggregateView.From(boundary.Aggregate),
-        boundary.LayoutAvailable);
-}
-
-public sealed record ActivityInvocationOriginSegmentView(string Kind, string Id)
-{
-    public static ActivityInvocationOriginSegmentView From(ActivityInvocationOriginSegment segment) =>
-        new(segment.Kind.ToString(), segment.Id);
-}
-
-public sealed record ActivityExecutionHierarchyAggregateView(
-    string Status,
-    long Total,
-    long Scheduled,
-    long Running,
-    long Suspended,
-    long Completed,
-    long Faulted,
-    long Cancelled,
-    long BlockingIncidentCount,
-    long RetryCount,
-    long LastExecutionSequence)
-{
-    public static ActivityExecutionHierarchyAggregateView From(ActivityExecutionHierarchyAggregate value) => new(
-        value.Status.ToString(), value.Total, value.Scheduled, value.Running, value.Suspended, value.Completed,
-        value.Faulted, value.Cancelled, value.BlockingIncidentCount, value.RetryCount, value.LastExecutionSequence);
-}
-
-public sealed record ActivitySchedulingProvenanceView(
-    string? ParentActivityExecutionId,
-    string? SchedulingActivityExecutionId,
-    string? SchedulingWorkflowExecutionId,
-    string? BranchId,
-    string? IterationId,
-    string? ExecutionPathId,
-    string? ExecutionScopeId,
-    string? SchedulingCause,
-    IReadOnlyDictionary<string, string> Metadata)
-{
-    public static ActivitySchedulingProvenanceView From(
-        ActivitySchedulingProvenance provenance,
-        bool canInspectSensitiveValues = false) =>
-        new(
-            provenance.ParentActivityExecutionId,
-            provenance.SchedulingActivityExecutionId,
-            provenance.SchedulingWorkflowExecutionId,
-            provenance.BranchId,
-            provenance.IterationId,
-            provenance.ExecutionPathId,
-            provenance.ExecutionScopeId,
-            provenance.SchedulingCause,
-            ActivityExecutionInspectionDisclosure.Metadata(provenance.Metadata, canInspectSensitiveValues));
 }
 
 public sealed record ActivityExecutionIncidentSummaryView(
@@ -420,9 +292,8 @@ public sealed record ActivityExecutionIncidentCausationView(
 }
 
 /// <summary>
-/// One value evidence record of an activity execution. Its factories leave <see cref="Payload"/> and
-/// <see cref="Snapshot"/> null, so a captured value reaches a client only through the separately authorized
-/// value-payload read.
+/// One value evidence record of an activity execution. It never carries the value, which a client
+/// reads through the separately authorized value-payload read.
 /// </summary>
 /// <remarks>
 /// A withheld value is rendered by its marker: <see cref="WithheldKind"/> names the
@@ -439,19 +310,13 @@ public sealed record ActivityExecutionInspectionValueSnapshotView(
     string CaptureState,
     RuntimeValueTypeDescriptor? Type,
     DateTimeOffset CapturedAt,
-    JsonElement? Payload,
-    JsonElement? Snapshot,
     string CaptureReason,
     bool IsSensitive,
     IReadOnlyDictionary<string, string> Metadata,
-    string? InputKey = null,
-    string? EvaluationId = null,
-    string? EvaluationPhase = null,
-    long? EvaluationSequence = null,
-    string? AccessState = null,
-    RuntimeInputEvaluationFailure? Failure = null,
-    string? WithheldKind = null,
-    string? SecretReferenceName = null)
+    string? InputKey,
+    string AccessState,
+    string? WithheldKind,
+    string? SecretReferenceName)
 {
     public static ActivityExecutionInspectionValueSnapshotView From(
         ActivityExecutionInspectionValueSnapshot snapshot,
@@ -467,40 +332,24 @@ public sealed record ActivityExecutionInspectionValueSnapshotView(
             withheldKind is null ? DetermineCaptureState(snapshot) : "unavailable",
             snapshot.Type,
             snapshot.CapturedAt,
-            null,
-            null,
             snapshot.CaptureReason,
             snapshot.IsSensitive || withheldKind is not null,
             ActivityExecutionInspectionDisclosure.Metadata(snapshot.Metadata, canInspectSensitiveValues),
             snapshot.InputKey,
-            snapshot.EvaluationId,
-            snapshot.Phase,
-            snapshot.Sequence,
             withheldKind is null ? DetermineAccessState(snapshot, canInspectSensitiveValues, canResolveValuePayloads) : "unavailable",
-            canInspectSensitiveValues ? snapshot.Failure : null,
             withheldKind,
             withheldKind is null ? null : snapshot.Metadata.GetValueOrDefault(RuntimeMetadataKeys.SecretReferenceName));
     }
 
     private static string DetermineCaptureState(ActivityExecutionInspectionValueSnapshot snapshot) =>
-        snapshot.Failure is not null
-            ? "captureFailed"
-            : snapshot.CaptureMode switch
-        {
-            RuntimePayloadCaptureMode.None => "notCaptured",
-            RuntimePayloadCaptureMode.MetadataOnly => "metadataOnly",
-            RuntimePayloadCaptureMode.DiagnosticSnapshot when snapshot.HasPayload => "diagnosticSnapshotCaptured",
-            RuntimePayloadCaptureMode.Payload when snapshot.HasPayload => "payloadCaptured",
-            _ => "unavailable"
-        };
+        snapshot.CaptureMode == RuntimePayloadCaptureMode.Payload ? "payloadCaptured" : "metadataOnly";
 
     private static string DetermineAccessState(
         ActivityExecutionInspectionValueSnapshot snapshot,
         bool canInspectSensitiveValues,
         bool canResolveValuePayloads)
     {
-        if (!snapshot.HasPayload ||
-            snapshot.CaptureMode is not (RuntimePayloadCaptureMode.DiagnosticSnapshot or RuntimePayloadCaptureMode.Payload))
+        if (snapshot.CaptureMode != RuntimePayloadCaptureMode.Payload)
             return "unavailable";
         if (!canInspectSensitiveValues)
             return "redacted";
@@ -516,15 +365,12 @@ public sealed record ActivityExecutionInspectionSummaryView(
     string ActivityType,
     string ActivityTypeVersion,
     string Status,
-    string? SubStatus,
     long ExecutionSequence,
     DateTimeOffset ScheduledAt,
     DateTimeOffset? StartedAt,
     DateTimeOffset? CompletedAt,
-    string? FirstCheckpointId,
-    string? LastCheckpointId,
     DateTimeOffset? LastCommittedAt,
-    ActivitySchedulingProvenanceView Provenance,
+    string? ParentActivityExecutionId,
     IReadOnlyCollection<string> OutcomeNames,
     int IncidentCount,
     IReadOnlyDictionary<string, string> Metadata)
@@ -544,15 +390,12 @@ public sealed record ActivityExecutionInspectionSummaryView(
             projection.ActivityType,
             projection.ActivityTypeVersion,
             projection.Status.ToString(),
-            projection.SubStatus,
             projection.ExecutionSequence,
             projection.ScheduledAt,
             projection.StartedAt,
             projection.CompletedAt,
-            projection.FirstCheckpointId,
-            projection.LastCheckpointId,
             projection.LastCommittedAt,
-            ActivitySchedulingProvenanceView.From(projection.Provenance, canInspectSensitiveValues: false),
+            projection.ParentActivityExecutionId,
             projection.OutcomeNames,
             projection.IncidentCount,
             ActivityExecutionInspectionDisclosure.EmptyMetadata)
@@ -632,8 +475,6 @@ public sealed record WorkflowExecutionStartDispatchView(
     string ArtifactHash,
     string CommandDispatchStatus,
     string EnvelopeId,
-    string? AgentId,
-    string AgentProviderName,
     string? Reason,
     string? SourceReferenceId = null,
     string? PublicationId = null,
@@ -665,8 +506,6 @@ public sealed record WorkflowExecutionStartDispatchView(
             result.PinnedExecutable.ArtifactHash,
             result.CommandDispatch.Status.ToString(),
             result.CommandDispatch.EnvelopeId,
-            hasAddress ? result.Agent.AgentId : null,
-            result.Agent.ProviderName,
             result.CommandDispatch.Reason,
             result.PinnedSource?.SourceReferenceId,
             result.PinnedSource?.PublicationId,

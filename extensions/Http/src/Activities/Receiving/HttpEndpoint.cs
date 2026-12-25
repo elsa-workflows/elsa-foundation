@@ -110,10 +110,11 @@ public sealed class HttpEndpoint : StatefulActivity<HttpEndpointResult, string, 
             var template = HttpRouteTemplate.Parse(Path);
             var resolved = template.Segments.Any(segment => segment.Kind == HttpRouteSegmentKind.Parameter);
             if (resolved) _ = template.Resolve(RouteValues);
+            var protection = HttpEndpointProtection.Of(Authorize, Policy);
 
             return ValueTask.FromResult(Suspend(Path, [.. HttpWorkflowKeys.Methods(SupportedMethods).Select(method => resolved
-                ? Wait.On(HttpWorkflowKeys.ForRoute(method, template, RouteValues), template.Text)
-                : Wait.On(HttpWorkflowKeys.Literal(method, Path)))]));
+                ? Wait.On(HttpWorkflowKeys.ForRoute(method, template, RouteValues, protection), template.Text)
+                : Wait.On(HttpWorkflowKeys.Literal(method, Path, protection)))]));
         }
         catch (ArgumentException refused) when (refused is HttpRouteTemplateException or HttpFieldsException)
         {

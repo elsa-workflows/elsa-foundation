@@ -162,8 +162,6 @@ export interface GraphCanvasInteractionsParams {
   resolveRemovedActivityNodeIds?(deleted: Node<WorkflowNodeData>[]): Iterable<string>;
   /** Transient, non-blocking status line. */
   onStatus?(message: string): void;
-  /** Fired once per activity actually placed, for host telemetry. */
-  onActivityPlaced?(activity: ActivityCatalogItem): void;
 }
 
 /**
@@ -248,8 +246,7 @@ export function useGraphCanvasInteractions({
   createPlacement,
   createEdge,
   resolveRemovedActivityNodeIds,
-  onStatus,
-  onActivityPlaced
+  onStatus
 }: GraphCanvasInteractionsParams): GraphCanvasInteractionsResult {
   const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance<Node<WorkflowNodeData>, WorkflowEdge> | null>(null);
   const [connectMenu, setConnectMenu] = useState<ConnectMenuState | null>(null);
@@ -476,8 +473,7 @@ export function useGraphCanvasInteractions({
           edgeFactory(placement.node.id, edge.target, "Done", edge.targetHandle ?? undefined)
         )
     });
-    onActivityPlaced?.(activity);
-  }, [edgeFactory, edges, nodes, onActivityPlaced, placeOnCanvas, placementFactory]);
+  }, [edgeFactory, edges, nodes, placeOnCanvas, placementFactory]);
 
   const insertSequenceActivity = useCallback((activity: ActivityCatalogItem, index: number) => {
     if (mode !== "sequence" || !canAddActivities || activity.available === false || !Number.isInteger(index) || index < 0 || index > nodes.length) return;
@@ -490,8 +486,7 @@ export function useGraphCanvasInteractions({
       order: current => [...current.slice(0, index), placement.node, ...current.slice(index)],
       wire: current => buildSequenceEdges(current) as WorkflowEdge[]
     });
-    onActivityPlaced?.(activity);
-  }, [canAddActivities, mode, nodes.length, onActivityPlaced, placementFactory, stampCanvasNode]);
+  }, [canAddActivities, mode, nodes.length, placementFactory, stampCanvasNode]);
 
   const tryAddActivityAtClientPoint = useCallback((activity: ActivityCatalogItem, clientX: number, clientY: number) => {
     if (!canAddActivities || activity.available === false || (isOfferedActivity && !isOfferedActivity(activity))) return false;
@@ -995,7 +990,6 @@ export function useGraphCanvasInteractions({
       const placement = placementFactory(activity, fallbackPosition);
       if (!placement) return;
       placeOnCanvas(placement);
-      onActivityPlaced?.(activity);
       return;
     }
 
@@ -1014,7 +1008,6 @@ export function useGraphCanvasInteractions({
         : {
             wire: () => [...edges, edgeFactory(menu.sourceNodeId, placement.node.id, menu.sourceHandleId ?? "Done")]
           });
-      onActivityPlaced?.(activity);
       return;
     }
 

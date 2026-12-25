@@ -10,7 +10,7 @@ internal sealed record HttpWorkflowRoute(
 internal sealed record HttpWorkflowMatch(HttpWorkflowRoute Route, string Method, IReadOnlyDictionary<string, string> Values);
 
 /// <summary>Validates authored HTTP claims and keeps the router's ordered view of served slots.</summary>
-internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabilities) : ITriggerIndex
+internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabilities, HttpEndpointAuthorization authorization) : ITriggerIndex
 {
     private readonly object _gate = new();
     private Snapshot _snapshot = new(-1, []);
@@ -41,12 +41,17 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         }
         catch (InvalidRoute invalid)
         {
-            return Refused(invalid.Trigger, invalid.Code, invalid.Message);
+            return new(starts, [Refusal(invalid.Trigger, invalid.Code, invalid.Message)]);
         }
         return new(starts, []);
+    }
 
-        TriggerCheck Refused(ServedTrigger trigger, string code, string message) =>
-            new(starts, [new(code, $"Definition '{trigger.Definition}', endpoint '{trigger.ActivityId}': {message}")]);
+    public async ValueTask<ActivityFault?> AdmitAsync(IReadOnlyList<ServedTrigger> candidates, CancellationToken cancellationToken = default)
+    {
+        foreach (var trigger in candidates)
+            if (Describe(trigger).Options.Protection is { } protection && await authorization.FindProblemAsync(protection) is { } problem)
+                return Refusal(trigger, problem.Code, problem.Message);
+        return null;
     }
 
     public ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default)
@@ -117,14 +122,15 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         if (size < 0 || fileSize < 0)
             throw new InvalidRoute(trigger, "http.route.invalid-size", "HTTP size limits must be zero or more.");
         var timeout = Read<TimeSpan?>(trigger, nameof(HttpEndpoint.RequestTimeout));
-        if (Read<bool?>(trigger, nameof(HttpEndpoint.Authorize)) == true || Read<string>(trigger, nameof(HttpEndpoint.Policy)) is not null)
-            throw new InvalidRoute(trigger, "http.route.authorization-unavailable",
-                "This workflow HTTP edge does not authorize routes. Turn off Authorize and clear Policy.");
-        var options = new HttpEndpointStimulusOptions(false, null, timeout > TimeSpan.Zero ? timeout : null, size, mode,
+        var options = new HttpEndpointStimulusOptions(Read<bool?>(trigger, nameof(HttpEndpoint.Authorize)) == true,
+            Read<string>(trigger, nameof(HttpEndpoint.Policy)), timeout > TimeSpan.Zero ? timeout : null, size, mode,
             HttpEndpointUploadLimits.From(fileSize, Read<string[]>(trigger, nameof(HttpEndpoint.AllowedFileExtensions)),
                 Read<string[]>(trigger, nameof(HttpEndpoint.BlockedFileExtensions)), Read<string[]>(trigger, nameof(HttpEndpoint.AllowedMimeTypes))));
         return new(trigger, methods, template, start, options);
     }
+
+    private static ActivityFault Refusal(ServedTrigger trigger, string code, string message) =>
+        new(code, $"Definition '{trigger.Definition}', endpoint '{trigger.ActivityId}': {message}");
 
     private static ResponseMode ReadResponseMode(ServedTrigger trigger)
     {

@@ -1,4 +1,4 @@
-import type { ElsaStudioModuleApi } from "../../sdk";
+import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { notificationScopeKey } from "../notificationStorage";
 
 export const weaverSessionHintKeyPrefix = "elsa-studio:weaver:v1:";

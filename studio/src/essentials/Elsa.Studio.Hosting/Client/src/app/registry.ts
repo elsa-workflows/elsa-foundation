@@ -26,7 +26,7 @@ import {
   type CreateStudioContributionRegistryOptions,
   type StudioRuntimeSettings,
   type StudioRouteContribution
-} from "../sdk";
+} from "@elsa-workflows/studio-sdk";
 import { dialogController } from "./dialogs";
 import { notificationController } from "./notifications";
 
@@ -89,7 +89,6 @@ export function createStudioRegistry(
     triggerConfigurationEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["triggerConfigurationEditors"]>>>({ slot: studioSlots.triggerConfigurationEditors,hostPolicy }),
     triggerTypePresentations: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["triggerTypePresentations"]>>>({ slot: studioSlots.triggerTypePresentations,hostPolicy }),
     workflowTestStimulusEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["workflowTestStimulusEditors"]>>>({ slot: studioSlots.workflowTestStimulusEditors,hostPolicy }),
-    workflowRunRelatedLinks: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["workflowRunRelatedLinks"]>>>({ slot: studioSlots.workflowRunRelatedLinks,hostPolicy }),
     incidentRootCauseProviders: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["incidentRootCauseProviders"]>>>({ slot: studioSlots.incidentRootCauseProviders,hostPolicy }),
     settingEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["settingEditors"]>>>({ slot: studioSlots.settingEditors,hostPolicy }),
     weaver: weaverRegistry,

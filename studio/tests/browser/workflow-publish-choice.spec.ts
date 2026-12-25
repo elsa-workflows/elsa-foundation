@@ -48,7 +48,8 @@ test("returns focus to Review & publish when Close or Escape dismisses the Publi
   await trigger.click();
   await page.getByRole("dialog", { name: "Publish workflow" }).getByRole("button", { name: "Publish", exact: true }).click();
   const again = page.getByRole("dialog", { name: "Published" });
-  await expect(again).toBeVisible();
+  // Neither Close nor Escape works until the editor has refreshed.
+  await expect(again.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(again).toHaveCount(0);
   await expect(trigger).toBeFocused();

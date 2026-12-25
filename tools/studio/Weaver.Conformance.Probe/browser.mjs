@@ -1276,13 +1276,12 @@ async function incompatibleModule() {
   await expect(page.getByRole("heading", { name: "Module load status", exact: true })).toBeVisible();
   const before = await owner("owner-before", config.ownerPath, { "X-Elsa-Studio-Host-Id": witness.hostId });
   result.ownerBefore = before.receipt;
-  const diagnostic = page.locator(".diagnostic-row").filter({ has: page.locator("strong", { hasText: expected.moduleId }) })
-    .filter({ has: page.locator('[data-status="incompatible"]') });
+  const diagnostic = page.getByRole("row").filter({ has: page.getByRole("cell", { name: expected.moduleId, exact: true }) })
+    .filter({ has: page.getByRole("cell", { name: "Incompatible", exact: true }) });
   await expect(diagnostic.first()).toBeVisible();
   await expect(diagnostic.first()).toContainText(expected.requiredSdkVersion);
-  const observedStatus = await diagnostic.first().locator('[data-status="incompatible"]').getAttribute("data-status");
   result.evidence.push(retain("incompatible-module-diagnostic", { expectedArchive: expected,
-    url: diagnosticUrl(page.url()), status: observedStatus, text: await diagnostic.allTextContents() }));
+    url: diagnosticUrl(page.url()), status: "incompatible", text: await diagnostic.allTextContents() }));
   await screenshot("incompatible-diagnostic-before-removal");
   await page.goto(studio + witness.route);
   await expect(page.locator(".empty-state")).toContainText("No Studio route is registered for " + witness.route);

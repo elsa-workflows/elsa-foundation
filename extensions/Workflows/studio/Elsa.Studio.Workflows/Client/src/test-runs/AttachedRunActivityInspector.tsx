@@ -62,8 +62,7 @@ export function AttachedRunActivityInspector({ context, canvas, selection, activ
       initialPage={prepared?.page}
       choiceFocus={choiceFocus} captureFocusOperation={selection.captureFocusOperation} requireExplicitSelection labelFor={labelFor} onSelect={choose} onIncident={choose}
       onEnter={entry => {
-        const occurrence = entry.execution.iterationId && entry.iterationPosition && !entry.attempt ? `Iteration ${entry.iterationPosition}` : `Execution ${entry.position}`;
-        void selection.choose(entry.execution, graph, labelFor, true, `${labelFor(entry.execution)} · ${occurrence}`)
+        void selection.choose(entry.execution, graph, labelFor, true, `${labelFor(entry.execution)} · Execution ${entry.position}`)
           .then(ready => { if (ready) onEnter(entry.execution); });
       }}
       renderDetails={(value, navigation, children) => <WorkflowActivityExecutionDetails

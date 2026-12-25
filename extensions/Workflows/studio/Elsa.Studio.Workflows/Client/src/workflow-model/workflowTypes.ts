@@ -888,7 +888,6 @@ export interface WorkflowOutputValue {
   isRedacted: boolean;
   redactionReason?: string | null;
   capturedAt: string;
-  captureMode?: string | null;
 }
 
 export interface WorkflowInstanceDetails {
@@ -939,20 +938,15 @@ export interface ActivityExecutionInspection {
   activityType: string;
   activityTypeVersion: string;
   status: string;
-  subStatus?: string | null;
   executionSequence: number;
   scheduledAt: string;
   startedAt?: string | null;
   completedAt?: string | null;
-  firstCheckpointId?: string | null;
-  lastCheckpointId?: string | null;
   lastCommittedAt?: string | null;
-  provenance: ActivitySchedulingProvenance;
+  parentActivityExecutionId?: string | null;
   outcomeNames: string[];
   incidents: ActivityExecutionIncidentSummary[];
   valueSnapshots: ActivityExecutionInspectionValueSnapshot[];
-  attempt?: ActivityExecutionAttempt | null;
-  boundary?: ActivityExecutionBoundary | null;
   metadata: Record<string, string>;
   /** Spec 1228: the warnings this execution raised, input expressions first; absent when none or on older hosts. */
   warnings?: ExecutionWarningView[] | null;
@@ -972,146 +966,6 @@ export interface ExecutionWarningView {
   executableNodeId: string;
   activityExecutionId: string;
   details: Record<string, string>;
-}
-
-export interface ActivityExecutionAttempt {
-  attemptNumber: number;
-  firstAttemptActivityExecutionId: string;
-  previousAttemptActivityExecutionId?: string | null;
-  nextAttemptActivityExecutionId?: string | null;
-  totalAttempts?: number | null;
-}
-
-export interface ActivityInvocationOriginSegment {
-  kind: string;
-  id: string;
-}
-
-export interface ActivityExecutionHierarchyAggregate {
-  status: string;
-  total: number;
-  scheduled: number;
-  running: number;
-  suspended: number;
-  completed: number;
-  faulted: number;
-  cancelled: number;
-  blockingIncidentCount: number;
-  retryCount: number;
-  lastExecutionSequence: number;
-}
-
-export interface ActivityExecutionBoundary {
-  kind: string;
-  definitionId: string;
-  definitionVersionId: string;
-  version: string;
-  templateHash: string;
-  invocationOrigin: ActivityInvocationOriginSegment[];
-  executionScopeId: string;
-  hasChildren: boolean;
-  directChildCount: number;
-  committedDescendantCount: number;
-  aggregate: ActivityExecutionHierarchyAggregate;
-  layoutAvailable: boolean;
-}
-
-export interface ActivityExecutionHierarchyRoot {
-  workflowExecutionId: string;
-  activityExecutionId: string;
-  executionScopeId: string;
-  definitionVersionId: string;
-  templateHash: string;
-}
-
-export interface ActivityExecutionHierarchyItem {
-  activityExecutionId: string;
-  workflowExecutionId: string;
-  executableNodeId: string;
-  authoredActivityId: string;
-  activityType: string;
-  activityTypeVersion: string;
-  status: string;
-  subStatus?: string | null;
-  executionSequence: number;
-  scheduledAt: string;
-  startedAt?: string | null;
-  completedAt?: string | null;
-  parentActivityExecutionId?: string | null;
-  schedulingActivityExecutionId?: string | null;
-  relativeDepth: number;
-  branchId?: string | null;
-  iterationId?: string | null;
-  outcomeNames: string[];
-  incidentCount: number;
-  blockingIncidentCount: number;
-  attempt?: ActivityExecutionAttempt | null;
-  boundary?: ActivityExecutionBoundary | null;
-  metadata: Record<string, string>;
-}
-
-export interface ActivityExecutionHierarchyPage {
-  root: ActivityExecutionHierarchyRoot;
-  committedThroughSequence: number;
-  effectiveLimit: number;
-  items: ActivityExecutionHierarchyItem[];
-  nextCursor?: string | null;
-}
-
-export interface ActivityExecutionLayoutNode {
-  templateNodeId: string;
-  authoredActivityId: string;
-  executableNodeId: string;
-  x: number;
-  y: number;
-  width?: number | null;
-  height?: number | null;
-  additionalProperties?: unknown;
-  activityType?: string | null;
-  activityTypeVersion?: string | null;
-  hasPinnedGeometry: boolean;
-}
-
-export interface ActivityExecutionLayoutEndpoint {
-  executableNodeId: string;
-  port?: string | null;
-}
-
-export interface ActivityExecutionLayoutConnection {
-  source: ActivityExecutionLayoutEndpoint;
-  target: ActivityExecutionLayoutEndpoint;
-  vertices?: Array<{ x: number; y: number }> | null;
-}
-
-export interface ActivityExecutionLayout {
-  activityPresentation?: WorkflowExecutableActivityPresentation[];
-  workflowExecutionId: string;
-  activityExecutionId: string;
-  artifactId: string;
-  sourceReferenceId: string;
-  selection: string;
-  boundaryOrigin: ActivityInvocationOriginSegment[];
-  templateHash: string;
-  nodes: ActivityExecutionLayoutNode[];
-  connections: ActivityExecutionLayoutConnection[];
-  nestedBoundaries: Array<{
-    activityExecutionId: string;
-    executableNodeId: string;
-    templateHash: string;
-    layoutAvailable: boolean;
-  }>;
-}
-
-export interface ActivitySchedulingProvenance {
-  parentActivityExecutionId?: string | null;
-  schedulingActivityExecutionId?: string | null;
-  schedulingWorkflowExecutionId?: string | null;
-  branchId?: string | null;
-  iterationId?: string | null;
-  executionPathId?: string | null;
-  executionScopeId?: string | null;
-  schedulingCause?: string | null;
-  metadata: Record<string, string>;
 }
 
 /** The action applied to an incident, with its provenance (the API's `resolutionOutcome`). */
@@ -1140,117 +994,18 @@ export interface ActivityExecutionIncidentSummary {
 
 export interface ActivityExecutionInspectionValueSnapshot {
   /** Stable Runtime identifier used by the separately authorized value payload relation. */
-  evidenceId?: string | null;
+  evidenceId: string;
   name: string;
   subject: string;
   captureMode: string;
-  captureState?: string | null;
-  state?: string | null;
   type?: RuntimeValueTypeDescriptor | null;
   capturedAt: string;
-  payload?: unknown;
-  snapshot?: DiagnosticSnapshotNode | null;
   captureReason: string;
   isSensitive: boolean;
   metadata: Record<string, string>;
   inputKey?: string | null;
-  evaluationId?: string | null;
-  evaluationPhase?: string | null;
-  evaluationSequence?: number | null;
-  /** Compatibility aliases emitted by early Foundation previews. */
-  phase?: string | null;
-  sequence?: number | null;
-  accessState?: string | null;
-  access?: string | null;
-  failure?: ActivityInputEvaluationFailure | null;
-}
-
-export interface ActivityInputEvaluationFailure {
-  code?: string | null;
-  message?: string | null;
-  incidentId?: string | null;
-}
-
-export type DiagnosticSnapshotNode =
-  | DiagnosticSnapshotNullNode
-  | DiagnosticSnapshotScalarNode
-  | DiagnosticSnapshotNumberNode
-  | DiagnosticSnapshotStringNode
-  | DiagnosticSnapshotObjectNode
-  | DiagnosticSnapshotArrayNode
-  | DiagnosticSnapshotMarkerNode
-  | DiagnosticSnapshotPayloadReferenceNode
-  | DiagnosticSnapshotUnknownNode;
-
-export interface DiagnosticSnapshotBaseNode {
-  kind: string;
-  typeName?: string | null;
-  displayName?: string | null;
-  metadata?: Record<string, string> | null;
-}
-
-export interface DiagnosticSnapshotNullNode extends DiagnosticSnapshotBaseNode {
-  kind: "null";
-}
-
-export interface DiagnosticSnapshotScalarNode extends DiagnosticSnapshotBaseNode {
-  kind: "scalar";
-  value?: string | number | boolean | null;
-}
-
-export interface DiagnosticSnapshotNumberNode extends DiagnosticSnapshotBaseNode {
-  kind: "number";
-  value?: number | null;
-}
-
-export interface DiagnosticSnapshotStringNode extends DiagnosticSnapshotBaseNode {
-  kind: "string";
-  preview?: string | null;
-  length?: number | null;
-  truncated?: boolean | null;
-}
-
-export interface DiagnosticSnapshotObjectNode extends DiagnosticSnapshotBaseNode {
-  kind: "object";
-  properties?: DiagnosticSnapshotProperty[] | null;
-  truncated?: boolean | null;
-}
-
-export interface DiagnosticSnapshotArrayNode extends DiagnosticSnapshotBaseNode {
-  kind: "array";
-  items?: DiagnosticSnapshotNode[] | null;
-  itemCount?: number | null;
-  truncated?: boolean | null;
-}
-
-export interface DiagnosticSnapshotMarkerNode extends DiagnosticSnapshotBaseNode {
-  kind: "redacted" | "truncated" | "unsupported" | "error" | "permissionHidden";
-  reason?: string | null;
-  omittedCount?: number | null;
-  message?: string | null;
-  requiredPermission?: string | null;
-}
-
-export interface DiagnosticSnapshotPayloadReferenceNode extends DiagnosticSnapshotBaseNode {
-  kind: "payloadReference";
-  referenceKind?: string | null;
-  referenceId?: string | null;
-  contentType?: string | null;
-  size?: number | null;
-  resolution?: {
-    canResolve: boolean;
-    reason?: string | null;
-  } | null;
-}
-
-export interface DiagnosticSnapshotUnknownNode extends DiagnosticSnapshotBaseNode {
-  kind: string;
-  [key: string]: unknown;
-}
-
-export interface DiagnosticSnapshotProperty {
-  name: string;
-  value: DiagnosticSnapshotNode;
+  /** Only `resolutionAvailable` offers the value itself, through the payload relation. */
+  accessState: "resolutionAvailable" | "resolutionPermissionRequired" | "redacted" | "unavailable";
 }
 
 export interface RuntimeValueTypeDescriptor {
@@ -1275,35 +1030,15 @@ export interface ActivityExecutionStateSummary {
   activityType: string;
   activityTypeVersion: string;
   status: string;
-  subStatus?: string | null;
   scheduledAt: string;
   startedAt?: string | null;
   completedAt?: string | null;
-  schedulingActivityExecutionId?: string | null;
   parentActivityExecutionId?: string | null;
-  branchId?: string | null;
-  iterationId?: string | null;
-  callStackDepth?: number | null;
   incidentCount?: number | null;
   incidentIds?: string[] | null;
-  faultCount?: number;
-  aggregateFaultCount?: number;
   /** Outcomes of a completed execution, when the runtime reports them. */
   outcomeNames?: string[] | null;
-  /** How the execution was scheduled. `schedulingCause` is "compensation" for a compensation handler. */
-  provenance?: ActivityExecutionSchedulingProvenance | null;
   metadata: Record<string, string>;
-}
-
-export interface ActivityExecutionSchedulingProvenance {
-  parentActivityExecutionId?: string | null;
-  schedulingActivityExecutionId?: string | null;
-  branchId?: string | null;
-  iterationId?: string | null;
-  executionPathId?: string | null;
-  executionScopeId?: string | null;
-  schedulingCause?: string | null;
-  metadata?: Record<string, string> | null;
 }
 
 export interface IncidentStateSummary {

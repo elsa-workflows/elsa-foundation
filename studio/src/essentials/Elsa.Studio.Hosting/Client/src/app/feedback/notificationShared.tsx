@@ -1,6 +1,6 @@
 import React from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, XCircle } from "lucide-react";
-import type { StudioNotificationAction, StudioNotificationController, StudioNotificationLevel } from "../../sdk";
+import type { StudioNotificationAction, StudioNotificationController, StudioNotificationLevel } from "@elsa-workflows/studio-sdk";
 
 /** Level names for assistive technology, which cannot see the icon colour. */
 export const notificationLevelLabel: Record<StudioNotificationLevel, string> = {

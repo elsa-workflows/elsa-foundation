@@ -29,7 +29,7 @@ public sealed record WorkflowRunInspectionRequest(
 /// <summary>Why a part of a Run, or a value, is not disclosed. It is reported, never filled in.</summary>
 public enum WorkflowRunUnavailableReason
 {
-    /// <summary>The runtime did not capture it (its capture policy, or the activity keeps no such state).</summary>
+    /// <summary>The runtime did not capture it (the workflow's recording settings, or the activity keeps no such state).</summary>
     NotCaptured,
 
     /// <summary>It was recorded for this Run but is no longer retained.</summary>
@@ -47,8 +47,7 @@ public enum WorkflowRunValueDisclosure
 {
     /// <summary>
     /// The value is withheld: when it was recorded (a secret reference, or a value whose policy requires encryption), or
-    /// because it is sensitive, which the runtime does not capture by default and this read never releases even when a
-    /// capture policy captured it. Only its marker is disclosed.
+    /// because it is sensitive, which this read never releases even when it was recorded. Only its marker is disclosed.
     /// </summary>
     Withheld = 0,
 
@@ -153,7 +152,6 @@ public sealed record WorkflowRunInspectionActivitySummary(
     string ActivityType,
     string ActivityTypeVersion,
     string Status,
-    string? SubStatus,
     long ExecutionSequence,
     DateTimeOffset ScheduledAt,
     DateTimeOffset? StartedAt,
@@ -174,14 +172,12 @@ public sealed record WorkflowRunInspectionSelection(
 public sealed record WorkflowRunInspectionActivityExecution(
     WorkflowRunInspectionActivitySummary Summary,
     string? ParentActivityExecutionId,
-    string? SchedulingActivityExecutionId,
-    int? AttemptNumber,
     IReadOnlyList<WorkflowRunInspectionIncident> Incidents,
     IReadOnlyList<WorkflowRunInspectionValue> Values,
     WorkflowRunInspectionStateView StateView);
 
 /// <summary>
-/// One value evidence record (an input, an output or a container variable) of the selected activity execution. Its
+/// One value evidence record (an input, an output or a variable write) of the selected activity execution. Its
 /// <see cref="Value"/> is present only when <see cref="Disclosure"/> is <see cref="WorkflowRunValueDisclosure.Resolved"/>.
 /// A withheld value carries only its marker (<see cref="WithheldKind"/>, and a secret reference's name, which is not a value).
 /// </summary>

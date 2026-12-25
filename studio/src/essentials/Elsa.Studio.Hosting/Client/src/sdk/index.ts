@@ -232,6 +232,8 @@ export type StudioNavigationRequirement = string | readonly string[];
 export interface StudioNavigationContribution extends StudioBackendAwareContribution {
   id: string;
   label: string;
+  /** What the user can do there, in one sentence. The Diagnostics overview shows it with its links. */
+  description?: string;
   path: string;
   activePathPrefix?: string;
   order?: number;
@@ -468,6 +470,7 @@ export interface StudioDiagnosticsWidgetProps<TSnapshot = unknown> {
 
 export interface StudioDiagnosticsWidgetContribution<TSnapshot = unknown> {
   id: string;
+  /** The Diagnostics overview shows it above the component. */
   title: string;
   order?: number;
   mode?: StudioDiagnosticsWidgetMode;
@@ -1927,7 +1930,6 @@ export const studioSlotIds = {
   triggerConfigurationEditors: "workflow.trigger.configuration-editors",
   triggerTypePresentations: "workflow.trigger.type-presentations",
   workflowTestStimulusEditors: "workflow.test-stimulus.editors",
-  workflowRunRelatedLinks: "workflow.run.related-links",
   incidentRootCauseProviders: "workflow.incident.root-cause-providers",
   settingEditors: "studio.setting-editors",
   weaverContextProviders: "studio.weaver.context-providers",
@@ -2028,7 +2030,6 @@ export const studioSlots = {
   triggerConfigurationEditors: defineStudioSlot({ id: studioSlotIds.triggerConfigurationEditors, kind: "trigger-configuration-editor", title: "Trigger configuration editors", owner: hostSlotOwner() }),
   triggerTypePresentations: defineStudioSlot({ id: studioSlotIds.triggerTypePresentations, kind: "trigger-type-presentation", title: "Trigger type presentations", owner: hostSlotOwner() }),
   workflowTestStimulusEditors: defineStudioSlot({ id: studioSlotIds.workflowTestStimulusEditors, kind: "workflow-test-stimulus-editor", title: "Workflow Test Run stimulus editors", owner: hostSlotOwner() }),
-  workflowRunRelatedLinks: defineStudioSlot({ id: studioSlotIds.workflowRunRelatedLinks, kind: "workflow-run-related-link", title: "Workflow run related links", owner: hostSlotOwner() }),
   incidentRootCauseProviders: defineStudioSlot({ id: studioSlotIds.incidentRootCauseProviders, kind: "incident-root-cause-provider", title: "Incident root cause providers", owner: hostSlotOwner() }),
   settingEditors: defineStudioSlot({ id: studioSlotIds.settingEditors, kind: "setting-editor", title: "Setting editors", owner: hostSlotOwner() }),
   weaverContextProviders: defineStudioSlot({ id: studioSlotIds.weaverContextProviders, kind: "weaver-context-provider", title: "Weaver context providers", owner: hostSlotOwner() }),
@@ -2324,23 +2325,6 @@ export interface StudioActivityDefinitionImplementationEditorContribution extend
   publicInterfaceComponent?: ComponentType<StudioActivityDefinitionImplementationEditorProps>;
 }
 
-/** An authorized, public activity-state projection for the exact selected native occurrence. */
-export interface StudioWorkflowRunRelatedLinkContext {
-  workflowExecutionId: string;
-  activityExecutionId: string;
-  executableNodeId: string;
-  stateView: { kind: string; version: number; data: unknown };
-  /** Canonical native run/occurrence route in the selected backend; safe to retain in a related-run URL. */
-  returnTo: string;
-}
-
-export interface StudioWorkflowRunRelatedLink {
-  id: string;
-  label: string;
-  /** A Studio-relative route. The host rejects foreign origins/backends and preserves the selected backend. */
-  path: string;
-}
-
 /** Minimal incident shape passed to root cause providers so they don't depend on the full Workflows module types. */
 export interface StudioIncidentStateSummary {
   incidentId: string;
@@ -2362,16 +2346,6 @@ export interface StudioIncidentRootCauseProviderContribution extends StudioBacke
   metadataKeyPrefixes?: readonly string[];
   /** Returns a tailored root cause message, or null to decline. */
   getRootCause(incident: StudioIncidentStateSummary): string | null;
-}
-
-export interface StudioWorkflowRunRelatedLinkContribution extends StudioBackendAwareContribution {
-  id: string;
-  order?: number;
-  activityTypes: readonly string[];
-  viewKind: string;
-  viewVersion: number;
-  /** Pure synchronous projection of public reference data; the target route reauthorizes its reads. */
-  getLinks(context: StudioWorkflowRunRelatedLinkContext): readonly StudioWorkflowRunRelatedLink[];
 }
 
 export interface StudioDashboardRecordLinkCell {
@@ -2453,8 +2427,6 @@ export interface ElsaStudioModuleApi {
   readonly triggerTypePresentations?: StudioContributionRegistry<StudioTriggerTypePresentationContribution>;
   /** Available on hosts that support module-owned workflow Test Run stimulus editors. */
   readonly workflowTestStimulusEditors?: StudioContributionRegistry<StudioTestStimulusEditorContribution>;
-  /** Optional on older hosts. Only authorized matching public state views are supplied to contributors. */
-  readonly workflowRunRelatedLinks?: StudioContributionRegistry<StudioWorkflowRunRelatedLinkContribution>;
   /** Optional on older hosts. Modules register tailored root cause messages for specific incident types. */
   readonly incidentRootCauseProviders?: StudioContributionRegistry<StudioIncidentRootCauseProviderContribution>;
   readonly settingEditors: StudioContributionRegistry<StudioSettingEditorContribution>;

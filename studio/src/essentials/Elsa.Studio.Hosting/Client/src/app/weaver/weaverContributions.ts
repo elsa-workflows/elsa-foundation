@@ -5,7 +5,7 @@ import type {
   StudioWeaverSurface,
   StudioWeaverToolContractContribution,
   StudioWeaverToolSlotContribution
-} from "../../sdk";
+} from "@elsa-workflows/studio-sdk";
 
 export interface WeaverContributionFilterOptions {
   readonly moduleStates?: readonly WeaverContributionModuleState[];

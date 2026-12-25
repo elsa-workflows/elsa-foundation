@@ -1,9 +1,8 @@
-import { useStudioTimeZone } from "../../sdk/timeZone";
-import { formatStudioDate } from "../../sdk/timeZone";
+import { useStudioTimeZone, formatStudioDate } from "@elsa-workflows/studio-sdk";
 import { AnchoredPopover, enabledMenuIndexes, focusIndexedItem, stepEnabledIndex, StudioButton, StudioIconButton } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, CheckCircle2, ChevronDown, History, Plus, Shield, X } from "lucide-react";
-import type { ElsaStudioModuleApi, StudioWeaverPromptRequest, StudioWeaverSurface } from "../../sdk";
+import type { ElsaStudioModuleApi, StudioWeaverPromptRequest, StudioWeaverSurface } from "@elsa-workflows/studio-sdk";
 import type { WeaverClient } from "./weaverClient";
 import { WeaverContextChips } from "./WeaverContextChips";
 import { WeaverPromptStarters } from "./WeaverPromptStarters";

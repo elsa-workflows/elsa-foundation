@@ -8,49 +8,35 @@ async function mockInputEvidence(page: Page, longText = "", outputEvidence: "non
       { rel: "activity-execution-value-payload", href: "evidence-payload/{evidenceId}", templated: true }
     ]
   }] } }));
-  const snapshot = (inputKey: string, name: string, extra: Record<string, unknown>) => ({
-    inputKey, name, subject: "ActivityInput", evidenceId: inputKey,
-    captureMode: "DiagnosticSnapshot", captureState: "diagnosticSnapshotCaptured", accessState: "visible",
-    phase: "invoke", sequence: 1, evaluationId: `${inputKey}-1`,
-    capturedAt: "2026-10-04T10:00:00Z", isSensitive: false, metadata: {}, ...extra
+  const values: Record<string, unknown> = { policy: "POL-1042", premium: 1250.75, notes: longText, token: "HIDDEN_RUNTIME_VALUE",
+    customer: { name: "Alex Morgan", email: "alex@example.com", address: "12 Harbour Street, Rotterdam, the Netherlands", segment: "Renewals with a multi-year discount" },
+    total: 42, response: { status: "Accepted", reference: "INV-1042" } };
+  const snapshot = (inputKey: string, name: string, extra: Record<string, unknown> = {}) => ({
+    inputKey, name, subject: "ActivityInput", evidenceId: inputKey, captureMode: "Payload", accessState: "resolutionAvailable",
+    captureReason: "Recorded by the workflow's settings.", capturedAt: "2026-10-04T10:00:00Z", isSensitive: false, metadata: {}, ...extra
   });
   const outputSnapshots = outputEvidence !== "none" ? [
-    snapshot("total", "Total", {
-      subject: "ActivityOutput", type: { typeName: "System.Decimal" },
-      ...(outputEvidence === "mixed"
-        ? { captureMode: "Payload", captureState: "payloadCaptured", payload: 42, snapshot: null }
-        : { snapshot: { kind: "number", value: 42 } })
-    }),
-    snapshot("response", "Response", {
-      subject: "ActivityOutput", type: { typeName: "System.Object" },
-      snapshot: { kind: "object", typeName: "Response", properties: [
-        { name: "status", value: { kind: "string", preview: "Accepted" } },
-        { name: "reference", value: { kind: "string", preview: "INV-1042" } }
-      ] }
-    })
+    snapshot("total", "Total", { subject: "ActivityOutput", type: { typeName: "System.Decimal" } }),
+    snapshot("response", "Response", { subject: "ActivityOutput", type: { typeName: "System.Object" },
+      ...(outputEvidence === "mixed" ? { captureMode: "MetadataOnly", accessState: "unavailable", captureReason: "Only the type was recorded." } : {}) })
   ] : [];
   await page.route("**/evidence-inspection/**", route => route.fulfill({ json: {
     activityExecutionId: "renewal-execution", workflowExecutionId: "renewal-run",
     outcomeNames: outputEvidence !== "none" ? ["Succeeded", "NeedsReview"] : [],
     valueSnapshots: [
-      snapshot("policy", "PolicyReference", { accessState: "resolutionAvailable", snapshot: null }),
-      snapshot("premium", "Premium", { snapshot: { kind: "number", value: 1250.75 } }),
-      snapshot("customer", "Customer", { snapshot: { kind: "object", typeName: "Customer", properties: [
-        { name: "name", value: { kind: "string", preview: "Alex Morgan" } },
-        { name: "email", value: { kind: "string", preview: "alex@example.com" } }
-      ] } }),
-      snapshot("notes", "Notes", { snapshot: { kind: "string", preview: longText, length: longText.length } }),
-      snapshot("token", "Token", { snapshot: { kind: "string", preview: "HIDDEN_RUNTIME_VALUE" } }),
-      snapshot("discount", "Discount", { captureState: "captureFailed", failure: { code: "ExpressionFailed", message: "The discount rate is unavailable.", incidentId: "incident-discount" } }),
+      snapshot("policy", "PolicyReference"), snapshot("premium", "Premium"), snapshot("customer", "Customer"), snapshot("notes", "Notes"),
+      snapshot("token", "Token", { isSensitive: true }),
+      snapshot("discount", "Discount", { captureMode: "MetadataOnly", accessState: "unavailable", captureReason: "The discount rate was not recorded." }),
       ...outputSnapshots
     ]
   } }));
-  await page.route("**/evidence-payload/policy", route => route.fulfill({ json: {
-    evidenceId: "policy", captureMode: "DiagnosticSnapshot", payload: { kind: "string", preview: "POL-1042", length: 8, truncated: false }
-  } }));
+  await page.route("**/evidence-payload/*", route => {
+    const evidenceId = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    return route.fulfill({ json: { evidenceId, payload: values[evidenceId] } });
+  });
 }
 
-test("mixed output provenance keeps names readable in a narrow inspector", async ({ page }) => {
+test("mixed capture modes keep names readable in a narrow inspector", async ({ page }) => {
   await mockInputEvidence(page, "", "mixed");
   await page.setViewportSize({ width: 360, height: 1000 });
   await page.goto("/?mode=input-evidence&theme=dark");
@@ -107,15 +93,13 @@ for (const theme of ["light", "dark"]) {
       await expect(total.locator("header span small")).toHaveCSS("text-transform", "none");
       await expect(total.locator("header")).toHaveCSS("border-bottom-width", "0px");
       await expect(total.locator("header")).toHaveCSS("padding-bottom", "0px");
-      await expect(outputs.locator(".wf-runtime-evidence-heading .wf-runtime-capture-mode")).toHaveText("Diagnostic Snapshot");
+      await expect(outputs.locator(".wf-runtime-evidence-heading .wf-runtime-capture-mode")).toHaveText("Payload");
       await expect(outputs.locator(".wf-runtime-capture-mode")).toHaveCount(1);
 
-      const responseTree = response.locator(".wf-runtime-snapshot-node").first();
-      await expect(responseTree).not.toHaveAttribute("open", "");
-      await expect(response.getByText("Accepted", { exact: true })).toBeHidden();
-      await responseTree.locator("summary").focus();
+      await expect(response.locator("pre")).toBeHidden();
+      await response.locator(".wf-runtime-input-value-details > summary").focus();
       await page.keyboard.press("Enter");
-      await expect(response.getByText("Accepted", { exact: true })).toBeVisible();
+      await expect(response.locator("pre")).toContainText("Accepted");
 
       await outputsTab.press("Home");
       await expect(overviewTab).toBeFocused();
@@ -174,12 +158,13 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByText("Paired evidence")).toHaveCount(0);
     await expect(page.getByText("HIDDEN_RUNTIME_VALUE")).toHaveCount(0);
     await expect(page.getByText("HIDDEN_SOURCE_VALUE")).toHaveCount(0);
-    await expect(page.getByText("The discount rate is unavailable.", { exact: false })).toBeVisible();
+    await expect(page.getByText("The discount rate was not recorded.", { exact: false })).toBeVisible();
     await expect(page.locator(".wf-input-inspection-value").filter({ hasText: '""' })).toBeVisible();
-    await expect(page.getByText("Alex Morgan", { exact: true })).toBeHidden();
-    await page.locator(".wf-input-inspection-value .wf-runtime-snapshot-node > summary").click();
-    await expect(page.getByText("Alex Morgan", { exact: true })).toBeVisible();
-    await page.locator(".wf-input-inspection-value .wf-runtime-snapshot-node > summary").click();
+    const customer = page.locator(".wf-input-inspection-value").filter({ hasText: "Alex Morgan" });
+    await expect(customer.locator("pre")).toBeHidden();
+    await customer.locator("summary").click();
+    await expect(customer.locator("pre")).toBeVisible();
+    await customer.locator("summary").click();
     const disclosure = policy.getByRole("button", { name: "Technical details for Policy reference", exact: true });
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("Source & diagnostics", { exact: true })).toHaveCount(0);
@@ -187,7 +172,7 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("Enter");
     await expect(disclosure).toHaveAttribute("aria-expanded", "true");
     await expect(policy.getByRole("heading", { name: "Authored source" })).toBeVisible();
-    await expect(policy.getByText("Diagnostic Snapshot", { exact: true })).toBeVisible();
+    await expect(policy.getByText("Payload", { exact: true })).toBeVisible();
     await expect(policy.locator(".wf-input-inspection-value")).toHaveText("POL-1042");
     await page.keyboard.press("Tab");
     await expect(policy.locator(".wf-input-inspection-source details > summary")).toBeFocused();

@@ -39,7 +39,6 @@ describe("workflow activity runtime incident cue", () => {
       suppressFlowPorts: true,
       runtime: {
         status: "Faulted",
-        faultCount: 1,
         incidentCount: 2,
         historicalIncidentCount: 0,
         primaryIncidentId: "incident-1",
@@ -83,7 +82,6 @@ describe("workflow activity runtime incident cue", () => {
       sourcePorts: [],
       runtime: {
         status: "Running",
-        faultCount: 1,
         incidentCount: 0,
         hasBlockingIncident: false,
         containedIncidentCount: 3,
@@ -104,7 +102,6 @@ describe("workflow activity runtime incident cue", () => {
     const action = container.querySelector<HTMLButtonElement>("button.wf-node-contained-incident-action");
     expect(parent?.classList.contains("faulted")).toBe(false);
     expect(parent?.querySelector(".wf-node-runtime-strip")?.textContent).toContain("Running");
-    expect(parent?.querySelector(".wf-node-runtime-count")?.getAttribute("data-health")).toBe("neutral");
     expect(action?.textContent).toContain("3 inside");
     expect(action?.getAttribute("data-health")).toBe("contained-blocking");
     expect(action?.getAttribute("aria-label")).toContain("Open 3 incidents inside Sequence");

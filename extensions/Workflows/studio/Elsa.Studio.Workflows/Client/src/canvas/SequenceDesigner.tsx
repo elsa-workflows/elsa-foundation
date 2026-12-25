@@ -9,7 +9,7 @@ import { activityDragDataType } from "../editor/constants";
 import type { WorkflowNodeAvailabilityLookup } from "../editor/editorTypes";
 import { WorkflowNodeRuntimeBadges } from "./WorkflowNodeRuntimeBadges";
 import { WorkflowStatusBadge } from "../shared/WorkflowStatusBadge";
-import { ExecutionActivityPulse, ExecutionSequencePulse } from "../runs/activities/ExecutionMotionPulse";
+import { ExecutionActivityPulse } from "../runs/activities/ExecutionMotionPulse";
 import { resolveNodeActivityVisual } from "./workflowNodeVisual";
 import { isTechnicalActivityLabel } from "../activities/technicalActivityLabel";
 import { shortTypeName as formatShortTypeName } from "../shared/workflowFormatting";
@@ -224,7 +224,7 @@ export function SequenceDesigner({
                   previewEnabled={previewEnabled}
                 />
                 {index < nodes.length - 1 && node.data.activityTypeKey !== graphBoundaryCompleteTypeKey ? (
-                  <div className="wf-sequence-connector" aria-hidden="true"><ArrowDown size={15} /><ExecutionSequencePulse pulse={nodes[index + 1].data.incomingExecutionPulse} /></div>
+                  <div className="wf-sequence-connector" aria-hidden="true"><ArrowDown size={15} /></div>
                 ) : null}
               </div>
             ))}
@@ -351,7 +351,7 @@ function SequenceStep({
               <span className="wf-sequence-title">{title}</span>
               {availabilityLabel ? <span className="wf-sequence-availability" role="img" aria-label={availabilityLabel}><AlertTriangle size={14} aria-hidden="true" /></span> : null}
             </span>
-            {status ? <span className="wf-sequence-status" id={statusId}><WorkflowStatusBadge status={status} subStatus={data.runtime?.subStatus} /></span> : null}
+            {status ? <span className="wf-sequence-status" id={statusId}><WorkflowStatusBadge status={status} /></span> : null}
           </span>
           {typeLabel && typeLabel !== title ? <span className="wf-sequence-type">{typeLabel}</span> : null}
           {data.activityTypeKey === graphBoundaryCompleteTypeKey ? <span className="wf-sequence-summary" title="Completes the nearest reusable activity and cancels the rest of its body. No outgoing continuation runs.">Ends reusable activity</span> : summary ? <span className="wf-sequence-summary">{summary}</span> : null}

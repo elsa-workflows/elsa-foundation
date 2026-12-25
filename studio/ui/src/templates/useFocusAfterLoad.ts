@@ -22,6 +22,8 @@ export function useFocusAfterLoad(busy: boolean, itemCount = 0) {
   useEffect(() => {
     const last = focused.current;
     if (requested.current || !last || last.isConnected && !last.matches(":disabled")) return;
+    // A form that is being saved gives the focus back itself.
+    if (last.closest("fieldset:disabled")) return;
     if (document.activeElement === document.body || document.activeElement === last) resultsRef.current?.focus({ preventScroll: true });
   });
   return { retryRef, resultsRef, onFocus: (event: FocusEvent) => {

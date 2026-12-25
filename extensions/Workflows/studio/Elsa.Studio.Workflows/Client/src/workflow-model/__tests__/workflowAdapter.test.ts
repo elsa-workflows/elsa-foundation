@@ -820,8 +820,7 @@ describe("workflow adapter", () => {
       scheduledAt: "2026-10-01T12:00:00Z",
       startedAt: "2026-10-01T12:00:00Z",
       completedAt: null,
-      incidentIds: ["first-incident"],
-      faultCount: 1
+      incidentIds: ["first-incident"]
     });
     const second = activityExecution({
       activityExecutionId: "second-execution",
@@ -831,8 +830,7 @@ describe("workflow adapter", () => {
       scheduledAt: "2026-10-01T12:01:00Z",
       startedAt: "2026-10-01T12:01:00Z",
       completedAt: "2026-10-01T12:02:00Z",
-      incidentIds: ["second-incident"],
-      faultCount: 2
+      incidentIds: ["second-incident"]
     });
     const firstIncident = incident({ incidentId: "first-incident", activityExecutionId: "first-execution", executableNodeId: "first-executable" });
     const secondIncident = incident({ incidentId: "second-incident", activityExecutionId: "second-execution", executableNodeId: "shared-node-id" });
@@ -843,14 +841,12 @@ describe("workflow adapter", () => {
     expect(firstNode.data.runtime).toMatchObject({
       status: "Running",
       activityExecutionId: "first-execution",
-      faultCount: 1,
       primaryIncidentId: "first-incident",
       selected: false
     });
     expect(secondNode.data.runtime).toMatchObject({
       status: "Completed",
       activityExecutionId: "second-execution",
-      faultCount: 2,
       primaryIncidentId: "second-incident",
       selected: true
     });
@@ -898,7 +894,6 @@ describe("workflow adapter", () => {
       authoredActivityId: "sequence-child",
       status: "Running",
       incidentIds: [],
-      faultCount: 1
     };
     const childExecution = {
       ...activityExecution(),
@@ -918,7 +913,6 @@ describe("workflow adapter", () => {
 
     expect(parent.data.runtime).toMatchObject({
       status: "Running",
-      faultCount: 1,
       incidentCount: 0,
       hasBlockingIncident: false,
       containedIncidentCount: 1,
@@ -994,8 +988,7 @@ describe("workflow adapter", () => {
         executableNodeId: "container-executable",
         authoredActivityId: "container-authored",
         status: "Running",
-        incidentIds: [],
-        faultCount: 0
+        incidentIds: []
       }),
       activityExecution({
         activityExecutionId: "child-execution-1",
@@ -1337,18 +1330,11 @@ function activityExecution(overrides: Partial<ActivityExecutionStateSummary> = {
     activityType: "Elsa.WriteLine",
     activityTypeVersion: "1.0.0",
     status: "Faulted",
-    subStatus: null,
     scheduledAt: "2026-06-18T01:00:01Z",
     startedAt: "2026-06-18T01:00:01Z",
     completedAt: "2026-06-18T01:00:02Z",
-    schedulingActivityExecutionId: null,
     parentActivityExecutionId: null,
-    branchId: null,
-    iterationId: null,
-    callStackDepth: 0,
     incidentIds: ["incident-1"],
-    faultCount: 1,
-    aggregateFaultCount: 0,
     metadata: {},
     ...overrides
   };

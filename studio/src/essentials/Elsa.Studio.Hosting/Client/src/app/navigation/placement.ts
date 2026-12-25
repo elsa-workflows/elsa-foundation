@@ -3,7 +3,7 @@ import {
   type StudioNavigationContribution,
   type StudioNavigationPlacement,
   type StudioNavigationRequirement
-} from "../../sdk";
+} from "@elsa-workflows/studio-sdk";
 
 export interface NavigationAccess {
   /** Loaded module ids and capabilities. When omitted, `requiresFeature` is not enforced. */

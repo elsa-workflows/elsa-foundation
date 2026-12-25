@@ -134,6 +134,28 @@ describe("workspace tabs", () => {
     expect(readHistoryTabId(window.history.state)).toBe(tabId);
   });
 
+  it("opens another page at its top, and stays in place when only the query changes", async () => {
+    await mount("/list");
+    const content = container.querySelector("main")!;
+    content.scrollTop = 400;
+    await act(() => controller.navigate("/list?page=2"));
+    expect(content.scrollTop).toBe(400);
+    await act(() => controller.navigate("/list/item"));
+    expect(content.scrollTop).toBe(0);
+
+    // A screen's own link and the browser's Back reach the shell through the history.
+    content.scrollTop = 400;
+    await act(() => {
+      window.history.pushState(null, "", "/list/other");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(content.scrollTop).toBe(0);
+    content.scrollTop = 400;
+    window.history.back();
+    await vi.waitFor(() => expect(controller.activeTab.location).toBe("/list/item"));
+    await vi.waitFor(() => expect(content.scrollTop).toBe(0));
+  });
+
   it("keeps a dirty editor mounted during browser Back and completes the original traversal once", async () => {
     await mount("/list");
     await act(() => controller.navigate("/editor"));
@@ -155,6 +177,27 @@ describe("workspace tabs", () => {
       expect(controller.state.activeId).toBe(tabId);
       expect(review).toHaveBeenCalledTimes(2);
     } finally { window.removeEventListener(studioNavigationRequestedEvent, guard); }
+  });
+
+  it("asks before Back shows another query of a page with unsaved changes", async () => {
+    await mount("/settings?host=server");
+    await act(async () => settingsProbe.setDirty(false));
+    await act(async () => controller.navigate("/settings?host=studio"));
+    await act(async () => settingsProbe.setDirty(true));
+    await act(async () => {
+      window.history.back();
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+    // The user of this test keeps editing.
+    expect(currentLocation()).toBe("/settings?host=studio");
+  });
+
+  it("lets a screen with unsaved changes open another query of its own page", async () => {
+    await mount("/settings?host=server");
+    window.history.pushState({}, "", "/settings?host=studio");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(currentLocation()).toBe("/settings?host=studio");
+    expect(controller.activeTab.location).toBe("/settings?host=studio");
   });
 
   it("keeps a background editor's unsaved edits while tearing down its effects", async () => {

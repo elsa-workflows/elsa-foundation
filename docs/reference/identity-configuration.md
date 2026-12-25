@@ -181,6 +181,12 @@ secret store), `RequireHttpsMetadata` and `IsDefault`. With no `ClientId` the in
 registered and the provider only validates bearer tokens. For what each setting means and per-IdP recipes, see
 [authentication-architecture §8](authentication-architecture.md#8-per-idp-recipes-for-the-oidc-module).
 
+### `FoundationIdentityAbstractions`
+
+| Setting | Default | Notes |
+|---|---|---|
+| `AuthorizationPolicies` | none | Named ASP.NET Core authorization policies for HTTP endpoints. Each has a `Name`, and the `Roles` or `Claims` that a caller needs. See [protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md#policies-in-the-settings-of-the-host). |
+
 ### `FoundationIdentityOptions` (shared, bound from the `Elsa:Identity` section if you surface it)
 
 | Setting | Default | Notes |
@@ -247,7 +253,7 @@ are covered in [Docker: Data Protection keys](../docker.md#data-protection-keys)
 
 The former `ApiSecurity.AllowAnonymous` setting has been removed, and no configuration disables authentication for a
 shell's API routes. Workflow-defined HTTP endpoints are anonymous unless their `HttpEndpoint` activity sets
-`Authorize`; see [Security posture](authentication-architecture.md#7-security-posture).
+`Authorize` or a `Policy`; see [Security posture](authentication-architecture.md#7-security-posture).
 
 ## Same-origin hosting
 

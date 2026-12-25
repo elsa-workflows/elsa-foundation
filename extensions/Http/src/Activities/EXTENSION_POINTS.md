@@ -7,6 +7,8 @@ published authored HTTP routes.
 
 `KernelActivitiesHttpFeature` registers each activity once with `AddActivity<T>()`. `HttpEndpoint` waits under the module's own event-key namespace, and is unavailable on a host without request endpoints. `WriteHttpResponse` returns its response as its result and as the reply to the caller that waits for the run.
 
+Access to endpoints: `Authorize` and `Policy` use the schemes and policies of the ASP.NET Core host, through `IAuthenticationSchemeProvider`, `IAuthorizationPolicyProvider`, `IPolicyEvaluator` and `IAuthorizationMiddlewareResultHandler`. Extend those; the module has no contract of its own. The same check serves published endpoints, Test Runs and standalone triggers.
+
 Outbound logging (not an extension point): `KernelActivitiesHttpFeature` calls `RemoveAllLoggers()` on the named `Elsa.Activities.Http` client and adds one `IHttpClientLogger` (`HttpActivityClientLogger`, public sealed) with `AddLogger`, because the factory's default logging handlers keep raw request and response header values in their `Trace` lines' structured state (spec 188 FR-019). It logs under the default client handler's category, `System.Net.Http.HttpClient.Elsa.Activities.Http.ClientHandler`, with that handler's event ids, at `Information`: `RequestStart` (method and URI; the URI is scheme, host, a non-default port and path, with a query replaced by `*`), `RequestEnd` (elapsed milliseconds and status code) and `RequestFailed` (elapsed milliseconds and the exception's type name). It logs no header, exception message or exception object. For this client, hosts lose the default `System.Net.Http.HttpClient.Elsa.Activities.Http.LogicalHandler` category and its scope, the per-header `Trace` lines, and the exception message and object on a failed send. Elsa 4 is unreleased, so no migration is owed; a host that filtered or scoped on `LogicalHandler` should filter on the `ClientHandler` category instead.
 
 ---
@@ -26,7 +28,7 @@ Outbound logging (not an extension point): `KernelActivitiesHttpFeature` calls `
 
 - Standalone HTTP source metadata, exclusive reservation planning, producer-bound intake and transport observations: [feature README](StandaloneTriggers/README.md). Public source/store/model contracts are owned by the [Runtime source contracts](../../../../essentials/src/Workflows/Runtime/Core/StandaloneTriggers); the feature's presence does not establish composed acceptance.
 - Test Run [trigger driver](../../../../essentials/src/Workflows/Runtime/Core/Contracts/ITestRunTriggerDriver.cs) and [wait driver](../../../../essentials/src/Workflows/Runtime/Core/Contracts/ITestRunWaitDriver.cs) contracts. The [HTTP driver implementation](TestRuns/HttpTestRunDriver.cs) handles the authenticated Studio action.
-- HTTP endpoint behaviour contracts (route resolution, authorization, fault mapping) + the route-table freshness seams: [`Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](../Workflows/Runtime/EXTENSION_POINTS.md).
+- HTTP endpoint behaviour contracts (route resolution, fault mapping) + the route-table freshness seams: [`Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](../Workflows/Runtime/EXTENSION_POINTS.md).
 - HTTP content factories: [`Elsa.Http/EXTENSION_POINTS.md`](../Elsa.Http/EXTENSION_POINTS.md).
 - Repo-wide index: [`../../../../EXTENSION_POINTS.md`](../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.2 + §2.22.1.

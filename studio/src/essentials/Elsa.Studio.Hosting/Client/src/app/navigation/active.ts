@@ -1,4 +1,4 @@
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { settingsPathFor } from "../settings/settingsPaths";
 
 export function isDashboardPath(path: string) {

@@ -25,8 +25,7 @@ Open the Studio shell and validate:
 - `/` renders with the shared shell, compact command/header rhythm, and no
   oversized dashboard typography.
 - `/features` uses the split inspector configuration pattern.
-- `/diagnostics/modules` remains usable until the dedicated module management
-  page lands.
+- `/diagnostics/modules` shows how the Studio modules loaded, with problems first.
 - The bottom panel remains resizable and keyboard accessible when present.
 
 ## Visual validation checklist

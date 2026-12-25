@@ -1,0 +1,48 @@
+import React from "react";
+import { OverflowMenu } from "../disclosure/OverflowMenu";
+import { studioRowInteraction } from "../data-grid/rowInteraction";
+import { StudioTableContainer } from "../layout/Page";
+import type { StudioCollectionPageColumn, StudioCollectionPageProps, StudioCollectionPageSelection } from "./CollectionPage";
+import "./CollectionPage.css";
+
+const placeholderRows = 5;
+export const canSelect = <T,>(selection: StudioCollectionPageSelection<T>, item: T) => selection.canSelect?.(item) ?? true;
+
+/** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */
+export function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions, selection, loadingLabel }:
+  Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel?: string }) {
+  const cells = (render: (column: StudioCollectionPageColumn<T>, index: number) => React.ReactNode) => columns.map((column, index) =>
+    <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column, index)}</td>);
+  const selectable = selection ? items.filter(item => canSelect(selection, item)).map(getKey) : [];
+  const selectedCount = selectable.filter(key => selection?.selected.has(key)).length;
+  const select = (keys: readonly string[], selected: boolean) => {
+    const next = new Set(selection?.selected);
+    for (const key of keys) if (selected) next.add(key); else next.delete(key);
+    selection?.onChange(next);
+  };
+  // Rows that open take the focus and scroll into view. Other tables need a stop of their own to scroll by keyboard.
+  const scrollStop = onOpen ? {} : { role: "region", "aria-label": `${title} table`, tabIndex: 0 };
+  return <StudioTableContainer className="studio-collection-results" {...scrollStop}>
+    {items.length === 0 ? <span className="studio-collection-loading" role="status">{loadingLabel}</span> : null}
+    <table className="studio-table" role="table" aria-label={title}>
+      <thead role="rowgroup"><tr role="row">{columns.map((column, index) =>
+        <th key={column.id} role="columnheader" scope="col" data-kind={column.kind} data-priority={column.priority}>
+          {index === 0 && selectable.length > 0 ? <input type="checkbox" className="studio-collection-select" aria-label="Select all loaded items"
+            ref={input => { if (input) input.indeterminate = selectedCount > 0 && selectedCount < selectable.length; }}
+            checked={selectedCount === selectable.length} onChange={event => select(selectable, event.currentTarget.checked)} /> : null}
+          {column.header}</th>)}
+        {rowActions ? <th role="columnheader" scope="col" data-kind="actions">Actions</th> : null}</tr></thead>
+      <tbody role="rowgroup">
+        {items.length === 0
+          ? Array.from({ length: placeholderRows }, (_, index) => <tr key={index} aria-hidden="true">{cells(() => <span className="studio-skeleton" />)}</tr>)
+          : items.map(item => <tr key={getKey(item)} role="row" aria-selected={selection?.selected.has(getKey(item))} {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
+              {cells((column, index) => index === 0 && selection && selectable.includes(getKey(item))
+                ? <div className="studio-collection-selectable"><input type="checkbox" className="studio-collection-select" aria-label={`Select ${selection.getLabel(item)}`}
+                    checked={selection.selected.has(getKey(item))} onChange={event => select([getKey(item)], event.currentTarget.checked)} /><div>{column.render(item)}</div></div>
+                : column.render(item))}
+              {rowActions ? <td role="cell" data-kind="actions"><OverflowMenu ariaLabel={`Actions for ${rowActions.getLabel(item)}`} items={rowActions.getItems(item)} /></td> : null}
+            </tr>)}
+      </tbody>
+    </table>
+  </StudioTableContainer>;
+}

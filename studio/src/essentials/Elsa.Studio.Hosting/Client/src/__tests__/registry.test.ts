@@ -87,7 +87,6 @@ describe("studio registry", () => {
     expect(api.triggerConfigurationEditors?.slot.id).toBe(studioSlotIds.triggerConfigurationEditors);
     expect(api.triggerTypePresentations?.slot.id).toBe(studioSlotIds.triggerTypePresentations);
     expect(api.workflowTestStimulusEditors?.slot.id).toBe(studioSlotIds.workflowTestStimulusEditors);
-    expect(api.workflowRunRelatedLinks?.slot.id).toBe("workflow.run.related-links");
     expect(api.weaver.promptStarters.slot.id).toBe(studioSlotIds.weaverPromptStarters);
     expect(api.weaver.toolSlots.slot.id).toBe(studioSlotIds.weaverToolSlots);
     expect(api.weaver.toolContracts.slot.id).toBe(studioSlotIds.weaverToolContracts);

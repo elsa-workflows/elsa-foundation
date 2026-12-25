@@ -174,6 +174,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     activeLocationRef.current = unqualifyLocation(location);
     const current = stateRef.current;
     const active = getActiveTab(current);
+    // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
+    if (locationPathname(active.location) !== locationPathname(activeLocationRef.current)) pendingScrollRef.current = 0;
     if (active.location !== activeLocationRef.current) commit(updateTab(current, active.id, { location: activeLocationRef.current }));
   }, [commit]);
 
@@ -331,7 +333,12 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       }
       const nextPath = locationPathname(location);
       const origin = acceptedLocationRef.current;
-      if (nextPath !== locationPathname(unqualifyLocation(origin))) {
+      // Back can change only the query, such as whose settings a page shows. A screen that pushes such an address itself
+      // has already decided that its changes may go.
+      const leaves = locationBeforePushRef.current === null
+        ? defaultLocationKey(location) !== defaultLocationKey(activeLocationRef.current)
+        : nextPath !== locationPathname(unqualifyLocation(origin));
+      if (leaves) {
         const destination = currentRelativeLocation();
         const decision = reviewStudioNavigation(origin, destination);
         if (decision !== true) {
@@ -432,8 +439,9 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
   }, [persist, scopeKey]);
 
-  // Restore the shared content area's scroll offset for the tab that just became active. A remounting
+  // Put the shared content area at the scroll offset of the tab or page that just opened. A remounting
   // screen may still be loading, so retry for a few frames until its content is tall enough.
+  const activePath = locationPathname(getActiveTab(state).location);
   useLayoutEffect(() => {
     const target = pendingScrollRef.current;
     const content = contentRef.current;
@@ -449,7 +457,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
     handle = window.requestAnimationFrame(retry);
     return () => window.cancelAnimationFrame(handle);
-  }, [contentRef, state.activeId]);
+  }, [contentRef, state.activeId, activePath]);
 
   const isActive = useCallback((id: string) => stateRef.current.activeId === id, []);
   const holdWork = useCallback((id: string) => {

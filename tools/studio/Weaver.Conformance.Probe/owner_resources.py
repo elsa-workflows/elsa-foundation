@@ -417,9 +417,9 @@ def seed_faulted_run(http, output, canary):
     workflows, workflow_capability = capability_links(http, "elsa.api.workflow-design", output / "workflows")
     publishing, publishing_capability = capability_links(http, "elsa.api.publishing", output / "publishing")
     runtime, runtime_capability = capability_links(http, "elsa.api.runtime", output / "runtime")
-    check(all(key in runtime for key in ("workflow-execute", "workflow-instance", "activity-execution", "workflow-incidents"))
+    check(all(key in runtime for key in ("workflow-execute", "workflow-instance", "activity-execution"))
           and "workflow-publish" in publishing and "workflow-draft-promote-exact-version" in workflows,
-          "The native Run witness needs the real publish, execute, instance, activity execution and incident relations")
+          "The native Run witness needs the real publish, execute, instance and activity execution relations")
     evidence = [activity_capability, workflow_capability, publishing_capability, runtime_capability]
     catalog, _ = http.json(owner_path(http, activities["activity-catalog"]))
     evidence.append(_retain(output, "activity-catalog", catalog))
@@ -456,9 +456,7 @@ def seed_faulted_run(http, output, canary):
             detail, _ = http.json(path)
             evidence.append(_retain(output, "activity-" + item["activityExecutionId"], detail))
             run["activities"][item["authoredActivityId"]] = {"path": path, "detail": detail}
-        incidents, _ = http.json(owner_path(http, runtime["workflow-incidents"], workflowExecutionId=run["workflowExecutionId"]))
-        evidence.append(_retain(output, "incidents-" + run["workflowExecutionId"], incidents))
-        run["incidents"] = incidents
+        run["incidents"] = run["instance"].get("incidents") or []
     check(n["sensitive"] in fault_run["activities"] and n["fault"] in fault_run["activities"] and n["wait"] in wait_run["activities"],
           "The run API does not list every seeded activity execution")
     # Retained evidence must never hold the canary: every retained read above is the run API's, which never discloses it.

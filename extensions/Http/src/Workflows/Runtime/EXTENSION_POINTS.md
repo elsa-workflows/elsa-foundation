@@ -1,7 +1,7 @@
 # Extension points — Workflows.Runtime.Http domain
 
-`WorkflowsRuntimeStandaloneHttp` supplies the standalone route projection and the default HTTP fault and
-authorization handlers from `Elsa.Workflows.Runtime.Http`. It depends on `Http` for the shell route table and on
+`WorkflowsRuntimeStandaloneHttp` supplies the standalone route projection and the default HTTP fault
+handler from `Elsa.Workflows.Runtime.Http`. It depends on `Http` for the shell route table and on
 `Tasks` for startup and recurring convergence.
 
 Each process maintains its own route table. The startup task loads persisted reservations and the post-commit
@@ -16,11 +16,6 @@ replaces the table when the routes differ from the loaded ones. Request admissio
 - **Signature:** `ValueTask<IReadOnlyList<HttpRoute>> ResolveAsync(CancellationToken ct = default)`.
 - **Default impl:** `HttpEndpointRoutesResolver` reads the reservations of standalone triggers in the shell's persistence scope and returns one route per reservation, relative to the HTTP base path. A route carries no access rule: request intake reads that from the reservation.
 - **Override:** register a scoped replacement. Return unchanged routes in the same order, because a different list makes the node replace its table.
-
-### `IHttpEndpointAuthorizationHandler` *(Core contract — `Elsa.Http.Core`; default impl here)*
-- **Signature:** `ValueTask<bool> AuthorizeAsync(AuthorizeHttpEndpointContext context)` — `AuthorizeHttpEndpointContext(HttpContext, string? Policy)`.
-- **Default impl:** `AuthenticationBasedHttpEndpointAuthorizationHandler` (this feature).
-- **Override:** swap via the feature's `AuthorizationHandlerType` property (replaces the DI registration at feature startup) — or `services.Replace(...)` directly for custom authorization logic.
 
 ### `IHttpEndpointFaultHandler` *(Core contract — `Elsa.Http.Core`; default impl here)*
 - **Signature:** `ValueTask HandleAsync(HttpEndpointFaultContext context)`, where the context holds the `HttpContext`, the exception and the cancellation token.

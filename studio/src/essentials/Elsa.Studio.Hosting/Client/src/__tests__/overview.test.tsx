@@ -3,7 +3,8 @@ import { createStudioRegistry } from "../app/registry";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Diagnostics } from "../app/App";
+import { DiagnosticsPage } from "../app/diagnostics/DiagnosticsPage";
+import { ModuleLoadStatusPage } from "../app/diagnostics/ModuleLoadStatusPage";
 import { getStudioNavigation } from "../app/navigation/studioNavigation";
 import { ShellFrame } from "../app/shell/ShellFrame";
 import { filterAccessibleNavigation, type NavigationAccess } from "../app/navigation/placement";
@@ -21,7 +22,7 @@ describe("diagnostics", () => {
   it("lists only host-filtered diagnostic destinations and preserves their labels, routes, and order", async () => {
     const navigation: StudioNavigationContribution[] = [
       { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", order: 10 },
-      { id: "open-telemetry", label: "OpenTelemetry", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 20 },
+      { id: "open-telemetry", label: "OpenTelemetry", description: "Follow a trace.", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 20 },
       { id: "structured-logs", label: "Structured logs", path: "/diagnostics/structured-logs", parentId: "diagnostics", order: 30 },
       { id: "console", label: "Console", path: "/diagnostics/console", parentId: "diagnostics", order: 35 },
       { id: "custom-audit", label: "Database audit", path: "/diagnostics/audit", parentId: "diagnostics", order: 40 },
@@ -39,32 +40,21 @@ describe("diagnostics", () => {
     const onNavigate = vi.fn();
     const { container, unmount } = await renderDiagnosticsWithShell(stubApi(), filtered, onNavigate);
 
-    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>(".diagnostics-view a[href]"));
+    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>(".diagnostics-tools a[href]"));
     const expectedEntries = [
       ["OpenTelemetry", "/diagnostics/open-telemetry"],
       ["Structured logs", "/diagnostics/structured-logs"],
       ["Console", "/diagnostics/console"],
-      ["Database audit", "/diagnostics/audit"]
+      ["Database audit", "/diagnostics/audit"],
+      ["Module load status", "/diagnostics/modules"]
     ];
     expect(links.map(link => link.getAttribute("href"))).toEqual(expectedEntries.map(([, path]) => path));
-    expect(links.map(link => link.querySelector(".diagnostics-task-preview")?.getAttribute("data-preview"))).toEqual([
-      "telemetry",
-      "logs",
-      "console",
-      "generic"
-    ]);
-    expect(links.every(link => link.querySelector(".diagnostics-task-preview")?.getAttribute("aria-hidden") === "true")).toBe(true);
     for (const [label, path] of expectedEntries) {
       expect(links.find(link => link.getAttribute("href") === path)?.textContent).toContain(label);
     }
-    expect(visibleText(container)).toMatch(/trace/i);
-    expect(visibleText(container)).toMatch(/metrics/i);
-    expect(visibleText(container)).toMatch(/OpenTelemetry Logs.*not available|not available.*OpenTelemetry Logs/i);
-    expect(visibleText(container)).toMatch(/console output|live console/i);
-    expect(visibleText(container)).toMatch(/navigate|open this destination/i);
-    expect(visibleText(container)).not.toContain("No diagnostic tool links are available");
+    expect(links[0].textContent).toContain("Follow a trace.");
     expect(visibleText(container)).not.toContain("Private traces");
-    expect(container.querySelector(".diagnostics-view")?.textContent).not.toContain("Unrelated activity");
+    expect(container.querySelector(".diagnostics-tools")?.textContent).not.toContain("Unrelated activity");
     const navigationPaths = new Set(Array.from(container.querySelectorAll<HTMLAnchorElement>("nav a[href]"), link => link.getAttribute("href")));
     expect(links.some(link => navigationPaths.has(link.getAttribute("href")))).toBe(false);
 
@@ -85,7 +75,7 @@ describe("diagnostics", () => {
     const { container, unmount } = await renderDiagnosticsWithNavigation(stubApi(), filtered);
 
     const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"));
-    expect(links.map(link => link.getAttribute("href"))).toEqual(["/diagnostics/anonymous"]);
+    expect(links.map(link => link.getAttribute("href"))).toEqual(["/diagnostics/anonymous", "/diagnostics/modules"]);
     expect(links[0].textContent).toContain("Anonymous tool");
     expect(container.textContent).not.toContain("Missing feature");
     expect(container.textContent).not.toContain("Hidden child");
@@ -105,7 +95,8 @@ describe("diagnostics", () => {
     const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"));
     expect(links.map(link => link.getAttribute("href"))).toEqual([
       "/diagnostics/audit-tools",
-      "/diagnostics/audit-tools/events"
+      "/diagnostics/audit-tools/events",
+      "/diagnostics/modules"
     ]);
     expect(links[0].textContent).toContain("Audit tools");
     expect(links[1].textContent).toContain("Event index");
@@ -113,7 +104,7 @@ describe("diagnostics", () => {
     await unmount();
   });
 
-  it("shows the no-links state only for an empty filtered candidate set and keeps widgets visible", async () => {
+  it("leaves out a tool that the user may not open and keeps widgets visible", async () => {
     function Widget() {
       return <div>Widget remains available</div>;
     }
@@ -129,10 +120,8 @@ describe("diagnostics", () => {
     });
     const { container, unmount } = await renderDiagnosticsWithNavigation(api, filtered);
 
-    expect(container.textContent).toContain("No diagnostic tool links are available");
     expect(container.textContent).toContain("Widget remains available");
     expect(container.textContent).not.toContain("Restricted recorder");
-    expect(container.textContent).not.toMatch(/backend.*(unavailable|outage|down)|no (logs|traces|data) available/i);
 
     await unmount();
   });
@@ -147,18 +136,6 @@ describe("diagnostics", () => {
     }));
 
     expect(visibleText(container)).toMatch(/First widget.*Alpha widget.*Beta widget/s);
-
-    await unmount();
-  });
-
-  it("shows a useful empty state when no diagnostics widgets are registered", async () => {
-    const { container, unmount } = await renderDiagnostics(stubApi({
-      diagnostics: [{ moduleId: "Elsa.Studio.FeatureManagement", status: "available", reason: "Module manifest accepted." }]
-    }));
-
-    expect(container.textContent).toContain("No diagnostics widgets are registered.");
-    expect(container.textContent).not.toContain("Module diagnostics");
-    expect(container.textContent).not.toContain("Module manifest accepted.");
 
     await unmount();
   });
@@ -223,6 +200,25 @@ describe("diagnostics", () => {
     await unmount();
 
     expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rest of the page when a widget's component fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { container, unmount } = await renderDiagnostics(stubApi({ diagnosticsWidgets: [
+      diagnosticsWidget("broken", "Broken", () => { throw new Error("Internals"); }), diagnosticsWidget("fine", "Fine", () => <div>Still here</div>)
+    ] }));
+    expect(container.textContent).toContain("This part of the page stopped working.");
+    expect(container.textContent).not.toContain("Internals");
+    expect(container.textContent).toContain("Still here");
+    await unmount();
+  });
+
+  it("puts the modules that did not load first", async () => {
+    const { container, unmount } = await renderComponent(<ModuleLoadStatusPage navigate={() => {}} api={stubApi({ diagnostics: [
+      { moduleId: "Elsa.Fine", status: "available", reason: "Accepted." }, { moduleId: "Elsa.Fine", status: "loaded", reason: "Loaded." }, { moduleId: "Acme.Old", status: "incompatible", reason: "Needs another version." }
+    ] })} />);
+    expect(Array.from(container.querySelectorAll("tbody tr"), row => row.textContent)).toEqual(["Acme.OldIncompatibleNeeds another version.", "Elsa.FineLoaded—"]);
+    await unmount();
   });
 });
 
@@ -339,17 +335,17 @@ function healthyRegistry() {
 }
 
 async function renderDiagnostics(api: ElsaStudioModuleApi) {
-  return renderComponent(<Diagnostics api={api} navigation={[]} onNavigate={() => {}} />);
+  return renderComponent(<DiagnosticsPage api={api} navigation={[]} navigate={() => {}} />);
 }
 
 async function renderDiagnosticsWithNavigation(api: ElsaStudioModuleApi, navigation: StudioNavigationContribution[], onNavigate: (path: string) => void = () => {}) {
-  return renderComponent(<Diagnostics api={api} navigation={navigation} onNavigate={onNavigate} />);
+  return renderComponent(<DiagnosticsPage api={api} navigation={navigation} navigate={onNavigate} />);
 }
 
 async function renderDiagnosticsWithShell(api: ElsaStudioModuleApi, navigation: StudioNavigationContribution[], onNavigate: (path: string) => void) {
   return renderComponent(
     <ShellFrame navigation={navigation} panels={[]} path="/diagnostics" title="Diagnostics" onNavigate={onNavigate}>
-      <Diagnostics api={api} navigation={navigation} onNavigate={onNavigate} />
+      <DiagnosticsPage api={api} navigation={navigation} navigate={onNavigate} />
     </ShellFrame>
   );
 }

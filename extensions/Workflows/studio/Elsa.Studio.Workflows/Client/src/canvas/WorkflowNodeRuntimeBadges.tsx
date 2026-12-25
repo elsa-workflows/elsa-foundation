@@ -15,13 +15,12 @@ export function WorkflowNodeRuntimeBadges({
   const runtime = data.runtime;
   if (!runtime) return null;
   const status = includeStatus ? runtime.status : null;
-  if (!status && !runtime.primaryIncidentId && !runtime.containedPrimaryIncidentId && runtime.faultCount <= 0) return null;
+  if (!status && !runtime.primaryIncidentId && !runtime.containedPrimaryIncidentId) return null;
 
   return (
     <div className={["wf-node-runtime-strip", className].filter(Boolean).join(" ")}>
-      {status ? <WorkflowStatusBadge status={status} subStatus={runtime.subStatus} /> : null}
+      {status ? <WorkflowStatusBadge status={status} /> : null}
       <RuntimeIncidentAction runtime={runtime} onOpenIncident={data.onIncidentClick} activityLabel={data.label} />
-      {runtime.faultCount > 0 ? <span className="wf-node-runtime-count" data-health={runtime.hasBlockingIncident ? "blocking" : "neutral"}>{runtime.faultCount} faults</span> : null}
     </div>
   );
 }

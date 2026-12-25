@@ -1,5 +1,5 @@
 import React from "react";
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { compareNavigationItems, getChildNavigationItems } from "./placement";
 import { isNavigationItemActive } from "./active";
 import { NavigationLink } from "./NavigationLink";

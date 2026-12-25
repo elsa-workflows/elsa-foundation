@@ -5,7 +5,7 @@ import {
   type ElsaStudioModuleApi,
   type StudioBackendManagementStatus,
   type StudioBackendManagementStatusKind
-} from "../../sdk";
+} from "@elsa-workflows/studio-sdk";
 import { shellKeys } from "../queryKeys";
 
 export type HostHealthStatus = "checking" | "ok" | "attention" | "unavailable";

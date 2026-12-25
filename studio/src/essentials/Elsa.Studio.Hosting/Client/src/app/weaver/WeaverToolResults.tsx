@@ -1,6 +1,6 @@
 import React, { Suspense } from "react";
 import { WeaverResultBoundary } from "./WeaverResultBoundary";
-import { presentsResourceModule, type StudioWeaverResultControlContribution, type StudioWeaverResultRendererContribution, type StudioWeaverToolResult } from "../../sdk";
+import { presentsResourceModule, type StudioWeaverResultControlContribution, type StudioWeaverResultRendererContribution, type StudioWeaverToolResult } from "@elsa-workflows/studio-sdk";
 import { ResultControls } from "./WeaverProposalReview";
 
 /** Displays module payloads opaquely through registered presentation, with a safe structured fallback. */

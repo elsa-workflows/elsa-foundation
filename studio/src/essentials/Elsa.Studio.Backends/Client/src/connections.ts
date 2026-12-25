@@ -280,7 +280,11 @@ export class BackendConnections {
   /** Applies the change to what is stored now, so that it keeps what another browser tab changed meanwhile. */
   private async changeProfiles(change:(personal:StudioBackendProfile[]) => StudioBackendProfile[]) {
     try { await this.loadPersonal(); await this.storePersonal(change(this.personal)); }
-    catch (error) { throw new Error(profileStoreError(error),{cause:error}); }
+    catch (error) {
+      // The stored profiles were read first, so a backend that was deleted somewhere else leaves the list.
+      this.update({profiles:[...this.configured,...this.personal]});
+      throw new Error(profileStoreError(error),{cause:error});
+    }
   }
   private async storePersonal(profiles:StudioBackendProfile[]) {
     this.assertActive();
@@ -298,7 +302,8 @@ export class BackendConnections {
       this.revision = document.revision;
     }
     this.personal = personal;
-    this.update({profiles:[...this.configured,...personal],profileError:null});
+    // An earlier connection error may be about the values that just changed.
+    this.update({profiles:[...this.configured,...personal],error:null,profileError:null});
   }
   async create(profile:StudioBackendProfile) {
     await this.changeProfiles(personal => [...personal,profile]);

@@ -9,16 +9,7 @@ public sealed record ActivityExecutionProblemDetailsView(
     string Instance,
     string ErrorCode,
     string TraceId,
-    IReadOnlyList<ActivityExecutionProblemDiagnosticView> Diagnostics,
-    ActivityExecutionCursorProblemView? Cursor);
-
-public sealed record ActivityExecutionCursorProblemView(
-    string CursorClass,
-    string BoundaryBinding,
-    string QueryBinding,
-    string AccessBinding,
-    bool Recoverable,
-    string RecoveryAction);
+    IReadOnlyList<ActivityExecutionProblemDiagnosticView> Diagnostics);
 
 /// <summary>Safe diagnostic extension point. Inspection request failures currently return an empty list.</summary>
 public sealed record ActivityExecutionProblemDiagnosticView(string Code, string Message, string Severity);

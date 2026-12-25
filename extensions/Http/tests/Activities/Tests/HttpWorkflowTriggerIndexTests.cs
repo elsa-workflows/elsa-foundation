@@ -12,7 +12,7 @@ public sealed class HttpWorkflowTriggerIndexTests
     {
         ServedRequestStarts = true,
         ServedRequestWaits = true
-    });
+    }, HttpEndpointAuthorizationFixture.Create());
 
     [Theory]
     [InlineData("missing", "http.route.missing-path")]
@@ -44,10 +44,8 @@ public sealed class HttpWorkflowTriggerIndexTests
     public void Refuses_async_mode_for_a_waiting_endpoint()
     {
         var waiting = Candidate("waiting", JsonSerializer.SerializeToElement("orders"), true, false);
-        var inputs = waiting.LiteralInputs.ToDictionary();
-        inputs[nameof(HttpEndpoint.ResponseMode)] = JsonSerializer.SerializeToElement("Async");
 
-        var result = _routes.Check([waiting with { LiteralInputs = inputs }], []);
+        var result = _routes.Check([With(waiting, nameof(HttpEndpoint.ResponseMode), "Async")], []);
 
         Assert.Equal("http.route.invalid-response-mode", Assert.Single(result.Refusals).Code);
         Assert.Empty(result.Starts);
@@ -97,17 +95,35 @@ public sealed class HttpWorkflowTriggerIndexTests
         Assert.Equal("http:GET:orders", Assert.Single(result.Starts).Value.Key);
     }
 
-    private static ServedTrigger Candidate(string id, string[] methods)
+    [Theory]
+    [InlineData(nameof(HttpEndpoint.Authorize))]
+    [InlineData(nameof(HttpEndpoint.Policy))]
+    public void Refuses_protection_that_is_only_known_while_the_workflow_runs(string input)
     {
-        var candidate = Candidate(id, JsonSerializer.SerializeToElement("orders"), true, true);
-        return candidate with
-        {
-            LiteralInputs = new Dictionary<string, JsonElement>(candidate.LiteralInputs)
-            {
-                [nameof(HttpEndpoint.SupportedMethods)] = JsonSerializer.SerializeToElement(methods)
-            }
-        };
+        var endpoint = Candidate("orders", ["GET"]);
+
+        var result = _routes.Check([endpoint with { BoundInputs = endpoint.BoundInputs.Append(input).ToHashSet() }], []);
+
+        Assert.Equal("http.route.computed-input", Assert.Single(result.Refusals).Code);
     }
+
+    [Fact]
+    public void Two_waits_on_one_route_conflict_when_their_protection_differs()
+    {
+        var open = Candidate("open", JsonSerializer.SerializeToElement("orders"), true, false);
+
+        var result = _routes.Check([With(open, nameof(HttpEndpoint.Policy), "clerks")], [open]);
+
+        Assert.Equal("http.route.conflict", Assert.Single(result.Refusals).Code);
+    }
+
+    private static ServedTrigger Candidate(string id, string[] methods) =>
+        With(Candidate(id, JsonSerializer.SerializeToElement("orders"), true, true), nameof(HttpEndpoint.SupportedMethods), methods);
+
+    private static ServedTrigger With(ServedTrigger candidate, string input, object value) => candidate with
+    {
+        LiteralInputs = new Dictionary<string, JsonElement>(candidate.LiteralInputs) { [input] = JsonSerializer.SerializeToElement(value) }
+    };
 
     private static ServedTrigger Candidate(string id, JsonElement? path, bool bound, bool starts)
     {

@@ -68,14 +68,6 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Known implementations: **pending** optional canvas implementation/package slices S10–S11 of [spec 1224](../../../../specs/1224-optional-bpmn-js-editor/delivery-slices.md). No canvas is registered by this prerequisite.
 - Consumers: compatibility/preference helpers are present; actual Workflow and Activity Graph editor consumers are **pending** S13–S14. This seam does not activate either canvas or establish editor/runtime acceptance.
 
-### Workflow run related links (SDK — Elsa.Studio.Hosting)
-
-- Kind: Contributor; optional `workflow.run.related-links` slot (`api.workflowRunRelatedLinks`).
-- Signature: `StudioWorkflowRunRelatedLinkContribution { id, order?, activityTypes, viewKind, viewVersion, requiresBackend?, getLinks(context) }` returning `StudioWorkflowRunRelatedLink { id, label, path }`.
-- Register: call `api.workflowRunRelatedLinks?.add(contribution)` during registration; hosts without the slot show no links.
-- Consumer: `WorkflowRunRelatedLinks` in native run details and attached Test Run inspection. It reads the authorized activity state view matching `viewKind`/`viewVersion`, and keeps only same-origin Studio paths on the selected backend. The target route reauthorizes its own reads.
-- Known implementations: none
-
 ### Frontend route workspace options (SDK — Elsa.Studio.Hosting)
 
 - Kind: Contributor; optional metadata on a route contribution.
