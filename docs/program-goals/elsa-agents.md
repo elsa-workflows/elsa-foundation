@@ -27,7 +27,7 @@ Run beside the active programs, displace none, preserve consolidation's first pr
 parked objectives. Consume delivered hosting, publication, activity-provider, native and BPMN contracts.
 Coordinate shared changes through owning issues and valid claims.
 
-- [Unified Execution #2892](unified-execution.md) and [#2912](https://github.com/elsa-workflows/elsa-foundation/issues/2912)
+- [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md) and [#2912](https://github.com/elsa-workflows/elsa-foundation/issues/2912)
   retain production collaboration, durable decision/approval, budget and recovery obligations. Integrate
   that work without reparenting it, changing its current queue or treating completed research #2913 as
   production acceptance. Independent agent catalog/design work can proceed; shared runtime work

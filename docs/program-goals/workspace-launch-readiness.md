@@ -51,8 +51,8 @@ Sipke accepted ongoing maintenance ownership; the accepted roles, triggers and f
 - [Earlier workspace launch readiness review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/workspace-launch-readiness-review.md) and [agent maturity audit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/agent-maturity-audit.md) remain historical evidence, not current contributor proof.
 - [First-user prompt options](../reference/first-user-prompts.md) remain optional assistance; they are not prerequisites for human contributors.
 - [Unfinished-work inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md) and [program-goals registry](README.md).
-- [Constitution Readiness](constitution-readiness.md) owns draft-section ratification; [Code Reality And Test Maturity](code-reality-and-test-maturity.md) owns broader code verification.
-- Historical [First-Request / Cold-Start Readiness](first-request-cold-start-readiness.md) is superseded. Its performance measurement remains retired; applicable persistence/activation history is in [EF Core Persistence](ef-core-persistence.md).
+- [Constitution Readiness](constitution-readiness.md) owns draft-section ratification; [Code Reality And Test Maturity](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/code-reality-and-test-maturity.md) owns broader code verification.
+- Historical [First-Request / Cold-Start Readiness](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/first-request-cold-start-readiness.md) is superseded. Its performance measurement remains retired; applicable persistence/activation history is in [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 ## Drift and completion
 

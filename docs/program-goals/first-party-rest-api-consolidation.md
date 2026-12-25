@@ -38,7 +38,7 @@ project; public progress and validation evidence remain on the tracker and child
 - Feature dependency/settings classification and CShells Appsettings Generator implementation;
   those remain under [Feature Composition Readiness](feature-composition-readiness.md).
 - Secrets or diagnostics persistence/provider migration; those remain under
-  [EF Core Persistence](ef-core-persistence.md).
+  [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 - Structured Logs/OpenTelemetry domain behavior, persistence, or Studio UI work; those remain under
   [Diagnostics Observability Readiness](diagnostics-observability-readiness.md).
 - Workflow-authored HTTP execution semantics beyond shared
@@ -152,7 +152,7 @@ and routing gates are complete. Later module waves receive separate issues rathe
 - [Current endpoint security guard](../../essentials/tests/Architecture/Tests/EndpointSecurityTests.cs)
 - [Feature Composition Readiness](feature-composition-readiness.md)
 - [Diagnostics Observability Readiness](diagnostics-observability-readiness.md)
-- [EF Core Persistence](ef-core-persistence.md)
+- [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md)
 
 ## Drift / Review Notes
 

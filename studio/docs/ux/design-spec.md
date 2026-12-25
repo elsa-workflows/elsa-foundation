@@ -114,7 +114,7 @@ still use the shared theme tokens, control recipes, typography and feedback.
 **Status: `exists`** in the shared definition-editor and instance-viewer implementation. The
 [program record](https://github.com/elsa-workflows/elsa-foundation/issues/3392) and its final
 qualification feature [#3399](https://github.com/elsa-workflows/elsa-foundation/issues/3399)
-own acceptance evidence. The [program charter](../../../docs/program-goals/unified-workflow-workspace.md)
+own acceptance evidence. The [program charter](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-workflow-workspace.md)
 owns architectural boundaries; the [Studio guide](../../../website/docs/studio/README.md)
 explains the user journey.
 
