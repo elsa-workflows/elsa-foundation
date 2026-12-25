@@ -168,7 +168,7 @@ public sealed class InstalledActivityTests
                 Assert.Equal("wait", request.Node);
                 Assert.Equal("tests.work", request.Name);
                 Assert.EndsWith("/work/" + request.WaitId, request.EffectKey, StringComparison.Ordinal);
-                return ValueTask.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(request.Arguments!.GetValue<int>() * 2));
+                return ValueTask.FromResult<object?>(JsonSerializer.SerializeToElement(request.Arguments!.GetValue<int>() * 2));
             }
         });
 
@@ -200,7 +200,7 @@ public sealed class InstalledActivityTests
         public int? TimeoutMilliseconds { get; set; }
 
         protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, int start) =>
-            ValueTask.FromResult(Suspend(5, Declared.Wait.ForWork("tests.work", JsonSerializer.SerializeToElement(7),
+            ValueTask.FromResult(Suspend(5, Declared.Wait.ForJob(new Declared.JobType<int, int>("tests.work"), 7,
                 TimeoutMilliseconds is { } timeout ? TimeSpan.FromMilliseconds(timeout) : null)));
 
         protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context,
@@ -231,7 +231,7 @@ public sealed class InstalledActivityTests
             RunRegisteredWork = (_, request, _) =>
             {
                 physicalWorkId = request.WaitId;
-                return ValueTask.FromResult<JsonElement?>(JsonSerializer.SerializeToElement("opened"));
+                return ValueTask.FromResult<object?>(JsonSerializer.SerializeToElement("opened"));
             }
         };
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), options);
@@ -263,7 +263,7 @@ public sealed class InstalledActivityTests
         public bool TrackOpening { get; set; }
 
         protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, string? start) =>
-            ValueTask.FromResult(Suspend("opening", Declared.Wait.ForWork("orders.open", null, TimeSpan.FromSeconds(10), TrackOpening)));
+            ValueTask.FromResult(Suspend("opening", Declared.Wait.ForJob(new Declared.JobType<string, string>("orders.open"), "", TimeSpan.FromSeconds(10), TrackOpening)));
 
         protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context, string state, string? payload) =>
             ValueTask.FromResult(state == "opening" ? Suspend("ready", Declared.Wait.On("orders:complete")) : Complete(payload!));

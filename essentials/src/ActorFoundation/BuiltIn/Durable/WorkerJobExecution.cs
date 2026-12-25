@@ -66,9 +66,10 @@ internal static class WorkerJobExecution
             if (result is Contract.RetryableJobFailure retryable)
             {
                 retryAfter = retryable.RetryAfter;
+                if (retryable.Error is not null) error = JobResultEncoding.HandlerFailure(retryable.Error);
                 result = retryable.Result;
             }
-            value = JobResultEncoding.Value(result);
+            if (error is null) value = JobResultEncoding.Value(result);
         }
         catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }

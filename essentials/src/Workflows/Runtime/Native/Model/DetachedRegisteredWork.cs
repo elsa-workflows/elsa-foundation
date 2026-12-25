@@ -4,15 +4,15 @@ using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
 
-internal sealed record DetachedRegisteredWorkRequest(string RunId, RegisteredWorkRequest Work);
+/// <param name="TimeLimit">How long each attempt may run. Nothing waits for the job, so it may stay in the queue for any time.</param>
+internal sealed record DetachedRegisteredWorkRequest(string RunId, RegisteredWorkRequest Work, TimeSpan TimeLimit);
 
 // A detached effect uses an ordinary durable birth. Its job can outlive the authored workflow's terminal commit.
 internal sealed class DetachedRegisteredWork(
-    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>> run) : Models.IExecutionModel
+    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run) : Models.IExecutionModel
 {
     internal const string ModelKey = "registered-work";
     internal const string JobKey = "work";
-    // Timed job providers require a deadline on issuance, including jobs with no authored waiter.
 
     public string Key => ModelKey;
     public Type StateType => typeof(State);
@@ -42,8 +42,8 @@ internal sealed class DetachedRegisteredWork(
         if (state.Request is null) return ValueTask.CompletedTask;
         if (state.DueAt is null && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
         {
-            turn.StartJob(JobKey, state.Request, RegisteredWork.DefaultTimeout);
-            turn.State = state with { DueAt = checked(turn.Now + (long)RegisteredWork.DefaultTimeout.TotalMilliseconds) };
+            turn.StartJob(JobKey, state.Request, Burst.NoDeadline);
+            turn.State = state with { DueAt = checked(turn.Now + (long)Burst.NoDeadline.TotalMilliseconds) };
         }
         else
         {
@@ -65,9 +65,10 @@ internal sealed class DetachedRegisteredWork(
         if (job.Key != JobKey || job.Arguments is not { } json ||
             JsonSerializer.Deserialize<DetachedRegisteredWorkRequest>(json) is not { } request)
             throw new InvalidOperationException("The job does not own detached activity work.");
-        // Detached work has no result consumer.
-        await run(job, request, cancellationToken);
-        return null;
+        // Nothing reads the result of detached work, but it can run again.
+        var work = await TimeLimited.RunAsync(token => run(job, request, token).AsTask(), request.TimeLimit, cancellationToken) ??
+            throw new TimeoutException($"The background job '{request.Work.Name}' ran for more than {request.TimeLimit}.");
+        return await work as Contract.RetryableJobFailure;
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) =>
