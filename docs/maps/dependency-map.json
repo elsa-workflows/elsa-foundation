@@ -10377,11 +10377,6 @@
           "type": "internal",
           "id": "Elsa.Workflows.Runtime.Native.Migration.SqliteFixture",
           "path": "essentials/tests/Workflows/Runtime/Native/Migration/SqliteFixture/Elsa.Workflows.Runtime.Native.Migration.SqliteFixture.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Statecharts.OrderFixture",
-          "path": "essentials/tests/Workflows/Runtime/Statecharts/OrderFixture/Elsa.Workflows.Runtime.Statecharts.OrderFixture.csproj"
         }
       ]
     },
@@ -10455,11 +10450,6 @@
           "type": "internal",
           "id": "Kernel.Native.Legacy",
           "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Statecharts",
-          "path": "essentials/tests/Workflows/Runtime/Statecharts/Model/Elsa.Workflows.Runtime.Statecharts.Model.csproj"
         }
       ]
     },
@@ -18437,122 +18427,6 @@
           "type": "external",
           "id": "xunit.runner.visualstudio",
           "version": "3.1.5"
-        }
-      ]
-    },
-    {
-      "path": "essentials/tests/Workflows/Runtime/Statecharts/Model/Elsa.Workflows.Runtime.Statecharts.Model.csproj",
-      "name": "Elsa.Workflows.Runtime.Statecharts.Model",
-      "kind": "test",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.Statecharts.Model",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.ActorFoundation.Model.Contracts",
-          "path": "essentials/src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj"
-        }
-      ]
-    },
-    {
-      "path": "essentials/tests/Workflows/Runtime/Statecharts/Native/Elsa.Workflows.Runtime.Statecharts.Native.csproj",
-      "name": "Elsa.Workflows.Runtime.Statecharts.Native",
-      "kind": "test",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.Statecharts.Native",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Native.Model",
-          "path": "essentials/src/Workflows/Runtime/Native/Model/Elsa.Workflows.Runtime.Native.Model.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Statecharts",
-          "path": "essentials/tests/Workflows/Runtime/Statecharts/Model/Elsa.Workflows.Runtime.Statecharts.Model.csproj"
-        }
-      ]
-    },
-    {
-      "path": "essentials/tests/Workflows/Runtime/Statecharts/OrderFixture/Elsa.Workflows.Runtime.Statecharts.OrderFixture.csproj",
-      "name": "Elsa.Workflows.Runtime.Statecharts.OrderFixture",
-      "kind": "test",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.Statecharts.OrderFixture",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Kernel.Native.Legacy",
-          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Statecharts.Native",
-          "path": "essentials/tests/Workflows/Runtime/Statecharts/Native/Elsa.Workflows.Runtime.Statecharts.Native.csproj"
-        }
-      ]
-    },
-    {
-      "path": "essentials/tests/Workflows/Runtime/Statecharts/Run/Elsa.Workflows.Runtime.Statecharts.Run.csproj",
-      "name": "Elsa.Workflows.Runtime.Statecharts.Run",
-      "kind": "test",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.Statecharts.Run",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.ActorFoundation.BuiltIn.Hosting",
-          "path": "essentials/src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.ActorFoundation.Hosting",
-          "path": "essentials/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Sim",
-          "path": "essentials/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Foundation.InMemory",
-          "path": "essentials/tests/ActorFoundation/Store/InMemory/Elsa.ActorFoundation.Store.InMemory.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Native.Legacy",
-          "path": "essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Kernel.Statecharts.Native",
-          "path": "essentials/tests/Workflows/Runtime/Statecharts/Native/Elsa.Workflows.Runtime.Statecharts.Native.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Statecharts.OrderFixture",
-          "path": "essentials/tests/Workflows/Runtime/Statecharts/OrderFixture/Elsa.Workflows.Runtime.Statecharts.OrderFixture.csproj"
         }
       ]
     },
