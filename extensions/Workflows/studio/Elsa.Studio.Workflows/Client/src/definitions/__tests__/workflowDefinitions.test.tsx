@@ -134,7 +134,7 @@ describe("workflow definition list", () => {
     expect(actions?.querySelector("button[aria-label='New workflow']")).toBeTruthy();
     expect(actions?.querySelector("button[aria-label='Refresh workflow definitions']")).toBeTruthy();
     expect(header!.compareDocumentPosition(search!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(actions?.querySelector("button")?.textContent).toContain("New workflow");
+    expect(actions?.querySelector("button")?.getAttribute("aria-label")).toBe("Refresh workflow definitions");
   });
 
   it("discloses the saved templates its create dialog offers, so a Weaver prefill can choose one (spec 1193 FR-023)", async () => {

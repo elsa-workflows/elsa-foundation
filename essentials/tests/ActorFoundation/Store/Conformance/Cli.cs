@@ -18,7 +18,7 @@ public static class Cli
                 var broken = await Semantics.RunAsync(provider, new StoreSetup(BrokenFence: true), rest.Length == 0 ? null : c => c.Name.Contains(rest[0], StringComparison.OrdinalIgnoreCase));
                 return broken.Any(o => !o.Passed && !o.Skipped && o.Case.Level == Level.Required) ? 0 : 1;
             case ["semantic-flaw", var name, var filter, .. var rest]:
-                // K1 slice 7: a store defect switched on (the in-memory store's). Every case the filter matches must fail,
+                // A store defect switched on (the in-memory store's). Every case the filter matches must fail,
                 // and, given an expected text, each with it in its detail: a case that fails on something else is no catch.
                 var flawed = await Semantics.RunAsync(provider, new StoreSetup(Flaws: Enum.Parse<Flaw>(name)), c => c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase));
                 var expected = rest.Length > 0 ? rest[0] : null;

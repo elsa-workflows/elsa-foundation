@@ -183,7 +183,7 @@ public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition
     }
 
     /// <summary>
-    /// The graph engine's journal entries for one step (DESIGN.md: each engine writes its own), what the simulation's
+    /// The graph engine's journal entries for one step, what the simulation's
     /// graph checks read: the paths this step cancelled (<c>g|x</c>), every node scheduled by a join or a continuation
     /// with the sources of the arrivals it consumed, live and dead (<c>g|f</c>), and a completion with the paths still
     /// live (<c>g|c</c>). They ride in the turn's commit, so they cost no database call.

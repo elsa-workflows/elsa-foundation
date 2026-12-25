@@ -25,10 +25,8 @@ describe("secrets page", () => {
     await waitForText(container, "Payments API");
 
     const header = container.querySelector<HTMLElement>(".studio-page-header")!;
-    const create = header.querySelector<HTMLButtonElement>(".studio-page-actions button");
-    expect(create).not.toBeNull();
+    const create = header.querySelector<HTMLButtonElement>("button[data-variant='primary']");
     expect(create?.textContent).toContain("New secret");
-    expect(create?.getAttribute("data-variant")).toBe("primary");
     expect(header.querySelectorAll("button[data-variant='primary']")).toHaveLength(1);
   });
 
@@ -170,7 +168,7 @@ describe("secrets page", () => {
     await openEditor(container);
     current = paymentSecret({ displayName: "Renamed elsewhere" });
     await waitFor(() => container.querySelector(".studio-detail-page") === document.activeElement);
-    clickButton(container, "Refresh");
+    container.querySelector<HTMLButtonElement>('button[aria-label="Refresh secret"]')!.click();
     await waitFor(() => container.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value === "Renamed elsewhere");
     expect(container.textContent).not.toContain("You have unsaved changes.");
   });

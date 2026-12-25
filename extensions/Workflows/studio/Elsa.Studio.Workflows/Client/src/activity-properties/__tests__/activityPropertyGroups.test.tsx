@@ -2009,6 +2009,7 @@ describe("activity property organization", () => {
 
     expect(document.querySelector("[aria-label='Expanded rich editor']")).not.toBeNull();
     expect(container.querySelector("[aria-label='Expand from editor']")).toBeNull();
+    expect(container.textContent).toContain("This value is open in the expanded editor.");
     const expandedContext = contexts.at(-1)!;
     expect(expandedContext.surface).toBe("expanded");
     expect(expandedContext.document?.id).toBe(inlineContext.document?.id);
@@ -2096,6 +2097,26 @@ describe("activity property organization", () => {
     const replacement = container.querySelector<HTMLInputElement>("input[aria-label='Template expression']");
     expect(replacement?.value).toBe("Hello");
     expect(document.activeElement).toBe(replacement);
+  });
+
+  it("focuses the syntax picker when the new reference picker still loads its choices", async () => {
+    const container = renderPanel([input("Template", { isWrapped: true })], {
+      activity: activity({ template: { typeName: "System.String", expression: { type: "Literal", value: "" } } }),
+      expressionEditors: [{
+        id: "loading-variables",
+        supports: context => context.syntax === "Variable",
+        createDefaultValue: () => null,
+        surfaces: { inline: () => <select disabled /> }
+      }]
+    });
+
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger")!.click());
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>("[role='option']")].find(option => option.textContent === "Variable")!.click());
+    (document.activeElement as HTMLElement).blur();
+    await nextFrame();
+
+    expect(container.querySelector("select")?.disabled).toBe(true);
+    expect(document.activeElement).toBe(container.querySelector(".wf-syntax-picker-trigger"));
   });
 
   it("keeps portable expression source and parameters when switching between text syntaxes", () => {

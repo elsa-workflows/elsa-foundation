@@ -9,9 +9,9 @@ import { useWorkflowDocument, type WorkflowDocumentApi } from "../../workflowDoc
 import { useDraftHistory } from "../../useDraftHistory";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../../workflow-model/activityInputWire";
 import type { ActivityNode, WorkflowDraft } from "../../../workflow-model/workflowTypes";
-import { leafNode, sequenceActivity, sequenceNode, writeLine } from "../../../__tests__/fixtures";
+import { ifActivity, ifNode, leafNode, sequenceActivity, sequenceNode, writeLine } from "../../../__tests__/fixtures";
 
-const catalog = new Map([[sequenceActivity.activityVersionId, sequenceActivity], [writeLine.activityVersionId, { ...writeLine,
+const catalog = new Map([[ifActivity.activityVersionId, ifActivity], [sequenceActivity.activityVersionId, sequenceActivity], [writeLine.activityVersionId, { ...writeLine,
   inputs: [{ name: "Text", referenceKey: "text", typeName: "String", isWrapped: true }] }]]);
 const binding = { expressionType: "ActivityResultMember", value: { producerNodeId: "producer", projectionKey: "$result", memberPath: ["a.b", ""] } };
 function initial(definitionId = "definition-a"): WorkflowDraft {
@@ -460,5 +460,21 @@ describe("actual resource-local clipboard and history", () => {
     flushSync(() => disable(false));
     expect(clipboard.paste()).toBe(true);
     expect(nodes()).toHaveLength(4); expect(editCount).toBe(1);
+  });
+
+  it("explains why a slot for one activity takes no copy, and pastes into it once it is empty", () => {
+    const branch = { kind: "root" as const, ownerNodeId: "root", slotId: "elsa.if.structure:then", label: "Then" };
+    load({ ...initial(), state: { rootActivity: ifNode("root", leafNode("producer")) } });
+    flushSync(() => doc.navigateToScope([branch]));
+    expect(clipboard.canDuplicate).toBe(false);
+    expect(clipboard.copy()).toBe(true);
+    clipboard.duplicate();
+    expect(status).toBe("Can't duplicate here. Then holds only one activity.");
+    clipboard.paste();
+    expect(status).toBe("Can't paste here. Then holds only one activity.");
+    expect(editCount).toBe(0);
+    flushSync(() => doc.editDraft(({ draft }) => ({ ...draft!, state: { rootActivity: ifNode("root") } })));
+    expect(clipboard.paste()).toBe(true);
+    expect((doc.state.draft!.state.rootActivity!.structure!.payload.then as ActivityNode).activityVersionId).toBe(writeLine.activityVersionId);
   });
 });

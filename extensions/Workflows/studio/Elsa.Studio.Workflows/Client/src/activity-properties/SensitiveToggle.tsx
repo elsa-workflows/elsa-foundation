@@ -1,4 +1,4 @@
-import { EyeOff } from "lucide-react";
+import { Lock, LockOpen } from "lucide-react";
 import { StudioButton } from "@elsa-workflows/studio-ui";
 
 /** An authored input or output capture. `argumentExtras` holds the ArgumentState fields that have no editor of their own. */
@@ -35,7 +35,7 @@ export function SensitiveToggle<T extends AuthoredArgument>({ label, argument, d
       disabled={disabled}
       onClick={() => onChange(withSensitivity(argument, !sensitive))}
     >
-      <EyeOff size={13} />
+      {sensitive ? <><Lock size={13} aria-hidden="true" />Sensitive</> : <LockOpen size={13} aria-hidden="true" />}
     </StudioButton>
   );
 }

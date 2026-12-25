@@ -145,8 +145,9 @@ export const StudioField = forwardRef<HTMLDivElement, Omit<FieldProps, "hint"> &
   }
   const descriptionId = description || error ? `${generatedId}-help` : undefined;
   return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-field-group${className ? ` ${className}` : ""}`}>
-    <fieldset className="studio-form-control" aria-describedby={descriptionId}>
-      <legend id={labelId} className="studio-form-legend"><span className="studio-field-label">{label}</span>{meta}{hostAdornments?.caption ? <span className="studio-field-caption-actions">{hostAdornments.caption}</span> : null}</legend>
+    {/* Named by the label alone, because the legend also holds the buttons of the caption. */}
+    <fieldset className="studio-form-control" aria-labelledby={labelId ?? generatedId} aria-describedby={descriptionId}>
+      <legend className="studio-form-legend"><span id={labelId ?? generatedId} className="studio-field-label">{label}</span>{meta}{hostAdornments?.caption ? <span className="studio-field-caption-actions">{hostAdornments.caption}</span> : null}</legend>
       <div className="studio-form-body">
         <div className="studio-form-value"><div className="studio-form-group-content">{children}</div></div>
         {fieldTrailing ? <div className="studio-form-adornment">{fieldTrailing}</div> : null}

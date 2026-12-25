@@ -117,7 +117,7 @@ internal static class CommitTextChecks
             return 1;
         }
         Console.WriteLine($"ok a {longId.Id.Length}-character actor id is {(bounded ? "refused by the key column" : "stored whole")}, never cut short");
-        // Waits apply in the batch's order (FINDINGS 25.2): a turn unsubscribes "Ready" and a later turn subscribes "ready".
+        // Waits apply in the batch's order: a turn unsubscribes "Ready" and a later turn subscribes "ready".
         // Where the key compares case-insensitively both name one row, and the wait must be there at the end.
         var waitSet = await efStore.TakeAsync([5], "text-waits", TimeSpan.FromHours(1));
         var waiter = InstanceRef.In(5, "waiter").Id;

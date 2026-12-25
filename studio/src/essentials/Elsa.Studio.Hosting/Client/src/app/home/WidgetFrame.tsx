@@ -13,13 +13,15 @@ const sizeLabels: Record<StudioDashboardWidgetSize, string> = {
   full: "L"
 };
 
-export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, globalRefreshVersion, active, cacheScopeKey, pinned, editing, onMove, onHide, onSize, onSettings, onSnapshot }: {
+export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, globalRefreshVersion, trackLoading, active, cacheScopeKey, pinned, editing, onMove, onHide, onSize, onSettings, onSnapshot }: {
   api: ElsaStudioModuleApi;
   widget: StudioDashboardWidgetContribution;
   size: StudioDashboardWidgetSize;
   settings: unknown;
   refreshIntervalMs: number;
   globalRefreshVersion: number;
+  /** Called when loading starts; returns what to call when it ends. */
+  trackLoading(): () => void;
   active: boolean;
   cacheScopeKey: string;
   pinned: boolean;
@@ -32,6 +34,8 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
 }) {
   useStudioTimeZone();
   const runtime = useDashboardWidget(widget, settings, refreshIntervalMs, api.runtime.dashboard?.widgetTimeoutMs ?? 10_000, cacheScopeKey, active);
+  const loading = runtime.state.status === "loading" || runtime.state.status === "refreshing";
+  useEffect(() => loading ? trackLoading() : undefined, [loading, trackLoading]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bodyResetVersion, setBodyResetVersion] = useState(0);
   useEffect(() => { if (globalRefreshVersion > 0) void runtime.refresh(); }, [globalRefreshVersion]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,7 +54,7 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
     runtime.state.status === "refreshing" ||
     (runtime.state.status === "idle" && !widget.load);
 
-  return <article className="dashboard-widget" data-widget-id={widget.id} data-size={size} data-editing={editing ? "true" : undefined} aria-labelledby={`${widget.id}-title`} aria-busy={runtime.state.status === "loading" || runtime.state.status === "refreshing"}>
+  return <article className="dashboard-widget" data-widget-id={widget.id} data-size={size} data-editing={editing ? "true" : undefined} aria-labelledby={`${widget.id}-title`} aria-busy={loading}>
     <header className="dashboard-widget-header">
       <div>
         <h3 id={`${widget.id}-title`}>

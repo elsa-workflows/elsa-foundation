@@ -84,7 +84,9 @@ painting an opaque patch behind the label.
 
 The shared `StudioPageHeader` owns the `studio.page-header.refresh` Slot. Supply a
 `StudioRefreshContribution` through its `refresh` prop; omit it on views that cannot
-refresh. Do not add a separate refresh button or reload the workspace.
+refresh. The header shows it as an icon button before the page's other actions. A page
+with its own toolbar instead of the header renders `StudioRefreshControl` first in it.
+Do not add a separate refresh button or reload the workspace.
 
 ```tsx
 <StudioPageHeader title="Orders" refresh={{
@@ -99,7 +101,8 @@ refresh. Do not add a separate refresh button or reload the workspace.
 ```
 
 The Contribution's `id` identifies the view/backend: changing it resets the control
-to Manual. `label` names the refresh target accessibly. Return the complete request
+to Manual. `label` is the button's accessible name and tooltip, so name
+the target: "Refresh orders". Return the complete request
 promise from `onRefresh`, or report its lifetime through `refreshing` for effect-driven
 requests. Preserve local filters, paging, selection and edits in that callback, and
 retain existing results during refresh where safe. Authorization failures must still
@@ -241,9 +244,53 @@ The breadcrumb leads back to the list. Call `useStudioUnsavedChanges({ dirty, sa
 of the SDK in the page: every way out, the breadcrumb included, then asks before it discards changes. The [secret page](../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
 shows all of it together.
 
+## An editor page
+
+A screen on which the user builds something, such as a form, uses `StudioEditorPage`. It fills the window and keeps the
+name, the save status and the primary action at the same place in every editor. `StudioEditorWorkspace` lays out a
+canvas between two side panels, which the user can resize, collapse and maximize.
+
+```tsx
+import { useState } from "react";
+import { StudioButton, StudioEditorPage, StudioEditorWorkspace, StudioField } from "@elsa-workflows/studio-ui";
+
+export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string; savedSteps: string[]; onPublish(steps: string[]): Promise<void> }) {
+  const [steps, setSteps] = useState(savedSteps);
+  const [selected, setSelected] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const publish = async () => { setBusy(true); try { await onPublish(steps); } finally { setBusy(false); } };
+
+  return <StudioEditorPage title={name} subject="checklist" activeView="designer"
+    primaryAction={{ label: "Publish", busyLabel: "Publishing…", busy, onAction: publish }}
+    issues={steps.flatMap((step, index) => step ? [] : [{ id: `${index}`, message: `Step ${index + 1} needs a text.`, onSelect: () => setSelected(index) }])}
+    views={[{ id: "designer", label: "Designer", content: <StudioEditorWorkspace storageId="checklist" canvasLabel="Checklist"
+      palette={{ title: "Add", content: <StudioButton onClick={() => { setSteps([...steps, ""]); setSelected(steps.length); }}>Step</StudioButton> }}
+      inspector={{ title: "Step properties", content: steps.length ? <StudioField label="Text"><input value={steps[selected]}
+        onChange={event => setSteps(steps.map((step, index) => index === selected ? event.target.value : step))} /></StudioField> : null }}>
+      <ol>{steps.map((step, index) => <li key={index}><StudioButton aria-pressed={index === selected} onClick={() => setSelected(index)}>{step || "New step"}</StudioButton></li>)}</ol>
+    </StudioEditorWorkspace> }]} />;
+}
+```
+
+| Prop | Use it for |
+|---|---|
+| `subject` | What is being edited, in lower case. The page words its messages with it. |
+| `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. |
+| `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
+| `primaryAction` | Publishing. While there are `issues` it opens the list of issues instead. `disabledReason` says why there is nothing to do. |
+| `issues` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view. |
+| `views` | The tabs. A view is mounted when it is first opened and keeps its state while another one is shown. |
+| `menu` | The less used actions on the whole item. |
+| `loading`, `error`, `onRetry` | Loading the item. Leave the other props out until it is there. |
+| `notice` | Feedback on an action that isn't a save, such as a failed publish. |
+
+On a phone, buttons below the canvas open the panels as a sheet. Give the workspace a `ref`: call `revealInspector()` when the
+user selects something with the pointer, and `focusInspector()` when they do so with the keyboard or through an issue. The
+[task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows all of it together.
+
 ## Page parts
 
-Build a page from these parts only when neither template fits.
+Build a page from these parts only when no template fits.
 
 The host owns the main landmark and outer content gutter. `StudioPage` is a section,
 not a second main landmark or a whole-page card. Use a page title, short description

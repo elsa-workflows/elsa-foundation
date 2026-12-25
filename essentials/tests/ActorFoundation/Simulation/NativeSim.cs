@@ -22,7 +22,7 @@ public sealed class NativeOracle
     public readonly Dictionary<string, string> ChildOf = new(StringComparer.Ordinal);                // child -> parent|frame (waited)
     public readonly Dictionary<string, int> Resumes = new(StringComparer.Ordinal);                   // child -> resumes of its parent
     public readonly Dictionary<string, int> Effects = new(StringComparer.Ordinal);                   // instance|frame -> side effects run
-    // Round 5 C (N7): what each instance sent, by node/path (the key without its instance and attempt), for the comparison
+    // What each instance sent, by node/path (the key without its instance and attempt), for the comparison
     // with the fault-free reference run at the end; every (instance, key) seen, to count the resends; which key first went
     // out under each frame number, to count the frame numbers a replay handed on; and a record of every activation's key.
     public readonly Dictionary<string, HashSet<string>> Sent = new(StringComparer.Ordinal);         // instance -> node/path sent
@@ -266,7 +266,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// N7 (round 5 C), the part seen at the host's transport: an outbound effect carries its effect key where its receiver
+    /// N7, the part seen at the host's transport: an outbound effect carries its effect key where its receiver
     /// looks (the HTTP header, the Message-ID). The identity checks are at the end (<see cref="NativeEnd"/>), against the
     /// fault-free reference run, so that they do not read the key's own components. Here the sweep also counts the resends
     /// (the same instance sending one key again: a lost turn result, a takeover), the frame numbers a replay handed to
@@ -306,7 +306,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// N7 (round 5 C), the landed half: a second sending of a key is a redelivery only while the first one's turn did not
+    /// N7, the landed half: a second sending of a key is a redelivery only while the first one's turn did not
     /// land (its commit was lost, refused, or never made because its owner died). When both turns landed, the key left in
     /// two turns that are not a redelivery of each other: two activations under one key, whatever the reference run says
     /// (its one run takes every available event in one turn, so a collision that needs two turns hides from it). Called by
@@ -323,7 +323,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// N7 (round 5 C), the identity half, against the fault-free reference run of the same definition and input: the
+    /// N7, the identity half, against the fault-free reference run of the same definition and input: the
     /// oracle takes no identity from the sending's own node, path or frame fields; it compares the key string, stripped of
     /// its instance origin and attempt, with the keys the reference run minted on its own. The reference sends every key
     /// once, so two activations never share one; and every key an instance sent here is one the reference sends, so one
@@ -413,7 +413,7 @@ public static class NativeSwitch
     {
         [NativeFlaw.NoDeadPaths] = "G3", [NativeFlaw.NoRoundReset] = "G2", [NativeFlaw.DeadPathRunsNode] = "G1", [NativeFlaw.CancelLeavesPaths] = "G5",
         [NativeFlaw.UnstableEffectKey] = "N7", [NativeFlaw.NodelessEffectKey] = "N7", [NativeFlaw.PathlessEffectKey] = "N7", [NativeFlaw.TurnLocalJoinOrdinal] = "N7",
-        [NativeFlaw.FlatRetryGeneration] = "N7",   // the sweep's mix has no retry; the smoke's double-retry shape shows it bites (NATIVE.md)
+        [NativeFlaw.FlatRetryGeneration] = "N7",   // the sweep's mix has no retry; the smoke's double-retry shape shows it bites
         [NativeFlaw.FreshTurnSwapsLoopKeys] = "N7",
     };
 }

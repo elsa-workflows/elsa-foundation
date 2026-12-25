@@ -5,10 +5,10 @@ using Kernel.Sim;
 if (args is ["--park-operator-demo"]) return await ParkOperatorDemo.RunAsync();
 
 // Usage:
-//   dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Simulation -- --seeds 10000 [--from 1] [--actions 300] [--flaw Name[,Name]] [--count 1024|4096]
-//   dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Simulation -- --seed 42 [--actions 300] [--flaw Name]      replay one seed; prints a shrunk trace if it fails
-//   dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Simulation -- --mutations [--seeds 2000]                   break the kernel on purpose and see who notices
-//   dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Simulation -- --node-lease-mutations                       the node lease's mutations, each against its witnesses
+//   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --seeds 10000 [--from 1] [--actions 300] [--flaw Name[,Name]] [--count 1024|4096]
+//   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --seed 42 [--actions 300] [--flaw Name]      replay one seed; prints a shrunk trace if it fails
+//   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --mutations [--seeds 2000]                   break the kernel on purpose and see who notices
+//   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --node-lease-mutations                       the node lease's mutations, each against its witnesses
 
 // A named mutation must select exactly its own bit. Aliases make unrelated controls run together.
 var namedFlaws = Enum.GetNames<Flaw>().Where(name => name != nameof(Flaw.None)).ToArray();
@@ -28,7 +28,7 @@ if (args.Contains("--check-flaws"))
 
 string? Arg(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
 var actions = int.Parse(Arg("--actions") ?? "300");
-// K1 slice 7: the store's virtual partitions, a fence row and a journal each. A world places the first few of them.
+// The store's virtual partitions, a fence row and a journal each. A world places the first few of them.
 var count = int.Parse(Arg("--count") ?? VirtualPartitions.Provisional.ToString(System.Globalization.CultureInfo.InvariantCulture));
 Generator.Faults = double.Parse(Arg("--faults") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
 var flaws = (Arg("--flaw") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Flaw.None, (all, name) => all | Enum.Parse<Flaw>(name, true));
@@ -71,6 +71,18 @@ if (args.Contains("--contract-events"))
 if (args.Contains("--contract"))
     return await ContractWorkload.Run(int.Parse(Arg("--seed") ?? Arg("--from") ?? "1"),
         Arg("--seed") is not null ? 1 : int.Parse(Arg("--seeds") ?? "100"), actions, count, flaws);
+if (args.Contains("--commit-clock-check"))
+{
+    var failed = false;
+    await CommitClockChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    return failed ? 1 : 0;
+}
+if (args.Contains("--short-wait-check"))
+{
+    var failed = false;
+    await ShortWaitChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    return failed ? 1 : 0;
+}
 if (args.Contains("--inline-ephemeral-check"))
 {
     var failed = false;
@@ -384,7 +396,7 @@ return Sweep(int.Parse(Arg("--from") ?? "1"), int.Parse(Arg("--seeds") ?? "10000
 
 // Every fifth seed tries suspects in groups of four that halve, with a threshold to match; the others one at a time.
 // Every third seed is a rolling upgrade: counters start at state version 1 and each node moves to 2 when it restarts.
-// K1 slice 7: the store has `count` virtual partitions, and the world places four of them on its two or three nodes. Each
+// The store has `count` virtual partitions, and the world places four of them on its two or three nodes. Each
 // node runs one worker for its owned set, through DurableHost.ForNode; every seventh seed runs a worker per partition
 // instead, the host of a store without owned sets (commit=ef), so both shapes stay under the mutations.
 Config ConfigOf(int seed, Flaw flaws) => (flaws.HasFlag(Flaw.StableNodeName) ? new(1, Placed, flaws) : seed % 5 == 0 ? new(2 + seed % 2, Placed, flaws, Attempts: 5, Group: 4) : new Config(2 + seed % 2, Placed, flaws))
@@ -512,7 +524,7 @@ int Backlog(int messages)
     return 0;
 }
 
-// The native model broken on purpose, one flaw at a time, with native instances in the mix (NATIVE.md, section 5).
+// The native model broken on purpose, one flaw at a time, with native instances in the mix.
 int NativeMutations(int seeds)
 {
     NativeSwitch.On = true;
@@ -542,7 +554,7 @@ int NativeMutations(int seeds)
             });
             if (!found.IsEmpty) caught = found.MinBy(f => f.Seed);
         }
-        // The graph engine's flaws must be caught by the check each is for (NATIVE.md section 6), not by another first.
+        // The graph engine's flaws must be caught by the check each is for, not by another first.
         var expected = NativeSwitch.ExpectedCheck.GetValueOrDefault(mutation);
         var wrong = caught is { } w && expected is not null && !w.Violation.StartsWith(expected + " ", StringComparison.Ordinal);
         if (caught is null || wrong) missed++;
@@ -560,14 +572,14 @@ int Mutations(int seeds)
         Flaw.FenceWithoutEpoch, Flaw.FenceWithoutPosition, Flaw.FenceWithoutPosition | Flaw.NoResetAfterFailedCommit, Flaw.CommitDespiteFence,
         Flaw.NoResetAfterFailedCommit, Flaw.DeliverBeforeCommit, Flaw.PollWithoutSkip, Flaw.KeepConsumedMessages, Flaw.DeleteWithoutCount,
         Flaw.DeleteWithoutCount | Flaw.PollWithoutSkip, Flaw.EveryTakeCounts,
-        // behaviours of draft 1, or of a literal reading of draft 2: the findings of FINDINGS.md
+        // behaviours of draft 1, or of a literal reading of draft 2
         Flaw.WallClockTimers, Flaw.DeleteOutsideCommands, Flaw.HandOverWhileBehind, Flaw.BumpAllInherited, Flaw.RunBeforeMark,
         Flaw.VolatileJobTicket, Flaw.PollRace, Flaw.MeetWithoutTicket,
-        // round 3: the rule of each new piece
+        // The rule of each new piece
         Flaw.GreedyBalancer, Flaw.TrialPerPartition, Flaw.ProjectorBlindWrite, Flaw.EmitBeforeCommit, Flaw.ReplyTwice, Flaw.NoDeadline, Flaw.DeliverWhileSuspended, Flaw.NoShelf, Flaw.SuspendDuringTrial, Flaw.TerminateRootOnly, Flaw.HoldLoses, Flaw.HoldKeepsTrial, Flaw.SkipUpgrade, Flaw.TurnNewerState, Flaw.RebindForgotten, Flaw.StartWithoutRead, Flaw.CancelKnownChildren, Flaw.EvictBusy, Flaw.DeleteLeavesJournal, Flaw.ProjectorStopsAtGap,
-        // round 4 (FINDINGS 25)
+        // later flaws
         Flaw.KeepExpiredCallers, Flaw.ForgetShortWaits, Flaw.NoWriteFirst, Flaw.JobPoisonAsError,
-        // K1 slice 7: the rules of a worker that owns a set, which the set worlds reach
+        // The rules of a worker that owns a set, which the set worlds reach
         Flaw.FenceSubset, Flaw.SeenAtNodeEpoch, Flaw.SuspectAcrossPartitions, Flaw.ChildIssuerPerWorker, Flaw.TrialSparesOtherPartitions,
     ];
     var missed = 0;
@@ -597,7 +609,7 @@ int Mutations(int seeds)
     return missed;
 }
 
-// K1b slice 6a: the node lease's mutations (NL-2, NL-3, NL-5, NL-8, NL-10), each caught by a node-lease witness of --lease-check.
+// The node lease's mutations (NL-2, NL-3, NL-5, NL-8, NL-10), each caught by a node-lease witness of --lease-check.
 async Task<int> NodeLeaseMutations()
 {
     Flaw[] mutations = [Flaw.TakeIgnoresNodeLease, Flaw.HeartbeatIgnoresAnswer, Flaw.PlainReadEmptyFence, Flaw.KeepUnheldRows, Flaw.ReleaseDuringTake,

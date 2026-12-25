@@ -1202,7 +1202,6 @@ test("Activity Definitions retains confirmed rows when refresh fails and keeps e
     await refreshStarted;
     await expect(refresh).toBeDisabled();
     await expect(refresh).toHaveAttribute("aria-busy", "true");
-    await expect(refresh).toHaveText("Refresh");
     expect(await refresh.boundingBox()).toEqual(initialSize);
 
     releaseRefresh();

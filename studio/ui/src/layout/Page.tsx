@@ -36,8 +36,8 @@ export function StudioPageHeader({ title, compact, breadcrumbs, description, eye
       {children}
     </div>
     {actions || refresh ? <div className="studio-page-actions" role={actionsLabel ? "group" : undefined} aria-label={actionsLabel}>
-      {actions}
       {refresh ? <StudioRefreshControl key={refresh.id} refresh={refresh} /> : null}
+      {actions}
     </div> : null}
   </header>;
 }

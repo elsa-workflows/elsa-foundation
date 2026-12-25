@@ -18,7 +18,8 @@ export interface WorkflowNodeActions {
   selectedNodeCount: number;
   canAddAfter: boolean;
   addAfter(nodeId: string, portName: string, anchor: { clientX: number; clientY: number }): void;
-  duplicate(nodeId: string): void;
+  /** Absent where the canvas shows a slot that holds a single activity. */
+  duplicate?(nodeId: string): void;
   delete(nodeId: string): void;
   setWorkflowStart?(nodeId: string, enabled: boolean): void;
   /** Sets the Flowchart start node. Absent when the canvas is not a Flowchart. */

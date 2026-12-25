@@ -13,6 +13,11 @@
   gap: .75rem;
 }
 
+.wf-test-drive-heading > .studio-button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .wf-test-drive-heading h3 {
   margin: 0;
   font-size: 1rem;

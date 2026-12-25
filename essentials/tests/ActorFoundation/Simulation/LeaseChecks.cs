@@ -821,7 +821,7 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     public bool OwnedSetsAvailable => !WithoutOwnedSets && inner.OwnedSetsAvailable;   // the set operations go through this wrapper's own calls
     public bool DelayNext, DelayTake, LoseNext, WithoutOwnedSets, DelayRetake;
     public Action? OnAbort;
-    public bool AbortOnToken;       // K1b slice 5b: the delayed commit aborts on its token, as a store whose connection is closed does
+    public bool AbortOnToken;       // The delayed commit aborts on its token, as a store whose connection is closed does
     public int FailJournalReads, JournalReadsFailed;     // the next reads of the journal throw, as a broken connection would
     public TaskCompletionSource Retaken = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource RetakeReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -870,17 +870,17 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     {
         if (!countDeaths) return await RetakeAsync(partition, node, epoch, lease, ct);
         var result = await inner.RetakeAsync(partition, node, epoch, lease, countDeaths, ct);
-        if (DelayRetake) { DelayRetake = false; Retaken.TrySetResult(); await RetakeReply.Task; }      // K1b: a counting retake's reply waits too
+        if (DelayRetake) { DelayRetake = false; Retaken.TrySetResult(); await RetakeReply.Task; }      // A counting retake's reply waits too
         return result;
     }
-    public Func<NodeBeat, Task<NodeBeat>>? HeartbeatReply;      // K1b: the answer as the wire delivers it (delayed or altered)
+    public Func<NodeBeat, Task<NodeBeat>>? HeartbeatReply;      // The answer as the wire delivers it (delayed or altered)
     public async ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken ct = default)
     {
         var answer = await inner.NodeHeartbeatAsync(node, lease, window, ct);
         return HeartbeatReply is { } reply ? await reply(answer) : answer;
     }
     public ValueTask<Cluster> HeartbeatAsync(string node, TimeSpan window, CancellationToken ct = default) => inner.HeartbeatAsync(node, window, ct);
-    public bool FailRelease;      // K1b: the next release fails before it reaches the store
+    public bool FailRelease;      // The next release fails before it reaches the store
     public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken ct = default)
     {
         if (!FailRelease) return inner.ReleaseAsync(partition, epoch, ct);

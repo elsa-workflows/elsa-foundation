@@ -30,6 +30,7 @@ const variableOptionSeparator = "::";
 export const variableReferenceContribution: StudioExpressionEditorContribution = {
   id: "studio.workflows.variable-reference",
   order: 100,
+  presentsField: true,
   supports: context => context.syntax === variableSyntax,
   surfaces: { inline: VariableReferenceEditor },
   createDefaultValue: () => null
@@ -43,8 +44,9 @@ export function registerVariableReferenceContribution(
 
 function VariableReferenceEditor({ descriptor, value, disabled, onChange }: StudioExpressionEditorProps) {
   const authoring = useWorkflowReferenceAuthoring();
+  const label = descriptor.displayName || descriptor.name;
   if (!authoring) {
-    return <p className="wf-variable-picker-note">Variable authoring context is unavailable. The current reference is preserved.</p>;
+    return <StudioField label={label}><p className="wf-variable-picker-note">Variable authoring context is unavailable. The current reference is preserved.</p></StudioField>;
   }
 
   const declarations = indexVariableDeclarations(authoring.workflowState);
@@ -63,8 +65,7 @@ function VariableReferenceEditor({ descriptor, value, disabled, onChange }: Stud
 
   return (
     <div className="wf-variable-picker">
-      <StudioField label="Variable reference"><select
-        aria-label="Variable reference"
+      <StudioField label={label}><select
         value={currentKey}
         disabled={disabled || optionsUnavailable}
         onChange={event => {

@@ -14,7 +14,6 @@ public sealed record KeyRequest(string Key, string Operation, string Kind, strin
     public string WireId => "key/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json.Write(new[] {
         Convert.ToBase64String(DurableKeyJson.CodeUnits(Key)), Convert.ToBase64String(DurableKeyJson.CodeUnits(Operation)) }))));
     public string EncodedKey => Exact(Key)!;
-    public string EncodedOperation => Exact(Operation)!;
     private static string? Exact(string? value) => value is null ? null : Convert.ToBase64String(DurableKeyJson.CodeUnits(value));
     public string Digest => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json.Write(new {
         Key = Exact(Key), Operation = Exact(Operation), Kind = Exact(Kind), Payload = Exact(Payload), KeepForMillis, Due,

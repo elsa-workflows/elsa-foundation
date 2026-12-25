@@ -242,6 +242,18 @@ describe("selected workflow node actions", () => {
     flushSync(() => toggle.click());
     expect(actions.setWorkflowStart).toHaveBeenLastCalledWith("endpoint", true);
   });
+  it("offers no Duplicate where a copy has no place, and still reaches Delete by keyboard", () => {
+    const data = { label: "Write Line", activityVersionId: "write-line-v1", childSlots: [], acceptsInbound: true, sourcePorts: [{ name: "Done", displayName: "Done" }] };
+    flushSync(() => root.render(
+      <WorkflowNodeActionsContext.Provider value={{ selectedNodeCount: 1, canAddAfter: true, addAfter: vi.fn(), delete: vi.fn() }}>
+        <WorkflowNodeContextToolbar nodeId="line" data={data} selected />
+      </WorkflowNodeActionsContext.Provider>
+    ));
+    expect(container.querySelector("button[aria-label='Duplicate Write Line']")).toBeNull();
+    container.querySelector<HTMLButtonElement>("[role='toolbar'] button")!.focus();
+    press("ArrowRight");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Delete Write Line");
+  });
   it("uses one tab stop and moves across toolbar actions with horizontal keys", () => {
     const actions = { selectedNodeCount: 1, canAddAfter: true, addAfter: vi.fn(), duplicate: vi.fn(), delete: vi.fn() };
     const data = {

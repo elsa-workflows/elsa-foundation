@@ -6,7 +6,7 @@ using static Kernel.Native.TestWf;
 namespace Kernel.Native.Run;
 
 /// <summary>
-/// Round 5 C, the second review round's variants (set one): shapes that try to break the iteration-path identities. Run A takes e1 alone,
+/// The second review round's variants (set one): shapes that try to break the iteration-path identities. Run A takes e1 alone,
 /// then e2 (the lost turn and its successor); run B takes e1 and e2 in one turn (the replacement owner's replay over
 /// the longer inbox). Both start from the same committed waiting state (same id, fresh store).
 /// </summary>

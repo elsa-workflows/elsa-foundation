@@ -1,10 +1,10 @@
 # StateMachine composition spike
 
-Run from `prototypes/kernel-model`:
+Run:
 
 ```sh
-dotnet build ../../essentials/tests/Workflows/Runtime/Statecharts/Run -c Release
-dotnet ../../essentials/tests/Workflows/Runtime/Statecharts/Run/bin/Release/net10.0/Kernel.Statecharts.Run.dll
+dotnet build essentials/tests/Workflows/Runtime/Statecharts/Run -c Release
+dotnet essentials/tests/Workflows/Runtime/Statecharts/Run/bin/Release/net10.0/Kernel.Statecharts.Run.dll
 ```
 
 The runner sends frame-addressed business inputs through the simulation's real inbox. A transition from a compound state enters two parallel regions. One entry runs a normal native Event activity. A second signal remains in the inbox until that entry resumes and then transitions both regions. A denied guard and an unknown event each produce an unhandled outcome. A final transition exits both regions and returns control to the enclosing Flowchart when nested.
@@ -17,17 +17,17 @@ The engine takes no dependency on the kernel. The native composite stores its se
 
 ## Order StateMachine on the public Actor Foundation
 
-From `prototypes/kernel-model`:
+Run:
 
 ```sh
-dotnet run -c Release --project ../../essentials/tests/Workflows/Runtime/Statecharts/Run -- --public-order
+dotnet run -c Release --project essentials/tests/Workflows/Runtime/Statecharts/Run -- --public-order
 ```
 
 The Embedded example starts a Native order workflow through `WorkflowRuntime`. It reserves stock, books a shipment and waits for payment. A replacement owner loads the same workflow. Approved orders fulfill. Declined orders enter explicit shipment and stock release states and wait for each acknowledgement. Local activity output shows the work, and the public journal shows one ordered state path after replaying the payment operation. The declined case retries that operation with a shipment acknowledgement and verifies that it appends no journal entry. Sending the acknowledgement with a fresh operation ID then enters the stock release state, visible from the same saved bookmark. Both paths run in Balanced and Durable.
 
 Append `--omit-stock-release` to remove the ordinary stock release activity. The assertion fails before the order can close.
 
-The [PostgreSQL Embedded example](../../../../../../prototypes/kernel-model/README.md#order-statemachine-restart-on-the-public-postgresql-preview)
+The [PostgreSQL Embedded example](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/README.md#order-statemachine-restart-on-the-public-postgresql-preview)
 uses this chart to verify one restart with a pending shipment acknowledgement. Cluster qualification has
 separate K7 acceptance cases.
 
