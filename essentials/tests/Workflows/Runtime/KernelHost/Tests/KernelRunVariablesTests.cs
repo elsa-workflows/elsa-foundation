@@ -15,6 +15,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Elsa.Workflows.Runtime.Services.Values;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.AspNetCore.Authentication;
@@ -34,7 +35,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// committed Native state, while it is suspended and after it ended; redacted without the sensitive-inspect permission
 /// and, for a sensitive declaration, for every reader.
 /// </summary>
-public sealed class KernelRunVariablesTests
+public sealed partial class KernelRunVariablesTests
 {
     private const string Tenant = "default";
     private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
@@ -375,8 +376,8 @@ public sealed class KernelRunVariablesTests
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
         var (_, frame, _, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)),
-                FixtureActivityRegistry(KernelHostCapabilities.All))
-            .ReadAsync(run, CancellationToken.None);
+                new RuntimeDurableValueStorageDriverRegistry([]), FixtureActivityRegistry(KernelHostCapabilities.All))
+            .ReadAsync(run, fetchesStoredValues: true, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
         if (activity)
@@ -429,21 +430,24 @@ public sealed class KernelRunVariablesTests
             .GetAsync(new(id), CancellationToken.None));
     }
 
-    private static async Task<ServiceProvider> ShellAsync(Reads reads, WorkflowExecutable executable, bool values)
+    private static async Task<ServiceProvider> ShellAsync(Reads reads, WorkflowExecutable executable, bool values,
+        params IRuntimeDurableValueStorageDriver[] drivers)
     {
         var services = new ServiceCollection();
-        ConfigureShell(services, reads, values);
+        ConfigureShell(services, reads, values, drivers);
         var shell = services.BuildServiceProvider();
         await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(executable);
         return shell;
     }
 
-    private static WorkflowsRuntimeKernelRetainedApiFeature ConfigureShell(IServiceCollection services, Reads reads, bool values)
+    private static WorkflowsRuntimeKernelRetainedApiFeature ConfigureShell(IServiceCollection services, Reads reads, bool values,
+        params IRuntimeDurableValueStorageDriver[] drivers)
     {
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(PersistenceAccessContext.Scoped(new PersistenceScope(Tenant))));
         services.AddSingleton<IActivityInspectionContextAsync>(new Inspection(values));
         services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
+        services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry(drivers));
         services.AddSingleton<Elsa.Activities.IActivityRegistry>(FixtureActivityRegistry(KernelHostCapabilities.All));
         services.AddSingleton(TimeProvider.System);
         services.AddFoundationIdentityAbstractions(options =>
@@ -466,8 +470,13 @@ public sealed class KernelRunVariablesTests
     }
 
     /// <summary>The foundation's reads over fixed runs, each with its committed state.</summary>
-    private sealed class Reads(params (ActorView View, string? State)[] runs) : IActorReads, IActorCommittedStateReads
+    private sealed class Reads(params (ActorView View, string? State)[] runs) : IActorReads, IActorCommittedStateReads, IActorTerminalOutputReads
     {
+        public ActorTerminalOutput? TerminalOutput { get; init; }
+
+        public ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt, bool includeValues,
+            CancellationToken cancellationToken = default) => ValueTask.FromResult(TerminalOutput);
+
         public List<(BoundScope Scope, ActorRef Actor)> StateReads { get; } = [];
 
         public Exception? Failure { get; init; }

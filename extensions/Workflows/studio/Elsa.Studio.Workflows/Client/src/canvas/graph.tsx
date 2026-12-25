@@ -2,8 +2,7 @@ import { graphBoundaryCompleteTypeKey } from "../workflow-model/workflowAdapter"
 import "@xyflow/react/dist/style.css";
 import "./graphCanvas.css";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BaseEdge, EdgeLabelRenderer, Handle, NodeResizeControl, ResizeControlVariant, getBezierPath, getSmoothStepPath, useStore, type EdgeProps, type NodeProps, type OnResizeEnd, type OnResizeStart, type ReactFlowState } from "@xyflow/react";
-import { useStudioThemeLayout, type StudioThemeLayout } from "@elsa-workflows/studio-sdk";
+import { BaseEdge, EdgeLabelRenderer, Handle, NodeResizeControl, ResizeControlVariant, getSmoothStepPath, useStore, type EdgeProps, type NodeProps, type OnResizeEnd, type OnResizeStart, type ReactFlowState } from "@xyflow/react";
 import { AlertTriangle, Flag, Plus, Trash2 } from "lucide-react";
 import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { renderActivityIcon } from "../activities/activityIconView";
@@ -180,9 +179,6 @@ function formatNodeSubtitle(nodeData: WorkflowNodeData): { text: string; title?:
   return { text: nodeData.executionType?.trim() ?? "", title: typeMeta || undefined };
 }
 
-/** Floating and editorial layouts draw soft curves; classic and workbench keep squared wiring. */
-const curvedEdgeLayouts: readonly StudioThemeLayout[] = ["floating", "editorial"];
-
 export function WorkflowFlowEdge(props: EdgeProps<WorkflowEdge>) {
   const {
     id,
@@ -199,8 +195,7 @@ export function WorkflowFlowEdge(props: EdgeProps<WorkflowEdge>) {
   } = props;
   const actions = React.useContext(WorkflowEdgeActionsContext);
   const [hovered, setHovered] = useState(false);
-  const getPath = curvedEdgeLayouts.includes(useStudioThemeLayout()) ? getBezierPath : getSmoothStepPath;
-  const [path, labelX, labelY] = getPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   const isHighlighted = actions?.highlightedEdgeId === id;
 
   return (

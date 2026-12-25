@@ -15,10 +15,8 @@ FIXTURES = Path(__file__).with_name("fixtures")
 CUSTOM_ID = "Acme.Studio.Composition"
 PROFILES = {
     "minimal": (["Elsa.Studio.Hosting", CUSTOM_ID], ["STATIC_CUSTOM"]),
-    "themes": (["Elsa.Studio.Hosting.Themes", CUSTOM_ID], ["STATIC_CUSTOM", "THEMES"]),
     "administration": (["Elsa.Studio.Hosting.Nuplane"], ["ADMINISTRATION"]),
-    "reference": (["Elsa.Studio.Hosting.Nuplane", "Elsa.Studio.Hosting.Themes", "Elsa.Studio.ConsoleStream"],
-                  ["ADMINISTRATION", "THEMES", "CONSOLE_STREAM"]),
+    "reference": (["Elsa.Studio.Hosting.Nuplane", "Elsa.Studio.ConsoleStream"], ["ADMINISTRATION", "CONSOLE_STREAM"]),
 }
 
 
@@ -125,7 +123,7 @@ class Artifacts:
                 spec = ET.fromstring(archive.read(next(entry for entry in archive.namelist() if entry.endswith(".nuspec"))))
                 dependencies = [node.attrib for node in spec.iter() if node.tag.rsplit("}", 1)[-1] == "dependency"]
             self.packages[name] = {"path": str(path), "version": version, "archiveSha256": digest(path.read_bytes()), "dependencies": dependencies}
-        required = {"Elsa.Studio.Core", "Elsa.Studio.Api", "Elsa.Studio.Hosting", "Elsa.Studio.Hosting.Themes",
+        required = {"Elsa.Studio.Core", "Elsa.Studio.Api", "Elsa.Studio.Hosting",
                     "Elsa.Studio.Hosting.Nuplane", "Elsa.Studio.ConsoleStream", "Elsa.Studio.Preferences.Core", "Elsa.Modularity.Core", "Elsa.Modularity.Nuplane"}
         required.update(item["id"] for item in json.loads((REPO / "tools/ci/studio-package-identities.json").read_text())["support_projects"])
         check(required.issubset(self.packages), "Missing actual composition candidate packages")
@@ -170,8 +168,6 @@ class Artifacts:
         (source / "Consumer.csproj").write_text(project.replace("__REFERENCES__", "\n".join(entries)))
         shutil.copy2(FIXTURES / "Program.cs.in", source / "Program.cs")
         features = {"StudioApi": {}, "AcmeComposition": {}}
-        if "THEMES" in constants:
-            features.update(ThemeManagement={}, ThemePicker={})
         if "CONSOLE_STREAM" in constants:
             features["ConsoleStream"] = {}
         (source / "shells.json").write_text(json.dumps({"CShells": {"Shells": {"Authoring": {"Features": features}}}}))
@@ -188,7 +184,7 @@ class Artifacts:
             shim = denied / command
             shim.write_text('#!/bin/sh\necho "$0" >> "$STUDIO_FRONTEND_DENIAL_AUDIT"\nexit 71\n')
             shim.chmod(0o755)
-        env = {key: value for key, value in os.environ.items() if not key.lower().startswith(("studio__", "cshells__", "nuplane__", "aspnetcore_", "qualification__", "themes__"))}
+        env = {key: value for key, value in os.environ.items() if not key.lower().startswith(("studio__", "cshells__", "nuplane__", "aspnetcore_", "qualification__"))}
         env.update(PATH=str(denied) + os.pathsep + env["PATH"], NUGET_PACKAGES=str(cache), NUGET_HTTP_CACHE_PATH=str(self.root / (name + "-http-cache")),
                    STUDIO_FRONTEND_DENIAL_AUDIT=str(audit), ASPNETCORE_ENVIRONMENT="Production", DOTNET_ENVIRONMENT="Production")
         self.run(name + "-restore", [self.dotnet, "restore", "--configfile", "NuGet.Config"], source, env)
@@ -199,8 +195,6 @@ class Artifacts:
         check(not any(key.startswith(("Elsa.Studio.Workbench.Host/", "Elsa.Modularity.Api/", "Elsa.Identity", "Elsa.Clustering")) for key in graph["libraries"]), name + " has unintended Web/backend dependencies")
         if "ADMINISTRATION" not in constants:
             check(not any(key.startswith(("Nuplane", "Elsa.Modularity", "Elsa.Studio.Hosting.Nuplane/")) for key in graph["libraries"]), name + " unexpectedly requires administration")
-        if "THEMES" not in constants:
-            check(not any(key.startswith("Elsa.Studio.Hosting.Themes/") for key in graph["libraries"]), name + " unexpectedly requires Themes")
         if "CONSOLE_STREAM" in constants:
             for package in ["ConsoleLogStreaming.AspNetCore/", "ConsoleLogStreaming.Core/"]:
                 check(any(key.startswith(package) for key in graph["libraries"]), "Console Stream omitted a host runtime dependency: " + package)
@@ -210,8 +204,6 @@ class Artifacts:
             check((published / "ConsoleLogStreaming.Core.dll").exists(), "Console Stream runtime dependency was not published")
         for filename in ["appsettings.json", "shells.json"]:
             shutil.copy2(source / filename, published / filename)
-        (published / "sources").mkdir()
-        (published / "sources/themes.json").write_text('{"themes":[]}')
         (published / "runtime-feed").mkdir()
         if "ADMINISTRATION" in constants:
             shutil.copy2(self.feed / f"{CUSTOM_ID}.1.0.0.nupkg", published / "runtime-feed")

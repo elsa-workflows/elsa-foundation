@@ -1,4 +1,5 @@
 import { areaEntry, areaNavigation, expectCurrentPage, expectTabCount, openPage, readActiveTab, searchPage, showAreaPages, switchToTab } from "../areaNavigation";
+import { memoryOnlyStorageJourney } from "./memoryOnlyStorageJourney";
 import { nullPoliciesJourney } from "./nullPoliciesJourney";
 import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
 import { scopedExpressionReferencesJourney } from "./scopedExpressionReferencesJourney";
@@ -1095,6 +1096,10 @@ test.describe("timezone presentation", () => {
 
 test("workflow state native and imported authoring and inspection", async ({ page }, info) => {
   await stepWorkflowStateJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("choose memory-only storage", async ({ page }, info) => {
+  await memoryOnlyStorageJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("Home counts workflow runs", async ({ page }, info) => {

@@ -157,17 +157,8 @@ internal static class PostgresRootThenDeleteChecks
             await using var db = Open();
             var row = await db.Messages.AsNoTracking().SingleAsync(message => message.Target == current.Actor.Id && !message.Done, stop);
             Check(row.Start is not null && !row.Start.StartsWith("!kernel-operator/1:", StringComparison.Ordinal) &&
-                PostgresRootAdmission.DecodeOperator(row, remove.Id, true).Operator?.RootThenDelete == true,
-                "the combined command has its own envelope and the new reader recognizes it");
-            try
-            {
-                PostgresRootAdmission.DecodeOperator(row, remove.Id, false);
-                throw new InvalidOperationException("The earlier format accepted the combined command.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite)
-            {
-                Console.WriteLine("ok the prior-format decoder configuration rejects that persisted envelope");
-            }
+                OperatorRows.Decode(row, remove.Id).Operator?.RootThenDelete == true,
+                "the combined command has its own envelope and the reader recognizes it");
         }
 
         async Task VerifyRollback(EfStore.RootImage current, RollbackFault fault)

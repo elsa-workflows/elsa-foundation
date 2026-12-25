@@ -18,9 +18,9 @@ namespace Elsa.Workflows.Publishing.Services;
 /// (<see cref="CompileResultProjectionOutputs"/>); the two entry points only normalize their contract shape.
 /// </summary>
 public sealed class RuntimeOutputCaptureCompiler(
-    IRuntimeDurableValueStorageDriverRegistry storageDrivers,
     ValueConversionPlanResolver? conversionPlanResolver = null,
-    IWellKnownTypeRegistry? wellKnownTypeRegistry = null)
+    IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
+    IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null)
 {
     private const string VariableExpressionType = "Variable";
 
@@ -30,7 +30,6 @@ public sealed class RuntimeOutputCaptureCompiler(
     private sealed record OutputCaptureTarget(
         string ReferenceKey,
         ValueTypeDescriptor Type,
-        string StorageDriverKey,
         ValueRepresentation? SourceRepresentation);
 
     /// <summary>
@@ -48,7 +47,6 @@ public sealed class RuntimeOutputCaptureCompiler(
                 .Select(definition => new OutputCaptureTarget(
                     definition.ReferenceKey,
                     new ValueTypeDescriptor(definition.Type.Alias, definition.Type.CollectionKind),
-                    definition.StorageDriverKey,
                     definition.SourceRepresentation))
                 .ToArray(),
             authoredOutputs,
@@ -56,8 +54,7 @@ public sealed class RuntimeOutputCaptureCompiler(
 
     /// <summary>
     /// Compiles the authored outputs of an ordinary leaf activity node against its typed result-projection
-    /// contracts. A projection carries no explicit boundary storage driver, so an authored external storage
-    /// profile is honored and otherwise the durable value defaults to the JSON driver.
+    /// contracts.
     /// </summary>
     public IReadOnlyDictionary<string, RuntimeOutputCapture> CompileResultProjectionOutputs(
         string nodeId,
@@ -70,7 +67,6 @@ public sealed class RuntimeOutputCaptureCompiler(
                 .Select(projection => new OutputCaptureTarget(
                     projection.Key,
                     projection.Type,
-                    projection.Policy.StorageProfile ?? WellKnownRuntimeDurableValueStorageDrivers.Json,
                     projection.SourceRepresentation))
                 .ToArray(),
             authoredOutputs,
@@ -111,13 +107,14 @@ public sealed class RuntimeOutputCaptureCompiler(
             if (!variablesByReferenceKey.TryGetValue(target.ReferenceKey, out var variable))
                 throw new ArgumentException($"Activity node '{nodeId}' output '{output.ReferenceKey}' targets unknown graph variable '{target.ReferenceKey}'.");
 
-            storageDrivers.GetRequired(variable.StorageDriverKey);
+            StorageDriverChoice.RefuseOnArgument(output.StorageDriverType, $"Output '{output.ReferenceKey}' on activity node '{nodeId}'");
             var sourceType = new ValueTypeDescriptor(projection.Type.Alias, projection.Type.CollectionKind);
             var sourceRepresentation = projection.SourceRepresentation ?? ValueRepresentationDefaults.Infer(sourceType);
             if (sourceRepresentation == ValueRepresentation.TransientResource)
                 throw new ArgumentException(
                     $"VF-ACT-005: Activity node '{nodeId}' output '{output.ReferenceKey}' has source representation '{ValueRepresentation.TransientResource}' and cannot be captured into graph variable '{variable.Name}'.");
 
+            RequireStorable(variable.StorageDriverKey, sourceType, variable.Name, output.ReferenceKey, nodeId);
             var alias = variable.Type.ValueKind == System.Text.Json.JsonValueKind.Object &&
                         variable.Type.TryGetProperty("alias", out var aliasElement)
                 ? aliasElement.GetString() ?? "object"
@@ -154,6 +151,11 @@ public sealed class RuntimeOutputCaptureCompiler(
 
         return captures;
     }
+
+    // The variable's driver also keeps the activity's result, which has the type from before a conversion.
+    private void RequireStorable(string driverKey, ValueTypeDescriptor sourceType, string variable, string output, string nodeId) =>
+        StorageDriverChoice.Resolve(storageDrivers, driverKey, sourceType.Alias,
+            $"The value that variable '{variable}' captures from output '{output}' on activity node '{nodeId}'");
 
     private static Dictionary<string, string> WithSensitivity(ArgumentState output, Dictionary<string, string> metadata)
     {
@@ -222,17 +224,20 @@ public sealed class RuntimeOutputCaptureCompiler(
                     $"Activity node '{nodeId}' output '{definition.ReferenceKey}' targets unknown workflow variable '{target.ReferenceKey}'.");
             }
 
-            storageDrivers.GetRequired(definition.StorageDriverKey);
+            StorageDriverChoice.RefuseOnArgument(output.StorageDriverType, $"Output '{definition.ReferenceKey}' on activity node '{nodeId}'");
+            // The captured value becomes the variable's, so the variable's driver keeps it.
+            var storageDriverKey = string.IsNullOrWhiteSpace(variable.StorageDriverType) ? WellKnownRuntimeDurableValueStorageDrivers.Json : variable.StorageDriverType;
             var sourceType = new ValueTypeDescriptor(definition.Type.Alias, definition.Type.CollectionKind);
             var sourceRepresentation = definition.SourceRepresentation ?? ValueRepresentationDefaults.Infer(sourceType);
             if (sourceRepresentation == ValueRepresentation.TransientResource)
             {
                 throw new ArgumentException(
                     $"VF-ACT-005: Activity node '{nodeId}' output '{definition.ReferenceKey}' has source representation '{ValueRepresentation.TransientResource}' " +
-                    $"and cannot be captured into durable workflow variable destination storage policy '{DurableValueStorage.Custom}' using driver '{definition.StorageDriverKey}'. " +
+                    $"and cannot be captured into workflow variable '{variable.Name}'. " +
                     "Use an execution-local activity-result binding for live resources, or model an explicit DurableReference/resource-handle output before persisting.");
             }
 
+            RequireStorable(storageDriverKey, sourceType, variable.Name, definition.ReferenceKey, nodeId);
             var targetType = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
             var conversionPlan = output.Conversion is null
                 ? null
@@ -247,7 +252,7 @@ public sealed class RuntimeOutputCaptureCompiler(
                     new ValueConversionBindingContext(nodeId, definition.ReferenceKey, ValueConversionBindingKind.Output));
             var type = new RuntimeValueTypeDescriptor(
                 variable.Type.Alias,
-                definition.StorageDriverKey,
+                storageDriverKey,
                 System.Text.Json.JsonSerializer.SerializeToElement(variable.Type));
             captures.Add(definition.ReferenceKey, new RuntimeOutputCapture(
                 definition.ReferenceKey,
@@ -261,9 +266,9 @@ public sealed class RuntimeOutputCaptureCompiler(
                     ["referenceKey"] = definition.ReferenceKey,
                     [RuntimeMetadataKeys.TargetVariableReferenceKey] = variable.ReferenceKey,
                     [RuntimeMetadataKeys.VariableName] = variable.Name,
-                    [RuntimeMetadataKeys.StorageDriverKey] = definition.StorageDriverKey
+                    [RuntimeMetadataKeys.StorageDriverKey] = storageDriverKey
                 }),
-                definition.StorageDriverKey,
+                storageDriverKey,
                 conversionPlan));
         }
 

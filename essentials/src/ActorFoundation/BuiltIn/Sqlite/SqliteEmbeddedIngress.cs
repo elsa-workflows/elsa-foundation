@@ -52,7 +52,7 @@ public static partial class SqliteEmbeddedHosting
         {
             using var file = AcquireFile(databasePath);
             var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options), deduplicationWindow);
-            return await admission.RetentionDeleteAsync(scope.Tenant, actor, selection, token);
+            return (await admission.OperateAsync(new(scope.Tenant, actor.Id, "", Contract.Kinds.Delete, selection) { ByRetention = true }, token))!;
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
         {
@@ -140,8 +140,11 @@ public static partial class SqliteEmbeddedHosting
                 if (command is null) return new(Contract.AdmissionOutcome.Refused, Reason: refusal);
                 using var write = AcquireFile(path);
                 var operators = CreateAdmission(write, window, pressure, eventHost);
-                return await operators.OperateAsync(scope.Tenant, actor, id, kind, command.Selection!, options?.DueAt, options?.KeepFor,
-                    cancellationToken, thenDelete: command.ThenDelete, retryFailedDelivery: command.Mode == Contract.RecoverMode.Retry);
+                return (await operators.OperateAsync(new(scope.Tenant, actor.Id, id, kind, command.Selection)
+                {
+                    Due = options?.DueAt, KeepFor = options?.KeepFor, ThenDelete = command.ThenDelete,
+                    RetryFailedDelivery = command.Mode == Contract.RecoverMode.Retry
+                }, cancellationToken))!;
             }
 
             using var file = AcquireFile(path);

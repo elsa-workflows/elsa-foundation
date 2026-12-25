@@ -58,15 +58,14 @@ public sealed class GraphNativeAssignmentCompilationTests
         Assert.All(locals, local => Assert.NotNull(local.InitialBinding));
     }
 
-    // A native Set writes into the run's own state, so it ignores the argument envelope's storage profile. It keeps the
-    // author's sensitive mark. The promoted Graph-local Set must compile the same binding.
+    // The promoted Graph-local Set must compile the same binding as a native Set, which keeps the author's sensitive mark.
     [Theory]
-    [InlineData("external-profile", null)]
-    [InlineData(null, true)]
-    public async Task Graph_local_set_ignores_a_storage_profile_and_keeps_the_sensitive_mark(string? storageProfile, bool? isSensitive)
+    [InlineData(null)]
+    [InlineData(true)]
+    public async Task Graph_local_set_keeps_the_sensitive_mark(bool? isSensitive)
     {
         var value = global::Elsa.Expressions.Core.Models.ArgumentValue.FromClr("one", "Literal");
-        var result = await CompileLocalSetAsync([new("value", value, null, null, storageProfile, isSensitive)]);
+        var result = await CompileLocalSetAsync([new("value", value, null, null, null, isSensitive)]);
 
         Assert.Empty(result.Diagnostics);
         var binding = Assert.Single(result.ExecutableRoot!.DescendantsAndSelf(), node => node.IntrinsicKind == WorkflowIntrinsicKind.Set).InputBindings["value"];
@@ -80,12 +79,13 @@ public sealed class GraphNativeAssignmentCompilationTests
         Assert.NotEqual(DurableValueStorage.External, binding.EffectivePolicy.Storage);
     }
 
-    // Like native Set, the shared intrinsic seam needs exactly one value input and refuses a secret read, which would be
-    // persisted. The Graph provider refuses these shapes earlier, during validation; the seam refuses them on its own.
+    // Like native Set, the shared intrinsic seam needs exactly one value input. It refuses a storage driver, which only the
+    // assigned variable chooses, and a secret read, which would be persisted. The Graph provider refuses these shapes earlier, during validation; the seam refuses them on its own.
     [Theory]
     [InlineData("missing", "requires exactly these inputs: value")]
     [InlineData("duplicate", "requires exactly these inputs: value")]
     [InlineData("extra", "requires exactly these inputs: value")]
+    [InlineData("driver", "Input 'value' on activity node 'assign' names storage driver 'Acme.BlobStorageDriver'")]
     [InlineData("secret", "workflow intrinsics write their values into persisted workflow state")]
     public async Task Graph_local_set_refuses_intrinsic_inputs_that_native_Set_refuses(string shape, string message)
     {
@@ -94,6 +94,7 @@ public sealed class GraphNativeAssignmentCompilationTests
         {
             "missing" => [],
             "duplicate" => [new("value", literal, null, null, null, null), new("value", literal, null, null, null, null)],
+            "driver" => [new("value", literal, null, null, "Acme.BlobStorageDriver", null)],
             "extra" => [new("value", literal, null, null, null, null), new("other", literal, null, null, null, null)],
             _ => [new("value", new ArgumentValue(JsonSerializer.SerializeToElement(new { name = "api-key" }), "Secret"), null, null, null, null)]
         };

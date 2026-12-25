@@ -75,6 +75,7 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
         public IReadOnlyList<Contract.Message> Inbox => turn.Inbox;
         public object State { get => turn.State; set => turn.State = value; }
         public object? Ambient => turn.Ambient;
+        public object? Memory { get => turn.Memory; set => turn.Memory = value; }
 
         public void Emit(string channel, object? item)
         {
@@ -100,5 +101,6 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
         public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
         public void SetStatus(Contract.ActorStatus status, string? subStatus, object? output) => turn.SetStatus(status, subStatus, output);
         public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
+        public void RecordOutput(object output) => turn.RecordOutput(output);
     }
 }

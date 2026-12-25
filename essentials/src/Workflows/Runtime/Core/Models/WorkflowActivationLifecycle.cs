@@ -59,7 +59,7 @@ public enum WorkflowActivationStep
     /// </summary>
     ServingCheck,
 
-    /// <summary>A persisted node no longer has a compatible installed activity and its slot needs republishing.</summary>
+    /// <summary>A persisted node no longer has a compatible installed activity, or a value its storage driver, and its slot needs republishing.</summary>
     ActivityRegistration
 }
 

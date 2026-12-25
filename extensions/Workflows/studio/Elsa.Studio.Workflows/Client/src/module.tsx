@@ -6,7 +6,6 @@ import { setNotifications } from "./shared/notifications";
 import { startActivityClipboardTabs } from "./editor/clipboard/activityClipboardTab";
 import { createObjectExpressionEditorContribution } from "./expressions/objectExpressionEditor";
 import "./styles.css";
-import "./workspaceAppearance.css";
 import { registerVariableReferenceContribution } from "./variables/variableReferenceContribution";
 import { registerInputReferenceContribution } from "./expressions/inputReferenceContribution";
 import { registerActivityDataMemberReferenceContribution, registerActivityResultReferenceContribution } from "./expressions/activityResultReferenceContribution";

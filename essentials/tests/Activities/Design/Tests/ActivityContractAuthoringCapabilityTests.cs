@@ -154,7 +154,7 @@ public sealed class ActivityContractAuthoringCapabilityTests
     }
 
     [Fact]
-    public void Capability_catalog_excludes_declared_storage_drivers_that_are_not_activated()
+    public void Capability_catalog_offers_the_drivers_that_store_the_type()
     {
         var descriptor = new TypeDescriptor(
             "String",
@@ -163,17 +163,16 @@ public sealed class ActivityContractAuthoringCapabilityTests
             "Primitives",
             "text",
             new HashSet<CollectionKind> { CollectionKind.Single },
-            true,
-            new HashSet<string>(StringComparer.Ordinal) { "elsa.json", "missing.driver" });
+            true);
         var catalog = new ExpressionActivityContractCapabilityCatalog(
             new TypeCatalog([descriptor]),
-            [new StorageDrivers(["elsa.json"])]);
+            [new StorageDrivers(new() { ["elsa.json"] = ["String", "Int32"], ["Acme.NumberStore"] = ["Int32"] })]);
 
         var capability = Assert.Single(catalog.Types);
 
         Assert.Equal(["elsa.json"], capability.CompatibleStorageDriverKeys);
         var diagnostics = new ActivityContractAuthoringValidator(catalog).Validate(
-            new("1", [Input("value", "String", CollectionKind.Single, "missing.driver")], [], []),
+            new("1", [Input("value", "String", CollectionKind.Single, "Acme.NumberStore")], [], []),
             new("ActivityDraft", "draft-1"));
         Assert.Contains(diagnostics, x => x.Code == "activity.contract.storage-driver-unavailable");
     }
@@ -231,9 +230,10 @@ public sealed class ActivityContractAuthoringCapabilityTests
         public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => types.GroupBy(x => x.Category);
     }
 
-    private sealed class StorageDrivers(IReadOnlyCollection<string> driverKeys) : IActivityContractStorageDriverProvider
+    private sealed class StorageDrivers(Dictionary<string, string[]> aliasesByDriver) : IActivityContractStorageDriverProvider
     {
-        public IReadOnlyCollection<string> DriverKeys => driverKeys;
+        public IEnumerable<string> GetDriverKeys(string typeAlias) =>
+            aliasesByDriver.Where(driver => driver.Value.Contains(typeAlias)).Select(driver => driver.Key);
     }
 
     private sealed class Context : IActivityAuthoringContextAsync

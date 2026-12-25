@@ -763,8 +763,8 @@ export function useGraphCanvasInteractions({
     });
   };
 
-  // The inline "Add step" affordance (editorial layout): continue from the selected node when there is
-  // one — the same commit as dragging a new activity off its default port — otherwise add to the scope.
+  // Continue from the given port or the selected node, with the same commit as dragging a new activity off
+  // the port; without either, add to the scope.
   const openAddStepMenu = (anchor: { clientX: number; clientY: number }, source?: { nodeId: string; handleId: string }) => {
     const sourceNodeId = source?.nodeId ?? selectedNodeId;
     if (sourceNodeId && canCreateActivityFromPort && nodes.some(node => node.id === sourceNodeId && node.data.activityTypeKey !== graphBoundaryCompleteTypeKey)) {

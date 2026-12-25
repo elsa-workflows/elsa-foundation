@@ -12,6 +12,9 @@ internal sealed class EventTriggerIndex(RuntimeTriggerCapabilities? capabilities
 
     internal const string CorrelationNamespace = "event-correlation";
 
+    /// <summary>The kernel's key for a start by a correlated publish. Reserved here, so that no module can claim it.</summary>
+    internal const string CorrelatedStartNamespace = "event-start";
+
     internal static string Key(string name) => Prefix + name;
 
     internal static string Key(string name, string correlationId) =>

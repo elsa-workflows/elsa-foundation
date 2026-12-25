@@ -102,7 +102,7 @@ internal sealed class KernelRecordedValues(KernelRunReader reader, KernelRuns ru
     {
         ActorRecordedValueStatus.Recorded => "The run recorded this value.",
         ActorRecordedValueStatus.TooLarge => string.Create(CultureInfo.InvariantCulture, $"This value was too large to record ({value.Size:N0} bytes)."),
-        ActorRecordedValueStatus.Withheld => "This value is a secret or sensitive, or was made from one, so the run did not record it.",
+        ActorRecordedValueStatus.Withheld => "The run did not record this value: it is a secret or sensitive, was made from one that is, or is kept outside the database.",
         ActorRecordedValueStatus.Expired => "This value was recorded, and its retention period has passed.",
         ActorRecordedValueStatus.Erased => "This value was recorded and then erased.",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value.Status, null)

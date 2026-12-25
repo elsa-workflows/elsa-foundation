@@ -335,7 +335,10 @@ public static partial class SqliteEmbeddedHosting
             internal Task<Contract.Admission?> OperateAsync(Contract.ActorRef actor, string kind, Contract.OperatorCommand command,
                 HeldRootRequest request, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionPressure.Operator(kind), (admission, attempt, ct) =>
-                    admission.OperateHeldAsync(actor, kind, command, request, ct, attempt), token);
+                    admission.OperateAsync(new(request.Tenant, actor.Id, request.Caller.Id, kind, command.Selection)
+                    {
+                        KeepFor = request.KeepFor, ThenDelete = command.ThenDelete, Reply = new(request.Address, request.Caller.Deadline)
+                    }, ct, attempt), token);
 
             public async ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token)
             {

@@ -16,22 +16,6 @@
      Inputs blend the two into a subtly recessed "well" that stays distinct from the panel in both themes. */
   --wf-surface: var(--studio-surface);
   --wf-bg: var(--studio-bg);
-  /* Flat colour of the panel tiers. Material themes remap --wf-panel / -muted to surface
-     recipes that may be gradient or texture stacks, and a gradient is not a <color>: inside
-     color-mix(), as a gradient stop or as a border colour it invalidates the whole declaration.
-     Anything that needs a colour (fades, stops, borders) reads these; tinted fills layer a flat
-     wash over the surface instead, e.g.
-     `linear-gradient(color-mix(in srgb, X 10%, transparent) 0 0), var(--wf-panel)`. */
-  --wf-panel-tone: var(--wf-panel);
-  --wf-panel-muted-tone: var(--wf-panel-muted);
-  /* Dense-row + recessed-well tiers. On flat themes rows sit flush on the panel and wells
-     are the recessed input tone; material themes remap these to grain/well recipes so dense
-     lists render as one container slab + flat hairline rows (not a raised slab per row). */
-  --wf-row: var(--wf-panel);
-  --wf-row-bg-size: auto;
-  --wf-well: var(--studio-surface-muted);
-  --wf-well-bg-size: auto;
-  --wf-well-shadow: none;
   --wf-border: color-mix(in srgb, var(--studio-border) 88%, transparent);
   --wf-border-strong: color-mix(in srgb, var(--studio-border) 70%, var(--studio-text));
   --wf-text: var(--studio-text);
@@ -89,13 +73,6 @@
   --wf-activity-composite: var(--studio-wf-activity-composite, var(--studio-accent));
   --wf-activity-runtime: var(--studio-wf-activity-runtime, var(--studio-warning));
   --wf-activity-trigger: var(--studio-wf-activity-trigger, var(--studio-warning));
-  --wf-icon-tone-terminal: var(--wf-activity-terminal);
-  --wf-icon-tone-composite: var(--wf-activity-composite);
-  --wf-icon-tone-runtime: var(--wf-activity-runtime);
-  --wf-icon-tone-trigger: var(--wf-activity-trigger);
-  --wf-icon-tone-success: var(--studio-success);
-  --wf-icon-tone-danger: var(--studio-danger);
-  --wf-icon-tone-accent: var(--studio-accent);
 
   /* Disabled foreground — explicit colour rather than opacity-only (a11y contrast). */
   --wf-disabled-text: var(--wf-muted-text);
@@ -120,7 +97,7 @@
   --xy-minimap-node-stroke-color: var(--wf-border-strong);
 
   --xy-background-pattern-color: var(--wf-border-strong);
-  --xy-attribution-background-color: color-mix(in srgb, var(--wf-panel-tone) 70%, transparent);
+  --xy-attribution-background-color: color-mix(in srgb, var(--wf-panel) 70%, transparent);
 }
 .wf-editor,
 .wf-tokens {
@@ -534,7 +511,7 @@
 
 .wf-run-primary-controls button[aria-pressed="true"] {
   border-color: var(--wf-accent);
-  background: color-mix(in srgb, var(--wf-accent) 12%, var(--wf-panel-tone));
+  background: color-mix(in srgb, var(--wf-accent) 12%, var(--wf-panel));
   color: var(--wf-accent);
 }
 
@@ -824,7 +801,7 @@
 
 .wf-status-line[data-severity="info"] {
   border-color: var(--wf-border);
-  background: var(--wf-well);
+  background: var(--wf-panel-muted);
   color: var(--wf-text);
 }
 
@@ -1032,9 +1009,6 @@
   margin: 14px 18px;
 }
 
-
-
-
 .wf-run-deletion-toolbar {
   display: flex;
   align-items: center;
@@ -1102,7 +1076,7 @@
   cursor: pointer;
 }
 
-.wf-run-inspect {
+.studio-button.wf-run-inspect {
   display: grid;
   width: fit-content;
   min-width: 0;
@@ -1114,9 +1088,6 @@
   padding: 0;
   text-align: left;
 }
-
-/* Workspace styles fill every default button. The run name stays plain text. */
-.studio-button.wf-run-inspect[data-variant] { background: transparent; }
 
 .wf-run-inspect:focus-visible {
   outline: 2px solid var(--studio-focus);
@@ -1130,7 +1101,6 @@
 }
 
 .wf-run-inspect:hover strong { color: var(--studio-accent); }
-
 
 .wf-run-inspect strong {
   color: var(--wf-text);
@@ -1378,8 +1348,7 @@
   overflow: hidden;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius);
-  background: var(--wf-row);
-  background-size: var(--wf-row-bg-size);
+  background: var(--wf-panel);
 }
 
 .wf-runtime-input {
@@ -1387,8 +1356,7 @@
   grid-template-columns: minmax(7rem, 0.78fr) minmax(0, 1fr);
   gap: 12px;
   align-items: start;
-  background: var(--wf-row);
-  background-size: var(--wf-row-bg-size);
+  background: var(--wf-panel);
   padding: 9px 10px;
 }
 
@@ -2024,7 +1992,7 @@
   gap: 3px;
   border: 1px dashed var(--wf-border-strong);
   border-radius: var(--wf-radius);
-  background: color-mix(in srgb, var(--wf-panel-muted-tone) 72%, transparent);
+  background: color-mix(in srgb, var(--wf-panel-muted) 72%, transparent);
   padding: 8px;
 }
 
@@ -2043,17 +2011,6 @@
 .wf-copy-status {
   margin-top: 8px;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 .wf-activity-compensates {
   display: flex;
@@ -2075,9 +2032,6 @@
   text-decoration: underline;
   cursor: pointer;
 }
-
-
-
 
 .wf-node.wf-node-runtime {
   padding-bottom: 9px;
@@ -2211,10 +2165,6 @@
     linear-gradient(color-mix(in srgb, var(--wf-warning) 14%, transparent) 0 0),
     var(--wf-panel);
   color: var(--wf-warning-text);
-}
-
-.wf-grid-row[aria-selected="true"] {
-  /* The row's --wf-row-bg-size list is laid out for the row recipe, not this panel stack. */
 }
 
 .wf-row-select {
@@ -2862,8 +2812,7 @@
 .wf-slot-list :where(.wf-slot-row, .wf-slot-collection-heading, .wf-slot-collection-label-row, .wf-slot-collection-priority) > button {
   display: block;
   border-color: var(--wf-border);
-  background: var(--wf-row);
-  background-size: var(--wf-row-bg-size);
+  background: var(--wf-panel);
   padding: 8px 9px;
 }
 
@@ -3529,44 +3478,38 @@
   line-height: 0;
 }
 
+.wf-activity-icon[data-icon],
+.wf-activity-icon[data-tone] {
+  border-color: transparent;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
 .wf-activity-icon[data-icon="terminal"],
 .wf-activity-icon[data-tone="terminal"] {
-  border-color: color-mix(in srgb, var(--wf-activity-terminal) 34%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-activity-terminal) 12%, transparent);
   color: var(--wf-activity-terminal);
 }
 
 .wf-activity-icon[data-icon="flowchart"],
 .wf-activity-icon[data-icon="sequence"],
 .wf-activity-icon[data-tone="composite"] {
-  border-color: color-mix(in srgb, var(--wf-activity-composite) 34%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-activity-composite) 12%, transparent);
   color: var(--wf-activity-composite);
 }
 
 .wf-activity-icon[data-icon="runtime"],
 .wf-activity-icon[data-tone="runtime"] {
-  border-color: color-mix(in srgb, var(--wf-activity-runtime) 35%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-activity-runtime) 12%, transparent);
   color: var(--wf-activity-runtime);
 }
 
 .wf-activity-icon[data-icon="trigger"],
 .wf-activity-icon[data-tone="trigger"] {
-  border-color: color-mix(in srgb, var(--wf-activity-trigger) 35%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-activity-trigger) 12%, transparent);
   color: var(--wf-activity-trigger);
 }
 
 .wf-activity-icon[data-tone="success"] {
-  border-color: color-mix(in srgb, var(--wf-icon-tone-success) 34%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-icon-tone-success) 12%, transparent);
   color: var(--studio-success-fg);
 }
 
 .wf-activity-icon[data-tone="danger"] {
-  border-color: color-mix(in srgb, var(--wf-icon-tone-danger) 34%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-icon-tone-danger) 12%, transparent);
   color: var(--studio-danger-fg);
 }
 
@@ -4750,7 +4693,7 @@ button.wf-reference-select {
   min-width: 0;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius);
-  background-color: color-mix(in srgb, var(--wf-bg) 58%, var(--wf-panel-tone));
+  background-color: color-mix(in srgb, var(--wf-bg) 58%, var(--wf-panel));
   color: var(--wf-text);
   font: inherit;
   font-size: var(--studio-label-size);
@@ -5482,7 +5425,7 @@ button.wf-reference-select {
 .wf-dictionary-row {
   position: relative;
   border-bottom: 1px solid var(--wf-border);
-  background: var(--wf-row);
+  background: var(--wf-panel);
 }
 
 .wf-dictionary-row:last-child {
@@ -5492,7 +5435,7 @@ button.wf-reference-select {
 .wf-dictionary-row.invalid {
   background:
     linear-gradient(color-mix(in srgb, var(--wf-danger) 6%, transparent) 0 0),
-    var(--wf-row);
+    var(--wf-panel);
 }
 
 .wf-dictionary-cell {
@@ -5912,8 +5855,7 @@ button.wf-reference-select {
   height: 28px;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius-sm);
-  background: var(--wf-row);
-  background-size: var(--wf-row-bg-size);
+  background: var(--wf-panel);
   color: var(--wf-muted-text);
   cursor: pointer;
 }
@@ -6106,8 +6048,6 @@ button.wf-reference-select {
     grid-template-columns: 32px minmax(160px, 1fr) minmax(150px, auto);
   }
 
-
-
   .wf-grid-head > span:nth-child(3),
   .wf-grid-head > span:nth-child(4),
   .wf-grid-head > span:nth-child(5),
@@ -6116,9 +6056,6 @@ button.wf-reference-select {
   .wf-grid-row > span:nth-child(5) {
     display: none;
   }
-
-
-
 
   .wf-editor-body {
     grid-template-columns:
@@ -6153,11 +6090,6 @@ button.wf-reference-select {
   .wf-page--run-workbench > .wf-toolbar {
     flex-wrap: wrap;
   }
-
-
-
-
-
 
 }
 
@@ -6214,9 +6146,9 @@ button.wf-reference-select {
   border-radius: var(--wf-radius-sm);
   background: linear-gradient(
     90deg,
-    var(--wf-panel-muted-tone) 25%,
-    color-mix(in srgb, var(--wf-muted-text) 14%, var(--wf-panel-muted-tone)) 37%,
-    var(--wf-panel-muted-tone) 63%
+    var(--wf-panel-muted) 25%,
+    color-mix(in srgb, var(--wf-muted-text) 14%, var(--wf-panel-muted)) 37%,
+    var(--wf-panel-muted) 63%
   );
   background-size: 200% 100%;
   opacity: 0;
@@ -6403,10 +6335,15 @@ fieldset.wf-container-variables {
   padding: 0;
 }
 
-.wf-properties-warning {
+.wf-properties-warning,
+.wf-properties-note {
   display: block;
   margin-top: 3px;
   font-size: var(--studio-label-size);
+  color: var(--studio-text-muted);
+}
+
+.wf-properties-warning {
   color: var(--wf-warning-text);
 }
 
@@ -6454,192 +6391,6 @@ fieldset.wf-container-variables {
   gap: 8px;
   font-size: var(--studio-label-size);
   color: var(--studio-danger-fg);
-}
-
-html[data-theme-material] .wf-page,
-html[data-theme-material] .wf-editor,
-html[data-theme-material] .wf-tokens {
-  --wf-panel: var(--studio-material-panel-bg-strong);
-  --wf-panel-muted: var(--studio-material-panel-bg-soft);
-  --wf-canvas: var(--studio-bg);
-  --wf-surface: var(--studio-material-panel-bg);
-  --wf-panel-tone: var(--studio-surface-raised);
-  --wf-panel-muted-tone: var(--studio-surface-muted);
-  --wf-bg: var(--studio-bg);
-  /* Dense rows use the flat row tier (grain, no bevel/shadow); inputs use the recessed well. */
-  --wf-row: var(--studio-material-row-bg);
-  --wf-row-bg-size: var(--studio-material-row-bg-size);
-  --wf-well: var(--studio-material-well-bg);
-  --wf-well-bg-size: var(--studio-material-well-bg-size);
-  --wf-well-shadow: var(--studio-material-well-shadow);
-  --wf-border: var(--studio-material-edge);
-  --wf-border-strong: var(--studio-material-edge-strong);
-  --wf-text: var(--studio-text);
-  --wf-muted-text: var(--studio-text-muted);
-  --wf-accent: var(--studio-accent);
-  --wf-accent-soft: var(--studio-accent-soft);
-  --wf-shadow-node: var(--studio-material-node-shadow);
-  --wf-shadow-menu: var(--studio-material-shadow);
-  --wf-shadow-overlay: var(--studio-material-shadow-strong);
-  --xy-background-pattern-color: color-mix(in srgb, var(--studio-accent) 16%, transparent);
-  --xy-controls-button-background-color: var(--studio-material-control-bg);
-  --xy-controls-button-background-color-hover: var(--studio-material-hover-bg);
-  --xy-controls-button-color: var(--studio-text);
-  --xy-controls-button-color-hover: var(--studio-accent);
-  --xy-controls-button-border-color: var(--studio-material-edge);
-  --xy-controls-box-shadow: var(--studio-material-shadow);
-  --xy-minimap-background-color: var(--studio-material-panel-bg-strong);
-  --xy-minimap-mask-background-color: color-mix(in srgb, var(--studio-bg) 46%, transparent);
-}
-
-html[data-theme-material] .wf-editor {
-  background: var(--studio-material-body-bg);
-  background-size: var(--studio-material-body-bg-size);
-}
-
-html[data-theme-material] .wf-page-header,
-html[data-theme-material] .wf-toolbar,
-html[data-theme-material] .wf-editor-top,
-html[data-theme-material] .wf-breadcrumb,
-html[data-theme-material] .wf-validation,
-html[data-theme-material] .wf-palette,
-html[data-theme-material] .wf-inspector,
-html[data-theme-material] .wf-canvas-tabs,
-html[data-theme-material] .wf-code-view-toolbar,
-html[data-theme-material] .wf-properties-section,
-html[data-theme-material] .wf-instance-canvas-shell,
-html[data-theme-material] .wf-instance-canvas-shell > header,
-html[data-theme-material] .wf-instance-inspector,
-html[data-theme-material] .wf-instance-inspector header,
-html[data-theme-material] .wf-executable-identity,
-html[data-theme-material] .wf-instance-tabs,
-html[data-theme-material] .wf-instance-activity,
-html[data-theme-material] .wf-instance-incident,
-html[data-theme-material] .wf-incident-stacktrace,
-html[data-theme-material] .wf-instance-unmatched {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-panel-bg);
-  background-size: var(--studio-material-panel-bg-size);
-  box-shadow: var(--studio-material-inset-low);
-}
-
-html[data-theme-material] .wf-instance-incident {
-  background: var(--studio-material-node-bg);
-  background-size: var(--studio-material-node-bg-size);
-  box-shadow: var(--studio-material-node-shadow);
-}
-
-html[data-theme-material] .wf-incident-stacktrace {
-  background: var(--studio-material-panel-bg-soft);
-  background-size: var(--studio-material-panel-bg-size);
-}
-
-html[data-theme-material] .wf-canvas-shell,
-html[data-theme-material] .wf-canvas,
-html[data-theme-material] .wf-instance-canvas,
-html[data-theme-material] .wf-properties-view,
-html[data-theme-material] .wf-code-view-editor .studio-code-editor-input {
-  background: var(--studio-material-canvas-bg);
-  background-size: var(--studio-material-canvas-bg-size);
-}
-
-html[data-theme-material] .wf-instance-tab-content {
-  background: var(--studio-material-panel-bg-soft);
-  background-size: var(--studio-material-panel-bg-size);
-}
-
-html[data-theme-material] .wf-instance-activity:hover,
-html[data-theme-material] .wf-instance-incident:hover {
-  background: var(--studio-material-hover-bg);
-}
-
-html[data-theme-material] .wf-instance-activity[data-selected="true"],
-html[data-theme-material] .wf-instance-incident[data-selected="true"] {
-  background: var(--studio-material-active-bg);
-}
-
-html[data-theme-material] .wf-instance-incident[data-severity="warning"] {
-  border-color: color-mix(in srgb, var(--studio-warning) 30%, var(--studio-material-edge));
-  border-left-color: var(--studio-warning);
-}
-
-html[data-theme-material] .wf-instance-incident[data-severity="error"],
-html[data-theme-material] .wf-instance-incident[data-severity="critical"] {
-  border-color: color-mix(in srgb, var(--studio-danger) 34%, var(--studio-material-edge));
-  border-left-color: var(--studio-danger);
-}
-
-html[data-theme-material] .wf-node {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-node-bg);
-  background-size: var(--studio-material-node-bg-size);
-  box-shadow: var(--wf-shadow-node);
-}
-
-html[data-theme-material] .wf-node:hover:not(.selected),
-html[data-theme-material] .wf-node.selected {
-  border-color: var(--studio-material-edge-strong);
-  box-shadow: var(--studio-material-shadow-strong);
-}
-
-html[data-theme-material] .wf-node-icon,
-html[data-theme-material] .wf-activity-icon,
-html[data-theme-material] .wf-node-slot-badge,
-html[data-theme-material] .wf-node-port-label,
-html[data-theme-material] .wf-chip,
-html[data-theme-material] .wf-status {
-  border-color: color-mix(in srgb, var(--wf-accent) 44%, var(--studio-material-edge));
-  background:
-    linear-gradient(color-mix(in srgb, var(--wf-accent) 14%, transparent) 0 0),
-    var(--studio-material-panel-bg-soft);
-  box-shadow: var(--studio-material-inset-low);
-}
-
-html[data-theme-material] .wf-node .react-flow__handle {
-  border-color: var(--studio-bg);
-  background: var(--studio-accent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--wf-accent) 42%, transparent);
-}
-
-html[data-theme-material] .react-flow__edge-path {
-  stroke: var(--studio-accent);
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--wf-accent) 34%, transparent));
-}
-
-html[data-theme-material] .react-flow__edge.selected .react-flow__edge-path,
-html[data-theme-material] .react-flow__edge:focus .react-flow__edge-path {
-  stroke: color-mix(in srgb, white 36%, var(--studio-accent));
-}
-
-html[data-theme-material] .react-flow__controls,
-html[data-theme-material] .react-flow__minimap,
-html[data-theme-material] .wf-canvas-tools {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-panel-bg);
-  background-size: var(--studio-material-panel-bg-size);
-  box-shadow: var(--studio-material-shadow);
-}
-
-/* Grid header is the one banded row atop the container slab; the data rows below stay flat
-   (--wf-row) with hairline separators so the list reads as one slab, not corduroy ridges. */
-
-/* Checkboxes inside dense rows sit on grain — give them a solid surface + edge so they
-   stay legible instead of drowning in the texture. */
-html[data-theme-material] .wf-row-select input {
-  border-radius: var(--studio-radius-sm);
-  background-color: var(--studio-surface);
-  box-shadow: 0 0 0 1px var(--studio-material-edge);
-}
-
-/* Search/filter fields read as recessed wells, not raised soft panels. These consume the
-   --wf-well* aliases (base flat → material, mirroring how --wf-row is wired). */
-html[data-theme-material] .wf-search,
-html[data-theme-material] .wf-palette-search,
-html[data-theme-material] .availability-search .wf-search {
-  border-color: var(--studio-material-edge);
-  background: var(--wf-well);
-  background-size: var(--wf-well-bg-size);
-  box-shadow: var(--wf-well-shadow);
 }
 
 /* --- BPMN designer mode ----------------------------------------------------------------------- */

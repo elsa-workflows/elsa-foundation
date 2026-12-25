@@ -190,16 +190,10 @@ public sealed class ScriptVariableReadResolutionTests : IDisposable
     }
 
     [Fact]
-    public void Publication_refuses_a_literal_write_to_a_transient_or_undeclared_variable()
+    public void Publication_refuses_a_literal_write_to_an_undeclared_variable()
     {
-        // FR-020: transience is a runtime storage decision, which publish passes in.
         var plan = Resolve("variables.order = 1; setVariable('missing', 2);", Body(), "script", scriptBody: true);
 
-        var refused = plan.RefusedLiteralWrites(variable => variable.ReferenceKey == "order-key").ToArray();
-
-        Assert.Equal(
-            [("order", ScriptVariableReadDiagnostics.TransientLiteralWrite), ("missing", ScriptVariableReadDiagnostics.UndeclaredLiteralWrite)],
-            refused.Select(item => (item.Write.Name, item.Code)));
         Assert.Equal([("missing", ScriptVariableReadDiagnostics.UndeclaredLiteralWrite)], plan.RefusedLiteralWrites().Select(item => (item.Write.Name, item.Code)));
     }
 

@@ -19,7 +19,7 @@ import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdap
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Boxes, Code2, Download, History, LogIn, LogOut, ListTree, Variable, Package, PackageOpen, Play, Plus, SlidersHorizontal, Sparkles, Upload, Workflow as WorkflowIcon } from "lucide-react";
-import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioThemeLayout, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution, type StudioWorkflowRunRelatedLinkContribution } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution, type StudioWorkflowRunRelatedLinkContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
   collectActivityNodeIds,
@@ -138,7 +138,6 @@ import {
 } from "../compensation/compensationScope";
 import { GraphAuthoringCanvas } from "../canvas/GraphAuthoringCanvas";
 import { GraphAuthoringWorkbench } from "../canvas/GraphAuthoringWorkbench";
-import { AddStepButton, authorsInline } from "../canvas/AddStepButton";
 import { filterGraphAuthoringContributions } from "../canvas/graphAuthoringContributions";
 import {
   InspectorPanel,
@@ -269,7 +268,6 @@ export function WorkflowEditor({
   const [expandedPaletteCategories, setExpandedPaletteCategories] = useState<Set<string>>(() => new Set());
   const [paletteSearch, setPaletteSearch] = useState("");
   const [activeLeftPanelId, setActiveLeftPanelId] = useState("activities");
-  const themeLayout = useStudioThemeLayout();
   const [activeRightPanelId, setActiveRightPanelId] = useState(requestedPanel === "artifacts" ? "artifacts" : "inspector");
   const [testDriveSetup, setTestDriveSetup] = useState<WorkflowTestDriveSetupState | null>(null);
   const [inspectorView, setInspectorView] = useState<"configuration" | "run-data">("configuration");
@@ -369,11 +367,8 @@ export function WorkflowEditor({
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const elements = isBpmnDesigner ? bpmnPaletteElements : emptyGraphElements;
-  const inlineSteps = authorsInline(themeLayout, isBpmnDesigner);
   const availableDesignerPanels = filterGraphAuthoringContributions(workflowDesignerPanels, "workflow-definition");
-  const sidePanelLayout = useSidePanelLayout(undefined, {
-    palettePresent: !inlineSteps || availableDesignerPanels.some(panel => panel.side === "left")
-  });
+  const sidePanelLayout = useSidePanelLayout();
   const { setInspectorCollapsed } = sidePanelLayout;
   useEffect(() => {
     if (requestedPanel !== "artifacts") return;
@@ -1394,7 +1389,7 @@ export function WorkflowEditor({
       };
     });
   const leftPanelTabs: WorkflowEditorPanelTab[] = [
-    ...(inlineSteps ? [] : [{
+    {
       id: "activities",
       title: elements.length ? "Elements" : "Activities",
       order: 0,
@@ -1420,7 +1415,7 @@ export function WorkflowEditor({
           />
         </>
       )
-    }]),
+    },
     ...contributedPanelTabs.filter(tab => tab.side === "left")
   ].sort(compareWorkflowPanelTabs);
   const rightPanelTabs: WorkflowEditorPanelTab[] = [
@@ -1998,8 +1993,6 @@ export function WorkflowEditor({
                 onPickActivity={pickActivityForEmptySlot}
                 onBrowseAll={openEmptyConnectMenu}
               />
-            ) : inlineSteps ? (
-              <AddStepButton disabled={!canAddActivitiesToCanvas} onOpen={openAddStepMenu} />
             ) : (isFlowchartDesigner || isBpmnDesigner) && nodes.length === 0 ? (
               <button type="button" className="wf-empty-canvas-add" onClick={() => openEmptyConnectMenu()}>
                 <Plus size={15} /> Add activity

@@ -15,14 +15,13 @@ internal sealed class ClrActivityContractCapabilityCatalog : IActivityContractCa
         IVariableTypeDescriptorCatalog types,
         IEnumerable<IActivityContractStorageDriverProvider> storageDriverProviders)
     {
-        var activatedDrivers = storageDriverProviders.SelectMany(x => x.DriverKeys).ToHashSet(StringComparer.Ordinal);
         Types = types.GetDescriptors()
             .OrderBy(x => x.Alias, StringComparer.Ordinal)
             .Select(x => new ActivityContractTypeCapability(
                 x.Alias, x.DisplayName, x.Category, x.DefaultEditor,
                 new HashSet<Elsa.Primitives.Models.CollectionKind>(x.SupportedCollectionKinds),
                 x.SupportsDurability,
-                x.CompatibleStorageDriverKeys.Where(activatedDrivers.Contains).ToHashSet(StringComparer.Ordinal)))
+                storageDriverProviders.SelectMany(provider => provider.GetDriverKeys(x.Alias)).ToHashSet(StringComparer.Ordinal)))
             .ToArray();
     }
 

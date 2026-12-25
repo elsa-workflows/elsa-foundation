@@ -1720,8 +1720,6 @@ const workflowThemeRootAttributes = [
   "class",
   "style",
   "data-theme",
-  "data-theme-material",
-  "data-workspace-style",
   "data-theme-mode",
   "data-theme-appearance",
   "data-color-scheme"

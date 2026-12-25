@@ -20,7 +20,6 @@ the capabilities the configured backend advertises.
 | --- | --- |
 | `StudioApi` | The Studio module protocol and settings API. |
 | `BackendsStudio` | Backend profiles, selection and Settings → Backends. |
-| `ThemeStoreCore`, `ThemePicker`, `ThemeManagement` | The Theme Store, the theme picker and theme management. |
 | `FeatureManagement` | The Features page at `/features`, where you enable and configure the features of installed add-ons. |
 
 Nuplane administration is part of the shared wiring, so the Modules page at `/modules` lists installed packages and uploads new

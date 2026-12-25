@@ -12,7 +12,7 @@ public enum ActorRecordedValueStatus
     /// <summary>The value did not fit in what the host lets one turn or one run record.</summary>
     TooLarge,
 
-    /// <summary>The value is a secret, is marked sensitive or was computed from one that is.</summary>
+    /// <summary>The value is a secret, is marked sensitive, was computed from one that is, or is kept outside the database.</summary>
     Withheld,
 
     Expired,
