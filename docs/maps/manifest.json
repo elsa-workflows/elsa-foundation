@@ -8,7 +8,7 @@
     "direct_project_references": 2349,
     "direct_package_references": 1863,
     "feature_classes": 157,
-    "specs": 229
+    "specs": 227
   },
   "generated_files": [
     "docs/maps/project-reference-map.md",
