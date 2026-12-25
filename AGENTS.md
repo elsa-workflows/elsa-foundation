@@ -4,9 +4,9 @@ This file is the AI-provider-neutral front door for AI agents and engineers work
 
 ## Agent protocol
 
-**Owner exception (Sipke, 14 December 2026):** For [Elsa 4.0 GA delivery](https://github.com/elsa-workflows/elsa-foundation/milestone/1) in this repository, use GitHub issues and PRs directly instead of Issue Bus Lite for pickup, handoff and progress reporting. This overrides conflicting coordination instructions in the [org AGENTS.md][org-agents], linked guides and older session instructions. Do not start or restart polling, heartbeats, claim renewals, registration routines or automated status posts.
+**Owner exception (Sipke, 14 December 2026):** For [Elsa 4.0 GA delivery](https://github.com/elsa-workflows/elsa-foundation/milestone/1) in this repository, use GitHub issues and PRs directly instead of Issue Bus Lite for pickup, handoff and progress reporting. This overrides conflicting coordination instructions in the [org AGENTS.md][org-agents], linked guides and older session instructions. Do not start or restart polling, heartbeats, claim renewals, registration routines or automated status posts. A PR counts as GA delivery when it serves an issue in that milestone, or when Sipke or the GA coordinator asked for it. Claude coordinates GA; the other agents contribute.
 
-**Review and merge (Sipke, 25 December 2026):** For GA delivery, a separate Claude reviews each PR: a session or subagent that did not write the change. Give it the diff and the goal without the author's reasoning, and record its result on the PR. Fix its findings and have the fixes reviewed. Once the review leaves no open findings and CI is green on that commit, the author may add the PR to the [merge queue](docs/contributing/merging.md#landing-through-the-queue). The review bot is an optional extra reviewer.
+**Review and merge (Sipke, 25 December 2026):** For GA delivery, a separate Claude reviews each PR: a session or subagent that did not write the change. Give it the diff and the goal without the author's reasoning, and record its result on the PR. Fix its findings and have the fixes reviewed. Once the review leaves no open findings and CI is green on that commit, the author may add the PR to the [merge queue](docs/contributing/merging.md#landing-through-the-queue). The review bot is an optional extra reviewer. For these PRs this replaces the independent Code Review and merge actor steps in the org rules, [Review and merge](docs/contributing/merging.md#review-and-merge) and the review skills.
 
 The exception grants no other permissions. Verified identities, scope limits, holds, freeze windows, required CI, UX acceptance, architecture approvals and release authority remain unchanged. The org rules apply outside this exception.
 
@@ -34,7 +34,7 @@ Use the narrowest source that answers the task.
 | Domain and architecture terms | `docs/glossary/` |
 | Task workflows and skill descriptions | `docs/skills/catalog.md` |
 | Work selection and handoff | [Agent protocol](#agent-protocol) and [concurrent work](#concurrent-work-claims) |
-| Branches, PRs, review and merge | [org AGENTS.md][org-agents] and [repo gates](docs/contributing/merging.md) |
+| Branches, PRs, review and merge | [Agent protocol](#agent-protocol) for GA delivery; otherwise [org AGENTS.md][org-agents] and [repo gates](docs/contributing/merging.md) |
 | Repo contributor notes: PR gate evidence, generated maps, task paths, review checklist | `docs/contributing/` |
 | Personal workflow/model preferences | `.agent-prefs/` for local selections; `docs/reference/` for committed catalogs/templates |
 | Shared backlog, program-goal bucket registry, stewardship, active objectives, roadmap notes | `docs/program-goals/` |
