@@ -78,8 +78,7 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
     /// <summary>
     /// The mode a run takes. A branch build only packs. On <c>main</c>, whether <c>publish-state</c> exists decides:
     /// with it, a run publishes the affected set; without it, a run is a dry run unless it is the bootstrap. A release
-    /// candidate comes from any other branch: image builds and the publish job accept only runs from <c>main</c>, so
-    /// neither can pick one up.
+    /// candidate comes from any other branch: the publish job accepts only runs from <c>main</c>, so it cannot pick one up.
     /// </summary>
     /// <param name="reference">The ref being built, as <c>GITHUB_REF</c> gives it.</param>
     /// <param name="bootstrap">True for the manually dispatched bootstrap.</param>

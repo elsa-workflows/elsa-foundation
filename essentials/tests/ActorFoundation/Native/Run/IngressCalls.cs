@@ -13,7 +13,7 @@ internal enum DirectResult { Accepted, Duplicate, Refused, MissingTarget, Expire
 /// <summary>Starts and messages as the checks send them.</summary>
 internal static class IngressCalls
 {
-    internal static async Task<Receipt> AdmitAsync(this PostgresRootAdmission admission, string tenant, string operation, StartSpec spec,
+    internal static async Task<Receipt> AdmitAsync(this RootAdmission admission, string tenant, string operation, StartSpec spec,
         long? due = null, TimeSpan? keepFor = null, CancellationToken cancellationToken = default) =>
         Read(await admission.StartAsync(new(tenant, operation, spec) { Due = due, KeepFor = keepFor }, cancellationToken))!;
 
@@ -21,7 +21,7 @@ internal static class IngressCalls
         : new(admission.Actor!.Value.Id, admission.Outcome == Contract.AdmissionOutcome.Duplicate);
 
     /// <returns>True for a new message, false for a duplicate and null for a refusal.</returns>
-    internal static async Task<bool?> AdmitDirectAsync(this PostgresRootAdmission admission, string tenant, string reference, string id,
+    internal static async Task<bool?> AdmitDirectAsync(this RootAdmission admission, string tenant, string reference, string id,
         string kind, string? payload = null, long? due = null, TimeSpan? keepFor = null, CancellationToken cancellationToken = default) =>
         await admission.AdmitDirectResultAsync(tenant, reference, id, kind, payload, due, keepFor, cancellationToken) switch
         {
@@ -30,11 +30,11 @@ internal static class IngressCalls
             _ => null
         };
 
-    internal static async Task<DirectResult> AdmitDirectResultAsync(this PostgresRootAdmission admission, string tenant, string reference,
+    internal static async Task<DirectResult> AdmitDirectResultAsync(this RootAdmission admission, string tenant, string reference,
         string id, string kind, string? payload = null, long? due = null, TimeSpan? keepFor = null, CancellationToken cancellationToken = default) =>
         ReadDirect(await admission.SendAsync(new(tenant, reference, id, kind, payload) { Due = due, KeepFor = keepFor }, cancellationToken));
 
-    internal static async Task<DirectResult> AdmitDirectRequestAsync(this PostgresRootAdmission admission, string tenant, string reference,
+    internal static async Task<DirectResult> AdmitDirectRequestAsync(this RootAdmission admission, string tenant, string reference,
         string kind, string? payload, string node, Request request, bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null,
         long? dueAt = null) =>
         DirectMessage.FromRequest(new(tenant, node, request, early, keepFor), reference, kind, payload) is { } message
@@ -50,15 +50,15 @@ internal static class IngressCalls
         _ => DirectResult.Refused
     };
 
-    internal static async Task<Contract.Admission> StartAsync(this SqliteRootAdmission admission, string tenant, string operation, StartSpec spec,
+    internal static async Task<Contract.Admission> StartAsync(this RootAdmission admission, string tenant, string operation, StartSpec spec,
         long? due, TimeSpan? keepFor, CancellationToken token) =>
         (await admission.StartAsync(new(tenant, operation, spec) { Due = due, KeepFor = keepFor }, token))!;
 
-    internal static async Task<Contract.Admission> SendAsync(this SqliteRootAdmission admission, string tenant, Contract.ActorRef reference,
+    internal static async Task<Contract.Admission> SendAsync(this RootAdmission admission, string tenant, Contract.ActorRef reference,
         string id, string kind, string? payload, long? due, TimeSpan? keepFor, CancellationToken token) =>
         (await admission.SendAsync(new(tenant, reference.Id, id, kind, payload) { Due = due, KeepFor = keepFor }, token))!;
 
-    internal static async Task<HeldRootAdmission> SendRequestAsync(this SqliteRootAdmission admission, HeldRootRequest request, string reference,
+    internal static async Task<HeldRootAdmission> SendRequestAsync(this RootAdmission admission, HeldRootRequest request, string reference,
         string kind, string? payload, CancellationToken token) =>
         DirectMessage.FromRequest(request, reference, kind, payload) is { } message
             ? (await admission.SendAsync(message, token)).ForCaller() : HeldRootAdmission.Refused;

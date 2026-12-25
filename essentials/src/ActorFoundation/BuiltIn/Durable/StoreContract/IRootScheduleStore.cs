@@ -31,9 +31,9 @@ internal interface IRootScheduleStore
 }
 
 /// <summary>
-/// One open transaction on the schedules of a store. In a write transaction, a read after <see cref="LockControlAsync"/> or after a
-/// <c>TryCreate</c> that returned false sees what others committed before that call returned. A store that reads one snapshot per
-/// transaction must run the work again on a new snapshot instead.
+/// One open transaction on the schedules of a store. In a write transaction, a read after <see cref="LockControlAsync"/> or after
+/// <see cref="TryCreateWorkflowAsync"/> returned false sees what others committed before that call returned. A store may run the work again
+/// after it lost a race, so the work must not keep anything from an earlier run.
 /// </summary>
 internal interface IRootScheduleTransaction
 {
@@ -45,8 +45,8 @@ internal interface IRootScheduleTransaction
     /// <summary>The schedule root of the key, or null.</summary>
     Task<StoredScheduleRoot?> FindRootAsync(string tenant, string key, CancellationToken token);
 
-    /// <summary>Writes a schedule root with its birth and first message. False, with nothing written, when the key already has a root.</summary>
-    Task<bool> TryCreateRootAsync(string tenant, ScheduleRootKey key, string scheduleActorType, RootCreation root, CancellationToken token);
+    /// <summary>Writes the schedule root of a locked key, with its birth and first message.</summary>
+    Task CreateRootAsync(string tenant, ScheduleRootKey key, string scheduleActorType, RootCreation root, CancellationToken token);
 
     /// <summary>The birth with this reference, or null.</summary>
     Task<StoredWorkflowBirth?> FindBirthAsync(string reference, bool confirmRetirement, CancellationToken token);
@@ -63,8 +63,8 @@ internal interface IRootScheduleTransaction
     /// <summary>The last control applied to the key, or null.</summary>
     Task<ScheduleControlMark?> ReadControlAsync(string tenant, string key, CancellationToken token);
 
-    /// <summary>Replaces <paramref name="prior"/> with <paramref name="next"/>. False when the stored control is no longer <paramref name="prior"/>.</summary>
-    Task<bool> TryWriteControlAsync(ScheduleControlMark next, ScheduleControlMark? prior, CancellationToken token);
+    /// <summary>Makes <paramref name="next"/> the last control of the locked key.</summary>
+    Task WriteControlAsync(ScheduleControlMark next, CancellationToken token);
 
     /// <summary>Puts a control message in the schedule root's inbox and keeps its receipt for <paramref name="keepFor"/> on the store's clock.</summary>
     Task EnqueueControlAsync(StoredScheduleRoot root, ScheduleControlMessage message, TimeSpan keepFor, CancellationToken token);

@@ -20,14 +20,13 @@ name: Packages
 #                writes the record back with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance
 #                named packages (FR-003). Force inputs alone do not authorize a push.
 #   - candidate  a manual run from a release branch with candidate: true: packs the packages the server images
-#                ship, and what they reference, at final versions for the run's artifact. It never pushes, and
-#                image builds take only runs from main (spec 150 GA-002).
+#                ship, and what they reference, at final versions for the run's artifact. It never pushes.
 #
 # A run that publishes or builds a candidate first requires a green `Build & test` on its commit: 4.0.23-preview went out
 # from a red one (#4002).
 #
-# Nothing publishes on its own. The nightly run packs main to catch a packaging break; an image build takes the artifact
-# of the nightly or a manual run of its commit (docker.yml).
+# Nothing publishes on its own. The nightly run packs main to catch a packaging break; Release images takes the
+# artifact of a manual run of its commit.
 #
 # A GitHub Release publishes nothing until the 4.0 release cut, #2085. The reserved contributor-preview prereleases
 # are metadata-only; every other release keeps the explicit refusal.

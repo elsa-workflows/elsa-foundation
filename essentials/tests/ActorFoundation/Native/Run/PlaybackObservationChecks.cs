@@ -142,9 +142,9 @@ internal static partial class PlaybackChecks
                 """).SingleAsync(token);
             Require(await ScopesAsync() > 0, "the run has committed descendant membership before Delete");
             var admitted = postgres
-                ? await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).AdmitRootOperatorAsync(scope.Tenant, exact.Id, "playback-delete",
+                ? await new RootAdmission(Open, TimeSpan.FromHours(1)).AdmitRootOperatorAsync(scope.Tenant, exact.Id, "playback-delete",
                     ContractKinds.Delete, null, null, token, ended.Selection) is not null
-                : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1)).OperateAsync(scope.Tenant, exact, "playback-delete",
+                : (await new RootAdmission(Open, TimeSpan.FromHours(1)).OperateAsync(scope.Tenant, exact, "playback-delete",
                     ContractKinds.Delete, ended.Selection!, null, null, token)).Outcome == AdmissionOutcome.Accepted;
             Require(admitted, "the selected Delete is admitted");
             while (await actors.GetAsync(scope, exact, token) is not null) await Task.Delay(25, token);

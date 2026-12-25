@@ -118,7 +118,7 @@ jobs:
           pnpm --dir studio build
           python3 tools/ci/verify-studio-assets.py
 
-      # The docker-container builder has the OCI exporter; the image is the one core-pair-producer.yml pins.
+      # The docker-container builder has the OCI exporter.
       - name: Build the images
         env:
           BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c

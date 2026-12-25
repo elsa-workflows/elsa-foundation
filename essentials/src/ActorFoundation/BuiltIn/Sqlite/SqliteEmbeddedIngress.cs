@@ -50,7 +50,7 @@ public static partial class SqliteEmbeddedHosting
         Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-        RequireFoundationActorType(actorType);
+        RootAdmission.RequireActorType(actorType);
         var window = deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
@@ -78,14 +78,7 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    private static void RequireFoundationActorType(string actorType)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(actorType);
-        if (!FoundationMetadataLimits.FitsName(actorType))
-            throw new ArgumentException("Invalid SQLite root actor type.", nameof(actorType));
-    }
-
-    private static SqliteRootAdmission CreateAdmission(FileLease file, TimeSpan window, RootAdmissionPressure? pressure,
+    private static RootAdmission CreateAdmission(FileLease file, TimeSpan window, RootAdmissionPressure? pressure,
         RootPublicEventHost? publicEventHost = null) =>
         new(() => KernelDb.ForRoots(file.Options, publicEventHost), window, pressure);
 

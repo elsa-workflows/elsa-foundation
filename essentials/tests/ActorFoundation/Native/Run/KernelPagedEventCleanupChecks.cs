@@ -170,8 +170,8 @@ internal static partial class KernelAuthoredEventChecks
             async Task LockAsync(KernelDb db)
             {
                 if (!db.Database.IsNpgsql()) return;
-                await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-                await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
+                await EngineDialect.For(db).HoldFormatAsync(db, token);
+                await EngineDialect.For(db).LockKeysAsync(db, [key], token);
             }
         }
         finally { directory.Delete(recursive: true); }

@@ -6,8 +6,7 @@ command converts an Elsa 3 export into `migrated/`. The image also keeps the raw
 
 ## Get the image
 
-Set `ELSA_PROFILE_IMAGE` to `elsaworkflows/elsa-foundation-host:elsa3-import-<version>`, or build it from your checkout
-and load the `demo.env` file the command prints:
+Build it from your checkout and load the `demo.env` file the command prints. That sets `ELSA_PROFILE_IMAGE`:
 
 ```sh
 python3 tools/docker-profiles/local-server-profile.py --profile elsa3-import

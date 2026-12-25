@@ -15,7 +15,7 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentNullException.ThrowIfNull(tenant);
-        PostgresRootAdmission.RequireActorType(workflowType);
+        RootAdmission.RequireActorType(workflowType);
         RootSchedules.RequireActorType(scheduleActorType);
         if (workflowType == scheduleActorType)
             throw new ArgumentException("The workflow type must differ from the schedule actor type.", nameof(scheduleActorType));
@@ -23,7 +23,7 @@ public static partial class PostgresPreviewHosting
         var pressure = requests?.Pressure;
         await using (var db = create())
             if (!db.Database.IsNpgsql()) throw new NotSupportedException("Scheduled workflow occurrences require a PostgreSQL store.");
-        var store = new PostgresRootAdmission.ScheduleStore(create, requests?.Wake);
+        var store = new AdmissionStore(create, requests?.Wake);
         await new RootSchedules(store, scheduleActorType).VerifyAsync(cancellationToken);
         if (pressure is null)
             pressure = await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);

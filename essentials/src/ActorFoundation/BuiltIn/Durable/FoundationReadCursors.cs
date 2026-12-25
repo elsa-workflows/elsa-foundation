@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Kernel.Foundation.Hosting;
 
 namespace Kernel.Durable;
 
@@ -43,6 +44,9 @@ internal sealed class FoundationReadCursor(byte[]? key = null)
     private const int StackBytes = 4_096;
     internal const int Overhead = NonceBytes + TagBytes;
     private readonly Lazy<byte[]> _key = new(() => key ?? RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>What seals the selections and the pages that readers of a store get. Every host of the store can open them.</summary>
+    internal static FoundationReadCursor For(RootIssuer issuer) => new(HMACSHA256.HashData(issuer.Key, "elsa-preview/journal-cursor/1"u8));
 
     internal string InboxHandle(string identity) =>
         FoundationSelfSend.Handle(HMACSHA256.HashData(_key.Value, "elsa/inbox-handle/1"u8), identity);

@@ -318,7 +318,7 @@ public sealed partial class EfStore
             var fences = Batch.Fenced;
             var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, fenceTime) = await RootAdmissionStatements.For(db).ReadMarkBindingsAsync(db, Scope.FixedPartition,
+            var (matches, fenceTime) = await PostgresFormatHold.ReadMarkBindingsAsync(db, Scope.FixedPartition,
                 inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
                 checkFence ? fences : null, token);
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
@@ -377,7 +377,7 @@ public sealed partial class EfStore
                 {
                     scope = create();
                     opened = await scope.Database.BeginTransactionAsync(cancellationToken);
-                    await RootAdmissionStatements.For(scope).LockFormatAsync(scope, cancellationToken);
+                    await EngineDialect.For(scope).HoldFormatAsync(scope, cancellationToken);
                     pinned = new(opened.GetDbTransaction(), ReleaseAsync);
                 }
                 prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
@@ -948,9 +948,7 @@ public sealed partial class EfStore
             if (turn.Journal is null || turn.Consumed is not [var key] || key != new InboxKey("root:" + root.Actor) ||
                 turn.Done.Count != 0 || row.Suspended || change is null ||
                 row.Status is InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled && (turn.Sent.Count != 0 || row.Jobs is not null)) throw RootShape();
-            var creator = observedCreator?.Creator ?? (pinnedScope is not null
-                ? await PostgresRootAdmission.ReadPendingCreatorAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken)
-                : await ReadWorkerPendingCreatorAsync(root.Tenant, root.Reference, cancellationToken));
+            var creator = observedCreator?.Creator ?? await ReadPendingCreatorAsync(root, pinnedScope, cancellationToken);
             if (creator is null) return null;
             if (row.Model != creator.Start!.Model || row.Definition != creator.Start.Definition || row.History != creator.Start.History || row.Parent != creator.Start.Parent) throw RootShape();
             return WithSends(PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, state, row.StateVersion,

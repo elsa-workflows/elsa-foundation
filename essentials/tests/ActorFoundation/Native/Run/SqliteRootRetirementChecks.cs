@@ -32,7 +32,7 @@ internal static partial class SqliteHostLifetimeChecks
             var executor = new RetirementActor();
             var sweeps = new RetentionSweepChecks(foundation, executor, scope, () => OpenFoundationDb(file), token);
             await using var db = OpenFoundationDb(file);
-            var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var finished = await AdmitAsync("finished");
             var expired = await AdmitAsync("expired");
             var protectedActor = await AdmitAsync("protected");
@@ -63,7 +63,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var ended = (await reader.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!;
                 using (var probed = new SqliteLeftoverProbe(ended.Actor.Id))
                 {
-                    Require(await DeleteAsync(leftovers, "leftovers", Seal(ended, leftovers)) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    Require(await probed.IgnoreAsync(() => DeleteAsync(leftovers, "leftovers", Seal(ended, leftovers))) is { Outcome: Contract.AdmissionOutcome.Accepted },
                         "a Delete is admitted for the run that gets leftovers");
                     await WaitForRetirementAsync(ended.Actor.Id, InstanceStatus.Finished);
                     Require(probed.Reads == SqliteLeftoverProbe.Leftovers.Length + 1,

@@ -26,8 +26,8 @@ public sealed partial class EfStore
     {
         if (db.Database.CurrentTransaction is null)
             return null;
-        if (!await PreparedStartStatements.For(db).HasAcceptedBirthAsync(db, birth, token))
-            return null;
+        await using var engine = EngineDialect.For(db).Open(db);
+        if (!await PreparedStarts.IsBornAsync(engine, birth, token)) return null;
         return await RootCheckpointStatements.For(db).ReadRetainedResponseAsync(db, birth.Reference, responseKey, token);
     }
 }

@@ -72,7 +72,7 @@ docker run --rm -p 8080:8080 -e Studio__BackendBaseUrl=http://localhost:13000 el
 ```
 
 The Dockerfile copies only this app's project closure: the shared Studio projects and FeatureManagement.
-`.github/workflows/studio-docker.yml` publishes it with the other two flavors; [Studio Docker](../../../docs/docker.md) covers
+Each [release and preview](../../../../docs/contributing/releasing.md) publishes it; [Studio Docker](../../../docs/docker.md) covers
 the runtime settings.
 
 The image serves installed add-on browser files from verified package archives.

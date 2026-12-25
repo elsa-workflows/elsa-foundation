@@ -19,18 +19,18 @@ namespace Kernel.Foundation.Postgres;
 /// </remarks>
 public sealed class PostgresDirectRequests : IReplyTransport
 {
-    private readonly PostgresRootAdmission admission;
+    private readonly RootAdmission admission;
     private readonly HeldRootRequests edge;
     private readonly EfStore _store;
     private readonly string? _startType;
     private readonly ProtectRootStartAsync? _protectRootStart;
     private PostgresReplyRelay? _liveReplies;
 
-    internal PostgresDirectRequests(PostgresRootAdmission admission, EfStore store, string node, string? startType = null,
+    internal PostgresDirectRequests(RootAdmission admission, EfStore store, string node, string? startType = null,
         ProtectRootStartAsync? protectRootStart = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
-        if (startType is not null) PostgresRootAdmission.RequireActorType(startType);
+        if (startType is not null) RootAdmission.RequireActorType(startType);
         this.admission = admission;
         _store = store;
         _startType = startType;
@@ -46,7 +46,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
     public TimeSpan DeduplicationWindow { get; internal init; } = TimeSpan.FromHours(1);
 
     /// <summary>The database time, in milliseconds, that a request's deadline is measured against.</summary>
-    public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => admission.ReadReplyTimeAsync(cancellationToken);
+    public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => admission.ReadTimeAsync(cancellationToken);
 
     internal async Task<Contract.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, Contract.ActorRef actor, string exclusiveKey,
         CancellationToken token) =>
@@ -147,13 +147,13 @@ public sealed class PostgresDirectRequests : IReplyTransport
         edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,
             async ct => (Contract.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
 
-    private sealed class Admission(PostgresRootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart,
+    private sealed class Admission(RootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart,
         string? startType) : IHeldRootAdmission
     {
         public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
             admission.PublishRequestAsync(request, key, payload, token);
 
-        public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadReplyTimeAsync(token);
+        public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadTimeAsync(token);
 
         public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
         {
