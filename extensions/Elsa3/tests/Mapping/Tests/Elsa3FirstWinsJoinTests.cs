@@ -76,6 +76,56 @@ public sealed class Elsa3FirstWinsJoinTests
         Assert.Equal(["start:Done->a", "start:Done->b", "a:Done->end", "b:Done->end"], Connections(result.Value!.State.RootActivity!));
     }
 
+    /// <summary>The other way round the fork is a choice, so it never meets the fork's branches at the join.</summary>
+    [Fact]
+    public async Task A_path_that_runs_instead_of_the_branches_may_reach_the_same_join()
+    {
+        var chart = AlternativePath("WaitAny");
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["start:Done->check", "check:False->skip", "skip:Done->end", "check:True->a", "check:True->b", "a:Done->end", "b:Done->end"],
+            Connections(result.Value!.State.RootActivity!), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_path_that_runs_instead_of_waiting_branches_is_refused_at_their_join()
+    {
+        var chart = AlternativePath("WaitAny");
+        chart.Activities = [.. chart.Activities!.Where(activity => activity.Id is not ("a" or "b")), Wait("a"), Delay("b")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphJoinUnsupported);
+    }
+
+    /// <summary>Elsa 3 skips a WaitAll join until every path arrives, and a decision follows only one of these.</summary>
+    [Fact]
+    public async Task A_join_that_waits_for_both_ways_of_a_decision_never_runs_and_what_follows_is_left_unconnected()
+    {
+        var chart = AlternativePath("WaitAll");
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["start:Done->check", "check:False->skip", "check:True->a", "check:True->b"], Connections(result.Value!.State.RootActivity!));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved && diagnostic.Metadata["ActivityNodeId"] == "join");
+    }
+
+    [Theory]
+    [InlineData("loop")]
+    [InlineData("second-way-in")]
+    public async Task A_join_that_waits_for_all_is_refused_when_both_ways_may_still_arrive(string shape)
+    {
+        var chart = AlternativePath("WaitAll");
+        chart.Connections!.Add(shape == "loop" ? Connect("skip", "Done", "check") : Connect("start", "Done", "skip"));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphJoinUnsupported);
+    }
+
     [Theory]
     [InlineData("longer-branch")]
     [InlineData("continues-after-an-incident")]
@@ -164,6 +214,20 @@ public sealed class Elsa3FirstWinsJoinTests
     private static Elsa3Activity Race(bool withFork, params Elsa3Activity[] branches) =>
         Flowchart("root", [Write("start"), .. withFork ? [Activity("fork", "Elsa.FlowFork")] : Array.Empty<Elsa3Activity>(), .. branches,
             Activity("join", "Elsa.FlowJoin", ("mode", Literal("WaitAny"))), Write("end")]);
+
+    /// <summary>A decision that either forks into <c>a</c> and <c>b</c> or runs <c>skip</c>; all three lead to the join.</summary>
+    private static Elsa3Activity AlternativePath(string mode)
+    {
+        var chart = Flowchart("root", Write("start"), Decision("check"), Activity("fork", "Elsa.FlowFork"), Write("a"), Write("b"), Write("skip"),
+            Activity("join", "Elsa.FlowJoin", ("mode", Literal(mode))), Write("end"));
+        chart.Connections =
+        [
+            Connect("start", "Done", "check"), Connect("check", "False", "skip"), Connect("skip", "Done", "join"),
+            Connect("check", "True", "fork"), Connect("fork", "Done", "a"), Connect("fork", "Done", "b"),
+            Connect("a", "Done", "join"), Connect("b", "Done", "join"), Connect("join", "Done", "end")
+        ];
+        return chart;
+    }
 
     private static IEnumerable<Elsa3Connection> Start(bool withFork, params string[] branches) => withFork
         ? [Connect("start", "Done", "fork"), .. branches.Select(branch => Connect("fork", "Done", branch))]

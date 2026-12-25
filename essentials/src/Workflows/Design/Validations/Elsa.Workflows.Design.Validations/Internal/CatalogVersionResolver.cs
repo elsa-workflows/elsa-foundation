@@ -8,11 +8,12 @@ namespace Elsa.Workflows.Design.Validations.Internal;
 /// repeated ActivityVersionIds across the activity tree — and across the validators sharing one
 /// validation pass — would otherwise each round-trip. <c>FindVersion</c> already yields the
 /// nullable outcome (null means the version does not exist in the catalog); this type adds the
-/// per-pass memoization plus a short-circuit for blank ids.
+/// memoization plus a short-circuit for blank ids. A version that was not found is looked up again: an import
+/// publishes a reusable activity and then validates the workflows that use it in one scope.
 /// </summary>
 public sealed class CatalogVersionResolver(IActivityDefinitionLookup catalog)
 {
-    private readonly Dictionary<string, IActivityDefinitionVersion?> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IActivityDefinitionVersion> _cache = new(StringComparer.Ordinal);
 
     public async Task<IActivityDefinitionVersion?> Find(string activityVersionId, CancellationToken cancellationToken)
     {
@@ -27,7 +28,8 @@ public sealed class CatalogVersionResolver(IActivityDefinitionLookup catalog)
             return cached;
 
         var version = await catalog.FindVersion(activityVersionId, cancellationToken);
-        _cache[activityVersionId] = version;
+        if (version is not null)
+            _cache[activityVersionId] = version;
         return version;
     }
 }

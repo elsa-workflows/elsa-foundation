@@ -66,6 +66,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
             applyPolicies ? "These policies remain pinned when the workflow is exported and imported without the converter."
                 : "Explicit null for a non-nullable target and consumed undefined values are refused.", "$.strategyOptions.nullHandling"));
         MapWorkflowOptions(plan);
+        CheckLogPersistence(plan);
         if (clone.Root is null)
             return plan;
 
@@ -380,6 +381,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         }
 
         CheckCommitStrategy(context);
+        CheckLogPersistence(context);
 
         // Structure members stay for the rewrite strategy to consume.
         foreach (var (propertyName, value) in properties)

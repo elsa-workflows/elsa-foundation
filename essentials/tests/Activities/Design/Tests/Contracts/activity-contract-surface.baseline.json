@@ -2052,7 +2052,7 @@
           "name": "text",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": true,
+          "isRequired": false,
           "isNullable": true,
           "uiHint": null,
           "defaultValue": null,
