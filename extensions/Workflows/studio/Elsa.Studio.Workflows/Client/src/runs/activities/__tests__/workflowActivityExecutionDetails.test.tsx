@@ -398,6 +398,7 @@ describe("WorkflowActivityExecutionDetails", () => {
         captureMode: "Payload"
       })
     ], ["Approved", "Completed"]));
+    resolveValues({ "output-1": "first", "output-2": "second" });
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
     await waitFor(() => expect(container.textContent).toContain("Secondary result"));
