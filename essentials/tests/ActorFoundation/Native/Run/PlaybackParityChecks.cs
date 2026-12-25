@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Postgres;
@@ -9,9 +10,8 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
-// The writer/reader conformance check of #6350: the shipped profile's writer classifies journal entries in the host, and
-// the history audit re-derives the same rows with the projection's own SQL. A corpus of edge entries goes through real
-// owned commits on each engine; the audit must find no difference, and must find each deliberate one.
+// The writer classifies journal entries in the host (#6350). A corpus of edge entries goes through real commits on each
+// engine, and the stored rows must equal one expected result.
 internal static partial class PlaybackChecks
 {
     // Each array is one record message, so one journal row. The first row (the probe's start) holds f1.
@@ -39,7 +39,9 @@ internal static partial class PlaybackChecks
          {"NativeStructure":1,"Kind":2,"At":12345678901234567,"Frame":"l","Node":"n"},
          {"NativeStructure":1,"Kind":"2","At":1000,"Frame":"m","Node":"n"},
          {"NativeStructure":1,"Kind":0,"At":1,"Frame":"o"},
-         {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"p","Node":"n","Parent":"f1"}]
+         {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"p","Node":"n","Parent":"f1"},
+         {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"q","Node":"\u0000n"},
+         {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"q\u0000","Node":"n"}]
         """,
         """
         [{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"d2","Node":"n","Parent":"a"},
@@ -51,15 +53,35 @@ internal static partial class PlaybackChecks
             $$"""{"NativeStructure":1,"Kind":2,"At":{{i}},"Frame":"w{{i}}","Node":"n","Parent":"{{(i == 0 ? "d2" : "w" + (i - 1))}}"}""")) + "]"
     ];
 
-    // SQLite's length() stops at a NUL, so a node that starts with one is empty there (PostgreSQL's json refuses \u0000 in
-    // text, in the projection SQL as in the audit's oracle, so the entry is SQLite's only).
-    private static string[] Corpus(bool postgres) => postgres ? ParityCorpus
-        : [.. ParityCorpus.Select((row, index) => index != 1 ? row
-            : row.TrimEnd()[..^1] + """, {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"q","Node":"\u0000n"}]""")];
+    /// <summary>A step the corpus must store: its corpus row and place in it, its parent, its observation and the scopes that hold it (none when its parents do not reach a root).</summary>
+    private sealed record ExpectedStep(int Row, int Slot, string Activity, string? Parent, string Observation, params string[] Scopes);
+
+    private static ExpectedStep Step(int row, int slot, string activity, string? parent, int kind, long at, string node, params string[] scopes) =>
+        new(row, slot, activity, parent, Observation(kind, at, $"\"{activity}\"", node, parent is null ? "null" : $"\"{parent}\""), scopes);
+
+    private static string Observation(int kind, long at, string frame, string node, string parent) =>
+        $$"""{"NativeStructure":1,"Kind":{{kind}},"At":{{at}},"Frame":{{frame}},"Node":"{{node}}","Parent":{{parent}}}""";
+
+    private const string Escaped = "é\"\\/ \u0001\t☃";
+
+    private static readonly ExpectedStep[] ExpectedSteps =
+    [
+        Step(0, 0, "a", "f1", 2, 1000, "n", "a", "f1"),
+        new(0, 5, Escaped, "a", Observation(4, 253402300799999, """ "é\"\\/ \u0001\t☃" """.Trim(), "ü", "\"a\""), Escaped, "a", "f1"),
+        Step(0, 6, "c", null, 5, -62135596800000, "n", "c"),
+        Step(0, 7, "e2", "", 2, 0, "n"),
+        Step(1, 0, "d", "zz", 2, 1000, "n"),
+        Step(1, 12, "p", "f1", 2, 1000, "n", "p", "f1"),
+        Step(1, 13, "q", null, 2, 1000, "\\u0000n", "q"),
+        Step(2, 0, "d2", "a", 2, 1000, "n", "d2", "a", "f1"),
+        Step(2, 1, "zz", "f1", 2, 1000, "late", "zz", "f1"),
+        Step(2, 3, "self", "self", 5, 1000, "n"),
+        .. Enumerable.Range(0, 12).Select(i => Step(3, i, "w" + i, i == 0 ? "d2" : "w" + (i - 1), 2, i, "n",
+            [.. Enumerable.Range(0, i + 1).Select(scope => "w" + scope), "d2", "a", "f1"]))
+    ];
 
     internal static async Task<int> RunWriterParityAsync(bool postgres)
     {
-        var corpus = Corpus(postgres);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var token = deadline.Token;
         const string node = "playback-parity";
@@ -109,7 +131,7 @@ internal static partial class PlaybackChecks
                 $"the healthy start has exactly one playable frame ({healthy?.Availability}/{healthy?.Reason}/{healthy?.Count})");
             expected = healthy!.LatestSequence;
             await RecordDiagnosticRowAsync("valid-diagnostics", """
-                [{"NativeStructure":1,"Kind":6,"At":1000,"Frame":"incident","Node":"n","Parent":"f1","Code":"test.incident","Open":true},
+                [{"NativeStructure":1,"Kind":6,"At":1000,"Frame":"incident","Node":"n","Parent":"f1","Code":"test\u0000incident","Open":true},
                  {"NativeStructure":1,"Kind":7,"At":1001,"Frame":"warning","Node":"n","Parent":"f1","Code":"test.warning","Message":"not a playback value","Severity":"Information","Details":{"fixture":"not a playback value"}},
                  {"NativeStructure":1,"Kind":7,"At":1002,"Frame":"f1","Node":"n","Code":"test.warning","Message":"","Severity":"Warning"},
                  {"NativeStructure":1,"Kind":3,"At":1003,"Frame":"f1","Node":"n"},
@@ -117,11 +139,13 @@ internal static partial class PlaybackChecks
                 """, 5);
             var diagnosticUpper = expected;
             await VerifyDiagnosticPlaybackAsync();
-            for (var index = 0; index < corpus.Length; index++)
+            var rowStarts = new long[ParityCorpus.Length];
+            for (var index = 0; index < ParityCorpus.Length; index++)
             {
-                Require((await ingress.SendAsync(scope, new Target.Ref(probe), $"corpus-{index}", "record", corpus[index],
+                rowStarts[index] = expected + 1;
+                Require((await ingress.SendAsync(scope, new Target.Ref(probe), $"corpus-{index}", "record", ParityCorpus[index],
                     cancellationToken: token)).Outcome == AdmissionOutcome.Accepted, "the probe admits each corpus row");
-                using var rows = System.Text.Json.JsonDocument.Parse(corpus[index]);
+                using var rows = System.Text.Json.JsonDocument.Parse(ParityCorpus[index]);
                 await SequencedThroughAsync(expected += rows.RootElement.GetArrayLength());
             }
             string[] malformedDiagnostics =
@@ -161,29 +185,22 @@ internal static partial class PlaybackChecks
 
             await using (var db = Open())
             {
-                var observations = await CountAsync(db, "FoundationJournalPlayback");
-                var invalid = await CountAsync(db, "FoundationJournalPlaybackInvalid");
-                var unknownScopes = await db.Database.SqlQueryRaw<long>("""
-                    SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlaybackScopes" WHERE "Known" = 0
-                    """).SingleAsync(token);
-                Require(observations >= 20 && invalid == malformedDiagnostics.Length + 1 && unknownScopes >= 2,
-                    $"the corpus writes Playback rows, one mark per invalid row, and unknown scopes ({observations}/{invalid}/{unknownScopes})");
-                var clean = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
-                Require(clean.Count == 0, "the audit re-derives exactly the writer's history: " + string.Join("; ", clean));
-                Console.WriteLine($"ok the audit re-derives the writer's history of {1 + corpus.Length} corpus rows on {(postgres ? "PostgreSQL" : "SQLite")}");
-
-                // The first corpus row's Playback rows: what the renamed copy below must produce again.
-                var firstRowCandidates = await db.Database.SqlQueryRaw<long>("""
-                    SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlayback"
-                    WHERE "Position" = (SELECT MIN("Position") FROM "FoundationJournalPlayback" WHERE "Activity" = 'a')
-                    """).SingleAsync(token);
-                Require(firstRowCandidates == 4, "the first corpus row has four first outcomes");
-                await TamperAsync(db, """UPDATE "FoundationJournalPlayback" SET "Observation" = "Observation" || ' ' WHERE "Activity" = 'a'""", "playback");
-                await TamperAsync(db, """DELETE FROM "FoundationJournalPlaybackScopes" WHERE "Activity" = 'w11' AND "Scope" = 'w0'""", "scopes");
-                await TamperAsync(db, """DELETE FROM "FoundationJournalPlaybackInvalid" """, "invalid");
-                await TamperAsync(db, """UPDATE "FoundationSequencedJournal" SET "EntryBytes" = "EntryBytes" + 1 WHERE "FirstSequence" = 1""", "range");
-                await TamperAsync(db, """DELETE FROM "FoundationSequencedJournal" WHERE "Position" = (SELECT MAX("Position") FROM "Journal")""", "range");
-                Console.WriteLine("ok the audit reports a changed observation, a missing scope row, a missing invalid mark, a wrong range and a missing history");
+                var stored = await StepsAsync(db);
+                Require(stored[0].Activity == "f1" && stored[1].Activity == "after-diagnostic" &&
+                    stored.Select((step, index) => step.Ordinal == index).All(numbered => numbered),
+                    "the start and the diagnostic row store one step each, and the steps are numbered without a gap");
+                RequireSteps(stored[2..], ExpectedSteps, step => rowStarts[step.Row], "the corpus");
+                var invalid = await db.Database.SqlQueryRaw<long>("""
+                    SELECT "Sequence" AS "Value" FROM "FoundationJournalPlaybackInvalid" ORDER BY "Sequence"
+                    """).ToArrayAsync(token);
+                Require(await db.Database.SqlQueryRaw<int>("""
+                    SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "FoundationSequencedJournal" s
+                    JOIN "Journal" j ON j."Partition" = s."Partition" AND j."Position" = s."Position"
+                    WHERE s."EntryBytes" <> octet_length(j."Entries")
+                    """).SingleAsync(token) == 0, "each journal row records the size of its entries");
+                Require(invalid.Length == malformedDiagnostics.Length + 1 && invalid[0] == rowStarts[1] + 1,
+                    "each row with an invalid entry has one mark, at its first invalid entry");
+                Console.WriteLine($"ok the writer stores the expected steps, scopes and marks of {ParityCorpus.Length} corpus rows");
 
                 // Inline promotion's writer (one JSON parameter per statement) on the first corpus row's edge entries, renamed,
                 // as a new journal row of the probe, inside a transaction that rolls back.
@@ -193,7 +210,7 @@ internal static partial class PlaybackChecks
                         SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "Journal" j WHERE j."Partition" = s."Partition") AS "Position"
                         FROM "FoundationSequencedJournal" s ORDER BY s."Position" DESC LIMIT 1
                         """).SingleAsync(token);
-                    var entries = corpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
+                    var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
                         .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
@@ -201,17 +218,19 @@ internal static partial class PlaybackChecks
                         """, token);
                     Require(await EfStore.WriteRootHistoryAsync(db, tail.Partition, tail.Position + 1, entries, token) == 1,
                         "inline promotion's writer writes the edge row's range");
-                    var found = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
-                    Require(found.Count == 0 && await db.Database.SqlQueryRaw<long>($"""
-                            SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlayback" WHERE "Position" = {tail.Position + 1}
-                            """).SingleAsync(token) == firstRowCandidates,
-                        "the audit re-derives inline promotion's history of the edge row: " + string.Join("; ", found));
+                    var renamed = ExpectedSteps.Where(step => step.Row == 0).Select(step => step with
+                    {
+                        Activity = "x" + step.Activity,
+                        Parent = step.Parent == "a" ? "xa" : step.Parent,
+                        Observation = step.Observation.Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
+                            .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal),
+                        Scopes = [.. step.Scopes.Select(scope => scope == "f1" ? scope : "x" + scope)]
+                    }).ToArray();
+                    RequireSteps((await StepsAsync(db))[stored.Length..], renamed, _ => expected + 1, "inline promotion's edge row");
                     await transaction.RollbackAsync(token);
                 }
-                Console.WriteLine("ok the audit re-derives inline promotion's history of the edge entries");
+                Console.WriteLine("ok inline promotion's writer stores the same steps for the edge entries");
             }
-            if (!postgres)
-                Require(await HistoryAudit.RunAsync(postgres: false, sqlite!, []) == 0, "the history-audit command reads the SQLite file read-only");
             return 0;
         }
         finally
@@ -229,18 +248,54 @@ internal static partial class PlaybackChecks
                 await Task.Delay(25, token);
         }
 
-        async Task TamperAsync(KernelDb db, string sql, string part)
+        async Task<StoredStep[]> StepsAsync(KernelDb db)
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
-            Require(await db.Database.ExecuteSqlRawAsync(sql, token) > 0, $"the {part} tamper changes a row");
-            var found = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
-            Require(found.Count > 0 && found.All(mismatch => mismatch.Part == part), $"the audit reports the {part} difference only: " + string.Join("; ", found));
-            await transaction.RollbackAsync(token);
+            var steps = await db.Database.SqlQueryRaw<StoredStep>("""
+                SELECT "Activity", "Ordinal", "Sequence", "CommitOrdinal", "Parent", "Observation" FROM "FoundationJournalPlayback" ORDER BY "Ordinal"
+                """).ToArrayAsync(token);
+            var scopes = await db.Database.SqlQueryRaw<StoredScope>("""
+                SELECT "Activity", "Scope", "Ordinal", "Sequence", "Known" FROM "FoundationJournalPlaybackScopes"
+                """).ToArrayAsync(token);
+            Require(scopes.Where(member => member.Known == 1).GroupBy(member => member.Scope).All(scope =>
+                    scope.OrderBy(member => member.Sequence).Select((member, index) => member.Ordinal == index).All(numbered => numbered)),
+                "each scope numbers its steps in sequence order without a gap");
+            foreach (var step in steps) step.Scopes = [.. scopes.Where(scope => scope.Activity == step.Activity)];
+            Require(steps.All(step => step.Scopes.All(scope => scope.Sequence == step.Sequence)), "each scope row carries its step's sequence");
+            return steps;
         }
 
-        static Task<long> CountAsync(KernelDb db, string table) =>
-            db.Database.SqlQueryRaw<long>($"""SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "{table}" """).SingleAsync();
+        static void RequireSteps(StoredStep[] stored, ExpectedStep[] expected, Func<ExpectedStep, long> rowStart, string label)
+        {
+            Require(stored.Select(step => step.Activity).SequenceEqual(expected.Select(step => step.Activity)),
+                $"{label} stores the first valid outcome of each activity ({string.Join(", ", stored.Select(step => step.Activity))})");
+            foreach (var (step, wanted) in stored.Zip(expected))
+            {
+                Require(step.Sequence == rowStart(wanted) + wanted.Slot && step.CommitOrdinal == wanted.Slot && step.Parent == wanted.Parent,
+                    $"{label} places {wanted.Activity} at its entry");
+                // The journal's own escapes are kept, so the text can differ.
+                using var observation = JsonDocument.Parse(step.Observation);
+                using var expectedObservation = JsonDocument.Parse(wanted.Observation);
+                Require(JsonElement.DeepEquals(observation.RootElement, expectedObservation.RootElement), $"{label} keeps the observation of {wanted.Activity} ({step.Observation})");
+                var known = wanted.Scopes.Length != 0;
+                Require(step.Scopes.All(scope => scope.Known == (known ? 1 : 0)) && step.Scopes.Select(scope => scope.Scope).Order(StringComparer.Ordinal)
+                        .SequenceEqual((known ? wanted.Scopes : [wanted.Activity]).Order(StringComparer.Ordinal)),
+                    $"{label} stores the scopes of {wanted.Activity}");
+            }
+        }
     }
+
+    private sealed class StoredStep
+    {
+        public string Activity { get; init; } = "";
+        public long Ordinal { get; init; }
+        public long Sequence { get; init; }
+        public int CommitOrdinal { get; init; }
+        public string? Parent { get; init; }
+        public string Observation { get; init; } = "";
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped] public StoredScope[] Scopes { get; set; } = [];
+    }
+
+    private sealed record StoredScope(string Activity, string Scope, long Ordinal, long Sequence, int Known);
 
     private sealed record ParityTail(int Partition, string Actor, long Position);
 }

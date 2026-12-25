@@ -192,7 +192,8 @@ internal sealed class ClrActivitySerializedShapeSource(
     {
         for (var candidate = activityType; candidate is not null; candidate = candidate.BaseType)
             if (candidate.IsGenericType && candidate.GetGenericTypeDefinition().FullName is { } name &&
-                (name == typeof(Activity<>).FullName || name == typeof(StatefulActivity<,,>).FullName))
+                (name == typeof(Activity<>).FullName || name == typeof(StatefulActivity<,,>).FullName ||
+                    name == typeof(CompositeActivity<>).FullName))
                 return [candidate.GetGenericArguments()[0]];
         return [];
     }

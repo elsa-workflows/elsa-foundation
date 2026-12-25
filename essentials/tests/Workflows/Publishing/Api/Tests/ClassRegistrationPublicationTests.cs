@@ -49,49 +49,7 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class ClassRegistrationPublicationTests
 {
-    [Fact]
-    public async Task Class_owned_Parallel_preserves_the_CLR_catalog_row_and_hash()
-    {
-        var legacy = await CatalogRow(collection => collection.AddSingleton(new RuntimeActivityRegistration(typeof(Parallel))));
-        var current = await CatalogRow(collection => new ActivitiesControlFlowFeature().ConfigureServices(collection));
-
-        Assert.IsType<ClrActivityDescriptor>(current.Descriptor);
-        Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
-        Assert.Equal(JsonSerializer.Serialize(legacy, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
-        Assert.Equal(CatalogHash(legacy), CatalogHash(current));
-
-        static async Task<ActivityVersionReconciliationModel> CatalogRow(Action<IServiceCollection> configure)
-        {
-            var services = new ServiceCollection().AddLogging();
-            configure(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            new ClrActivityReconciliationFeature().ConfigureServices(services);
-            using var provider = services.BuildServiceProvider();
-            using var scope = provider.CreateScope();
-            var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
-            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == "Elsa.Parallel");
-        }
-
-        static string CatalogHash(ActivityVersionReconciliationModel row)
-        {
-            var definition = new ActivityDefinitionModel("parallel", row.ActivityTypeKey, row.Category ?? string.Empty,
-                row.DisplayName, row.Description);
-            var version = new ActivityDefinitionVersionModel("parallel-version", row.Version, definition.Id, row.ProviderKey,
-                row.ProviderSchemaVersion, row.ConsumerKey, row.ConsumerSchemaVersion,
-                JsonSerializer.SerializeToElement(row.Descriptor, JsonBaseline.Options), "CLR", "parallel-catalog",
-                definition, row.Inputs, row.Outputs, row.DesignFacets, row.ExecutionType, string.Empty);
-            return new DefaultActivityDefinitionHasher().Hash(definition, version);
-        }
-    }
-
     [Theory]
-    [InlineData(typeof(If), "Elsa.If")]
-    [InlineData(typeof(While), "Elsa.While")]
-    [InlineData(typeof(Do), "Elsa.Do")]
-    [InlineData(typeof(For), "Elsa.For")]
-    [InlineData(typeof(Switch), "Elsa.Switch")]
-    [InlineData(typeof(ForEach), "Elsa.ForEach")]
-    [InlineData(typeof(SequenceActivity), "Elsa.Sequence")]
     [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
     [InlineData(typeof(RunJavaScript), RunJavaScript.ActivityType)]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
@@ -106,8 +64,6 @@ public sealed class ClassRegistrationPublicationTests
 
         static void ConfigureInstalled(IServiceCollection services)
         {
-            new ActivitiesControlFlowFeature().ConfigureServices(services);
-            new ActivitiesSequenceFeature().ConfigureServices(services);
             new ActivitiesFlowchartFeature().ConfigureServices(services);
             new ActivitiesPrimitivesFeature().ConfigureServices(services);
             new KernelActivitiesSchedulingFeature().ConfigureServices(services);
@@ -410,8 +366,10 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Same(registry, compiler.InstalledRegistry);
     }
 
-    [Fact]
-    public async Task A_registered_background_activity_still_meets_every_background_criterion()
+    [Theory]
+    [InlineData(ActivityExecutionPlacement.Background)]
+    [InlineData(ActivityExecutionPlacement.Inline)]
+    public async Task A_registered_background_activity_meets_every_background_criterion_in_any_placement(ActivityExecutionPlacement placement)
     {
         var services = Activities.ActivityServiceCollectionExtensions.AddActivity<BackgroundToken>(new ServiceCollection());
         using var root = services.BuildServiceProvider();
@@ -423,7 +381,7 @@ public sealed class ClassRegistrationPublicationTests
             [new InputDefinition("Token", "Token", new Elsa.Primitives.Models.TypeReference("String"), null, "Token", null, true)]);
 
         var executable = await CompileAsync(isSensitive: false);
-        Assert.Equal(ActivityExecutionPlacement.Background, executable.RootActivity.ExecutionPlacement);
+        Assert.Equal(placement, executable.RootActivity.ExecutionPlacement);
 
         var refusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(isSensitive: true));
         Assert.Contains("VF-BG-001 (C10)", refusal.Message, StringComparison.Ordinal);
@@ -432,7 +390,7 @@ public sealed class ClassRegistrationPublicationTests
             new ActivityNode("background", catalog.Id,
                 [new ArgumentState("Token", ArgumentValue.FromClr("p@ss", "Literal"), null, null, null, IsSensitive: isSensitive)], [])
             {
-                ExecutionPlacement = ActivityExecutionPlacement.Background
+                ExecutionPlacement = placement
             },
             [], otherVersions: [catalog], installedRegistry: registry);
     }

@@ -6,43 +6,6 @@ public sealed partial class EfStore
 {
     internal const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
 
-    // Each first observation's immutable path, using only earlier observations of the same actor (the audit's oracle, as
-    // above). An unresolved or overlong path records an unknown self row. A later parent arrival cannot make an older
-    // frozen window appear complete.
-    private static string PlaybackScopeRows(string initialParent, string ancestorParent) => $"""
-        WITH RECURSIVE ancestry ("Activity", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
-            SELECT p."Activity", p."Sequence", p."Activity", p."Sequence", {initialParent}, 0
-            FROM "{PlaybackName}" p
-            WHERE p."Partition" = NEW."Partition" AND p."Actor" = NEW."Actor" AND p."Position" = NEW."Position"
-            UNION ALL
-            SELECT a."Activity", a."Sequence", parent."Activity", parent."Sequence", {ancestorParent}, a."Depth" + 1
-            FROM ancestry a JOIN "{PlaybackName}" parent ON parent."Partition" = NEW."Partition"
-                AND parent."Actor" = NEW."Actor" AND parent."Activity" = a."Parent"
-                AND parent."Sequence" < a."AncestorSequence"
-            WHERE a."Depth" < 255
-        ), verified AS (
-            SELECT "Activity", MAX(CASE WHEN "Parent" IS NULL THEN 1 ELSE 0 END) AS "Known"
-            FROM ancestry GROUP BY "Activity"
-        )
-        SELECT NEW."Partition", NEW."Actor", a."Scope", a."Activity",
-            COALESCE((SELECT "Ordinal" FROM "{PlaybackScopesName}" prior
-                WHERE prior."Partition" = NEW."Partition" AND prior."Actor" = NEW."Actor" AND prior."Scope" = a."Scope"
-                    AND prior."Sequence" < NEW."FirstSequence"
-                ORDER BY prior."Sequence" DESC LIMIT 1), -1) +
-                    ROW_NUMBER() OVER (PARTITION BY a."Scope" ORDER BY a."Sequence") AS "Ordinal",
-            a."Sequence", v."Known"
-        FROM ancestry a JOIN verified v ON v."Activity" = a."Activity"
-        WHERE v."Known" = 1 OR a."Depth" = 0
-        """;
-
-    internal static readonly string PostgresPlaybackScopeRows = PlaybackScopeRows(
-        """(p."Observation"::json->>'Parent') COLLATE "C" """,
-        """(parent."Observation"::json->>'Parent') COLLATE "C" """);
-
-    internal static readonly string SqlitePlaybackScopeRows = PlaybackScopeRows(
-        """json_extract(p."Observation", '$.Parent') COLLATE BINARY""",
-        """json_extract(parent."Observation", '$.Parent') COLLATE BINARY""");
-
     internal const string ExactPlaybackObservation = """
         p."Partition" = member."Partition" AND p."Actor" = member."Actor"
             AND p."Activity" = member."Activity" AND p."Sequence" = member."Sequence"

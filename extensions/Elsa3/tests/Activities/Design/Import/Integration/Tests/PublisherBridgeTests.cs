@@ -23,7 +23,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 public sealed class PublisherBridgeTests
 {
     private static readonly ReusableActivityImportPublishRequest Request = new(
-        "draft-1", 3, "head-1", "1.0.0", "elsa3-activity-version-1", "elsa3-import:receipt-1:elsa3-activity-version-1", "tenant-a");
+        "draft-1", 3, "head-1", "1.0.0", "elsa3-import:receipt-1:activity@1.0.0", "tenant-a");
 
     [Fact]
     public async Task A_publisher_that_resolves_another_tenant_refuses_without_publishing()
@@ -178,7 +178,7 @@ public sealed class PublisherBridgeTests
     }
 
     [Fact]
-    public async Task An_applied_publish_names_the_plan_version_id_review_token_and_idempotency_key()
+    public async Task An_applied_publish_names_the_version_review_token_and_idempotency_key()
     {
         var publisher = new FakeActivityPublisher { Preflight = Preflight(isPublishable: true) };
 
@@ -187,9 +187,9 @@ public sealed class PublisherBridgeTests
         Assert.True(outcome.Published);
         var published = Assert.IsType<PublishActivityDefinitionRequest>(publisher.LastPublish);
         Assert.Equal(
-            ("draft-1", 3L, "head-1", "1.0.0", "review-token", Request.IdempotencyKey, "elsa3-activity-version-1"),
+            ("draft-1", 3L, "head-1", "1.0.0", "review-token", Request.IdempotencyKey),
             (published.DraftId, published.ExpectedDraftRevision, published.ExpectedDefinitionHeadVersionId, published.Version,
-                published.ReviewToken, published.IdempotencyKey, published.RequestedVersionId));
+                published.ReviewToken, published.IdempotencyKey));
     }
 
     [Fact]

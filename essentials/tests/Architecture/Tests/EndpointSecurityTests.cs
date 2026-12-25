@@ -158,14 +158,14 @@ public sealed class EndpointSecurityTests
     }
 
     [Fact]
-    public void Activities_design_minimal_api_declares_43_owned_secure_routes_with_one_catalog_action_each()
+    public void Activities_design_minimal_api_declares_44_owned_secure_routes_with_one_catalog_action_each()
     {
         using var serviceProvider = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
         var routes = new TestEndpointRouteBuilder(serviceProvider);
         ActivitiesDesignApi.MapActivitiesDesignApi(routes);
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
 
-        Assert.Equal(43, endpoints.Length);
+        Assert.Equal(44, endpoints.Length);
         var dataContext = Assert.Single(endpoints, endpoint => endpoint.RoutePattern.RawText ==
             "/design/activities/drafts/{draftId}/activity-data/context");
         Assert.Equal([HttpMethods.Post], dataContext.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);

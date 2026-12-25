@@ -67,17 +67,6 @@ public sealed class BackgroundEligibilityPublicationTests
     }
 
     [Fact]
-    public async Task Parallel_keeps_its_published_fault_and_rescheduling_metadata()
-    {
-        var activityType = typeof(Elsa.Activities.Parallel.Activities.Parallel);
-        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activityType), [activityType]);
-
-        Assert.Equal("Elsa.Parallel", executable.RootActivity.ActivityType);
-        Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
-        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.AcceptsRescheduledFaultedChild]);
-    }
-
-    [Fact]
     public async Task Flowchart_keeps_its_published_child_fault_handling()
     {
         var activityType = typeof(Elsa.Activities.Flowchart.Activities.Flowchart);

@@ -5,8 +5,10 @@ using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using CShells.Features;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Scheduling;
+using Elsa.Activities.Sequence;
 using Elsa.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
@@ -18,9 +20,7 @@ using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activi
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using GraphActivity = Elsa.Activities.Graph.Runtime.Activities.GraphActivity;
 using HttpEndpoint = Elsa.Activities.Http.Activities.HttpEndpoint;
-using IfActivity = Elsa.Activities.If.Activities.If;
 using RunJavaScript = Elsa.Activities.Scripting.Activities.RunJavaScript;
-using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 
 namespace Elsa.Activities.Design.Tests.Contracts;
 
@@ -119,7 +119,7 @@ public sealed class ActivityContractSurfaceSnapshotTests
                 $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan (anchor '{key}' is missing).");
         }
 
-        foreach (var registered in new[] { CreateUserTask.ActivityType, "Elsa.WriteLine", "Elsa.Delay" })
+        foreach (var registered in new[] { CreateUserTask.ActivityType, "Elsa.WriteLine", "Elsa.Delay", "Elsa.If", "Elsa.Sequence" })
             Assert.Single(models, model => model.ActivityTypeKey == registered && model.ConsumerKey == ActivityRegistry.CatalogConsumer);
     }
 
@@ -157,7 +157,8 @@ public sealed class ActivityContractSurfaceSnapshotTests
 
     /// <summary>The modules whose activities are only registered, never scanned from their assembly.</summary>
     private static IReadOnlyList<IShellFeature> RegisteredModules { get; } =
-        [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature()];
+        [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature(),
+        new ActivitiesControlFlowFeature(), new ActivitiesSequenceFeature()];
 
     /// <summary>
     /// One anchor type per scanned activity assembly. Referencing a type (rather than probing by assembly
@@ -167,13 +168,11 @@ public sealed class ActivityContractSurfaceSnapshotTests
     private static IReadOnlyList<Type> ActivityAnchors { get; } =
     [
         typeof(BpmnProcess),
-        typeof(IfActivity),
         typeof(DispatchWorkflowActivity),
         typeof(FlowchartActivity),
         typeof(GraphActivity),
         typeof(HttpEndpoint),
-        typeof(RunJavaScript),
-        typeof(SequenceActivity)
+        typeof(RunJavaScript)
     ];
 
     private static IReadOnlyList<Assembly> ActivityAssemblies { get; } =

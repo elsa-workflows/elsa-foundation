@@ -38,39 +38,18 @@ internal sealed class SecretEditor(
         CancellationToken cancellationToken) =>
         audit.RecordFailureAsync(tenantId, operation, name, async () =>
         {
-            var loaded = await LoadAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
-            if (loaded is null)
+            var loaded = await repository.FindWithRevisionAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
+            if (loaded is null or { Secret.Status: SecretStatus.Deleted })
                 return required ? throw new InvalidOperationException("Secret not found.") : (Secret?)null;
 
             var secret = loaded.Secret;
             await change(secret);
             secret.UpdatedAt = timeProvider.GetUtcNow();
-            await SaveAsync(loaded, lostSave, cancellationToken);
+            var saved = await repository.SaveAsync(secret, loaded.Revision, cancellationToken);
+            if (saved.Status is not SecretRevisionSaveStatus.Saved)
+                throw lostSave?.Invoke(secret) ?? new InvalidOperationException(saved.Status is SecretRevisionSaveStatus.NotFound ? "Secret not found." : "Secret changed concurrently.");
+
             await audit.RecordAsync(tenantId, operation, secret.Name, "succeeded", null, cancellationToken);
             return secret;
         }, cancellationToken);
-
-    private async ValueTask<SecretRevisionedRecord?> LoadAsync(string tenantId, string normalizedName, CancellationToken cancellationToken)
-    {
-        var loaded = repository is IRevisionAwareSecretRepository revisionAware
-            ? await revisionAware.FindWithRevisionAsync(tenantId, normalizedName, cancellationToken)
-            : await repository.FindAsync(tenantId, normalizedName, cancellationToken) is { } secret
-                ? new SecretRevisionedRecord(secret, "")
-                : null;
-
-        return loaded is { Secret.Status: not SecretStatus.Deleted } ? loaded : null;
-    }
-
-    private async ValueTask SaveAsync(SecretRevisionedRecord loaded, Func<Secret, Exception>? lostSave, CancellationToken cancellationToken)
-    {
-        if (repository is not IRevisionAwareSecretRepository revisionAware)
-        {
-            await repository.SaveAsync(loaded.Secret, cancellationToken);
-            return;
-        }
-
-        var result = await revisionAware.SaveWithRevisionAsync(loaded.Secret, loaded.Revision, cancellationToken);
-        if (result.Status is not SecretRevisionSaveStatus.Saved)
-            throw lostSave?.Invoke(loaded.Secret) ?? new InvalidOperationException(result.Status is SecretRevisionSaveStatus.NotFound ? "Secret not found." : "Secret changed concurrently.");
-    }
 }

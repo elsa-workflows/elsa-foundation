@@ -605,6 +605,7 @@ public sealed partial class EfActivityDesignStores(
             await EfDesignAtomicCommand.ExecuteAsync(atomic, new DesignOperationKey($"create:{request.Definition.Id}"), "activity.authoring.create.v1", material,
                 ["activityDefinition", "activityDefinitionAuthoring", "activityDefinitionDraft", "activityDefinitionDraftLayout"], async (context, token) =>
                 {
+                    await context.Db.EnsureTypeKeyIsFreeAsync(request.Definition, token);
                     context.Db.ActivityDefinitions.Add(request.Definition);
                     context.Db.ActivityDefinitionAuthoringStates.Add(request.AuthoringState);
                     context.Db.ActivityDefinitionDrafts.Add(request.InitialDraft);
@@ -622,7 +623,7 @@ public sealed partial class EfActivityDesignStores(
         try
         {
             if (request.Definition.TenantId != request.InitialDraft.TenantId || request.Definition.Id == string.Empty) throw new InvalidOperationException("Activity definition participants must share a tenant and valid identity.");
-            if (await Access(db.ActivityDefinitions).AnyAsync(x => x.TenantId == request.Definition.TenantId && x.ActivityTypeKey == request.Definition.ActivityTypeKey, cancellationToken)) throw new InvalidOperationException("Activity definition key already exists.");
+            await db.EnsureTypeKeyIsFreeAsync(request.Definition, cancellationToken);
             db.ActivityDefinitions.Add(request.Definition); db.ActivityDefinitionAuthoringStates.Add(request.AuthoringState); db.ActivityDefinitionDrafts.Add(request.InitialDraft); db.ActivityDefinitionDraftLayouts.Add(request.InitialLayout);
             if (projections is not null)
                 await projections.WriteInCurrentTransactionAsync(new EfActivityManagementProjectionMutation(
@@ -653,13 +654,13 @@ public sealed partial class EfActivityDesignStores(
         var material = new { definition.ActivityTypeKey, definition.Category, definition.DisplayName, definition.Description, version.Version, version.DefinitionId, version.Hash, version.ProviderKey, version.ProviderSchemaVersion, version.ConsumerKey, version.ConsumerSchemaVersion, version.SourceKind, version.SourceId, version.ExecutionType, DescriptorPayload = version.DescriptorPayload.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : version.DescriptorPayload, version.Inputs, version.Outputs, version.DesignFacets };
         if (atomic is null)
         {
-            if (await Access(db.ActivityDefinitions).AnyAsync(x => x.TenantId == definition.TenantId && x.ActivityTypeKey == definition.ActivityTypeKey, cancellationToken)) throw new InvalidOperationException("Activity definition key already exists.");
+            await db.EnsureTypeKeyIsFreeAsync(definition, cancellationToken);
             db.ActivityDefinitions.Add(definition); db.ActivityDefinitionVersions.Add(version); await SaveAsync(cancellationToken);
             return new(definition.Id, version.Id, version.Version, version.Hash);
         }
         return (await EfDesignAtomicCommand.ExecuteAsync(atomic, operationKey, "activity.definition.create.v1", material, ["activityDefinition", "activityDefinitionVersion"], async (context, token) =>
         {
-            if (await Access(db.ActivityDefinitions).AnyAsync(x => x.TenantId == definition.TenantId && x.ActivityTypeKey == definition.ActivityTypeKey, token)) throw new InvalidOperationException("Activity definition key already exists.");
+            await context.Db.EnsureTypeKeyIsFreeAsync(definition, token);
             context.Db.ActivityDefinitions.Add(definition);
             context.Db.ActivityDefinitionVersions.Add(version);
             return new ActivityDefinitionCreated(definition.Id, version.Id, version.Version, version.Hash);
@@ -1213,7 +1214,7 @@ public sealed partial class EfActivityDesignStores(
         if (typeKeyMatches.Any(x => !StringComparer.Ordinal.Equals(x.TenantId, candidate.TenantId) ||
                                     !StringComparer.Ordinal.Equals(x.PhysicalTenantKey, targetScopeKey)))
             throw new InvalidDataException("The fork target activity type key has corrupt tenant ownership.");
-        if (typeKeyMatches.Length != 0)
+        if (await db.DefinitionsSharingTypeKeysWith(candidate.TenantId).AnyAsync(x => x.ActivityTypeKey == candidate.ReservedDefinition.ActivityTypeKey, cancellationToken))
             throw new ActivityForkCollisionException("The reserved activity type key is no longer available.");
         db.ActivityDefinitions.Add(candidate.ReservedDefinition);
         db.ActivityDefinitionAuthoringStates.Add(candidate.ReservedAuthoringState);

@@ -54,7 +54,7 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         Assert.False(receipt.PublishImportedActivities);
         var activity = Assert.Single(receipt.Sources, source => source.SourceVersionId == "a-v1");
         Assert.NotNull(activity.ActivityDraftId);
-        Assert.Equal((activity.ActivityDefinitionVersionId!, "1.0.0"), await Db.OperationStore(access).FindReservationAsync(activity.ActivityDraftId, default));
+        Assert.Equal("1.0.0", await Db.OperationStore(access).FindReservedVersionAsync(activity.ActivityDraftId, default));
         await using var workflows = Db.Workflows();
         // Only the caller has a workflow draft: a reusable imports as its activity only (2026-11-29, #6325).
         Assert.Equal(1, await workflows.Drafts.CountAsync());
@@ -329,7 +329,7 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         await using (var activities = Db.Activities())
             Assert.Equal(1, await activities.ActivityDefinitions.CountAsync(row => row.Id == reusedActivityDefinitionId));
 
-        // A colliding item among healthy siblings: an unrelated row already owns one plan item's activity type key.
+        // A colliding item among healthy siblings: a global activity already has one plan item's activity type key.
         var reusableE = Workflow("reusable-e", "reusable-e-v1", 1, true, Leaf("root-e"));
         var reusableF = Workflow("reusable-f", "reusable-f-v1", 1, true, Leaf("root-f"));
         var (collidingUpload, collidingPlan) = await UploadAsync(service, Scope, reusableE, reusableF);
@@ -340,7 +340,7 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
             activities.ActivityDefinitions.Add(new ActivityDefinition
             {
                 Id = "unrelated-owner",
-                TenantId = Scope.TenantId,
+                TenantId = null,
                 ActivityTypeKey = victim.ActivityTypeKey!,
                 Category = "Elsa 3 reusable workflows",
                 DisplayName = reusableF.Name,
@@ -354,7 +354,7 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         var collision = await Assert.ThrowsAsync<ReusableActivityImportCollisionException>(async () =>
             await service.ApplyAsync(collidingUpload.CollectionHandle, collidingPlan, [reusableE.Id, reusableF.Id], "mixed-collision", Scope));
 
-        Assert.Equal($"Elsa 3 activity definition identity '{victim.ActivityDefinitionId}' is already owned by a different resource.", collision.Message);
+        Assert.Equal($"The type key '{victim.ActivityTypeKey}' of Elsa 3 workflow '{reusableF.Name}' already belongs to another activity on this host.", collision.Message);
         var after = await Db.CountAsync();
         Assert.Equal(
             (before.Bindings, before.ActivityDefinitions, before.ActivityVersions, before.WorkflowDefinitions, before.WorkflowVersions),

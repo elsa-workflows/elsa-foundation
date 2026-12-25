@@ -1,5 +1,3 @@
-using System.Data;
-using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -9,8 +7,8 @@ using static Kernel.EntityFramework.EfStore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The workflow history statements for one engine (#6350 step 3): the history page read, the row sources and classifier of
-/// the history writer, and the history audit's snapshot and fragments. The page read reads the page and the clock in one
+/// The workflow history statements for one engine (#6350 step 3): the history page read, the row sources of
+/// the history writer. The page read reads the page and the clock in one
 /// snapshot and owns its engine's version check.
 /// </summary>
 internal abstract class WorkflowHistoryStatements
@@ -35,25 +33,6 @@ internal abstract class WorkflowHistoryStatements
     /// (<see cref="EfStore.SequencedJournalRanges"/>).
     /// </summary>
     internal abstract string JournalRanges(string rows);
-
-    /// <summary>A journal row's Playback facts by this engine's JSON rules (<see cref="EfStore.ClassifyPlayback"/>).</summary>
-    internal abstract (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
-        string entries);
-
-    /// <summary>Begins the audit's own read transaction on the open connection.</summary>
-    internal abstract Task<DbTransaction> BeginAuditAsync(KernelDb db, CancellationToken token);
-
-    /// <summary>Declares the audit's own transaction read-only, on engines that declare it.</summary>
-    internal abstract Task SetAuditReadOnlyAsync(KernelDb db, DbTransaction own, CancellationToken token);
-
-    /// <summary>The audited row's Playback observations, as the projection trigger read them on this engine.</summary>
-    internal abstract string AuditObservations { get; }
-
-    /// <summary>The audited row's scope memberships, as the projection trigger derived them on this engine.</summary>
-    internal abstract string AuditScopeRows { get; }
-
-    /// <summary>The raw journal row's entry count in the audit's range check: a JSON array's length, at least one; one otherwise.</summary>
-    internal abstract string AuditEntryCount { get; }
 
     /// <summary>Whether <paramref name="error"/> says a relation or function the history page read names does not exist.</summary>
     internal abstract bool IsMissingProjection(Exception error);
@@ -122,40 +101,6 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
 
     internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, PostgresJournalClock);
-
-    internal override (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
-        string entries) => EfStore.ClassifyPlayback(partition, position, entries, sqlite: false);
-
-    internal override async Task<DbTransaction> BeginAuditAsync(KernelDb db, CancellationToken token) =>
-        await db.Database.GetDbConnection().BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-
-    internal override async Task SetAuditReadOnlyAsync(KernelDb db, DbTransaction own, CancellationToken token)
-    {
-        await using var readOnly = Command(db.Database.GetDbConnection(), own, "SET TRANSACTION READ ONLY");
-        await readOnly.ExecuteNonQueryAsync(token);
-    }
-
-    // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
-    // validating At, making records playable that Native's integral JSON decoder refuses.
-    internal override string AuditObservations { get; } = PlaybackObservations($"""
-        SELECT slot - 1 AS "Slot", cell
-        FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
-            CASE WHEN json_typeof(j."Entries"::json) = 'array'
-                THEN j."Entries"::json ELSE json_build_array(j."Entries"::json) END
-        ) WITH ORDINALITY item(cell, slot)
-        WHERE {PlaybackRawRow}
-        """, key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
-        (CASE WHEN json_typeof(cell->'At') = 'number' AND length(cell->>'At') <= 16
-            AND cell->>'At' ~ '^-?(0|[1-9][0-9]*)$' THEN (cell->>'At')::bigint {TimestampRange} ELSE false END)
-        """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
-        json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
-            'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
-        """, sqlite: false);
-
-    internal override string AuditScopeRows => PostgresPlaybackScopeRows;
-
-    internal override string AuditEntryCount =>
-        """GREATEST(CASE WHEN json_typeof(j."Entries"::json) = 'array' THEN json_array_length(j."Entries"::json) ELSE 1 END, 1)""";
 }
 
 /// <summary>The SQLite workflow history page: one pinned WAL snapshot whose clock is the read time.</summary>
@@ -216,30 +161,4 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"json_extract(j.value, '$[{i}]') AS \"{column.Name}\""))} FROM json_each({{0}}) AS j) {alias}";
 
     internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, SqliteCommitDialect.MillisecondClock);
-
-    internal override (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
-        string entries) => EfStore.ClassifyPlayback(partition, position, entries, sqlite: true);
-
-    // A SQLite transaction reads one snapshot.
-    internal override Task<DbTransaction> BeginAuditAsync(KernelDb db, CancellationToken token) =>
-        Task.FromResult<DbTransaction>(((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true));
-
-    internal override Task SetAuditReadOnlyAsync(KernelDb db, DbTransaction own, CancellationToken token) => Task.CompletedTask;
-
-    internal override string AuditObservations { get; } = PlaybackObservations($"""
-        SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
-        FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
-            ELSE json_array(json(j."Entries")) END) item
-        WHERE {PlaybackRawRow}
-        """, key => $"json_type(cell, '$.{key}')", key => $"CAST(json_extract(cell, '$.{key}') AS TEXT) COLLATE BINARY",
-        "integer", "text", $"(typeof(json_extract(cell, '$.At')) = 'integer' AND json_extract(cell, '$.At') {TimestampRange})",
-        "json_each(cell)", """
-        json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
-            'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
-        """, sqlite: true);
-
-    internal override string AuditScopeRows => SqlitePlaybackScopeRows;
-
-    internal override string AuditEntryCount =>
-        """max(CASE WHEN json_type(j."Entries") = 'array' THEN json_array_length(j."Entries") ELSE 1 END, 1)""";
 }

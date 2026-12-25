@@ -54,7 +54,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
             .ThenBy(x => x.Version)
             .ToArray();
 
-        var reusable = sources.Where(IsReusable).ToArray();
+        // One without a definition id is refused below and has no activity for a caller to name.
+        var reusable = sources.Where(source => IsReusable(source) && !string.IsNullOrWhiteSpace(source.DefinitionId)).ToArray();
         var reusableByDefinition = reusable
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Version).ThenBy(y => y.Id, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
@@ -189,7 +190,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                     continue;
                 }
 
-                var targetVersionId = ReusableActivityImportIdentity.ActivityVersion(target.Id, _converterRevision);
+                var targetVersionId = ReusableActivityImportIdentity.ActivityVersion(target.DefinitionId, target.Version, _converterRevision);
                 dependencies.Add(new(source.Id, target.DefinitionId, target.Id, targetVersionId, activity.NodeId));
                 rewrites.Add(new(source.Id, activity.NodeId, target.Id, targetVersionId));
             }
@@ -232,7 +233,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 isReusable ? null : source.DefinitionId,
                 isReusable ? null : ReusableActivityImportIdentity.WorkflowVersion(source.Id, _converterRevision),
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.Create("activity-definition", source.DefinitionId) : null,
-                canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityVersion(source.Id, _converterRevision) : null,
+                canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityVersion(source.DefinitionId, source.Version, _converterRevision) : null,
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityTypeKey(source.DefinitionId) : null,
                 dependencies.OrderBy(x => x.NodeId, StringComparer.Ordinal).ThenBy(x => x.TargetSourceVersionId, StringComparer.Ordinal).ToArray(),
                 rewrites.OrderBy(x => x.NodeId, StringComparer.Ordinal).ThenBy(x => x.TargetSourceVersionId, StringComparer.Ordinal).ToArray(),

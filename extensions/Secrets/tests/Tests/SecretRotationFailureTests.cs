@@ -27,7 +27,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     {
         var configuration = new ConfigurationBuilder().Build();
         _provider = new ServiceCollection()
-            .AddSingleton<ISecretRepository>(new RacedRepository(_secrets))
+            .AddSingleton<ISecretRepository>(_secrets)
             .AddSingleton<ISecretStoreRegistry>(new SecretStoreRegistry([_store]))
             .AddSecrets(configuration)
             .BuildServiceProvider();
@@ -40,20 +40,21 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     public async Task A_Value_The_Store_Has_Not_Accepted_Never_Becomes_Current(SecretStatus status)
     {
         await CreateAsync();
-        var secret = (await _secrets.FindAsync(_tenantId, Name))!;
         if (status == SecretStatus.Revoked)
-            secret.Revoke();
-        _store.Write = new TaskCompletionSource<SecretPayload>();
+            await ChangeAsync(secret => secret.Revoke());
+        var store = new TaskCompletionSource<SecretPayload>();
+        _store.Write = () => store.Task;
 
         var rotation = _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" }).AsTask();
 
-        AssertUnchanged();
-        _store.Write.SetException(new IOException("The store is unavailable."));
+        await AssertUnchangedAsync();
+        store.SetException(new IOException("The store is unavailable."));
         await Assert.ThrowsAsync<IOException>(() => rotation);
-        AssertUnchanged();
+        await AssertUnchangedAsync();
 
-        void AssertUnchanged()
+        async Task AssertUnchangedAsync()
         {
+            var secret = (await _secrets.FindAsync(_tenantId, Name))!;
             Assert.Equal(status, secret.Status);
             Assert.Equal((1, status), (Assert.Single(secret.Versions).Version, secret.Versions[0].Status));
         }
@@ -63,6 +64,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     public async Task Losing_The_Save_Reports_A_Version_Conflict_When_The_Caller_Expected_A_Version()
     {
         await CreateAsync();
+        ChangeSecretDuringWrite(secret => secret.Description = "Another writer");
 
         var conflict = await Assert.ThrowsAsync<SecretVersionConflictException>(async () =>
             await _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new", ExpectedVersion = 1 }));
@@ -74,11 +76,24 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
     public async Task Losing_The_Save_Is_No_Version_Conflict_When_The_Caller_Expected_None()
     {
         await CreateAsync();
+        ChangeSecretDuringWrite(secret => secret.Description = "Another writer");
 
         var lost = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" }));
 
         Assert.Equal("Secret changed concurrently.", lost.Message);
+    }
+
+    [Fact]
+    public async Task A_Secret_Deleted_During_The_Write_Stays_Deleted()
+    {
+        await CreateAsync();
+        ChangeSecretDuringWrite(secret => secret.Status = SecretStatus.Deleted);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" }));
+
+        Assert.Equal(SecretStatus.Deleted, (await _secrets.FindAsync(_tenantId, Name))!.Status);
     }
 
     public ValueTask DisposeAsync() => _provider.DisposeAsync();
@@ -91,30 +106,28 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
         Value = "old"
     });
 
-    /// <summary>Accepts every write at once until <see cref="Write"/> is set, and then waits for it.</summary>
+    private void ChangeSecretDuringWrite(Action<Secret> change) => _store.Write = async () =>
+    {
+        await ChangeAsync(change);
+        return SecretPayload.FromValue("new");
+    };
+
+    private async Task ChangeAsync(Action<Secret> change)
+    {
+        var loaded = (await _secrets.FindWithRevisionAsync(_tenantId, Name))!;
+        change(loaded.Secret);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await _secrets.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+    }
+
+    /// <summary>Accepts every write at once until <see cref="Write"/> is set, and then does that instead.</summary>
     private sealed class GatedStore : ISecretStore
     {
-        public TaskCompletionSource<SecretPayload>? Write { get; set; }
+        public Func<Task<SecretPayload>>? Write { get; set; }
         public SecretStoreDescriptor Descriptor { get; } = new(SecretStoreNames.Encrypted, "Gated", "", SecretStoreCapabilities.Write, false);
 
-        public async ValueTask<SecretPayload> WriteAsync(SecretWriteContext context, CancellationToken cancellationToken = default) => Write is null ? context.Payload : await Write.Task;
+        public async ValueTask<SecretPayload> WriteAsync(SecretWriteContext context, CancellationToken cancellationToken = default) => Write is null ? context.Payload : await Write();
         public ValueTask<SecretPayload?> ReadAsync(SecretReadContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask DeleteAsync(SecretDeleteContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<SecretTestResult> TestAsync(SecretTestContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    /// <summary>Another writer always saves between the load and the save.</summary>
-    private sealed class RacedRepository(InMemorySecretRepository inner) : ISecretRepository, IRevisionAwareSecretRepository
-    {
-        public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => inner.FindAsync(tenantId, normalizedName, cancellationToken);
-        public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default) => inner.TryAddAsync(secret, cancellationToken);
-        public ValueTask SaveAsync(Secret secret, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<SecretRepositoryPage> ListPageAsync(string tenantId, SecretRepositoryListRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public async ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) =>
-            await FindAsync(tenantId, normalizedName, cancellationToken) is { } secret ? new SecretRevisionedRecord(secret, "1") : null;
-
-        public ValueTask<SecretRevisionSaveResult> SaveWithRevisionAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) =>
-            new(new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict));
     }
 }

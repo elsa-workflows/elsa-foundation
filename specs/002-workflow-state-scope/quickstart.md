@@ -104,7 +104,7 @@ next mutation:   set activity X as the root
 
 next mutation:   add activity Y whose ActivityVersionId is not in the catalog
                  → validators run
-                 → Errors: [ ValidationError($"{Y.NodeId}", "Graph/UnknownActivityVersion", "…does not exist in the activity catalog.") ]
+                 → Errors: [ ValidationError($"{Y.NodeId}", "Graph/UnknownActivityVersion", "…which this host does not have…") ]
 ```
 
 **Grouping key for the UI:** `(Path, Type)`. Multiple errors with the same key are grouped under one UI item.

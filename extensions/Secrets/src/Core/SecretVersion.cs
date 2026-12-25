@@ -15,4 +15,15 @@ public sealed class SecretVersion
 
         return ExpiresAt is not null && ExpiresAt <= (now ?? DateTimeOffset.UtcNow);
     }
+
+    internal SecretVersion Copy()
+    {
+        var copy = (SecretVersion)MemberwiseClone();
+        copy.Payload = new SecretPayload
+        {
+            Value = Payload.Value,
+            Metadata = new Dictionary<string, string>(Payload.Metadata, StringComparer.OrdinalIgnoreCase)
+        };
+        return copy;
+    }
 }

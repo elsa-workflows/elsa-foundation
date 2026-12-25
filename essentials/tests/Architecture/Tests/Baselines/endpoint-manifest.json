@@ -1911,6 +1911,46 @@
     {
       "authoringModel": "Minimal API",
       "contentTypes": [
+        "*/*",
+        "application/json"
+      ],
+      "displayName": "HTTP: GET /design/activities/versions/{versionId}/export",
+      "methods": [
+        "GET"
+      ],
+      "owner": "Elsa.Activities.Design.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "System.Text.Json.JsonElement",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/design/activities/versions/{param}/export"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:QUNUSVZJVElFUy9ERVNJR046UkVBRA"
+      },
+      "sourceIdentity": "ElsaActivitiesDesignApiEndpointsVersionsExport"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
         "application/json"
       ],
       "displayName": "HTTP: POST /design/activities/versions/{versionId}/restore",

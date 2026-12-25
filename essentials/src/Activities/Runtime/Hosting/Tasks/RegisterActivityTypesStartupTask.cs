@@ -109,7 +109,7 @@ public sealed class RegisterActivityTypesStartupTask : IStartupTask
         if (_serviceProvider.GetService(typeof(IActivityRegistry)) is not IActivityRegistry registry)
             return;
         foreach (var valueType in registry.All.SelectMany(registration => registration.ValueTypes))
-            TryRegister(TypeReferenceFactory.Decompose(valueType).ElementType);
+            TryRegister(valueType);
     }
 
     // The shell's own feature assemblies first, then the providers', then the baseline less every earlier release of a
@@ -176,14 +176,14 @@ public sealed class RegisterActivityTypesStartupTask : IStartupTask
             }
 
             foreach (var property in properties.Where(property => ActivityInputPropertyResolver.FindAttribute(property) is not null))
-                yield return TypeReferenceFactory.Decompose(property.PropertyType).ElementType;
+                yield return property.PropertyType;
 
             foreach (var resultType in GetActivityResultTypes(activityType))
             {
-                yield return TypeReferenceFactory.Decompose(resultType).ElementType;
+                yield return resultType;
                 foreach (var property in resultType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                              .Where(property => property.GetCustomAttribute<OutputAttribute>(inherit: true) is not null))
-                    yield return TypeReferenceFactory.Decompose(property.PropertyType).ElementType;
+                    yield return property.PropertyType;
             }
         }
     }
@@ -218,8 +218,13 @@ public sealed class RegisterActivityTypesStartupTask : IStartupTask
         }
     }
 
-    private void TryRegister(Type elementType)
+    private void TryRegister(Type type)
     {
+        // A type reference names the innermost element of a collection, such as Parcel of a list of lists of parcels.
+        var elementType = type;
+        while (TypeReferenceFactory.Decompose(elementType) is { Kind: not CollectionKind.Single } collection)
+            elementType = collection.ElementType;
+
         // Open generic parameters and similar exotics have no stable FullName-based identity; skip them.
         if (elementType.IsGenericParameter || elementType.ContainsGenericParameters)
             return;

@@ -62,14 +62,14 @@ public sealed class MySqlEfSecretRepositoryTests(MySqlContainerFixture fixture)
         Assert.True(await context.Database.EnsureCreatedAsync());
 
         var repository = new EfSecretRepository(context);
-        var revisioned = Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
         var original = Secret("tenant-a", "payments.api", "alpha", "Finance");
         Assert.True(await repository.TryAddAsync(original));
         Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
         Assert.Equal("alpha", (await repository.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
 
-        original.DisplayName = "Payments API";
-        await repository.SaveAsync(original);
+        var renamed = (await repository.FindWithRevisionAsync("tenant-a", "payments.api"))!;
+        renamed.Secret.DisplayName = "Payments API";
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(renamed.Secret, renamed.Revision)).Status);
         var page = await repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest(search: "payments", scope: "FINANCE"));
         Assert.Equal("payments.api", Assert.Single(page.Items).Name);
         Assert.Equal("Payments API", page.Items[0].DisplayName);
@@ -83,16 +83,16 @@ public sealed class MySqlEfSecretRepositoryTests(MySqlContainerFixture fixture)
 
         await using var first = CreateContext(connectionString);
         await using var second = CreateContext(connectionString);
-        var firstRevision = await Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(new EfSecretRepository(first))
+        var firstRevision = await new EfSecretRepository(first)
             .FindWithRevisionAsync("tenant-a", "payments.api");
-        var secondRevision = await Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(new EfSecretRepository(second))
+        var secondRevision = await new EfSecretRepository(second)
             .FindWithRevisionAsync("tenant-a", "payments.api");
         firstRevision!.Secret.DisplayName = "First writer";
         secondRevision!.Secret.DisplayName = "Stale writer";
-        var firstResult = await Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(new EfSecretRepository(first))
-            .SaveWithRevisionAsync(firstRevision.Secret, firstRevision.Revision);
-        var staleResult = await Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(new EfSecretRepository(second))
-            .SaveWithRevisionAsync(secondRevision.Secret, secondRevision.Revision);
+        var firstResult = await new EfSecretRepository(first)
+            .SaveAsync(firstRevision.Secret, firstRevision.Revision);
+        var staleResult = await new EfSecretRepository(second)
+            .SaveAsync(secondRevision.Secret, secondRevision.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, firstResult.Status);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, staleResult.Status);
         Assert.Equal("First writer", (await repository.FindAsync("tenant-a", "payments.api"))!.DisplayName);

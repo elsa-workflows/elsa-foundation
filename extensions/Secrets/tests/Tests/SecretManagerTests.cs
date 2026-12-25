@@ -271,7 +271,7 @@ public sealed class SecretManagerTests : IDisposable
     [Fact]
     public async Task Resolve_Secret_With_No_Active_Version_Returns_Inactive()
     {
-        await _repository.SaveAsync(new Secret
+        await _repository.TryAddAsync(new Secret
         {
             TenantId = TenantId,
             Name = "empty.secret",
@@ -289,7 +289,7 @@ public sealed class SecretManagerTests : IDisposable
     [Fact]
     public async Task Resolve_Expired_Latest_Active_Version_Does_Not_Fallback()
     {
-        await _repository.SaveAsync(new Secret
+        await _repository.TryAddAsync(new Secret
         {
             TenantId = TenantId,
             Name = "expiring.secret",

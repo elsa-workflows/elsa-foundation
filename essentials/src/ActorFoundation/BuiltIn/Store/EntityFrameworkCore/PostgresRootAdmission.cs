@@ -67,7 +67,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         (await AdmitCoreAsync(tenant, operation, spec, due, keepFor, null, cancellationToken))!;
 
     /// <summary>
-    /// A root start that holds its caller (<see cref="RootCapabilities.ReplyProtocol"/>): the
+    /// A root start that holds its caller: the
     /// creator carries the request's reply route, and the owner answers the caller on the start as it answers one on a direct
     /// input. A repeat of the operation returns the root that operation started, as a start does, and attaches this caller
     /// to nothing. Null when the request's deadline has passed by database time: nothing is admitted.

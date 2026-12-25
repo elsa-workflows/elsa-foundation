@@ -9,24 +9,25 @@ public sealed class InMemorySecretRepository : ISecretRepository
 
     // The secret holding each tenant's name, and beside it every secret deleted under that name, by id. A soft delete
     // moves a secret from the first to the second, which frees the name while the deleted secret keeps its history.
-    private readonly Dictionary<string, Secret> _secrets = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Dictionary<string, Secret>> _deleted = new(StringComparer.Ordinal);
+    // Only copies go in and come out, so a stored secret never changes.
+    private readonly Dictionary<string, SecretRevisionedRecord> _secrets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, SecretRevisionedRecord>> _deleted = new(StringComparer.Ordinal);
 
-    public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default)
+    public async ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) =>
+        (await FindWithRevisionAsync(tenantId, normalizedName, cancellationToken))?.Secret;
+
+    public ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default)
     {
         ValidateTenantId(tenantId);
         SecretNameConstraints.Validate(normalizedName);
         var key = Key(tenantId, normalizedName);
         lock (_gate)
         {
-            if (_secrets.TryGetValue(key, out var secret))
-                return new(secret);
-
-            // No secret holds the name: the deleted one with the greatest id (for generated ids, the latest created)
+            // When no secret holds the name, the deleted one with the greatest id (for generated ids, the latest created)
             // still tells a deleted secret from one that never existed.
-            return new(_deleted.TryGetValue(key, out var deleted)
-                ? deleted.Values.MaxBy(candidate => candidate.Id, StringComparer.Ordinal)
-                : null);
+            var stored = _secrets.GetValueOrDefault(key)
+                ?? _deleted.GetValueOrDefault(key)?.Values.MaxBy(candidate => candidate.Secret.Id, StringComparer.Ordinal);
+            return new(stored is null ? null : stored with { Secret = stored.Secret.Copy() });
         }
     }
 
@@ -41,7 +42,7 @@ public sealed class InMemorySecretRepository : ISecretRepository
 
         Secret[] snapshot;
         lock (_gate)
-            snapshot = [.. _secrets.Values, .. _deleted.Values.SelectMany(deleted => deleted.Values)];
+            snapshot = [.. _secrets.Values.Concat(_deleted.Values.SelectMany(deleted => deleted.Values)).Select(stored => stored.Secret)];
 
         var filtered = snapshot.Where(secret => string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal));
         if (request.Status is not null)
@@ -79,51 +80,58 @@ public sealed class InMemorySecretRepository : ISecretRepository
             .ThenBy(secret => secret.Status == SecretStatus.Deleted)
             .ThenBy(secret => secret.Id, StringComparer.Ordinal)
             .ToArray();
-        var items = ordered.Skip(request.Skip).Take(request.Take).ToArray();
+        var items = ordered.Skip(request.Skip).Take(request.Take).Select(secret => secret.Copy()).ToArray();
         return ValueTask.FromResult(new SecretRepositoryPage(items, ordered.LongLength));
     }
 
     public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(secret);
-        var key = Key(secret.TenantId, secret.Name);
+        var added = NewRecord(secret);
         lock (_gate)
-        {
-            if (secret.Status == SecretStatus.Deleted)
-                return new(Deleted(key).TryAdd(secret.Id, secret));
-
-            // Only the secret holding the name refuses a new one; secrets deleted under it do not.
-            return new(_secrets.TryAdd(key, secret));
-        }
+            return new(TryAdd(added));
     }
 
-    public ValueTask SaveAsync(Secret secret, CancellationToken cancellationToken = default)
+    public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(secret);
         var key = Key(secret.TenantId, secret.Name);
+        var saved = NewRecord(secret);
         lock (_gate)
         {
-            if (secret.Status != SecretStatus.Deleted)
-            {
-                _secrets[key] = secret;
-                return ValueTask.CompletedTask;
-            }
+            if (expectedRevision is null)
+                return new(TryAdd(saved) ? Saved() : Conflict());
+            if (!_secrets.TryGetValue(key, out var holder))
+                return new(new SecretRevisionSaveResult(SecretRevisionSaveStatus.NotFound));
+            if (!string.Equals(holder.Revision, expectedRevision, StringComparison.Ordinal))
+                return new(Conflict());
 
-            // Deleting frees the name, unless another secret holds it by now: saving an earlier secret's deleted copy
-            // never removes its successor.
-            if (_secrets.TryGetValue(key, out var holder) && string.Equals(holder.Id, secret.Id, StringComparison.Ordinal))
-                _secrets.Remove(key);
-            Deleted(key)[secret.Id] = secret;
+            // Taking the old state out first is what frees the name when the secret is saved as deleted.
+            _secrets.Remove(key);
+            if (TryAdd(saved))
+                return new(Saved());
+            _secrets[key] = holder;
+            return new(Conflict());
         }
 
-        return ValueTask.CompletedTask;
+        SecretRevisionSaveResult Saved() => new(SecretRevisionSaveStatus.Saved, saved.Revision);
+        static SecretRevisionSaveResult Conflict() => new(SecretRevisionSaveStatus.Conflict);
     }
 
-    private Dictionary<string, Secret> Deleted(string key)
+    /// <summary>A copy under a new revision. Made before anything stored changes, because copying can throw.</summary>
+    private static SecretRevisionedRecord NewRecord(Secret secret) => new(secret.Copy(), Guid.NewGuid().ToString("N"));
+
+    /// <summary>Stores the record, or nothing when another secret has the place.</summary>
+    private bool TryAdd(SecretRevisionedRecord record)
     {
+        var secret = record.Secret;
+        var key = Key(secret.TenantId, secret.Name);
+        if (secret.Status != SecretStatus.Deleted)
+            return _secrets.TryAdd(key, record);
+
         if (!_deleted.TryGetValue(key, out var deleted))
-            _deleted[key] = deleted = new Dictionary<string, Secret>(StringComparer.Ordinal);
-        return deleted;
+            _deleted[key] = deleted = new Dictionary<string, SecretRevisionedRecord>(StringComparer.Ordinal);
+        return deleted.TryAdd(secret.Id, record);
     }
 
     private static string Key(string tenantId, string name) => $"{tenantId.Length}:{tenantId}{name.ToLowerInvariant()}";

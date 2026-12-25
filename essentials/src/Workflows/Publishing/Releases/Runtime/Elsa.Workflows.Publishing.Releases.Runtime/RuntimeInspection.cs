@@ -160,9 +160,6 @@ internal sealed class RuntimeInspection(ReleaseMemberKey member, RuntimeCaptured
             }
             else if (!Intrinsic(node)) Site(node, origin, null, ReleaseRuntimeSiteKinds.Descriptor, node.Descriptor.ConsumerKey);
             if (node.Structure is { } structure) Site(node, origin, null, ReleaseRuntimeSiteKinds.Structure, structure.Kind);
-            foreach (var slot in node.ChildSlots)
-                if (slot.OperatorSchedulingCapability is { } capability)
-                { Require("operator-policy", capability.PolicyKey, "exact", capability.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)); Site(node, origin, slot.Name, ReleaseRuntimeSiteKinds.Operator, capability.PolicyKey); }
             ChildControl(node, origin);
             foreach (var (key, value) in node.Metadata)
             {
