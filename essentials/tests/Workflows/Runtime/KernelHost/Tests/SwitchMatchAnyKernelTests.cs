@@ -137,20 +137,6 @@ public sealed class SwitchMatchAnyKernelTests
     }
 
     [Fact]
-    public void A_connection_to_a_node_the_flowchart_does_not_have_is_refused()
-    {
-        var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
-        {
-            startNodeId = "first",
-            connections = new[] { new { source = new { nodeId = "first", port = "Done" }, target = new { nodeId = "missing" } } }
-        }), slots: [Slot("Flowchart.Activities", [WriteLine("first", Literal("text", "f"))])]);
-
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(flow)));
-
-        Assert.Contains("missing", refused.Message);
-    }
-
-    [Fact]
     public void A_case_with_an_empty_label_is_a_declared_outcome() =>
         Assert.Equal(["", "a"], ActivityOutcomeProjection.ForStructure(
             Structure("elsa.switch.structure", new { cases = new[] { new { match = "" }, new { match = "a" } } }, "2.0.0")));

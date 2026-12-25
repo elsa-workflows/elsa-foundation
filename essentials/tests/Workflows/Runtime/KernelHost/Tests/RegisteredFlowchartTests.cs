@@ -15,6 +15,18 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredFlowchartTests
 {
+    [Fact]
+    public void A_connection_to_a_node_it_does_not_have_is_refused()
+    {
+        var flow = Node("flow", Types.Flowchart,
+            structure: Structure("elsa.flowchart.structure", new { startNodeId = "first", connections = new[] { Edge("first", "Done", "missing") } }),
+            slots: [Slot("Flowchart.Activities", [WriteLine("first", Literal("text", "f"))])]);
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(flow)));
+
+        Assert.Contains("missing", refused.Message);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
