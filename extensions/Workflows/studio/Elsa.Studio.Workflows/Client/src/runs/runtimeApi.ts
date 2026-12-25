@@ -16,7 +16,6 @@ import { createWorkflowExecutionRequestInit } from "../run-workflow/workflowRunI
 import { mapWorkflowInstanceDetails } from "./workflowInstanceInspection";
 
 export const runtimeKeys = {
-  all: ["workflow-runtime"] as const,
   executables: ["workflow-runtime", "executables"] as const,
   instances: ["workflow-runtime", "instances"] as const,
   instance: (workflowExecutionId: string) => ["workflow-runtime", "instances", workflowExecutionId] as const,
