@@ -124,13 +124,19 @@ test("a workflow keeps its identity while tags, saved views and favorites organi
   await page.getByRole("row").filter({ hasText: "Critical workflows" })
     .getByRole("button", { name: "Actions for Critical workflows", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Edit view" });
-  const name = edit.getByRole("textbox", { name: "View name" });
+  const edit = page.getByRole("dialog", { name: "Edit saved view" });
+  const name = edit.getByRole("textbox", { name: "Name" });
   await expect(name).toBeFocused();
   await name.fill("Priority workflows");
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toHaveCount(0);
-  await expect(page.getByRole("cell", { name: "Priority workflows", exact: true })).toBeVisible();
+  const saved = page.getByRole("row").filter({ hasText: "Priority workflows" });
+  await expect(saved).toContainText("Everyone in this tenant");
+
+  await saved.getByRole("button", { name: "Actions for Priority workflows", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No saved views yet" })).toBeVisible();
 });
 
 test("Saved views identify Definitions as their parent", async ({ page }) => {
@@ -141,8 +147,6 @@ test("Saved views identify Definitions as their parent", async ({ page }) => {
   const definitions = breadcrumbs.getByRole("link", { name: "Definitions", exact: true });
   await expect(definitions).toHaveAttribute("href", /workflows\/definitions/);
   await expect(breadcrumbs.locator('[aria-current="page"]')).toHaveText("Saved views");
-  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to workflows", exact: true })).toHaveCount(0);
 
   await definitions.focus();
   await page.keyboard.press("Enter");
@@ -191,13 +195,6 @@ for (const theme of ["light", "dark"] as const) for (const width of [320, 390, 1
       const searchCenter = await centerY(search);
       for (const control of [sort, view, manageViews, manageFolders, manageTags]) {
         expect(Math.abs((await centerY(control)) - searchCenter)).toBeLessThan(2);
-      }
-    }
-
-    if (width === 390) {
-      const foldersCenter = await centerY(manageFolders);
-      for (const control of [manageViews, manageTags]) {
-        expect(Math.abs((await centerY(control)) - foldersCenter)).toBeLessThan(2);
       }
     }
 

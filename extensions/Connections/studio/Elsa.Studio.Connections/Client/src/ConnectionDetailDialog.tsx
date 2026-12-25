@@ -6,14 +6,13 @@ import { connectionSchemeLabel, ConnectionStatusBadge, connectionTypeLabel } fro
 
 export type ConnectionAction = "Test" | "Revoke" | "Delete" | "Edit";
 
-export function ConnectionDetailDialog({ connection, descriptors, busy, notification, onClose, onAction, restoreFocus }: {
+export function ConnectionDetailDialog({ connection, descriptors, busy, notification, onClose, onAction }: {
   connection: ConnectionMetadata;
   descriptors: ConnectionDescriptorsResponse | null;
   busy: ConnectionAction | null;
   notification: React.ReactNode;
   onClose(): void;
   onAction(action: ConnectionAction): void;
-  restoreFocus(): void;
 }) {
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const settings = Object.entries(connection.settings);
@@ -24,8 +23,7 @@ export function ConnectionDetailDialog({ connection, descriptors, busy, notifica
     size="wide" className="connections-detail-shell" dismissDisabled={!!busy} onClose={onClose} onCloseAutoFocus={event => {
       event.preventDefault();
       if (document.activeElement !== document.body) return;
-      if (opener?.isConnected && !opener.matches(":disabled")) opener.focus();
-      else restoreFocus();
+      opener?.focus();
     }}
     footer={<StudioDialogFooter cancelLabel="Close" onCancel={onClose} cancelDisabled={!!busy}
       leading={<>

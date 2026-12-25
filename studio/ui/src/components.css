@@ -64,6 +64,7 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   color: var(--studio-text);
   font-size: var(--studio-body-size);
   line-height: 1.5;
+  overflow-wrap: anywhere;
   padding: 9px 12px;
 }
 
@@ -80,7 +81,6 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--studio-space-2);
-  overflow-wrap: anywhere;
 }
 
 .studio-alert[data-tone="danger"] {

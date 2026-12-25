@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { WorkflowTagsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/tags/WorkflowTagsPage";
-import { WorkflowViewsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
+import { WorkflowViewsPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
@@ -222,8 +222,8 @@ function Library() {
       window.dispatchEvent(new PopStateEvent("popstate"));
     }} /></main>;
   }
-  if (path === "/workflows/views") return <main className="wf-page wf-page--definitions" style={{ height: "100vh", padding: 24 }}>
-    <WorkflowViewsRoute context={context} view="list" navigate={next => {
+  if (path === "/workflows/views") return <main style={{ height: "100vh", overflow: "auto", padding: 24 }}>
+    <WorkflowViewsPage context={context} navigate={next => {
       window.history.pushState({}, "", `${next}${window.location.search}`);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }} />

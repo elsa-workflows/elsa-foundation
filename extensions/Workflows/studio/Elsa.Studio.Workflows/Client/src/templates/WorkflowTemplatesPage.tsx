@@ -102,7 +102,6 @@ export function WorkflowTemplatesPage(props: Props) {
       await deleteWorkflowTemplate(context, template);
       // The refresh can fail, and must not leave the deleted template on screen.
       queryClient.setQueryData<typeof library.data>(queryKey, current => current && { ...current, templates: current.templates.filter(item => item.id !== template.id) });
-      searchInput.current?.focus();
       await library.refetch();
     }
     catch (error) { setError(`“${template.name}” could not be deleted. ${error instanceof Error ? error.message : String(error)}`); }

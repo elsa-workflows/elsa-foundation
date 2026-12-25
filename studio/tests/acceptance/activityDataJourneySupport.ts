@@ -5,6 +5,7 @@ import { createActivityDataResponseCollector } from "./activityDataResponseColle
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runRow } from "./runRow";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
@@ -307,13 +308,12 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const id = result.run.workflowExecutionId;
     await settleContext();
     await page.goto(studioBackendLink(page, `/workflows/instances?workflowExecutionId=${encodeURIComponent(id)}`));
-    const runName = new RegExp(`^Inspect workflow run ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `);
-    const row = page.getByRole("row", { name: runName });
+    const row = runRow(page, id);
     await expect(row).toHaveCount(1);
     await expect(row.getByText("Completed", { exact: true })).toBeVisible();
     await row.scrollIntoViewIfNeeded();
     await capture(page, info, `${name}-list`);
-    await row.getByRole("button", { name: runName }).click();
+    await row.getByRole("link").click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/workflows/instances/${encodeURIComponent(id)}`);
     // Phones open in Timeline; navigate to Diagram before keyboard-selecting the activity.
     if (page.viewportSize()!.width < 600) {

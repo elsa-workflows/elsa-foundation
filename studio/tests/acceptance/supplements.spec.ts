@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test, type Browser, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { isReadOnlyConsoleNegotiation } from "./consoleNegotiation.mjs";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runRow } from "./runRow";
 
 // Supplementary composed journeys for grouped navigation (#3863). Each runs once in its own project
 // (playwright.config.ts) against hosts and disposable stores tools/ux-acceptance/run.py owns.
@@ -379,12 +380,12 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     return response.ok() ? (await response.json()).instance.status as string : String(response.status());
   }, { timeout: 30_000 }).toMatch(/^(Running|Suspended)$/);
 
-  const rowAction = (view: Page) => view.getByRole("button", { name: `Actions for workflow run ${run}`, exact: true });
-  const row = (view: Page) => view.getByRole("row", { name: new RegExp(`^Inspect workflow run ${run} ·`) });
+  const row = (view: Page) => runRow(view, run);
+  const rowAction = (view: Page) => row(view).getByRole("button", { name: /^Actions for / });
   const detailActions = (view: Page) => view.getByRole("button", { name: "More run actions", exact: true });
   const cancel = (view: Page) => view.getByRole("menuitem", { name: "Cancel run", exact: true });
   async function openDetails(view: Page) {
-    await row(view).getByRole("button", { name: /^Inspect workflow run / }).click();
+    await row(view).getByRole("link").click();
     await expect(view).toHaveURL(new RegExp(`/workflows/instances/${run}(?:\\?|$)`));
     await expect(view.locator(".wf-detail-header__identity")).toContainText(/Running|Suspended/);
   }
@@ -408,8 +409,10 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     expect(await session.json()).toMatchObject({ status: "authenticated", subject: "history-qa-reader",
       permissions: expect.arrayContaining(["workflows/runtime:read", "workflows/activity-executions:inspect"]) });
     await expect(row(reader)).toBeVisible();
-    await expect(rowAction(reader)).toHaveCount(0);
-    await expect(reader.getByRole("checkbox", { name: `Select workflow run ${run}`, exact: true })).toHaveCount(0);
+    await expect(row(reader).getByRole("checkbox")).toHaveCount(0);
+    await rowAction(reader).click();
+    await expect(reader.getByRole("menuitem")).toHaveText(["Open executable"]);
+    await reader.keyboard.press("Escape");
     await capture(reader, info, "reader-run-list");
 
     await openDetails(reader);
