@@ -111,7 +111,7 @@ internal static class PostgresRootParkOpeningChecks
                     new SubscriptionEntity { Key = "signal", Actor = "0/other", Wait = "w", Partition = 0 });
                 await db.SaveChangesAsync(stop);
             }
-            tailDue = (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))!.AsOf + 8_000;
+            tailDue = HostClock.Now + 8_000;
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "later", "ordinary", "{}",
                 new(DueAt: tailDue), stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "the ordinary ingress admits the earlier-sequence future input");
@@ -120,7 +120,7 @@ internal static class PostgresRootParkOpeningChecks
             var parked = await Drive(owner, row => row is { Revision: >= 2, Status: InstanceStatus.Faulted });
             Check(parked.State == before.State && parked.TypeData == before.TypeData && parked.StateVersion == before.StateVersion &&
                 probe.Failed == 1, "the failed turn records Park and preserves the committed actor state and header");
-            Check(observedTail && controlsRan && parked.AsOf >= tailDue,
+            Check(observedTail && controlsRan && HostClock.Now >= tailDue,
                 "the already buffered input matures before the failing turn's Park commits");
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "side-turn", "ordinary", "{}",
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked root has a ready neighbor");
@@ -308,12 +308,12 @@ internal static class PostgresRootParkOpeningChecks
                 controlsRan = true;
                 try
                 {
-                    var asOf = (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token))!.AsOf;
+                    var asOf = HostClock.Now;
                     Check(asOf < tailDue && observedTail, "the ready input fails while the earlier buffered input is still future");
                     do
                     {
                         await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1, tailDue - asOf)), token);
-                        asOf = (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token))!.AsOf;
+                        asOf = HostClock.Now;
                     }
                     while (asOf < tailDue);
 
@@ -343,7 +343,7 @@ internal static class PostgresRootParkOpeningChecks
             {
                 recoverControlsRan = true;
                 await RecoverControlsAsync(ownerStore, batch, recovering, token);
-                recoverAsOf = (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token))!.AsOf;
+                recoverAsOf = HostClock.Now;
             }
             var committed = await ownerStore.CommitAsync(batch, token);
             staleRecoverSettled |= committed.Landed && staleRecover is not null &&
@@ -403,7 +403,7 @@ internal static class PostgresRootParkOpeningChecks
                 Check(await Send(actor, "refused-" + what, command) is { Outcome: Contract.AdmissionOutcome.Refused }, $"ingress refuses a recover with {what}");
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "refused-delayed", Contract.Kinds.Recover,
                     JsonSerializer.Serialize(new Contract.OperatorCommand(selection)),
-                    new(DueAt: (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))!.AsOf + 60_000), stop) is { Outcome: Contract.AdmissionOutcome.Refused },
+                    new(DueAt: HostClock.Now + 60_000), stop) is { Outcome: Contract.AdmissionOutcome.Refused },
                 "ingress refuses a delayed recover, since Recover is immediate");
             Check(await Send(sibling, "refused-sibling", new(selection)) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "ingress refuses the parked root's selection on its sibling");

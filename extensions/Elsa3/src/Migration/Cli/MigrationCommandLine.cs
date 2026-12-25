@@ -59,7 +59,7 @@ internal static class MigrationCommandLine
         var workflows = new Command("workflows", "Elsa 3 workflow definitions.")
         {
             Subcommand("inventory", MigrationCommand.Inventory, "Test-migrates an export on the migration host's committed composition."),
-            Subcommand("assess", MigrationCommand.Assess, "As inventory, with the migration host's local configuration sources and features.")
+            Subcommand("assess", MigrationCommand.Assess, "As inventory, with the migration host's local configuration sources and features. Your own features need a clone of elsa-foundation.")
         };
         var root = new RootCommand("The Elsa 3 workflows migration CLI.") { workflows };
 

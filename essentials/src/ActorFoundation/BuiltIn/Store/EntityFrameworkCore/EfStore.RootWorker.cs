@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -154,18 +155,26 @@ public sealed partial class EfStore
         if (actorIds.Count + references.Count == 0) return new(scope.FixedPartition, []);
         var ids = actorIds.ToArray();
         var refs = references.ToArray();
-        if (pinnedDb is not null) return await ReadWorkerRootsAsync(pinnedDb, scope, ids, refs, token);
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-        return await ReadWorkerRootsAsync(db, scope, ids, refs, token);
+        if (pinnedDb is not null)
+        {
+            await using var engine = EngineDialect.For(pinnedDb).Open(pinnedDb);
+            return await FindWorkerRootsAsync(engine, scope, ids, refs, token);
+        }
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await FindWorkerRootsAsync(snapshot.Engine, scope, ids, refs, token);
     }
 
-    private static async Task<WorkerRoots> ReadWorkerRootsAsync(KernelDb db, WorkerRoots scope, string[] ids, string[] refs,
+    private static async Task<WorkerRoots> FindWorkerRootsAsync(ActorFoundationDbContext engine, WorkerRoots scope, string[] ids, string[] refs,
         CancellationToken token)
     {
-        var found = await RootWorkerStatements.For(db).ReadRootsAsync(db, scope.FixedPartition, ids, refs, token);
-        if (found.Any(root => !scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
+        var found = await OwnedWorkflows.FindAsync(engine, scope.FixedPartition, ids, refs, token);
+        foreach (var root in found) RequireHome(scope, root);
         return new(scope.FixedPartition, found);
+    }
+
+    private static void RequireHome(WorkerRoots scope, WorkerRoot root)
+    {
+        if (!scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition) throw RootShape();
     }
 
     public bool CreationIdentityAvailable => _ordinaryRoots is not null;
@@ -175,54 +184,37 @@ public sealed partial class EfStore
         if (!postgres || Engine is not null || _ordinaryRoots is not null || requested.Count == 0)
             throw new InvalidOperationException("Bind a new PostgreSQL client to generated roots in one partition.");
         var references = requested.Select(r => r.Reference).ToArray();
-        var tenants = requested.Select(r => r.Tenant).ToArray();
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        var bindings = await RootWorkerStatements.For(db).BindRootsAsync(db, tenants, references, cancellationToken);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken);
+        var bindings = await OwnedWorkflows.FindAsync(snapshot.Engine, partition: null, [], references, cancellationToken);
         if (bindings.Count != requested.Count || !requested.ToHashSet().SetEquals(bindings.Select(r => (r.Tenant, r.Reference))) ||
             bindings.Any(r => r.Partition != bindings[0].Partition || new InstanceRef(r.Actor).Partition != r.Partition))
             throw new InvalidOperationException("The supplied roots must resolve exactly in their tenant and share one partition.");
         return InstallWorkerScope(new(bindings[0].Partition, bindings));
     }
 
-    internal sealed record WorkerRootLoad(string Tenant, string Reference, string Actor, int Partition, string Fingerprint,
-        string? Id, long Creation, string? State, byte[]? Wire, int? StateVersion, long? Revision, string? Header,
-        History? History, InstanceStatus? Status, bool? Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
-        string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
-
-    // An actor without a birth is absent, as a pending or retired one is: an owner can still remember an actor whose last rows are deleted.
-    private IReadOnlyList<InstanceRow> MaterializeWorkerRoots(WorkerRoots scope, IReadOnlyList<WorkerRootLoad> rows)
+    private async Task<IReadOnlyList<InstanceRow>> LoadWorkerRootsAsync(ActorFoundationDbContext engine, WorkerRoots scope, IReadOnlyCollection<string> ids,
+        CancellationToken token)
     {
-        var result = new List<InstanceRow>(rows.Count);
-        foreach (var row in rows)
+        var loaded = await OwnedWorkflows.LoadAsync(engine, scope.FixedPartition, [.. ids.Distinct(StringComparer.Ordinal)], token);
+        return [.. loaded.Select(row =>
         {
-            if (!scope.Includes(row.Partition) || new InstanceRef(row.Actor).Partition != row.Partition) throw RootShape();
-            if (row.Id is not { } id) continue;
-            if (row is not { State: { } state, StateVersion: { } version, Revision: { } revision, Header: { } header,
-                    History: { } history, Status: { } status, Suspended: { } suspended }) throw RootShape();
-            var binding = new WorkerRoot(row.Tenant, row.Reference, row.Actor, row.Partition, row.Fingerprint);
-            var physical = new PhysicalRoot(id, row.Creation, state, row.Wire, version, revision, header, history, status,
-                suspended, row.TerminalRevision, row.TerminalAt, row.AsOf, row.Jobs, row.NextJobGeneration, row.Fault, row.ParkAt,
-                row.Parent, row.Children);
-            result.Add(WorkerRow(binding, DecodePhysicalRoot(physical)));
-        }
-        return result;
+            RequireHome(scope, row.Root);
+            return WorkerRow(row.Root, row.Image);
+        })];
     }
 
     private InstanceRow WorkerRow(WorkerRoot root, RootImage image)
     {
         var jobs = JobRegistry.Read(image.Jobs);
-        // The initial staged SQLite worker persisted no generation on roots without jobs.
-        var generation = !postgres && image.Jobs is null ? image.NextJobGeneration ?? 0 : image.NextJobGeneration;
         var parked = image is { Status: InstanceStatus.Faulted, ParkAt: > 0, TerminalAt: null, TerminalRevision: null };
-        if (generation is not >= 0 || jobs.Count != 0 && image.Status != InstanceStatus.Running && !parked)
+        if (image.NextJobGeneration is not { } generation || generation < 0 || jobs.Count != 0 && image.Status != InstanceStatus.Running && !parked)
             throw RootShape();
         {
             var lastGeneration = -1L;
             var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var job in jobs)
             {
-                if (job.Generation <= lastGeneration || job.Generation >= generation.Value || !keys.Add(job.Key))
+                if (job.Generation <= lastGeneration || job.Generation >= generation || !keys.Add(job.Key))
                     throw RootShape();
                 lastGeneration = job.Generation;
             }
@@ -233,7 +225,7 @@ public sealed partial class EfStore
             ParentCreation: image.Parent is not null ? 1 : 0).WithFoundationState(image.State)
             with
             {
-                NextJobGeneration = image.NextJobGeneration ?? 0,
+                NextJobGeneration = generation,
                 FoundationDispatchHeader = new(root.Tenant, root.Reference, new(image.TypeData, image.Labels))
                 {
                     Terminal = image.TerminalRevision is { } revision && image.TerminalAt is { } at ? new(revision, at) : null
@@ -245,6 +237,7 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
         {
+            await using var engine = EngineDialect.For(db).Open(db);
             return await Mark(Seen, false) && await Mark(Trial, true);
 
             async Task<bool> Mark(IReadOnlyList<InboxKey> keys, bool trial)
@@ -259,7 +252,7 @@ public sealed partial class EfStore
                 {
                     var scope = group.Key;
                     var ids = group.Select(key => scope == RootTimedJobScope ? StoredJobId(key) : key.Id).ToArray();
-                    var count = await RootWorkerStatements.For(db).MarkAsync(db, Root, Epoch, trial, scope, ids, cancellationToken);
+                    var count = await OwnedWorkflows.MarkAsync(engine, Root, Epoch, trial, scope, ids, cancellationToken);
                     if (count != ids.Length) return false;
                 }
                 return true;
@@ -278,11 +271,10 @@ public sealed partial class EfStore
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
 
-    private sealed record RootCheckpoints(IReadOnlyList<QualifiedRootCheckpoint> Commands, IReadOnlyDictionary<string, long> Revisions,
-        IReadOnlySet<string> DeferredJournal,
-        bool SqliteRuntime)
-        : QualifiedRootCheckpoint(0)
+    private sealed record RootCheckpoints(IReadOnlyList<QualifiedRootCheckpoint> Commands) : QualifiedRootCheckpoint(0)
     {
+        internal IReadOnlyDictionary<string, long> Revisions { get; init; } = new Dictionary<string, long>();
+        internal IReadOnlySet<string> DeferredJournal { get; init; } = new HashSet<string>();
         internal IReadOnlyList<AuthoredRootPublication> Publications { get; init; } = [];
         internal override long RevisionFor(string actor) => Revisions[actor];
 
@@ -294,9 +286,8 @@ public sealed partial class EfStore
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
         {
-            if (db.Database.IsSqlite() != SqliteRuntime) return false;
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
-                return await RootCheckpointStatements.For(db).BindSharedInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
+                return await SharedStartWriter.TrySaveAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
             foreach (var command in Commands)
                 if (!await command.BindCheckpointAsync(db, cancellationToken)) return false;
             return true;
@@ -323,7 +314,7 @@ public sealed partial class EfStore
                 checkFence ? fences : null, token);
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
             var roots = new WorkerRoots(Scope.FixedPartition, matches);
-            var checkpoints = Store.WorkerCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition)), [], []);
+            var checkpoints = new RootCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition)));
             return (checkpoints, checkFence, fenceTime);
         }
 
@@ -491,15 +482,11 @@ public sealed partial class EfStore
         while (steps.TryPop(out var group))
         {
             var actors = group.Select(command => command.Stage.Actor).ToHashSet(StringComparer.Ordinal);
-            // A refused step before this one did not use its positions. Each start takes its journal position from
-            // where the fences stand now.
-            var next = current.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
-            var commands = group.Select(command => command with { Position = ++next[command.Stage.Partition] }).ToArray();
             var step = current with { Turns = [.. batch.Turns.Where(turn => actors.Contains(turn.Instance))] };
             Committed? result;
             try
             {
-                result = await CommitSharedInlineAsync(step, checkpoints with { Commands = commands, Publications = [] }, sentAt, token);
+                result = await CommitSharedInlineAsync(step, checkpoints with { Commands = group, Publications = [] }, sentAt, token);
             }
             catch (Exception error) when (landed is not null &&
                 error is not (OperationCanceledException or StoreException { Failure: Failure.Unknown }))
@@ -540,7 +527,7 @@ public sealed partial class EfStore
             // for starts refused during preparation. That commit checks the fences itself: when it lands the owner is
             // sound and the starts are refused, otherwise the owner gives up its generation.
             landed = await CommitAsync(current with { Turns = [] },
-                WorkerCheckpoints([], new(StringComparer.Ordinal), new(StringComparer.Ordinal)), sentAt, token);
+                new RootCheckpoints([]), sentAt, token);
             if (!landed.Landed) return landed;
         }
         if (sequences is not null)
@@ -690,14 +677,13 @@ public sealed partial class EfStore
                     (inlineRefusals ??= new(StringComparer.Ordinal)).Add(turn.Instance, new(InlineRootDisposition.Refused));
                     continue;
                 }
-                var position = ++positions[fence.Partition];
+                positions[fence.Partition]++;
                 var initial = (InlineRootCheckpoint)promotion.Checkpoint;
                 if (initial.Publications.Count != 0)
                     (publications ??= []).AddRange(initial.Publications);
                 turns.Add(promotion.JournalTurn!);
                 revisions.Add(turn.Instance, initial.JournalRevision);
-                deferred.Add(turn.Instance);
-                commands.Add(initial with { Position = position });
+                commands.Add(initial);
                 continue;
             }
             var root = roots.ForActor(turn.Instance);
@@ -734,12 +720,10 @@ public sealed partial class EfStore
             if (turn.FoundationRecordedValues is { } values)
                 commands.Add(new RecordedValuesCheckpoint(root, checkpoint.JournalRevision, values));
             if (turn.FoundationRetainedResponse is { } response)
-                commands.Add(checkpoint is RootRetirement retired
-                    ? new RetainedRootResponseCheckpoint(root, checked(retired.Current.Revision + 1), response, Retired: true)
-                    : new RetainedRootResponseCheckpoint(root, checkpoint.JournalRevision, response));
+                commands.Add(new RetainedRootResponseCheckpoint(root.Reference, response));
         }
         return (batch with { Turns = turns, Seen = [], Trial = [] },
-            WorkerCheckpoints(commands, revisions, deferred) with { Publications = publications ?? [] }, inlineRefusals);
+            new RootCheckpoints(commands) { Revisions = revisions, DeferredJournal = deferred, Publications = publications ?? [] }, inlineRefusals);
     }
 
     private static bool IsOrdinaryFirstTurn(TurnCommit turn) =>
@@ -777,9 +761,6 @@ public sealed partial class EfStore
         }
         return commands;
     }
-
-    private RootCheckpoints WorkerCheckpoints(IReadOnlyList<QualifiedRootCheckpoint> commands, Dictionary<string, long> revisions,
-        HashSet<string> deferred) => new(commands, revisions, deferred, SqliteRuntime: !postgres);
 
     private static bool InputsMatch(WorkerRoot root, TurnCommit turn) =>
         turn.Done.All(k => k.Scope == InboxKey.FoundationOccurrenceScope && root.Owns(k)) &&
@@ -994,8 +975,7 @@ public sealed partial class EfStore
         var db = pinnedScope ?? owned!;
         await using var pinned = owned is null ? null : await BeginPinnedRootOperationAsync(owned, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
-        var messages = RootSelfIssuer is not null ? RootWorkerStatements.For(db).TurnInputs(db) : db.Messages;
-        var records = await messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
+        var records = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
         var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
@@ -1039,8 +1019,11 @@ public sealed partial class EfStore
             row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
             jobState: jobState, terminalGrowth: header.TerminalGrowth), wires);
 
-        Task<RootImage?> ReadCurrentRootAsync() => pinnedScope is null
-            ? ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken)
-            : ReadFirstRootImageAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken);
+        async Task<RootImage?> ReadCurrentRootAsync()
+        {
+            if (pinnedScope is null) return await ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken);
+            await using var engine = EngineDialect.For(pinnedScope).Open(pinnedScope);
+            return await ReadFirstRootAsync(engine, root.Tenant, root.Reference, cancellationToken);
+        }
     }
 }

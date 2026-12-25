@@ -55,6 +55,23 @@ describe("auth React SDK", () => {
     await unmount();
   });
 
+  it("doesn't announce a sign-out when a refresh finds the session ended, so recovery drafts survive", async () => {
+    const manager = stubManager(authenticatedSession());
+    manager.refresh = vi.fn(async (): Promise<AuthSession> => ({ status: "anonymous", roles: [], permissions: [] }));
+    const listener = vi.fn();
+    window.addEventListener(authSessionEndedEvent, listener);
+    const { container, unmount } = renderWithAuth(manager, <><RefreshButtonProbe /><SessionProbe /></>);
+    await flushPromises();
+
+    flushSync(() => container.querySelector("button")!.click());
+    await flushPromises();
+
+    expect(container.textContent).toContain("anonymous");
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener(authSessionEndedEvent, listener);
+    await unmount();
+  });
+
   it("exposes normalized session, permissions, and capabilities through hooks", async () => {
     const manager = stubManager(authenticatedSession());
     const { container, unmount } = renderWithAuth(manager, <AuthProbe />);

@@ -3,16 +3,25 @@
 The pipeline of the Elsa 3 workflows migration CLI ([spec 1237](../../../../../specs/1237-elsa3-migration-cli/spec.md)).
 It test-migrates an Elsa 3 export on the composition of the [Elsa 3 migration host](../../../../../server/apps/Elsa.Migration.Host/README.md),
 writes a redacted report, and writes the published result as a `migrated/` folder the host loads. The console project
-[`Elsa3.Migration.Cli`](../Cli) is its only caller; this library is never a package.
+[`Elsa3.Migration.Cli`](../Cli) is its only caller
+and ships this library in its tool package.
 
 ## Commands
 
-Run from a clone, at the repository root:
+Install the .NET tool. The [Essentials image](../../../../../docker/profiles/essentials/converted-workflows.md) loads
+what it writes:
 
 ```bash
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>] [--also-as-workflow <id>]...
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>] [--also-as-workflow <id>]...
+dotnet tool install Elsa3.Migration.Cli --global --prerelease \
+  --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
 ```
+
+```bash
+elsa3-migration workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>] [--also-as-workflow <id>]...
+elsa3-migration workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>] [--also-as-workflow <id>]...
+```
+
+In a clone, `dotnet run --project extensions/Elsa3/src/Migration/Cli --` runs the same commands.
 
 - `<export>` is an Elsa 3 export: a folder, searched recursively for `*.json`, or a `.zip`.
 - `--out` defaults to `elsa3-migration-out` in the current directory. Only `report.json`, `report.html` and
@@ -53,6 +62,8 @@ Neither command takes the command line's arguments into the host's configuration
 the current directory.
 
 ## Your own features (`assess`)
+
+This needs a clone, because your features are compiled into the CLI.
 
 1. Add your Elsa 4 feature project as a project reference of `server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj`.
    The CLI references the host, so your project is part of the CLI's build and its features are found the way the host

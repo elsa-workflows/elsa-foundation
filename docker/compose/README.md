@@ -104,8 +104,8 @@ modules use the same Workbench database. Keep its named data volume when replaci
 Existing Elsa 3 instances continue on Elsa 3. This process imports definitions and the supported
 dependencies they need.
 
-Use both Compose files for `down` as well. The standalone [Elsa 3 import image](../profiles/elsa3-import/migrated-files.md#get-the-image)
-serves the import API. Use the Workbench override for the authenticated Studio journey.
+Use both Compose files for `down` as well. To convert a whole export with a command-line tool and run the result on the
+Essentials image instead, see [Run converted Elsa 3 workflows](../profiles/essentials/converted-workflows.md).
 
 ### With the Docker CLI
 

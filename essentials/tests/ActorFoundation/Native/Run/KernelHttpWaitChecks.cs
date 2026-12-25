@@ -266,7 +266,7 @@ internal static class KernelHttpWaitChecks
             return new(owner, ingress, foundation.CreateReads(), foundation.ReadClockAsync, ct => EventCountAsync(Open, ct), () => true);
         }
 
-        long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long Now() => HostClock.Now;
         var memory = new InMemoryStore(1, Now);
         var pending = new Requests(node);
         var worker = new Worker(node, 0, memory, new ActorAdapter(memory, model, (pending, node)),

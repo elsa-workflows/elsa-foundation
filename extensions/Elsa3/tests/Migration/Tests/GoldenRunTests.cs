@@ -45,7 +45,7 @@ public sealed class GoldenRunTests
         var (_, inProcessOutput) = await FixtureRun.RunAsync(host, output: Path.Combine(host.Root, "in-process"));
         var workingFolder = Path.Combine(host.Root, "cli");
         Directory.CreateDirectory(workingFolder);
-        var hostData = Path.Combine(Cli.CliHostWiring.Create().HostProjectFolder, "data");
+        var hostData = Path.Combine(Cli.CliHostWiring.Create().SettingsFolder, "data");
         var hostDataExisted = Directory.Exists(hostData);
 
         var start = new ProcessStartInfo("dotnet")

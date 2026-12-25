@@ -4,9 +4,9 @@ A profile runs `Elsa.Foundation.Host.dll`. `packages.txt` selects the NuGet pack
 
 | Profile | Intended use |
 | --- | --- |
-| [Essentials](essentials/README.md) | The published server Essentials composition, including the shared token store, package registry, standard Production overlays, and a writable add-on feed. |
+| [Essentials](essentials/README.md) | The published server Essentials composition, including the shared token store, package registry, standard Production overlays, and a writable add-on feed. It can [run converted Elsa 3 workflows](essentials/converted-workflows.md). |
 | [Core](core/shells.json) | Design, publish and start a workflow explicitly with local identity, SQLite and JavaScript expressions on Actor Foundation. Core installs no HTTP or scheduling triggers, User Tasks or Forms. It is not published: build it from your checkout. |
-| [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. It is not published: build it from your checkout. Native and Flowchart consumers execute on the built-in Actor Foundation. The same image can [run already-converted Elsa 4 files](elsa3-import/migrated-files.md) from a read-only `migrated/` mount. |
+| [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. It is not published: build it from your checkout. Native and Flowchart consumers execute on the built-in Actor Foundation. |
 | [Archived Full](full-compatibility.md) | The published classic server composition for deployments that still need the previous runner. Use its exact image and matching deployment data. |
 
 ## Build Essentials from your checkout

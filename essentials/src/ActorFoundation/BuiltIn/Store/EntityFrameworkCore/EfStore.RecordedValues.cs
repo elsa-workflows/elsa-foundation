@@ -2,7 +2,6 @@ using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
-using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -15,15 +14,8 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            var dialect = EngineDialect.For(db);
-            await using var engine = dialect.Open(db);
-            // The values belong to the checkpoint that this transaction wrote: they get its end, or the time now while the run goes on.
-            var checkpoint = await engine.Set<StoredActor>()
-                .Where(row => row.Id == Root.Actor && row.Partition == Root.Partition && row.Tenant == Root.Tenant && row.Reference == Root.Reference &&
-                    row.Revision == Revision && !row.Retired)
-                .Select(row => new { EndedAt = row.TerminalRevision == row.Revision ? row.TerminalAt : null }).SingleOrDefaultAsync(token);
-            if (checkpoint is null) return false;
-            var recordedAt = checkpoint.EndedAt ?? await dialect.ReadTimeAsync(db, token);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var recordedAt = db.FencedAt;
             engine.AddRange(Values.Select((value, index) => new RecordedValueEntity
             {
                 Tenant = Root.Tenant, Reference = Root.Reference, Revision = Revision, Ordinal = index + 1, Kind = (int)value.Kind, Key = value.Key,

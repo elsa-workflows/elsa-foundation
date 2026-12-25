@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ActivityCatalogItem, WorkflowDraft } from "../../workflow-model/workflowTypes";
 import { resolveScope, type ScopeFrame } from "../../workflow-model/workflowAdapter";
+import type { BrowserStorageScope } from "../../shared/browserStorageScope";
 import type { WorkflowDraftRecipe } from "../workflowDocument";
 import {
   canAddCopies,
@@ -16,7 +17,6 @@ import {
   currentActivityClipboardTabId,
   readActivityCopyOrigin,
   rememberActivityCopyOrigin,
-  type ActivityClipboardScope,
   type ActivityCopyOrigin
 } from "./activityClipboardOrigin";
 
@@ -32,7 +32,7 @@ interface ActivityClipboardParams {
   select(selectedNodeId: string | null): void;
   setStatus(value: string): void;
   /** The backend and principal whose copy record this editor reads and writes. */
-  storageScope?: ActivityClipboardScope;
+  storageScope?: BrowserStorageScope;
 }
 
 // Why a paste without copied activities of its own did nothing, or null when the last copy is this tab's own copy of this

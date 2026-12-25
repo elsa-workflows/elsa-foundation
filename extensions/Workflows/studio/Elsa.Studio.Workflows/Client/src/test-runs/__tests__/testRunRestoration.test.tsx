@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.stubGlobal("crypto", undefined);
   api.read.mockResolvedValue(view);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
-  props = { context, definitionId: "definition", draft, testRun: null, onRestore: restored };
+  props = { context, storageScope: { backend: context.baseUrl, subject: "author-1", tenantId: "tenant-1" }, definitionId: "definition", draft, testRun: null, onRestore: restored };
 });
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sessionStorage.clear(); });
 
@@ -50,6 +50,13 @@ it("stores references and an opaque digest, then reauthorizes the same run after
   expect(api.read).toHaveBeenCalledTimes(1); expect(api.read).toHaveBeenCalledWith(context, "test");
   expect(restored).toHaveBeenCalledWith({ view, snapshot: draft, draftSignature: getDraftSignature(draft), endpointContext: context });
   expect(restored.mock.calls[0][0].snapshot).not.toBe(draft);
+});
+
+it.each([{ subject: "author-2" }, { tenantId: "tenant-2" }])("doesn't offer the run to another identity in the same browser tab: %o", async other => {
+  await saveReceipt();
+  flushSync(() => root.unmount()); root = createRoot(container);
+  render({ storageScope: { ...props.storageScope!, ...other } });
+  expect(current.receipt).toBeNull();
 });
 
 it("does not relabel a changed saved draft as the executed snapshot", async () => {

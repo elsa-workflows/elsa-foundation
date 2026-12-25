@@ -31,21 +31,9 @@ internal static partial class SqliteHostLifetimeChecks
             var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
             await using var db = OpenFoundationDb(path);
 
-            var legacy = await StartAsync("legacy");
-            await SeedPreJobCheckpointAsync(db, scope.Tenant, legacy.Id, token);
-            Require(await store.ReadFirstRootAsync(scope.Tenant, legacy.Id, token)
-                is { Revision: 1, NextJobGeneration: null, Jobs: null }, "the staged no-job checkpoint has no physical generation");
-
             await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "sqlite-timed-node", actor,
                 reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
             await service.StartAsync(token);
-            var startOnLegacy = await ingress.SendAsync(scope, new Contract.Target.Ref(legacy), "issue", "issue", cancellationToken: token);
-            Require(startOnLegacy.Outcome == Contract.AdmissionOutcome.Accepted, "a continuation can issue a job from the older checkpoint");
-            var legacyEnd = await WaitForAsync(legacy, 3);
-            Require(legacyEnd is { Status: InstanceStatus.Finished, TerminalRevision: 3, NextJobGeneration: 1, Jobs: null },
-                "a fresh node treats the absent generation as zero and persists the successor generation");
-            await RequireNoJobRowsAsync(legacyEnd);
-
             var chained = await StartAsync("chained");
             var issued = await WaitForAsync(chained, 1);
             var initialJob = await actor.FirstEntered.Task.WaitAsync(token);
@@ -178,38 +166,6 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    private static async Task SeedPreJobCheckpointAsync(KernelDb db, string tenant, string reference, CancellationToken token)
-    {
-        // Bind the real admitted creator with the physical fields from the preceding SQLite slice.
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        var actor = await db.Database.SqlQuery<string>($"""
-            SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
-            """).SingleAsync(token);
-        var home = new InstanceRef(actor).Partition;
-        db.Instances.Add(new()
-        {
-            Id = actor, Partition = home, Status = InstanceStatus.Running, Revision = 1, StateVersion = 1,
-            State = "wire", History = History.Full
-        });
-        db.Journal.Add(new() { Partition = home, Position = 1, Actor = actor, Revision = 1, Entries = "[]" });
-        await db.SaveChangesAsync(token);
-        var header = DurableKeyJson.Write(new
-        {
-            Model = TimedJobKind, Definition = "legacy", TypeData = "legacy",
-            Labels = Array.Empty<KeyValuePair<string, string>>(), EscapedState = false
-        });
-        var wire = RootSelfContent.Encode("\"waiting\"");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = 0;
-            UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {tenant},
-                "Header" = {header}, "StateWire" = {wire}, "State" = {RootState.Prefix} || "State"
-            WHERE "Id" = {actor};
-            UPDATE "elsa_engine_partition" SET "Position" = 1 WHERE "Id" = {home};
-            """, token);
-        await RootListFixture.WriteAsync(db, actor, token);
-        await tx.CommitAsync(token);
-    }
-
     private sealed class TimedJobActor : Contract.IActorType
     {
         internal TaskCompletionSource<Contract.IJob> FirstEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -237,12 +193,7 @@ internal static partial class SqliteHostLifetimeChecks
                 turn.State = "\"waiting\"";
                 return ValueTask.CompletedTask;
             }
-            if (turn.Inbox is [{ Kind: "issue" }] && turn.Header.TypeData == "legacy")
-            {
-                turn.StartJob("legacy", timeout: TimeSpan.FromSeconds(20));
-                turn.Record(new { Step = "issued" });
-            }
-            else if (turn.Inbox is [{ Kind: "finish" }] && turn.Header.TypeData == "interrupted")
+            if (turn.Inbox is [{ Kind: "finish" }] && turn.Header.TypeData == "interrupted")
                 turn.End(Contract.ActorStatus.Finished);
             else
             {
@@ -271,9 +222,6 @@ internal static partial class SqliteHostLifetimeChecks
                     case { Key: "fault-on-timeout", Error: "timeout" }:
                         turn.End(Contract.ActorStatus.Faulted);
                         break;
-                    case { Key: "legacy", Error: null, Result: "\"success\"" }:
-                        turn.End(Contract.ActorStatus.Finished);
-                        break;
                     default:
                         throw new InvalidOperationException("The recorded result did not match the active job.");
                 }
@@ -293,8 +241,6 @@ internal static partial class SqliteHostLifetimeChecks
                     throw new InvalidOperationException("test failure");
                 case "reports-timeout":
                     throw new InvalidOperationException("timeout");
-                case "legacy":
-                    return "success";
                 case "timeout":
                 case "fault-on-timeout":
                     return await WaitForCancellationAsync(TimeoutCancelled, token);

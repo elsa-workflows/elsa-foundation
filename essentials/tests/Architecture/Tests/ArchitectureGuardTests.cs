@@ -671,7 +671,7 @@ public sealed partial class ArchitectureGuardTests
         if (project.Name == "Elsa.Foundation.Host")
             return "server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
 
-        // The temporary Elsa 3 migration host (spec 1236), beside the other hosts; removed by the cleanup on #5800.
+        // The Elsa 3 migration host (spec 1236), beside the other hosts.
         if (project.Name == "Elsa.Migration.Host")
             return "server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj";
 

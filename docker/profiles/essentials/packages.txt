@@ -4,6 +4,7 @@ Elsa.Activities.Design.Api
 Elsa.Activities.Design.Persistence.EntityFrameworkCore
 Elsa.Activities.Design.Reconciliation
 Elsa.Activities.Design.Reconciliation.Clr
+Elsa.Activities.Design.Reconciliation.Json
 Elsa.Activities.DispatchWorkflow.Design
 Elsa.Activities.DispatchWorkflow.Runtime
 Elsa.Activities.Flowchart
@@ -47,6 +48,7 @@ Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore
 Elsa.Workflows.Design.Api
 Elsa.Workflows.Design.JavaScript
 Elsa.Workflows.Design.Persistence.EntityFrameworkCore
+Elsa.Workflows.Design.Reconciliation.Json
 Elsa.Workflows.Design.Validations
 Elsa.Workflows.Publishing
 Elsa.Workflows.Publishing.Api

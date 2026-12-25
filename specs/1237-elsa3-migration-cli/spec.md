@@ -6,13 +6,14 @@
 
 **Input**: A test migration an engineer migrating from Elsa 3 runs on their own machine, as often as they like. It
 converts their Elsa 3 workflow export, runs the real Elsa 4 import and publish against a disposable in-memory database,
-and writes a complete report plus a folder of migrated Elsa 4 content. It runs from a clone of this repository, next
-to the Elsa 3 migration host of specification 1236, never publishes anywhere, and nothing it builds outlives the run.
+and writes a complete report plus a folder of migrated Elsa 4 content. It is a .NET tool, and also runs from a clone
+of this repository next to the Elsa 3 migration host of specification 1236. It never publishes anywhere, and nothing it
+builds outlives the run.
 
 ## Rule and boundary
 
 The CLI is a console project, `Elsa3.Migration.Cli`, at `extensions/Elsa3/src/Migration/Cli/`, with two commands,
-`workflows inventory` and `workflows assess`. The engineer runs it from their clone with
+`workflows inventory` and `workflows assess`. It ships as the .NET tool `elsa3-migration`. An engineer who adds their own features runs it from their clone with
 `dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export>`, and can debug it from the
 IDE like the migration host.
 
@@ -215,8 +216,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 
 - **FR-001**: The console project `Elsa3.Migration.Cli` at `extensions/Elsa3/src/Migration/Cli/` MUST offer
   `workflows inventory <export> [--out <dir>] [--all-versions]` and
-  `workflows assess <export> [--out <dir>] [--all-versions]`, run from the clone with
-  `dotnet run --project extensions/Elsa3/src/Migration/Cli -- <command>`.
+  `workflows assess <export> [--out <dir>] [--all-versions]`, as the .NET tool
+  `elsa3-migration`, and from a clone with `dotnet run --project extensions/Elsa3/src/Migration/Cli -- <command>`.
 - **FR-002**: The CLI MUST be a thin console entry over the tooling library `Elsa3.Migration.Tooling`
   (`extensions/Elsa3/src/Migration/Tooling/`), which holds the pipeline. It runs the pipeline in its own process and
   is debuggable from the IDE. It needs no separate process and no other command-line tool.
@@ -251,7 +252,7 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   the host discovers them. It calls both on an empty generic host (no default configuration sources), with the host
   folder as content root and the Development environment, that starts no web server, and composes one shell:
   - `inventory` composes the host's committed composition only: `appsettings*.json`, `shells.json` and
-    `shells.Development.json` from the host project folder, plus the Elsa 3 addition list. It ignores the engineer's
+    `shells.Development.json` as they ship beside the CLI, plus the Elsa 3 addition list. It ignores the engineer's
     local sources. Both commands share one build, so the host's CLR activity scan, which reads the build output
     folder, catalogs the CLR activities of every project the host references in both; what `inventory` leaves out is
     the local configuration: the features those sources enable and their settings;
@@ -262,8 +263,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
     engineer's host runs, plus the Elsa 3 additions.
 
   The CLI runs in the Development environment, the only one specification 1236 supports, so the host's committed
-  development keys apply. The host project folder and the addition list's folder (the CLI project folder) are fixed
-  when the CLI is built; there is no option to point elsewhere, and tests use an internal seam. The order is: the
+  development keys apply. The host's settings files and the addition list are read from beside the
+  CLI's assembly; there is no option to point elsewhere, and tests use an internal seam. The order is: the
   host's configuration layers, then the addition list, then the CLI's own run-override layer (the in-memory database
   of FR-009, the reconciliation inputs below, the Tasks setting that runs startup tasks only, and the file-system lock
   folder, when the host composes file-system locking, moved into the run's temporary folder), and only then the
@@ -484,9 +485,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
     startup, outside this method.
 
   It needs the migration host of specification 1236 implemented on the initiative branch.
-- **The migration host is temporary** (1236 Q12). #5800's app profiles replace it, and its cleanup removes
-  `apps/Elsa.Migration.Host`. The CLI's closure and configuration follow the host, so that cleanup must move the CLI's
-  reference and the two wiring calls to whatever replaces the host. The CLI is temporary in the same way.
+- **The migration host stays as long as the CLI does.** The tool package carries the host's composition, so removing
+  `Elsa.Migration.Host` first needs another home for the CLI's reference and the two wiring calls.
 - **Converter diagnostics this specification relies on.** The converter maps a direct call of an Elsa 3 global to the
   registered prefixed host function that carries the same member name (direct calls only), and diagnoses unregistered
   variable types. Its storage-driver change reports `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` and

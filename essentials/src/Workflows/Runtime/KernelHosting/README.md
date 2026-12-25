@@ -20,15 +20,14 @@ Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given
 
 A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The kernel needs a direct session for other reasons too: advisory locks and notifications.
 
-A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Three groups of them have one good plan whatever the array holds, and their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`):
+A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Two groups of them have one good plan whatever the array holds, and their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`):
 
-- the three statements of the one-transaction first turn, which seek each row by key; the setting is put back after them, because the transaction belongs to the Runtime store;
-- the load of actors that the owner runs in a transaction of its own, which also seeks by key;
+- the load of the actors that an owner works on, which seeks each by key;
 - the owner's poll, which takes its owned partitions and epochs as arrays and is the same statement for every owner. Its generic plan reads the same rows and pages as a custom one (`pg-root-poll-plan`), and planning it took 7.5 ms against 0.2 ms of execution. The setting stays on for the rest of the poll's transaction, whose reads after the poll seek by key: the load of the polled actors, and the Park facts of an operator message.
 
 Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
 
-Not covered: the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
+The statements of the owner's commit take every value as a parameter. Their text depends only on the number of rows, which is 1, 2 or 4, and more rows are one JSON parameter. So PostgreSQL keeps their plans too.
 
 ## Background jobs
 
@@ -61,7 +60,7 @@ The owner never keeps such a start in memory for its wait, and Execute is never 
 Outcomes of an eligible start:
 
 - Committed: the run is recorded. It is finished, or it is Running and waits on its timer.
-- Not committed on the owner, with nothing recorded: Execute admits the same operation through durable admission, and that answer is returned. Causes: the publication was replaced or retracted before the commit locked it (durable admission then answers 409); the burst did not end in a shape the commit takes (finished with nothing sent, or waiting on one timer of its own), for example it faulted (durable admission runs it again and records the fault); the operation was admitted before (durable admission answers with the first run; Execute mints a new operation id per request today, so this needs a client idempotency key); the start was older than 10 seconds at the commit; the owner's node lease had lapsed in the database while its fence still held.
+- Not committed on the owner, with nothing recorded: Execute admits the same operation through durable admission, and that answer is returned. Causes: the publication was replaced or retracted before the commit locked it (durable admission then answers 409); the burst did not end in a shape the commit takes (finished with nothing sent, or waiting on one timer of its own), for example it faulted (durable admission runs it again and records the fault); the operation was admitted before (durable admission answers with the first run; Execute mints a new operation id per request today, so this needs a client idempotency key); the start was older than 10 seconds at the commit.
 - Unknown (504): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
 
 Both routes keep one receipt per operation id, so a repeated operation is answered with the first run whichever route each attempt takes. The first turn keeps its receipt for the same window as durable admission. A start that the owner answers `Refused` with an admission limit is not admitted durably: that refusal is the answer. `Unavailable` goes to durable admission, also when the cause is the tenant's rate on this route; durable admission applies its own limits.

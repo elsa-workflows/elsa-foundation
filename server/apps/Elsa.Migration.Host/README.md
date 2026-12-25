@@ -1,8 +1,9 @@
 # Elsa 3 migration host
 
-**Temporary local migration tool. Don't deploy it.** It is removed by the follow-up cleanup on
-[#5800](https://github.com/elsa-workflows/elsa-foundation/issues/5800), once a Docker app profile covers the Elsa 3
-import story. Spec: [1236](../../../specs/1236-elsa3-migration-host/spec.md).
+**Local migration tool. Don't deploy it.** Run converted workflows on the
+[Essentials image](../../../docker/profiles/essentials/converted-workflows.md) instead. This host is for porting your own
+activities in a clone, and the published conversion tool converts on its composition.
+Spec: [1236](../../../specs/1236-elsa3-migration-host/spec.md).
 
 The host runs the Elsa 4 workflows the migration CLI (spec 1237,
 [Elsa 3 workflows migration tooling](../../../extensions/Elsa3/src/Migration/Tooling/README.md)) writes to a `migrated/` folder. It composes only the

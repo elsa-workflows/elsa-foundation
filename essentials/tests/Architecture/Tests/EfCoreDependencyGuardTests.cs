@@ -42,7 +42,7 @@ public sealed class EfCoreDependencyGuardTests
     ];
 
     /// <summary>
-    /// <c>Elsa.Migration.Host</c>, the temporary Elsa 3 migration host (spec 1236, removed by the cleanup on #5800), compiles
+    /// <c>Elsa.Migration.Host</c>, the Elsa 3 migration host (spec 1236), compiles
     /// in the EF modules of the features it composes, the Data Protection key store and the OpenIddict token store with its
     /// in-memory demo store. It references no EF package itself: this closure is what those projects bring. No design-time
     /// package. Since main removed the old execution core the host composes the kernel engine, whose store package carries

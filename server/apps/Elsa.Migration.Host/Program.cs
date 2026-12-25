@@ -1,4 +1,4 @@
-// The temporary Elsa 3 migration host (spec 1236). Removed by the cleanup on #5800. Wiring: MigrationHost.cs.
+// The Elsa 3 migration host (spec 1236). Wiring: MigrationHost.cs.
 using Elsa.Migration.Host;
 
 var builder = MigrationHost.CreateBuilder(args);
