@@ -2099,6 +2099,26 @@ describe("activity property organization", () => {
     expect(document.activeElement).toBe(replacement);
   });
 
+  it("focuses the syntax picker when the new reference picker still loads its choices", async () => {
+    const container = renderPanel([input("Template", { isWrapped: true })], {
+      activity: activity({ template: { typeName: "System.String", expression: { type: "Literal", value: "" } } }),
+      expressionEditors: [{
+        id: "loading-variables",
+        supports: context => context.syntax === "Variable",
+        createDefaultValue: () => null,
+        surfaces: { inline: () => <select disabled /> }
+      }]
+    });
+
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger")!.click());
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>("[role='option']")].find(option => option.textContent === "Variable")!.click());
+    (document.activeElement as HTMLElement).blur();
+    await nextFrame();
+
+    expect(container.querySelector("select")?.disabled).toBe(true);
+    expect(document.activeElement).toBe(container.querySelector(".wf-syntax-picker-trigger"));
+  });
+
   it("keeps portable expression source and parameters when switching between text syntaxes", () => {
     const changes: ActivityNode[] = [];
     const source = "args.OrderId";
