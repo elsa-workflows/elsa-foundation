@@ -89,9 +89,6 @@ public static class PublicationFailureCodes
     /// <summary>The runtime activation coordinator refused to run the activation lifecycle.</summary>
     public const string PublicationActivationRefused = "publication_activation_refused";
 
-    /// <summary>A serving-projection intent could not be delivered.</summary>
-    public const string ProjectionDeliveryFailed = "projection_delivery_failed";
-
     /// <summary>A workflow publication policy is scoped to a different workflow definition than the one it was
     /// resolved for.</summary>
     public const string WorkflowPolicyMismatch = "workflow_policy_mismatch";

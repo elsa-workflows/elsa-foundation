@@ -206,7 +206,7 @@ public sealed class EfPublicationPolicyStore(
             TenantIdHash = EfPublishingStoreSupport.TenantHash(tenantId),
             DefaultAction = policy.DefaultAction.ToString(),
             DefaultSlotName = EfPublishingStoreSupport.Encode(policy.DefaultSlotName),
-            SchemaVersion = PublishingPolicyProjectionEfModule.SchemaVersion,
+            SchemaVersion = PublishingPolicyEfModule.SchemaVersion,
             Revision = policy.Revision,
             UpdatedAtUtcTicks = updated.UtcTicks,
             UpdatedAtOffsetMinutes = updated.OffsetMinutes
@@ -219,7 +219,7 @@ public sealed class EfPublicationPolicyStore(
         var updated = EfPublishingStoreSupport.DateTimeOffsetParts(policy.UpdatedAt);
         row.DefaultAction = policy.DefaultAction.ToString();
         row.DefaultSlotName = EfPublishingStoreSupport.Encode(policy.DefaultSlotName);
-        row.SchemaVersion = PublishingPolicyProjectionEfModule.SchemaVersion;
+        row.SchemaVersion = PublishingPolicyEfModule.SchemaVersion;
         row.Revision = policy.Revision;
         row.UpdatedAtUtcTicks = updated.UtcTicks;
         row.UpdatedAtOffsetMinutes = updated.OffsetMinutes;
@@ -229,8 +229,8 @@ public sealed class EfPublicationPolicyStore(
     {
         // Whether this build can read the row at all is settled before whether the row is consistent:
         // a row written by another module version may legitimately fail checks that describe this shape.
-        EfSchemaVersion.EnsureReadable(PublishingPolicyProjectionEfModule.Chain, row.SchemaVersion);
-        var policyKey = EfPublishingStoreSupport.DecodeValue(row.PolicyKey, PublishingPolicyProjectionEfModule.PolicyKeyMaximumLength, nameof(row.PolicyKey));
+        EfSchemaVersion.EnsureReadable(PublishingPolicyEfModule.Chain, row.SchemaVersion);
+        var policyKey = EfPublishingStoreSupport.DecodeValue(row.PolicyKey, PublishingPolicyEfModule.PolicyKeyMaximumLength, nameof(row.PolicyKey));
         var tenantId = EfPublishingStoreSupport.DecodeNullableIdentity(row.TenantId, nameof(row.TenantId));
         if (!StringComparer.Ordinal.Equals(row.TenantIdHash, EfPublishingStoreSupport.TenantHash(tenantId)) ||
             !StringComparer.Ordinal.Equals(row.Id, EfPublishingStoreSupport.PhysicalId(tenantId, policyKey)))

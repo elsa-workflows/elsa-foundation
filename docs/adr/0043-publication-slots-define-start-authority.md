@@ -61,7 +61,7 @@ accepted trigger work: authority captured while it holds, kept for exactly the a
 
 Convergence amendment (2026-10-01, #2193; revised for #2230). **Status: proposed, awaiting owner acceptance.** The
 durable projection intents described under "Projection intent makes cross-store activation durable" were never wired
-into the coordinator-based activation path, and their reconciler was removed. Projections follow the slot through
+into the coordinator-based activation path, and their reconciler, contract and table were removed. Projections follow the slot through
 `IWorkflowActivationCoordinator` instead, which moves a slot only through `IWorkflowActivationSwitch`. Each switch
 operation is one commit of the backend that owns the slot and its serving projections: one `RuntimeDbContext`
 transaction, or the in-memory stores' locks held together. Activation moves the slot by compare-and-swap, switches the
@@ -286,10 +286,10 @@ long-requested side-by-side scenario. Studio and other supported clients must pr
 show the resolved slot/action, require a name for coexistence, and surface Pending or Failed states.
 
 Runtime gains the durable activation-slot model and compare-and-swap persistence. Publishing gains
-publication, policy, trigger-claim, and projection-intent models. Trigger and schedule stores gain
+publication, policy, and trigger-claim models. Trigger and schedule stores gain
 publication-scoped operations, and providers must declare cardinality. Runtime persistence providers
 need unique slot identities and revisioned writes; Publishing persistence providers need versioned,
-restart-safe publication and intent processing.
+restart-safe publication processing.
 
 The activation path is more involved than append-only indexing, and temporarily prepared artifacts or
 projections may require reconciliation cleanup. In return, there is one auditable source of truth for

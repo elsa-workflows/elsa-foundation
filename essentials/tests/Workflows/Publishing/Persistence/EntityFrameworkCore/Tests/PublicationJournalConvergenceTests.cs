@@ -67,10 +67,11 @@ public sealed class PublicationJournalConvergencePostgreSqlTests(PublishingPostg
         var server = PublishingProviderContainerSupport.Require(fixture.IsAvailable, fixture.SkipReason, "PostgreSQL", () => fixture.ConnectionString);
         var provider = PublishingNativeProvider.PostgreSql;
         var prefix = $"elsa_journal_{Guid.NewGuid().ToString("N")[..12]}";
+        // Each scenario has databases of its own. Pools that outlive it add up to more connections than the server allows.
         var databases = new JournalDatabases(
             provider,
-            PublishingLedgerNativeProviderSmoke.WithDatabase(server, $"{prefix}_pub"),
-            PublishingLedgerNativeProviderSmoke.WithDatabase(server, $"{prefix}_rt"));
+            PublishingLedgerNativeProviderSmoke.WithDatabase(server, $"{prefix}_pub") + ";Pooling=False",
+            PublishingLedgerNativeProviderSmoke.WithDatabase(server, $"{prefix}_rt") + ";Pooling=False");
         await using (var context = provider.Publishing(databases.Publishing, []))
             await context.Database.EnsureCreatedAsync();
         await using (var context = provider.Runtime(databases.Runtime, []))
