@@ -883,6 +883,27 @@ public sealed class KernelCoordinatorTests
         Assert.Equal("second", Assert.Single(await host.Bindings.ListAllByActivationAsync(restored.ActiveActivationId!)).DefinitionId);
     }
 
+    /// <summary>The default coordinator stamps a scope on the source of a shared executable; a kernel host can restore that publication.</summary>
+    [Fact]
+    public async Task A_publication_with_a_scoped_source_is_activated_with_a_source_of_its_own()
+    {
+        using var host = new Host();
+        var executable = ExecutableOf("shared@1", "first", TimerWorkflow("PT1M"));
+        await host.Executables.SaveAsync(executable);
+        var now = host.Clock.GetUtcNow();
+        var reference = new WorkflowExecutableSourceReference("candidate", "shared@1", "definition", "second", "1", "second",
+            executable.Identity.DefinitionVersionId, executable.Identity.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published)
+        {
+            PublicationScope = new PersistenceScope(PersistenceScope.DefaultValue)
+        };
+
+        var activated = await host.Coordinator.ActivateMaterialAsync(new("second", (await host.Executables.FindMaterialAsync("shared@1"))!, reference,
+            KernelServing.DefaultSlotName, "second-1", WorkflowActivationSource.Publishing, 0));
+
+        Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
+        Assert.Null((await host.ReferenceAsync("second-1"))!.PublicationScope);
+    }
+
     [Fact]
     public async Task A_deactivation_whose_answer_is_lost_is_finished_as_one_that_committed()
     {

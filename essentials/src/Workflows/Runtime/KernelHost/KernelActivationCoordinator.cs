@@ -106,8 +106,11 @@ public sealed class KernelActivationCoordinator(
             return new(false, WorkflowActivationOutcome.Failed, await CurrentSlotAsync(command.WorkflowDefinitionId, command.SlotName),
                 Diagnostic: "The kernel serves native workflows only.", FailedStep: WorkflowActivationStep.Mapping);
 
-        return await ActivateAsync(new ActivationCandidate(PublishedIdentity(executable.Identity, reference), executable, reference, command.SlotName,
-            command.ActivationId, command.Source, command.ExpectedRevision, command.OwnershipIntent), cancellationToken);
+        // Only a store stamps a publication scope. A restored publication can carry the one its earlier source got from the
+        // default coordinator; the kernel mints an ordinary source, whose tenant the store checks.
+        return await ActivateAsync(new ActivationCandidate(PublishedIdentity(executable.Identity, reference), executable,
+            reference with { PublicationScope = null }, command.SlotName, command.ActivationId,
+            command.Source, command.ExpectedRevision, command.OwnershipIntent), cancellationToken);
     }
 
     private async ValueTask<WorkflowActivationResult> ActivateAsync(ActivationCandidate candidate, CancellationToken cancellationToken)
