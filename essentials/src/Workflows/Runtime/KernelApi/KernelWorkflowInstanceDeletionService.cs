@@ -36,7 +36,7 @@ internal sealed class KernelWorkflowInstanceDeletionService(
         }
         catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
         {
-            throw new TimeoutException("The deletion did not settle in time.", error);
+            throw Unsettled(error);
         }
     }
 
@@ -75,6 +75,8 @@ internal sealed class KernelWorkflowInstanceDeletionService(
                 return new WorkflowInstanceDeletionView(workflowExecutionId);
             }
             if (reply is { Error: "stale selection" or "parked" }) continue;
+            // The engine waits as long as this request does, so either can give up first. The command may already have been admitted.
+            if (reply is { Error: "timeout" }) throw Unsettled();
             if (reply is { Error: "protected" or "protection unavailable" or "park outstanding" })
                 throw new RuntimeRunDeletionRejectedSignal(StatusCodes.Status409Conflict,
                     "The run is retained or its deletion protection could not be verified.");
@@ -84,6 +86,8 @@ internal sealed class KernelWorkflowInstanceDeletionService(
 
         throw Changed();
     }
+
+    private static TimeoutException Unsettled(Exception? cause = null) => new("The deletion did not settle in time.", cause);
 
     private static RuntimeRunDeletionRejectedSignal Changed() => new(StatusCodes.Status409Conflict,
         "The run changed before deletion. Refresh its status and retry deletion.");
