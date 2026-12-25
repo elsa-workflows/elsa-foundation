@@ -137,8 +137,7 @@
           },
           "KernelActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
-          "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
-          "WorkflowsRuntimeRetainedAttention": {}
+          "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },
         "Configuration": {
           "WebRouting": {
