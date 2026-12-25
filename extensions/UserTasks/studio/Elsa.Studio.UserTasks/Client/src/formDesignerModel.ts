@@ -1,25 +1,13 @@
 import type { TaskField, TaskFieldDisplay, TaskForm } from "./taskApi";
 import { builtInTaskFieldControls, resolveTaskFieldControl, validateTaskFieldConfigurationShape, validateTaskFieldControlConfiguration, type TaskFieldControlSource } from "./fieldControls";
 
-export const taskFieldKinds = builtInTaskFieldControls.map(control => ({
-  kind: control.legacyKind!,
-  label: control.label,
-  fieldLabel: control.legacyKind === "multiline" ? "Long text field" : `${control.label} field`
-}));
-
-export type TaskFieldKind = typeof taskFieldKinds[number]["kind"];
+export const maximumFields = 100;
 
 let nextRowId = 0;
 
 export function createFieldRowId() {
   nextRowId++;
   return `form-field-${nextRowId}`;
-}
-
-export function createTaskField(kind: TaskFieldKind, fields: readonly TaskField[]): TaskField {
-  const control = builtInTaskFieldControls.find(item => item.legacyKind === kind);
-  if (!control) throw new Error(`No built-in field control is registered for “${kind}”.`);
-  return control.createField(fields) as TaskField;
 }
 
 export function duplicateTaskField(field: TaskField, fields: readonly TaskField[]): TaskField {
@@ -86,16 +74,6 @@ export function validateTaskFields(fields: readonly TaskField[], controls: TaskF
   });
 }
 
-export function validateTaskForm(form: Pick<TaskForm, "id" | "version" | "name" | "fields">, controls: TaskFieldControlSource = builtInTaskFieldControls): string[] {
-  const errors: string[] = [];
-  if (!form.id.trim()) errors.push("Form ID is required.");
-  if (!form.version.trim()) errors.push("Version is required.");
-  if (!form.name.trim()) errors.push("Form name is required.");
-  if (form.fields.length > 100) errors.push("A form can have at most 100 fields.");
-  errors.push(...validateTaskFields(form.fields, controls).flat());
-  return errors;
-}
-
 export function serializeTaskFormSource(form: TaskForm) {
   return JSON.stringify(form, null, 2);
 }
@@ -126,7 +104,7 @@ export function parseTaskFormSource(source: string, currentForm: TaskForm, contr
   if (typeof value.name !== "string") throw new Error("Form name must be a string.");
   if (value.description != null && (typeof value.description !== "string" || value.description.length > 2000)) throw new Error("Form description must be text of at most 2,000 characters.");
   if (!Array.isArray(value.fields)) throw new Error("Form fields must be an array.");
-  if (value.fields.length > 100) throw new Error("A form can have at most 100 fields.");
+  if (value.fields.length > maximumFields) throw new Error(`A form can have at most ${maximumFields} fields.`);
 
   const fields: TaskField[] = value.fields.map((field, index) => {
     if (!isRecord(field)) throw new Error(`Field ${index + 1} must be an object.`);

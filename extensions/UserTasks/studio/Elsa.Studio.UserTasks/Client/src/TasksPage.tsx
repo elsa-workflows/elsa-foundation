@@ -29,7 +29,7 @@ export function TasksPage({ api, navigate }: Props) {
   const refreshIdentity = async () => { await identity.refetch(); };
   const user = identity.data;
   if (user?.canRead || user?.canManage) return <TaskInbox api={api} navigate={navigate} identity={user} refreshIdentity={refreshIdentity} />;
-  if (user?.canReadForms || user?.canManageForms) return <FormsPage api={api} />;
+  if (user?.canReadForms || user?.canManageForms) return <FormsPage api={api} navigate={navigate} />;
   return <StudioCollectionPage {...inbox} columns={columns()} items={[]} loading={identity.isFetching}
     error={user ? "You don't have permission to view tasks." : message} onRefresh={refreshIdentity} />;
 }

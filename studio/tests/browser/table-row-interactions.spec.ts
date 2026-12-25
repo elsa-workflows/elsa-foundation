@@ -165,13 +165,12 @@ for (const theme of ["light", "dark"]) {
     await feedback(page, row, row.locator(".studio-row-link"), info, "task-");
     await row.press("Enter");
     await expect(page.getByRole("region", { name: /^Review purchase request/ })).toBeVisible();
-    await page.goto(`/user-tasks-ux.html?forms&backend=legacy&legacy-forms&theme=${theme}`);
-    row = page.locator(".user-task-forms-table [data-studio-row-interactive]").first();
-    await feedback(page, row, undefined, info, "form-");
+    await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
+    await page.goto("/form-designer.html");
+    row = page.getByRole("table", { name: "Task forms", exact: true }).locator("[data-studio-row-interactive]").first();
+    await feedback(page, row, row.locator(".studio-row-link"), info, "form-");
     await row.locator("td").nth(1).click();
-    await expect(page.getByRole("region", { name: "Published form", exact: true })).toBeVisible();
-    await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "Task forms", exact: true }).click();
-    await expect(row).toBeFocused();
+    await expect(page.getByRole("region", { name: "Contact form", exact: true })).toBeVisible();
   });
 
   test(`secret rows open without triggering actions in ${theme}`, async ({ page }, info) => {
