@@ -54,6 +54,8 @@ internal static class KernelScheduleAuthority
         if (schedule is null || owner.Continuity is { } continuity &&
             continuity.Stimulus != KernelScheduleClaim.Stimulus(schedule)) return null;
 
+        // An Ephemeral workflow cannot be published with a schedule. One that was published before the host's default became
+        // Ephemeral keeps its schedule, and runs as Balanced.
         var mode = (selectPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode) == PersistenceMode.Durable
             ? Modes.Durable : Modes.Balanced;
         var start = JsonSerializer.Serialize(WorkflowActor.Start(schedule.Start(mode) with { ExecutableSelection = workflow.ExecutableSelection }));

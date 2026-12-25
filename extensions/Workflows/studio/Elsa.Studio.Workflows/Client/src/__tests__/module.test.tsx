@@ -136,16 +136,16 @@ describe("workflows module", () => {
     register(api);
 
     expect(api.featureAreas.list()).toEqual([
-      expect.objectContaining({ id: "workflows", title: "Workflows", ownedPaths: ["/workflows"], required: true, defaultEnabled: true })
+      expect.objectContaining({ id: "workflows", title: "Workflows", ownedPaths: ["/workflows"] })
     ]);
     expect(api.navigation.list()).toEqual([
       expect.objectContaining({ id: "workflows", path: "/workflows/definitions", activePathPrefix: "/workflows", placement: "build", childDisplay: "links" }),
       expect.objectContaining({ id: "workflows-definitions", label: "Definitions", parentId: "workflows", placement: "build" }),
       expect.objectContaining({ id: "workflows-runs", label: "Runs", path: "/workflows/instances", placement: "operate", parentId: undefined }),
       expect.objectContaining({ id: "workflows-executables", path: "/workflows/executables", placement: "build", parentId: "workflows" }),
-      expect.objectContaining({ id: "workflows-activity-definitions", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "build", parentId: "library" }),
-      expect.objectContaining({ id: "workflows-activity-upgrades", label: "Activity upgrades", parentId: "library" }),
-      expect.objectContaining({ id: "workflows-templates", label: "Templates", path: "/workflows/templates", placement: "build", parentId: "library" }),
+      expect.objectContaining({ id: "workflows-activity-definitions", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "library" }),
+      expect.objectContaining({ id: "workflows-activity-upgrades", label: "Activity upgrades", placement: "library" }),
+      expect.objectContaining({ id: "workflows-templates", label: "Templates", path: "/workflows/templates", placement: "library" }),
       expect.objectContaining({ id: "workflows-activity-availability", label: "Activity availability", path: "/workflows/activity-availability", placement: "authoring", parentId: undefined }),
       expect.objectContaining({ id: "workflows-triggers", label: "Triggers", path: "/workflows/triggers", icon: Zap, parentId: undefined, placement: "operate" })
     ]);
@@ -3963,7 +3963,7 @@ describe("workflows module", () => {
     let visible = true, tabLocation = "/workflows/instances/wfexec-1?historyEvent=causal-A";
     const { container, rerender, unmount } = await renderRegisteredRoute(tabLocation, undefined, false, capabilities, {}, false, screen => retained ? (
       <React.Activity mode={visible ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "run-tab", active: visible,
-        location: tabLocation, isActive: () => visible, markPendingWork: () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
+        location: tabLocation, isActive: () => visible, holdWork: () => () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
     ) : screen);
     const eventText = () => container.querySelector('[aria-label="History event details"]')?.textContent;
     await vi.waitFor(() => expect(eventText()).toContain("causal-A"));

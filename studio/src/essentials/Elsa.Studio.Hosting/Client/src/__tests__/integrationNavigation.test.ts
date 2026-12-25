@@ -31,7 +31,7 @@ describe("registered integration navigation", () => {
     expect(api.activityDefinitionCollectionActions?.list()).toEqual([]);
 
     registerElsa3Import(api);
-    expect(api.featureAreas.list()).toEqual([expect.objectContaining({ id: "elsa3-import", required: false, ownedPaths: [path] })]);
+    expect(api.featureAreas.list()).toEqual([expect.objectContaining({ id: "elsa3-import", ownedPaths: [path] })]);
     expect(api.navigation.list()).toEqual([]);
     expect(api.routes.list()).toEqual([]);
     expect(api.routes.compose({ includeUnavailable: true })).toEqual([expect.objectContaining({
@@ -39,7 +39,7 @@ describe("registered integration navigation", () => {
     })]);
 
     capability.links.push({ rel: "apply-drafts", href: "migration/elsa3/reusable-activities/collections/{collectionHandle}/apply-drafts" });
-    expect(api.navigation.list()).toEqual([expect.objectContaining({ path, parentId: "library" })]);
+    expect(api.navigation.list()).toEqual([expect.objectContaining({ path, placement: "library" })]);
     const [route] = api.routes.list();
     expect(route.path).toBe(path);
     expect(api.activityDefinitionCollectionActions?.list()).toEqual([expect.objectContaining({ routeId: route.id })]);
@@ -50,7 +50,7 @@ describe("registered integration navigation", () => {
     registerDashboard(api);
     registerHome(api);
     const visible = filterAccessibleNavigation(api.navigation.list());
-    expect(getTopLevelNavigationItemsByPlacement(visible, "main").map(item => item.path)).toEqual(["/dashboard"]);
+    expect(getTopLevelNavigationItemsByPlacement(visible, "home").map(item => item.path)).toEqual(["/dashboard"]);
     const analytics = getTopLevelNavigationItemsByPlacement(visible, "operate");
     expect(analytics.map(item => ({ label: item.label, path: item.path }))).toEqual([
       { label: "Dashboards", path: "/dashboards" },
@@ -64,7 +64,7 @@ describe("registered integration navigation", () => {
     registerSecrets(api);
     registerConnections(api);
     const visible = filterAccessibleNavigation(api.navigation.list());
-    expect(getTopLevelNavigationItemsByPlacement(visible, "integrations").map(item => item.label)).toEqual(["Connections", "Secrets"]);
+    expect(getTopLevelNavigationItemsByPlacement(visible, "library").map(item => item.label)).toEqual(["Connections", "Secrets"]);
   });
 
   it("keeps the real User Tasks inbox and Forms discoverable in Operate", () => {
@@ -78,6 +78,8 @@ describe("registered integration navigation", () => {
       { label: "Task forms", path: "/user-tasks/forms" }
     ]);
     expect(getTopLevelNavigationItemsByPlacement(filterAccessibleNavigation(api.navigation.list(), { authenticated: true, permissions: [] }), "operate")).toEqual([]);
+    const inboxOnly = filterAccessibleNavigation(api.navigation.list(), { authenticated: true, permissions: ["user-tasks:read"] });
+    expect(getTopLevelNavigationItemsByPlacement(inboxOnly, "operate").map(item => item.label)).toEqual(["User tasks"]);
   });
 
   it("keeps external sign-in and user access discoverable under their own permissions", () => {
@@ -86,7 +88,7 @@ describe("registered integration navigation", () => {
     const access = { authenticated: true, canReadAdmin: false,
       permissions: ["identity/providers:read", "identity/providers:manage", "identity/users:read"] };
     const visible = filterAccessibleNavigation(api.navigation.list(), access);
-    expect(getTopLevelNavigationItemsByPlacement(visible, "integrations").map(item => item.path)).toContain("/security/external-sign-in");
+    expect(getTopLevelNavigationItemsByPlacement(visible, "operate").map(item => item.path)).toContain("/security/external-sign-in");
     expect(getTopLevelNavigationItemsByPlacement(visible, "operate").map(item => item.path)).toContain("/security/user-access");
     const usersOnly = filterAccessibleNavigation(api.navigation.list(), { ...access, permissions: ["identity/users:read"] });
     expect(usersOnly.map(item => item.path)).toContain("/security/user-access");

@@ -1346,16 +1346,6 @@
       "elsa.attention.core": {
         "type": "Project"
       },
-      "elsa.caching.core": {
-        "type": "Project"
-      },
-      "elsa.caching.memory": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Caching.Core": "[4.0.0-dev, )"
-        }
-      },
       "elsa.cluster.core": {
         "type": "Project",
         "dependencies": {

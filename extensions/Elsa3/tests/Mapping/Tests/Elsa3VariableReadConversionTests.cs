@@ -127,14 +127,14 @@ public sealed class Elsa3VariableReadConversionTests
     public async Task An_outer_loops_value_is_read_inside_a_nested_loop_of_the_same_kind()
     {
         var inner = Activity("inner", "Elsa.ForEach", ("items", Literal("[1]", "Object")));
-        inner.AdditionalProperties["body"] = Port(Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", "getVariable('item')"))));
+        inner.AdditionalProperties["body"] = Port(Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", "getVariable('item')", "Object"))));
         var outer = Activity("outer", "Elsa.ForEach", ("items", Literal("[1]", "Object")), ("currentValue", Captured("item")));
         outer.AdditionalProperties["body"] = Port(inner);
 
         var result = await ConvertAsync(Sequence("root", outer), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("variables.item", Source(Input(Node(result.Value!.State, "node"), "text")));
+        Assert.Equal("variables.item", Source(Input(Node(result.Value!.State, "node"), "Body")));
     }
 
     [Fact]

@@ -90,6 +90,14 @@ Closure traversal validates every edge using the full child artifact ID/hash ide
 for missing artifacts, hash mismatches, conflicting identities, or exact-identity cycles. A traversal or
 root-query failure retains artifacts for a later sweep rather than risking deletion of reachable code.
 
+> **Status note (2026-12-25, #7306).** The cleanup is built. Every host runs it once an hour. It does not walk the
+> closure: a table holds which executable runs which, a child is needed while any parent names it, and it goes in a pass
+> after its parent. The grace period is five minutes after the last save and is not configurable. Besides published
+> versions and runs, these keep their executable: an accepted trigger delivery, a failed one that an operator can still
+> retry, a scheduled start, an event registration, and the last version unpublished from a slot, which Restore needs.
+> The same pass deletes delivered trigger deliveries and event receipts a week after they were accepted, and failed
+> deliveries after 30 days.
+
 ## Considered Options
 
 - Keep two stores with segregated transient and durable artifacts. Rejected because the same artifact

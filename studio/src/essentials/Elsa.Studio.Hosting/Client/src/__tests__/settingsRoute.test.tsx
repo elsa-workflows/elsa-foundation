@@ -1,0 +1,108 @@
+import React from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AuthContext } from "../auth/AuthContext";
+import type { AuthContextValue } from "../auth/types";
+import { getStudioNavigation } from "../app/navigation/studioNavigation";
+import { AppearancePage } from "../app/settings/AppearancePage";
+import { SettingsRoute } from "../app/settings/SettingsRoute";
+import { isSettingsSurfacePath, settingsAccessDeniedMessage } from "../app/settings/settingsSections";
+import type { StudioNavigationContribution } from "../sdk";
+
+describe("settings and appearance", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  async function act(update: () => void) {
+    flushSync(update);
+    for (let tick = 0; tick < 3; tick++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+
+  const navigation: StudioNavigationContribution[] = [
+    { id: "home", label: "Home", path: "/dashboard", placement: "home" },
+    { id: "modules", label: "Modules", path: "/modules", placement: "admin" }
+  ];
+
+  it("owns legacy admin paths on getStudioNavigation items, including sub-paths", () => {
+    const items = getStudioNavigation(navigation);
+    expect(items.find(item => item.id === "modules")?.activePathPrefix).toBe("/modules");
+    expect(items.find(item => item.id === "package-feeds")?.activePathPrefix).toBe("/package-feeds");
+    expect(items.find(item => item.id === "appearance")?.activePathPrefix).toBe("/settings/appearance");
+    expect(isSettingsSurfacePath("/modules", items)).toBe(true);
+    expect(isSettingsSurfacePath("/modules/logs", items)).toBe(true);
+    expect(isSettingsSurfacePath("/package-feeds", items)).toBe(true);
+  });
+
+  it("offers the four modes, applies the choice and stays in step with the stored mode", async () => {
+    await act(() => root.render(<AppearancePage />));
+    const modes = Array.from(container.querySelectorAll<HTMLInputElement>('[role="radiogroup"] input'));
+    expect(modes.map(option => option.value)).toEqual(["system", "light", "dark", "high-contrast"]);
+    expect(modes[0].checked).toBe(true);
+
+    await act(() => modes[2].click());
+    expect(modes[2].checked).toBe(true);
+    expect(document.documentElement.getAttribute("data-theme-appearance")).toBe("dark");
+    expect(localStorage.getItem("elsa-studio-theme-mode")).toBe("dark");
+  });
+
+  it("gates legacy admin URLs for an authenticated user without module-management:read", async () => {
+    const rendered: string[] = [];
+    await act(() => root.render(
+      <AuthContext.Provider value={authenticatedWithoutHostControl()}>
+        <SettingsRoute
+          path="/modules"
+          navigation={getStudioNavigation(navigation)}
+          renderSection={section => {
+            rendered.push(section.id);
+            return <div>Host {section.label}</div>;
+          }}
+        />
+      </AuthContext.Provider>
+    ));
+
+    expect(container.textContent).toContain(settingsAccessDeniedMessage);
+    expect(container.textContent).not.toContain("Host Modules");
+    expect(container.querySelector(".modules-page")).toBeNull();
+    expect(rendered).toEqual([]);
+
+    await act(() => root.render(
+      <AuthContext.Provider value={authenticatedWithoutHostControl()}>
+        <SettingsRoute
+          path="/package-feeds"
+          navigation={getStudioNavigation(navigation)}
+          renderSection={section => {
+            rendered.push(section.id);
+            return <div>Host {section.label}</div>;
+          }}
+        />
+      </AuthContext.Provider>
+    ));
+    expect(container.textContent).toContain(settingsAccessDeniedMessage);
+    expect(rendered).toEqual([]);
+  });
+});
+
+function authenticatedWithoutHostControl(): AuthContextValue {
+  return {
+    session: { status: "authenticated", subject: "designer", roles: ["designer"], permissions: [] },
+    capabilities: null,
+    login: async () => undefined,
+    logout: async () => undefined,
+    refresh: async () => ({ status: "authenticated", roles: [], permissions: [] })
+  };
+}

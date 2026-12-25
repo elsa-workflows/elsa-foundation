@@ -2,12 +2,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static string KeptRootCreator(string row) => $"""
-        ({row}."InboxScope" = 0 AND {row}."Kind" = '{Kinds.Start}' AND {row}."Id" = 'root:' || {row}."Target"
-            
-            AND {row}."KeptBy" = {(short)ParkKeepReason.Consumed})
-        """;
-
     private async Task<PreparedRoot?> PrepareRootCreatorParkAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken token)
     {

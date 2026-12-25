@@ -23,7 +23,11 @@ public abstract class ActorFoundationDbContext(DbContextOptions options) : DbCon
         modelBuilder.MapSchemaFinalization(ActorFoundationEfModule.HistoryModuleName);
         ConfigureProvider(modelBuilder);
         modelBuilder.IndexSchemaVersionStamps();
+        modelBuilder.HasDbFunction(() => ByteCount("")).HasName("octet_length").IsBuiltIn();
     }
+
+    /// <summary>In a query, how many bytes <paramref name="text"/> takes in UTF-8.</summary>
+    internal static int ByteCount(string text) => throw new NotSupportedException("Only a query can count the bytes of a stored text.");
 
     /// <summary>Adds the parts of the model that a database writes in its own way.</summary>
     protected abstract void ConfigureProvider(ModelBuilder modelBuilder);

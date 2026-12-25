@@ -28,6 +28,9 @@ internal abstract class EngineDialect
     /// <summary>Ends a query on one table whose rows several transactions can hold together.</summary>
     protected abstract string ForShare { get; }
 
+    /// <summary>The expression for the time of the database, in Unix milliseconds.</summary>
+    protected abstract string Clock { get; }
+
     /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
     internal abstract bool IsDuplicateKey(DbException error);
 
@@ -62,7 +65,13 @@ internal abstract class EngineDialect
         return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
     }
 
-    /// <summary>Gives a new message its place behind all others, on a database that does not number them itself.</summary>
+    /// <summary>The time of the database, in Unix milliseconds.</summary>
+    internal Task<long> ReadTimeAsync(KernelDb db, CancellationToken token) =>
+        db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
+
+    /// <summary>
+    /// Gives a message that is about to be added its place behind all others, on a database that does not number them itself.
+    /// </summary>
     internal virtual Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>What the list keeps of a workflow's header.</summary>
@@ -98,6 +107,8 @@ internal abstract class EngineDialect
 
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header).ForJsonb();
 
+        protected override string Clock => RootClockMilliseconds;
+
         protected override string ForShare => "FOR SHARE";
 
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
@@ -127,10 +138,16 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "";
 
-        internal override async Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token) =>
-            message.Seq = (await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0) + 1;
+        internal override async Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token)
+        {
+            var stored = await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0;
+            var added = context.ChangeTracker.Entries<StoredMessage>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity.Seq);
+            message.Seq = added.Append(stored).Max() + 1;
+        }
 
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);
+
+        protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
         protected override string ForShare => "";
 

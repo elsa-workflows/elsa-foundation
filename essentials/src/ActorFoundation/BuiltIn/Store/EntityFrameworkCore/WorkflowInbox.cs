@@ -19,6 +19,13 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
         Messages.Where(row => (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope) && !row.Done);
 
     /// <summary>
+    /// What a parked workflow keeps for a recovery: the messages on which it failed, the ones that arrived later, and the start message of a workflow
+    /// that failed on its first turn. The park remembers a job result and an event that it could not publish in other ways.
+    /// </summary>
+    internal IQueryable<StoredMessage> Kept => Messages.Where(row => row.Done && row.KeptBy != null &&
+        (row.InboxScope == 0 || row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope));
+
+    /// <summary>
     /// Settles the first messages that are due, in the order in which they arrived, and returns them. They must be exactly
     /// <paramref name="expected"/>: null when they are not, and the caller then rolls back.
     /// </summary>
@@ -40,16 +47,6 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
         return messages;
     }
 
-    /// <summary>Settles one command and saves that at once. False when it is not the first message that <paramref name="root"/> takes now.</summary>
-    internal static async Task<bool> SettleCommandAsync(KernelDb db, WorkerRoot root, Message command, FoundationSelfIssuer? issuer, bool commandsOnly,
-        CancellationToken token)
-    {
-        await using var engine = EngineDialect.For(db).Open(db);
-        return await HeldWorkflow.HoldAsync(db, engine, root, token) is { } workflow &&
-            await new WorkflowInbox(db, engine, workflow.Row).SettleDueAsync(root.Reference, [command.InboxKey], [command], issuer, commandsOnly, token) is not null &&
-            await workflow.TrySaveAsync(token);
-    }
-
     /// <summary>A message from outside stays, without its content, until a repeated one can no longer arrive.</summary>
     internal static void Settle(ActorFoundationDbContext engine, StoredMessage row)
     {
@@ -57,12 +54,22 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
         else (row.Done, row.Payload, row.Start, row.ReplyTo) = (true, null, null, null);
     }
 
-    /// <summary>Adds a message from outside, behind all others.</summary>
+    /// <summary>Adds a message behind all others.</summary>
     internal async Task AddAsync(StoredMessage row, CancellationToken token)
     {
         (row.Partition, row.Target) = (workflow.Partition, workflow.Id);
-        engine.Add(row);
         await EngineDialect.For(db).NumberAsync(engine, row, token);
+        engine.Add(row);
+    }
+
+    /// <summary>Sets a timer again that went off already, behind all other messages.</summary>
+    internal Task AddTimerAgainAsync(ParkTimerRecipe timer, long revision, CancellationToken token)
+    {
+        var message = EncodeTimerAgain(workflow.Id, revision, timer);
+        return AddAsync(new()
+        {
+            Id = message.Id, InboxScope = RootSelfScope, Kind = message.Kind, Payload = message.Payload, Sender = message.Sender, Due = timer.Due
+        }, token);
     }
 
     /// <summary>
@@ -83,6 +90,37 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
     }
 
     internal static void Keep(StoredMessage row, ParkKeepReason reason) => (row.Done, row.Trial, row.KeptBy) = (true, 0, (short)reason);
+
+    /// <summary>
+    /// Settles messages that a parked workflow kept. One from outside stays, without its content, until <paramref name="until"/>, when a repeated
+    /// one can no longer arrive.
+    /// </summary>
+    internal static async Task DiscardAsync(IQueryable<StoredMessage> kept, long until, CancellationToken token)
+    {
+        await kept.Where(row => row.InboxScope != InboxKey.FoundationOccurrenceScope).ExecuteDeleteAsync(token);
+        await kept.ExecuteUpdateAsync(set => set.SetProperty(row => row.KeptBy, (short?)null).SetProperty(row => row.Payload, (string?)null)
+            .SetProperty(row => row.Start, (string?)null).SetProperty(row => row.ReplyTo, (string?)null).SetProperty(row => row.KeepUntil, until), token);
+    }
+
+    /// <summary>The messages that the workflow sent to itself, except those that its park keeps.</summary>
+    private IQueryable<StoredMessage> Own => Messages.Where(row => row.InboxScope == RootSelfScope && row.KeptBy == null);
+
+    /// <summary>Deletes the timers of a workflow that ended.</summary>
+    internal Task DeleteTimersAsync(CancellationToken token) => Own.Where(row => row.Kind == RootSelfTimerWire).ExecuteDeleteAsync(token);
+
+    /// <summary>Deletes everything that a deleted workflow sent to itself.</summary>
+    internal Task DeleteOwnAsync(CancellationToken token) => Own.ExecuteDeleteAsync(token);
+
+    /// <summary>Whether a message is pending that did not come from outside.</summary>
+    internal Task<bool> HasOtherWorkAsync(CancellationToken token) =>
+        engine.Set<StoredMessage>().AnyAsync(row => row.Partition == workflow.Partition && row.Target == workflow.Id && !row.Done &&
+            (row.InboxScope != InboxKey.FoundationOccurrenceScope || row.KeepUntil == null || row.EventMatch != null), token);
+
+    /// <summary>Lets the owner read every pending message again, in the order that the workflow now takes them.</summary>
+    internal Task ReadAllAgainAsync(CancellationToken token) =>
+        Messages.Where(row => !row.Done && (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope ||
+                row.InboxScope == RootTimedJobScope))
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0), token);
 
     /// <summary>
     /// Lets the owner read the commands that name the park, and the messages about its parent and children, again. What it decided on them
@@ -112,16 +150,15 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
 
     /// <summary>
     /// A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. What its parent and children send stays
-    /// pending, except the parent's request to end: it takes that one when it can end at once.
+    /// pending, except the parent's request to end, which it takes unless it still waits for something.
     /// </summary>
     private IQueryable<StoredMessage> TakenByParked()
     {
         if (workflow.ParkClearing is not null) return Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix));
-        var canEnd = workflow.Jobs is null || workflow.ParkJobResult is not null || workflow.ParkLiveJob is not null;
         var waits = engine.Set<StoredWait>().Where(wait => wait.Actor == workflow.Id);
         return Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) ||
             row.ReplyTo == null && (row.Start == null || !row.Start.StartsWith(ChildWirePrefix) ||
-                canEnd && row.Kind == Kinds.Terminate && row.Start.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent && !waits.Any()));
+                row.Kind == Kinds.Terminate && row.Start.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent && !waits.Any()));
     }
 
     // The decoders still read the rows of KernelDb.

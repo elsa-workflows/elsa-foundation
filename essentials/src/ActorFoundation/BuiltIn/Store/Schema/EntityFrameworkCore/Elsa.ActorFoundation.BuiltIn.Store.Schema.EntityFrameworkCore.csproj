@@ -5,6 +5,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.ActorFoundation.Store.Schema.Tests" />
     <InternalsVisibleTo Include="Kernel.EntityFramework" />
+    <InternalsVisibleTo Include="Kernel.Native.Run" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />

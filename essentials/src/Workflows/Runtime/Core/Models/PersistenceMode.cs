@@ -22,9 +22,9 @@ public enum PersistenceMode
     Balanced,
 
     /// <summary>
-    /// Keeps the run in memory. A run that ends without sending a message, starting a child workflow or waiting longer
-    /// than a short time leaves no record, and a crash loses it. A run that does any of these is committed from then on.
-    /// A Test Run is always recorded, so its result can be shown.
+    /// Keeps the run in memory. A run that ends without running an activity in the background, starting a child workflow,
+    /// publishing or waiting for an event, or waiting longer than a short time leaves no record, and a crash loses it. A run that does any of these is committed from then on.
+    /// A run that faults is saved without its values. A Test Run that ends is recorded, so its result can be shown.
     /// </summary>
     Ephemeral
 }

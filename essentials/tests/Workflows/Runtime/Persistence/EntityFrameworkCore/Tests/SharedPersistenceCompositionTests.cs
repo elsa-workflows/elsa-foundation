@@ -68,7 +68,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         await materials.SaveAsync(executable);
         var pins = services.GetRequiredService<IRuntimeKernelExecutablePinStore>();
         Assert.True(await pins.TryPinAsync([new(tenant, tenant.Value, "actor", executable.Identity, "issuance")]));
-        Assert.Contains(executable.Identity.ArtifactId, await pins.ListPinnedExecutableArtifactIdsAsync());
+        Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(executable.Identity.ArtifactId));
     }
 
     [Fact]
@@ -151,8 +151,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             Assert.Same(occurrences, services.GetRequiredService<IRuntimeKernelScheduleOccurrenceDeliveryStore>());
             Assert.Same(occurrences, services.GetRequiredService<IRuntimeKernelScheduleOccurrenceRetirementStore>());
             Assert.NotNull(services.GetRequiredService<IRuntimeKernelScheduleControlReader>());
-            Assert.Contains(identity.ArtifactId,
-                await services.GetRequiredService<IRuntimeKernelExecutablePinStore>().ListPinnedExecutableArtifactIdsAsync());
+            Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(identity.ArtifactId));
         }
     }
 

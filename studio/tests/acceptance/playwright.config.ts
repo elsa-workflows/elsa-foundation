@@ -36,7 +36,7 @@ export default defineConfig({
     { name: "narrow-390-dark", use: { viewport: { width: 390, height: 900 }, colorScheme: "dark" as const } },
     // Real touch emulation: coarse primary pointer, touch events and tap gestures against the combined hosts.
     ...[360, 390, 1440].flatMap(width => (["light", "dark"] as const).map(colorScheme => ({
-      name: `touch-${width}-${colorScheme}`, ...supplement("coarse pointer grouped navigation"),
+      name: `touch-${width}-${colorScheme}`, ...supplement("coarse pointer area navigation"),
       use: { viewport: { width, height: 900 }, colorScheme, hasTouch: true, isMobile: width <= 1024 }
     }))),
     { name: "restricted-390-light", ...supplement("restricted principal settings access"), use: { viewport: { width: 390, height: 900 }, colorScheme: "light" as const } },

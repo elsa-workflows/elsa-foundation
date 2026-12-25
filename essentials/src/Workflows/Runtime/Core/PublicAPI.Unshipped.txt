@@ -1,8 +1,10 @@
 #nullable enable
 Elsa.Workflows.Runtime.Core.Models.JobDelivery
-Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobDelivery(string! Reference, string! JobName) -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobDelivery(string! Reference, string! JobName, string! Pool) -> void
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.get -> string!
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.init -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Pool.get -> string!
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Pool.init -> void
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.get -> string!
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CheckpointValueCapture.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture?
@@ -148,10 +150,6 @@ Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableSourceReadException.Wor
 Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableSourceReadException.ArtifactId.get -> string!
 Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableSourceReadException.RequiredScope.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableReferenceScope
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.ArtifactCreationGracePeriod.get -> System.TimeSpan
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.ArtifactCreationGracePeriod.set -> void
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.DeletionGuardTimeout.get -> System.TimeSpan
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.DeletionGuardTimeout.set -> void
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.RootWriteLeaseDuration.get -> System.TimeSpan
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.RootWriteLeaseDuration.set -> void
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.WorkflowExecutableGarbageCollectionOptions() -> void
@@ -243,7 +241,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy.Decide(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest! request) -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.ResolveAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandEnvelope! envelope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationSnapshot
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationSnapshot.Rollback() -> void
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationState
@@ -354,7 +351,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.CancelDeletionAsy
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.DeleteAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableDeletionGuard! guard, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.DeleteAsync(string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.FindAsync(string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable?>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.ListMaterialRetentionRootIdsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<string!>!>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.ListPageAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RuntimeStorePage<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>!>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.ReleaseRootWriteLeaseAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableRootWriteLease! lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore.RenewRootWriteLeaseAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableRootWriteLease! lease, System.DateTimeOffset expiresAt, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -440,8 +436,6 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.RuntimeArtifac
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeDefaultRegistrationAttribute
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeDefaultRegistrationAttribute.RuntimeDefaultRegistrationAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStorePagingExtensions
-Elsa.Workflows.Runtime.Core.Contracts.RuntimePersistenceModeResolverReplacementContractAttribute
-Elsa.Workflows.Runtime.Core.Contracts.RuntimePersistenceModeResolverReplacementContractAttribute.RuntimePersistenceModeResolverReplacementContractAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretMaskReplacementContractAttribute
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretMaskReplacementContractAttribute.RuntimeSecretMaskReplacementContractAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretResolution
@@ -1748,15 +1742,6 @@ Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.ArtifactId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.RecurringTriggerScheduleArtifactPageQuery(string! artifactId, int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode!
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.PersistenceMode Mode, out bool RunHasRecord) -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Equals(Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Mode.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Mode.init -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.ResolvedPersistenceMode(Elsa.Workflows.Runtime.Core.Models.PersistenceMode Mode, bool RunHasRecord) -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.RunHasRecord.get -> bool
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.RunHasRecord.init -> void
 Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics
 Elsa.Workflows.Runtime.Core.Models.RuntimeActivityResultReference
 Elsa.Workflows.Runtime.Core.Models.RuntimeActivityResultReference.IsOptional.get -> bool
@@ -2433,6 +2418,8 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.SlotName.get -> string
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.SlotName.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.Source.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource?
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.Source.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UnpublishedActivationId.get -> string?
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UnpublishedActivationId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UpdatedAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UpdatedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.WorkflowActivationSlot(string! SlotId, string! WorkflowDefinitionId, string! SlotName, string? ActiveActivationId, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource? Source, long Revision, System.DateTimeOffset UpdatedAt) -> void
@@ -3534,9 +3521,6 @@ override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPage
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.ToString() -> string!
@@ -3961,8 +3945,6 @@ static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPage
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.operator !=(Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? left, Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.operator ==(Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? left, Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics.Count.get -> long
 static Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics.Reset() -> void
 static Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? left, Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? right) -> bool
@@ -4191,7 +4173,6 @@ virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.C
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.DeleteAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableDeletionGuard! guard, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.DeleteAsync(string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.FindAsync(string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable?>
-virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.ListMaterialRetentionRootIdsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<string!>!>
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.ListPageAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RuntimeStorePage<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>!>
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.ReleaseRootWriteLeaseAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableRootWriteLease! lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 virtual Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.RenewRootWriteLeaseAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableRootWriteLease! lease, System.DateTimeOffset expiresAt, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -6746,8 +6727,6 @@ Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleOccurrenceD
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleOccurrenceDeliveryStore.ListPendingAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerScope! scope, Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceCursor? after, Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceCursor! through, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceDelivery!>!>
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleOccurrenceDeliveryStore.MarkMaterializedAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrence! occurrence, string! actorReference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleOccurrenceDeliveryStore.ReadPendingTailAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceCursor?>
-Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleRetentionRoots
-Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleRetentionRoots.ListPinnedExecutableArtifactIdsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<string!>!>
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleControlOwner
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleControlOwner.RuntimeKernelScheduleControlOwner(string! SlotId, string! SlotName, string! ActivationId, long PublicationRevision, string! SourceReferenceId, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! Executable) -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleControlOwner.SlotId.get -> string!
@@ -6889,7 +6868,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore.TryPinAtt
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore.ReadOpenTailAsync(Elsa.Persistence.Core.Models.PersistenceScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore.ListOpenAsync(Elsa.Persistence.Core.Models.PersistenceScope! scope, string? after, string! through, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.RuntimeKernelExecutablePinPage!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore.TryReleaseAsync(Elsa.Workflows.Runtime.Core.Contracts.RuntimeKernelExecutablePin! pin, System.Func<Elsa.Workflows.Runtime.Core.Contracts.RuntimeKernelExecutablePin!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.RuntimeKernelExecutablePinProof>>! confirmAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore.ListPinnedExecutableArtifactIdsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<string!>!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinScanPage
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinScanPage.HasMore.get -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinScanPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Contracts.RuntimeKernelExecutablePin!>!

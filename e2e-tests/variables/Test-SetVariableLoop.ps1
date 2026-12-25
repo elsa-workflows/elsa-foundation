@@ -54,20 +54,8 @@ try {
     $instance = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId -TimeoutSeconds 30
     Show-WorkflowInstance -Instance $instance
 
-    if ($instance.instance.status -ne 'Completed' -or $instance.instance.incidentCount -ne 0 -or @($instance.incidents).Count -ne 0) {
-        throw 'The typed counter workflow must complete with zero incidents.'
-    }
-    foreach ($node in @('increment', 'print')) {
-        if ((Get-NodeRunCount -Instance $instance -NodeId $node) -ne 10) { throw "Expected ten executions of $node." }
-        if (@($instance.activities | Where-Object { $_.executableNodeId -eq $node -and $_.status -ne 'Completed' }).Count -ne 0) {
-            throw "A $node execution did not complete."
-        }
-    }
-    $actual = @(Get-Content -LiteralPath (Join-Path $contentRoot 'server-1.out.log') | Where-Object { $_.StartsWith($marker) })
-    $expected = @(1..10 | ForEach-Object { "$marker$_" })
-    if ([string]::Join("`n", $actual) -cne [string]::Join("`n", $expected)) {
-        throw "Expected printed values 1 through 10 in order; got: $($actual -join ', ')"
-    }
+    Assert-RunCompleted -Instance $instance -Nodes (@('root', 'initialize', 'copy', 'loop') + @('body', 'increment', 'print') * 10)
+    Assert-ServerPrinted -Path (Join-Path $contentRoot 'server-1.out.log') -Expected @(1..10 | ForEach-Object { "$marker$_" })
     Write-Host 'SUCCESS - Elsa.Any Set inputs updated the Int32 variable; printed 1..10 in order; zero incidents.' -ForegroundColor Green
     $success = $true
 } finally {

@@ -9,7 +9,7 @@ export function PanelTabList({
   onSelect
 }: {
   label: string;
-  tabs: WorkflowEditorPanelTab[];
+  tabs: (Pick<WorkflowEditorPanelTab, "id" | "title"> & Partial<Pick<WorkflowEditorPanelTab, "icon">>)[];
   activeTabId: string;
   onSelect(tabId: string): void;
 }) {

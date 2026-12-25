@@ -280,7 +280,7 @@ internal static class RuntimeArtifactsProviderSmoke
         await using var winnerContext = createContext(fixture.ConnectionString, []);
         await winnerContext.Database.EnsureCreatedAsync();
         var winner = new EfWorkflowExecutableStore(winnerContext, new FixedAccessor(scope));
-        var interleaving = new BeforeExecutableCoordinationRead(
+        var interleaving = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName,
             () => winner.SaveAsync(candidate).AsTask());
         await using var contenderContext = createContext(fixture.ConnectionString, [interleaving]);
         var contender = new EfWorkflowExecutableStore(contenderContext, new FixedAccessor(scope));

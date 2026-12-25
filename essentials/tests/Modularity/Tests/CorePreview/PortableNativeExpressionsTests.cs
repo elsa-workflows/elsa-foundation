@@ -101,6 +101,26 @@ public sealed class PortableNativeExpressionsTests
     }
 
     [Fact]
+    public async Task What_the_evaluator_reports_is_recorded_on_the_step_in_its_protected_form()
+    {
+        // An expression does not tell whether a value it read is protected, so only the form that names no member is kept.
+        var evaluator = new ReportingEvaluator(
+            new ExecutionWarning("VF-LIB-001", "Library used.", ExecutionWarningSeverity.Information, new Dictionary<string, string> { ["namespace"] = "acme" }),
+            new ExecutionWarning("VF-PREC-002", "At args.order.id.", Details: new Dictionary<string, string> { ["paths"] = "args.order.id" })
+            {
+                ProtectedForm = new ExecutionWarning("VF-PREC-002", "At args.", Details: new Dictionary<string, string> { ["paths"] = "args" })
+            });
+        await using var provider = new ServiceCollection().AddSingleton<IPortableExpressionEvaluator>(evaluator).BuildServiceProvider();
+        await using var session = new PortableNativeExpressions(() => (provider, new Lifetime())).Open(CancellationToken.None);
+        var recorded = new List<NativeWarning>();
+
+        session.Evaluate(new HostExpression("JavaScript", "acme.label()", "Object", null) { Warn = recorded.Add }, None, None);
+
+        Assert.Equal([("VF-LIB-001", true, "acme"), ("VF-PREC-002", false, "args")],
+            recorded.Select(warning => (warning.Code, warning.Information, Assert.Single(warning.Details!).Value)));
+    }
+
+    [Fact]
     public async Task Liquid_reads_a_candidate_through_the_lookup()
     {
         await using var session = Open(out _);
@@ -249,6 +269,15 @@ public sealed class PortableNativeExpressionsTests
         public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request)
         {
             Candidates = request.VariableReader?.CandidateNames;
+            return ValueTask.FromResult(JsonSerializer.SerializeToElement<object?>(null));
+        }
+    }
+
+    private sealed class ReportingEvaluator(params ExecutionWarning[] warnings) : IPortableExpressionEvaluator
+    {
+        public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request)
+        {
+            foreach (var warning in warnings) request.Warnings?.Report(warning);
             return ValueTask.FromResult(JsonSerializer.SerializeToElement<object?>(null));
         }
     }

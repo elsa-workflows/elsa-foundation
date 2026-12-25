@@ -176,10 +176,8 @@ try {
   stage = "author and publish form";
   const actor = await get("/runtime/user-task-identity");
   assert.ok(actor.userId, "the fixture actor was not available to the assignment picker");
-  const operate = page.getByRole("navigation", { name: "Operate", exact: true });
-  const toggle = operate.getByRole("button", { name: "Operate", exact: true });
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  await operate.getByRole("link", { name: "Task forms", exact: true }).click();
+  await page.getByRole("navigation", { name: "Areas", exact: true }).getByText("Operate", { exact: true }).click();
+  await page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name: "Task forms", exact: true }).click();
   await button("New form").first().click();
   const createForm = page.getByRole("dialog", { name: "New form", exact: true });
   await createForm.getByRole("textbox", { name: "Name", exact: true }).fill(title);

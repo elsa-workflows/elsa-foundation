@@ -94,7 +94,6 @@ function createFeatureAreaRegistry(
         id: featureArea.id,
         label: featureArea.nav.title,
         path: featureArea.nav.path,
-        iconColor: featureArea.nav.iconColor,
         order: featureArea.order
       });
       for (const route of featureArea.routes) {

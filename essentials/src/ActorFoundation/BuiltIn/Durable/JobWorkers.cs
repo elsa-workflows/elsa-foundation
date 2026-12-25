@@ -9,9 +9,11 @@ namespace Kernel.Durable;
 /// Runs the background jobs of one host. The host's owners share it: the first one that starts runs the jobs of every
 /// partition, whichever host owns it, and each owner applies the results of the partitions it owns.
 /// </summary>
+/// <param name="pools">The worker pools that the host is in, or null for the default pool alone.</param>
 internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? scheduleType,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<JobHandler?>> find, int jobsPerHost, int jobsPerWorkflow,
-    TimeSpan? workerLease = null, Action<JobQueueState>? queueChanged = null, Func<JobOffer, CancellationToken, ValueTask>? offer = null)
+    TimeSpan? workerLease = null, Action<JobQueueState>? queueChanged = null, Func<JobOffer, CancellationToken, ValueTask>? offer = null,
+    IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null)
 {
     /// <summary>Decides whether a schedule still owns a job, against the store.</summary>
     internal delegate ValueTask<bool> MatchesSchedule(WorkerJobIdentity job, ContractActorRef actor, JobSchedule schedule, CancellationToken token);
@@ -20,7 +22,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     {
         if (settings.Tenants.Count == 0) throw new ArgumentException("A host runs the jobs of at least one tenant.", nameof(settings));
         return new(settings.Tenants.Select(scope => scope.Tenant).ToArray(), scheduleType, FindAsync,
-            settings.JobsPerHost, settings.JobsPerWorkflow, queueChanged: settings.QueueChanged, offer: settings.Offer)
+            settings.JobsPerHost, settings.JobsPerWorkflow, queueChanged: settings.QueueChanged, offer: settings.Offer,
+            pools: settings.Pools, otherPools: settings.OtherPools)
             { CarriesWorkForItsStarter = settings.Handlers.CarriesWorkForItsStarter };
 
         async ValueTask<JobHandler?> FindAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
@@ -48,6 +51,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     private const string CarrierWorkerPrefix = "local-carrier-";
     private static readonly TimeSpan ReceiptRetention = TimeSpan.FromMinutes(2);
 
+    // The pickup of every queue competes for the same slots of the host.
+    private readonly JobQueue[] _queues = [.. tenants.SelectMany(tenant => (pools ?? [JobPool.Default]).Select(pool => new JobQueue(tenant, pool)))];
     private readonly int _jobsPerHost = Positive(jobsPerHost, nameof(jobsPerHost));
     private readonly int _jobsPerWorkflow = Positive(jobsPerWorkflow, nameof(jobsPerWorkflow));
     private readonly SemaphoreSlim _slots = new(jobsPerHost, jobsPerHost);
@@ -79,7 +84,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     private ImmutableArray<PendingScopes> _results = [];
     private PendingScopes[] _waiting = [];
     private readonly ConcurrentDictionary<WorkerJobGrant, SweepWake> _running = new();
-    private readonly JobQueueWatch _queue = new(tenants, jobsPerHost, queueChanged ?? (_ => { }));
+    private readonly JobQueueWatch _watch = new(tenants, pools ?? [JobPool.Default], otherPools ?? [], jobsPerHost, jobsPerWorkflow,
+        queueChanged ?? (_ => { }), TimeProvider.System);
 
     private string WorkerFor(QueuedWorkerDispatch dispatch) => dispatch.DetachedOrigin is null ? _worker : _carrierWorker;
 
@@ -108,7 +114,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         if (Interlocked.CompareExchange(ref adapter.WakeQueued, signalWaiting, null) != null)
             throw new InvalidOperationException("The adapter already has job workers.");
         Volatile.Write(ref adapter.WakeRunning, signalRunning);
-        var results = CreatePending();
+        var results = CreatePending(tenants.Count);
         ImmutableInterlocked.Update(ref _results, current => current.AddRange(results));
         try
         {
@@ -127,17 +133,15 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         {
             try { await _pickup.WaitAsync(stop); }
             catch (OperationCanceledException) { return; }
-            var waiting = CreatePending();
+            var waiting = CreatePending(_queues.Length);
             Volatile.Write(ref _waiting, waiting);
             var host = new Host(store, adapter, reportError, stop);
             Volatile.Write(ref _host, host);
             try
             {
-                await Task.WhenAll([_queue.RunAsync(store, reportError, poll, stop), .. tenants.SelectMany((tenant, index) => new[]
-                {
-                    RunPickupAsync(host, tenant, index, partitions, stopping, waiting[index]),
-                    RunExpiryAsync(store, tenant, partitions, stopping, reportError, poll, stop)
-                })]);
+                await Task.WhenAll([_watch.RunAsync(store, reportError, poll, stop),
+                    .. _queues.Select((queue, index) => RunPickupAsync(host, queue, partitions, stopping, waiting[index])),
+                    .. tenants.Select(tenant => RunExpiryAsync(store, tenant, partitions, stopping, reportError, poll, stop))]);
             }
             finally
             {
@@ -148,7 +152,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
             }
         }
 
-        PendingScopes[] CreatePending() => tenants.Select(_ => new PendingScopes(partitions, poll)).ToArray();
+        PendingScopes[] CreatePending(int count) => [.. Enumerable.Range(0, count).Select(_ => new PendingScopes(partitions, poll))];
     }
 
     /// <summary>
@@ -159,7 +163,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     internal async Task RunOfferedAsync(string reference, CancellationToken abandon)
     {
         var offered = OfferedWorkerJob.Read(reference);
-        if (!tenants.Contains(offered.Job.Tenant)) throw new InvalidOperationException("The background job belongs to another host.");
+        if (!tenants.Contains(offered.Job.Tenant)) throw new InvalidOperationException("The background job belongs to another tenant.");
         using var starting = CancellationTokenSource.CreateLinkedTokenSource(abandon, _closing.Token);
         await _slots.WaitAsync(starting.Token);
         try
@@ -171,6 +175,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
                 await host.Store.TryReturnOfferedWorkerJobAsync(offered, starting.Token);
                 return;
             }
+            if (!_queues.Contains(new(offered.Job.Tenant, dispatch.Pool)))
+                throw new InvalidOperationException($"This host is not in the worker pool '{dispatch.Pool}' of the background job '{offered.Job.Key}'.");
             var handler = await FindAsync(dispatch, starting.Token)
                 ?? throw new InvalidOperationException($"This host does not have the code of the background job '{offered.Job.Key}'.");
             if (await host.Store.TryTakeOfferedWorkerJobAsync(offered, WorkerFor(dispatch), _workerLease, starting.Token) is not { } grant) return;
@@ -235,7 +241,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         foreach (var scopes in _results) scopes.Signal(scope);
     }
 
-    private async Task RunPickupAsync(Host host, string tenant, int tenantIndex, int partitions, Func<bool> ownerStopping, PendingScopes ready)
+    private async Task RunPickupAsync(Host host, JobQueue queue, int partitions, Func<bool> ownerStopping, PendingScopes ready)
     {
         var (store, _, reportError, stop) = host;
         var after = new WorkerJobIdentity?[partitions];
@@ -243,7 +249,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         var jobs = new List<Task>();
         var first = FirstPartition ?? Random.Shared.Next(partitions);
         var hints = partitions > 1
-            ? new ScopeHints(store, tenant, partitions, WorkerScan.Queued, null, reportError) : null;
+            ? new ScopeHints(store, queue.Tenant, partitions, WorkerScan.Queued(queue.Pool), null, reportError) : null;
         using var closing = CancellationTokenSource.CreateLinkedTokenSource(stop, _closing.Token);
         try
         {
@@ -280,7 +286,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         {
             try
             {
-                var page = await store.ReadQueuedWorkerJobsAsync(tenant, scope, after, PageSize, closing.Token);
+                var page = await store.ReadQueuedWorkerJobsAsync(queue, scope, after, PageSize, closing.Token);
                 foreach (var queued in page.Jobs)
                 {
                     if (queued.OccupiedSlots >= _jobsPerWorkflow || starting.ContainsKey(queued.Job)) continue;
@@ -316,7 +322,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
                 if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, WorkerFor(dispatch), _jobsPerWorkflow,
                     offers ? OfferLease : _workerLease, closing.Token) is not { } grant) return;
                 starting.TryRemove(queued.Job, out _);
-                if (offers) await OfferAsync(grant, handler.Name!);
+                if (offers) await OfferAsync(grant, handler.Name!, dispatch.Pool);
                 else await ExecuteAsync(host, dispatch, grant, handler.Actor, _abandoned.Token);
             }
             catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
@@ -330,12 +336,12 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         }
 
         // The other scheduler starts the job when it wants to, on any host. An offer that it loses ends with its lease.
-        async Task OfferAsync(WorkerJobGrant grant, string name)
+        async Task OfferAsync(WorkerJobGrant grant, string name, string pool)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
             limit.CancelAfter(OfferTimeout);
             using var offering = new HandlerCancellation(limit.Token);
-            var offered = new JobOffer(new OfferedWorkerJob(grant.Job, grant.Attempt).ToReference(), name);
+            var offered = new JobOffer(new OfferedWorkerJob(grant.Job, grant.Attempt).ToReference(), name, pool);
             // The scheduler may block or ignore its cancellation, and a stopping host does not wait for it.
             try { await Task.Run(() => offer!(offered, offering.Token).AsTask(), limit.Token).WaitAsync(limit.Token); }
             catch (Exception error)
@@ -349,9 +355,9 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
 
         async Task<SweepReason> WaitForSweepAsync()
         {
-            if (PickupSlots.CurrentCount > 0 && !ready.HasPending) _queue.Idle(tenantIndex);
+            if (PickupSlots.CurrentCount > 0 && !ready.HasPending) _watch.Idle(queue);
             try { return await ready.WaitAsync(closing.Token); }
-            finally { _queue.Busy(tenantIndex); }
+            finally { _watch.Busy(queue); }
         }
     }
 

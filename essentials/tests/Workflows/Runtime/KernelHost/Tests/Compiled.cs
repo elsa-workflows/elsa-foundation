@@ -284,5 +284,5 @@ internal static partial class Compiled
         new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("Int64"),
             ValueConversionMode.Auto, ValueConversionOperation.NumericWidening, null, null, null);
 
-    private static RuntimeReadSelection Selection(string[] segments) => new(RuntimeReadSelection.CurrentSchemaVersion, segments, RuntimeReadSelectionMode.DeferredFit);
+    internal static RuntimeReadSelection Selection(string[] segments) => new(RuntimeReadSelection.CurrentSchemaVersion, segments, RuntimeReadSelectionMode.DeferredFit);
 }

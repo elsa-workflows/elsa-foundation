@@ -29,8 +29,11 @@ export interface StudioWorkspaceTabHandle {
   readonly location: string;
   /** Whether the tab is active right now. Unlike `active`, this is current inside async callbacks. */
   isActive(): boolean;
-  /** Marks a background tab as holding pending work, so it is kept mounted and closes only with notice. */
-  markPendingWork(): void;
+  /**
+   * Reports unsaved or pending work of this screen until the returned function is called. A background tab with such
+   * work stays mounted and closes only with notice.
+   */
+  holdWork(): () => void;
   setTitle(title: StudioWorkspaceTabTitle | null): void;
 }
 
@@ -59,29 +62,32 @@ export function useStudioRouteLocation(): URL {
  * Returns a function that runs navigation only while this screen's tab is active. History and the address
  * bar belong to the active tab, so a background tab whose request completes (a create that opens the new
  * resource, say) must not write them: the action is held and runs when the tab returns, the latest one
- * winning, and the tab is marked as holding pending work so it stays mounted until then. Outside a
+ * winning, and the tab holds pending work so it stays mounted until then. Outside a
  * workspace tab it runs at once.
  */
 export function useStudioWorkspaceWhenActive() {
   const tab = useStudioWorkspaceTab();
   const tabRef = useRef(tab);
   tabRef.current = tab;
-  const heldRef = useRef<(() => void) | null>(null);
+  const heldRef = useRef<{ action: () => void; release: () => void } | null>(null);
   // A background tab mounts its effects again when it returns, which is when held navigation runs: after
   // the rest of that commit's effects, so the screen's own history listeners are back first.
   useEffect(() => {
     const held = heldRef.current;
     heldRef.current = null;
-    if (held) queueMicrotask(held);
+    if (!held) return;
+    held.release();
+    queueMicrotask(held.action);
   });
+  useStudioWorkspaceRetainedEffect(() => () => heldRef.current?.release(), []);
   return useCallback((action: () => void) => {
     const current = tabRef.current;
     if (!current || current.isActive()) {
       action();
       return;
     }
-    heldRef.current = action;
-    current.markPendingWork();
+    heldRef.current?.release();
+    heldRef.current = { action, release: current.holdWork() };
   }, []);
 }
 

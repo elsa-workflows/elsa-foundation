@@ -105,7 +105,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
             RetryDelay = jobs.DelayAfterFault,
             DetachedRegisteredWork = true,
-            JobQueueIsFull = () => queue.IsFull,
+            JobPool = jobs.Settings.PoolOf,
+            JobQueueIsFull = queue.IsFull,
             HostedComposites = new InstalledComposites(scopes),
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             ValueRecording = valueRecording,
@@ -121,6 +122,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
+        bool storesRuntimeData;
+        await using (var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope))
+            storesRuntimeData = runtime.ServiceProvider.GetService<IUnusedRuntimeData>() is not null;
         InlineRootRequests inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection.ProtectHeldStartAsync,
             testTenant)
         {
@@ -129,20 +133,21 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             GroupCommit = storage.AtomicGroupCommit,
             GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
             // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-            DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+            DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1),
+            OnUnsavedFault = ReportUnsavedFault
         };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
-        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync,
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync, jobs.Settings.PoolOf,
             (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new KernelJobHandlers(jobs, persistenceScope, tenant, serving, model, actor, auxiliary);
         var jobDispatcher = findJobDispatcher();
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
-            new(handlers, [tenant, testTenant], jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed,
-                jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name), stopping))));
+            new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed,
+                jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name, offer.Pool), stopping))));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
@@ -158,6 +163,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (Foundation.Reads is IActorCommittedRetirementReads retirements)
             maintenance.Add(Task.Run(() => new RegisteredWaitAcknowledgmentCleanup(scopes, persistenceScope, tenant, retirements,
                 logs.CreateLogger<RegisteredWaitAcknowledgmentCleanup>()).RunAsync(maintenanceToken)));
+        if (storesRuntimeData)
+            maintenance.Add(Task.Run(() => new UnusedRuntimeDataCleanup(scopes, persistenceScope, clock,
+                logs.CreateLogger<UnusedRuntimeDataCleanup>()).RunAsync(maintenanceToken)));
         if (Foundation.Reads is IActorRecordedValues recordedValues)
             maintenance.Add(Task.Run(() => ExpireRecordedValuesAsync(recordedValues, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
@@ -370,6 +378,28 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
     }
 
+    /// <summary>As <see cref="StartInlinePublishedAsync"/>, and holds the caller until the run's first response or its end.</summary>
+    internal ValueTask<InlineHeldStartOutcome> StartInlineHeldPublishedAsync(string operationId, StartSpec start, Workflow executable,
+        DateTimeOffset deadline, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Volatile.Read(ref _publishedInlineStarts) is { } inline
+            ? inline.Requests.StartHeldAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), deadline.ToUnixTimeMilliseconds(), token)
+            : ValueTask.FromResult(new InlineHeldStartOutcome(new(InlineStartDisposition.Unavailable), null));
+    }
+
+    private void ReportUnsavedFault(StartSpec start) => logs.CreateLogger<KernelShellRuntime>().LogError(
+        "An Ephemeral run of workflow {Workflow} faulted, and the first attempt to save its record failed. The run is listed only if a later attempt succeeds.",
+        KernelExecutableSelection.Read(start.Type, start.TypeData)?.Workflow);
+
+    /// <summary>Whether the stored publication slot still names what this node serves. A start that writes nothing has no commit to check it.</summary>
+    internal async ValueTask<bool> IsCurrentAsync(KernelServedSlot served, CancellationToken token)
+    {
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        return served.IsNamedBy(await scope.ServiceProvider.GetRequiredService<IWorkflowActivationAuthority>()
+            .FindAsync(served.DefinitionId, served.SlotName, token));
+    }
+
     // The first turn of a durable published start, run on a local owner and committed with its executable pin.
     internal ValueTask<InlineStartOutcome> StartDurableInlinePublishedAsync(string operationId, StartSpec start, Workflow executable,
         CancellationToken token)
@@ -525,7 +555,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
                 string.Join(" ", result.Findings.Select(finding => finding.Message))));
 
-        var mode = KernelPersistenceMode.Resolve(services, executable);
+        var mode = services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve(executable);
         if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
             return (null, null, new("dispatch.persistence-mode-unsupported", $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();

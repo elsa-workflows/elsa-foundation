@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.ActorFoundation.Hosting;
-using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
@@ -11,6 +10,7 @@ using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
@@ -122,7 +122,7 @@ public sealed class KernelShellHeldExecutableTests
                 // row keeps the selected material rooted.
                 var pins = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
                 Assert.Null(await pins.ReadOpenTailAsync(Persistence, token));
-                Assert.Contains(identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
+                Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
 
                 unavailable.FailWrites = true;
                 var shortRequest = new KernelHttpRequestHandler(services.GetRequiredService<KernelServing>(), shell.IngressAsync,
@@ -180,7 +180,7 @@ public sealed class KernelShellHeldExecutableTests
                 Assert.False(refused.Headers.ContainsKey(KernelHttpEdge.WorkflowInstanceIdHeader));
                 Assert.Equal(before, (await reads.ListAsync(tenant, new(), cancellationToken: token)).Items.Count);
                 Assert.True(await references.RetireAsync(publishedSourceId, DateTimeOffset.UtcNow, "retired the source", token));
-                Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+                Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
                 Assert.NotNull(await materials.FindAsync(identity.ArtifactId, token));
             }
             finally { await StopAsync(shell); }
@@ -227,11 +227,10 @@ public sealed class KernelShellHeldExecutableTests
                 var stores = runtimeScope.ServiceProvider;
                 var pins = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
                 await WaitAsync(() => pins.ReadOpenTailAsync(Persistence, token), cursor => cursor is null, token);
-                Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
-                var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
+                Assert.False(await stores.GetRequiredService<RuntimeDbContext>().KernelExecutablePins.AnyAsync(token));
                 // The slot still serves the activation, so its executable protection row (#6350) keeps the material
                 // rooted after the run is retired.
-                Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+                Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
 
                 // Deactivating the slot supersedes the row. Within the grace the release pass keeps it; past the grace it
                 // releases it, since no live run or preparation carries the executable, and the material is no root.
@@ -241,12 +240,12 @@ public sealed class KernelShellHeldExecutableTests
                     new(executable, KernelServing.DefaultSlotName, WorkflowActivationSource.Publishing, slot.Revision), token)).Succeeded);
                 var protection = Assert.IsType<KernelExecutableProtection>(shell.Protection);
                 await protection.ReleaseProtectionsAsync(token, sweepNow: true);
-                Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+                Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
                 await stores.GetRequiredService<RuntimeDbContext>().Database.ExecuteSqlRawAsync(
                     """UPDATE elsa_runtime_kernel_executable_protection SET "SupersededAtUtcTicks" = {0}""",
                     [(DateTimeOffset.UtcNow - KernelExecutableProtection.ReleaseGrace - TimeSpan.FromMinutes(1)).UtcTicks], token);
                 await protection.ReleaseProtectionsAsync(token, sweepNow: true);
-                Assert.DoesNotContain(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+                Assert.False(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
             }
             finally { await StopAsync(shell); }
         }
@@ -256,7 +255,6 @@ public sealed class KernelShellHeldExecutableTests
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
-            services.Configure<WorkflowExecutableGarbageCollectionOptions>(options => options.ArtifactCreationGracePeriod = TimeSpan.Zero);
             KernelRuntimeFixture.Add(services, provider, runtime);
             if (provider == "PostgreSql")
                 services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(sourceReads));
@@ -359,9 +357,6 @@ public sealed class KernelShellHeldExecutableTests
         public ValueTask<bool> TryReleaseAsync(RuntimeKernelExecutablePin pin,
             Func<RuntimeKernelExecutablePin, CancellationToken, ValueTask<RuntimeKernelExecutablePinProof>> confirmAsync,
             CancellationToken token) => inner.TryReleaseAsync(pin, confirmAsync, token);
-
-        public ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken token) =>
-            inner.ListPinnedExecutableArtifactIdsAsync(token);
     }
 
     private static async Task<T> WaitAsync<T>(Func<ValueTask<T>> read, Func<T, bool> complete, CancellationToken token)

@@ -158,14 +158,12 @@ internal static class SqliteShippedInstallChecks
                 """).SingleAsync(token);
         }
 
-        // Since #6350 the writer projects each root's list and history rows after its checkpoint statement; these fixtures
-        // write checkpoints with raw statements, so the projection runs here, from the rows, before each read.
         async Task ProjectRootsAsync()
         {
             foreach (var id in await db.Database.SqlQueryRaw<string>("""
                 SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Reference" IS NOT NULL
                 """).ToListAsync(token))
-                await EfStore.WriteRootListAsync(db, id, null, token);
+                await RootListFixture.WriteAsync(db, id, token);
         }
 
         Task<int> EndParkAsync(string id, long revision, InstanceStatus status) => db.Database.ExecuteSqlInterpolatedAsync($"""

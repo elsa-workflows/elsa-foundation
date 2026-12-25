@@ -1,0 +1,490 @@
+/* The application frame: areas and their pages, the top bar, the content and the dock. */
+.studio-shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main-frame {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shell-navigation {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  min-height: 0;
+}
+
+.shell-rail {
+  display: flex;
+  width: 64px;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--studio-space-3);
+  padding: var(--studio-space-3) 6px;
+  overflow-y: auto;
+  background: var(--studio-nav-bg);
+  color: var(--studio-nav-text);
+}
+
+.shell-brand {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--studio-radius);
+}
+
+.shell-brand img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.shell-areas {
+  display: grid;
+  width: 100%;
+  gap: var(--studio-space-1);
+}
+
+.shell-area-button {
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: var(--studio-space-1) 0;
+  border: 0;
+  border-radius: var(--studio-radius);
+  background: transparent;
+  color: var(--studio-nav-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.shell-area-button:is(:hover, [aria-expanded="true"]) { color: var(--studio-nav-text); }
+
+.shell-area-button[aria-current] {
+  background: var(--studio-nav-active);
+  color: var(--studio-nav-active-text);
+}
+
+.shell-rail :is(.shell-brand, .shell-area-button, .user-menu-button):focus-visible {
+  outline: 2px solid var(--studio-nav-text);
+  outline-offset: 1px;
+}
+
+.shell-rail-account { margin-top: auto; }
+
+.shell-pages {
+  width: 196px;
+  min-height: 0;
+  padding: var(--studio-space-4) var(--studio-space-2);
+  overflow-y: auto;
+  border-right: 1px solid var(--studio-border);
+  background: var(--studio-surface-muted);
+}
+
+.shell-pages p { margin: 0; }
+
+.shell-pages-title {
+  padding: 0 10px var(--studio-space-3);
+  font-weight: 600;
+}
+
+.shell-page-group + .shell-page-group { margin-top: var(--studio-space-4); }
+
+.shell-page-group-title {
+  padding: 0 10px var(--studio-space-1);
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
+.shell-pages ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-pages li > ul { margin-top: 2px; }
+
+.shell-pages a {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 10px;
+  padding: var(--studio-space-1) 10px;
+  border-radius: var(--studio-radius);
+  color: var(--studio-text-muted);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.shell-pages a > svg { flex: 0 0 auto; }
+
+/* Nested pages line up with the label above them. */
+.shell-pages li li a { padding-left: 36px; }
+
+.shell-pages a:hover {
+  background: var(--studio-row-hover);
+  color: var(--studio-text);
+}
+
+.shell-pages a[aria-current="page"] {
+  background: var(--studio-accent-soft);
+  color: var(--studio-text);
+  font-weight: 500;
+}
+
+.shell-pages a[aria-current="page"] > svg { color: var(--studio-accent); }
+
+.shell-pages a:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: -2px;
+}
+
+.shell-pages[data-flyout] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 240px;
+  box-shadow: var(--studio-shadow-xl);
+}
+
+.topbar {
+  display: flex;
+  min-height: 48px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--studio-space-3);
+  padding: 0 var(--studio-space-4) 0 var(--studio-space-6);
+  border-bottom: 1px solid var(--studio-border);
+  background: var(--studio-bg);
+}
+
+.topbar:has(> .studio-icon-button) { padding-left: var(--studio-space-3); }
+
+/* Where the page is outranks the search field, which gives up its width first. */
+.topbar-location {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--studio-space-2);
+  color: var(--studio-text-muted);
+}
+
+.topbar-area {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-breadcrumbs { min-width: 0; }
+.topbar-breadcrumbs:empty { display: none; }
+
+.topbar-breadcrumbs .studio-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--studio-space-2);
+  margin: 0;
+  font-size: inherit;
+}
+
+.topbar-breadcrumbs .studio-breadcrumbs::before { content: "›" / ""; }
+.topbar-breadcrumbs .studio-breadcrumbs ol { flex-wrap: nowrap; }
+
+.topbar-breadcrumbs :is(a, .studio-breadcrumb-action) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.topbar-actions {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--studio-space-1);
+}
+
+.topbar-actions > :not(.shell-search) { flex: none; }
+
+.topbar-actions > :is(a, button:not(.shell-search)) {
+  display: inline-flex;
+  min-width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--studio-radius);
+  background: transparent;
+  color: var(--studio-text-muted);
+  cursor: pointer;
+}
+
+.topbar-actions > :is(a, button:not(.shell-search)):is(:hover, [aria-expanded="true"]) {
+  background: var(--studio-row-hover);
+  color: var(--studio-text);
+}
+
+.shell-search {
+  display: flex;
+  min-width: 34px;
+  height: 32px;
+  flex: 0 1 240px;
+  container-type: inline-size;
+  align-items: center;
+  gap: var(--studio-space-2);
+  margin-right: var(--studio-space-2);
+  padding: 0 var(--studio-space-2);
+  overflow: hidden;
+  border: 1px solid var(--studio-edge-control);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  color: var(--studio-text-muted);
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.shell-search:hover { border-color: var(--studio-accent); }
+.shell-search > svg { flex: 0 0 auto; }
+
+/* Too narrow for its text, the field is an icon button. */
+@container (max-width: 110px) {
+  .shell-search > :is(span, kbd) { display: none; }
+}
+
+.shell-search > span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.shell-search > kbd {
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.topbar-actions > :is(a, button):focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 1px;
+}
+
+/* Room for the close button beside the field. */
+.shell-search-dialog input { width: calc(100% - 36px); }
+
+.shell-search-dialog ul {
+  display: grid;
+  align-content: start;
+  height: min(50dvh, 420px);
+  margin: var(--studio-space-3) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.shell-search-dialog li {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-3);
+  padding: var(--studio-space-1) 10px;
+  border-radius: var(--studio-radius);
+  cursor: pointer;
+}
+
+.shell-search-dialog li[aria-selected="true"] { background: var(--studio-accent-soft); }
+.shell-search-dialog :is(small, p) { color: var(--studio-text-muted); }
+
+/* The message takes the place of the list, so the dialog keeps its size. */
+.shell-search-dialog ul:empty, .shell-search-dialog p:empty { display: none; }
+
+.shell-search-dialog p {
+  height: min(50dvh, 420px);
+  margin: var(--studio-space-3) 0 0;
+}
+
+.shell-skip-link {
+  position: absolute;
+  z-index: 20;
+  top: var(--studio-space-2);
+  left: var(--studio-space-2);
+  padding: var(--studio-space-2) var(--studio-space-3);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-xl);
+  color: var(--studio-text);
+}
+
+/* Out of the flow, so that it does not count as part of the page. */
+.shell-content-start {
+  position: absolute;
+  outline: none;
+}
+
+.shell-skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+@media (max-width: 1024px) {
+  .shell-search { flex-basis: 160px; }
+  .shell-search > kbd { display: none; }
+}
+
+@media (pointer: coarse) {
+  .shell-pages a, .shell-search-dialog li { min-height: 44px; }
+}
+
+/* A narrower phone needs the room to keep the link back readable. */
+@media (pointer: coarse) and (min-width: 360px) {
+  .topbar-actions > :is(a, button, button:not(.shell-search)) {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* Here the bell is as tall as the bar, so a badge on its corner would leave the screen. */
+@media (max-width: 640px), (pointer: coarse) {
+  .topbar-actions .studio-notification-badge {
+    top: 4px;
+    right: 2px;
+  }
+}
+
+/* A phone has one bar for the areas, under the thumb. The areas' pages open above it. */
+@media (max-width: 640px) {
+  :root {
+    --shell-area-bar-height: calc(56px + env(safe-area-inset-bottom));
+    --studio-shell-bottom-inset: var(--shell-area-bar-height);
+  }
+
+  .studio-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto var(--shell-area-bar-height);
+  }
+
+  .main-frame { grid-area: 1 / 1; }
+  .studio-shell > .bottom-panel { grid-row: 2; }
+  .studio-shell > .bottom-panel.maximized { grid-row: 1 / -1; }
+
+  .shell-navigation {
+    grid-area: 3 / 1;
+    min-width: 0;
+  }
+
+  .shell-rail {
+    width: 100%;
+    align-items: stretch;
+    padding: 0 0 env(safe-area-inset-bottom);
+    border-top: 1px solid var(--studio-border);
+    background: var(--studio-surface-muted);
+  }
+
+  .shell-brand { display: none; }
+
+  .shell-areas {
+    height: 100%;
+    gap: 0;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .shell-area-button { color: var(--studio-text-muted); }
+  .shell-area-button:is(:hover, [aria-expanded="true"]) { color: var(--studio-text); }
+
+  .shell-area-button[aria-current] {
+    background: transparent;
+    color: var(--studio-accent);
+    font-weight: 600;
+  }
+
+  .shell-rail .shell-area-button:focus-visible {
+    outline-color: var(--studio-focus);
+    outline-offset: -2px;
+  }
+
+  .shell-pages[data-flyout] {
+    top: auto;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    width: auto;
+    max-height: calc(100dvh - var(--shell-area-bar-height) - 48px);
+    border-top: 1px solid var(--studio-border);
+    border-right: 0;
+  }
+
+  .topbar {
+    margin: calc(0px - var(--studio-content-padding-block)) calc(0px - var(--studio-content-padding-inline)) var(--studio-content-padding-block);
+    min-height: 44px;
+    padding: 0 var(--studio-space-2) 0 var(--studio-space-4);
+    gap: var(--studio-space-1);
+  }
+
+  /* There is room for one name. The page above this one leads back; without one, the area says where the page is. */
+  .topbar-location:has(> .topbar-breadcrumbs:not(:empty)) > .topbar-area,
+  .topbar-breadcrumbs :is(li:not(:last-child), .studio-breadcrumb-separator) { display: none; }
+
+  .topbar-breadcrumbs .studio-breadcrumbs::before { content: "‹" / ""; }
+
+  .topbar-breadcrumbs :is(a, .studio-breadcrumb-action) {
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .topbar-actions { gap: 0; }
+
+  .topbar-actions > :is(a, button, button:not(.shell-search)) {
+    flex: none;
+    width: 40px;
+    height: 44px;
+    justify-content: center;
+    margin: 0;
+    border: 0;
+    background: transparent;
+  }
+}
+
+/* Forced colors drop the backgrounds that mark the current and the selected item. */
+@media (forced-colors: active) {
+  .shell-area-button[aria-current], .shell-pages a[aria-current="page"], .shell-search-dialog li[aria-selected="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .shell-pages a[aria-current="page"] > svg, .shell-search-dialog li[aria-selected="true"] > small { color: inherit; }
+}

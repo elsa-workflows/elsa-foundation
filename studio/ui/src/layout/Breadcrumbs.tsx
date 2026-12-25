@@ -9,7 +9,8 @@ export interface StudioBreadcrumbLink {
 
 export interface StudioBreadcrumbsProps extends Omit<React.ComponentPropsWithoutRef<"nav">, "children"> {
   items: readonly (StudioBreadcrumbLink | { label: React.ReactNode; onClick: () => void; disabled?: boolean })[];
-  current: React.ReactNode;
+  /** Omit it where the page title already names the page. */
+  current?: React.ReactNode;
   renderLink?: (item: StudioBreadcrumbLink) => React.ReactNode;
 }
 
@@ -22,10 +23,10 @@ export function StudioBreadcrumbs({ items, current, renderLink, className, ...pr
           ? <button className="studio-breadcrumb-action" type="button" disabled={item.disabled} onClick={item.onClick}>{item.label}</button>
           : renderLink ? renderLink(item) : <a href={item.href}>{item.label}</a>}
       </li>)}
-      <li className="studio-breadcrumb-current-item">
+      {current == null ? null : <li className="studio-breadcrumb-current-item">
         {items.length ? <span className="studio-breadcrumb-separator" aria-hidden="true">›</span> : null}
         <div className="studio-breadcrumb-current" aria-current="page">{current}</div>
-      </li>
+      </li>}
     </ol>
   </nav>;
 }
@@ -33,10 +34,13 @@ export function StudioBreadcrumbs({ items, current, renderLink, className, ...pr
 // (first mount or a background workspace tab).
 export const StudioShellBreadcrumbTarget = createContext<HTMLElement | null | undefined>(undefined);
 
-/** Render route navigation in the active shell header, or inline in standalone hosts. */
+/**
+ * Render route navigation in the active shell header, or inline in standalone hosts. The shell shows only the
+ * pages above this one, because the page's own title already names it.
+ */
 export function StudioShellBreadcrumbs(props: StudioBreadcrumbsProps) {
   const target = useContext(StudioShellBreadcrumbTarget);
   if (target === null) return null;
-  const trail = <StudioBreadcrumbs {...props} />;
-  return target ? createPortal(trail, target) : trail;
+  if (target === undefined) return <StudioBreadcrumbs {...props} />;
+  return props.items.length > 0 ? createPortal(<StudioBreadcrumbs {...props} current={undefined} />, target) : null;
 }

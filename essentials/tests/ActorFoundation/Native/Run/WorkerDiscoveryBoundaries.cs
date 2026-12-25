@@ -59,9 +59,9 @@ internal static class WorkerDiscoveryBoundaries
 
         var pickupStore = store.WorkerJobs;
         if (sparseSweep)
-            Check(await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Queued, token) is null,
+            Check(await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Queued(JobPool.Default), token) is null,
                 "65 raw queue rows refuse a partial snapshot even when many share a scope");
-        var expiringJob = (await pickupStore.ReadQueuedWorkerJobsAsync(Tenant, 5, null, 24, token)).Jobs.Single();
+        var expiringJob = (await pickupStore.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 5, null, 24, token)).Jobs.Single();
         var expiringRoute = await pickupStore.ReadQueuedWorkerDispatchAsync(expiringJob, null, token) ??
             throw new InvalidOperationException("The expiry route is missing.");
         var expired = await pickupStore.TryGrantDispatchedWorkerJobAsync(expiringRoute,
@@ -77,10 +77,10 @@ internal static class WorkerDiscoveryBoundaries
 
         if (sparseSweep)
         {
-            var sparse = await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Queued, token);
+            var sparse = await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Queued(JobPool.Default), token);
             Check(sparse is { Length: 64 } && sparse.Count(scope => scope == 7) == 36 && !sparse.Contains(2),
                 "an exact 64-row snapshot is complete and excludes the yet-unissued job");
-            Check(await pickupStore.ReadSparseWorkerScopesAsync(Tenant + "-other", WorkerScan.Queued, token) is [] &&
+            Check(await pickupStore.ReadSparseWorkerScopesAsync(Tenant + "-other", WorkerScan.Queued(JobPool.Default), token) is [] &&
                 await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Staged, token) is [] &&
                 await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Assigned, token) is [5],
                 "tenant isolation and the distinct staged and assigned predicates hold");
@@ -291,7 +291,7 @@ internal static class WorkerDiscoveryBoundaries
 
         private static Query? ReadQuery(DbCommand command)
         {
-            foreach (var (scan, name) in new[] { (WorkerScan.Queued, "queued"), (WorkerScan.Staged, "staged"), (WorkerScan.Assigned, "assigned") })
+            foreach (var (scan, name) in new[] { (WorkerScan.Jobs.Queued, "queued"), (WorkerScan.Jobs.Staged, "staged"), (WorkerScan.Jobs.Assigned, "assigned") })
             {
                 if (command.CommandText.Contains("jobs-in-few-partitions " + scan, StringComparison.Ordinal)) return new("sparse-" + name, []);
                 if (command.CommandText.Contains("jobs-in-partitions " + scan, StringComparison.Ordinal))

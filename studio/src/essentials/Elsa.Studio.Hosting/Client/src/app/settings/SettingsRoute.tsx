@@ -2,25 +2,24 @@ import React from "react";
 import type { StudioNavigationContribution } from "../../sdk";
 import { useShellNavigationAccess } from "../navigation/useShellNavigationAccess";
 import { AppearancePage } from "./AppearancePage";
-import { SettingsShell } from "./SettingsShell";
+import { observeFocusedContent } from "../focusedContentVisibility";
 import {
   getSettingsSectionGroups,
   resolveSettingsPane,
   settingsAccessDeniedMessage,
   settingsEmptyMessage
 } from "./settingsSections";
+import "./settings.css";
 
 export function SettingsRoute({
   path,
   navigation,
   enabledFeatures,
-  onNavigate,
   renderSection
 }: {
   path: string;
   navigation: StudioNavigationContribution[];
   enabledFeatures?: ReadonlySet<string> | readonly string[];
-  onNavigate: (path: string) => void;
   renderSection: (section: StudioNavigationContribution) => React.ReactNode;
 }) {
   const access = useShellNavigationAccess(enabledFeatures);
@@ -41,8 +40,10 @@ export function SettingsRoute({
   }
 
   return (
-    <SettingsShell groups={groups} activeId={pane.status === "ok" ? pane.section.id : undefined} onNavigate={onNavigate}>
-      {content}
-    </SettingsShell>
+    <div ref={keepFocusVisible} className="settings-pane">{content}</div>
   );
+}
+
+function keepFocusVisible(pane: HTMLDivElement | null) {
+  return pane ? observeFocusedContent(pane) : undefined;
 }

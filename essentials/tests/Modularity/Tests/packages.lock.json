@@ -1269,16 +1269,6 @@
       "elsa.attention.core": {
         "type": "Project"
       },
-      "elsa.caching.core": {
-        "type": "Project"
-      },
-      "elsa.caching.memory": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Caching.Core": "[4.0.0-dev, )"
-        }
-      },
       "elsa.cluster.core": {
         "type": "Project",
         "dependencies": {
@@ -1736,7 +1726,6 @@
           "CShells.AspNetCore": "[0.0.36, )",
           "CShells.FastEndpoints": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
-          "Elsa.Caching.Core": "[4.0.0-dev, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
           "Elsa.Cluster.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Cluster.Readability": "[4.0.0-dev, )",
@@ -2370,8 +2359,6 @@
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Attention.Api": "[4.0.0-dev, )",
           "Elsa.Attention.Core": "[4.0.0-dev, )",
-          "Elsa.Caching.Core": "[4.0.0-dev, )",
-          "Elsa.Caching.Memory": "[4.0.0-dev, )",
           "Elsa.Cluster.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Cluster.Readability": "[4.0.0-dev, )",
           "Elsa.Connections": "[4.0.0-dev, )",

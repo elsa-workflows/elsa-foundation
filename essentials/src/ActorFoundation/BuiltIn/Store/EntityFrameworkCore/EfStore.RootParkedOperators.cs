@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ public sealed partial class EfStore
         // last page of its clearing, an unreadable answer keeps the page and either schedules a retry or stops the clearing.
         var facts = command.Operator?.RootParkFacts;
         var retries = command is { Kind: Kinds.Delete, Operator: { RootParkClear: true, RootParkMark: not null, RootParkWindow: >= 0 } }
-            && facts is { FitsPage: true } && facts.Clearing == command.Id && facts.Mark == command.Operator.RootParkMark;
+            && facts is { Page.Fits: true } && facts.Clearing == command.Id && facts.Mark == command.Operator.RootParkMark;
         var refusedCount = retries ? facts!.ProtectionRefusals : (long?)null;
         var stopClearing = retries && facts!.StopsForUnreadableProtection;
         var stoppedEntry = stopClearing ? FoundationRootParkFacts.ProtectionStopped(command.Id, facts!.Cleared) : null;
@@ -41,14 +42,14 @@ public sealed partial class EfStore
             throw RootShape();
 
         var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
-        if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected) return null;
+        if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected ||
+            retries && facts!.Revision != expected) return null;
         // The owner's row may carry the fault text the Park opened with; the refusal writes neither it nor anything but the revision.
         if (row != WorkerRow(root, current) with { Revision = checked(expected + 1), Fault = row.Fault, FoundationDispatchHeader = header } ||
             header.Tenant != root.Tenant || header.Reference != root.Reference)
             throw RootShape();
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
-            new RootParkedRefusal(root, expected, WithoutParkFacts(command)!, row.Suspended, refusedCount,
-                RootSelfIssuer));
+            new RootParkedRefusal(root, expected, WithoutParkFacts(command), refusedCount, RootSelfIssuer));
     }
 
     private async Task<PreparedRoot?> PrepareRecoveredParkRefusalAsync(WorkerRoot root, TurnCommit turn, Message command, CancellationToken token)
@@ -71,7 +72,7 @@ public sealed partial class EfStore
             header.Tenant != root.Tenant || header.Reference != root.Reference)
             throw RootShape();
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
-            new RecoveredParkRefusal(root, expected, WithoutParkFacts(command)!, current.Suspended,
+            new RecoveredParkRefusal(root, expected, WithoutParkFacts(command), current.Suspended,
                 AuthoredWithholding(root, current), RootSelfIssuer));
     }
 
@@ -86,39 +87,8 @@ public sealed partial class EfStore
     // doubling with each earlier refusal of that page, at most thirty seconds.
     internal static long ParkRetryDelay(long refusals) => Math.Min(1_000L << (int)Math.Min(refusals, 5), 30_000L);
 
-    private static Task<long> ReadParkProtectionRefusalsAsync(KernelDb db, string actor, int partition, string operation, long before,
-        CancellationToken token)
-    {
-        var sql = ParkProtectionRefusalsSql("{0}", "{1}", "{2}", MatchesParkProtectionRefusal(db, "{3}"));
-        return db.Database.SqlQueryRaw<long>(sql, actor, partition, before, operation).SingleAsync(token);
-    }
-
-    private static string MatchesParkProtectionRefusal(KernelDb db, string operation)
-    {
-        var fields = RootDefinitionStatements.For(db).RefusalFields(operation);
-        return $$$"""
-            CASE WHEN r."Entries" LIKE '{{"Outcome":"refused",%' AND {{{ValidParkOutcomeJson(db, "r")}}}
-                THEN {{{fields}}} ELSE false END
-            """;
-    }
-
-    // An entry with the prefix must also decode before it can count as a refusal.
-    private static string ValidParkOutcomeJson(KernelDb db, string journal) => RootDefinitionStatements.For(db).ValidOutcomeJson(journal);
-
-    // The latest Open starts a new retry budget, including when the operation ID has been reused.
-    // This reads the whole journal of one actor. It runs only when an operator clears a Park that something protects.
-    private static string ParkProtectionRefusalsSql(string actor, string partition, string before, string matchesRefusal) => $$$"""
-        SELECT count(DISTINCT r."Revision") AS "Value" FROM "elsa_engine_journal" r
-        WHERE r."Actor" = {{{actor}}} AND r."Partition" = {{{partition}}} AND r."Revision" < {{{before}}}
-            AND {{{matchesRefusal}}}
-            AND r."Revision" > (
-                SELECT max(j."Revision") FROM "elsa_engine_journal" j
-                WHERE j."Actor" = {{{actor}}} AND j."Partition" = {{{partition}}} AND j."Revision" < {{{before}}}
-                    AND j."Entries" LIKE '{{"Outcome":"clearing",%'
-            )
-        """;
-
     // The polled envelope carries the Park facts read with it; the stored row does not.
+    [return: NotNullIfNotNull(nameof(message))]
     private static Message? WithoutParkFacts(Message? message) => message?.Operator is { RootParkFacts: not null } command
         ? message with { Operator = command with { RootParkFacts = null } } : message;
 
@@ -141,16 +111,16 @@ public sealed partial class EfStore
             (facts.Outstanding || (command.Kind == Kinds.Delete || command.Operator.RootThenDelete) && facts.Residue) && !command.Operator.RootParkClear ||
             facts.Clearing != (command.Operator.RootParkClear ? command.Id : null) || command.Operator.RootParkClear && command.ReplyTo is not null)
             throw RootShape();
-        var ends = facts.FitsPage;
+        var ends = facts.Page.Fits;
         var discards = ends && command.Kind == Kinds.Delete;
         // A Terminate-then-delete reaches this end only when the row is protected: it is terminated and kept. So does a Delete,
         // whose protected end discards the Park.
-        var total = facts.Cleared + facts.Arrived + facts.Consumed;
+        var total = facts.Cleared + facts.Page.Rows;
         var journal = discards ? Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Id, Cleared = total })
             : ends ? command.Operator.RootThenDelete
                 ? Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = command.Id, Cleared = total })
                 : Json.Write(new { Outcome = "terminated", Operation = command.Id, Cleared = total })
-            : command.Operator.RootParkClear ? null : Json.Write(new { Outcome = "clearing", Operation = command.Id, Cleared = facts.Page });
+            : command.Operator.RootParkClear ? null : Json.Write(new { Outcome = "clearing", Operation = command.Id, Cleared = facts.Page.Rows });
         // A one-page Delete checked protection at its Open, so only a clearing's last page discards.
         if (row is not { Status: InstanceStatus.Cancelled or InstanceStatus.Faulted } || (row.Status == InstanceStatus.Cancelled) != (ends && !discards) ||
             discards && !command.Operator.RootParkClear ||
@@ -161,7 +131,8 @@ public sealed partial class EfStore
             turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 })
             throw RootShape();
         var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
-        if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected) return null;
+        if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected || facts.Revision != expected)
+            return null;
         if (parentTerminate && (current.Parent is null || current.Parent != command.Sender || command.SenderCreation != 1)) return null;
         var sends = turn.FoundationRootChildSends;
         var attached = !discards && current.Parent is not null && command.Kind == Kinds.Terminate;
@@ -195,69 +166,28 @@ public sealed partial class EfStore
             current.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))
             throw RootShape();
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
-            new RootParkedTerminate(root, expected, WithoutParkFacts(command)!, mark, facts.KeptDigest, current.Suspended,
-                facts.Clearing, facts.Cleared, ends ? facts.Arrived + facts.Consumed : facts.Page, ends)
-            {
-                ChildEffects = effects,
-                Children = attached ? current.Children : null,
-                Jobs = attached ? current.Jobs : null,
-                SelfIssuer = RootSelfIssuer
-            });
+            new RootParkedTerminate(root, expected, WithoutParkFacts(command), facts.Page.Rows, ends, effects, RootSelfIssuer));
     }
 
-    internal sealed record LockedParkedRoot(long At, string Fault, byte[] StateDigest, byte[] HeaderDigest, int StateVersion, string? ClearingKind);
-    internal sealed record ParkedJobPins(string? Result, string? Live);
-
-    internal sealed record RootParkedRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, long? ProtectionRefusals,
-        FoundationSelfIssuer? Issue)
+    /// <summary>
+    /// Refuses a command on a parked workflow. A deletion whose last step could not read whether something protects the workflow
+    /// (<paramref name="ProtectionRefusals"/>) tries again later, or gives up after the last attempt.
+    /// </summary>
+    internal sealed record RootParkedRefusal(WorkerRoot Root, long Expected, Message Command, long? ProtectionRefusals, FoundationSelfIssuer? Issue)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal bool Retries => ProtectionRefusals is not null;
         internal bool Stops => ProtectionRefusals >= FoundationRootParkFacts.MaxProtectionRefusals - 1;
-
-        internal async Task<bool> MatchesProtectionRefusalsAsync(KernelDb db, CancellationToken token) =>
-            !Retries || await ReadParkProtectionRefusalsAsync(db, Root.Actor, Root.Partition, Command.Id, JournalRevision, token) == ProtectionRefusals;
 
         internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
-    // One fenced commit: the next page of kept rows (all of them when they fit) is cleared as format 22 clears its fault input
-    // (settled, no kept reason, no content, the ordinary window from now). The commit that leaves nothing kept ends the root
-    // Cancelled and unsuspended with its terminal mark and without its Park mark; any other opens or advances the clearing
-    // and inserts the next control. The Park, the clearing and the kept set must be the ones the command was decided on.
-    internal sealed record RootParkedTerminate(WorkerRoot Root, long Expected, Message Command, FoundationParkMark Mark, string KeptDigest,
-        bool Suspended, string? Clearing, long Cleared, int Count, bool Ends) : QualifiedRootCheckpoint(checked(Expected + 1))
+    /// <summary>
+    /// Clears what a parked workflow keeps, and ends the workflow when that is all of it (<paramref name="Ends"/>). Otherwise it clears the first
+    /// <paramref name="Page"/> messages, and the next command clears more.
+    /// </summary>
+    internal sealed record RootParkedTerminate(WorkerRoot Root, long Expected, Message Command, int Page, bool Ends, RootChildEffects? ChildEffects,
+        FoundationSelfIssuer? SelfIssuer) : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal RootChildEffects? ChildEffects { get; init; }
-        internal string? Children { get; init; }
-        internal string? Jobs { get; init; }
-        internal FoundationSelfIssuer? SelfIssuer { get; init; }
-
-        internal bool BindParkJobPage(RecoverableRootJob? pinnedJob, out RootChildEffects? effects)
-        {
-            effects = ChildEffects;
-            if (effects is not { JobPage: { } page }) return true;
-            // The Park writer settles a consumed pin. It still takes one logical position, the first, in the first cascade page.
-            var jobs = (effects.Cascade?.Jobs?.Entries ?? page.Jobs).ToLookup(job => JobResultId(Root.Actor, job) == pinnedJob?.ConsumedId);
-            var (consumed, running) = (jobs[true].ToArray(), jobs[false].ToList());
-            if (running.Count == 0)
-            {
-                effects = effects with { JobPage = null };
-                return true;
-            }
-            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, running) is not { } members)
-                return false;
-            var count = page.Jobs.Length - consumed.Length;
-            if (effects.Cascade is { Jobs: { } pending } cascade && members.Length > count)
-                effects = effects with { Cascade = cascade with { Jobs = pending with
-                    { Entries = [.. consumed, .. running], ParkedSuffix = Json.Write(members[count..]) } } };
-            effects = effects with { JobPage = page with { Jobs = [.. running.Take(count)], ProtectedMembers = members[..count] } };
-            return true;
-        }
-
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
-        {
-            return await ParkCheckpointStatements.For(db).BindParkedTerminateAsync(db, this, token);
-        }
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => ParkEndWriter.TrySaveAsync(db, this, token);
     }
 }

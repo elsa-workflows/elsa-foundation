@@ -6,12 +6,13 @@ import unittest
 
 
 class BrowserRemountReadinessTests(unittest.TestCase):
-    def run_control(self, scenario, *, old_driver=False, navigation="left"):
+    def run_control(self, scenario, *, old_driver=False):
         tool = Path(__file__).resolve().parent
         source = (tool / "browser.mjs").read_text()
         start = source.index('  await expect(dock()).toHaveCount(0);', source.index('async function consumedIntentRemount'))
-        end = source.index('  await page.getByLabel("Search Studio", { exact: true }).fill("");', start)
-        actions = source[start:end]
+        end = source.index('  const bootstrap = page.waitForRequest', start)
+        open_features = source.index('async function openFeatures()')
+        actions = source[open_features:source.index('\n}\n', open_features) + 3] + source[start:end]
         if old_driver:
             actions = actions.replace('  await expect(page.getByRole("button", { name: "Weaver", exact: true })).toBeEnabled();\n', '')
         script = r'''
@@ -21,22 +22,26 @@ import {createRequire} from 'node:module';
 const require=createRequire(new URL('../../../studio/package.json',import.meta.url));
 const {chromium,expect:baseExpect}=require('@playwright/test');
 const expect=baseExpect.configure({timeout:1500});
-const scenario=SCENARIO,oldDriver=OLD_DRIVER,navigation=NAVIGATION;
+const scenario=SCENARIO,oldDriver=OLD_DRIVER;
 let connect,connected,featuresRequests=0;
 const connectionSeen=new Promise(resolve=>connected=resolve);
-const html=`<!doctype html><input type="search" aria-label="Search Studio"><script>
-fetch('/connection').then(()=>{
- document.body.innerHTML='<button>Weaver</button><input type="search" aria-label="Search Studio"><nav aria-label="${navigation === "top" ? "Search results" : "Settings"}"><a href="/settings">Settings</a></nav>';
- document.querySelector('input').addEventListener('input',event=>{
-  const nav=document.querySelector('nav');
-  nav.innerHTML='<a href="/settings">Settings</a>';
-  if(event.target.value==='Features'&&${JSON.stringify(scenario)}!=='missing-features')nav.insertAdjacentHTML('beforeend','<a href="/features?backend=owned">Features</a>');
+const shell='<button aria-label="Search or jump to a page">Search</button>';
+const html=`<!doctype html><body>${shell}<script>
+const listed=${JSON.stringify(scenario!=='missing-features')};
+document.addEventListener('click',event=>{
+ if(event.target.ariaLabel!=='Search or jump to a page')return;
+ document.body.insertAdjacentHTML('beforeend','<input role="combobox" aria-label="Page"><ul role="listbox"></ul>');
+ document.querySelector('input').addEventListener('input',input=>{
+  if(!listed||input.target.value!=='Features')return;
+  document.querySelector('ul').innerHTML='<li role="option"><span>Features</span></li>';
+  document.querySelector('li').onclick=()=>location.assign('/settings/feature-management?backend=owned');
  });
 });
+fetch('/connection').then(()=>{document.body.innerHTML='<button>Weaver</button>'+${JSON.stringify(shell)};});
 </script>`;
 const server=createServer((request,response)=>{
  if(request.url==='/connection'){connect=response;connected();return;}
- if(request.url==='/features?backend=owned'){featuresRequests++;response.end('Features');return;}
+ if(request.url==='/settings/feature-management?backend=owned'){featuresRequests++;response.end('Features');return;}
  response.setHeader('Content-Type','text/html');response.end(html);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -45,18 +50,16 @@ const browser=await chromium.launch({headless:true});
 const realPage=await browser.newPage();realPage.setDefaultTimeout(1500);
 let released=false;
 const release=()=>{if(!released&&scenario!=='never-ready'){released=true;connect.end('{}');}};
-// Hold the actual connection response until the driver either observes the ready
-// launcher or fills the temporary input. In the latter case, complete replacement
-// before its next action, deterministically reproducing the captured lost query.
+// Hold the connection response until the driver either sees the ready launcher or opens
+// search in the temporary shell. In the latter case, replace that shell before the driver's
+// next action, which is the captured race.
 const interactions={
  getByRole:(role,options)=>{
   if(role==='button'&&options.name==='Weaver')release();
-  return realPage.getByRole(role,options);
- },
- getByLabel:(label,options)=>{
-  const locator=realPage.getByLabel(label,options);
-  return {fill:async value=>{
-   await locator.fill(value);
+  const locator=realPage.getByRole(role,options);
+  if(role!=='button'||options.name!=='Search or jump to a page')return locator;
+  return {click:async()=>{
+   await locator.click();
    if(!released){release();await expect(realPage.getByRole('button',{name:'Weaver',exact:true})).toBeVisible();}
   }};
  }
@@ -74,33 +77,28 @@ try {
   assert.equal(featuresRequests,0,'A missing ready shell or Features link must still fail.');
  }else{
   await action;assert.equal(featuresRequests,1);
-  assert.equal(realPage.url(),studioRoute('/features'));
+  assert.equal(realPage.url(),studioRoute('/settings/feature-management'));
  }
  console.log(JSON.stringify({status:'passed',scenario,oldDriver,nativeStudioQualification:false}));
 }finally{
  connect?.end();await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
 }
-'''.replace("SCENARIO", json.dumps(scenario)).replace("OLD_DRIVER", json.dumps(old_driver)).replace("NAVIGATION", json.dumps(navigation)).replace("ACTIONS", json.dumps(actions))
+'''.replace("SCENARIO", json.dumps(scenario)).replace("OLD_DRIVER", json.dumps(old_driver)).replace("ACTIONS", json.dumps(actions))
         result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=tool,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["status"], "passed")
 
-    def test_replacement_shell_is_ready_before_filtering(self):
-        for navigation in ("left", "top"):
-            with self.subTest(navigation=navigation):
-                self.run_control("ready", navigation=navigation)
+    def test_replacement_shell_is_ready_before_searching(self):
+        self.run_control("ready")
 
-    def test_old_driver_loses_filter_in_replacement_shell(self):
-        for navigation in ("left", "top"):
-            with self.subTest(navigation=navigation):
-                self.run_control("ready", old_driver=True, navigation=navigation)
+    def test_old_driver_loses_its_search_in_the_replacement_shell(self):
+        self.run_control("ready", old_driver=True)
 
     def test_absent_ready_shell_and_absent_features_still_fail(self):
-        for navigation in ("left", "top"):
-            for scenario in ("never-ready", "missing-features"):
-                with self.subTest(scenario=scenario, navigation=navigation):
-                    self.run_control(scenario, navigation=navigation)
+        for scenario in ("never-ready", "missing-features"):
+            with self.subTest(scenario=scenario):
+                self.run_control(scenario)
 
 
 if __name__ == "__main__":

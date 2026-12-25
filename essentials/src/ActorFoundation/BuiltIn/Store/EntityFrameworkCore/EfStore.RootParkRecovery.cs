@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -10,19 +8,8 @@ public sealed partial class EfStore
 {
     internal static string ParkInputScopes() => $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}";
 
-    internal static string ParkInputPredicate(string column) => $"{column} IN ({ParkInputScopes()})";
-
-    internal static string PostgresKeptParkInput(string row)
-    {
-        var ordinary = ParkInputPredicate($"""{row}."InboxScope" """.TrimEnd());
-        return $"({ordinary} OR {KeptRootCreator(row)})";
-    }
-
     private static string WithParkInputScopes(string sql) =>
         sql.Replace("/*park-input-scopes*/", ParkInputScopes(), StringComparison.Ordinal);
-
-    internal static FormattableString WithParkInputScopeParameters(FormattableString query) =>
-        FormattableStringFactory.Create(WithParkInputScopes(query.Format), query.GetArguments());
 
     // While released rows of the current generation are pending, the poll offers only them, in Seq order.
     private const string NoEarlierReleasedCohort = """
@@ -139,145 +126,6 @@ public sealed partial class EfStore
         return (actors.ToArray(), revisions.ToArray());
     }
 
-    // The kept envelope digest: the fields a restore keeps, read the same way when polled and when bound. The envelope
-    // digest leaves out KeepUntil, which a restore sets to the ordinary window from now.
-    internal static string KeptDigestOf(string keepUntil, string keptBy) => $"""
-        encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Start", k."Payload", k."Due", k."ReplyTo", {keepUntil}, {keptBy}
-            , k."InboxScope", k."Sender", k."JobGeneration" 
-            )::text, 'UTF8')), 'hex')
-        """;
-    internal static string KeptDigest() => KeptDigestOf("""k."KeepUntil" """, """k."KeptBy" """);
-    internal static string KeptEnvelopeDigest() => KeptDigestOf("NULL::bigint", """k."KeptBy" """);
-
-    // Each row's stored size, measured as the inbox inspection measures it: metadata plus payload in the stored encoding.
-    internal static string KeptBytes() => $"""
-        (CAST(octet_length(k."Id") AS bigint) + octet_length(k."Kind") + coalesce(octet_length(k."Start"), 0) + coalesce(octet_length(k."Payload"), 0))
-        """;
-
-    internal sealed record KeptRow(string Id, long Scope, short KeptBy, string Digest, string Envelope, long Bytes);
-
-    internal sealed record ParkMarkRow(long? At, long? Revision, bool Outstanding, bool Residue, string? Clearing, long? Cleared,
-        string? Jobs, string? ParkJobResult, string? ParkLiveJob);
-
-    // A pending row other than a direct input: the parked retirement branch and the Park facts share it, and the C# retirement
-    // lock (EfStore.RootRetirement.cs) states the same condition with the direct scope as a parameter.
-    internal const string PendingResidue = """NOT m."Done" AND (m."InboxScope" <> -4 OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)""";
-
-    // A page clears or restores at most 170 rows and 4 MiB of stored rows, and always has room for its first row.
-    internal static int PageLength(IEnumerable<KeptRow> rows)
-    {
-        var (count, bytes) = (0, 0L);
-        foreach (var row in rows)
-        {
-            if (count > 0 && (count >= InMemoryStore.ParkPageLimit || bytes + row.Bytes > ParkRecoveryCredit.LimitBytes)) break;
-            (count, bytes) = (count + 1, bytes + row.Bytes);
-        }
-        return count;
-    }
-
-    // Each field is framed by its UTF-8 length, so no id can run into the next row.
-    internal static string KeptSetDigest(IEnumerable<KeptRow> kept)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Span<byte> length = stackalloc byte[sizeof(int)];
-        foreach (var field in kept.SelectMany(row => new[] { row.Id, row.Digest }))
-        {
-            var bytes = Encoding.UTF8.GetBytes(field);
-            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
-            hash.AppendData(length);
-            hash.AppendData(bytes);
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    internal static bool KeepsQueuedRootCreator(string actor, IEnumerable<KeptRow> kept) =>
-        kept.Any(row =>
-            row.Scope == 0 && row.KeptBy == (short)ParkKeepReason.Consumed && row.Id == "root:" + actor);
-
-    internal static async Task<(bool Kept, Message? Input)> ReadInlineRetryAsync(KernelDb db, string actor, int partition, IReadOnlyList<KeptRow> kept,
-        FoundationSelfIssuer? issuer, CancellationToken token)
-    {
-        if (issuer is null) return default;
-        var key = FoundationInlineRetry.Key(issuer, actor);
-        var retained = kept.SingleOrDefault(row => row.Id == key.Id && row.Scope == RootSelfScope);
-        if (retained is null) return default;
-        if (retained.KeptBy != (short)ParkKeepReason.Arrived) return (true, null);
-        var row = await db.Messages.FromSqlRaw($$"""
-            SELECT * FROM "elsa_engine_message" WHERE "Target" = {0} AND "Partition" = {1} AND "Id" = {2}
-                AND "InboxScope" = {3} AND "EventMatch" IS NULL AND "Done" AND "KeptBy" = {4}
-            """, actor, partition, key.Id, RootSelfScope, (short)ParkKeepReason.Arrived).AsNoTracking().SingleOrDefaultAsync(token);
-        return (true, row is null ? null : DecodeRootSelf(row, issuer));
-    }
-
-    // A recover is decided on the Park facts read with it, and the bind refuses the commit when the kept set has changed since.
-    private async Task<Polled> WithRootParkFactsAsync(KernelDb db, Polled polled, CancellationToken token)
-    {
-        // S5b: a Terminate that names a parked root's Park reads the same facts in a parked-operator set.
-        if (!polled.Messages.Any(item => item.Message.Operator?.RootParkMark is not null || IsRootChildTerminate(item.Message)))
-            return polled;
-        var messages = new List<Stored>(polled.Messages.Count);
-        foreach (var item in polled.Messages)
-        {
-            var message = item.Message;
-            var childTerminate = IsRootChildTerminate(message);
-            var endsAttachedChild = message.Kind == Kinds.Terminate && message.Operator?.RootThenDelete != true;
-            if (message.Operator is not { RootParkMark: not null } && !childTerminate)
-            {
-                messages.Add(item);
-                continue;
-            }
-            var park = await ParkCheckpointStatements.For(db).ReadParkMarkAsync(db, message.Target.Id, message.Target.Partition,
-                endsAttachedChild, token);
-            var command = message.Operator;
-            if (childTerminate)
-            {
-                if (park is not { At: { } parkAt, Revision: { } parkRevision })
-                {
-                    messages.Add(item);
-                    continue;
-                }
-                command = new(null) { RootParkMark = new(parkRevision, parkAt), RootParkWindow = (long)TimeSpan.FromHours(1).TotalMilliseconds };
-            }
-            if (command is null) throw RootShape();
-            var recover = message.Kind == Kinds.Recover;
-            var omitsPinnedJob = db.Database.IsSqlite() && endsAttachedChild &&
-                park is { Outstanding: false, ParkJobResult: not null };
-            var (quoteFits, kept) = await ParkCheckpointStatements.For(db).ReadKeptFactsAsync(db, message.Target.Id,
-                message.Target.Partition, recover, command.RootParkClear, omitsPinnedJob, token);
-            var charged = recover ? kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived).ToArray() : kept.ToArray();
-            var page = PageLength(charged);
-            var fits = quoteFits && page == charged.Length;
-            var refusals = fits && command.RootParkClear && message.Kind == Kinds.Delete && park?.Clearing == message.Id
-                ? await ReadParkProtectionRefusalsAsync(db, message.Target.Id, message.Target.Partition, message.Id, long.MaxValue, token) : 0;
-            // Check the registered footprint even if the arrivals exceed one page, so a valid plan is refused for page size.
-            var job = message.Kind == Kinds.Recover && park is { At: not null, Clearing: null, Jobs: { } registry }
-                ? await ReadRecoverableRootJobAsync(db, message.Target.Id, message.Target.Partition, registry, park.ParkJobResult,
-                    park.ParkLiveJob, token)
-                : null;
-            var timers = recover && park is { At: not null, Clearing: null } && fits
-                ? await ReadRootParkTimersAsync(db, message.Target.Id, message.Target.Partition, RootSelfIssuer, lockRows: false, token)
-                : null;
-            var inlineRetry = recover && fits
-                ? await ReadInlineRetryAsync(db, message.Target.Id, message.Target.Partition, kept, RootSelfIssuer, token)
-                : default;
-            var mark = park is { At: { } at, Revision: { } revision } ? new FoundationParkMark(revision, at) : null;
-            var failed = recover && fits && mark is not null
-                ? await ReadFailedParkDeliveryAsync(db, null, null, mark, token, actor: message.Target.Id) : null;
-            var facts = new FoundationRootParkFacts(mark,
-                kept.Count(row => row.KeptBy == (short)ParkKeepReason.Arrived),
-                kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) +
-                    (omitsPinnedJob || !db.Database.IsSqlite() && job?.ConsumedId is not null ? 1 : 0),
-                fits, KeptSetDigest(kept)) { Outstanding = park?.Outstanding ?? false, Residue = park?.Residue ?? false, Rereads = true, Clearing = park?.Clearing, Cleared = park?.Cleared ?? 0, Page = page,
-                    ClearsInPages = true, ProtectionRefusals = refusals,
-                    RecoverableJobRegistry = job is null ? null : park?.Jobs, RecoveredJobRegistry = job?.LiveRegistry,
-                    RestorableTimers = timers, KeepsQueuedCreator = recover && KeepsQueuedRootCreator(message.Target.Id, kept),
-                    KeepsInlineRetry = inlineRetry.Kept, InlineRetry = inlineRetry.Input,
-                    FailedInput = failed, RetryFitsPage = failed is not null && FitsRetryPage(kept, failed) };
-            messages.Add(item with { Message = message with { Operator = command with { RootParkFacts = facts } } });
-        }
-        return polled with { Messages = messages };
-    }
-
     private async Task<PreparedRoot?> PrepareRootParkRecoverAsync(WorkerRoot root, TurnCommit turn, CancellationToken token)
     {
         var command = turn.FoundationRootOperator!;
@@ -291,47 +139,44 @@ public sealed partial class EfStore
             throw RootShape();
         var recovered = !turn.Journal.StartsWith("""{"Outcome":"refused",""", StringComparison.Ordinal);
         if (!recovered && turn.Subscribed.Count != 0) throw RootShape();
-        if (rearms is not null && (!recovered || RootSelfIssuer is not { RearmsTimers: true } ||
-            rearms.Length is 0 or > InMemoryStore.MaxRestoreWaits || facts.RestorableTimers is null ||
-            rearms.Sum(FoundationRootParkTimer.RearmBytes) > InMemoryStore.MaxRestoreBytes))
-            throw RootShape();
+        if (rearms is not null && !recovered) throw RootShape();
         var retriesFailed = facts.RestoresFailedDelivery(command.Operator);
         if (recovered && command.Operator.RecoverMode == ParkRecoveryMode.Retry && !retriesFailed) throw RootShape();
-        if (recovered ? row.Status != InstanceStatus.Running || facts.Mark != mark || !facts.FitsPage || turn.Journal != Json.Write(
-                new { Outcome = "recovered", Operation = command.Id, Restored = facts.Arrived + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
+        if (recovered ? row.Status != InstanceStatus.Running || facts.Mark != mark || !facts.Page.Fits || turn.Journal != Json.Write(
+                new { Outcome = "recovered", Operation = command.Id, Restored = facts.Page.Rows + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
             : !new[] { "target", "selection", "clearing", "plan", "page", "failed-delivery" }.Any(reason => turn.Journal == Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = reason })))
             throw RootShape();
 
         var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
-        if (current?.Revision != expected || recovered && current.Suspended ||
+        if (current?.Revision != expected || recovered && (current.Suspended || facts.Revision != expected) ||
             current.Status != (recovered ? InstanceStatus.Faulted : row.Status)) return null;
         var next = WorkerRow(root, current) with
         {
             Status = row.Status, Revision = checked(expected + 1), Fault = recovered ? null : current.Fault,
-            Jobs = recovered ? facts.RecoveredJobRegistry : current.Jobs, FoundationDispatchHeader = header
+            Jobs = recovered ? facts.RemainingJobs : current.Jobs, FoundationDispatchHeader = header
         };
         if (row != next || header.Tenant != root.Tenant || header.Reference != root.Reference ||
             header.Header.TypeData != current.TypeData || header.Header.Labels.Count != current.Labels.Count ||
             current.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))
             throw RootShape();
-        return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
-            new RootParkRecover(root, expected, command, recovered, current.Status,
-                current.Status == InstanceStatus.Running && (current.Suspended || AuthoredWithholding(root, current)),
-                RootSelfIssuer, rearms ?? []));
+        command = WithoutParkFacts(command);
+        QualifiedRootCheckpoint checkpoint = recovered
+            ? new RootParkRecover(root, expected, command, RootSelfIssuer, rearms ?? [],
+                retriesFailed ? facts.FailedInput : null, retriesFailed ? null : facts.FailedInput)
+            : current.Status == InstanceStatus.Running
+                ? new RecoveredParkRefusal(root, expected, command, current.Suspended, AuthoredWithholding(root, current), RootSelfIssuer)
+                : new RootParkedRefusal(root, expected, command, null, RootSelfIssuer);
+        return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal), checkpoint);
     }
 
-    internal sealed record LockedRecover(long? At, long? Revision, long Generation, string? Fault, byte[] StateDigest, byte[] HeaderDigest,
-        int StateVersion, long? NextJobGeneration, string? ParkJobResult, string? ParkLiveJob);
-
-    // One fenced commit: the root becomes Running with its Park mark cleared, the arrivals return to the inbox as the
-    // next generation's cohort, and the fault input stays settled. A refusal moves only the revision and settles the command.
-    internal sealed record RootParkRecover(WorkerRoot Root, long Expected, Message Command, bool Recovered, InstanceStatus Prior,
-        bool WithheldInputs, FoundationSelfIssuer? SelfIssuer, IReadOnlyList<ParkTimerRecipe> Rearms)
+    /// <summary>
+    /// Resumes a parked workflow. <paramref name="Retried"/> is the message on which it failed, when the operator asked to deliver it again, and
+    /// otherwise <paramref name="Skipped"/> is.
+    /// </summary>
+    internal sealed record RootParkRecover(WorkerRoot Root, long Expected, Message Command, FoundationSelfIssuer? SelfIssuer,
+        IReadOnlyList<ParkTimerRecipe> Rearms, FoundationFailedParkDelivery? Retried, FoundationFailedParkDelivery? Skipped)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
-        {
-            return await ParkCheckpointStatements.For(db).BindRecoverAsync(db, this, token);
-        }
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
     }
 }

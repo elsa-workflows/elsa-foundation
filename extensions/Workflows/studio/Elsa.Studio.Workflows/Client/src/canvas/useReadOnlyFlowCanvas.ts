@@ -44,12 +44,15 @@ export function useReadOnlyFlowNodes<T extends Node>(nodes: T[]) {
  * but only while the viewport is still the one the last auto-fit produced. A user pan/zoom or a
  * focus/zoom-to-node request releases ownership until this canvas remounts for a new graph.
  *
+ * A focus request that comes before the first auto-fit only pans, at whatever zoom React Flow started
+ * with. So the first auto-fit still runs, and with `minReadableZoom` it starts at the requested node.
+ *
  * With `minReadableZoom`, the auto-fit never goes below that zoom: when the whole graph cannot fit
  * legibly, it shows a readable part starting at the graph's reading start (leftmost, then topmost
  * activity), clamped to the graph's edges and kept clear of the MiniMap (#4064). The Fit View control
  * keeps fitting the whole graph, so the full overview stays one click away.
  */
-export function FitReadOnlyFlowView({ nodeCount, miniMap = shouldShowReadOnlyMiniMap(nodeCount), focusRequestId = 0, minReadableZoom }: { nodeCount: number; miniMap?: boolean; focusRequestId?: number; minReadableZoom?: number }) {
+export function FitReadOnlyFlowView({ nodeCount, miniMap = shouldShowReadOnlyMiniMap(nodeCount), focusRequestId = 0, focusNodeId = null, minReadableZoom }: { nodeCount: number; miniMap?: boolean; focusRequestId?: number; focusNodeId?: string | null; minReadableZoom?: number }) {
   const initialized = useNodesInitialized();
   const { fitView, getViewport, getNodes, getNodesBounds, setViewport } = useReactFlow();
   const paneWidth = useStore(state => state.width);
@@ -58,12 +61,15 @@ export function FitReadOnlyFlowView({ nodeCount, miniMap = shouldShowReadOnlyMin
   const storeMaxZoom = useStore(state => state.maxZoom);
   const lastAutoFitViewport = useRef<Viewport | null>(null);
   const seenFocusRequestId = useRef(focusRequestId);
+  // The run page clears its focus node on other actions, and that must not move the diagram.
+  const requestedNodeId = useRef(focusNodeId);
   const autoFitReleased = useRef(false);
 
   useEffect(() => {
     if (focusRequestId !== seenFocusRequestId.current) {
       seenFocusRequestId.current = focusRequestId;
-      autoFitReleased.current = true;
+      requestedNodeId.current = focusNodeId;
+      if (lastAutoFitViewport.current) autoFitReleased.current = true;
     }
     if (!initialized || paneWidth <= 0 || paneHeight <= 0 || autoFitReleased.current) return;
 
@@ -82,7 +88,7 @@ export function FitReadOnlyFlowView({ nodeCount, miniMap = shouldShowReadOnlyMin
 
     const nodes = getNodes();
     if (nodes.length === 0) return;
-    const focusNode = pickReadOnlyFocusNode(nodes);
+    const focusNode = nodes.find(node => node.id === requestedNodeId.current) ?? pickReadOnlyFocusNode(nodes);
     void setViewport(getReadableFitViewport({
       graph: getNodesBounds(nodes),
       focus: focusNode ? getNodesBounds([focusNode]) : null,
@@ -94,7 +100,7 @@ export function FitReadOnlyFlowView({ nodeCount, miniMap = shouldShowReadOnlyMin
       readableZoom: minReadableZoom,
       margin: miniMap ? readableMinimapEdgeMargin : readableEdgeMargin
     })).then(recordAutoFit);
-  }, [fitView, focusRequestId, getNodes, getNodesBounds, getViewport, initialized, miniMap, minReadableZoom, nodeCount, paneHeight, paneWidth, setViewport, storeMaxZoom, storeMinZoom]);
+  }, [fitView, focusNodeId, focusRequestId, getNodes, getNodesBounds, getViewport, initialized, miniMap, minReadableZoom, nodeCount, paneHeight, paneWidth, setViewport, storeMaxZoom, storeMinZoom]);
 
   return null;
 }

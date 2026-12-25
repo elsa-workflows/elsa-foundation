@@ -354,12 +354,22 @@ public sealed partial class EfWorkflowExecutableStore(
         }
     }
 
-    public async ValueTask<WorkflowExecutableDeletionGuard?> TryBeginDeletionAsync(
+    public ValueTask<WorkflowExecutableDeletionGuard?> TryBeginDeletionAsync(
         string artifactId,
         string operationId,
         DateTimeOffset expiresAt,
         DateTimeOffset now,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        TryBeginDeletionAsync(artifactId, operationId, expiresAt, now, savedBefore: null, cancellationToken);
+
+    /// <summary>Begins only when the executable was last saved before <paramref name="savedBefore"/>: a guard refuses the publish that follows a save.</summary>
+    internal async ValueTask<WorkflowExecutableDeletionGuard?> TryBeginDeletionAsync(
+        string artifactId,
+        string operationId,
+        DateTimeOffset expiresAt,
+        DateTimeOffset now,
+        DateTimeOffset? savedBefore,
+        CancellationToken cancellationToken)
     {
         ValidateTransition(artifactId, operationId, expiresAt, now);
         cancellationToken.ThrowIfCancellationRequested();
@@ -374,7 +384,7 @@ public sealed partial class EfWorkflowExecutableStore(
             var state = ReadCoordination(row, scope, artifactId, CreateId(scope, artifactId));
             // Leases still in the shared record, from before leases had rows of their own, hold the artifact until they expire.
             var leases = LiveLeases(state, now);
-            if (leases.Count != 0)
+            if (leases.Count != 0 || savedBefore is { } limit && row.SavedAtUtcTicks >= limit.UtcTicks)
                 return null;
             if (state.Guard is { } existing && existing.ExpiresAt > now)
                 return existing.OperationId == operationId
@@ -619,7 +629,8 @@ public sealed partial class EfWorkflowExecutableStore(
         WorkflowExecutableDeletionGuard? guard,
         DateTimeOffset now,
         string expectedIncarnationId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<Task<bool>>? tryDeleteUsers = null)
     {
         var id = CreateId(scope, artifactId);
 
@@ -657,7 +668,8 @@ public sealed partial class EfWorkflowExecutableStore(
                     (!CanDelete(state, guard, now) ||
                      await RuntimeArtifactEfPersistenceBoundary.QueryAsync(
                          context, "deleting", artifactId,
-                         () => HasLiveLeasesAsync(context, scope, artifactId, expectedIncarnationId, now, cancellationToken))))
+                         () => HasLiveLeasesAsync(context, scope, artifactId, expectedIncarnationId, now, cancellationToken))) ||
+                    tryDeleteUsers is not null && !await RuntimeArtifactEfPersistenceBoundary.QueryAsync(context, "deleting", artifactId, tryDeleteUsers))
                 {
                     await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
                         context, "deleting", artifactId, () => transaction.CommitAsync(cancellationToken));

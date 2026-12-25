@@ -69,7 +69,6 @@ public sealed class HostProvidedPackagesGuardTests
                 ["Elsa.Weaver.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Api.Capabilities.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Attention.Core"] = WorkbenchSourceBuildVersion,
-                ["Elsa.Caching.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Cluster.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Events.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Expressions.Core"] = WorkbenchSourceBuildVersion,
@@ -92,7 +91,6 @@ public sealed class HostProvidedPackagesGuardTests
             },
             ["Elsa.Foundation.Host"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Elsa.Caching.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Cluster.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Events.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Expressions.Core"] = FoundationHostSourceBuildVersion,

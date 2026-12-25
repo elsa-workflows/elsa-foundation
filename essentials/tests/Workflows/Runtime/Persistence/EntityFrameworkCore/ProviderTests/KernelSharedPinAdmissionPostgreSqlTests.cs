@@ -125,9 +125,6 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
                 (transaction, token) => WriteAsync(transaction, "two", true, token), null, CancellationToken.None, CancellationToken.None));
             await AssertLandedAsync(pinned: 3, written: 2);
             Assert.Equal(new long[] { 1, 2, 3 }, await db.KernelExecutablePins.OrderBy(pin => pin.InsertionOrdinal).Select(pin => pin.InsertionOrdinal).ToArrayAsync());
-            // This path writes the rows itself; the cleanup of unused executables looks pins up by this hash.
-            Assert.Equal([EfRuntimeOperationalStoreSupport.Hash(root.Identity.ArtifactId)],
-                await db.KernelExecutablePins.Select(pin => pin.ArtifactIdHash).Distinct().ToArrayAsync());
 
             // A root with a dependency cannot take the share-lock path. The leased SERIALIZABLE path still commits both.
             var dependency = Artifact("dependency");

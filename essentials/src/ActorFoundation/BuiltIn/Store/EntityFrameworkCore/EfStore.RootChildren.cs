@@ -37,7 +37,7 @@ public sealed partial class EfStore
                 if (!await RootScheduleLineage.BindChildrenAsync(db, tenant, ParentReference,
                     Starts.Select(start => start.Reference).ToArray(), token)) return false;
             }
-            if (JobPage is { } jobs && !await DischargeRootJobPageAsync(db, jobs, token)) return false;
+            if (JobPage is { } jobs) await EndJobsAsync(db, jobs, token);
             await BindRootChildInputsAsync(db, tenant, Inputs, token);
             if (Cascade is { } cascade && !await OpenRootChildCascadeAsync(db, cascade, token)) return false;
             if (Notice is not { } notice) return true;
@@ -228,7 +228,6 @@ public sealed partial class EfStore
     internal static string RootChildParkInputs(string input, string target) => $"""
         ({target}."ParkAt" IS NULL OR NOT {RootChildNoticePredicate(input)} OR
             {RootChildTerminatePredicate(input, target)} AND {target}."ParkClearing" IS NULL
-            AND ({target}."Jobs" IS NULL OR {target}."ParkJobResult" IS NOT NULL OR {target}."ParkLiveJob" IS NOT NULL)
             AND {target}."CustomHandles" IS NULL
             AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = {target}."Id"))
         """;
