@@ -269,7 +269,7 @@ describe("properties view", () => {
     expect(container.querySelector(`select[aria-label='${name} storage driver']`)).not.toBeNull();
   });
 
-  it("authors and clears a literal workflow input default, including an explicit empty string", () => {
+  it("authors and clears a literal workflow input default, including an explicit empty string", async () => {
     const workflow = draft();
     workflow.state.inputs = [{
       referenceKey: "input-1",
@@ -302,6 +302,7 @@ describe("properties view", () => {
 
     const enabled = container.querySelector<HTMLInputElement>("input[aria-label='Default for Greeting']")!;
     expect(enabled.checked).toBe(false);
+    await vi.waitFor(() => expect(enabled.disabled).toBe(false));
     click(enabled);
 
     const producer = onStateChange.mock.calls[0][0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
@@ -381,10 +382,11 @@ describe("properties view", () => {
     });
     const context = { baseUrl: "test://workflow-input-json-default", http: { getJson } } as never;
     const container = render(<DataView section="inputs" draft={workflow} context={context} onStateChange={onStateChange} />);
-    await vi.waitFor(() => expect(getJson).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(container.querySelector("select[aria-label='Input type']")).not.toBeNull());
+    const hasDefault = container.querySelector<HTMLInputElement>("input[aria-label='Default for Payload']")!;
+    expect(hasDefault.disabled).toBe(true);
+    await vi.waitFor(() => expect(hasDefault.disabled).toBe(false));
 
-    click(container.querySelector<HTMLInputElement>("input[aria-label='Default for Payload']")!);
+    click(hasDefault);
     const value = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Input default value']")!;
     expect(value).not.toBeNull();
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
