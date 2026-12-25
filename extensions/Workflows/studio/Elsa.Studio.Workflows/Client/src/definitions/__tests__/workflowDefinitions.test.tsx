@@ -158,6 +158,16 @@ it("deletes the chosen workflows, and keeps the ones that the server refuses wit
   expect(row("Order intake")!.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(true);
 });
 
+it("moves and tags no more workflows at once than the server accepts", async () => {
+  definitions = Array.from({ length: 101 }, (_, index) => ({ id: `w${index}`, name: `Workflow ${index}` }));
+  await open("", "Workflow 100");
+  click(host.querySelector("thead input[type=checkbox]")!);
+  await vi.waitFor(() => expect(host.textContent).toContain("Select at most 100 workflows to move or tag them."));
+  expect([button("Move to folder"), button("Edit tags"), button("Delete")].map(item => (item as HTMLButtonElement).disabled)).toEqual([true, true, false]);
+  click(row("Workflow 100")!.querySelector("input[type=checkbox]")!);
+  expect((button("Move to folder") as HTMLButtonElement).disabled).toBe(false);
+});
+
 it("brings a deleted workflow back from the notification", async () => {
   const notify = vi.fn<StudioNotificationApi["notify"]>(() => ({ id: "", update() {}, dismiss() {} }));
   setNotifications({ notify, track: work => work });

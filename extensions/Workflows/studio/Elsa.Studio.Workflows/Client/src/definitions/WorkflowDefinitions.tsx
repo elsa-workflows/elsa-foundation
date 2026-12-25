@@ -28,8 +28,8 @@ const WorkflowTagsDialog = lazy(() => import("../tags/WorkflowTagsDialog").then(
 const WorkflowBulkTagsDialog = lazy(() => import("../tags/WorkflowTagsDialog").then(module => ({ default: module.WorkflowBulkTagsDialog })));
 
 const partSize = 50;
-/** The server edits the tags of at most this many workflows at once. */
-const bulkTagLimit = 100;
+/** The server moves or tags at most this many workflows at once. */
+const bulkLimit = 100;
 const noTags: readonly WorkflowTag[] = [];
 const noKeys: ReadonlySet<string> = new Set();
 const views = [{ id: "all", label: "All" }, { id: "favorites", label: "Favorites" }, { id: "deleted", label: "Recycle bin" }];
@@ -185,8 +185,9 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
       selection={inRecycleBin ? undefined : {
         selected, onChange: setSelected, getLabel: definition => definition.name,
         actions: chosen => <>
-          {canMove ? <StudioButton disabled={actions.busy} onClick={() => setDialog({ kind: "move", definitions: chosen })}>Move to folder</StudioButton> : null}
-          {organized && permissions.canAssignTags ? <StudioButton disabled={actions.busy || chosen.length > bulkTagLimit} onClick={() => setDialog({ kind: "tags", definitions: chosen })}>Edit tags</StudioButton> : null}
+          {organized && chosen.length > bulkLimit ? <span>Select at most {bulkLimit} workflows to move or tag them.</span> : null}
+          {canMove ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "move", definitions: chosen })}>Move to folder</StudioButton> : null}
+          {organized && permissions.canAssignTags ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "tags", definitions: chosen })}>Edit tags</StudioButton> : null}
           <StudioButton variant="danger" disabled={actions.busy} onClick={() => void actions.remove(chosen)}>{actions.busy ? "Deleting…" : "Delete"}</StudioButton>
         </>
       }}

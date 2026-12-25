@@ -26,7 +26,7 @@ const context = { baseUrl: "https://elsa.test", http: {
   getJson: async (path: string) => {
     const url = new URL(path, "https://elsa.test");
     if (url.pathname === "/capabilities") return { capabilities: [{ id: "elsa.api.workflow-design", contractVersion: "1", links: [
-      { rel: "workflow-folders", href: "folders" }, { rel: "workflow-definition-folder-move", href: "move" }, { rel: "workflow-folder-move", href: "folders/{folderId}/move", templated: true }
+      { rel: "workflow-folders", href: "folders" }, { rel: "workflow-definition-folder-move", href: "move" }, { rel: "workflow-folder-rename", href: "folders/{folderId}/rename", templated: true }, { rel: "workflow-folder-move", href: "folders/{folderId}/move", templated: true }
     ] }] };
     return folders(url.searchParams.get("parentId"), url.searchParams.get("continuationToken"));
   }
@@ -60,6 +60,29 @@ it("loads the rest of a folder on request, also when the first try fails", async
   click(await item("Retry loading folders"));
   await vi.waitFor(() => expect(host.textContent).toContain("Payroll"));
   expect(names()).toEqual(["Finance", "Invoices", "Payroll"]);
+});
+
+it("shows every folder once when it is loaded again after a failed refresh", async () => {
+  let down = false;
+  folders = async parentId => { if (down) throw new Error("Server busy."); return { items: parentId ? [] : [finance] }; };
+  postJson.mockImplementation(async () => { down = true; });
+  renderPanel({ selected: { folder: finance, ancestors: [] } });
+  await openRename();
+  submit();
+  const retry = await item("Retry loading folders");
+  down = false;
+  click(retry);
+  await vi.waitFor(() => expect(host.textContent).not.toContain("Retry loading folders"));
+  expect(names()).toEqual(["Finance"]);
+});
+
+it("keeps renaming the folder that the dialog was opened for", async () => {
+  postJson.mockResolvedValue(undefined);
+  renderPanel({ selected: { folder: finance, ancestors: [] } });
+  await openRename();
+  renderPanel({ selected: { folder: folder("payroll", "Payroll"), ancestors: [] } });
+  submit();
+  await vi.waitFor(() => expect(postJson).toHaveBeenCalledWith(`/folders/${encodeURIComponent(finance.id)}/rename`, { name: "Finance", revision: "1" }));
 });
 
 it("moves the keyboard focus into a folder once its folders are loaded, unless the user went on", async () => {
@@ -162,6 +185,12 @@ function renderPanel({ selected = null, selection = selected ? { id: selected.fo
 } = {}) {
   flushSync(() => root.render(<WorkflowFolderPanel context={context} selection={selection} selected={selected}
     canManage={canManage} includeDescendants={false} onSelect={() => {}} onIncludeDescendants={() => {}} onChanged={onChanged} />));
+}
+
+async function openRename() {
+  click(await named("Actions for folder Finance"));
+  click(await vi.waitFor(() => { const found = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(entry => entry.textContent === "Rename"); expect(found).toBeDefined(); return found!; }));
+  await vi.waitFor(() => expect(document.querySelector("form input")).not.toBeNull());
 }
 
 const names = () => [...host.querySelectorAll(".wf-folder-tree-label")].map(label => label.textContent);

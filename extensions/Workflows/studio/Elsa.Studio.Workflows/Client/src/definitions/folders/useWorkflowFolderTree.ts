@@ -157,6 +157,8 @@ export function useWorkflowFolderTree({ context, onPageLoaded }: UseWorkflowFold
       return true;
     } catch (caught) {
       if (!isCurrent()) return false;
+      // The next page of an outdated list isn't what to load next.
+      if (force) setContinuations(current => new Map(current).set(key, null));
       setLoadFailures(current => new Map(current).set(
         key,
         caught instanceof Error ? caught.message : "Couldn't load folders."
