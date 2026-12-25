@@ -18,28 +18,20 @@ internal sealed class EfWorkerAssignmentStore(Func<KernelDb> create) : IWorkerAs
         return await EngineDialect.For(db).ReadTimeAsync(db, token);
     }
 
-    // SQLite reads a snapshot, which neither waits for the writer nor keeps it out.
     public async Task<T> ReadAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token)
     {
-        await using var db = create();
-        if (db.Database.IsSqlite()) return await EfStore.ReadSqliteRootSnapshotAsync(db, _ => RunAsync(), token);
-        await using var transaction = await EfStore.BeginPinnedRootOperationAsync(db, token);
-        return await RunAsync();
-
-        async Task<T> RunAsync()
-        {
-            await using var jobs = new EfWorkerAssignmentTransaction(db);
-            return await work(jobs, token);
-        }
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await work(new EfWorkerAssignmentTransaction(snapshot.Db, snapshot.Engine), token);
     }
 
     // Read Committed: a statement that follows a lock sees what the previous holder committed.
     public async Task<T> WriteAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token)
     {
         await using var db = create();
-        await using var transaction = await db.Database.BeginTransactionAsync(token);
-        await (db.Database.IsSqlite() ? EfStore.RequireSqliteOperationalFormatAsync(db, token) : RootAdmissionStatements.For(db).LockFormatAsync(db, token));
-        await using var jobs = new EfWorkerAssignmentTransaction(db);
+        var dialect = EngineDialect.For(db);
+        await using var transaction = await dialect.BeginWriteAsync(db, token);
+        await using var engine = dialect.Open(db);
+        var jobs = new EfWorkerAssignmentTransaction(db, engine);
         var result = await work(jobs, token);
         // PostgreSQL waits for the disk to commit row locks, but not to roll them back.
         if (jobs.HasWritten) await transaction.CommitAsync(token);
@@ -48,18 +40,15 @@ internal sealed class EfWorkerAssignmentStore(Func<KernelDb> create) : IWorkerAs
 }
 
 /// <summary>Background jobs in the open transaction of <paramref name="db"/>.</summary>
-internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssignmentTransaction, IAsyncDisposable
+internal sealed class EfWorkerAssignmentTransaction(KernelDb db, ActorFoundationDbContext engine) : IWorkerAssignmentTransaction
 {
     private readonly EngineDialect _dialect = EngineDialect.For(db);
-    private readonly ActorFoundationDbContext _engine = EngineDialect.For(db).Open(db);
 
     internal bool HasWritten { get; private set; }
 
-    private DbSet<WorkerAssignmentEntity> Jobs => _engine.Set<WorkerAssignmentEntity>();
-    private DbSet<StoredActor> Actors => _engine.Set<StoredActor>();
-    private DbSet<RootBirthEntity> Births => _engine.Set<RootBirthEntity>();
-
-    public ValueTask DisposeAsync() => _engine.DisposeAsync();
+    private DbSet<WorkerAssignmentEntity> Jobs => engine.Set<WorkerAssignmentEntity>();
+    private DbSet<StoredActor> Actors => engine.Set<StoredActor>();
+    private DbSet<RootBirthEntity> Births => engine.Set<RootBirthEntity>();
 
     public Task<long> ReadTimeAsync(CancellationToken token) => _dialect.ReadTimeAsync(db, token);
 
@@ -67,7 +56,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         ReadParentAsync(Actors.Where(actor => actor.Id == parent), job, parent, token);
 
     public Task<WorkerAttachedParent?> HoldParentAsync(WorkerJobIdentity job, string parent, CancellationToken token) =>
-        ReadParentAsync(_dialect.HoldShared<StoredActor>(_engine, "\"Id\" = {0}", parent), job, parent, token);
+        ReadParentAsync(_dialect.HoldShared<StoredActor>(engine, "\"Id\" = {0}", parent), job, parent, token);
 
     private async Task<WorkerAttachedParent?> ReadParentAsync(IQueryable<StoredActor> parents, WorkerJobIdentity job, string parent,
         CancellationToken token)
@@ -91,7 +80,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     // SQL, because one statement has to hold two rows, and EF can't express that.
     private async Task<(StoredJobActor Actor, StoredWorkerJob Job)?> ReadJobAsync(WorkerJobIdentity job, string hold, CancellationToken token)
     {
-        var rows = await _engine.Database.SqlQueryRaw<JobRow>($$"""
+        var rows = await engine.Database.SqlQueryRaw<JobRow>($$"""
             SELECT i."Status", i."Retired", i."Suspended", i."ParkAt", i."ParkClearing", i."Header", i."Parent",
                 i."Fault", i."Jobs", b."Reference", b."Fingerprint", b."Creator", b."Executable",
                 a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber", a."FailedAttempts", a."AvailableAt",
@@ -173,7 +162,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
 
     public async Task<int> DeleteReceiptsAsync(string tenant, long now, int limit, CancellationToken token)
     {
-        var deleted = await _engine.Database.ExecuteSqlRawAsync(_dialect.DeleteJobReceipts, [tenant, now, limit], token);
+        var deleted = await engine.Database.ExecuteSqlRawAsync(_dialect.DeleteJobReceipts, [tenant, now, limit], token);
         HasWritten |= deleted > 0;
         return deleted;
     }
@@ -199,7 +188,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     {
         var rows = Jobs.Where(row => row.Tenant == tenant);
         var waiting = scan.Pool is { } pool ? Waiting(new(tenant, pool)) : rows;
-        var known = _engine.Set<StoredPartition>()
+        var known = engine.Set<StoredPartition>()
             .Where(partition => partitions.Contains(partition.Id));
         return (scan.Kind switch
         {
@@ -293,7 +282,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     private IQueryable<WorkerAssignmentEntity> Waiting(JobQueue queue) =>
         Jobs.Where(row => row.Tenant == queue.Tenant && row.Pool == queue.Pool && row.Slot == null && row.ReceiptUntil == null);
 
-    private JobMessages Messages(WorkerJobIdentity job) => new(_dialect, _engine, job.Actor);
+    private JobMessages Messages(WorkerJobIdentity job) => new(_dialect, engine, job.Actor);
 
     private IQueryable<WorkerAssignmentEntity> Find(WorkerJobIdentity job)
     {

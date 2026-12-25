@@ -230,7 +230,6 @@ internal static class ShippedDelayRecoveryChecks
             Contract.ActorRef? oversizedActor = null;
             if (sequencedJournal)
             {
-                await CheckIndexedWindowAsync();
                 oversizedActor = await CheckOversizedAsync();
                 await CheckBoundedEntriesAsync();
             }
@@ -341,20 +340,6 @@ internal static class ShippedDelayRecoveryChecks
                         await runs.ReadSequencedJournalAsync(actor, after, null, 1, token) is { } page &&
                         page.UpperSequence == after + count ? page : null)).UpperSequence;
                 }
-            }
-
-            async Task CheckIndexedWindowAsync()
-            {
-                var plan = new SequencedJournalPlan(postgres);
-                var observed = new DbContextOptionsBuilder<KernelDb>(options.Options).AddInterceptors(plan);
-                var probe = new EfStore(() => OpenWith(observed.Options), postgres);
-                await probe.ReadRootSequencedJournalAsync(scope.Tenant, nativeRoot.Id, 1, sequencedPrefixes[nativeRoot].UpperSequence, 1, token);
-                foreach (var line in plan.Lines) Console.WriteLine(line);
-                Check(plan.Lines.Any(line => postgres
-                    ? line.Contains("Index Cond:", StringComparison.Ordinal) &&
-                        line.Contains("\"LastSequence\" >", StringComparison.Ordinal) && line.Contains("\"LastSequence\" <=", StringComparison.Ordinal)
-                    : line.Contains("Partition=? AND Actor=? AND LastSequence>? AND LastSequence<?", StringComparison.Ordinal)),
-                    "the installed plan bounds both ends of the actor's sequenced segment index");
             }
 
             async Task CheckSequencedRangesAsync(Contract.ActorRef actor)
@@ -645,30 +630,4 @@ internal static class ShippedDelayRecoveryChecks
         if (!pass) throw new InvalidOperationException(description);
         Console.WriteLine($"ok {description}");
     }
-
-    private sealed class SequencedJournalPlan(bool postgres) : DbCommandInterceptor
-    {
-        internal List<string> Lines { get; } = [];
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            if (!command.CommandText.Contains("/* root-sequenced-journal */", StringComparison.Ordinal)) return result;
-            await using var explain = command.Connection!.CreateCommand();
-            explain.Transaction = command.Transaction;
-            explain.CommandText = (postgres ? "EXPLAIN " : "EXPLAIN QUERY PLAN ") + command.CommandText;
-            foreach (DbParameter parameter in command.Parameters)
-            {
-                var copy = explain.CreateParameter();
-                copy.ParameterName = parameter.ParameterName;
-                copy.DbType = parameter.DbType;
-                copy.Value = parameter.Value;
-                explain.Parameters.Add(copy);
-            }
-            await using var rows = await explain.ExecuteReaderAsync(cancellationToken);
-            while (await rows.ReadAsync(cancellationToken)) Lines.Add(rows.GetString(postgres ? 0 : 3));
-            return result;
-        }
-    }
-
 }

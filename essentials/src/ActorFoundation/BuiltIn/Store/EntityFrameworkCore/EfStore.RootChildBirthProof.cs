@@ -16,16 +16,14 @@ public sealed partial class EfStore
     internal static async ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<KernelDb> create, Contract.BoundScope scope,
         Contract.ActorRef child, string issuance, CancellationToken token)
     {
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
         try
         {
-            await using var transaction = await dialect.BeginReadAsync(db, token);
-            await using var engine = dialect.Open(db);
+            await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+            var engine = snapshot.Engine;
             var key = await engine.Set<ReferenceIssuerEntity>().Select(issuer => issuer.Key).SingleAsync(token);
             if (FoundationChildIssuance.Verify(key, scope.Tenant, child, issuance) is not { } birth) return FoundationChildBirthProof.Unresolved;
-            // The commit that starts the child can't land once the partition has a new owner or the parent has moved on. That is read first,
-            // so that a child that is absent after it stays absent.
+            // The commit that starts the child can't land once the partition has a new owner or the parent has moved on. A child that is absent
+            // from the same snapshot stays absent.
             var parent = FoundationRootCreator.ReferenceFor(key, scope.Tenant, new(birth.Parent, 1));
             var fenced = await IsIssuanceFencedAsync(engine, birth, parent, token);
             var births = engine.Set<RootBirthEntity>().Where(row => row.Reference == child.Id);

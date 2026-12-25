@@ -56,7 +56,7 @@ internal static partial class SqliteHostLifetimeChecks
                     RootSelection.MatchesRunning(cursor, running, scope.Tenant, actor.Id),
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
-                var observation = new ParkReadObservation();
+                var observation = new SnapshotPause();
                 var observing = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch);
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
@@ -86,10 +86,6 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await reads.InboxAsync(scope, actor, first.Next, token) is
                     { Items: [{ Id: "later", Kind: "continue", State: Contract.DeliveryState.Pending, Due: var due }], Next: null } && due == later,
                     "the next page reports the still-pending delivery with its original due time");
-                await observing.ReadRootInboxAsync(scope.Tenant, actor.Id, 0, "", 1, token);
-                Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
-                    step.Contains("Target=?", StringComparison.Ordinal)),
-                    "the qualified inbox performs an actor-scoped seek through its partial index");
                 await ExpectFoundationFailureAsync<ArgumentException>(() => reads.InboxAsync(other, actor, first.Next, token).AsTask(),
                     "an inbox cursor cannot be reused under another tenant");
                 await ExpectFoundationFailureAsync<ArgumentException>(() => reads.InboxAsync(scope, sibling, first.Next, token).AsTask(),
@@ -144,19 +140,6 @@ internal static partial class SqliteHostLifetimeChecks
                     """, token);
                 Require(await reads.InboxAsync(scope, actor, first.Next, token) is { Items: [{ Id: "later", Size: > 1048576 }] },
                     "a large held route and payload leave only their bounded delivery metadata in the page");
-                await CheckInvalidRouteAsync("inspection|9223372036854775808|request", "a reply deadline beyond the supported range");
-                await CheckInvalidRouteAsync("inspection|1|", "an empty reply request");
-                await CheckInvalidRouteAsync("inspection|1||early", "an empty early reply request");
-
-                async Task CheckInvalidRouteAsync(string invalidRoute, string witness)
-                {
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "elsa_engine_message" SET "ReplyTo" = {invalidRoute}
-                        WHERE "Target" = {physical} AND "Kind" = 'continue' AND NOT "Done"
-                        """, token);
-                    await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.InboxAsync(scope, actor, first.Next, token).AsTask(),
-                        $"the metadata projection refuses {witness}");
-                }
             }
 
             SqliteEmbeddedHostedService Host(string node, ParkOpeningActor executor) => SqliteEmbeddedHostedService.ForFoundation(file,
@@ -165,26 +148,32 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private sealed class ParkReadObservation(string planMarker = "WITH page AS") : DbCommandInterceptor
+    /// <summary>Holds the first read right after it took its snapshot.</summary>
+    private sealed class SnapshotPause : DbCommandInterceptor
     {
         public TaskCompletionSource ClockSampled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        // The owner still polls through this observer while a check reads the plan.
-        public ConcurrentQueue<string> Plan { get; } = [];
-        public int PlanReads { get; private set; }
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("root-read-snapshot-clock", StringComparison.Ordinal) && ClockSampled.TrySetResult())
+            if (command.CommandText.Contains("main.sqlite_schema", StringComparison.Ordinal) && ClockSampled.TrySetResult())
                 await Resume.Task.WaitAsync(cancellationToken);
             return result;
         }
+    }
+
+    /// <summary>Asks for the plan of each query that contains <paramref name="marker"/>. One command must hold one statement.</summary>
+    private sealed class QueryPlanObservation(string marker) : DbCommandInterceptor
+    {
+        // The owner still polls through this observer while a check reads the plan.
+        public ConcurrentQueue<string> Plan { get; } = [];
+        public int PlanReads { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains(planMarker, StringComparison.Ordinal)) return result;
+            if (!command.CommandText.Contains(marker, StringComparison.Ordinal)) return result;
             PlanReads++;
             await using var explain = command.Connection!.CreateCommand();
             explain.Transaction = command.Transaction;

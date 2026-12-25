@@ -748,7 +748,7 @@ jobs:
           failed=()
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
               "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
-              "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
+              "playback-observations postgres" "long-history-reads postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
               "pg-root-worker atomic-admission" "root-managed-schedules postgres in-batch" "root-auxiliary-owner postgres in-batch" \
               "pg-protected-held-start" "pg-held-operator owned in-batch" "pg-preview-host-watchdog" "kernel-event-starts postgres in-batch" "worker-index-startup postgres"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"

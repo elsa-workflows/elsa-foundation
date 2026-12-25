@@ -26,9 +26,9 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
 
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
         ? pageSize : throw new ArgumentOutOfRangeException(nameof(pageSize));
-    private const int MaxParkInboxCursorBytes = 128 * 1024;
+    private const int MaxParkInboxCursorBytes = 1024;
 
-    private sealed record ParkInboxBookmark(FoundationParkMark Mark, long Revision, ParkPageCursor After);
+    private sealed record ParkInboxBookmark(FoundationParkMark Mark, long Revision, long After);
 
     public async ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
         CancellationToken cancellationToken = default)
@@ -50,7 +50,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
             return null;
 
         var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new { Read = "root-park-inbox/1", scope.Tenant, Actor = actor.Id }));
-        var after = default(ParkPageCursor);
+        var after = 0L;
         var revision = 0L;
         if (from is { } continuation)
         {
@@ -72,7 +72,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         if (rows.Count > _pageSize)
         {
             var last = rows[_pageSize - 1];
-            var bookmark = new ParkInboxBookmark(mark, snapshot.Revision, new(last.Sequence, new(last.Id, last.Scope)));
+            var bookmark = new ParkInboxBookmark(mark, snapshot.Revision, last.Sequence);
             next = new(cursor.Seal(context, Encoding.UTF8.GetBytes(DurableKeyJson.Write(bookmark))));
         }
         return new(page, next, snapshot.AsOf);
@@ -85,7 +85,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         var length = token.Length / 4 * 3 - padding - FoundationReadCursor.Overhead;
         if (token.Length % 4 != 0 || length is <= 0 or > MaxParkInboxCursorBytes)
             throw InvalidParkInboxCursor();
-        Span<byte> plain = length <= 4_096 ? stackalloc byte[length] : new byte[length];
+        Span<byte> plain = stackalloc byte[length];
         if (!cursor.TryOpen(context, token, plain)) throw InvalidParkInboxCursor();
         return DurableKeyJson.Read<ParkInboxBookmark>(Encoding.UTF8.GetString(plain));
     }
@@ -261,15 +261,12 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
         var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new { Read = "root-inbox/1", scope.Tenant, Actor = actor.Id }));
-        // The longest form is operator/ plus the reference, operation digest and occurrence GUID.
-        const int occurrenceBytes = 9 + 64 + 1 + 64 + 1 + 32;
-        var bookmark = new byte[sizeof(long) + occurrenceBytes];
+        var bookmark = new byte[sizeof(long)];
         if (from is { } token && !cursor.TryOpen(context, token.Value, bookmark))
             throw new ArgumentException("The continuation does not match this actor inbox.", nameof(from));
-        var afterSeq = BinaryPrimitives.ReadInt64LittleEndian(bookmark);
-        var afterOccurrence = Encoding.ASCII.GetString(bookmark, sizeof(long), occurrenceBytes).TrimEnd('\0');
+        var after = BinaryPrimitives.ReadInt64LittleEndian(bookmark);
         var reference = FoundationRootCreator.IsGeneratedReference(actor.Id) ? actor.Id : "";
-        var snapshot = await store.ReadRootInboxAsync(scope.Tenant, reference, afterSeq, afterOccurrence, _pageSize + 1, cancellationToken);
+        var snapshot = await store.ReadRootInboxAsync(scope.Tenant, reference, after, _pageSize + 1, cancellationToken);
         var page = snapshot.Rows.Take(_pageSize).Select(row => new DeliveryView(
             cursor.InboxHandle(DurableKeyJson.Write(new { scope.Tenant, Reference = reference, row.Occurrence, row.Seq })),
             row.Id, row.Kind, null, row.Due, row.KeptBy switch
@@ -282,10 +279,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         PageToken? next = null;
         if (snapshot.Rows.Count > _pageSize)
         {
-            var last = snapshot.Rows[_pageSize - 1];
-            Array.Clear(bookmark);
-            BinaryPrimitives.WriteInt64LittleEndian(bookmark, last.Seq);
-            Encoding.ASCII.GetBytes(last.Occurrence.AsSpan(), bookmark.AsSpan(sizeof(long)));
+            BinaryPrimitives.WriteInt64LittleEndian(bookmark, snapshot.Rows[_pageSize - 1].Seq);
             next = new(cursor.Seal(context, bookmark));
         }
         return new(page, next, snapshot.AsOf);

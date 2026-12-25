@@ -522,7 +522,7 @@ public sealed partial class EfStore
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
-    /// <summary>The engine's history statements for a store that holds runs, whose journal rows get sequence numbers (EfStore.RootSequencedJournal.cs) and Playback rows (EfStore.RootHistoryWriter.cs); null otherwise.</summary>
+    /// <summary>The engine's history statements for a store that holds runs, whose journal rows get sequence numbers and Playback rows (EfStore.RootHistoryWriter.cs); null otherwise.</summary>
     public JournalStatements? SequencedJournal { get; init; }
 
     /// <summary>Whether the store holds tenants' runs, which only their checkpoint writer changes (EfStore.KeepsTenantRuns).</summary>

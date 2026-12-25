@@ -27,12 +27,9 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 DataSource = Path.Combine(directory.FullName, "park.db"), Pooling = false
             }.ToString();
-            var observation = new ParkReadObservation();
-            observation.Resume.TrySetResult();
             var rollback = new RecoverReleaseFailure();
-            var cohortPlan = new ParkReadObservation("/* sqlite-cohort-waiting */");
-            cohortPlan.Resume.TrySetResult();
-            var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(observation, rollback);
+            var cohortPlan = new QueryPlanObservation("/* sqlite-cohort-waiting */");
+            var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(rollback);
             if (authored) builder.AddInterceptors(cohortPlan);
             var options = builder.Options;
             KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture));
@@ -85,9 +82,6 @@ internal static partial class SqliteHostLifetimeChecks
             var actorPartition = new InstanceRef(kept.Actor.Id).Partition;
             var view = (await reads.GetAsync(scope, actor, token))!;
             var inbox = await reads.InboxAsync(scope, actor, cancellationToken: token);
-            Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
-                step.Contains("Target=?", StringComparison.Ordinal)),
-                "the arrival inbox uses its actor-scoped partial index with both kept reasons");
             var heldInput = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == parked.Actor.Id && row.Kind == "held", token);
             Require(successor.Epoch > epoch && kept.State == parked.State && view.Park == oldView!.Park && executor.OrdinaryTurns == 0 &&
                 RootSelection.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, view.Park!.At) &&

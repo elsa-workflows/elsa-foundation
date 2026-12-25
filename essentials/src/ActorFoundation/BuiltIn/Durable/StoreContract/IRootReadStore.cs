@@ -27,10 +27,10 @@ internal interface IRootReadStore
         CancellationToken token);
     Task<Contract.ActorPlaybackPage?> ReadRootPlaybackAsync(string tenant, string reference, Contract.ActorPlaybackQuery query, CancellationToken token);
 
-    Task<RootInboxPage> ReadRootInboxAsync(string tenant, string reference, long afterSeq, string afterOccurrence, int limit, CancellationToken token);
+    Task<RootInboxPage> ReadRootInboxAsync(string tenant, string reference, long after, int limit, CancellationToken token);
 
     /// <summary>The deliveries that a Park keeps. Null when the actor left <paramref name="mark"/> or its Park changed after <paramref name="afterRevision"/>.</summary>
-    Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, ParkPageCursor after,
+    Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, long after,
         int limit, CancellationToken token);
     Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
 

@@ -261,7 +261,7 @@ internal static class SqliteChildWorkflowChecks
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
             var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
             var parentProbe = new EfStore(() => KernelDb.ForRoots(plannedOptions), postgres: false, fenceInBatch: fenceInBatch);
-            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
+            await ParentReferenceReadChecks.VerifyAsync(postgres: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);
 
