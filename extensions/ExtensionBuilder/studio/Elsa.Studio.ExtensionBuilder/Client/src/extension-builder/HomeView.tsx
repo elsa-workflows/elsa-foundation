@@ -87,7 +87,7 @@ export function HomeView({
   return (
     <section className="extension-builder-home">
       <StudioPageHeader headingLevel={2} title={<>Extension Builder</>} description={<>Create custom NuGet packages online, compile them in the cloud, and load them straight into Elsa &mdash; like Visual Studio, simplified.</>}
-        refresh={{ id: "extension-builder", label: "Refresh projects", onRefresh, refreshing: busy }}
+        refresh={{ id: "extension-builder", label: "Refresh projects", onRefresh, disabled: busy }}
         actions={<label className="extension-builder-advanced-toggle">
             <input type="checkbox" aria-label="Advanced mode" checked={advanced} disabled={busy} onChange={event => onToggleAdvanced(event.target.checked)} />
             <span>Advanced</span>

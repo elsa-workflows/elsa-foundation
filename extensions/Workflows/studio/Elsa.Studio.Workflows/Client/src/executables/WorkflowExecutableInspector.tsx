@@ -164,16 +164,18 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     return () => { loadId.current++; };
   }, [load]);
 
-  const currentData = state === "ready" && data?.context === context && data.detail.artifactId === artifactId
+  // The toolbar keeps the executable during a refresh, so that its buttons stay in place.
+  const toolbarData = data?.context === context && data.detail.artifactId === artifactId
     && data.requestedSourceReferenceId === sourceReferenceId ? data : null;
-  const chosenReference = useMemo(() => findChosenReference(currentData?.detail ?? null), [currentData]);
+  const currentData = state === "ready" ? toolbarData : null;
+  const chosenReference = useMemo(() => findChosenReference(toolbarData?.detail ?? null), [toolbarData]);
   const requestedDefinitionId = chosenReference?.definitionId?.trim() || null;
   const currentSourceDefinition: SourceDefinitionState = sourceDefinition.definitionId === requestedDefinitionId
     ? sourceDefinition
     : requestedDefinitionId
       ? { status: "loading", definitionId: requestedDefinitionId }
       : { status: "absent", definitionId: null };
-  const currentDefinitionName = currentData && chosenReference && currentSourceDefinition.status === "ready"
+  const currentDefinitionName = chosenReference && currentSourceDefinition.status === "ready"
     ? currentSourceDefinition.definition.name
     : null;
   const pageTitle = formatExecutableInspectorPageTitle(
@@ -302,7 +304,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
         metadata={chosenReference ? <span className="wf-executable-header-meta">{formatExecutableSourceKind(chosenReference.sourceKind)} · {formatReferenceScope(chosenReference.scope)}</span> : null}
         actions={<>
           <StudioRefreshControl refresh={{ id: "executable", label: "Refresh executable", onRefresh: load }} />
-          {currentData ? (
+          {toolbarData ? (
             <ExecutableRunButton
               target={publishedRunTarget}
               runningArtifactId={executableRun.runningArtifactId}
@@ -311,10 +313,10 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
               onRequest={executableRun.request}
             />
           ) : null}
-          {currentData && explainAction ? (
+          {toolbarData && explainAction ? (
             <StudioButton type="button" onClick={explain}><Sparkles size={13} /> Explain</StudioButton>
           ) : null}
-          {currentData ? (
+          {toolbarData ? (
             <SourceDefinitionAction
               reference={chosenReference}
               sourceDefinition={currentSourceDefinition}

@@ -122,6 +122,26 @@ describe("HomePage", () => {
     flushSync(() => root.unmount());
   });
 
+  it("shows that a refresh runs until the last widget has loaded", async () => {
+    const api = stubApi();
+    let release: (() => void) | undefined;
+    const load = vi.fn(async () => ({}));
+    api.dashboardWidgets.add(widget({ id: "quick", title: "Quick", load: async () => ({}) }));
+    api.dashboardWidgets.add(widget({ id: "slow", title: "Slow", load }));
+    seedHomeLayout(api, ["quick", "slow"]);
+    const { container, root } = render(api);
+    const refresh = () => container.querySelector<HTMLButtonElement>('button[aria-label="Refresh Home"]');
+    await waitUntil(() => load.mock.calls.length === 1 && refresh()?.getAttribute("aria-busy") === "false");
+
+    load.mockImplementation(() => new Promise(resolve => { release = () => resolve({}); }));
+    flushSync(() => refresh()!.click());
+    await waitUntil(() => container.querySelector('[data-widget-id="quick"]')!.getAttribute("aria-busy") === "false" && release !== undefined);
+    expect(refresh()!.getAttribute("aria-busy")).toBe("true");
+    release!();
+    await waitUntil(() => refresh()!.getAttribute("aria-busy") === "false");
+    flushSync(() => root.unmount());
+  });
+
   it("isolates loader failure and retries only the failed widget", async () => {
     const api = stubApi();
     const load = vi.fn()

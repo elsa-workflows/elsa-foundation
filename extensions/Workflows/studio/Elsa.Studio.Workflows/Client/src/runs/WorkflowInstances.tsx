@@ -292,6 +292,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const failedMetadataContext = useRef<string | null>(null);
   const [metadataRevision, setMetadataRevision] = useState(0);
   const reloadDetailsRequested = useRef(false);
+  const [reloadingDetails, setReloadingDetails] = useState(false);
   const data = loadedBrowserContext.current === browserContext && observation.status !== "unavailable" ? loadedData : null;
   const currentData = state === "ready" && data?.details.instance.workflowExecutionId === workflowExecutionId
     ? data
@@ -616,9 +617,11 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       const preserveCanvas = loadedBrowserContext.current === browserContext && hasLoadedData;
       reloadDetailsRequested.current = false;
       loadingBrowserContext.current = browserContext;
+      setReloadingDetails(preserveCanvas);
       void load(details, preserveCanvas).finally(() => {
         if (loadingBrowserContext.current !== browserContext) return;
         loadingBrowserContext.current = null;
+        setReloadingDetails(false);
         if (reloadDetailsRequested.current) setMetadataRevision(value => value + 1);
       });
       return;
@@ -1552,7 +1555,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           </></>
         </div>
         <div className="wf-detail-header__actions">
-          <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution",
+          <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution", refreshing: observation.refreshing || reloadingDetails,
             onRefresh: () => { cancellation.clearFeedback(); refreshWorkspace(); } }} />
           {currentData ? (
             <StudioButton

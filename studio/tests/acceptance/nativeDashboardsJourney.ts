@@ -427,7 +427,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       try {
         await network.send("Network.enable");
         await network.send("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
-        await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+        await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
         await firstTile.getByRole("button", { name: "Cancel refresh for question 1", exact: true }).click();
         await expect(firstTile.getByText("Refresh cancelled. No saved definition was changed.", { exact: true })).toBeVisible();
         await expect(firstTile.locator(".named-result")).toHaveCount(0);
@@ -659,7 +659,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       expect(listLayout.tiles.map(tile => tile.questionId)).toEqual([saved.id, saved.id, saved.id, saved.id]);
       await page.reload(); await expect(page.locator(".named-tile .named-result")).toHaveCount(4);
       const listRefreshResponse = page.waitForResponse(response => response.url().endsWith(`/dashboards/${dashboardId}/tiles/${listLayout.tiles[2].id}/execute`));
-      await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
       const listRefreshReply = await listRefreshResponse; expect(listRefreshReply.ok()).toBe(true); const listResult = await listRefreshReply.json() as Result;
       expect(listResult.rows[0].values.started.value).toBe("4");
       const listTile = page.locator(".named-tile").nth(2);
@@ -707,7 +707,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       resources.push({ kind: "dashboards", id: metricDashboard.id }); expect(metricDashboard.tiles).toHaveLength(1); expect(metricDashboard.tiles[0].questionId).toBe(metricQuestion.id);
       await page.reload(); await expect(page.locator(".named-tile .named-metric strong")).toHaveText("4");
       const metricTileRefresh = page.waitForResponse(response => response.url().endsWith(`/dashboards/${metricDashboard.id}/tiles/${metricDashboard.tiles[0].id}/execute`));
-      await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
       const metricTileReply = await metricTileRefresh; expect(metricTileReply.ok()).toBe(true); const metricResult = await metricTileReply.json() as Result;
       expect(metricResult.rows).toHaveLength(1); expect(metricResult.rows[0].values.started.value).toBe("4");
       await expect(page.locator(".named-tile .named-metric strong")).toHaveText("4");

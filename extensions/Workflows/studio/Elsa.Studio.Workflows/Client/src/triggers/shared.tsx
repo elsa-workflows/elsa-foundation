@@ -83,7 +83,7 @@ export function useTriggerLoad<T>(load: (signal: AbortSignal) => Promise<T>, key
     return () => controller.abort();
   }, [key, attempt]);
   const current = loaded?.key === key ? loaded : undefined;
-  return { result: current?.result ?? { state: "loading" } as LoadState<T>, /** Still there while a reload runs. */ latest: current?.latest, reload: () => setAttempt(value => value + 1) };
+  return { result: current?.result ?? { state: "loading" } as LoadState<T>, latest: current?.latest, reload: () => setAttempt(value => value + 1) };
 }
 export function Loading({ label: text = "Loading triggers" }: { label?: string }) { return <SkeletonRows label={text} />; }
 export function useTriggerCompletion() {
