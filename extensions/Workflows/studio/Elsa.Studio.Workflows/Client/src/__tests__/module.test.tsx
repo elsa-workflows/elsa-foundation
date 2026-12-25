@@ -3032,22 +3032,21 @@ describe("workflows module", () => {
           activityDefinitionId: "send-email-v1",
           activityTypeKey: "Elsa.Activities.Email.SendEmail",
           displayName: "Send Email",
-          description: null,
           category: "Messaging",
           state: "BlockedByHostBaseline",
           layer: "HostBaseline",
           referenceName: "Elsa.Activities.Email.SendEmail",
           reason: "Disabled by the host baseline."
         })
-      ]
+      ],
+      activities: [runJavaScriptActivity]
     });
 
     const { container, unmount } = await renderRegisteredRoute("/workflows/activity-availability");
 
-    await waitForText(container, "Run JavaScript");
+    await waitForText(container, "Runs JavaScript code inside a workflow.");
     await waitForText(container, "Disabled by the host baseline.");
 
-    expect(container.textContent).toContain("Runs JavaScript code inside a workflow.");
     expect(container.textContent).not.toContain("Catalog activity is available.");
     expect(container.textContent).toContain("1 of 2 available");
     const groups = [...container.querySelectorAll(".activity-availability-group > header")];
@@ -3146,18 +3145,7 @@ describe("workflows module", () => {
     stubActivityAvailabilityFetch({
       items: [availabilityDiagnosticEntry()],
       sets: [{ name: "Scripting Tools", activityTypeKeys: [runJavaScriptTypeKey] }],
-      activities: [{
-        activityVersionId: "run-javascript-v1",
-        activityTypeKey: runJavaScriptTypeKey,
-        version: "1.0.0",
-        category: "Scripting",
-        displayName: "Run JavaScript",
-        description: "Runs JavaScript code inside a workflow.",
-        executionType: "Task",
-        inputs: [{ name: "script", displayName: "Script", type: { typeName: "String" }, description: "The code to run." }],
-        outputs: [],
-        designFacets: []
-      }],
+      activities: [runJavaScriptActivity],
       onSave: body => { savedBody = body; }
     });
 
@@ -6497,12 +6485,24 @@ function availabilityCheckbox(container: ParentNode, label: string) {
   return [...container.querySelectorAll("label")].find(item => item.textContent === label)!.querySelector("input")!;
 }
 
+const runJavaScriptActivity = {
+  activityVersionId: "run-javascript-v1",
+  activityTypeKey: runJavaScriptTypeKey,
+  version: "1.0.0",
+  category: "Scripting",
+  displayName: "Run JavaScript",
+  description: "Runs JavaScript code inside a workflow.",
+  executionType: "Task",
+  inputs: [{ name: "script", displayName: "Script", type: { typeName: "String" }, description: "The code to run." }],
+  outputs: [],
+  designFacets: []
+};
+
 function availabilityDiagnosticEntry(overrides: Record<string, unknown> = {}) {
   return {
     activityDefinitionId: "run-javascript-v1",
     activityTypeKey: runJavaScriptTypeKey,
     displayName: "Run JavaScript",
-    description: "Runs JavaScript code inside a workflow.",
     category: "Scripting",
     state: "Available",
     layer: "Catalog",
