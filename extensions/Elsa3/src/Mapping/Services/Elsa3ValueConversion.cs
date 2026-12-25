@@ -46,9 +46,9 @@ internal static class Elsa3ValueConversion
               if (value === null || value === undefined) return null;
               const fail = () => { throw new TypeError({{message}}); };
               {{conversion}}
-            })(
+            })((
             {{expression}}
-            )
+            ))
             """.ReplaceLineEndings("\n");
     }
 

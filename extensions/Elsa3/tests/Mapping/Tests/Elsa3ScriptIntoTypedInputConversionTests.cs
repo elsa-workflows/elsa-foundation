@@ -37,6 +37,7 @@ public sealed class Elsa3ScriptIntoTypedInputConversionTests
     [InlineData("Object", "getCurrent() || 'none'", "0", "none")]
     [InlineData("Object", "getCurrent() || 'none'", "12.5", "12.5")]
     [InlineData("Int32", "getCurrent() + 1", "5", "6")]
+    [InlineData("Int32", "1, getCurrent()", "5", "5")]
     public async Task What_a_variable_holds_reaches_a_text_input_as_text(string type, string script, string value, string expected) =>
         Assert.Equal(expected, (await EvaluateAsync(await ConvertAsync(Write(script), type), value)).GetString());
 

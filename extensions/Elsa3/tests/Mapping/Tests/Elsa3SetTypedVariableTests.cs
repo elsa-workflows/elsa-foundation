@@ -39,6 +39,12 @@ public sealed class Elsa3SetTypedVariableTests
     [InlineData("Decimal", "'12.50'", "12.5")]
     [InlineData("Int32", "null", "null")]
     [InlineData("String", "undefined", "null")]
+    [InlineData("String", "1, 2", "\"2\"")]
+    [InlineData("String", "(function (String) { return String(1); })(x => x)", "\"1\"")]
+    [InlineData("String", "(function ({ text: String }) { return String(1); })({ text: x => x })", "\"1\"")]
+    [InlineData("String", "(function () { const String = x => x; return String(1); })()", "\"1\"")]
+    [InlineData("String", "(function () { function String(x) { return x; } return String(1); })()", "\"1\"")]
+    [InlineData("String", "(function (String) { String = x => x; return String(1); })()", "\"1\"")]
     public async Task A_script_stores_the_value_Elsa_3_stored(string type, string script, string stored)
     {
         var definition = await ConvertAsync(type, $"return {script};");

@@ -1,5 +1,6 @@
 using Acornima;
 using Acornima.Ast;
+using Elsa.Expressions.Core.Models;
 
 namespace Elsa3.Mapping.Services;
 
@@ -42,6 +43,12 @@ internal enum Elsa3ScriptResultKind
 /// </summary>
 internal static class Elsa3ScriptResultKinds
 {
+    /// <summary>The built-in names <see cref="Of"/> takes for what JavaScript defines them as.</summary>
+    private static readonly string[] BuiltIns = ["Boolean", "String", "Number", "parseFloat", "parseInt", "Math"];
+
+    /// <summary>The names <see cref="Of"/> asks the caller about.</summary>
+    private static readonly string[] Surfaces = [ExpressionParameterSurfaces.Args, ExpressionParameterSurfaces.Variables];
+
     /// <param name="source">The script.</param>
     /// <param name="readKind">
     /// The kind of a value the script reads from a surface (<c>variables.total</c>, <c>args.total</c>), by surface and name.
@@ -57,6 +64,11 @@ internal static class Elsa3ScriptResultKinds
         {
             return Elsa3ScriptResultKind.Unknown;
         }
+
+        // A script that gives one of these names a meaning of its own no longer shows what a call or a read of it returns.
+        var known = readKind is null ? BuiltIns : [.. BuiltIns, .. Surfaces];
+        if (script.DescendantNodesAndSelf().SelectMany(Targets).SelectMany(BoundNames).Any(known.Contains))
+            return Elsa3ScriptResultKind.Unknown;
 
         var results = new List<Expression?>();
         CollectReturns(script.Body, results);
@@ -162,6 +174,26 @@ internal static class Elsa3ScriptResultKinds
         Elsa3ScalarTarget.Boolean => "a boolean",
         Elsa3ScalarTarget.String => "a string",
         _ => "a number"
+    };
+
+    // Where the node itself gives names a value.
+    private static IEnumerable<Node?> Targets(Node node) => node switch
+    {
+        VariableDeclarator declarator => [declarator.Id],
+        AssignmentExpression assignment => [assignment.Left],
+        IFunction function => [function.Id, .. function.Params],
+        IClass @class => [@class.Id],
+        CatchClause clause => [clause.Param],
+        _ => []
+    };
+
+    private static IEnumerable<string> BoundNames(Node? target) => target switch
+    {
+        null or MemberExpression => [],
+        Identifier identifier => [identifier.Name],
+        AssignmentPattern pattern => BoundNames(pattern.Left),
+        Property property => BoundNames(property.Value),
+        _ => target.ChildNodes.SelectMany(BoundNames)
     };
 
     // The top-level returns: not those inside a function, which return from that function.
