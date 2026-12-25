@@ -58,10 +58,9 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
                 throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
             }
             try { started = await store.WriteAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller); }
-            catch (RootAdmissionRefused)
+            catch (RootAdmissionRefused refused)
             {
-                // The refusal rolled back. Left behind, the preparation would keep the executable protected until cleanup finds it.
-                await store.WriteAsync((transaction, ct) => transaction.TryRemovePreparationAsync(prepared.Stage, ct), token, caller);
+                await store.WriteAsync((transaction, ct) => CleanUpAsync(transaction, prepared, refused, ct), token, caller);
                 throw;
             }
             if (started is not null) return Duplicate(started);
@@ -121,6 +120,15 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
             return winner;
         }
 
+        // The refusal rolled back. Left behind, the preparation would keep the executable protected until cleanup finds it.
+        async Task<bool> CleanUpAsync(IProtectedStartTransaction transaction, Prepared prepared, RootAdmissionRefused refused, CancellationToken ct)
+        {
+            // Left behind, the target would start its workflow as soon as the active one ends, however old the Event is by then.
+            if (start.EventTarget is { } target && refused.Admission.Reason == Contract.RefusalReason.AlreadyRunning)
+                await transaction.DropEventAsync(start.Tenant, target, ct);
+            return await transaction.TryRemovePreparationAsync(prepared.Stage, ct);
+        }
+
         // An Event keeps its answer after the deadline, because its target remembers which workflow it started.
         async Task<(string? Started, bool Late)> WithdrawAsync(IProtectedStartTransaction transaction, Prepared prepared, CancellationToken ct)
         {
@@ -138,7 +146,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
 
     /// <summary>
     /// Starts the workflow that an Event target asks for, within the budget of a one-way start. <paramref name="read"/> returns the
-    /// target while it waits, or the workflow it already started.
+    /// target while it waits, or the workflow it already started. A target that is refused because of a workflow that is active is gone.
     /// </summary>
     internal async Task<Contract.Admission> AdmitEventAsync(string tenant, string target, Func<EventStartTarget, Contract.StartSpec> start,
         Func<CancellationToken, Task<(EventStartTarget? Pending, string? Settled)>> read, ProtectRootStartAsync protect, CancellationToken caller,
@@ -153,7 +161,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
             if (settled is not null) return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
             var selected = start(pending ?? throw new StoreFormatException("The event start target neither waits nor is settled."));
             var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
-                History: (History)selected.History);
+                History: (History)selected.History) { ExclusiveKey = selected.ExclusiveKey };
             return await AdmitAsync(new(tenant, target, spec, EventTarget: target), protect, budget.Token, caller, wake) ?? Unavailable();
         }
         catch (OperationCanceledException) when (budget.IsCancellationRequested && !caller.IsCancellationRequested) { return Unavailable(); }

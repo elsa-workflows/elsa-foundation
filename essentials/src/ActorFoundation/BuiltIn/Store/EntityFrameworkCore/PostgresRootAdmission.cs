@@ -66,6 +66,14 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
         CancellationToken caller) => ProtectedStarts.AdmitAsync(start, protect, token, caller, WakeOwner);
 
+    /// <inheritdoc cref="ExclusiveStarts.ClaimAsync"/>
+    internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
+        RunAsync(create, wake: null, async (db, ct) =>
+        {
+            await RootAdmissionStatements.For(db).LockFormatAsync(db, ct);
+            return await ExclusiveStarts.ClaimAsync(db, tenant, reference, exclusiveKey, ct);
+        }, token);
+
     private async Task CommitAsync(KernelDb db, IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
         await transaction.CommitAsync(cancellationToken);

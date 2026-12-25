@@ -1,5 +1,6 @@
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
@@ -19,9 +20,18 @@ internal sealed class WorkflowActivationStrategies
                     $"'{strategy.GetType()}' have the same alias, '{strategy.Alias}'. Register one of them, or give one another alias.");
     }
 
-    public IReadOnlyCollection<string> Aliases => _strategies.Keys;
-
     public IWorkflowActivationStrategy? Find(string alias) => _strategies.GetValueOrDefault(alias);
+
+    /// <summary>The strategy of a workflow, or null when it has none.</summary>
+    /// <exception cref="NativeMappingRefusedException">This host does not have the strategy, so it cannot serve the workflow.</exception>
+    public IWorkflowActivationStrategy? Resolve(WorkflowExecutable executable)
+    {
+        if (executable.ActivationStrategy is not { } alias) return null;
+        var node = executable.RootActivity.ExecutableNodeId;
+        return Find(alias) ?? throw NativeMappingRefusedException.UnknownActivationStrategy(node,
+            $"This host does not have the workflow's activation strategy '{alias}'. Use one of: {string.Join(", ", _strategies.Keys.Order(StringComparer.Ordinal))}.",
+            NativeExecutableMapper.DisplayNameOf(executable, node));
+    }
 
     /// <summary>The key that a run of this workflow has to hold while it is active, or null when the workflow has no strategy.</summary>
     /// <exception cref="WorkflowExecutableStartRejectedException">The strategy needs a correlation id and the start has none.</exception>

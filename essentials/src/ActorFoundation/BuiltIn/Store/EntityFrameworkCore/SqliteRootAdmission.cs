@@ -68,6 +68,10 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         }
     }
 
+    /// <inheritdoc cref="ExclusiveStarts.ClaimAsync"/>
+    internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
+        WriteAsync((db, ct) => ExclusiveStarts.ClaimAsync(db, tenant, reference, exclusiveKey, ct), token);
+
     internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
         IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
         WriteAsync((db, ct) => RootEventStarts.ApplyAsync(db, tenant, slot, revision, registrations, ct), token);
