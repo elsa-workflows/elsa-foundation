@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a consolidated Studio frontend build omits host or RCL assets."""
+"""Fail when a Studio frontend build omits host or RCL assets."""
 
 from __future__ import annotations
 
@@ -47,13 +47,8 @@ EXPECTED_ASSETS += tuple(path.rsplit("/", 1)[0] + "/entry-styles.json"
                          for path in EXPECTED_ASSETS if path.endswith("/module.js"))
 
 
-def expected_assets(studio_root: str) -> tuple[str, ...]:
-    return tuple(studio_root + path[len("studio"):] if path.startswith("studio/") else path
-                 for path in EXPECTED_ASSETS)
-
-
-def verify_entry_styles(root: Path, studio_root: str = "studio") -> None:
-    for path in expected_assets(studio_root):
+def verify_entry_styles(root: Path) -> None:
+    for path in EXPECTED_ASSETS:
         if not path.endswith("/entry-styles.json"):
             continue
         contract = root / path
@@ -100,7 +95,7 @@ def self_test() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="consolidated repository root")
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     parser.add_argument("--self-test", action="store_true", help="exercise complete and missing-asset cases")
     args = parser.parse_args()
     if args.self_test:

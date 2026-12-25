@@ -224,7 +224,7 @@ def selection_markdown(base: str, merge_base: str, paths: list[str], selection: 
 
 # Studio ------------------------------------------------------------------------------------------------------------
 
-STUDIO_WORKSPACE = re.compile(r"studio/pnpm-workspace\.yaml", re.IGNORECASE)  # `Studio/` before the root restructure
+STUDIO_WORKSPACE = "studio/pnpm-workspace.yaml"
 # Files directly in studio/ that every workspace package builds or tests with.
 STUDIO_SHARED_SUFFIXES = (".json", ".yaml", ".yml", ".ts", ".js", ".mjs", ".cjs")
 VITEST_EMPTY_REASON = "Vitest found no test files"
@@ -232,16 +232,14 @@ VITEST_EMPTY_REASON = "Vitest found no test files"
 
 def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
     """The pnpm workspace packages, by directory: {"name", "test" (it has a test script), "uses" (workspace names)}."""
-    workspace = next((path for path in tree.files if STUDIO_WORKSPACE.fullmatch(path)), None)
-    if workspace is None:
+    if STUDIO_WORKSPACE not in tree.files:
         return {}
-    root = workspace.split("/", 1)[0]
     globs, listing = [], False
-    for line in tree.read(workspace).splitlines():
+    for line in tree.read(STUDIO_WORKSPACE).splitlines():
         if re.match(r"^\S", line):
             listing = line.strip() == "packages:"
         elif listing and (item := re.match(r"^\s+-\s+['\"]?([^'\"#]+?)['\"]?\s*(?:#.*)?$", line)):
-            globs.append(affected_tests.posixpath.normpath(f"{root}/{item.group(1)}"))
+            globs.append(affected_tests.posixpath.normpath(f"studio/{item.group(1)}"))
     manifests = [path for path in tree.files if path.endswith("/package.json") and "/node_modules/" not in path]
     directories = {path.rsplit("/", 1)[0] for path in manifests}
     packages = {}
@@ -254,7 +252,7 @@ def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
             continue
         uses = {name for section in ("dependencies", "devDependencies", "peerDependencies")
                 for name, version in (manifest.get(section) or {}).items() if str(version).startswith("workspace:")}
-        packages[directory] = {"name": manifest.get("name") or directory, "uses": uses, "root": root,
+        packages[directory] = {"name": manifest.get("name") or directory, "uses": uses,
                                "test": bool((manifest.get("scripts") or {}).get("test"))}
     return packages
 
@@ -269,13 +267,12 @@ def _glob_match(directory: str, pattern: str) -> bool:
 def studio_selection(paths: list[str], packages: dict[str, dict]) -> tuple[list[str], str]:
     """The package directories whose vitest suites the paths reach, and why. Dependents follow `workspace:` versions."""
     changed, shared = set(), None
-    root = next((package["root"] for package in packages.values()), "studio")
     for path in paths:
         owner = max((directory for directory in packages if path.startswith(directory + "/")), key=len, default=None)
         if owner:
             if not path.endswith(".md"):
                 changed.add(owner)
-        elif path.startswith(root + "/") and path.count("/") == 1 and path.endswith(STUDIO_SHARED_SUFFIXES):
+        elif path.startswith("studio/") and path.count("/") == 1 and path.endswith(STUDIO_SHARED_SUFFIXES):
             shared = shared or path
     if shared:
         return sorted(directory for directory, package in packages.items() if package["test"]), \
@@ -873,7 +870,6 @@ def run(args: argparse.Namespace) -> int:
                        solution=graph.solution)
     packages = studio_packages(affected_tests.Tree.worktree(include_untracked=True))
     studio, studio_reason = studio_selection(paths, packages)
-    studio_root = next((package["root"] for package in packages.values()), "studio")
     for directory in studio:
         selection.run.append({"project": directory, "tier": "studio", "suite": "", "env": {},
                               "package": packages[directory]["name"]})
@@ -963,10 +959,10 @@ def run(args: argparse.Namespace) -> int:
                 # because corepack picks the pnpm version from the packageManager of the directory it starts in.
                 code, output, timed_out = _logged([*pnpm, "install", "--frozen-lockfile", "--prefer-offline"],
                                                   os.path.join(out, "pnpm-install.log"), studio_env,
-                                                  RESTORE_TIMEOUT_SECONDS, cwd=studio_root, slot=build_slot)
+                                                  RESTORE_TIMEOUT_SECONDS, cwd="studio", slot=build_slot)
                 if code != 0 or timed_out:
                     print(_tail(output, 40), flush=True)
-                    print(f"\n`pnpm install --frozen-lockfile` failed in {studio_root}/; no test ran. "
+                    print(f"\n`pnpm install --frozen-lockfile` failed in studio/; no test ran. "
                           f"Log: {os.path.join(out, 'pnpm-install.log')}")
                     return 1
     finally:
@@ -995,7 +991,7 @@ def run(args: argparse.Namespace) -> int:
                     code, output, timed_out = _logged(
                         [*pnpm, "--filter", entry["package"], "test", "--no-color", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
-                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root, slot=test_slot)
+                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd="studio", slot=test_slot)
                     seconds = time.time() - test_started
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
                 if vitest_found_no_files(report, last_line, code, timed_out):
@@ -1337,11 +1333,6 @@ def self_test() -> int:
           studio_selection(["extensions/Decisions/studio/Decisions/Client/src/x.ts"], members)[0] == ["extensions/Decisions/studio/Decisions/Client"])
     picked, why = studio_selection(["studio/tsconfig.base.json"], members)
     check("a shared Studio root file selects every package with tests", len(picked) == 4 and "tsconfig.base.json" in why)
-    renamed = {("Studio" + path[6:] if path.startswith("studio/") else path): text for path, text in files.items()}
-    capital = studio_packages(affected_tests.Tree(sorted(renamed), lambda wanted: {path: renamed.get(path, "") for path in wanted}))
-    check("the Studio folder is found under either spelling",
-          "Studio/src/Hosting/Ui" in capital and studio_selection(["Studio/tsconfig.base.json"], capital)[0]
-          and studio_selection(["Studio/src/Hosting/Ui/a.ts"], capital)[0])
     for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
                  "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
         check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
