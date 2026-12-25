@@ -180,6 +180,55 @@ public sealed class EfActivityDependencyProjectionUpdaterTests : IAsyncLifetime
         Assert.Contains(items, item => item.Owner.DraftId == "new-draft");
     }
 
+    [Fact]
+    public async Task A_refresh_finds_an_activity_that_was_published_while_the_first_view_was_made()
+    {
+        await using var scope = Scope();
+        await scope.Updater.RebuildAsync();
+        await using (var activities = database.Activities())
+        {
+            // That publication found no view to add its rows to.
+            activities.ActivityDefinitionVersionPublications.Add(Publication("published-meanwhile", "1.0.0", ActivityDefinitionVersionLifecycle.Active, definitionId: "other"));
+            activities.ActivityDependencyEdges.Add(new() { Id = "edge", TenantId = Tenant, OwnerVersionId = "published-meanwhile", DependencyVersionId = OldVersionId, OccurrenceId = "occurrence", OwnerTemplateHash = "hash", DependencyTemplateHash = "hash" });
+            await activities.SaveChangesAsync();
+        }
+
+        await scope.Updater.RefreshAsync();
+        await scope.Updater.RefreshAsync();
+
+        Assert.Single((await ReadProjectionAsync()).Items, item => item.Owner.VersionId == "published-meanwhile");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refresh_keeps_looking_for_a_workflow_that_could_not_be_read(bool sinceRebuild)
+    {
+        await using var scope = Scope();
+        await scope.Updater.RebuildAsync();
+        var now = TimeProvider.System.GetUtcNow();
+        await using (var activities = database.Activities())
+            await activities.ActivityDependencyProjections.ExecuteUpdateAsync(x => x.SetProperty(view => view.AsOf, now.AddDays(-1)));
+        await AddWorkflowDraftAsync("new-draft", OldVersionId);
+        await using var workflows = database.Workflows();
+        var draft = await workflows.Drafts.SingleAsync(x => x.Id == "new-draft");
+        var state = draft.StateSource;
+        draft.StateSource = null;
+        draft.LastModifiedAt = now.AddHours(-1);
+        await workflows.SaveChangesAsync();
+
+        await (sinceRebuild ? scope.Updater.RebuildAsync() : scope.Updater.RefreshAsync());
+        Assert.DoesNotContain((await ReadProjectionAsync()).Items, item => item.Owner.DraftId == "new-draft");
+
+        // Its time stays the same: what reads it recovered, nobody edited it.
+        draft.StateSource = state;
+        await workflows.SaveChangesAsync();
+        Assert.Equal(now.AddHours(-1), draft.LastModifiedAt);
+        await scope.Updater.RefreshAsync();
+
+        Assert.Contains((await ReadProjectionAsync()).Items, item => item.Owner.DraftId == "new-draft");
+    }
+
     // Kept beside the composition test: forwarding, one EF store behind the upgrade-bridge contracts, owned by the EF backend.
     [Fact]
     public void The_EF_publishing_registration_owns_the_upgrade_bridge_and_resolves_it()

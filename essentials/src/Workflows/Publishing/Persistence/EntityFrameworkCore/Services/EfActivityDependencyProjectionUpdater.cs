@@ -102,12 +102,15 @@ internal sealed class EfActivityDependencyProjectionUpdater(
     {
         var startedAt = timeProvider.GetUtcNow();
         var known = (current?.Items ?? []).ToLookup(x => OwnerKey(x.Owner));
-        // A publication always writes its own rows, so only a full rebuild reads them again.
-        var items = everything
-            ? await ReadActivityVersionsAsync(cancellationToken)
-            : current!.Items.Where(x => x.Owner.Kind == "ActivityVersion").ToList();
+        var items = everything ? [] : current!.Items.Where(x => x.Owner.Kind == "ActivityVersion").ToList();
+        // A publication writes its own rows, unless the first view was still being made at that moment.
+        var published = (await ReadActivityVersionsAsync(everything ? null : current!.AsOf - Overlap, cancellationToken))
+            .Where(x => everything || !known.Contains(OwnerKey(x.Owner)))
+            .ToArray();
+        items.AddRange(published);
         var owners = await ListOwnersAsync(cancellationToken);
-        var changed = everything || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
+        var changed = everything || published.Length > 0 || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
+        var asOf = startedAt;
 
         foreach (var (key, owner) in owners)
         {
@@ -124,13 +127,16 @@ internal sealed class EfActivityDependencyProjectionUpdater(
 
             var after = await ReadOwnerAsync(owner.Reference, cancellationToken);
             changed |= after is not null && before.Length + after.Count > 0;
+            // Without rows only its time leads back to an owner that can't be read, so later refreshes keep looking back that far.
+            if (after is null && before.Length == 0 && owner.ModifiedAt < asOf)
+                asOf = owner.ModifiedAt;
             items.AddRange(after ?? before);
         }
 
         if (changed)
-            return new($"rebuild-{identityGenerator.Generate()}", checked((current?.Sequence ?? 0) + 1), startedAt, items);
+            return new($"rebuild-{identityGenerator.Generate()}", checked((current?.Sequence ?? 0) + 1), asOf, items);
         // The facts are the same, so readers keep their place in them. Only the period to look back moves on.
-        return startedAt - current!.AsOf < Overlap ? null : new(current.RebuildId, current.Sequence, startedAt, items);
+        return asOf - current!.AsOf < Overlap ? null : new(current.RebuildId, current.Sequence, asOf, items);
     }
 
     private async Task<Dictionary<(string Kind, string Id, string? TenantId), Owner>> ListOwnersAsync(CancellationToken cancellationToken)
@@ -152,10 +158,22 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         return owners.ToDictionary(x => OwnerKey(x.Reference));
     }
 
-    private async Task<List<ActivityDependencyItem>> ReadActivityVersionsAsync(CancellationToken cancellationToken)
+    private async Task<List<ActivityDependencyItem>> ReadActivityVersionsAsync(DateTimeOffset? since, CancellationToken cancellationToken)
     {
+        var edges = activitiesDb.ActivityDependencyEdges.AsNoTracking();
+        if (since is not null)
+        {
+            var added = (await edges.Select(x => new { x.Id, x.CreatedAt }).ToListAsync(cancellationToken))
+                .Where(x => x.CreatedAt >= since)
+                .Select(x => x.Id)
+                .ToArray();
+            if (added.Length == 0)
+                return [];
+            edges = edges.Where(x => added.Contains(x.Id));
+        }
+
         var items = new List<ActivityDependencyItem>();
-        foreach (var edge in await activitiesDb.ActivityDependencyEdges.AsNoTracking().ToListAsync(cancellationToken))
+        foreach (var edge in await edges.ToListAsync(cancellationToken))
         {
             var owner = await RequiredPublicationAsync(edge.TenantId, edge.OwnerVersionId, cancellationToken);
             var dependency = await RequiredPublicationAsync(edge.TenantId, edge.DependencyVersionId, cancellationToken);
