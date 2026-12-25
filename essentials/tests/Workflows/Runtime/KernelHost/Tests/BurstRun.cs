@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
@@ -89,10 +90,10 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
     }
 
     // The host's own Sequence, which declares variables; the fixtures' stand-in does not.
-    private static Elsa.Activities.IActivityRegistry Registry { get; } = new KernelActivityRegistry(
+    private static IActivityRegistry Registry { get; } = new KernelActivityRegistry(
     [
         .. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => fixture.Descriptor.Type != Types.Sequence),
-        .. new LegacyActivitySource([new(typeof(Elsa.Activities.Sequence.Activities.Sequence))], PrimitiveServices).Activities()
+        .. new ServiceCollection().AddActivity<Elsa.Activities.Sequence.Activities.Sequence>().BuildServiceProvider().GetRequiredService<IActivityRegistry>().All
     ], []);
 
     private async Task FinishBurstAsync()
