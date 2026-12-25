@@ -186,6 +186,7 @@ public sealed class OpenIddictSchemeCompositionTests : IAsyncDisposable
     // A browser's WebSocket carries the token in the query and the cookie beside it.
     [Theory]
     [InlineData("", "Elsa.Identity.Cookie")]
+    [InlineData("?access_token=", "Elsa.Identity.Cookie")]
     [InlineData("?access_token=not-a-jwt", OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)]
     public void Selector_Routes_Cookie_Requests_To_The_Interactive_Scheme_Unless_They_Carry_A_Token(string query, string expectedScheme)
     {

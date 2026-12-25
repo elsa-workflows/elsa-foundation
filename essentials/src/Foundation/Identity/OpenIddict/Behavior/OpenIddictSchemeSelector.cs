@@ -16,7 +16,7 @@ namespace Elsa.Foundation.Identity.OpenIddict;
 /// that can't set headers, such as a browser WebSocket) that is first-party (issuer matches
 /// <see cref="OpenIddictIdentityOptions.Issuer"/>, or unparseable) → the OpenIddict validation handler.</item>
 /// <item>A bearer token with a foreign issuer → <see cref="OpenIddictIdentityOptions.ExternalBearerScheme"/>
-/// (the external-OIDC JwtBearer scheme), when that scheme is registered.</item>
+/// (the external-OIDC JwtBearer scheme), when that scheme is registered. That scheme reads the header only.</item>
 /// <item>No bearer but the identity cookie present → <see cref="OpenIddictIdentityOptions.InteractiveScheme"/>,
 /// when registered.</item>
 /// <item>Anything else → the OpenIddict validation handler, whose challenge is a clean 401.</item>
@@ -54,7 +54,8 @@ public static class OpenIddictSchemeSelector
         if (authorization.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
             return authorization[BearerPrefix.Length..].Trim();
 
-        return request.Query.TryGetValue(OpenIddictConstants.Parameters.AccessToken, out var token) ? token.ToString() : null;
+        var token = request.Query[OpenIddictConstants.Parameters.AccessToken].ToString();
+        return token.Length > 0 ? token : null;
     }
 
     private static bool IsLocallyIssued(string token, string issuer)
