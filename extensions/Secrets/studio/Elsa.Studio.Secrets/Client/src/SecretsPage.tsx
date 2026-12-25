@@ -4,7 +4,7 @@ import { KeyRound } from "lucide-react";
 import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, secretPageSize, testSecret } from "./secretsApi";
-import { statusLabel, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
+import { statusLabel, statusTone, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { RotateSecretDialog } from "./SecretDialogs";
 import { readSecretBrowse, secretPath, type SecretBrowse } from "./secretNavigation";
@@ -263,15 +263,13 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
         { id: "type", header: "Type", render: secret => labelType(descriptors, secret.typeName) },
         { id: "store", header: "Store", render: secret => labelStore(descriptors, secret.storeName) },
         { id: "scope", header: "Scope", priority: "low", render: secret => secret.scope || "None" },
-        { id: "status", header: "Status", kind: "status", render: secret => <StatusChip tone={statusTones[secret.status]}>{statusLabel(secret.status)}</StatusChip> },
+        { id: "status", header: "Status", kind: "status", render: secret => <StatusChip tone={statusTone(secret.status)}>{statusLabel(secret.status)}</StatusChip> },
         { id: "updated", header: "Updated", priority: "low", render: secret => <StudioTimestamp value={secret.updatedAt ?? secret.createdAt} format="date-time" fallback="Unavailable" invalidFallback="Unavailable" /> }
       ]} />
     {rotating ? <RotateSecretDialog key={rotating.id} secret={rotating} descriptors={descriptors}
       onCancel={() => setRotatingName(null)} onSave={request => saveRotation(rotating.name, request)} /> : null}
   </div>;
 }
-
-const statusTones = { active: "success", retired: "warning", expired: "warning", revoked: "danger", deleted: "danger" } as const;
 
 function labelType(descriptors: SecretDescriptorsResponse | null, typeName: string) {
   return descriptors?.types.find(type => type.name === typeName)?.displayName ?? typeName;

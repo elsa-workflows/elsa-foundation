@@ -489,7 +489,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
 
   return (
     <main className="studio-page ad-page ad-designed-collection" aria-labelledby="activity-definitions-title">
-      <StudioPageHeader title="Activity definitions" titleId="activity-definitions-title" description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."} refresh={{ id: "activity-definitions", label: "Refresh activity definitions", onRefresh: refresh, refreshing: refreshPending, keepButtonStable: true, autoRefresh: true }} actions={<div className="studio-page-actions">
+      <StudioPageHeader title="Activity definitions" titleId="activity-definitions-title" description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."} refresh={{ id: "activity-definitions", label: "Refresh activity definitions", onRefresh: refresh, refreshing: refreshPending, autoRefresh: true }} actions={<div className="studio-page-actions">
         {!archivedOnly ? <StudioButton variant="primary" size="md" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}
         <details className="ad-collection-disclosure ad-tools-disclosure">
           <summary>Tools</summary>

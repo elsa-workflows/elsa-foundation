@@ -1,6 +1,8 @@
 export type SecretStatus = "active" | "retired" | "expired" | "revoked" | "deleted";
 
 export const statusLabel = (status: SecretStatus) => status.charAt(0).toUpperCase() + status.slice(1);
+const statusTones = { active: "success", retired: "warning", expired: "warning", revoked: "danger", deleted: "danger" } as const;
+export const statusTone = (status: SecretStatus) => statusTones[status];
 
 export interface SecretMetadata {
   id: string;

@@ -46,11 +46,11 @@ describe("workflow definition list", () => {
     const refresh = container.querySelector<HTMLButtonElement>('button[aria-label="Refresh workflow definitions"]')!;
     expect(refresh.closest('[data-studio-slot="studio.page-header.refresh"]')).not.toBeNull();
     click(refresh);
-    await waitFor(() => expect(refresh.disabled).toBe(true));
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBe("true"));
     expect(container.textContent).toContain("Invoice evaluator");
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Search all workflows"]')?.value).toBe("Invoice");
     resolveRefresh({ items: [{ id: "definition-1", name: "Invoice evaluator" }] });
-    await waitFor(() => expect(refresh.disabled).toBe(false));
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBeNull());
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Select workflow definition Invoice evaluator"]')?.checked).toBe(true);
     expect(getJson).toHaveBeenLastCalledWith(expect.stringContaining("searchTerm=Invoice"), expect.anything());
   });

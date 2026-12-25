@@ -2,6 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { StudioDialog } from "@elsa-workflows/studio-ui";
 import { DialogHost } from "../DialogHost";
 import { dialogs } from "../../dialogs";
 
@@ -108,6 +109,24 @@ describe("DialogHost", () => {
     expect(await second).toBeNull();
     await waitFor(() => dialog() === null, "Dialog queue did not close.");
     await waitFor(() => document.activeElement === opener, "Focus did not return to the original opener.");
+  });
+
+  it("returns focus to the control inside the dialog that asked", async () => {
+    mount();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(<StudioDialog open title="New secret" onClose={() => {}}><button type="button">Leave</button></StudioDialog>));
+    const leave = [...document.querySelectorAll("button")].find(item => item.textContent === "Leave")!;
+    leave.focus();
+    const result = dialogs.confirm({ message: "Discard changes?", cancelLabel: "Keep editing" });
+    await waitFor(() => document.querySelectorAll(".studio-dialog").length === 2, "Question did not open.");
+    clickButton("Keep editing");
+    expect(await result).toBe(false);
+    await waitFor(() => document.querySelectorAll(".studio-dialog").length === 1, "Question did not close.");
+    await waitFor(() => document.activeElement === leave, "Focus did not return to the control in the dialog.");
+    flushSync(() => root.unmount());
+    host.remove();
   });
 
   it("preserves focus explicitly moved by the caller after confirmation", async () => {

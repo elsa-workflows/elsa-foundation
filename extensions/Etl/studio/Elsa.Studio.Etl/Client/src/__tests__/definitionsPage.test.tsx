@@ -1,7 +1,7 @@
 import React, { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { StudioWorkspaceTabProvider, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { requestStudioNavigation, StudioWorkspaceTabProvider, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EtlDefinitionsPage } from "../EtlDefinitionsPage";
 import {
@@ -203,6 +203,25 @@ describe("ETL definitions page", () => {
     expect(inputByLabel(rendered.host, "Output field 1 name", true).disabled).toBe(true);
   });
 
+  it("opens a new definition at its own address", async () => {
+    const start = window.location.pathname;
+    const navigate = vi.fn((path: string) => {
+      if (!requestStudioNavigation(window.location.pathname, path)) return;
+      window.history.pushState(null, "", path);
+      queueMicrotask(() => rendered.render(context));
+    });
+    const context = endpointContext();
+    const rendered = mount(context, createDialogs(), "file", navigate);
+    try {
+      await waitFor(() => expect(buttonContaining(rendered.host, "orders")).toBeTruthy());
+      click(buttonByText(rendered.host, "New definition"));
+      await waitFor(() => expect(buttonByText(rendered.host, "Back to definitions")).toBeTruthy());
+      expect(window.location.search).toBe("?definition=new-pipeline");
+    } finally {
+      window.history.replaceState(null, "", start);
+    }
+  });
+
   it("confirms before discarding edits and preserves them when the user declines", async () => {
     const context = endpointContext();
     const dialogs = createDialogs(false);
@@ -376,7 +395,7 @@ function cleanupActive() {
   current?.cleanup();
 }
 
-function mount(context: StudioEndpointContext, dialogs = createDialogs(), profile: "file" | "connector" = "file") {
+function mount(context: StudioEndpointContext, dialogs = createDialogs(), profile: "file" | "connector" = "file", navigate?: (path: string) => void) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -387,7 +406,7 @@ function mount(context: StudioEndpointContext, dialogs = createDialogs(), profil
     render(nextContext: StudioEndpointContext, nextProfile = profile, active = true) {
       visible = active;
       const tab = { id: "etl", active, location: "/etl/definitions", isActive: () => visible, markPendingWork() {}, setTitle() {} };
-      flushSync(() => root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}><EtlDefinitionsPage context={nextContext} dialogs={dialogs} notifications={notifications} profile={nextProfile} /></StudioWorkspaceTabProvider></Activity>));
+      flushSync(() => root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}><EtlDefinitionsPage context={nextContext} dialogs={dialogs} notifications={notifications} navigate={navigate} profile={nextProfile} /></StudioWorkspaceTabProvider></Activity>));
     },
     cleanup() {
       flushSync(() => root.unmount());

@@ -161,7 +161,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
         { id: "lastTested", header: "Last tested", priority: "low", render: item => <StudioTimestamp value={item.lastTestedAt} format="date-time" fallback="Not tested yet" invalidFallback="Unavailable" /> }
       ]} />
     {selected ? <ConnectionDetailDialog key={selected.name} connection={selected} descriptors={visibleDescriptors} busy={busy} notification={notification} onClose={() => setSelected(null)} onAction={action => void runAction(action, selected)} restoreFocus={() => searchInput.current?.focus()} /> : null}
-    {creating && visibleDescriptors ? <ConnectionCreateDialog context={context} descriptors={visibleDescriptors} onCancel={() => setCreating(false)} onCreated={(created, canNotify) => {
+    {creating && visibleDescriptors ? <ConnectionCreateDialog context={context} dialogs={dialogs} descriptors={visibleDescriptors} onCancel={() => setCreating(false)} onCreated={(created, canNotify) => {
       if (currentOwner.current !== owner) return;
       if (canNotify) {
         focusAfterCreate.current = true;
@@ -170,7 +170,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       }
       void load(searchRef.current);
     }} /> : null}
-    {editing && visibleDescriptors ? <ConnectionCreateDialog context={context} descriptors={visibleDescriptors} initialConnection={editing} onCancel={() => setEditing(null)} onCreated={(updated, canNotify) => {
+    {editing && visibleDescriptors ? <ConnectionCreateDialog context={context} dialogs={dialogs} descriptors={visibleDescriptors} initialConnection={editing} onCancel={() => setEditing(null)} onCreated={(updated, canNotify) => {
       if (currentOwner.current !== owner) return;
       if (canNotify) {
         notifications?.notify({ level: "success", title: `Connection '${updated.name}' updated.` });

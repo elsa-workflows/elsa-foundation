@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { describeApiError, notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, tryExtractValidationErrors, useStudioWorkspaceRetainedEffect, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { describeApiError, tryExtractValidationErrors, useStudioUnsavedChanges, useStudioWorkspaceRetainedEffect, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { AdvancedSection, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
 import { createConnection, updateConnection } from "./connectionsApi";
 import type {
@@ -17,12 +17,14 @@ import { ConnectionCredentialField, isEligibleSecret } from "./ConnectionCredent
 
 export function ConnectionCreateDialog({
   context,
+  dialogs,
   descriptors,
   initialConnection,
   onCancel,
   onCreated
 }: {
   context: StudioEndpointContext;
+  dialogs: StudioDialogApi;
   descriptors: ConnectionDescriptorsResponse;
   initialConnection?: ConnectionMetadata;
   onCancel(): void;
@@ -72,19 +74,7 @@ export function ConnectionCreateDialog({
 
   const content = JSON.stringify([name, displayName, tags, typeName, authScheme, settings, credentialInputs]);
   const [initialContent] = useState(content);
-  const unsaved = submitting || content !== initialContent;
-  useLayoutEffect(() => {
-    if (!unsaved) return;
-    const guard = (event: Event) => event.preventDefault();
-    window.addEventListener(studioNavigationRequestedEvent, guard);
-    window.addEventListener("beforeunload", guard);
-    return () => {
-      window.removeEventListener(studioNavigationRequestedEvent, guard);
-      window.removeEventListener("beforeunload", guard);
-    };
-  }, [unsaved]);
-  // A hidden dialog still holds its edits, so only its removal releases the guard.
-  useStudioWorkspaceRetainedEffect(() => notifyStudioNavigationGuardReleased, []);
+  useStudioUnsavedChanges({ dirty: content !== initialContent, saving: submitting, dialogs, subject: "connection" });
 
   const contextIsCurrent = boundContext === context;
   const visibleTypeName = contextIsCurrent ? typeName : initialTypeName(descriptors);
