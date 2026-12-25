@@ -193,8 +193,6 @@ describe("authenticated HTTP transport", () => {
   });
 
   it("fails closed without contacting a protected endpoint when preflight refresh does not issue a bearer", async () => {
-    const sessionEnded = vi.fn();
-    window.addEventListener(authSessionEndedEvent, sessionEnded);
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("<html>sign in</html>", { status: 200, headers: { "content-type": "text/html" } }));
     const auth = {
       getAccessToken: vi.fn(async () => null),
@@ -206,8 +204,21 @@ describe("authenticated HTTP transport", () => {
 
     expect(auth.refresh).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(sessionEnded).toHaveBeenCalledOnce();
-    window.removeEventListener(authSessionEndedEvent, sessionEnded);
+  });
+
+  it("doesn't announce a sign-out when a request finds the session ended, so unsaved work survives", async () => {
+    const signedOut = vi.fn();
+    window.addEventListener(authSessionEndedEvent, signedOut);
+    const auth = {
+      getAccessToken: vi.fn(async () => "expired-token"),
+      refresh: vi.fn(async (): Promise<AuthSession> => ({ status: "anonymous", roles: [], permissions: [] }))
+    };
+    const client = createAuthenticatedHttpClient("https://foundation.example/", auth, { fetch: async () => new Response(null, { status: 401 }) });
+
+    await expect(client.getJson("/_elsa/module-management/registry")).rejects.toMatchObject({ status: 401 });
+
+    expect(signedOut).not.toHaveBeenCalled();
+    window.removeEventListener(authSessionEndedEvent, signedOut);
   });
 
   it("fails closed without contacting a protected endpoint when preflight refresh rejects", async () => {

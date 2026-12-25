@@ -1,5 +1,6 @@
 import React from "react";
 import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/UserMenu";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { StudioAuthBoundary, createStudioAuthManager } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/auth/studioAuth";
@@ -61,6 +62,7 @@ export function UserMenuFixture() {
       >
         <section style={{ padding: 8 }}>Home content</section>
       </ShellFrame>
+      <DialogHost />
     </StudioAuthBoundary>
   );
 }
