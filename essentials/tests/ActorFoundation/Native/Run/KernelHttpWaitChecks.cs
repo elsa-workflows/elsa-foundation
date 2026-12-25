@@ -193,9 +193,9 @@ internal static class KernelHttpWaitChecks
             Require(await first is { Channel: "response", Error: null }, "the publication reaches the original committed wait");
             var registeredLater = await later;
             await AwaitViewAsync(reference, view => view.Header.Status == Contract.ActorStatus.Finished);
-            Require(await PublishAsync(500) is { Error: "timeout" } && await fixture.EventCount(token) == before + 1 &&
+            Require(await PublishAsync(500) is { Error: "repeat" } && await fixture.EventCount(token) == before + 1 &&
                 await StateAsync(registeredLater) == Contract.ActorStatus.Running,
-                "the replay sees the receipt without publishing to the wait that committed later");
+                "a repeated event is refused at once and does not reach the wait that committed later");
             using var resumed = await PostAsync("native", order, "cancel");
             Require(resumed.IsSuccessStatusCode, "a new publication reaches the later registered wait");
 
@@ -225,7 +225,7 @@ internal static class KernelHttpWaitChecks
             var race = new PostgresEventRace();
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType, protectsStarts: false);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType);
             race.IsBlockingAsync = async (pid, ct) =>
             {
                 await using var db = Open();

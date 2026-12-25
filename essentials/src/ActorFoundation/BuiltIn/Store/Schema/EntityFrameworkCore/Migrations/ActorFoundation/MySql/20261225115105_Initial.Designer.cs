@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.MySql
 {
     [DbContext(typeof(ActorFoundationMySqlDbContext))]
-    [Migration("20261225094313_Initial")]
+    [Migration("20261225115105_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -257,14 +257,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<int>("Partition")
                         .HasColumnType("int");
 
-                    b.Property<string>("StartThrough")
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<bool>("StartsComplete")
-                        .HasColumnType("tinyint(1)");
-
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -289,8 +281,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("elsa_engine_event_dispatch", null, t =>
                         {
                             t.HasCheckConstraint("CK_elsa_engine_event_dispatch_LiveThrough", "(`LiveThroughActor` IS NULL) = (`LiveThroughWait` IS NULL)");
-
-                            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Order", "`LiveComplete` OR (`StartThrough` IS NULL AND NOT `StartsComplete`)");
 
                             t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Partition", "`Partition` >= 0");
 
@@ -603,129 +593,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         });
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartWaitEntity", b =>
-                {
-                    b.Property<string>("Tenant")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Key")
-                        .HasMaxLength(321)
-                        .HasColumnType("varchar(321)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Wait")
-                        .HasMaxLength(256)
-                        .HasColumnType("varchar(256)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<long>("CatchAfter")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CatchThrough")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Incarnation")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<long>("RetainFrom")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Start")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.HasKey("Tenant", "Key", "Wait");
-
-                    b.HasIndex(new[] { "CatchThrough" }, "IX_elsa_engine_event_start_wait_CatchUp");
-
-                    b.ToTable("elsa_engine_event_start_wait", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_elsa_engine_event_start_wait_CatchUp", "`CatchAfter` <= `CatchThrough`");
-                        });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventTargetEntity", b =>
-                {
-                    b.Property<string>("Tenant")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Publication")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Registration")
-                        .HasMaxLength(36)
-                        .HasColumnType("varchar(36)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("EventId")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Payload")
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<bool>("PayloadEscaped")
-                        .HasColumnType("tinyint(1)");
-
-                    b.Property<string>("Reference")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Start")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Wait")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("varchar(256)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.HasKey("Tenant", "Publication", "Registration");
-
-                    b.HasIndex("Reference")
-                        .IsUnique();
-
-                    b.HasIndex(new[] { "Reference", "Tenant", "Publication", "Wait" }, "IX_elsa_engine_event_target_Pending");
-
-                    b.ToTable("elsa_engine_event_target", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_elsa_engine_event_target_Payload", "NOT `PayloadEscaped` OR `Payload` IS NOT NULL");
-                        });
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -926,97 +793,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                             t.HasCheckConstraint("CK_elsa_engine_journal_FirstSequence", "`FirstSequence` > 0");
 
                             t.HasCheckConstraint("CK_elsa_engine_journal_LastSequence", "`LastSequence` BETWEEN `FirstSequence` AND 9007199254740991 AND `LastSequence` - `FirstSequence` < 2147483647");
-                        });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyBindingEntity", b =>
-                {
-                    b.Property<string>("Tenant")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("KeyDigest")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Actor")
-                        .IsRequired()
-                        .HasMaxLength(191)
-                        .HasColumnType("varchar(191)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<long>("Generation")
-                        .HasColumnType("bigint");
-
-                    b.Property<byte[]>("KeyBytes")
-                        .IsRequired()
-                        .HasColumnType("longblob");
-
-                    b.Property<int>("Partition")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Reference")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<long>("ReuseAfter")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Tenant", "KeyDigest");
-
-                    b.HasAlternateKey("Actor");
-
-                    b.HasIndex("Reference")
-                        .IsUnique();
-
-                    b.ToTable("elsa_engine_key_binding", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_elsa_engine_key_binding_Generation", "`Generation` > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyReceiptEntity", b =>
-                {
-                    b.Property<string>("Actor")
-                        .HasMaxLength(191)
-                        .HasColumnType("varchar(191)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Operation")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<string>("Fingerprint")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<long>("Generation")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Reference")
-                        .IsRequired()
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.HasKey("Actor", "Operation");
-
-                    b.ToTable("elsa_engine_key_receipt", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_elsa_engine_key_receipt_Generation", "`Generation` > 0");
                         });
                 });
 
@@ -1563,9 +1339,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
-                    b.Property<bool>("ProtectsStarts")
-                        .HasColumnType("tinyint(1)");
-
                     b.HasKey("Singleton");
 
                     b.ToTable("elsa_engine_public_event_host", null, t =>
@@ -2100,11 +1873,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<long?>("RetainFrom")
                         .HasColumnType("bigint");
-
-                    b.Property<string>("Start")
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
                     b.Property<string>("Tenant")
                         .HasMaxLength(64)

@@ -56,12 +56,6 @@ internal abstract class PublicationStatements
     internal abstract Task PruneLiveReceiptsAsync(KernelDb db, string page, CancellationToken token);
 
     /// <summary>
-    /// Deletes one page of the captured start intents that have their root, within the park recovery credit, of the
-    /// publications in <paramref name="page"/>.
-    /// </summary>
-    internal abstract Task PruneBoundTargetsAsync(KernelDb db, string page, CancellationToken token);
-
-    /// <summary>
     /// Drops the payload of the publications in <paramref name="page"/> without deliveries whose receipt is still kept, and keeps
     /// the receipt until it lapses.
     /// </summary>

@@ -112,16 +112,16 @@ module's availability reason for the pinned activity version.
 
 ### `IScheduleActors` *(Feature contract — `Elsa.Workflows.Runtime.KernelHost`)*
 - **Kind:** Replacement owned by the host (one per host, shared with its shells by instance).
-- **Signature:** `RequiresPublicationClaims` (default `false`), `RegisterRunAsync(startKey, run)`,
-  `SetAsync(key, revision, schedule, startKey)`, `StopAsync(key, revision)`.
+- **Signature:** `RequiresPublicationClaims` (default `false`), `SetAsync(key, revision, schedule, startKey)`,
+  `StopAsync(key, revision)`.
 - **Usage:** how `KernelActivationCoordinator` reaches the kernel's schedule actors for a served Timer or Cron.
   An adapter that requires claims needs a switch that reserves each schedule key in the activation transaction.
-  The coordinator verifies exact active claim bindings before it registers or arms the schedule. Existing active
+  The coordinator verifies exact active claim bindings before it arms the schedule. Existing active
   slots need those bindings before such an adapter can serve them. Provider occurrence fencing is tracked in
   [#5774](https://github.com/elsa-workflows/elsa-foundation/issues/5774).
-- **Implementations:** `IngressScheduleActors`, on a host whose foundation hosts the schedule actor, through its
-  ingress. `UnavailableScheduleActors`, on a host that runs none: setting a schedule or registering a run throws its
-  reason, and stopping and unregistering do nothing. Such a host also says `Schedules: false` in its
+- **Implementations:** `RuntimeManagedScheduleActors`, on a host whose foundation hosts the schedule actor: the shell
+  applies the schedules that the publication transaction committed. `UnavailableScheduleActors`, on a host that runs
+  none: setting a schedule throws its reason, and stopping does nothing. Such a host also says `Schedules: false` in its
   `KernelHostCapabilities`, so a Timer or Cron is refused where it is mapped first.
 
 ## Host-composed state and seams consumed

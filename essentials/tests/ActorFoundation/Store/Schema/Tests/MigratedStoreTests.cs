@@ -66,7 +66,7 @@ public sealed class MigratedStoreTests : IDisposable
         var path = Path.Combine(folder.FullName, "isolated.db");
 
         await Assert.ThrowsAsync<ArgumentException>("publisherScope", () => SqliteEmbeddedHosting.PrepareStoreAsync(path, ActorType,
-            protectsStarts: true, EmbeddedTenant.Isolate(Tenant, "test-run"), (_, _) => Task.CompletedTask));
+            EmbeddedTenant.Isolate(Tenant, "test-run"), (_, _) => Task.CompletedTask));
 
         Assert.False(File.Exists(path));
     }
@@ -106,7 +106,7 @@ public sealed class MigratedStoreTests : IDisposable
         foreach (var policy in new[] { AutoMigrate, Validate })
         {
             await ActorFoundationMigrations.ApplyPostgreSqlAsync(connectionString, policy);
-            await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, protectsStarts: true, Tenant, default);
+            await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
         }
 
         await using var schema = Schema();
@@ -124,7 +124,7 @@ public sealed class MigratedStoreTests : IDisposable
     public async Task The_engine_maps_only_columns_that_the_migrations_create()
     {
         await using var engine = PostgresPreviewHosting.CreateShippedContext(
-            new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=localhost;Database=elsa").Options, ActorType, protectsStarts: true, Tenant);
+            new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=localhost;Database=elsa").Options, ActorType, Tenant);
         await using var schema = Schema();
         var created = Columns(schema).ToHashSet(StringComparer.Ordinal);
         var mapped = Columns(engine).ToArray();
@@ -144,7 +144,7 @@ public sealed class MigratedStoreTests : IDisposable
         new(new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
 
     private static Task PrepareSqliteAsync(string path, EfMigrateOptions options) => SqliteEmbeddedHosting.PrepareStoreAsync(path, ActorType,
-        protectsStarts: true, Tenant, (connection, token) => ActorFoundationMigrations.ApplySqliteAsync(connection, options, token));
+        Tenant, (connection, token) => ActorFoundationMigrations.ApplySqliteAsync(connection, options, token));
 
     private static async Task<IReadOnlyList<string>> RowsAsync(DbConnection connection, string sql)
     {

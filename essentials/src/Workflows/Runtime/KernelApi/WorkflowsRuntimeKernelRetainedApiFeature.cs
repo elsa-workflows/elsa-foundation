@@ -62,6 +62,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             "workflow-activation-slots" or "workflow-activation-slot" or "workflow-instances" or "workflow-instances-page" or
             "workflow-instance" or "activity-execution" or "activity-execution-value-evidence" or "activity-execution-value-payload").ToList();
         links.Add(new("activity-executions", "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true));
+        links.Add(new("runtime-persistence-mode", KernelPersistenceMode.Route));
         // Native member paths split on '.', so publishing refuses a member that contains a dot or is empty
         // (NativeExecutableMapper.RequireSegment). Studio reads this link to refuse such a name while authoring (#6692).
         // It states a fact about this host and is never followed; its href only names where the refusal happens. It sits
@@ -76,6 +77,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
     {
         var (execute, delete, inputSources) = GetOptionalRoutes(endpoints.ServiceProvider);
         RuntimeHttpApi.MapRetainedEndpoints(endpoints, execute, delete, inputSources);
+        KernelPersistenceMode.Map(endpoints);
         KernelHistoryStream.Map(endpoints);
         KernelParkRecovery.Map(endpoints);
         KernelRunCancellation.Map(endpoints);

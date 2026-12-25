@@ -27,10 +27,10 @@ internal static class PostgresTenantStartLoadChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using (var empty = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "The fixture database must start empty.");
-        await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false), token, Defaults.ServerPartitions);
+        await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type), token, Defaults.ServerPartitions);
 
         var pressure = limited ? RootAdmissionPressure.CreateDefault() : new RootAdmissionPressure(
             new(250_000, 200_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),

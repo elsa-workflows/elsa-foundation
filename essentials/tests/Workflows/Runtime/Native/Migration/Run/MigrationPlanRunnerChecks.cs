@@ -365,9 +365,6 @@ internal static class MigrationPlanRunnerChecks
         public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
             string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
-
-        public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
-            CancellationToken cancellationToken = default) => inner.SetStartAsync(scope, key, wait, spec, cancellationToken);
     }
 
     // The workflow actor keeps an instance's state version in its type data.

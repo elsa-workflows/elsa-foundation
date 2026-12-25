@@ -42,41 +42,11 @@ internal sealed class EventDispatchConfiguration : IEntityTypeConfiguration<Even
         b.ToTable("elsa_engine_event_dispatch", t =>
         {
             t.HasCheckConstraint("CK_elsa_engine_event_dispatch_LiveThrough", "(\"LiveThroughActor\" IS NULL) = (\"LiveThroughWait\" IS NULL)");
-            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Order", "\"LiveComplete\" OR (\"StartThrough\" IS NULL AND NOT \"StartsComplete\")");
             t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Partition", "\"Partition\" >= 0");
             t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Status", "\"Status\" IN (0, 1, 2)");
         });
         b.HasKey(x => x.Occurrence);
         b.HasIndex(x => x.Ticket).IsUnique();
-    }
-}
-
-internal sealed class EventStartWaitConfiguration : IEntityTypeConfiguration<EventStartWaitEntity>
-{
-    public void Configure(EntityTypeBuilder<EventStartWaitEntity> b)
-    {
-        b.ToTable("elsa_engine_event_start_wait", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_event_start_wait_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
-        });
-        b.HasKey(x => new { x.Tenant, x.Key, x.Wait });
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Wait }, "IX_elsa_engine_event_start_wait_CatchUp")
-            .HasFilter("\"CatchThrough\" IS NOT NULL");
-    }
-}
-
-internal sealed class EventTargetConfiguration : IEntityTypeConfiguration<EventTargetEntity>
-{
-    public void Configure(EntityTypeBuilder<EventTargetEntity> b)
-    {
-        b.ToTable("elsa_engine_event_target", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_event_target_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
-        });
-        b.HasKey(x => new { x.Tenant, x.Publication, x.Registration });
-        b.HasIndex(x => x.Reference).IsUnique();
-        b.HasIndex(x => new { x.Tenant, x.Publication, x.Wait }, "IX_elsa_engine_event_target_Pending")
-            .HasFilter("\"Reference\" IS NULL");
     }
 }
 

@@ -21,7 +21,7 @@ internal static class PostgresChildWorkflowChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType);
         await using (var empty = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
 
@@ -91,7 +91,7 @@ internal static class PostgresChildWorkflowChecks
         var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(plannedOptions,
-            WorkflowActor.WorkflowActor.ActorType, protectsStarts: false), postgres: true);
+            WorkflowActor.WorkflowActor.ActorType), postgres: true);
         await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);
         Check(await foundation.GetAsync(ContractScopes.Bind("other-tenant"), childReference, token) is null,

@@ -24,13 +24,13 @@ internal static class SqliteShippedInstallChecks
         DbContextOptions<KernelDb> Options() =>
             new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, Pooling = false }.ToString()).Options;
-        KernelDb New() => KernelDb.ForRoots(Options(), publicEventHost: new("workflow", false));
+        KernelDb New() => KernelDb.ForRoots(Options(), publicEventHost: new("workflow"));
 
         try
         {
-            await RefusedAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, "", false, token),
+            await RefusedAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, "", token),
                 "the public SQLite install refuses an empty root actor type");
-            await RefusedAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, "actor\0type", false, token),
+            await RefusedAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, "actor\0type", token),
                 "the public SQLite install refuses a malformed root actor type");
             Require(!File.Exists(path), "invalid root actor types leave the SQLite path untouched");
 

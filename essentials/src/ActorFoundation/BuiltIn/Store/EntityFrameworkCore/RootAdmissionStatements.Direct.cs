@@ -26,10 +26,4 @@ internal abstract partial class RootAdmissionStatements
     /// <summary>The root's pending outside inputs in arrival order, without event waits and operator commands.</summary>
     internal abstract Task<List<MessageEntity>> ReadPendingDirectAsync(KernelDb db, string tenant, string reference,
         CancellationToken token);
-
-    /// <summary>
-    /// Serialises the admissions of one caller key until the transaction ends. <paramref name="key"/> names the tenant and the
-    /// key's digest.
-    /// </summary>
-    internal abstract Task LockCallerKeyAsync(KernelDb db, string key, CancellationToken token);
 }

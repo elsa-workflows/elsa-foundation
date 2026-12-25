@@ -61,13 +61,13 @@ if (args is ["kernel-public-event-remote-reply", var remoteEventFence and ("chec
     return await KernelAuthoredEventChecks.RunRemotePublicEventReplyAsync(remoteEventFence == "in-batch");
 if (args is ["kernel-protected-event-remote-observer"])
     return await KernelAuthoredEventChecks.RunRemotePublicEventReplyAsync(inBatch: true, protectedObserver: true);
-if (args is ["kernel-public-event-starts", var publicEventProvider and ("postgres" or "sqlite"), var publicEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPublicStartsAsync(publicEventProvider, publicEventFence == "in-batch");
+if (args is ["kernel-public-event-publications", var publicEventProvider and ("postgres" or "sqlite"), var publicEventFence and ("checked" or "in-batch")])
+    return await KernelAuthoredEventChecks.RunPublicEventPublicationsAsync(publicEventProvider, publicEventFence == "in-batch");
 if (args is ["kernel-public-event-host", var eventHostProvider and ("postgres" or "sqlite"),
-    var eventHostFence and ("checked" or "in-batch"), var eventHostMode and ("generic" or "protected")])
-    return await KernelAuthoredEventChecks.RunPublicEventHostAsync(eventHostProvider, eventHostFence == "in-batch", eventHostMode == "protected");
+    var eventHostFence and ("checked" or "in-batch")])
+    return await KernelAuthoredEventChecks.RunPublicEventHostAsync(eventHostProvider, eventHostFence == "in-batch");
 if (args is ["kernel-protected-event-observer"])
-    return await KernelAuthoredEventChecks.RunPublicEventHostAsync("postgres", inBatch: true, protectedStarts: true, observeReplies: true);
+    return await KernelAuthoredEventChecks.RunPublicEventHostAsync("postgres", inBatch: true, observeReplies: true);
 if (args is ["kernel-sb7-broadcast", var sb7Provider and ("postgres" or "sqlite"), var sb7Fence and ("checked" or "in-batch"),
     var sb7Source and ("outside" or "authored")])
     return await KernelAuthoredEventChecks.RunSb7BroadcastAsync(sb7Provider, sb7Fence == "in-batch", sb7Source == "authored");
@@ -122,8 +122,6 @@ if (args is ["kernel-public-event-failed-delivery", var eventRetryProvider and (
     return await KernelAuthoredEventChecks.RunFailedPublicEventRecoveryAsync(eventRetryProvider, eventRecovery == "retry");
 if (args is ["kernel-public-event-recover", var recoverEventProvider and ("postgres" or "sqlite"), var recoverEventFence and ("checked" or "in-batch")])
     return await KernelAuthoredEventChecks.RunPublicEventRecoverAsync(recoverEventProvider, recoverEventFence == "in-batch");
-if (args is ["keyed-root", var keyedProvider and ("postgres" or "sqlite"), var keyedFence and ("checked" or "in-batch")])
-    return await KeyedRootChecks.RunAsync(keyedProvider == "postgres", keyedFence == "in-batch");
 if (args is ["pg-k12-ownership", .. var k12Args])
 {
     if (k12Args is [var run, var scenario and ("crash" or "wedge"), var role and ("survivor" or "victim" or "revive"),
