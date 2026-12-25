@@ -15,18 +15,17 @@
   background: var(--studio-surface);
   color: var(--studio-text);
   font-size: var(--studio-body-size);
-  font-weight: 650;
+  font-weight: 500;
   padding: 0 12px;
 }
 
-.studio-button:hover:not(:disabled) {
-  border-color: var(--studio-accent);
-  color: var(--studio-accent);
+.studio-button:where(:hover:not(:disabled)) {
+  background: var(--studio-surface-muted);
 }
 
 .studio-button.danger:hover:not(:disabled) {
   border-color: var(--studio-danger);
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
 }
 
 .studio-button:focus-visible {
@@ -73,8 +72,7 @@
   color: var(--studio-accent);
 }
 
-.studio-button[data-variant="danger"],
-html[data-workspace-style] .studio-button[data-variant="danger"] {
+.studio-button[data-variant="danger"] {
   background: var(--studio-danger);
   border-color: var(--studio-danger);
   color: var(--studio-danger-text);
@@ -91,21 +89,14 @@ html[data-workspace-style] .studio-button[data-variant="danger"] {
 
 .studio-button[data-studio-toggle][aria-pressed="true"] {
   border-color: var(--studio-accent);
-  background: var(--studio-accent);
-  color: var(--studio-accent-text);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
 }
 
 .studio-button[data-size="sm"] {
   min-height: 26px;
   padding: 0 9px;
   font-size: var(--studio-label-size);
-}
-
-html[data-theme-material] .studio-button[data-variant="primary"] {
-  background: var(--studio-material-send-bg, var(--studio-accent));
-  color: var(--studio-material-send-text, var(--studio-accent-text));
-  border-color: color-mix(in srgb, var(--studio-accent) 60%, var(--studio-material-edge));
-  box-shadow: var(--studio-material-inset-low);
 }
 
 html:root .studio-button:is([data-variant="primary"], [data-variant="danger"], .studio-button-primary):is(:disabled, [aria-disabled="true"]) {

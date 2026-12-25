@@ -152,7 +152,7 @@ try {
   await page.getByLabel("Issuer URL", { exact: true }).fill(metadata.CompanyIssuer); await page.getByLabel("Client ID", { exact: true }).fill(metadata.ClientId);
   await page.getByLabel("Client secret reference", { exact: true }).fill(metadata.CompanySecret); await page.getByLabel("Secret scope (optional)", { exact: true }).fill("identity/external");
   await page.getByLabel("Unknown identities", { exact: true }).selectOption("jit"); await page.getByLabel("Reader", { exact: true }).check();
-  if (settings.uiRecovery) await recovery.prepareInvalidDraft({ page, expect, capture, setMode: connectionMode });
+  if (settings.uiRecovery) await recovery.prepareInvalidDraft({ page, expect, capture, setMode });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await confirmStudio(page, "Save");
   await expect(page.getByRole("heading", { name: "Studio company", exact: true })).toBeVisible();
@@ -200,40 +200,30 @@ try {
       await page.screenshot({ path: join(ownedRoot, `connection-${name}-${mode}-${size}.png`), fullPage: false });
     }
   }
-  async function connectionMode(mode) {
+  async function setMode(mode) {
     if (!settings.studioUrl) return;
-    const label = mode === "dark" ? "Dark" : "Light";
-    const quickMode = page.getByRole("radiogroup", { name: "Colour mode", exact: true }).getByRole("radio", { name: label, exact: true });
-    if (await quickMode.isVisible()) await quickMode.click();
-    else {
-      // Narrow Studio hides its quick toggle; use the same public appearance menu as a person.
-      const picker = page.getByRole("button", { name: "Select theme", exact: true });
-      await picker.click();
-      await page.getByRole("group", { name: "Appearance", exact: true }).getByRole("menuitemradio", { name: label, exact: true }).click();
-      await page.keyboard.press("Escape");
-      await expect(picker).toBeFocused();
-    }
+    await page.emulateMedia({ colorScheme: mode });
     await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
     await page.evaluate(() => Promise.all(globalThis.document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().iterations)).map(animation => animation.finished.catch(() => {}))));
   }
   await captureConnectionPanels("light", "desktop");
   let connectionDarkAccessibility = null;
   if (settings.studioUrl) {
-    await connectionMode("dark"); await captureConnectionPanels("dark", "desktop");
+    await setMode("dark"); await captureConnectionPanels("dark", "desktop");
     connectionDarkAccessibility = await page.evaluate(async () => (await globalThis.axe.run(globalThis.document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } })).violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target) })));
     expect(connectionDarkAccessibility).toEqual([]);
-    await connectionMode("light");
+    await setMode("light");
   }
   await page.setViewportSize({ width: 360, height: 844 });
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth)).toBe(true);
   await captureConnectionPanels("light", "narrow");
   if (settings.studioUrl) {
     await page.setViewportSize({ width: 1440, height: 1100 });
-    await connectionMode("dark");
+    await setMode("dark");
     await page.setViewportSize({ width: 360, height: 844 });
     await captureConnectionPanels("dark", "narrow");
     await page.setViewportSize({ width: 1440, height: 1100 });
-    await connectionMode("light");
+    await setMode("light");
   }
   await page.setViewportSize({ width: 1440, height: 1100 });
   if (settings.studioUrl) {
@@ -347,7 +337,7 @@ try {
   expect((await user.request.post(backend + "/_elsa/identity/refresh", { data: { refreshToken: pair.refreshToken } })).status()).toBe(401);
   let errorRecovery = null;
   if (settings.uiRecovery) {
-    await recovery.exerciseAccessRecovery({ page, admin, browser, backend, componentUrl, target, partnerSession, subject, expect, capture, confirm: confirmStudio, control, setMode: connectionMode });
+    await recovery.exerciseAccessRecovery({ page, admin, browser, backend, componentUrl, target, partnerSession, subject, expect, capture, confirm: confirmStudio, control, setMode });
     errorRecovery = { ownershipConflict: true, beforeWriteFailureThenRetry: true, lostAcknowledgementRefreshAndIdempotence: true };
   }
   let retainedDraft = null;
@@ -373,12 +363,7 @@ try {
   await page.screenshot({ path: join(ownedRoot, "user-access-light.png"), fullPage: !settings.studioUrl });
   let darkAccessibility = null;
   if (settings.studioUrl) {
-    const modes = page.getByRole("radiogroup", { name: "Colour mode", exact: true });
-    await modes.getByRole("radio", { name: "Light", exact: true }).focus(); await page.keyboard.press("ArrowRight");
-    await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
-    await page.evaluate(() => Promise.all(globalThis.document.getAnimations()
-      .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().iterations))
-      .map(animation => animation.finished.catch(() => {}))));
+    await setMode("dark");
     darkAccessibility = await page.evaluate(async () => {
       const result = await globalThis.axe.run(globalThis.document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } });
       return result.violations.map(item => ({ id: item.id, impact: item.impact, nodes: item.nodes.map(node => ({ target: node.target, explanation: node.failureSummary })) }));
@@ -386,10 +371,7 @@ try {
     expect(darkAccessibility).toEqual([]);
     await page.getByRole("heading", { name: "User access", level: 2, exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(ownedRoot, "user-access-dark.png"), fullPage: false });
-    await page.keyboard.press("ArrowLeft"); await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "light");
-    await page.evaluate(() => Promise.all(globalThis.document.getAnimations()
-      .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().iterations))
-      .map(animation => animation.finished.catch(() => {}))));
+    await setMode("light");
   }
   await page.setViewportSize({ width: 360, height: 844 });
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.window.innerWidth)).toBe(true);
@@ -405,7 +387,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 1100 });
     await page.getByRole("tab", { name: "External sign-in", exact: true }).click();
     await page.locator(".external-auth-list .external-auth-row").filter({ has: page.getByText("Studio company", { exact: true }) }).click();
-    if (settings.uiRecovery) await recovery.exerciseConnectionConflict({ page, admin, backend, componentUrl, expect, capture, confirm: confirmStudio, setMode: connectionMode });
+    if (settings.uiRecovery) await recovery.exerciseConnectionConflict({ page, admin, backend, componentUrl, expect, capture, confirm: confirmStudio, setMode });
     else {
       await page.getByLabel("Display name", { exact: true }).fill("Studio company edited");
       await page.getByRole("button", { name: "Save", exact: true }).click(); await confirmStudio(page, "Save");

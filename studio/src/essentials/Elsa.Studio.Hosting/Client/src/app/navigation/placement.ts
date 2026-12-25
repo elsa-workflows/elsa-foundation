@@ -14,8 +14,8 @@ export const navigationGroups = [
 export type NavigationGroupId = typeof navigationGroups[number]["id"];
 export const navigationGroupsStorageKey = "elsa-studio.ui.nav.groups";
 
-const hostAdminPaths = new Set(["/modules", "/theme-builder", "/package-feeds", "/features"]);
-const hostAdminIds = new Set(["modules", "theme-builder", "package-feeds", "feature-management"]);
+const hostAdminPaths = new Set(["/modules", "/package-feeds", "/features"]);
+const hostAdminIds = new Set(["modules", "package-feeds", "feature-management"]);
 
 export interface NavigationAccess {
   /** Loaded module ids and capabilities. When omitted, `requiresFeature` is not enforced. */

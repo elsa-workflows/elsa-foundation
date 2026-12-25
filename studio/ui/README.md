@@ -14,14 +14,8 @@ Core patterns:
 - Resource pages use compact toolbars, rows, grids, status chips, and inspectors.
 - Configuration pages use split inspector or grouped settings layouts.
 - Diagnostics pages use dense rows, severity chips, timelines, and bottom panels.
-- Typography and colors come from `tokens.css`; module CSS should use the
-  `--studio-*` variables or compatibility aliases rather than one-off values. The
-  versioned token contract module authors depend on — every stable token, the
-  `--studio-material-*` surface-role ladder, and the
-  rules (no raw literals, no cross-module private namespaces, no `[data-theme]`
-  selectors in module CSS, material treatments gated on `[data-theme-material]`) — is
-  documented in [`docs/design-tokens.md`](../docs/design-tokens.md) and
-  enforced by the `elsa/no-raw-color-literal` stylelint rule (`pnpm lint:css`).
+- Colors, type and spacing come from the [design tokens](../docs/design-tokens.md). `pnpm lint:css`
+  refuses raw color literals in module CSS.
 
 Visual rules:
 
@@ -29,9 +23,9 @@ Visual rules:
 - Resource lists are row-first. Avoid stacked large cards for scan-heavy data.
 - Resource workbenches use the available content width; avoid fixed desktop
   max-width caps that leave unused space beside lists or inspectors.
-- Use the active theme’s surfaces, hairline borders, minimal shadow, and shared
+- Use surfaces, hairline borders, minimal shadow, and shared
   radius tokens for admin chrome.
-- Selection uses the active theme’s accent; statuses use the shared semantic
+- Selection uses the accent; statuses use the shared semantic
   green, amber, and red tokens.
 - Summary metrics are compact strips, not oversized dashboard cards.
 

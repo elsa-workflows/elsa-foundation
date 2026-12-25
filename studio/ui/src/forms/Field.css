@@ -4,7 +4,7 @@
 .studio-field.studio-choice-field {
   display: grid;
   align-content: start;
-  gap: var(--studio-outlined-field-gap, 5px);
+  gap: 5px;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -23,9 +23,9 @@
   inline-size: 100%;
   margin: 0;
   padding: 0;
-  border: var(--studio-outlined-field-width, 1px) solid var(--studio-edge-control);
+  border: 1px solid var(--studio-edge-control);
   border-radius: var(--studio-radius);
-  background: var(--studio-field-surface, var(--studio-surface));
+  background: var(--studio-surface);
   color: var(--studio-text);
 }
 
@@ -39,7 +39,7 @@
   border: 0;
   background: transparent;
   color: var(--studio-text-muted);
-  font-size: var(--studio-label-size, 11px);
+  font-size: var(--studio-label-size);
   font-weight: 500;
   line-height: 1.3;
   white-space: normal;
@@ -65,7 +65,7 @@
   display: block;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--studio-control-height, 28px);
+  min-block-size: var(--studio-control-height);
   margin: 0;
   padding: 4px 10px 6px;
   border: 0;
@@ -80,7 +80,7 @@
 :where(.studio-field.studio-form-field > .studio-form-control) textarea:where([data-studio-field-control]) { resize: vertical; }
 .studio-field.studio-form-field > .studio-form-control select[data-studio-field-control]:not([multiple]):not([size]) { padding-inline-end: 30px; }
 .studio-field.studio-form-field > .studio-form-control [data-studio-field-control]:focus { outline: none; box-shadow: none; }
-.studio-field > .studio-form-control:focus-within { border-color: var(--studio-focus-ring-solid, var(--studio-accent)); }
+.studio-field > .studio-form-control:focus-within { border-color: var(--studio-focus); }
 
 .studio-field[data-invalid="true"] > .studio-form-control:not(:focus-within),
 .studio-field > .studio-form-control:has([data-studio-field-control][aria-invalid="true"]):not(:focus-within) { border-color: var(--studio-danger); }
@@ -91,7 +91,7 @@
 
 .studio-field > .studio-form-control:has([data-studio-field-control]:disabled) { opacity: .65; }
 .studio-field > .studio-form-control:has([data-studio-field-control][readonly]:not(:disabled)) { border-style: dashed; }
-.studio-field > :is(.studio-field-hint, .studio-field-error) { margin: 0; padding-inline: 12px; font-size: var(--studio-label-size, 11px); line-height: 1.35; overflow-wrap: anywhere; }
+.studio-field > :is(.studio-field-hint, .studio-field-error) { margin: 0; padding-inline: 12px; font-size: var(--studio-label-size); line-height: 1.35; overflow-wrap: anywhere; }
 .studio-form-adornment { display: flex; align-items: center; flex: 0 0 auto; padding-inline: 4px; }
 .studio-form-group-content { min-inline-size: 0; padding: 8px 12px; }
 
@@ -115,8 +115,8 @@
   color: var(--studio-text-muted);
   cursor: pointer;
 }
-.studio-form-adornment > button:not(.studio-button):hover { background: var(--studio-surface-hover); }
-.studio-form-adornment > button:focus-visible { outline: 2px solid var(--studio-focus-ring-solid, var(--studio-accent)); outline-offset: -3px; }
+.studio-form-adornment > button:not(.studio-button):hover { background: var(--studio-surface-muted); }
+.studio-form-adornment > button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -3px; }
 
 .studio-field:not([data-invalid="true"]) > .studio-form-control:hover:not(:focus-within):not(:has([data-studio-field-control]:disabled, [data-studio-field-control][aria-invalid="true"])) { border-color: var(--studio-text-muted); }
 

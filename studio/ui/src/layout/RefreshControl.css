@@ -36,7 +36,7 @@
 
 .studio-refresh-error {
   max-width: 28rem;
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
   font-size: var(--studio-label-size);
 }
 

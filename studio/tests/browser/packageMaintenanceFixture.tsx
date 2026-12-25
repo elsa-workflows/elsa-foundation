@@ -2,9 +2,11 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PackageFeedsPage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/modules/PackageFeedsPage";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { createEndpointContext, type ElsaStudioModuleApi } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 const context = createEndpointContext(location.origin);
 const api = {
@@ -13,5 +15,5 @@ const api = {
 } as ElsaStudioModuleApi;
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 createRoot(document.getElementById("root")!).render(
-  <ThemeProvider><QueryClientProvider client={client}><main><PackageFeedsPage api={api} /></main></QueryClientProvider></ThemeProvider>
+  <QueryClientProvider client={client}><main><PackageFeedsPage api={api} /></main></QueryClientProvider>
 );

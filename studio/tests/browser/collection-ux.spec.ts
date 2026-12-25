@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-for (const theme of ["light", "dark"]) for (const scheme of ["classic", "linen"]) {
-  test(`executable row hover and navigation remain consistent in ${scheme} ${theme}`, async ({ page }, info) => {
-    await page.goto(`/collection-ux.html?theme=${theme}${scheme === "linen" ? "&linen" : ""}`);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+for (const theme of ["light", "dark"]) {
+  test(`executable row hover and navigation remain consistent in ${theme}`, async ({ page }, info) => {
+    await page.goto(`/collection-ux.html?theme=${theme}`);
     const table = page.getByRole("table", { name: "Workflow executables", exact: true });
     const row = table.getByRole("row", { name: "Inspect executable hello-artifact", exact: true });
     const source = row.getByRole("link", { name: "Open source definition hello: Hello World", exact: true });

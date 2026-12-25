@@ -1,35 +1,10 @@
-:root {
-  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
-  --radius-sm: 4px;
-  --radius: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--foreground) 10%, transparent);
-  --primary: #0284c7;
-  --primary-foreground: #ffffff;
-  --success: #047857;
-  --success-foreground: #ffffff;
-  --warning: #d97706;
-  --warning-foreground: #ffffff;
-  --danger: #dc2626;
-  --danger-foreground: #ffffff;
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --muted: #eef2f7;
-  --muted-foreground: #526173;
-  --border: #cbd5e1;
-  --ring: #0284c7;
-}
-
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  font-family: var(--font-sans);
+  font-family: var(--studio-font-ui);
 }
 
 .browser-toolbar-workbench {
@@ -52,7 +27,7 @@ body {
 
 .browser-publication-workbench {
   min-height: 100vh;
-  background: var(--studio-app-bg);
+  background: var(--studio-bg);
   color: var(--studio-text);
   padding: 24px;
 }
@@ -78,8 +53,8 @@ body {
   height: 100vh;
   min-height: 100vh;
   overflow: hidden;
-  background: var(--studio-bg, var(--background));
-  color: var(--studio-text, var(--foreground));
+  background: var(--studio-bg);
+  color: var(--studio-text);
 }
 
 .activity-icons-fixture .wf-page-header {
@@ -92,7 +67,7 @@ body {
   grid-template-columns: 280px minmax(0, 1fr);
   min-height: 0;
   flex: 1;
-  border-top: 1px solid var(--studio-border, var(--border));
+  border-top: 1px solid var(--studio-border);
 }
 
 .activity-icons-workbench .wf-palette,
@@ -107,7 +82,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow: auto;
-  border-right: 1px solid var(--studio-border, var(--border));
+  border-right: 1px solid var(--studio-border);
 }
 
 .activity-icons-canvas {
@@ -115,7 +90,7 @@ body {
   min-width: 0;
   min-height: 100%;
   overflow: hidden;
-  background: var(--wf-canvas, var(--studio-bg, var(--background)));
+  background: var(--wf-canvas, var(--studio-bg));
 }
 
 .activity-icons-node {
@@ -178,7 +153,7 @@ body {
   display: grid;
   height: 100vh;
   grid-template-rows: 56px minmax(0, 1fr) 104px;
-  background: var(--studio-app-bg);
+  background: var(--studio-bg);
   color: var(--studio-text);
 }
 
@@ -258,8 +233,8 @@ body {
 
 .activity-duplicate-canvas {
   min-height: 720px;
-  background-color: var(--studio-surface, var(--background));
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--studio-border, var(--border)) 70%, transparent) 1px, transparent 1px);
+  background-color: var(--studio-surface);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--studio-border) 70%, transparent) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
@@ -275,6 +250,6 @@ body {
   gap: 24px;
   min-height: 100vh;
   padding: 32px;
-  background: var(--studio-surface, var(--background));
-  color: var(--studio-text, var(--foreground));
+  background: var(--studio-surface);
+  color: var(--studio-text);
 }

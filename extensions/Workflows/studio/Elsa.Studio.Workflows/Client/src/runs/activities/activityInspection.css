@@ -68,7 +68,7 @@
 
 .wf-input-inspection-authored-fallback small {
   color: var(--studio-text-muted);
-  font-family: var(--studio-font-sans);
+  font-family: var(--studio-font-ui);
   font-size: var(--studio-label-size);
 }
 

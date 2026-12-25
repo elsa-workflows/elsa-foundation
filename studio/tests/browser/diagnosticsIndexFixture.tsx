@@ -2,14 +2,13 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Diagnostics, getStudioNavigation, ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { filterAccessibleNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/placement";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import type { ElsaStudioModuleApi, StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const theme = new URLSearchParams(window.location.search).get("theme") === "dark" ? "dark" : "light";
-writeAppearancePreferences({ themeId: "classic", mode: theme, navigation: "left" });
+setAppearanceMode(theme);
 
 const contributedNavigation: StudioNavigationContribution[] = [
   { id: "open-telemetry", label: "OpenTelemetry", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 880 },
@@ -46,19 +45,17 @@ export function DiagnosticsIndexFixture() {
   };
 
   return (
-    <ThemeProvider>
-      <ShellFrame
-        navigation={hostNavigation}
-        panels={[]}
-        path={path}
-        title="Diagnostics"
-        backendBaseUrl="https://backend.example/"
-        onNavigate={navigate}
-      >
-        <output data-testid="diagnostics-route" aria-live="polite">{path}</output>
-        <Diagnostics api={api} navigation={filteredNavigation} onNavigate={navigate} />
-      </ShellFrame>
-    </ThemeProvider>
+    <ShellFrame
+      navigation={hostNavigation}
+      panels={[]}
+      path={path}
+      title="Diagnostics"
+      backendBaseUrl="https://backend.example/"
+      onNavigate={navigate}
+    >
+      <output data-testid="diagnostics-route" aria-live="polite">{path}</output>
+      <Diagnostics api={api} navigation={filteredNavigation} onNavigate={navigate} />
+    </ShellFrame>
   );
 }
 

@@ -25,7 +25,7 @@ function overlapsHorizontally(a: Bounds, b: Bounds) {
   return a.left < b.right && a.right > b.left;
 }
 
-/** One owner per document: SettingsShell and its Theme Builder can register nested roots. */
+/** One owner per document: SettingsShell and the page it hosts can register nested roots. */
 function createFocusObserver(document: Document) {
   const view = document.defaultView!;
   const roots = new Map<HTMLElement, number>();
