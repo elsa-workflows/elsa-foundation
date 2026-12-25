@@ -34,10 +34,9 @@ internal sealed class KernelWorkflowInstanceDeletionService(
         {
             return await DeleteCoreAsync(workflowExecutionId, caller, budget.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
         {
-            throw new RuntimeRunDeletionRejectedSignal(StatusCodes.Status409Conflict,
-                "The deletion did not settle in time. Refresh its status and retry deletion.");
+            throw new TimeoutException("The deletion did not settle in time.", error);
         }
     }
 

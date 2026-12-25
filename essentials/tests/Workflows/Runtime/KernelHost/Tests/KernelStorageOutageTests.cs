@@ -53,7 +53,7 @@ public sealed class KernelStorageOutageTests
             var log = new Warnings();
             using var response = await SendAsync(new FailingReads(_ => throw failure), method, path, log: log);
             AssertTryAgain(response);
-            Assert.True(path.EndsWith("/history/live", StringComparison.Ordinal) || log.Count > 0, "an operator can find the outage in the log");
+            Assert.True(log.Count > 0, "an operator can find the outage in the log");
         }
     }
 
@@ -63,6 +63,7 @@ public sealed class KernelStorageOutageTests
     [InlineData("GET", Run + "/recovery")]
     [InlineData("POST", Run + "/recovery")]
     [InlineData("POST", Run + "/cancel")]
+    [InlineData("DELETE", Run)]
     public async Task A_database_that_does_not_answer_in_time_is_away_too(string method, string path)
     {
         using var response = await SendAsync(new FailingReads(token => Task.Delay(Timeout.Infinite, token)), method, path, new HurriedClock());

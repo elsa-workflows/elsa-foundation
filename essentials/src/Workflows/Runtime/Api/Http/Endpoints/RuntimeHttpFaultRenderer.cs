@@ -132,12 +132,15 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
     /// </summary>
     internal static string InviteRetry(HttpContext context, Exception exception, string operation)
     {
-        Logger(context).LogWarning(exception, "The database was unavailable or too slow while {Operation}.", operation);
+        LogUnavailable(context, exception, operation);
         if (HttpMethods.IsPost(context.Request.Method))
             return "The database is temporarily unavailable. The request may have been carried out: check before you try again.";
         context.Response.Headers.RetryAfter = "1";
         return "The database is temporarily unavailable. Try again.";
     }
+
+    internal static void LogUnavailable(HttpContext context, Exception exception, string operation) =>
+        Logger(context).LogWarning(exception, "The database was unavailable or too slow while {Operation}.", operation);
 
     internal static void LogUnexpected(HttpContext context, Exception exception, string operation) =>
         Logger(context).LogError(exception, "Unexpected error while {Operation}.", operation);
