@@ -8,7 +8,7 @@ import {
 } from "./executableArtifactExportApi";
 import { listExecutables } from "../runs/runtimeApi";
 import type { WorkflowExecutableSummary } from "../workflow-model/workflowTypes";
-import { buildExecutableArtifactFileName, downloadJson } from "../workflow-model/workflowSerialization";
+import { buildExecutableArtifactFileName, downloadExecutableArtifactJson } from "../workflow-model/workflowSerialization";
 import type { WorkflowEditorError } from "../editor/editorTypes";
 
 /** The published version whose compiled artifact closure can be exported, plus the identity its file is named from. */
@@ -154,7 +154,7 @@ export async function downloadExecutableArtifact(
   // The server names the download; the reconstruction covers a host that does not expose the header.
   const fileName = exported.fileName ?? buildExecutableArtifactFileName(target);
   // Only reached on 200, so a failed export never leaves a partial or empty file behind.
-  downloadJson(exported.closure, fileName);
+  downloadExecutableArtifactJson(exported.closure, fileName);
   return fileName;
 }
 

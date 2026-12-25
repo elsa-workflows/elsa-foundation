@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { activityDesignKeys, exportActivityDefinitionVersion, isActivityVersionExportAvailable } from "./activityDesignApi";
-import { downloadJson } from "../workflow-model/workflowSerialization";
+import { downloadJsonText } from "../workflow-model/workflowSerialization";
 import { notifySuccess } from "../shared/notifications";
 
 /** Saves a reusable activity version, with the ones it uses, as a JSON activity catalog another host loads. */
@@ -14,7 +14,7 @@ export function ActivityVersionDownload({ context, versionId }: { context: Studi
   const download = useMutation({
     mutationFn: async () => {
       const fileName = `${versionId.replace(/[^\w.-]+/g, "-")}.json`;
-      downloadJson(await exportActivityDefinitionVersion(context, versionId), fileName);
+      downloadJsonText(await exportActivityDefinitionVersion(context, versionId), fileName);
       return fileName;
     }
   });

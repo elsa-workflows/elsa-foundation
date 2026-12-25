@@ -10,7 +10,7 @@ import {
 } from "../executableArtifactExportApi";
 import {
   buildExecutableArtifactFileName,
-  downloadJson,
+  downloadExecutableArtifactJson,
   downloadWorkflowJson
 } from "../../workflow-model/workflowSerialization";
 
@@ -234,7 +234,7 @@ describe("Content-Disposition parsing", () => {
 
 describe("executable artifact download", () => {
   it("saves the server JSON verbatim under the endpoint's own file name", async () => {
-    downloadJson(closure, buildExecutableArtifactFileName({
+    downloadExecutableArtifactJson(closure, buildExecutableArtifactFileName({
       definitionId: "orders",
       artifactVersion: "1.4.0"
     }));

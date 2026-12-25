@@ -1,6 +1,6 @@
 import { canonicalizeAuthoredContract } from "./contract/activityContractAuthoring";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { createStudioHttpError, StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   ActivityAvailabilityDiagnostics,
   ActivityAvailabilitySettings,
@@ -375,10 +375,15 @@ export function isActivityVersionExportAvailable(context: StudioEndpointContext)
   return hasCapabilityLink(context, capabilityIds.activityDesign, activityVersionExportRelation);
 }
 
-/** The version and the reusable activities it uses, as the JSON activity catalog another host loads. */
+/**
+ * The version and the reusable activities it uses, as the text of the JSON activity catalog another host loads. It is not
+ * parsed: JavaScript would round a large number in it.
+ */
 export async function exportActivityDefinitionVersion(context: StudioEndpointContext, versionId: string) {
   const path = await resolveCapabilityLink(context, capabilityIds.activityDesign, activityVersionExportRelation, { versionId });
-  return context.http.getJson<unknown>(path);
+  const response = await context.http.requestResponse!(path);
+  if (!response.ok) throw await createStudioHttpError(response);
+  return response.text();
 }
 
 export async function replaceActivityDefinitionDraft(

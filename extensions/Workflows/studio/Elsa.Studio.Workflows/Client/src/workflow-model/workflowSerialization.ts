@@ -97,9 +97,13 @@ export function downloadWorkflowJson(payload: WorkflowExportPayload, name?: stri
   downloadJsonText(JSON.stringify(payload, null, 2), `${safeName}.json`);
 }
 
-/** Saves a server response as a file, unchanged. */
-export function downloadJson(value: unknown, fileName: string): void {
-  downloadJsonText(JSON.stringify(value, null, 2), fileName);
+/**
+ * Downloads the compiled executable artifact closure (foundation #1304) exactly as the server produced
+ * it — no export payload is built and nothing is reshaped: Studio saves what the endpoint returned
+ * (FR-C-004). Separate from {@link downloadWorkflowJson}, which serializes the *design* draft.
+ */
+export function downloadExecutableArtifactJson(closure: unknown, fileName: string): void {
+  downloadJsonText(JSON.stringify(closure, null, 2), fileName);
 }
 
 /**
@@ -143,7 +147,7 @@ function safeArtifactNameSegment(value: string | null | undefined, fallback: str
   return sanitized || fallback;
 }
 
-function downloadJsonText(text: string, fileName: string): void {
+export function downloadJsonText(text: string, fileName: string): void {
   const blob = new Blob([text], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
