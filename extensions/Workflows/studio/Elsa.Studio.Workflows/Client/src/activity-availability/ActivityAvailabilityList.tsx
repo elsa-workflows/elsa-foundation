@@ -84,7 +84,7 @@ function ActivityRow({ entry, availability, catalogItem, onChange }: {
     {availability.lockedBy === "set-rule" ? <StatusChip>{`Set: ${availability.governingSet}`}</StatusChip> : null}
     <StudioIconButton aria-label={`Details of ${name}`} aria-expanded={open} aria-controls={open ? detailsId : undefined}
       onClick={() => setOpen(!open)}>{open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}</StudioIconButton>
-    <p>{availability.lockedBy === "host-baseline" ? entry.reason : catalogItem?.description}</p>
+    {availability.lockedBy === "host-baseline" ? <p data-blocked>{entry.reason}</p> : <p>{catalogItem?.description}</p>}
     {open ? <div id={detailsId} className="activity-availability-details">
       <StudioFactList>
         <div><dt>Type</dt><dd>{entry.activityTypeKey}</dd></div>

@@ -38,7 +38,8 @@
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
 }
-.activity-availability-row > p:has(+ div) { -webkit-line-clamp: none; }
+/* A reason always shows in full, a description once its details are open. */
+.activity-availability-row > p:is([data-blocked], :has(+ div)) { -webkit-line-clamp: none; }
 .activity-availability-row > p:empty { display: none; }
 .activity-availability-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); }
 .activity-availability-row pre { overflow-x: auto; }

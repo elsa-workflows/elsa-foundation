@@ -32,7 +32,8 @@ export function useDefinitionNames(context: StudioEndpointContext, references: D
         const { definition } = await getActivityDefinition(context, definitionId, signal);
         return { name: definition.displayName, readOnly: !isActivityDefinitionEnumValue(definition.contentAuthority.kind, "Design"), hasDraft: false };
       },
-      staleTime: 60_000
+      // Whether there is a draft decides what the user can choose.
+      refetchOnMount: "always" as const
     })),
     combine: results => new Map(results.flatMap((result, index) => result.data ? [[distinct[index].definitionId, result.data] as const] : []))
   });

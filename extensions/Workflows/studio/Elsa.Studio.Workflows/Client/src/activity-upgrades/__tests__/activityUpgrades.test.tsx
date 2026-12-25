@@ -66,6 +66,29 @@ describe("New activity upgrade", () => {
     expect(container.textContent).toContain("0 of 0 selected");
   });
 
+  it("offers only the newest published version of a workflow, because the first upgrade gives it a draft", async () => {
+    const published = (version: string) => ({ owner: { kind: "WorkflowVersion", definitionId: "workflow", versionId: `workflow-${version}`, version }, path: [], isDirect: true });
+    const { container } = open(`${upgrades}?definition=dependency`, {
+      "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [published("9.0.0"), published("10.0.0")] })
+    });
+    await waitForText(container, "Workflow version 9.0.0. A newer version uses it too. Upgrade that instead.");
+    expect(container.textContent).toContain("0 of 1 selected");
+  });
+
+  it("notices on a refresh that a workflow lost its draft", async () => {
+    let draft: { id: string } | null = { id: "draft" };
+    const { container } = open(`${upgrades}?definition=dependency`, {
+      "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
+        { owner: { kind: "WorkflowVersion", definitionId: "workflow", versionId: "workflow-v3", version: "3.0.0" }, path: [], isDirect: true }
+      ] }),
+      "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" }, draft, versions: [] })
+    });
+    await waitForText(container, "It already has a draft.");
+    draft = null;
+    container.querySelector<HTMLButtonElement>("button[aria-label='Refresh activity upgrades']")!.click();
+    await waitForText(container, "0 of 1 selected");
+  });
+
   it("suggests the final release over its release candidate", async () => {
     const { container } = open(`${upgrades}?definition=dependency`, {
       "GET /definitions/dependency/versions": () => page([

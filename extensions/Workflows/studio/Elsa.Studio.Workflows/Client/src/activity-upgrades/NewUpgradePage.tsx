@@ -59,7 +59,7 @@ export function NewUpgradePage({ context, navigate, choice, onChoose }: {
     description="Move the workflows and activities that use an activity to another version of it."
     loading={definitions.isFetching || versions.isFetching}
     error={failed ? upgradeErrorMessage(failed.error, "list the activities") : null}
-    onRefresh={async () => { await Promise.all([definitions.refetch(), definitionId ? versions.refetch() : null, from ? queryClient.invalidateQueries({ queryKey: usersKey(from) }) : null]); }}>
+    onRefresh={async () => { await Promise.all([definitions.refetch(), queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionResources }), from ? queryClient.invalidateQueries({ queryKey: usersKey(from) }) : null]); }}>
     {definitions.data ? <>
       <StudioPageSection title="Activity" description="Activities with more than one published version.">
         {definitions.data.length === 0 ? <p>No activity has a second version to move to yet.</p> : <>
@@ -114,8 +114,12 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
   const fixedReason = (user: ActivityUser) => {
     const definition = names.get(user.owner.definitionId);
     if (definition?.readOnly) return "It comes from an installed package, so it can't be changed here.";
+    if (user.root.kind !== "WorkflowVersion") return null;
     // A workflow opens its newest draft only, so a second one would hide what the author is working on.
-    return user.root.kind === "WorkflowVersion" && definition?.hasDraft ? "It already has a draft. Upgrade and publish that instead." : null;
+    if (definition?.hasDraft) return "It already has a draft. Upgrade and publish that instead.";
+    const newer = users.some(other => other.root.kind === "WorkflowVersion" && other.owner.definitionId === user.owner.definitionId
+      && compareVersions(other.owner.version ?? "", user.owner.version ?? "") > 0);
+    return newer ? "A newer version uses it too. Upgrade that instead." : null;
   };
   const selectable = users.filter(user => !fixedReason(user));
   // A published version only changes through a new draft, so it is left to the user to ask for that.
