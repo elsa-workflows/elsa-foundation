@@ -17,6 +17,26 @@ test("the sample module passes the page check", async ({ page }) => {
   expect(page.viewportSize()).toEqual(size);
 });
 
+test("a forecast opens from the list, saves and passes the page check", async ({ page }) => {
+  const forecast = { date: "2026-10-31", summary: "Sunny", temperatureC: 20, temperatureF: 68 };
+  await openSampleModule(page);
+  await page.route("**/samples/weather-forecast/2026-10-31", async route => {
+    if (route.request().method() === "PUT") forecast.summary = route.request().postDataJSON().summary;
+    await route.fulfill({ json: forecast });
+  });
+  await page.getByRole("row", { name: /Sunny/ }).press("Enter");
+  const summary = page.getByLabel("Summary");
+  await summary.fill("Windy");
+  await checkStudioPage(page);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(summary).toHaveValue("Sunny");
+  await summary.fill("Windy");
+  await summary.press("Enter");
+  await expect(page.getByText("You have unsaved changes.")).toHaveCount(0);
+  await expect(summary).toHaveValue("Windy");
+  expect(forecast.summary).toBe("Windy");
+});
+
 test("the page check names the mode, the width and the element of each problem", async ({ page }) => {
   await openSampleModule(page);
   await page.addStyleTag({ content: `
