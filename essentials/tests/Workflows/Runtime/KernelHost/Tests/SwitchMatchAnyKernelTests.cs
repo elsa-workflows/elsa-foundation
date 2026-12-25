@@ -137,17 +137,21 @@ public sealed class SwitchMatchAnyKernelTests
     }
 
     [Fact]
-    public async Task A_connection_can_start_at_a_case_with_an_empty_label()
+    public async Task Cases_with_an_empty_label_and_Done_start_their_shared_connection_once()
     {
-        var @switch = Node("switch", Types.Switch, [Literal("Value", "")],
-            Structure("elsa.switch.structure", new { cases = new[] { new { match = "" } } }, "2.0.0"));
+        var @switch = Node("switch", Types.Switch, [Literal("first", true, "Boolean"), Literal("second", true, "Boolean")],
+            Structure("elsa.switch.structure", new
+            {
+                cases = new[] { new { match = "", conditionInputKey = "first" }, new { match = "Done", conditionInputKey = "second" } },
+                mode = "MatchAny"
+            }, "2.0.0"));
         var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
         {
             startNodeId = "switch",
             connections = new[] { new { source = new { nodeId = "switch", port = "" }, target = new { nodeId = "next" } } }
         }), slots: [Slot("Flowchart.Activities", [@switch, WriteLine("next", Literal("text", "n"))])]);
 
-        Assert.True(Ran(await NativeTurn.StartAsync(MapShipped(Executable(flow))), "next"));
+        Assert.Single(Completions(await NativeTurn.StartAsync(MapShipped(Executable(flow))), "next"));
     }
 
     [Fact]

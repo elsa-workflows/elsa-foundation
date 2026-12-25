@@ -3,8 +3,8 @@ import type { ActivityNode } from "./workflowTypes";
 interface CaseOutcome { identity: string | null; outcome: string }
 const fixedOutcomes = ["Default", "Break"];
 
-/** Flowchart endpoints and completion outcomes use this same normalization at runtime. */
-export const normalizeSwitchOutcome = (label: string) => label.trim();
+/** Flowchart endpoints and completion outcomes use this same normalization at runtime: a blank label is Done. */
+export const normalizeSwitchOutcome = (label: string) => label.trim() || "Done";
 
 function cases(activity: ActivityNode): CaseOutcome[] | null {
   if (activity.structure?.kind !== "elsa.switch.structure"
@@ -22,7 +22,7 @@ function cases(activity: ActivityNode): CaseOutcome[] | null {
 export function switchOutcomePorts(activity: ActivityNode): { name: string; displayName: string }[] | null {
   const entries = cases(activity);
   if (!entries) return null;
-  const names = [...new Set([...entries.map(item => item.outcome).filter(name => name.length > 0 && !fixedOutcomes.includes(name)), ...fixedOutcomes])];
+  const names = [...new Set([...entries.map(item => item.outcome).filter(name => !fixedOutcomes.includes(name)), ...fixedOutcomes])];
   return names.map(name => ({ name, displayName: name }));
 }
 
@@ -35,7 +35,7 @@ function identified(activity: ActivityNode): { identity: string; outcome: string
 
 function groups(entries: { identity: string; outcome: string }[]): Map<string, string[]> {
   const result = new Map(fixedOutcomes.map(name => [name, [`fixed:${name}`]]));
-  for (const item of entries.filter(item => item.outcome.length > 0)) result.set(item.outcome, [...(result.get(item.outcome) ?? []), item.identity]);
+  for (const item of entries) result.set(item.outcome, [...(result.get(item.outcome) ?? []), item.identity]);
   return result;
 }
 

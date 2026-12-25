@@ -71,11 +71,13 @@ describe("structured Switch outcome ports", () => {
     node.structure!.schemaVersion = "future";
     expect(getActivitySourcePorts(node)).toEqual([{ name: "Done", displayName: "Done" }]);
   });
-  it("removes a wire when its label becomes blank, without inventing a Done outcome", () => {
+  it("moves a wire to Done when its label becomes blank, and warns before removing that case", () => {
     const node = subject(), root = graph(node);
     const next = change(root, items(node).map((item, i) => i === 0 ? { ...item, match: " " } : item));
-    expect(wires(next).map(wire => wire.id)).toEqual(["default-wire"]);
-    expect(getActivitySourcePorts(subject([" "])).map(port => port.name)).toEqual(["Default", "Break"]);
+    expect(wires(next).map(wire => [wire.id, wire.source.port])).toEqual([["case-wire", "Done"], ["default-wire", "Default"]]);
+    const blank = subject([" "]);
+    expect(getActivitySourcePorts(blank).map(port => port.name)).toEqual(["Done", "Default", "Break"]);
+    expect(hasSwitchCaseOutgoingConnections(graph(blank, "Done"), blank, 0)).toBe(true);
   });
   it("warns before removing connected outcomes, while retaining shared Default wires", () => {
     const node = subject(), root = graph(node);

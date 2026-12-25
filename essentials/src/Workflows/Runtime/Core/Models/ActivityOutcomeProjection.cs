@@ -6,14 +6,16 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <summary>Derives outcome keys from the exact authored material shared by publication and later admission.</summary>
 public static class ActivityOutcomeProjection
 {
+    /// <summary>The outcome that a Switch case selects: its label, or Done when that is blank, as for a connection without a port.</summary>
+    public static string ForCase(string label) => string.IsNullOrWhiteSpace(label) ? ActivityOutcomes.Done : label;
+
     /// <summary>Returns the outcome keys declared by an executable node's structure.</summary>
     public static IEnumerable<string> ForStructure(ExecutableActivityStructure? structure)
     {
         if (structure is { Kind: "elsa.switch.structure" } && structure.Payload.TryGetProperty("cases", out var cases))
             foreach (var item in cases.EnumerateArray())
                 if (item.TryGetProperty("match", out var match) && match.GetString() is { } value)
-                    // A case with a blank label has no name to select, so its Switch completes as Done.
-                    yield return string.IsNullOrWhiteSpace(value) ? ActivityOutcomes.Done : value;
+                    yield return ForCase(value);
 
         if (structure is { Kind: "elsa.bpmn.structure" } && structure.Payload.TryGetProperty("isTransaction", out var transaction) &&
             transaction.ValueKind == JsonValueKind.True)
