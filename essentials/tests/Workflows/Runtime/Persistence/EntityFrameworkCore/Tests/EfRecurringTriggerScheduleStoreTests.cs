@@ -335,7 +335,7 @@ public sealed class EfRecurringTriggerScheduleStoreTests
 
     // The artifact's schedules the pump would claim now, read without claiming them.
     private static async Task<IReadOnlyList<RecurringTriggerSchedule>> ActiveDueAsync(IRecurringTriggerScheduleStore store, string artifactId) =>
-        (await store.ListAllByArtifactAsync(artifactId)).Where(x => x.IsActive && x.NextOccurrence <= Now).ToArray();
+        (await store.ListByArtifactPageAsync(new(artifactId, RuntimeStorePageRequest.MaximumLimit))).Items.Where(x => x.IsActive && x.NextOccurrence <= Now).ToArray();
 
     private static RuntimeSqliteDbContext Context(SqliteConnection connection) =>
         new(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);

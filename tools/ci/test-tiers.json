@@ -580,11 +580,6 @@
       "medianMinutes": 0.37
     },
     {
-      "project": "essentials/tests/Workflows/ExecutionEvidence/Tests/Elsa.Workflows.ExecutionEvidence.Tests.csproj",
-      "tier": "pr",
-      "medianMinutes": 0.02
-    },
-    {
       "project": "essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.5
@@ -901,7 +896,6 @@
           "extensions/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj",
           "extensions/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj",
           "extensions/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
-          "essentials/tests/Workflows/ExecutionEvidence/Tests/Elsa.Workflows.ExecutionEvidence.Tests.csproj",
           "extensions/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj",
           "essentials/tests/Cluster/Tests/Elsa.Cluster.Tests.csproj",
           "extensions/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",

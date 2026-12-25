@@ -54,42 +54,6 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
     }
 
     [Fact]
-    public void RecoveryCandidate_RequeuesFromLastCheckpoint()
-    {
-        var scanRequest = new RuntimeRecoveryScanRequest(
-            now: _now,
-            leaseTimeout: TimeSpan.FromMinutes(5),
-            heartbeatTimeout: TimeSpan.FromMinutes(1),
-            limit: 10,
-            ownerId: "worker-1");
-        var candidate = new RuntimeRecoveryCandidate(
-            workflowExecutionId: "wfexec-1",
-            operationalStateId: "operational-1",
-            lastCheckpointId: "checkpoint-1",
-            reason: RuntimeInterruptionReason.LeaseLost,
-            detectedAt: _now,
-            requeueFromLastCheckpoint: true,
-            metadata: new Dictionary<string, string>());
-
-        Assert.Equal(TimeSpan.FromMinutes(1), scanRequest.HeartbeatTimeout);
-        Assert.True(candidate.RequeueFromLastCheckpoint);
-    }
-
-    [Fact]
-    public void RecoveryCandidate_RequiresCheckpointIdWhenRequeueingFromLastCheckpoint()
-    {
-        var exception = Assert.Throws<ArgumentException>(() => new RuntimeRecoveryCandidate(
-            workflowExecutionId: "wfexec-1",
-            operationalStateId: "operational-1",
-            lastCheckpointId: null,
-            reason: RuntimeInterruptionReason.LeaseLost,
-            detectedAt: _now,
-            requeueFromLastCheckpoint: true));
-
-        Assert.Contains("last checkpoint ID", exception.Message);
-    }
-
-    [Fact]
     public void PostCommitIntent_CanDeclareWaitDependencyWithoutGlobalBookmarkInbox()
     {
         var intent = NewIntent(
@@ -186,11 +150,8 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
     }
 
     [Fact]
-    public void RecoveryAndOutboxQueries_RejectInvalidLimitsAndRetrySettings()
+    public void OutboxQueries_RejectInvalidLimitsAndRetrySettings()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimeRecoveryScanRequest(_now, TimeSpan.Zero, TimeSpan.FromMinutes(1), 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimeRecoveryScanRequest(_now, TimeSpan.FromMinutes(5), TimeSpan.Zero, 10));
-        Assert.Throws<ArgumentException>(() => new RuntimeRecoveryScanRequest(_now, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1), 10, ownerId: " "));
         Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimePostCommitOutboxQuery(_now, 0));
         Assert.Throws<ArgumentException>(() => new RuntimePostCommitOutboxQuery(_now, 10, workflowExecutionId: " "));
         Assert.Throws<ArgumentException>(() => new RuntimePostCommitOutboxQuery(_now, 10, intentKind: " "));
@@ -215,14 +176,6 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
 
         Assert.Contains("completed delivery outcome", incompleteException.Message);
         Assert.Contains("Only failed outbox delivery results", contradictoryException.Message);
-    }
-
-    [Fact]
-    public void RuntimeRecoveryAndOutboxContracts_AreProviderBoundaries()
-    {
-        Assert.True(typeof(IRuntimeRecoveryScanner).IsInterface);
-        Assert.True(typeof(IRuntimePostCommitOutboxStore).IsInterface);
-        Assert.True(typeof(IRuntimePostCommitIntentDispatcher).IsInterface);
     }
 
     private RuntimePostCommitOutboxItem NewOutboxItem(

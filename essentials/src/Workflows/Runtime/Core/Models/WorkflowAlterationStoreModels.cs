@@ -53,60 +53,6 @@ public sealed record WorkflowExecutionAlterationCapturePage(
     string? NextCursor,
     bool HasNext);
 
-/// <summary>One workflow target captured into an alteration plan before it is sealed.</summary>
-public sealed record WorkflowAlterationCapturedTarget
-{
-    public WorkflowAlterationCapturedTarget(
-        string workflowExecutionId,
-        string tenantPartition,
-        WorkflowAlterationCapturedConcurrency? capturedConcurrency = null,
-        WorkflowAlterationSafeFailure? safeFailure = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(tenantPartition);
-        WorkflowExecutionId = workflowExecutionId;
-        TenantPartition = tenantPartition;
-        CapturedConcurrency = capturedConcurrency;
-        SafeFailure = safeFailure;
-    }
-
-    public string WorkflowExecutionId { get; }
-    public string TenantPartition { get; }
-    public WorkflowAlterationCapturedConcurrency? CapturedConcurrency { get; }
-    /// <summary>Capture-only safe failure, used for explicit IDs that were absent or inaccessible in the sealed scope.</summary>
-    public WorkflowAlterationSafeFailure? SafeFailure { get; }
-}
-
-/// <summary>Tenant-scoped idempotent plan-admission result.</summary>
-public sealed record WorkflowAlterationPlanAdmissionResult(WorkflowAlterationPlanState Plan, bool IsReplay);
-
-/// <summary>
-/// Bounded restart-recovery page of non-terminal alteration plans, ordered by a durable least-recently-serviced key
-/// within the current persistence/tenant scope. The recurring coordinator resumes capture, dispatch, and
-/// reconciliation from this page.
-/// </summary>
-public sealed record WorkflowAlterationActivePlanPage(
-    IReadOnlyList<WorkflowAlterationPlanState> Items,
-    string? NextCursor,
-    bool HasNext);
-
-/// <summary>Authoritative job-status summary for one plan; avoids materializing an unbounded cohort for inspection.</summary>
-public sealed record WorkflowAlterationJobCounts(
-    long Pending,
-    long Running,
-    long Succeeded,
-    long Failed,
-    long Cancelled)
-{
-    public long Total => checked(Pending + Running + Succeeded + Failed + Cancelled);
-}
-
-/// <summary>Bounded job page ordered by capture ordinal and job identity.</summary>
-public sealed record WorkflowAlterationJobPage(
-    IReadOnlyList<WorkflowAlterationJobState> Items,
-    string? NextCursor,
-    bool HasNext);
-
 /// <summary>Terminal job evidence that must travel with the workflow checkpoint.</summary>
 public sealed record WorkflowAlterationJobTerminalChange
 {

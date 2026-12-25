@@ -146,7 +146,7 @@ internal sealed class WorkflowRunInspection(
             || metadata.TryGetValue(RuntimeMetadataKeys.CheckpointReason, out var reason) && reason == RuntimeIncidentFailureTypes.SchedulerWorkPoisoned)
             return true;
         if (await ActivitySensitiveAsync(workflowExecutionId, activityExecutionId, executableNodeId, sensitive, lookups, cancellationToken)) return true;
-        // A causal child: the fault recorder's (IActivityFaultCausation), a structural parent's completed child, or the child
+        // A causal child: the fault recorder's, a structural parent's completed child, or the child
         // whose notification the parent's handler received. A key that is present but blank, or a causal
         // node or incident without its activity execution, cannot be established non-sensitive.
         foreach (var key in new[]

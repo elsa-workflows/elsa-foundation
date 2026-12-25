@@ -125,38 +125,6 @@ public sealed record RuntimeExecutionFence
     public long FencingToken { get; }
 }
 
-/// <summary>Revision-bearing liveness state used by provider-neutral optimistic transitions.</summary>
-public sealed record VersionedExecutionLivenessState
-{
-    public VersionedExecutionLivenessState(ExecutionLivenessState state, long revision)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        if (revision <= 0)
-            throw new ArgumentOutOfRangeException(nameof(revision), "A persisted liveness-state revision must be positive.");
-
-        State = state;
-        Revision = revision;
-    }
-
-    public ExecutionLivenessState State { get; }
-    public long Revision { get; }
-}
-
-/// <summary>Outcome of a conditional liveness-state write.</summary>
-public sealed record ExecutionLivenessStateWriteResult(
-    ExecutionLivenessStateWriteStatus Status,
-    long? Revision = null)
-{
-    public bool Succeeded => Status == ExecutionLivenessStateWriteStatus.Saved;
-}
-
-public enum ExecutionLivenessStateWriteStatus
-{
-    Saved,
-    NotFound,
-    RevisionConflict
-}
-
 public sealed class RuntimeHeartbeat
 {
     public RuntimeHeartbeat(

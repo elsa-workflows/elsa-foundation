@@ -1,8 +1,7 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>
-/// A durable record of a scheduler work handler crash. When a handler throws, the drainer no longer drops the
-/// already-dequeued work item silently: it records the fault here
+/// A durable record of a scheduler work handler crash. It keeps the fault
 /// so an operator or a recovery pump can inspect poisoned work. A retry the queue holds is
 /// <see cref="RuntimeSchedulerPoisonDisposition.RetryScheduled"/>; everything else is
 /// <see cref="RuntimeSchedulerPoisonDisposition.Poisoned"/>. <c>docs/runtime-fault-behavior.md</c> maps each case.

@@ -29,8 +29,6 @@ public sealed class WorkflowTestScopeTests
             CreatedAt));
         Assert.Throws<ArgumentException>(() =>
             new WorkflowTestScopePageQuery(ExpiresAt, 10, ContinuationToken: tooLong).Validate());
-        Assert.Throws<ArgumentException>(() =>
-            new WorkflowDispatchQuery(testScopeId: tooLong));
     }
 
     [Fact]

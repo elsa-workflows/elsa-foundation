@@ -8,30 +8,6 @@ namespace Elsa.Workflows.Runtime.Tests.Alterations;
 public sealed class AlterationModelTests
 {
     [Fact]
-    public void Selector_NormalizesExplicitIdsAndRejectsAmbiguousOrEmptySelectors()
-    {
-        var selector = WorkflowAlterationTargetSelector.ForExecutionIds([" exec-b ", "exec-a", "exec-b"]);
-
-        Assert.Equal(["exec-a", "exec-b"], selector.ExecutionIds);
-        Assert.Throws<ArgumentException>(() => WorkflowAlterationTargetSelector.ForExecutionIds([]));
-        Assert.Throws<ArgumentException>(() => new WorkflowAlterationTargetSelector(["exec-a"], new WorkflowAlterationQuerySelector(matchAllAuthorized: true)));
-    }
-
-    [Fact]
-    public void PlanAndJob_EnforceLifecycleAndClaimInvariants()
-    {
-        var authority = new WorkflowAlterationAuthorityScope("tenant-a", "system", "operator");
-        var provenance = new WorkflowAlterationOperatorProvenance("operator", "correlation");
-        var plan = WorkflowAlterationPlanState.CreateCapturing(
-            "plan-1", authority, provenance, "key-hash", "request-hash", new ProtectedWorkflowAlterationPayload("development", "A256GCM", "cipher"),
-            WorkflowAlterationTargetSelector.ForExecutionIds(["execution-1"]), DateTimeOffset.UnixEpoch);
-
-        Assert.Equal(WorkflowAlterationPlanStatus.CapturingTargets, plan.Status);
-        Assert.Throws<ArgumentException>(() => new WorkflowAlterationJobClaim("", "token", DateTimeOffset.UnixEpoch));
-        Assert.Throws<ArgumentException>(() => new WorkflowAlterationJobState("job", "plan", "execution", "tenant-a", 0, WorkflowAlterationJobStatus.Running, null, 0, [], null, null, DateTimeOffset.UnixEpoch, null, null, 0));
-    }
-
-    [Fact]
     public void Outcome_RejectsPayloadLikeMetadataAndSerializesSafeShape()
     {
         var outcome = new WorkflowAlterationOutcome(0, "CancelWorkflow", 1, WorkflowAlterationOutcomeStatus.Succeeded, "Cancelled", null, DateTimeOffset.UnixEpoch, new Dictionary<string, string> { ["workflowExecutionId"] = "execution-1" });

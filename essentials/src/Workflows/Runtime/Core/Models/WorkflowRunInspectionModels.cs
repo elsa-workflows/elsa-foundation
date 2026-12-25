@@ -46,7 +46,7 @@ public enum WorkflowRunUnavailableReason
 public enum WorkflowRunValueDisclosure
 {
     /// <summary>
-    /// The value is withheld: by execution evidence (a secret reference, or a value whose policy requires encryption), or
+    /// The value is withheld: when it was recorded (a secret reference, or a value whose policy requires encryption), or
     /// because it is sensitive, which the runtime does not capture by default and this read never releases even when a
     /// capture policy captured it. Only its marker is disclosed.
     /// </summary>

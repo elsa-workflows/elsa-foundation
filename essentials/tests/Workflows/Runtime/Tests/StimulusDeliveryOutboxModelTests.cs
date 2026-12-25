@@ -29,7 +29,6 @@ public sealed class StimulusDeliveryOutboxModelTests
         var unselected = Item(1, null);
         var selected = Item(1, Snapshot());
         Assert.False(unselected.IsEquivalentTo(selected));
-        Assert.False(unselected.IsEquivalentPendingItem(selected));
         var unselectedWire = JsonSerializer.Serialize(unselected, Web);
         Assert.Contains("\"stimulusDeliveryProtocolVersion\":1", unselectedWire);
         Assert.DoesNotContain("recipientSnapshot", unselectedWire);

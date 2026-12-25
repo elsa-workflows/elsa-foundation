@@ -80,7 +80,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 await using var operation = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
                 Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
-                Assert.Null(services.GetService<IWorkflowSchedulerWorkQueue>());
                 var directTests = Assert.IsType<KernelDirectTestRunDispatcher>(services.GetRequiredService<IWorkflowDirectTestRunDispatcher>());
                 Assert.Same(directTests, services.GetRequiredService<IWorkflowStartDispatcher>());
                 Assert.Null(services.GetService<IRuntimeIngressWaitTarget>());

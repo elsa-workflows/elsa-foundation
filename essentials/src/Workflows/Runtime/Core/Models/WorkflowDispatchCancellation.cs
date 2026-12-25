@@ -49,18 +49,6 @@ public sealed class WorkflowDispatchCancellationRequest
         left.RequestedAt == right.RequestedAt;
 }
 
-public enum WorkflowDispatchAdmissionDisposition
-{
-    Admitted,
-    AlreadyAdmitted,
-    CancelledBeforeAdmission,
-    Terminal
-}
-
-public sealed record WorkflowDispatchAdmissionResult(
-    WorkflowDispatchAdmissionDisposition Disposition,
-    WorkflowDispatchRecord Record);
-
 public enum WorkflowDispatchCancellationDisposition
 {
     AppliedBeforeAdmission,

@@ -83,40 +83,6 @@ public static class WorkflowDispatchLifecycle
         return WithCancellationState(record, WorkflowDispatchStatus.Started, ScopeCancellationRequestedState, requestedAt);
     }
 
-    /// <summary>
-    /// A test-scope cleanup found the dispatch's cancellation item already present. The cleanup converges when that item
-    /// carries the same cancellation responsibility, whatever its delivery progress, and the caller then keeps the existing
-    /// item unchanged. A different responsibility under the same identity is a conflict.
-    /// </summary>
-    public static void EnsureTestScopeCancellationResponsibility(
-        RuntimePostCommitOutboxItem existing,
-        RuntimePostCommitIntent intent)
-    {
-        ArgumentNullException.ThrowIfNull(existing);
-        if (!existing.CarriesResponsibilityFor(intent))
-            throw new InvalidOperationException("The workflow test-scope cancellation outbox item conflicts with committed responsibility.");
-    }
-
-    public static void ValidateTestScopeCancellationIntent(
-        WorkflowDispatchRecord record,
-        RuntimePostCommitIntent intent)
-    {
-        ArgumentNullException.ThrowIfNull(record);
-        ArgumentNullException.ThrowIfNull(intent);
-        var identity = new WorkflowDispatchIdentity(record.ParentWorkflowExecutionId, record.ParentActivityExecutionId);
-        if (!StringComparer.Ordinal.Equals(intent.IntentId, identity.ChildCancelIntentId) ||
-            !StringComparer.Ordinal.Equals(intent.WorkflowExecutionId, record.ParentWorkflowExecutionId) ||
-            !StringComparer.Ordinal.Equals(intent.ActivityExecutionId, record.ParentActivityExecutionId) ||
-            !StringComparer.Ordinal.Equals(intent.IdempotencyKey, identity.ChildCancelIdempotencyKey) ||
-            !intent.Metadata.TryGetValue(RuntimeMetadataKeys.DispatchId, out var dispatchId) ||
-            !StringComparer.Ordinal.Equals(dispatchId, record.DispatchId) ||
-            !intent.Metadata.TryGetValue(RuntimeMetadataKeys.ChildWorkflowExecutionId, out var childId) ||
-            !StringComparer.Ordinal.Equals(childId, record.ChildWorkflowExecutionId))
-        {
-            throw new InvalidOperationException("The workflow test-scope cancellation intent conflicts with the persisted dispatch.");
-        }
-    }
-
     public static WorkflowDispatchRecord CancelBeforeAdmission(
         WorkflowDispatchRecord record,
         DateTimeOffset requestedAt)
