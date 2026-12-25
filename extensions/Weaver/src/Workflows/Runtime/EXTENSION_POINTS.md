@@ -84,13 +84,13 @@ to offer the source workflow's current draft instead (FR-015); this package offe
   returns `readAt`, `inProgress` and an `attribution` sentence, the instance,
   `canInspectValues` and `canResolveValues`, `incidents` (messages redacted without value inspection and withheld, as `sensitiveInputs`, when they could echo a
   sensitive input, an uninspected causal descendant, another Run's batches or a poisoned handler's text, `messageRedacted`; bounded with a truncation marker, `messageTruncated`), one activity page (`totalCount`,
-  `nextContinuationToken`), the selected execution's summary, bookmarks, incidents, `values` (each with `disclosure`
+  `nextContinuationToken`), the selected execution's summary, incidents, `values` (each with `disclosure`
   `resolved`, `resolvable`, `withheld` or `unavailable` and `unavailableReason` `notCaptured`, `pruned`, `unsupported` or
   `notPermitted`; a value only when `resolved`) and `stateView`, an `unavailable` list naming each withheld or unavailable item
   with its reason in product terms, and `runControls`, which points to the run page's own controls. It is hard-bounded at 24
-  KiB, well under the host's 32 KiB check (#3710), by stepping down incidents, activities, values, bookmarks, characters per
+  KiB, well under the host's 32 KiB check (#3710), by stepping down incidents, activities, values, characters per
   value or view and characters per incident message, to identities and counts only (`incidentsTruncated`, `itemsTruncated`,
-  `valuesTruncated`, `bookmarksTruncated`, `valueTruncated`, `valueOmitted`, `viewOmitted`, `outcomesTruncated`); a read that
+  `valuesTruncated`, `valueTruncated`, `valueOmitted`, `viewOmitted`, `outcomesTruncated`); a read that
   does not fit even then is refused as `weaver.workflow.run_too_large` (413), never sent over budget. Refusals:
   `weaver.workflow.run_context_required` (409), `weaver.workflow.run_arguments_invalid` (400), `weaver.workflow.run_not_found`
   (404), `weaver.workflow.run_activity_not_found` (404), `weaver.workflow.permission_denied` (403) and

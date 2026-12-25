@@ -917,8 +917,6 @@ export interface WorkflowInstanceDetails {
   persistenceMode?: PersistenceMode | null;
   /** `activity-level` when Durable, otherwise `boundary-level`; absent on older Runtime hosts. */
   inspectionGranularity?: InspectionGranularity | null;
-  /** Spec 1229 FR-009: the run's lost-update warnings, summed over its activity executions; absent on older hosts. */
-  lostUpdateWarningCount?: number | null;
   /** Spec 1266: each workflow variable's current value; absent when the host does not read them for this run. */
   variables?: WorkflowRunValue[] | null;
   /** The inputs the run was started with; absent when the host does not read them for this run. */
@@ -941,23 +939,6 @@ export interface WorkflowInstancePermissions {
   canInspectValues: boolean;
 }
 
-/**
- * A module's read-only projection of a live structural activity's private state (spec 260 R-6), such as a compensation
- * scope's journal. `view` is null when `available` is false; `unavailableReason` then says why.
- */
-export interface ActivityStateView {
-  workflowExecutionId: string;
-  activityExecutionId: string;
-  executableNodeId: string;
-  activityStatus: string;
-  available: boolean;
-  unavailableReason?: "StateCleared" | "NoProjector" | string | null;
-  viewKind?: string | null;
-  viewVersion?: number | null;
-  canInspectValues: boolean;
-  view?: unknown;
-}
-
 export interface ActivityExecutionInspection {
   workflowStateEffects?: string[];
   workflowStateEffectReceipts?: { attemptId: string | null; acceptedAt: string; transition: "Completion" | "Suspension"; kinds: string[] }[];
@@ -978,18 +959,11 @@ export interface ActivityExecutionInspection {
   lastCommittedAt?: string | null;
   provenance: ActivitySchedulingProvenance;
   outcomeNames: string[];
-  bookmarks: ActivityExecutionBookmarkSummary[];
   incidents: ActivityExecutionIncidentSummary[];
   valueSnapshots: ActivityExecutionInspectionValueSnapshot[];
   attempt?: ActivityExecutionAttempt | null;
   boundary?: ActivityExecutionBoundary | null;
   metadata: Record<string, string>;
-  /** Spec 1221 write-history records of this execution; absent when it wrote no variable or on older hosts. */
-  variableWrites?: VariableWriteRecordView[] | null;
-  /** The completion a `Fault` lost update refused; its presence is when Accept recorded completion is offered. */
-  recordedCompletion?: RecordedCompletionView | null;
-  /** The input evaluations a background admission refresh superseded. */
-  inputRefreshes?: ActivityInputRefreshView[] | null;
   /** Spec 1228: the warnings this execution raised, input expressions first; absent when none or on older hosts. */
   warnings?: ExecutionWarningView[] | null;
 }
@@ -1008,62 +982,6 @@ export interface ExecutionWarningView {
   executableNodeId: string;
   activityExecutionId: string;
   details: Record<string, string>;
-}
-
-/**
- * Where a variable-lifecycle value stands (spec 1229 FR-006). The view never carries the value: a captured `null` is
- * `captured`. `evidenceId` names the activity value evidence the payload read resolves; an operational value (overwritten
- * or refused) becomes readable through the write-history read of spec 1229.
- */
-export interface VariableLifecycleValueState {
-  state: "captured" | "omitted" | "redacted" | "expired" | string;
-  digest?: string | null;
-  evidenceId?: string | null;
-  isOperational?: boolean;
-}
-
-export interface VariableWriterView {
-  source: string;
-  executableNodeId?: string | null;
-  invocationId?: string | null;
-  attemptId?: string | null;
-}
-
-export type VariableWriteOutcome = "Blind" | "Current" | "LostUpdateWarning" | "ReturnedValue" | "LostUpdateFault" | "AcceptedOverride";
-
-export interface VariableWriteRecordView {
-  scopeId: string;
-  frameId?: string | null;
-  variableKey: string;
-  writer: VariableWriterView;
-  outcome: VariableWriteOutcome | string;
-  baseVersion?: number | null;
-  currentVersion: number;
-  newVersion: number;
-  commitOrder: number;
-  commitSequence?: number | null;
-  occurredAt: string;
-  overwrittenWriter?: VariableWriterView | null;
-  writtenValue?: VariableLifecycleValueState | null;
-  overwrittenValue?: VariableLifecycleValueState | null;
-  rejectedValue?: VariableLifecycleValueState | null;
-}
-
-export interface RecordedCompletionView {
-  selectionState: string;
-  outcomeNames: string[];
-  attemptId: string;
-  attemptOrdinal?: number | null;
-  variableWrites: Array<{ variableKey: string; value: VariableLifecycleValueState }>;
-}
-
-export interface ActivityInputRefreshView {
-  supersededEvaluation: number;
-  replacedByEvaluation: number;
-  supersededMaterializedAt: string;
-  refreshedAt: string;
-  changes: Array<{ scopeId: string; variableKey: string; readVersion: number; currentVersion: number }>;
-  supersededInputs: Array<{ inputKey: string; value: VariableLifecycleValueState }>;
 }
 
 export interface ActivityExecutionAttempt {
@@ -1135,7 +1053,6 @@ export interface ActivityExecutionHierarchyItem {
   branchId?: string | null;
   iterationId?: string | null;
   outcomeNames: string[];
-  bookmarkCount: number;
   incidentCount: number;
   blockingIncidentCount: number;
   attempt?: ActivityExecutionAttempt | null;
@@ -1205,17 +1122,6 @@ export interface ActivitySchedulingProvenance {
   executionScopeId?: string | null;
   schedulingCause?: string | null;
   metadata: Record<string, string>;
-}
-
-export interface ActivityExecutionBookmarkSummary {
-  bookmarkId: string;
-  resumeTargetId: string;
-  stimulusType: string;
-  stimulusHash: string;
-  createdAt: string;
-  expiresAt?: string | null;
-  metadata: Record<string, string>;
-  payload?: unknown;
 }
 
 /** The action applied to an incident, with its provenance (the API's `resolutionOutcome`). */
@@ -1388,10 +1294,6 @@ export interface ActivityExecutionStateSummary {
   branchId?: string | null;
   iterationId?: string | null;
   callStackDepth?: number | null;
-  /** Runtime's projected bookmark total; null means the count is unavailable. */
-  bookmarkCount?: number | null;
-  /** Legacy bookmark identities, used only when the projected count is absent. */
-  bookmarkIds?: string[] | null;
   incidentCount?: number | null;
   incidentIds?: string[] | null;
   faultCount?: number;

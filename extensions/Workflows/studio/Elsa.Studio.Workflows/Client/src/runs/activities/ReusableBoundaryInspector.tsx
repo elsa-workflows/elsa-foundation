@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent
 } from "react";
 import {
@@ -69,7 +68,7 @@ interface BoundaryFrame {
 }
 
 const hierarchyPageLimit = 100;
-const hierarchyInclude = ["outcomes", "bookmarks", "incidents"] as const;
+const hierarchyInclude = ["outcomes", "incidents"] as const;
 const evidenceSummaryLimit = 25;
 
 export function ReusableBoundaryInspector({
@@ -884,12 +883,8 @@ function VirtualizedHierarchy({
               </span>
               <span className="wf-boundary-hierarchy-state">
                 <WorkflowStatusBadge status={item.status} subStatus={item.subStatus} />
-                {item.bookmarkCount > 0 || item.incidentCount > 0 ? (
-                  <small>
-                    {item.bookmarkCount > 0 ? `${item.bookmarkCount} bookmark${item.bookmarkCount === 1 ? "" : "s"}` : ""}
-                    {item.bookmarkCount > 0 && item.incidentCount > 0 ? " · " : ""}
-                    {item.incidentCount > 0 ? `${item.incidentCount} incident${item.incidentCount === 1 ? "" : "s"}` : ""}
-                  </small>
+                {item.incidentCount > 0 ? (
+                  <small>{item.incidentCount} incident{item.incidentCount === 1 ? "" : "s"}</small>
                 ) : null}
               </span>
             </div>
@@ -1005,20 +1000,6 @@ function BoundaryTechnicalDetails({
           ))}
         </div>
       ) : null}
-
-      {selectedInspection?.bookmarks.length ? (
-        <div className="wf-boundary-technical-evidence">
-          <BoundedEvidenceSummary
-            title="Bookmarks"
-            total={selectedInspection.bookmarks.length}
-            items={selectedInspection.bookmarks.slice(0, evidenceSummaryLimit).map(bookmark => ({
-              id: bookmark.bookmarkId,
-              title: bookmark.stimulusType,
-              detail: <>Resume target {bookmark.resumeTargetId} · created <StudioTimestamp value={bookmark.createdAt} format="date-time" fallback="—" /></>
-            }))}
-          />
-        </div>
-      ) : null}
     </details>
   );
 }
@@ -1081,36 +1062,6 @@ function SelectedExecutionEvidence({
         </p>
       ) : null}
       {inspection.incidents.length > 0 ? <VisibleIncidentEvidence incidents={inspection.incidents} /> : null}
-    </section>
-  );
-}
-
-function BoundedEvidenceSummary({
-  title,
-  total,
-  items
-}: {
-  title: string;
-  total: number;
-  items: Array<{ id: string; title: string; detail: ReactNode }>;
-}) {
-  return (
-    <section className="wf-boundary-bounded-summary">
-      <h6>{title} <small>{total}</small></h6>
-      {items.length === 0 ? <p>No {title.toLowerCase()} on this attempt.</p> : (
-        <ul>
-          {items.map(item => (
-            <li key={item.id}>
-              <strong>{item.title}</strong>
-              <small>{item.id}</small>
-              <span>{item.detail}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {total > evidenceSummaryLimit
-        ? <p>Showing the first {evidenceSummaryLimit} of {total} bounded summaries.</p>
-        : null}
     </section>
   );
 }

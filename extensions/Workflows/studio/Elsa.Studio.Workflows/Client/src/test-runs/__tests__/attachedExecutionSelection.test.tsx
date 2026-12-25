@@ -20,7 +20,7 @@ const summary = (id = "write-4", node = "write", parent: string | null = "body-4
 });
 const inspection = (value: ActivityExecutionStateSummary): ActivityExecutionInspection => ({ ...value,
   executionSequence: 1, provenance: { parentActivityExecutionId: value.parentActivityExecutionId, iterationId: value.iterationId, metadata: {} },
-  outcomeNames: [], valueSnapshots: [], incidents: [], bookmarks: []
+  outcomeNames: [], valueSnapshots: [], incidents: []
 });
 const graph = { factsByNodeId: new Map(["root", "do", "body", "write"].map(node => [node, { authoredActivityId: node, executableNodeId: node }])) } as unknown as ExecutableActivityGraph;
 const labelFor = (value: ActivityExecutionStateSummary) => value.authoredActivityId;
@@ -365,17 +365,15 @@ it("commits valid run data when an individual captured value is unavailable", as
   expect(current.error).toBe("");
 });
 
-it.each(["incidents", "bookmarks"] as const)("keeps exact attached selection when %s are unavailable in selected and ancestor responses", async collection => {
-  for (const value of tree.values()) Reflect.deleteProperty(value, collection);
+it("keeps exact attached selection when incidents are unavailable in selected and ancestor responses", async () => {
+  for (const value of tree.values()) Reflect.deleteProperty(value, "incidents");
   mount();
   expect(await current.choose(summary(), graph, labelFor)).toBe(true);
   mount();
   expect(current.execution?.activityExecutionId).toBe("write-4");
   expect(current.scopes.map(item => item.execution.activityExecutionId)).toEqual(["root-1", "do-1", "body-4"]);
-  const count = collection === "incidents" ? "incidentCount" : "bookmarkCount";
-  const ids = collection === "incidents" ? "incidentIds" : "bookmarkIds";
-  expect(current.scopes.map(item => item.execution[count])).toEqual([null, null, null]);
-  expect(current.scopes.every(item => item.execution[ids] === undefined)).toBe(true);
+  expect(current.scopes.map(item => item.execution.incidentCount)).toEqual([null, null, null]);
+  expect(current.scopes.every(item => item.execution.incidentIds === undefined)).toBe(true);
   expect(current.error).toBe("");
 });
 

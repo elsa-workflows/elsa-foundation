@@ -28,9 +28,9 @@ def evidence(name, *, capture="diagnosticSnapshotCaptured", access="resolutionAv
 SENSITIVE = evidence("text", capture="notCaptured", access="unavailable", sensitive=True)
 CODE, MESSAGE = evidence("code"), evidence("message")
 WRITE = {"detail": {"activityExecutionId": "act-write", "workflowExecutionId": "run-1", "activityType": "Elsa.Activities.Primitives.Activities.WriteLine",
-                    "status": "Completed", "valueSnapshots": [SENSITIVE], "incidents": [], "bookmarks": []}, "path": "/runtime/act-write"}
+                    "status": "Completed", "valueSnapshots": [SENSITIVE], "incidents": []}, "path": "/runtime/act-write"}
 FAULT = {"detail": {"activityExecutionId": "act-fault", "workflowExecutionId": "run-1", "activityType": "Elsa.Activities.Primitives.Activities.Fault",
-                    "status": "Faulted", "valueSnapshots": [CODE, MESSAGE], "incidents": [{"incidentId": "incident-1"}], "bookmarks": []}, "path": "/runtime/act-fault"}
+                    "status": "Faulted", "valueSnapshots": [CODE, MESSAGE], "incidents": [{"incidentId": "incident-1"}]}, "path": "/runtime/act-fault"}
 INCIDENT = {"incidentId": "incident-1", "activityExecutionId": "act-fault", "failureType": "qualification.run.fault", "isBlocking": True,
             "message": "Qualification Run fault."}
 
@@ -74,7 +74,7 @@ def result(value, selected=None, *, permitted=True, payloads=None, overrides=Non
                            "value": (payloads or {}).get(row["evidenceId"]) if disclosure == "resolved" else None})
             if disclosure == "withheld": data["unavailable"].append({"data": "ActivityInput '" + row["inputKey"] + "'", "reason": "withheld"})
         data["selectedActivity"] = {"activityExecutionId": selected["detail"]["activityExecutionId"], "summary": {"status": selected["detail"]["status"]},
-                                    "incidents": selected["detail"]["incidents"], "bookmarks": [], "values": values, "valuesTruncated": False,
+                                    "incidents": selected["detail"]["incidents"], "values": values, "valuesTruncated": False,
                                     "stateView": {"available": False, "withheld": sensitive, "unavailableReason": None if sensitive else "notCaptured",
                                                   "view": None}}
     for key, item in (overrides or {}).items(): data[key] = item
@@ -185,22 +185,22 @@ class RunDisclosureTests(unittest.TestCase):
 
 
 class RunSeedSettleTests(unittest.TestCase):
-    """The settle predicates over the instance reads the packaged runtime returned natively (d5d731de2), reduced."""
+    """The settle predicates over reduced instance reads."""
     WAITING = {"instance": {"status": "Running"}, "activities": [
-        {"authoredActivityId": "run-flow", "status": "Running", "subStatus": None, "bookmarkCount": 0},
-        {"authoredActivityId": "run-wait", "status": "Suspended", "subStatus": "BookmarkWaiting", "bookmarkCount": 1}]}
+        {"authoredActivityId": "run-flow", "status": "Running", "subStatus": None},
+        {"authoredActivityId": "run-wait", "status": "Running", "subStatus": None}]}
     FAULTED = {"instance": {"status": "Faulted"}, "activities": [
-        {"authoredActivityId": "run-sensitive", "status": "Completed", "subStatus": None, "bookmarkCount": 0},
-        {"authoredActivityId": "run-fault", "status": "Faulted", "subStatus": "ActivityReturnedFault", "bookmarkCount": 0}]}
+        {"authoredActivityId": "run-sensitive", "status": "Completed", "subStatus": None},
+        {"authoredActivityId": "run-fault", "status": "Faulted", "subStatus": None}]}
 
-    def test_a_running_run_waiting_on_its_bookmark_is_in_progress_and_waiting(self):
+    def test_a_running_run_waiting_on_an_activity_is_in_progress_and_waiting(self):
         from owner_resources import run_terminal, run_waiting
         self.assertTrue(run_waiting(self.WAITING, "run-wait"))
         self.assertFalse(run_terminal(self.WAITING))
         self.assertTrue(run_terminal(self.FAULTED))
         self.assertFalse(run_waiting(self.FAULTED, "run-wait"))
-        # Not yet waiting: scheduled but no bookmark, or the waiting activity another one.
-        starting = copy.deepcopy(self.WAITING); starting["activities"][1].update(status="Running", subStatus=None, bookmarkCount=0)
+        # Not yet waiting: scheduled but not started, or the waiting activity another one.
+        starting = copy.deepcopy(self.WAITING); starting["activities"][1].update(status="Scheduled")
         self.assertFalse(run_waiting(starting, "run-wait"))
         self.assertFalse(run_waiting(self.WAITING, "run-other"))
         self.assertFalse(run_waiting({"instance": {"status": "Pending"}, "activities": self.WAITING["activities"]}, "run-wait"))

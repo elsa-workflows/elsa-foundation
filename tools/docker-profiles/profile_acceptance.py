@@ -38,7 +38,7 @@ def actor_activity_completions(request_json, instance, execution_id, artifact_id
             raise RuntimeError(f"Expected canonical Actor History: {history}")
         completions.extend(item for item in history["items"]
                            if item["workflowExecutionId"] == execution_id and item["name"] == "ActivityCompleted"
-                           and item["authority"] == "CommittedTransition" and item["physicalCommitId"] and item["sequence"] > 0)
+                           and item["commitId"] and item["sequence"] > 0)
         cursor = history.get("nextContinuationToken")
         if cursor is None:
             if not history["scopeComplete"]:
