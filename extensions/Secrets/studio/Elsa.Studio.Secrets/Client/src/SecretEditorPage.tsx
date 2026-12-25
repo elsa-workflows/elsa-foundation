@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useStudioRouteLocation, useStudioUnsavedChanges, useStudioWorkspaceTab, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { StudioShellBreadcrumbs, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, SkeletonRows, StudioDetailPage } from "@elsa-workflows/studio-ui";
 import { CreateSecretDialog } from "./SecretDialogs";
 import { SecretDetail } from "./SecretDetail";
-import { createSecret, getSecret, getSecretDescriptors, secretListKey, updateSecret } from "./secretsApi";
+import { createSecret, getSecret, getSecretDescriptors, updateSecret } from "./secretsApi";
 import type { SecretDescriptorsResponse, SecretMetadata } from "./secretTypes";
 import type { SecretEditorState } from "./SecretEditorTabs";
+import { useSecretLists } from "./secretLists";
 import { readSecretBrowse, secretPath } from "./secretNavigation";
 
 export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModuleApi; name?: string; navigate(path: string): void }) {
@@ -48,9 +48,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
   const leave = () => {
     if (current()) route(secretPath(browse, { focus: data?.secret?.name ?? name, focusCreate: !name, locationHref: location.href }));
   };
-  const client = useQueryClient();
-  // The lists load again before they show, because what they kept is from before this change.
-  const forgetLists = () => void client.resetQueries({ queryKey: secretListKey(api.backend) });
+  const lists = useSecretLists(api.backend);
   const confirmSaved = (title: string, origin: number) => { if (origin === lifetime.current) api.notifications?.notify({ level: "success", title }); };
   if (!name) {
     if (!data) return <StudioDialog open title="New secret" onClose={leave} dismissOnOutsideClick={false}
@@ -61,7 +59,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       onSave={async request => {
         const origin = lifetime.current;
         const created = await createSecret(api.backend, request);
-        forgetLists();
+        void lists.refresh();
         if (!current()) return;
         confirmSaved("Secret created.", origin);
         endProtection();
@@ -77,7 +75,8 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
     copyScope={scope} dialogs={api.dialogs} onSave={async request => {
       const origin = lifetime.current;
       const secret = await updateSecret(api.backend, name, request);
-      forgetLists();
+      lists.replace(secret);
+      void lists.refresh();
       if (!current()) return;
       setLoaded({ ...data, secret });
       confirmSaved("Secret saved.", origin);

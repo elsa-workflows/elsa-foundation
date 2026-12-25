@@ -17,9 +17,6 @@ const basePath = "/secrets";
 
 export const secretPageSize = 100;
 
-/** The start of the query key of every list of secrets, whatever its search and filters. */
-export const secretListKey = (context: StudioEndpointContext) => ["secrets", context.baseUrl];
-
 export async function listSecrets(context: StudioEndpointContext, browse: SecretBrowse, page: number) {
   const parameters = new URLSearchParams({ page: String(page), pageSize: String(secretPageSize) });
   const filters = { search: browse.search.trim(), typeName: browse.type, storeName: browse.store, scope: browse.scope, status: browse.status };

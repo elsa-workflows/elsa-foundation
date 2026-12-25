@@ -121,6 +121,18 @@ describe("secrets page", () => {
     expect(putJson).toHaveBeenCalledWith("/secrets/payments.api", { displayName: "Updated payments", description: "Token for payment provider" });
   });
 
+  it("does not take the focus from the search field when the opened secret appears later", async () => {
+    window.history.replaceState(null, "", "/security/secrets?focusSecret=payments.api");
+    let finish!: (items: unknown[]) => void;
+    const { container } = render({ getItems: () => new Promise(resolve => { finish = resolve; }) });
+    await waitFor(() => !!finish);
+    const search = container.querySelector<HTMLInputElement>("input[aria-label='Search secrets']")!;
+    search.focus();
+    finish([paymentSecret()]);
+    await waitForText(container, "Payments API");
+    expect(document.activeElement).toBe(search);
+  });
+
   it("shows a change made elsewhere after a refresh, not as an unsaved edit", async () => {
     let current = paymentSecret();
     const { container } = render({ getItems: () => [current], getSecret: () => current });

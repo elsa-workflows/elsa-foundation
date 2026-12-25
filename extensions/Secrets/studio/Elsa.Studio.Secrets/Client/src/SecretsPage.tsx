@@ -1,12 +1,13 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioPagedCollection, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
-import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, secretListKey, secretPageSize, testSecret } from "./secretsApi";
-import { statusLabel, statusTone, type ListSecretsResponse, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
+import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, secretPageSize, testSecret } from "./secretsApi";
+import { statusLabel, statusTone, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { RotateSecretDialog } from "./SecretDialogs";
+import { secretListKey, useSecretLists } from "./secretLists";
 import { readSecretBrowse, secretBrowseKeys, secretPath, type SecretBrowse } from "./secretNavigation";
 
 const secretStatuses: SecretStatus[] = ["active", "retired", "expired", "revoked", "deleted"];
@@ -22,10 +23,9 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const [rotatingName, setRotatingName] = useState<string | null>(null);
   const [busyName, setBusyName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const client = useQueryClient();
+  const lists = useSecretLists(context);
 
-  const listKey = secretListKey(context);
-  const { pages, paging, ...secrets } = useStudioPagedCollection([...listKey, ...secretBrowseKeys.map(key => browse[key])], async cursor => {
+  const { pages, paging, ...secrets } = useStudioPagedCollection([...secretListKey(context), ...secretBrowseKeys.map(key => browse[key])], async cursor => {
     const page = Number(cursor ?? 0);
     const list = await listSecrets(context, browse, page).catch(cause => {
       throw isDenied(cause) ? cause : new Error("Check your connection and try again.");
@@ -54,16 +54,6 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     };
   };
 
-  const refreshLists = () => client.invalidateQueries({ queryKey: listKey });
-  // The refresh after a change can fail, and must not leave the old state on screen.
-  const applyToLists = (name: string, change: (secret: SecretMetadata) => SecretMetadata[]) =>
-    client.setQueriesData<InfiniteData<ListSecretsResponse>>({ queryKey: listKey }, data => {
-      if (!data) return data;
-      const items = data.pages.map(page => page.items.flatMap(item => item.name === name ? change(item) : item));
-      const removed = data.pages.flatMap(page => page.items).length - items.flat().length;
-      return { ...data, pages: data.pages.map((page, index) => ({ ...page, items: items[index], totalCount: page.totalCount - removed })) };
-    });
-
   async function saveRotation(name: string, request: RotateSecretRequest) {
     const announce = announceInThisVisit();
     setBusyName(name);
@@ -71,7 +61,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     try {
       await rotateSecret(context, name, request);
       announce("Secret rotated.");
-      await refreshLists();
+      await lists.refresh();
     } finally {
       setBusyName(null);
     }
@@ -104,9 +94,9 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     if (!await dialogs.confirm({ message: `Revoke secret "${secret.name}"? Existing references keep the name, but the secret can no longer be used as active material.`, confirmLabel: "Revoke", tone: "danger" })) return;
     await run(secret, "Secret could not be revoked.", async () => {
       await revokeSecret(context, secret.name);
-      applyToLists(secret.name, item => [{ ...item, status: "revoked" }]);
+      lists.replace({ ...secret, status: "revoked" });
       announce("Secret revoked.");
-      await refreshLists();
+      await lists.refresh();
     });
   }
 
@@ -115,9 +105,9 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     if (!await dialogs.confirm({ message: `Delete secret "${secret.name}"? This removes the metadata record and cannot reveal or recover its value.`, confirmLabel: "Delete", tone: "danger" })) return;
     await run(secret, "Secret could not be deleted.", async () => {
       await deleteSecret(context, secret.name);
-      applyToLists(secret.name, () => []);
+      lists.remove(secret.name);
       announce("Secret deleted.");
-      await refreshLists();
+      await lists.refresh();
     });
   }
 
@@ -139,9 +129,11 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
       ? root.current?.querySelector<HTMLElement>(".studio-page-header button[data-variant=primary]")
       : [...root.current?.querySelectorAll<HTMLElement>("[data-secret-open]") ?? []].find(element => element.dataset.secretOpen === focusName);
     if (!target) return;
+    focused.current = focusKey;
+    // The user has already moved on, for example to the search field.
+    if (!document.activeElement?.contains(target)) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "nearest", inline: "start" });
-    focused.current = focusKey;
   }, [descriptors, focusName, focusCreate, focusKey, secrets.items, tab]);
 
   const openLink = (event: React.MouseEvent, name: string) => {
