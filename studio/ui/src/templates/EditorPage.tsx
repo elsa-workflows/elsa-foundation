@@ -86,6 +86,8 @@ export function StudioEditorPage({
   const [visited, setVisited] = useState<ReadonlySet<string | undefined>>(new Set([activeView]));
   if (!visited.has(activeView)) setVisited(new Set([...visited, activeView]));
   const [issuesOpen, setIssuesOpen] = useState(false);
+  // The next problem must not open the list by itself.
+  if (issuesOpen && !issues?.length) setIssuesOpen(false);
   const issueList = useRef<HTMLUListElement>(null);
   const failure = `The ${subject} could not be loaded`;
 

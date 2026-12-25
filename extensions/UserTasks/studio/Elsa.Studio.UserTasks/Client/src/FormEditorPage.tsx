@@ -8,6 +8,7 @@ import { formsPath } from "./taskNavigation";
 export function FormEditorPage({ api, id, navigate }: { api: ElsaStudioModuleApi; id: string; navigate(path: string): void }) {
   const [opened, setOpened] = useState<{ definition: FormDefinition; canEdit: boolean }>();
   const [error, setError] = useState<string | null>(null);
+  const [autosave, setAutosave] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const reload = () => { setOpened(undefined); setError(null); setAttempt(value => value + 1); };
   // A form that returns to the foreground keeps its edits, so it only loads again after a failure.
@@ -20,7 +21,7 @@ export function FormEditorPage({ api, id, navigate }: { api: ElsaStudioModuleApi
     return () => { current = false; };
   }, [api, id, attempt], () => { if (error) reload(); });
 
-  if (opened) return <FormDesigner key={opened.definition.revision} api={api} opened={opened.definition} canEdit={opened.canEdit} navigate={navigate}
+  if (opened) return <FormDesigner key={opened.definition.revision} api={api} opened={opened.definition} canEdit={opened.canEdit} autosave={autosave} onAutosaveChange={setAutosave} navigate={navigate}
     onReload={reload} onReopen={definition => setOpened({ ...opened, definition })} />;
   return <StudioEditorPage title={id} subject="form" loading={!error} error={error} onRetry={reload}
     breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Task forms", onClick: () => navigate(formsPath()) }]} current={id} />} />;

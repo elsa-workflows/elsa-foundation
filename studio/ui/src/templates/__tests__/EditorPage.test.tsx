@@ -35,6 +35,8 @@ describe("StudioEditorPage", () => {
     update(page({ primaryAction, issues: [] }));
     button(host, "Publish").click();
     expect(onAction).toHaveBeenCalledOnce();
+    update(page({ primaryAction, issues: [{ id: "key", message: "The field needs a key.", onSelect }] }));
+    expect(button(host, "The field needs a key.")).toBeUndefined();
   });
 
   it("runs the primary action once while it is busy", () => {
