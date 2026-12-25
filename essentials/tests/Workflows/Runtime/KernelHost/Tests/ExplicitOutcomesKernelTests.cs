@@ -42,10 +42,15 @@ public sealed class ExplicitOutcomesKernelTests
             KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var clock = new FakeTimeProvider();
         var invoker = new RegisteredLeafInvocation();
-        var turn = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        var turn = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry(), new FixtureNativeOptions
         {
             UseStructuralJournal = true,
             StepClock = clock,
+            ResolveWorkflow = (_, _) =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                return new(workflow);
+            },
             RunRegisteredLeaf = (call, token) =>
             {
                 clock.Advance(TimeSpan.FromSeconds(2));
@@ -53,10 +58,10 @@ public sealed class ExplicitOutcomesKernelTests
             }
         }), workflow);
 
-        Assert.Equal([0, 2_000], Times("choice"));
-        Assert.Equal([2_000, 2_000], Times("after"));
-        Assert.Equal([2_000], Times("delay"));
-        Assert.Equal(NativeTurn.DefaultNow + 2_000 + 5_000, Assert.Single(((NativeState)turn.State).Waits.Values).Due);
+        Assert.Equal([1_000, 3_000], Times("choice"));
+        Assert.Equal([3_000, 3_000], Times("after"));
+        Assert.Equal([3_000], Times("delay"));
+        Assert.Equal(NativeTurn.DefaultNow + 3_000 + 5_000, Assert.Single(((NativeState)turn.State).Waits.Values).Due);
 
         long[] Times(string node) => [.. turn.Recorded
             .Where(entry => entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("Node", out var path) && path.GetString() == node)
