@@ -11,11 +11,11 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The owned commit (round 5 B, COMMIT-SQL.md): the whole commit edge as the store's own statements, in one command per
+/// The owned commit: the whole commit edge as the store's own statements, in one command per
 /// round trip, through EF's connection and transaction. EF keeps the schema, the migrations and the cold paths. The
 /// semantics are <see cref="EfStore.CommitOnceAsync"/>'s: the fence first (checked as its own round trip, or the first
 /// statement of the batch), then every row of the batch with its affected-row count checked, then the set-based
-/// deletes; subscriptions are idempotent statements, so FINDINGS 25.2's careful retry has no work here. Rows of one kind
+/// deletes; subscriptions are idempotent statements, so there is nothing to retry. Rows of one kind
 /// are written as one multi-row statement (inserts of instances, journal rows and messages; deletes and marks of
 /// messages by key), so a flush of n instances is a handful of statements, not 3n.
 /// </summary>
@@ -27,7 +27,7 @@ public sealed partial class EfStore
     /// <summary>MUTATION, for the fence pins: the owned fence does not compare its matched rows with the rows it fenced.</summary>
     public bool FenceIgnoresCount { get; init; }
 
-    /// <summary>MUTATION, for the lock-order case (K1): the k fence rows are locked in the batch's own order, not in ascending partition id.</summary>
+    /// <summary>MUTATION, for the lock-order case: the k fence rows are locked in the batch's own order, not in ascending partition id.</summary>
     public bool UnorderedFenceLocks { get; init; }
 
     /// <summary>The store's own refusal of a mark, consume or done outside an owned batch's fenced set, after the transaction rolled back.</summary>
@@ -110,7 +110,7 @@ public sealed partial class EfStore
         var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
         var window = batch.Window;
         if (abort is not null) c.Statement("SET " + MySqlSessionAbort.IdleLimit(batch.Lease));       // in the fence's own round trip
-        // The fence is the first write (E9: the partition rows are locked first, k of them in ascending partition id).
+        // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
         // The checked mode sends other writes after the fence holds. The in-batch mode sends them with the fence.
         var fences = Fenced(batch);
         if (c.HasFence) dialect.Fence(c, fences, window, Unfenced, FenceIgnoresCount);
@@ -181,11 +181,11 @@ public sealed partial class EfStore
                     rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal,
                         rows.SequencedJournal is null ? 0L : SequencedJournalEntryCount(turn.Journal), JournalBytes(turn.Journal));
             }
-            // Merge with round 3: the set-based deletes of a terminate and a delete, written last (E1, E9: nothing before the fence held).
+            // The set-based deletes of a terminate and a delete, written last (nothing before the fence held).
             if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);
             if (turn.Delete) rows.Add(RowGroups.Kind.JournalDelete, home, turn.Instance);
         }
-        // FINDINGS 25.2 (M6): a wait that is there stays one wait; removing one that is not there changes nothing. Written once each, however often named.
+        // A wait that is there stays one wait; removing one that is not there changes nothing. Written once each, however often named.
         // Grouped, or in batch order where two spellings may name one row (CommitDialect.Waits).
         var inOrder = dialect.Waits == WaitOrder.Loop || dialect.Waits == WaitOrder.InOrderWhenMixed && waits.Values.Distinct().Count() > 1;
         foreach (var ((key, instance, wait), there) in waits)
@@ -248,8 +248,7 @@ public sealed partial class EfStore
     /// <summary>
     /// The fence alone, for k rows, as a transaction of its own: positions move where every
     /// (Id, Epoch, Position) is what the owner believes; one row that does not match refuses the whole statement. Returns
-    /// database time, or null when refused. The probe <c>x fence</c> runs it; the Worker refactor to range ownership
-    /// (PARTITIONS.md) is its consumer.
+    /// database time, or null when refused.
     /// </summary>
     public async ValueTask<long?> FenceAsync(IReadOnlyList<FenceRow> rows, CancellationToken cancellationToken = default)
     {
@@ -336,7 +335,7 @@ public sealed partial class EfStore
         catch (Exception e) when (dialect.NotLanded(e)) { (landed, held) = (false, dialect.FenceHeldAfter(e) ?? held); }
         finally
         {
-            // Not landed: the rest of the batch is of no interest, and an error a later statement raised (E1: a stale owner's
+            // Not landed: the rest of the batch is of no interest, and an error a later statement raised (a stale owner's
             // key violation) must not turn "not landed" into a failure. The transaction is rolled back by its disposal.
             if (reader is not null)
                 try { await reader.DisposeAsync(); }
@@ -345,7 +344,7 @@ public sealed partial class EfStore
         return new(landed, held, now, seqs);
     }
 
-    // ---- K1: the set operations over an owned set of virtual partitions, each one statement (PARTITIONS.md) --------------
+    // ---- the set operations over an owned set of virtual partitions, each one statement --------------
 
     /// <summary>Owned sets need the owned commit, which fences k rows; EF's SaveChanges path fences one partition per commit.</summary>
     public bool OwnedSetsAvailable => OwnedCommit;
@@ -396,7 +395,7 @@ public sealed partial class EfStore
         var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
         await using var transaction = begun.Transaction;
         await using var reset = begun.Reset;       // disposed before the transaction, on its open connection
-        // The node lease (K1b): the owners' node records read first, then this node's own written, then the rows below.
+        // The node lease: the owners' node records read first, then this node's own written, then the rows below.
         var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, abort, cancellationToken);
         var take = """ "Owner" = {0}, "Epoch" = "Epoch" + 1""";
         var free = NodeReadInUpdate ? $"""("Owner" IS NULL OR "Owner" = {"{0}"} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_node" n WHERE n."Id" = "elsa_engine_partition"."Owner" AND n."LeaseUntil" >= {Now}))"""     // MUTATION

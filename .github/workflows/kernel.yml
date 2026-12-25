@@ -1,22 +1,18 @@
 name: Kernel
 
-# The checks of the workflow engine's kernel: the standalone model in prototypes/kernel-model and the engine's actor
-# foundation.
+# The checks of the workflow engine's kernel: the simulation and the engine's actor foundation.
 #
 #   pull request   Only when it changes one of the paths below. A fast gate: the deterministic simulation at a small size,
 #                  both mutation checks, the in-memory store conformance and the graph engine corpus. Not a required check.
 #   nightly        The larger simulation sizes, the runtime and store conformance and the database engines. `alert` files
 #                  an issue per failing job.
 #   manual run     Either of the two.
-#
-# The runs that stay manual are in prototypes/kernel-model/README.md.
 
 on:
   pull_request:
     branches:
       - main
     paths:
-      - 'prototypes/kernel-model/**'
       - 'essentials/src/ActorFoundation/**'
       - 'essentials/tests/ActorFoundation/**'
       - 'essentials/src/Workflows/Runtime/Graph/**'
@@ -36,7 +32,7 @@ on:
       - VersionLines.props
       - .editorconfig
       - tools/ci/actor-foundation/check-sqlite-shipped.sh
-      - tools/ci/kernel_prototype_gate.py
+      - tools/ci/mutation_gate.py
       - tools/architecture/check-kernel-model-references.targets
       - .github/workflows/kernel.yml
   workflow_dispatch:
@@ -60,19 +56,16 @@ concurrency:
 jobs:
   # The gate's three legs run side by side, each in its own 25 minutes: the mutation sweep, the shipped SQLite host, and
   # the other checks.
-  kernel-prototype-gate-checks:
-    name: Kernel prototype gate, checks
+  engine-gate-checks:
+    name: Engine gate, checks
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Output folders of the prototype projects, relative to prototypes/kernel-model.
+      # Output folder of the check projects.
       BIN: bin/Release/net10.0
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,34 +73,34 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
-      # One project at a time: they share obj/ folders through project references (README, Build). Every project
+      # One project at a time: they share obj/ folders through project references. Every project
       # restores against its committed packages.lock.json in locked mode, then builds without restoring again.
       - name: Build
         run: |
-          for p in ../../essentials/tests/ActorFoundation/Simulation ../../essentials/tests/Workflows/Runtime/Native/Recovery/Run ../../essentials/tests/Workflows/Runtime/Native/Migration/Run ../../essentials/tests/Workflows/Runtime/Statecharts/Run conformance/Kernel.Store.Conformance.Run conformance/Kernel.Runtime.Conformance.Run ../../essentials/tests/Workflows/Runtime/Graph/Tests; do
+          for p in essentials/tests/ActorFoundation/Simulation essentials/tests/Workflows/Runtime/Native/Recovery/Run essentials/tests/Workflows/Runtime/Native/Migration/Run essentials/tests/Workflows/Runtime/Statecharts/Run essentials/tests/ActorFoundation/Store/ConformanceRun essentials/tests/ActorFoundation/Runtime/Conformance essentials/tests/Workflows/Runtime/Graph/Tests; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
 
-      # K1 slice 7: the sim's --count only sizes the store's rows, so the gate runs the default, 1,024. The nightly's
+      # The sim's --count only sizes the store's rows, so the gate runs the default, 1,024. The nightly's
       # count-4096 job runs the integrated runtime suite at 4,096.
       - name: Simulation, kernel and native, plus the lease witness
         run: |
-          SIM="dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
           $SIM --seeds 10000
           $SIM --native --seeds 10000
           $SIM --lease-check
-          MIGRATION="dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll"
+          MIGRATION="dotnet essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll"
           # The migration witnesses take a second or two each, and nothing else runs them.
           for mode in --native-migration-validation --native-migration-apply --migration-plan-actor --migration-plan-runner --migration-plan-reads --migration-plan-dispatch; do
             $MIGRATION "$mode"
@@ -115,18 +108,18 @@ jobs:
           $SIM --landed-check
           # K5: tenancy case T12, host-admin release and drain, then a kill and a takeover after lease expiry.
           $SIM --host-t12-check
-          # K1 slice 5: the placement check witnesses the balancer's fewest moves, and must fail under its placement-cost mutation.
+          # The placement check witnesses the balancer's fewest moves, and must fail under its placement-cost mutation.
           $SIM --placement-check
           # It must fail on its checks (exit 1 with "placement: N check(s) FAILED"), not crash or reject the flaw name.
           code=0; out=$($SIM --placement-check --flaw ContiguousOnlyBalancer) || code=$?
           if [ "$code" -ne 1 ] || ! grep -Eq '^placement: [0-9]+ check\(s\) FAILED$' <<<"$out"; then echo "--placement-check did not catch ContiguousOnlyBalancer (exit $code)"; exit 1; fi
-          # Round 5 C: the effect-key witnesses the sweep's mix cannot reach (a retried activation, a re-entered statechart state).
-          dotnet ../../essentials/tests/Workflows/Runtime/Native/Recovery/Run/$BIN/Kernel.Native.Recovery.Run.dll --effect-keys
-          dotnet ../../essentials/tests/Workflows/Runtime/Statecharts/Run/$BIN/Kernel.Statecharts.Run.dll --effect-keys
+          # The effect-key witnesses the sweep's mix cannot reach (a retried activation, a re-entered statechart state).
+          dotnet essentials/tests/Workflows/Runtime/Native/Recovery/Run/$BIN/Kernel.Native.Recovery.Run.dll --effect-keys
+          dotnet essentials/tests/Workflows/Runtime/Statecharts/Run/$BIN/Kernel.Statecharts.Run.dll --effect-keys
 
       - name: Public contract workloads
         run: |
-          SIM="dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
           $SIM --contract --seeds 100
           $SIM --contract-native --seeds 100
           $SIM --contract-actors --seeds 100 --actions 100
@@ -171,42 +164,38 @@ jobs:
           expect_contract_failure "the successor applies the original payload under the same handle once without running the job" --held-job-result-check --flaw HoldRetainsJobTicket
           expect_contract_failure "the stale actor turn cannot replace the successor" --public-owner-check --flaw IgnoreLeaseDeadline,CommitDespiteFence
 
-      # K1 slice 7: both witness cases must fail, each on the landed flush, with the k-row fence broken to land the part
+      # Both witness cases must fail, each on the landed flush, with the k-row fence broken to land the part
       # of a flush still fenced.
       - name: Store conformance, in memory
         run: |
-          STC="dotnet conformance/Kernel.Store.Conformance.Run/$BIN/Kernel.Store.Conformance.Run.dll"
+          STC="dotnet essentials/tests/ActorFoundation/Store/ConformanceRun/$BIN/Kernel.Store.Conformance.Run.dll"
           $STC semantic
           $STC semantic-flaw FenceSubset "the K1 witness" "the held flush landed"
-          # K1b slice 1: the node lease's store cases, each failing on its own check under its mutation.
+          # The node lease's store cases, each failing on its own check under its mutation.
           $STC semantic-flaw TakeIgnoresNodeLease "NL-2" "from the live p"
           $STC semantic-flaw PlainReadEmptyFence "NL-5" "taken on the wire landed"
           $STC semantic-flaw StableNodeName "NL-6" "while its predecessor's node lease was live"
 
-      # K1b slice 5b: `semantic` runs the loop-yield, fixed-host and watchdog checks first; the filter keeps two cases.
+      # `semantic` runs the loop-yield, fixed-host and watchdog checks first; the filter keeps two cases.
       - name: Runtime checks and placement
-        run: dotnet conformance/Kernel.Runtime.Conformance.Run/$BIN/Kernel.Runtime.Conformance.Run.dll semantic placement
+        run: dotnet essentials/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll semantic placement
 
       - name: Graph engine corpus
-        run: dotnet test ../../essentials/tests/Workflows/Runtime/Graph/Tests -c Release --no-build
+        run: dotnet test essentials/tests/Workflows/Runtime/Graph/Tests -c Release --no-build
 
       - name: Gate script self-test
-        working-directory: .
-        run: python3 tools/ci/kernel_prototype_gate.py --self-test
+        run: python3 tools/ci/mutation_gate.py --self-test
 
-  kernel-prototype-gate-mutations:
-    name: Kernel prototype gate, mutations
+  engine-gate-mutations:
+    name: Engine gate, mutations
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Output folders of the prototype projects, relative to prototypes/kernel-model.
+      # Output folder of the check projects.
       BIN: bin/Release/net10.0
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     steps:
       - uses: actions/checkout@v4
         with:
@@ -214,7 +203,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       # Restore only: this leg restores Simulation's packages alone, so it must not save a partial cache under the
       # checks leg's key.
@@ -222,44 +211,38 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       # This leg runs Kernel.Sim alone, so it builds that project alone.
       - name: Build
         run: |
-          dotnet restore ../../essentials/tests/ActorFoundation/Simulation --locked-mode
-          dotnet build ../../essentials/tests/ActorFoundation/Simulation -c Release --no-restore
+          dotnet restore essentials/tests/ActorFoundation/Simulation --locked-mode
+          dotnet build essentials/tests/ActorFoundation/Simulation -c Release --no-restore
 
-      # Both checks break the model on purpose, one flaw at a time. The kernel check runs at the README's and the
-      # nightly's 20,000 seeds: NoWriteFirst is first caught at seed 3208 (6946 before K1 slice 7's set worlds), a seed
-      # that has drifted before, so a smaller size would sit too close to it. The native check runs 12,000 seeds:
-      # FreshTurnSwapsLoopKeys is first caught at seed 3589 since slice 7 (NATIVE.md), and the gate keeps three times that. Every kernel mutation is caught except the two FINDINGS documents as caught only
+      # Both checks break the model on purpose, one flaw at a time. The kernel check runs at the nightly's
+      # 20,000 seeds: NoWriteFirst is first caught at seed 3208, a seed that has drifted before, so a smaller size would sit too close to it. The native check runs 12,000 seeds:
+      # FreshTurnSwapsLoopKeys is first caught at seed 3589, and the gate keeps three times that. Every kernel mutation is caught except the two that are caught only
       # with the rule that covers them. --expect-total pins the number of mutations, the two flag combinations included, so one dropped or added fails.
-      # K1 slice 7 added five (48): FenceSubset, SeenAtNodeEpoch, SuspectAcrossPartitions, ChildIssuerPerWorker, TrialSparesOtherPartitions.
-      # K1b slice 6a: the node lease's seven mutations, each against the deterministic node-lease witnesses; all caught, pinned at 7.
+      # The node lease's seven mutations, each against the deterministic node-lease witnesses; all caught, pinned at 7.
       - name: Mutation checks
         run: |
-          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
-            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
-          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
-            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
-          python3 ../../tools/ci/kernel_prototype_gate.py --expect-total 7 -- dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
+          python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
+            dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
+          python3 tools/ci/mutation_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
+            dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
+          python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
 
-  kernel-prototype-gate-sqlite:
-    name: Kernel prototype gate, SQLite
+  engine-gate-sqlite:
+    name: Engine gate, SQLite
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Output folders of the prototype projects, relative to prototypes/kernel-model.
       BIN: bin/Release/net10.0
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     steps:
       - uses: actions/checkout@v4
         with:
@@ -267,40 +250,37 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       # Restore only, as in the mutations leg.
       - name: Cache NuGet packages
         uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore ../../essentials/tests/ActorFoundation/Native/Run --locked-mode
-          dotnet build ../../essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
+          dotnet restore essentials/tests/ActorFoundation/Native/Run --locked-mode
+          dotnet build essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
 
       - name: SQLite shipped foundation
-        run: bash ../../tools/ci/actor-foundation/check-sqlite-shipped.sh "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
+        run: bash tools/ci/actor-foundation/check-sqlite-shipped.sh "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
 
-  kernel-prototype-nightly:
-    name: Kernel prototype nightly
+  engine-nightly:
+    name: Engine nightly
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Output folders of the prototype projects, relative to prototypes/kernel-model.
+      # Output folder of the check projects.
       BIN: bin/Release/net10.0
       # Throwaway value for the job-scoped database service (the K5 PostgreSQL step).
       PG_PASSWORD: kernel
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     services:
       postgres:
         image: postgres:17
@@ -317,27 +297,27 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'essentials/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          for p in ../../essentials/tests/ActorFoundation/Simulation ../../essentials/tests/ActorFoundation/Native/Run ../../essentials/tests/Workflows/Runtime/Native/Recovery/Run ../../essentials/tests/Workflows/Runtime/Native/Migration/Run ../../essentials/tests/Workflows/Runtime/Statecharts/Run ../../essentials/tests/ActorFoundation/Store/EntityFramework conformance/Kernel.Store.Conformance.Run conformance/Kernel.Runtime.Conformance.Run ../../essentials/tests/Workflows/Runtime/Graph/Tests; do
+          for p in essentials/tests/ActorFoundation/Simulation essentials/tests/ActorFoundation/Native/Run essentials/tests/Workflows/Runtime/Native/Recovery/Run essentials/tests/Workflows/Runtime/Native/Migration/Run essentials/tests/Workflows/Runtime/Statecharts/Run essentials/tests/ActorFoundation/Store/EntityFramework essentials/tests/ActorFoundation/Store/ConformanceRun essentials/tests/ActorFoundation/Runtime/Conformance essentials/tests/Workflows/Runtime/Graph/Tests; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
 
-      # The sizes of the README's refactor gates (The gates of a refactor).
+      # The sizes a refactor of the engine is checked at.
       - name: Simulation, full sizes
         run: |
-          SIM="dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
           $SIM --seeds 200000
           $SIM --seeds 20000 --actions 1000
           $SIM --native --seeds 200000
@@ -356,34 +336,34 @@ jobs:
           if [ "$code" -ne 1 ] || ! grep -Fq "the job did not retry with a fresh physical attempt" <<<"$out"; then printf 'Unexpected job-trial control (exit %s): %s\n' "$code" "$out"; exit 1; fi
           $SIM --lease-check
           $SIM --landed-check
-          # K1 slice 5: the placement check witnesses the balancer's fewest moves, and must fail under its placement-cost mutation.
+          # The placement check witnesses the balancer's fewest moves, and must fail under its placement-cost mutation.
           $SIM --placement-check
           # It must fail on its checks (exit 1 with "placement: N check(s) FAILED"), not crash or reject the flaw name.
           code=0; out=$($SIM --placement-check --flaw ContiguousOnlyBalancer) || code=$?
           if [ "$code" -ne 1 ] || ! grep -Eq '^placement: [0-9]+ check\(s\) FAILED$' <<<"$out"; then echo "--placement-check did not catch ContiguousOnlyBalancer (exit $code)"; exit 1; fi
-          # Round 5 C: the effect-key witnesses the sweep's mix cannot reach (a retried activation, a re-entered statechart state).
-          dotnet ../../essentials/tests/Workflows/Runtime/Native/Recovery/Run/$BIN/Kernel.Native.Recovery.Run.dll --effect-keys
-          dotnet ../../essentials/tests/Workflows/Runtime/Statecharts/Run/$BIN/Kernel.Statecharts.Run.dll --effect-keys
+          # The effect-key witnesses the sweep's mix cannot reach (a retried activation, a re-entered statechart state).
+          dotnet essentials/tests/Workflows/Runtime/Native/Recovery/Run/$BIN/Kernel.Native.Recovery.Run.dll --effect-keys
+          dotnet essentials/tests/Workflows/Runtime/Statecharts/Run/$BIN/Kernel.Statecharts.Run.dll --effect-keys
 
       - name: Mutation checks, full size
         run: |
-          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
-            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
-          python3 ../../tools/ci/kernel_prototype_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
-            dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 20000
-          python3 ../../tools/ci/kernel_prototype_gate.py --expect-total 7 -- dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
+          python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
+            dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
+          python3 tools/ci/mutation_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
+            dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 20000
+          python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
 
       - name: Store conformance, in memory and EF on SQLite in both fence modes
         run: |
-          dotnet conformance/Kernel.Store.Conformance.Run/$BIN/Kernel.Store.Conformance.Run.dll semantic
-          EFC="dotnet ../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll"
+          dotnet essentials/tests/ActorFoundation/Store/ConformanceRun/$BIN/Kernel.Store.Conformance.Run.dll semantic
+          EFC="dotnet essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll"
           $EFC sqlite --checked-fence semantic
           $EFC sqlite --fence-in-batch semantic
           $EFC commit-group
 
       - name: Runtime conformance, built-in runtime
         run: |
-          RTC="dotnet conformance/Kernel.Runtime.Conformance.Run/$BIN/Kernel.Runtime.Conformance.Run.dll"
+          RTC="dotnet essentials/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll"
           $RTC semantic
           $RTC semantic --partitions 1024
           $RTC stress 20 2000
@@ -391,14 +371,14 @@ jobs:
       # The -broken forms break the store's fence on purpose; the runner decides whether the runtime failed as it must.
       - name: Fence broken on purpose
         run: |
-          RTC="dotnet conformance/Kernel.Runtime.Conformance.Run/$BIN/Kernel.Runtime.Conformance.Run.dll"
+          RTC="dotnet essentials/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll"
           $RTC semantic-broken
           $RTC stress-broken 10 1000
 
       # K5 (#4229): graceful stop and host administration of ownership, tenancy case T12 among them.
       - name: K5, graceful stop and host administration
         run: |
-          SIM="dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
           $SIM --host-job-drain-check
           $SIM --host-drain-check
           $SIM --host-t12-check
@@ -410,7 +390,7 @@ jobs:
           PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PG_ID: ${{ job.services.postgres.id }}
         run: |
-          NAT=(dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll")
+          NAT=(dotnet "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll")
           failed=()
           for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender" "pg-root-poll-plan"; do
             db="k5_${run//[- ]/_}"
@@ -431,13 +411,13 @@ jobs:
         env:
           KERNEL_HOST_TEST_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
         run: |
-          tests=../../essentials/tests/Workflows/Runtime/KernelHost/Tests
+          tests=essentials/tests/Workflows/Runtime/KernelHost/Tests
           dotnet restore "$tests" --locked-mode
           dotnet test "$tests" -c Release --no-restore --filter 'FullyQualifiedName~KernelWorkerClusterTests'
 
       - name: Native model, smoke and cost
         run: |
-          NAT="dotnet ../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
+          NAT="dotnet essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
           $NAT smoke
           $NAT kernel-http-waits
           $NAT cost sqlite
@@ -445,27 +425,24 @@ jobs:
           $NAT sqlite-host-lifetime in-batch
           $NAT sqlite-prepared-starts in-batch
           $NAT kernel-event-starts sqlite in-batch
-          bash ../../tools/ci/actor-foundation/check-sqlite-shipped.sh "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
+          bash tools/ci/actor-foundation/check-sqlite-shipped.sh "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
 
       - name: Graph engine corpus
-        run: dotnet test ../../essentials/tests/Workflows/Runtime/Graph/Tests -c Release --no-build
+        run: dotnet test essentials/tests/Workflows/Runtime/Graph/Tests -c Release --no-build
 
-  # K1 slice 7: the count of 4,096. The sim's --count only sizes the store's rows (PARTITIONS.md, slice 7), so it runs
+  # The count of 4,096. The sim's --count only sizes the store's rows, so it runs
   # here at reduced seeds; the integrated runtime suite qualifies 4,096 end to end. Estimate on a 4-core runner: build
   # 3 min, the two sims 4 min, the runtime suite at 4,096 about 3 min (49 s on 15 cores).
-  kernel-prototype-nightly-4096:
-    name: Kernel prototype nightly, 4,096 virtual partitions
+  engine-nightly-4096:
+    name: Engine nightly, 4,096 virtual partitions
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Output folders of the prototype projects, relative to prototypes/kernel-model.
+      # Output folder of the check projects.
       BIN: bin/Release/net10.0
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     steps:
       - uses: actions/checkout@v4
         with:
@@ -473,26 +450,26 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          for p in ../../essentials/tests/ActorFoundation/Simulation conformance/Kernel.Runtime.Conformance.Run; do
+          for p in essentials/tests/ActorFoundation/Simulation essentials/tests/ActorFoundation/Runtime/Conformance; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
 
       - name: Simulation at 4,096, kernel and native
         run: |
-          SIM="dotnet ../../essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
           $SIM --seeds 20000 --count 4096
           $SIM --native --seeds 20000 --count 4096
           $SIM --contract --seeds 1000 --count 4096
@@ -509,10 +486,10 @@ jobs:
           if [ "$code" -ne 1 ] || ! grep -Fq "the job did not retry with a fresh physical attempt" <<<"$out"; then printf 'Unexpected job-trial control (exit %s): %s\n' "$code" "$out"; exit 1; fi
 
       - name: Runtime conformance at 4,096, built-in runtime
-        run: dotnet conformance/Kernel.Runtime.Conformance.Run/$BIN/Kernel.Runtime.Conformance.Run.dll semantic --partitions 4096
+        run: dotnet essentials/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll semantic --partitions 4096
 
   kernel-node-leases:
-    name: Kernel prototype nightly, NL-9 node lease deadlock runs
+    name: Engine nightly, locks between sessions
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -524,9 +501,6 @@ jobs:
       PG_PASSWORD: kernel
       MSSQL_PASSWORD: Kernel_Model1
       MYSQL_PASSWORD: kernel
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     # Throwaway containers on tmpfs, with a free host port chosen for each service.
     services:
       postgres:
@@ -562,66 +536,80 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Store/EngineRun/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore ef/Kernel.Ef.Run --locked-mode
-          dotnet build ef/Kernel.Ef.Run -c Release --no-restore
+          dotnet restore essentials/tests/ActorFoundation/Store/EngineRun --locked-mode
+          dotnet build essentials/tests/ActorFoundation/Store/EngineRun -c Release --no-restore
 
       # Every run goes ahead; the step fails at the end if any run's exit code was not 0.
-      - name: NL-9 node lease deadlock runs
+      - name: Fences, node leases, lock timeouts and the watchdog
         env:
           PG_PORT: ${{ job.services.postgres.ports[5432] }}
           MSSQL_PORT: ${{ job.services.mssql.ports[1433] }}
           MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
         run: |
-          NL=(dotnet "ef/Kernel.Ef.Run/$BIN/Kernel.Ef.Run.dll" x nodelease)
-          PG="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=nl9"
-          MS="Server=localhost,$MSSQL_PORT;User Id=sa;Password=$MSSQL_PASSWORD;TrustServerCertificate=True;Database=nl9"
-          MY="server=127.0.0.1;port=$MYSQL_PORT;database=nl9;SslMode=Required"
+          CHECK=(dotnet "essentials/tests/ActorFoundation/Store/EngineRun/$BIN/Kernel.Ef.Run.dll")
+          PG="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=engine"
+          MS="Server=localhost,$MSSQL_PORT;User Id=sa;Password=$MSSQL_PASSWORD;TrustServerCertificate=True;Database=engine"
+          MY="server=127.0.0.1;port=$MYSQL_PORT;database=engine;SslMode=Required"
           failed=()
           run() {
-            local engine=$1 connection=$2
-            shift 2
-            local label="$engine $*"
+            local check=$1 engine=$2 connection=$3
+            shift 3
+            local label="$check $engine $*"
             echo "::group::$label"
-            if ! "${NL[@]}" "$engine" "$connection" "$@"; then
-              echo "::error::NL-9 run failed: $label"
+            if ! "${CHECK[@]}" "$check" "$engine" "$connection" "$@"; then
+              echo "::error::Failed: $label"
               failed+=("$label")
             fi
             echo "::endgroup::"
           }
           # The store as built: no deadlock, every case, every engine.
           for c in heartbeat mutual heartbeats; do
-            run postgres "$PG" case=$c expect=none
-            run sqlserver "$MS" case=$c expect=none
-            run sqlserver "$MS" case=$c rcsi=0 expect=none
-            run mysql "$MY" case=$c expect=none
+            run nodelease postgres "$PG" case=$c expect=none
+            run nodelease sqlserver "$MS" case=$c expect=none
+            run nodelease sqlserver "$MS" case=$c rcsi=0 expect=none
+            run nodelease mysql "$MY" case=$c expect=none
           done
-          # The negatives that deadlock on SQL Server (experiments/K1b.NodeLease/README.md, Results).
-          run sqlserver "$MS" case=heartbeat rcsi=0 mutation=subquery expect=deadlock
-          run sqlserver "$MS" case=mutual rcsi=0 mutation=subquery expect=deadlock
-          run sqlserver "$MS" case=mutual mutation=rr expect=deadlock
-          run sqlserver "$MS" case=mutual rcsi=0 mutation=rr expect=deadlock
-          run sqlserver "$MS" case=heartbeats rcsi=0 mutation=membership expect=deadlock
-          # NL-C1 on the other engines: hold both owners' node records and force the mutual take.
-          run mysql "$MY" case=mutual mutation=rr-subquery expect=deadlock
-          run postgres "$PG" case=mutual mutation=share expect=deadlock
+          # The negatives that deadlock on SQL Server.
+          run nodelease sqlserver "$MS" case=heartbeat rcsi=0 mutation=subquery expect=deadlock
+          run nodelease sqlserver "$MS" case=mutual rcsi=0 mutation=subquery expect=deadlock
+          run nodelease sqlserver "$MS" case=mutual mutation=rr expect=deadlock
+          run nodelease sqlserver "$MS" case=mutual rcsi=0 mutation=rr expect=deadlock
+          run nodelease sqlserver "$MS" case=heartbeats rcsi=0 mutation=membership expect=deadlock
+          # The other engines: hold both owners' node records and force the mutual take.
+          run nodelease mysql "$MY" case=mutual mutation=rr-subquery expect=deadlock
+          run nodelease postgres "$PG" case=mutual mutation=share expect=deadlock
+          # A stale row refuses the whole fence, and overlapping commits queue instead of deadlocking.
+          for check in fence lockorder watchdog; do
+            run $check postgres "$PG" disposable=1
+            run $check sqlserver "$MS" disposable=1
+            run $check mysql "$MY" disposable=1
+          done
+          # The worker already holds the partition row: a cancelled commit frees it, and so does a killed process, but only
+          # when PostgreSQL checks for a lost connection.
+          run watchdog postgres "$PG" disposable=1 stage=owned-fence
+          run watchdog postgres "$PG" disposable=1 stage=owner-exit
+          run watchdog postgres "$PG" disposable=1 stage=owner-exit disconnect-check=off
+          run lockorder postgres "$PG" unordered=1
+          run locktimeout sqlserver "$MS"
+          run locktimeout mysql "$MY"
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
   # The commands in tools/ci/actor-foundation/engine-checks.json, each on its own database. `Plan` in ci.yml fails when a
   # command is in no list and no workflow.
   kernel-engine-checks:
-    name: Kernel nightly, engine checks
+    name: Engine nightly, engine checks
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -652,9 +640,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Native/Run/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
@@ -672,9 +660,9 @@ jobs:
         run: python3 tools/ci/engine_checks.py run
 
   # The workflow history chain runs birth, then restart and tenant in separate processes, on the store hosts use. One
-  # empty database per fence (prototypes/kernel-model/README.md).
+  # empty database per fence.
   kernel-postgres-history:
-    name: Kernel prototype nightly, PostgreSQL workflow history
+    name: Engine nightly, PostgreSQL workflow history
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -684,9 +672,6 @@ jobs:
       BIN: bin/Release/net10.0
       # Throwaway value for the job-scoped database service.
       PG_PASSWORD: kernel
-    defaults:
-      run:
-        working-directory: prototypes/kernel-model
     services:
       postgres:
         image: postgres:17
@@ -703,20 +688,20 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore ../../essentials/tests/ActorFoundation/Native/Run --locked-mode
-          dotnet build ../../essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
+          dotnet restore essentials/tests/ActorFoundation/Native/Run --locked-mode
+          dotnet build essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
 
       # Each run on its own new database, under both fences; a failed run fails the step at the end.
       - name: Root state, history, Park and tenant rules
@@ -735,7 +720,7 @@ jobs:
               echo "::group::${arguments[*]}"
               docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
               export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
-              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+              if ! dotnet "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
                 echo "::error::Run failed: ${arguments[*]}"
                 failed+=("${arguments[*]}")
               fi
@@ -763,7 +748,7 @@ jobs:
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
             export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
             read -ra arguments <<<"$run"
-            if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+            if ! dotnet "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
               echo "::error::Shipped format run failed: $run"
               failed+=("$run")
             fi
@@ -805,7 +790,7 @@ jobs:
                     if [ -n "$scenario" ]; then arguments+=("$scenario"); fi
                     ;;
                 esac
-                if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+                if ! dotnet "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
                   echo "::error::Qualified $check failed: $fence ${scenario}"
                   failed+=("$check/$fence${scenario:+/$scenario}")
                 fi
@@ -816,7 +801,7 @@ jobs:
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
   kernel-mysql:
-    name: Kernel prototype nightly, MySQL provider
+    name: Engine nightly, MySQL provider
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -827,7 +812,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: prototypes/kernel-model
     services:
       mysql:
         image: mysql:8.4
@@ -843,17 +827,17 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: prototypes/kernel-model/global.json
+          global-json-file: global.json
       - uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EngineRun/packages.lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-kernel-prototype-nuget-
+            ${{ runner.os }}-engine-nuget-
       - name: Build provider runners
         id: build
         run: |
-          for project in ../../essentials/tests/ActorFoundation/Store/EntityFramework ef/Kernel.Ef.Run; do
+          for project in essentials/tests/ActorFoundation/Store/EntityFramework essentials/tests/ActorFoundation/Store/EngineRun; do
             dotnet restore "$project" --locked-mode
             dotnet build "$project" -c Release --no-restore
           done
@@ -867,7 +851,7 @@ jobs:
           for writer in ef owned; do
             for fence in checked-fence fence-in-batch; do
               for run in semantic stalled-commit pooled-session; do
-                dotnet "../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
+                dotnet "essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
               done
             done
           done
@@ -882,7 +866,7 @@ jobs:
           failed=0
           for fence in checked batch; do
             log="$RUNNER_TEMP/kernel-mysql-stress-$fence.log"
-            dotnet "ef/Kernel.Ef.Run/$BIN/Kernel.Ef.Run.dll" x stress mysql "$db" commit=owned "fence=$fence" seconds=40 messages=5000 | tee "$log" || failed=1
+            dotnet "essentials/tests/ActorFoundation/Store/EngineRun/$BIN/Kernel.Ef.Run.dll" stress mysql "$db" commit=owned "fence=$fence" seconds=40 messages=5000 | tee "$log" || failed=1
             if ! grep -Eq '^SUMMARY .*\| kills [1-9][0-9]* \|' "$log"; then
               echo "::error::No worker sessions were disconnected under fence=$fence"
               failed=1
@@ -949,7 +933,7 @@ jobs:
 
   alert:
     name: Alert on a red main
-    needs: [kernel-prototype-nightly, kernel-prototype-nightly-4096, kernel-node-leases, kernel-engine-checks, kernel-postgres-history, kernel-mysql, engine-host-postgres]
+    needs: [engine-nightly, engine-nightly-4096, kernel-node-leases, kernel-engine-checks, kernel-postgres-history, kernel-mysql, engine-host-postgres]
     if: ${{ failure() && !cancelled() && github.event_name == 'schedule' }}
     permissions:
       contents: read

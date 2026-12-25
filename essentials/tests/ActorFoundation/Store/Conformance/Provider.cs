@@ -76,7 +76,7 @@ public abstract class ProvidedStore : IAsyncDisposable
     public virtual Func<int, Task>? CutPartitionRows => null;
 
     /// <summary>
-    /// K1b: delete a process's node record, as a store holding a partition row whose owner has no node record would
+    /// Delete a process's node record, as a store holding a partition row whose owner has no node record would
     /// have it; null when the provider cannot.
     /// </summary>
     public virtual Func<string, Task>? DeleteNodeRecord => null;

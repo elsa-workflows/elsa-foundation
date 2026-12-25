@@ -26,7 +26,7 @@ public sealed class NodeEntity
     public string ReadableMessageProtocol { get; set; } = "";
     public string ReadableJournalCodec { get; set; } = "";
     public long SeenAt { get; set; }        // database time of the last heartbeat
-    public long LeaseUntil { get; set; }    // K1b, the node lease: database time until which no other process may take this one's partitions
+    public long LeaseUntil { get; set; }    // The node lease: database time until which no other process may take this one's partitions
 }
 
 public sealed class InstanceEntity
@@ -168,7 +168,7 @@ public class KernelDb : DbContext
     {
         optionsBuilder.ReplaceService<IComparer<IReadOnlyModificationCommand>, SendOrderComparer>();
         optionsBuilder.ReplaceService<IModelCacheKeyFactory, KernelModelCacheKeyFactory>();
-        // D5 (K1), ENGINES.md E7: SQL Server's and MySQL's providers put at most 42 statements in one command unless told,
+        // SQL Server's and MySQL's providers put at most 42 statements in one command unless told,
         // so a flush of 100 instances was several round trips. The store tells them 1,000, as the cost runs do; a context
         // that sets its own MaxBatchSize keeps it.
         if (optionsBuilder.Options.Extensions.OfType<RelationalOptionsExtension>().FirstOrDefault() is { MaxBatchSize: null } relational &&
@@ -259,7 +259,7 @@ public class KernelDb : DbContext
             e.ToTable("elsa_engine_subscription");
             e.HasKey(s => new { s.Key, s.Actor, s.Wait });
             if (HoldsRoots) e.Ignore(s => s.Start);
-            // Merge with round 3, as ENGINES.md E8: a terminate deletes every wait of its instance. Without an index that
+            // A terminate deletes every wait of its instance. Without an index that
             // statement scans the table, and on InnoDB under REPEATABLE READ locks every row and gap of it.
             e.HasIndex(s => s.Actor);
         });
@@ -267,7 +267,7 @@ public class KernelDb : DbContext
         {
             e.ToTable("elsa_engine_journal");
             e.HasKey(j => new { j.Partition, j.Position });
-            e.HasIndex(j => new { j.Partition, j.Actor });     // a delete removes its instance's rows: E8, as above
+            e.HasIndex(j => new { j.Partition, j.Actor });     // a delete removes its instance's rows, as above
         });
         if (HoldsRoots)
         {
@@ -301,7 +301,7 @@ public class KernelDb : DbContext
 
 /// <summary>
 /// The storage interface on Entity Framework Core, for PostgreSQL and SQLite, and with an <see cref="Engine"/> for SQL Server and MySQL.
-/// Since round 5 B the commit is the store's own SQL by default (EfStore.Owned.cs, COMMIT-SQL.md): the fence first, then every
+/// The commit is the store's own SQL by default (EfStore.Owned.cs): the fence first, then every
 /// row with its count checked, in one command per round trip; <see cref="CommitSql"/> chooses, and
 /// <c>CommitSql.EntityFramework</c> keeps the path described here as the reference. On that path a commit is: the fence,
 /// checked; then one SaveChanges with everything else; then COMMIT. With the fence in the batch it rides in the SaveChanges as
@@ -314,9 +314,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public Func<long>? FoundationClock => null;
 
     /// <summary>
-    /// Whether the fence rides in the batch. The default is in the batch on every engine (decided 12 November; SQL Server
-    /// 16 November, for the owned commit: ENGINES.md E9; with <c>CommitSql.EntityFramework</c> SQL Server keeps the checked
-    /// fence). The checked fence stays selectable.
+    /// Whether the fence rides in the batch. The default is in the batch on every engine (with
+    /// <c>CommitSql.EntityFramework</c> SQL Server keeps the checked fence). The checked fence stays selectable.
     /// </summary>
     private bool _windowInstalled;
     public bool PhysicalRetirementAvailable => true;
@@ -328,10 +327,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// <summary>MUTATION, for the stress test only: the fence statement loses its epoch and position conditions.</summary>
     public bool Unfenced { get; init; }
 
-    /// <summary>MUTATION, to reproduce ENGINES.md E1 (MONGO.md M5): a definite error is reported as definite even when the fence in the batch did not match.</summary>
+    /// <summary>MUTATION: a definite error is reported as definite even when the fence in the batch did not match.</summary>
     public bool DefiniteBeatsFence { get; init; }
 
-    /// <summary>How often E1 turned a key violation into "the fence matched nothing". For the stress test's report.</summary>
+    /// <summary>How often the store turned a key violation into "the fence matched nothing". For the stress test's report.</summary>
     public int KeyViolationsAsFence => _keyViolationsAsFence;
     private int _keyViolationsAsFence;
 
@@ -384,7 +383,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     /// <summary>
     /// Creates the tables and the partition rows. The number of partitions is fixed here; by default the 1,024 virtual
-    /// partitions (K1 slice 7), each with its own fence row, on a server database and on SQLite. Opening a database that
+    /// partitions, each with its own fence row, on a server database and on SQLite. Opening a database that
     /// has its rows already checks the count, and refuses another (definite).
     /// </summary>
     public async Task CreateAsync(int? partitions = null)
@@ -402,7 +401,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         }
         if (Engine is not null) await Engine.CreatedAsync(db, default);
         // The count is fixed when the database is created: one opened at another count would address partitions with no
-        // row, or leave some unserved. Nothing is migrated (K1 slice 7; no data exists before release): recreate it. The
+        // row, or leave some unserved. Nothing is migrated (no data exists before release): recreate it. The
         // rows are written in one SaveChanges, one transaction, so an open cut short leaves all of them or none.
         if (await db.Partitions.CountAsync() is var rows and > 0)
         {
@@ -479,7 +478,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             ? batch with{Turns=batch.Turns.Select(t=>t.Row is {} r?t with{Instance=r.Id}:t).ToArray()}:batch;
         CreationProtocol.RejectUnsupported(qualification, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
-        // FINDINGS 25.2 (M6): subscriptions are idempotent. The change tracker writes them as rows, so subscribing what is
+        // Subscriptions are idempotent. The change tracker writes them as rows, so subscribing what is
         // there is a key violation and unsubscribing what is not is a count that does not match. A commit whose first
         // count that does not match is on a wait, or that subscribes anything and fails with a definite error while the
         // fence holds (a key violation may be a wait that is there), is sent once more with its subscriptions as
@@ -532,7 +531,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             catch (Exception e)
             {
                 var failure = Classify(e);
-                // ENGINES.md E1, MONGO.md M5. With the fence in the batch the rows are sent before the fence is checked, so an
+                // With the fence in the batch the rows are sent before the fence is checked, so an
                 // owner that is behind collides with its successor's rows first and is told "duplicate key" (PK_elsa_engine_journal, or a
                 // derived message id). A fence that did not match wins over every other error of the batch: a failure that
                 // says the batch did not happen (definite, or a deadlock victim) is reported as such only while the fence
@@ -613,7 +612,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             if(turn.Expected is null)db.InsertAliasGuards.Add(turn.Row.Id);
         }
         RequireOrdinaryJournals(db, batch, root);
-        db.Database.AutoSavepointsEnabled = false;      // ENGINES.md E4: SAVEPOINT and RELEASE were two more round trips per commit on PostgreSQL
+        db.Database.AutoSavepointsEnabled = false;      // SAVEPOINT and RELEASE were two more round trips per commit on PostgreSQL
         await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
         if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(batch.Lease), cancellationToken);
@@ -735,10 +734,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             foreach (var ((key, instance, wait), there) in waits)
                 await db.Database.ExecuteSqlRawAsync(there ? Engine?.SubscribeIfAbsent ?? SubscribeIfAbsent : Q(Unsubscribing), [key, instance, wait, batch.Partition], cancellationToken);
 
-        // Merge with round 3: the set-based deletes of a terminate and a delete have no keys to track, so they are
+        // The set-based deletes of a terminate and a delete have no keys to track, so they are
         // statements of their own, one round trip each and only in a commit that has them. They come after the batch,
-        // so that with the fence in the batch they run only once the fence has held (E1: a stale owner is told "not
-        // landed" before it touches anything else), and with either fence they lock after the partition row (E9).
+        // so that with the fence in the batch they run only once the fence has held (a stale owner is told "not
+        // landed" before it touches anything else), and with either fence they lock after the partition row.
         foreach (var turn in batch.Turns)
         {
             if (turn.Unsubscribe)       // ended by force: its waits go, whatever they are

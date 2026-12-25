@@ -5,7 +5,7 @@
     <AssemblyName>Kernel.Ef.Conformance</AssemblyName>
     <NoWarn>$(NoWarn);EF1002</NoWarn>
     <ServerGarbageCollection>true</ServerGarbageCollection>
-    <!-- ENGINES.md E2: Microsoft.Data.SqlClient refuses to open a connection in invariant-globalization mode. -->
+    <!-- Microsoft.Data.SqlClient refuses to open a connection in invariant-globalization mode. -->
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>

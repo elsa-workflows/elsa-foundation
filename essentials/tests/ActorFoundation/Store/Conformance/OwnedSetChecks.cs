@@ -1,7 +1,7 @@
 namespace Kernel.Store.Conformance;
 
 /// <summary>
-/// K1: ownership by a set of virtual partitions, each with its own fence row, epoch, position and journal. A commit
+/// Ownership by a set of virtual partitions, each with its own fence row, epoch, position and journal. A commit
 /// over several of them fences k rows, locked in ascending partition id, and lands all or nothing. Skipped on a store
 /// without <see cref="IKernelStore.OwnedSetsAvailable"/>.
 /// </summary>
@@ -183,7 +183,7 @@ internal static class OwnedSetChecks
     }
 
     /// <summary>
-    /// The count is fixed when the database is created (K1 slice 7). A database of 64 partitions opened at the default
+    /// The count is fixed when the database is created. A database of 64 partitions opened at the default
     /// 1,024 would address partitions 64 to 1,023, which have no row, so it is refused, definitely, naming both counts.
     /// Nothing is migrated: no data exists before release, so a database is recreated.
     /// </summary>
@@ -280,7 +280,7 @@ internal static class OwnedSetChecks
         Context.Equal("0 2 7", string.Join(" ", Ids(b)), "b's take leaves out a's partitions");
 
         // A set poll merges its partitions in the store's sequence. Mongo's comes from each partition's clock in
-        // milliseconds (MONGO.md), so two adds to two partitions in one millisecond tie and may come in either order; the
+        // milliseconds, so two adds to two partitions in one millisecond tie and may come in either order; the
         // contract orders across partitions only to the store's tick, so these adds are a few milliseconds apart.
         foreach (var (id, p) in new[] { ("m6", 6), ("m2", 2), ("m1", 1), ("m4", 4), ("n1", 1) })
         {

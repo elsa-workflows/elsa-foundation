@@ -1,7 +1,7 @@
 namespace Kernel.Sim;
 
 /// <summary>
-/// K1b slice 4a: the Worker under the node lease, on the in-memory store with a clock the check moves.
+/// The Worker under the node lease, on the in-memory store with a clock the check moves.
 /// The guard (decisions, "The local lease guard"): one deadline, the latest send time plus the lease over the heartbeats
 /// and takes whose reply came within their send time plus the lease; a commit renews nothing; a late reply restarts
 /// nothing. The heartbeat's answer (ownership and fencing, "The node's heartbeat"): a partition held at the send that the
@@ -47,7 +47,7 @@ internal static class NodeLeaseChecks
         await WatchdogAsksAFailedPolicyAgain(check);
     }
 
-    // K1b slice 5b, the watchdog: p's commit is stuck on a live connection. At twice the lease since it was sent the
+    // The watchdog: p's commit is stuck on a live connection. At twice the lease since it was sent the
     // watchdog closes that call's connection (its token); a call that aborts on it ends, and the process lives on. One whose
     // client never resumes is still in flight a third of a lease later: then, and only then, the process ends. The commit
     // lands and its reply is stuck, so its outcome is unknown; that the server rolls an open transaction back is K4's.
@@ -585,7 +585,7 @@ internal static class NodeLeaseChecks
     private static Worker Owner(IKernelStore store, int[] partitions, Func<long> clock) =>
         new("p", partitions, store, new WorkflowInstance([new Counter()]), new WorkerOptions { Monotonic = clock, Partitions = partitions.Length, Flaws = Flaws });
 
-    /// <summary>K1b slice 6a: the mutation these witnesses run under (sim --node-lease-mutations); None otherwise.</summary>
+    /// <summary>The mutation these witnesses run under (sim --node-lease-mutations); None otherwise.</summary>
     internal static Flaw Flaws { get; set; }
 
     private static async Task<Worker.HeartbeatSent> Beat(InMemoryStore store, Worker worker, Func<NodeBeat, NodeBeat>? alter = null)

@@ -7,7 +7,7 @@ namespace Kernel.Durable;
 /// An actor's row. The durable layer's part: <c>Revision</c>, <c>State</c> (opaque), <c>StateVersion</c>, <c>History</c> and
 /// <c>Jobs</c>, the keys of the background jobs in flight. The workflow instance's part (layer 3): <c>Model</c>,
 /// <c>Definition</c>, <c>Status</c>, <c>Parent</c>, <c>Fault</c>, <c>Suspended</c> and <c>Children</c>, the instances it started
-/// that have not finished. One row, so one write per commit: a seam leak (FINDINGS section 24). JSON arrays or null.
+/// that have not finished. One row, so one write per commit. JSON arrays or null.
 /// <c>PendingStart</c> is the durable owner's initial delivery ID only while its first authored work remains held.
 /// </summary>
 public sealed record InstanceRow(string Id, string Model, string Definition, InstanceStatus Status, string State, long Revision, string? Parent, string? Fault = null, string? Jobs = null, History History = History.Full, bool Suspended = false, string? Children = null, int StateVersion = 1, string? CommitTimes = null,
@@ -135,7 +135,7 @@ public sealed record Lease(long Epoch, long Position, long Now)
 }
 
 /// <summary>
-/// One virtual partition as its owner holds it (K1, ownership by a set of virtual partitions): the epoch of the take
+/// One virtual partition as its owner holds it (ownership by a set of virtual partitions): the epoch of the take
 /// and the position the owner believes the partition is at. Each virtual partition has its own fence row, epoch,
 /// position and journal, keyed (virtual partition, position).
 /// </summary>
@@ -161,7 +161,7 @@ internal interface IOwnerPollLookups
 public sealed record OwnedEpoch(int Partition, long Epoch);
 
 /// <summary>
-/// The node heartbeat's answer (K1b): the partitions this node owns, in ascending id; the database time of the renewal,
+/// The node heartbeat's answer: the partitions this node owns, in ascending id; the database time of the renewal,
 /// so the node lease runs until <c>Now</c> plus the lease; and the membership, read after the renewal outside its transaction.
 /// </summary>
 public sealed record NodeBeat(IReadOnlyList<OwnedEpoch> Owned, long Now, Cluster Cluster);
@@ -176,7 +176,7 @@ internal enum ParkKeepReason { Consumed, Arrived, Selected }
 /// raw deletion; otherwise <c>Row</c> must be the canonical retirement marker with a non-null deletion journal. Both remove positive journal history;
 /// the delete's own journal item records removal. Missing actors never acquire a default revision.
 /// <c>Unsubscribe</c> deletes every subscription of the instance: it was ended by force and the kernel holds no list of them.
-/// <c>Subscribed</c> and <c>Unsubscribed</c> are idempotent (FINDINGS 25.2): a wait that is there already stays one wait,
+/// <c>Subscribed</c> and <c>Unsubscribed</c> are idempotent: a wait that is there already stays one wait,
 /// and removing one that is not there changes nothing; neither is a count that does not match. Within a turn its
 /// subscribes apply before its unsubscribes.
 /// </summary>
@@ -444,7 +444,7 @@ public interface IKernelStore : IMembership
     bool SupportsJobTrialClear => false;
 
     /// <summary>
-    /// K1b, the node lease ("The partition record" and "The node's heartbeat" in ownership-and-fencing.md). The lease is
+    /// The node lease ("The partition record" and "The node's heartbeat" in ownership-and-fencing.md). The lease is
     /// the node record, <c>Nodes (Id, SeenAt, LeaseUntil)</c> in database time, and covers every partition its process
     /// owns. A take accepts a free partition, one whose owner's node record is missing or has <c>LeaseUntil</c> before
     /// database time, or a retake by the recorded owner. The take reads the owners' node records with a plain read that
@@ -467,7 +467,7 @@ public interface IKernelStore : IMembership
     ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This store keeps no node lease.");
 
-    /// <summary>The partitions the database was created with (K1 slice 7), or null when the store does not say.</summary>
+    /// <summary>The partitions the database was created with, or null when the store does not say.</summary>
     ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<int?>(null);
 
     /// <summary>
@@ -506,7 +506,7 @@ public interface IKernelStore : IMembership
         throw new NotSupportedException("This store does not retake a partition at an epoch.");
 
     /// <summary>
-    /// The retake, deciding as the one above. With <paramref name="countDeaths"/> (K1b, #4837: a pending partition retaken
+    /// The retake, deciding as the one above. With <paramref name="countDeaths"/> (#4837: a pending partition retaken
     /// after the guard expired) a successful retake is a death: in the same transaction every message on trial at the
     /// previous epoch and not done gets one more attempt, as a take from an expired owner counts it. Without it, it is the
     /// retake above. There is no set form: a pending row is still this node's at the epoch it held, so a set take would
