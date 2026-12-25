@@ -182,16 +182,20 @@
 
 .topbar:has(> .studio-icon-button) { padding-left: var(--studio-space-3); }
 
+/* Where the page is outranks the search field, which gives up its width first. */
 .topbar-location {
   display: flex;
   min-width: 0;
-  flex: 1 1 0;
   align-items: center;
   gap: var(--studio-space-2);
   color: var(--studio-text-muted);
 }
 
-.topbar-area { white-space: nowrap; }
+.topbar-area {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .topbar-breadcrumbs { min-width: 0; }
 .topbar-breadcrumbs:empty { display: none; }
@@ -224,10 +228,13 @@
 
 .topbar-actions {
   display: flex;
-  min-width: 0;
+  flex: 1 0 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--studio-space-1);
 }
+
+.topbar-actions > :not(.shell-search) { flex: none; }
 
 .topbar-actions > :is(a, button:not(.shell-search)) {
   display: inline-flex;
@@ -251,10 +258,10 @@
 
 .shell-search {
   display: flex;
-  width: 240px;
-  min-width: 32px;
+  min-width: 34px;
   height: 32px;
-  flex: 0 1 auto;
+  flex: 0 1 240px;
+  container-type: inline-size;
   align-items: center;
   gap: var(--studio-space-2);
   margin-right: var(--studio-space-2);
@@ -271,6 +278,11 @@
 
 .shell-search:hover { border-color: var(--studio-accent); }
 .shell-search > svg { flex: 0 0 auto; }
+
+/* Too narrow for its text, the field is an icon button. */
+@container (max-width: 110px) {
+  .shell-search > :is(span, kbd) { display: none; }
+}
 
 .shell-search > span {
   flex: 1;
@@ -315,16 +327,51 @@
 
 .shell-search-dialog li[aria-selected="true"] { background: var(--studio-accent-soft); }
 .shell-search-dialog :is(small, p) { color: var(--studio-text-muted); }
-.shell-search-dialog p { margin: var(--studio-space-2) 0 0; }
-.shell-search-dialog p:empty { display: none; }
+
+/* The message takes the place of the list, so the dialog keeps its size. */
+.shell-search-dialog ul:empty, .shell-search-dialog p:empty { display: none; }
+
+.shell-search-dialog p {
+  height: min(50dvh, 420px);
+  margin: var(--studio-space-3) 0 0;
+}
+
+.shell-skip-link {
+  position: absolute;
+  z-index: 20;
+  top: var(--studio-space-2);
+  left: var(--studio-space-2);
+  padding: var(--studio-space-2) var(--studio-space-3);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-xl);
+  color: var(--studio-text);
+}
+
+.shell-skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
 
 @media (max-width: 1024px) {
-  .shell-search { width: 160px; }
+  .shell-search { flex-basis: 160px; }
   .shell-search > kbd { display: none; }
 }
 
 @media (pointer: coarse) {
   .shell-pages a, .shell-search-dialog li { min-height: 44px; }
+  .topbar-actions > :is(a, button, button:not(.shell-search)) { height: 44px; }
+}
+
+/* Forced colors drop the backgrounds that mark the current and the selected item. */
+@media (forced-colors: active) {
+  .shell-area-button[aria-current], .shell-pages a[aria-current="page"], .shell-search-dialog li[aria-selected="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .shell-pages a[aria-current="page"] > svg, .shell-search-dialog li[aria-selected="true"] > small { color: inherit; }
 }
 
 /* A phone has one bar for the areas, under the thumb. The areas' pages open above it. */
@@ -339,12 +386,12 @@
     grid-template-rows: minmax(0, 1fr) auto var(--shell-area-bar-height);
   }
 
-  .main-frame { grid-row: 1; }
+  .main-frame { grid-area: 1 / 1; }
   .studio-shell > .bottom-panel { grid-row: 2; }
   .studio-shell > .bottom-panel.maximized { grid-row: 1 / -1; }
 
   .shell-navigation {
-    grid-row: 3;
+    grid-area: 3 / 1;
     min-width: 0;
   }
 
@@ -411,14 +458,12 @@
   .topbar-actions { gap: 0; }
 
   .topbar-actions > :is(a, button, button:not(.shell-search)) {
-    width: auto;
-    min-width: 40px;
+    flex: none;
+    width: 40px;
     height: 44px;
     justify-content: center;
     margin: 0;
     border: 0;
     background: transparent;
   }
-
-  .shell-search > span { display: none; }
 }

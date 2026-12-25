@@ -242,6 +242,15 @@
   font-size: 11px;
 }
 
+@media (pointer: coarse) {
+  .studio-workspace-menu-item { min-height: 44px; }
+  .studio-workspace-menu-item kbd { display: none; }
+}
+
+@media (max-width: 640px) {
+  .studio-workspace-tab-menu > svg { display: none; }
+}
+
 /* The active panel lays its screen out as a direct child of the content area, so route pages keep
    their full-bleed and scrolling rules. */
 .studio-workspace-panel:not([hidden]) {

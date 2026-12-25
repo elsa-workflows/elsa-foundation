@@ -122,7 +122,7 @@ describe("workspace tab strip", () => {
 describe("workspace tab menu", () => {
   function renderMenu(menuTabs: WorkspaceTabView[], activeId: string) {
     const buttonRef = React.createRef<HTMLButtonElement>();
-    const props = { onActivate: vi.fn(), onNewTab: vi.fn(), onCloseOthers: vi.fn(), onCloseAll: vi.fn() };
+    const props = { onActivate: vi.fn(), onNewTab: vi.fn(), onClose: vi.fn(), onCloseOthers: vi.fn(), onCloseAll: vi.fn() };
     flushSync(() => root.render(<WorkspaceTabMenu buttonRef={buttonRef} tabs={menuTabs} activeId={activeId} {...props} />));
     flushSync(() => buttonRef.current!.click());
     return props;
@@ -138,6 +138,12 @@ describe("workspace tab menu", () => {
     flushSync(() => radios[1].click());
     expect(props.onActivate).toHaveBeenCalledWith("b");
     expect(document.activeElement).toBe(container.querySelector('[aria-label="All tabs (3)"]'));
+  });
+
+  it("closes the active tab, also a pinned one, where there is no strip", () => {
+    const props = renderMenu(tabs.map(tab => ({ ...tab, pinned: true })), "b");
+    flushSync(() => item("Close tab").click());
+    expect(props.onClose).toHaveBeenCalledWith("b");
   });
 
   it("is where the first extra tab is opened, and offers no close for tabs that stay", () => {

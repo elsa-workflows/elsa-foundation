@@ -80,6 +80,7 @@ function PageSearchDialog({ areas, links, onNavigate, onClose }: PageSearchProps
       <input ref={inputRef} type="text" role="combobox" aria-label="Page" aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={results.length > 0 ? `${listId}-${activeIndex}` : undefined} placeholder="Search or jump to…" autoComplete="off" value={query}
         onChange={event => { setQuery(event.target.value); setActiveIndex(0); }} onKeyDown={moveOrOpen} />
+      <p role="status">{results.length === 0 ? `No page matches "${query.trim()}".` : null}</p>
       <ul ref={listRef} id={listId} role="listbox" aria-label="Pages">
         {results.map((page, index) => (
           <li key={page.id} id={`${listId}-${index}`} role="option" aria-selected={index === activeIndex} onPointerMove={() => setActiveIndex(index)} onClick={() => openPage(page)}>
@@ -88,7 +89,6 @@ function PageSearchDialog({ areas, links, onNavigate, onClose }: PageSearchProps
           </li>
         ))}
       </ul>
-      <p role="status">{results.length === 0 ? `No page matches "${query.trim()}".` : null}</p>
     </StudioDialog>
   );
 }

@@ -31,12 +31,13 @@ export interface WorkspaceTabMenuProps {
   activeId: string;
   onActivate(id: string): void;
   onNewTab(): void;
+  onClose(id: string): void;
   onCloseOthers(id: string): void;
   onCloseAll(): void;
 }
 
 /** Lists the open tabs in the top bar, where it is also available when there is no strip. */
-export function WorkspaceTabMenu({ buttonRef, tabs, activeId, onActivate, onNewTab, onCloseOthers, onCloseAll }: WorkspaceTabMenuProps) {
+export function WorkspaceTabMenu({ buttonRef, tabs, activeId, onActivate, onNewTab, onClose, onCloseOthers, onCloseAll }: WorkspaceTabMenuProps) {
   const [open, setOpen] = useState(false);
   return <>
     <button ref={buttonRef} type="button" className="studio-workspace-tab-menu" aria-label={`All tabs (${tabs.length})`} title="All tabs"
@@ -47,6 +48,7 @@ export function WorkspaceTabMenu({ buttonRef, tabs, activeId, onActivate, onNewT
     <WorkspaceMenu anchorRef={buttonRef} open={open} label="All tabs" items={[
       ...tabs.map(tab => ({ id: `tab-${tab.id}`, label: `${tabLabel(tab)}${tab.guarded ? " (unsaved changes)" : ""}`, checked: tab.id === activeId, onSelect: () => onActivate(tab.id) })),
       { id: "new", label: "New tab", hint: workspaceShortcuts.newTab, onSelect: onNewTab },
+      { id: "close", label: "Close tab", hint: workspaceShortcuts.closeTab, onSelect: () => onClose(activeId) },
       { id: "close-others", label: "Close other tabs", disabled: tabs.every(tab => tab.id === activeId || tab.pinned), onSelect: () => onCloseOthers(activeId) },
       { id: "close-all", label: "Close all tabs", disabled: tabs.every(tab => tab.pinned), onSelect: onCloseAll }
     ]} onClose={() => {

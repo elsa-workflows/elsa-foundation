@@ -14,6 +14,19 @@
   font-weight: 600;
 }
 
+/* The avatar keeps its size; a finger gets the usual target around it. */
+@media (pointer: coarse) {
+  .user-menu-button { position: relative; }
+
+  .user-menu-button::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  .user-menu-content .user-menu-item { min-height: 44px; }
+}
+
 .user-menu-button:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;

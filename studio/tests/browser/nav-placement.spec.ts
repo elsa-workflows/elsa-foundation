@@ -96,3 +96,24 @@ test("a phone's top bar leads back to the page above", async ({ page }) => {
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
+
+for (const width of [720, 768, 1025]) {
+  test(`the search field leaves room for the way back at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/studio-shell.html?composition=sequence");
+    const back = page.locator(".topbar").getByRole("link", { name: "Definitions", exact: true });
+    expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const search = (await page.getByRole("button", { name: "Search or jump to a page", exact: true }).boundingBox())!;
+    const link = (await back.boundingBox())!;
+    expect(link.x + link.width).toBeLessThanOrEqual(search.x);
+  });
+}
+
+test("the skip link moves past the navigation", async ({ page }) => {
+  await page.goto("/?mode=nav-placement");
+  await expect(areas(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+});

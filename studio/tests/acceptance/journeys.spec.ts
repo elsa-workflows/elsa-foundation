@@ -428,6 +428,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(page.locator('.studio-toast-live[aria-live="polite"]')).toContainText(`Connection 'qa-${stamp}' created.`);
   await page.getByRole("button", { name: "Expand bottom panel", exact: true }).click();
   await page.getByRole("button", { name: "Maximize bottom panel", exact: true }).click();
+  await expect.poll(async () => (await page.getByRole("region", { name: "Bottom panel", exact: true }).boundingBox())?.width).toBe(page.viewportSize()!.width);
   await expect(confirmation).toBeVisible();
   await expect.poll(() => toastHost.evaluate(host => {
     const stack = host.getBoundingClientRect();

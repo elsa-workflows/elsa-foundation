@@ -438,6 +438,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
             activeId={workspace.state.activeId}
             onActivate={workspace.activate}
             onNewTab={openNewTab}
+            onClose={workspace.close}
             onCloseOthers={workspace.closeOthers}
             onCloseAll={workspace.closeAll}
           />

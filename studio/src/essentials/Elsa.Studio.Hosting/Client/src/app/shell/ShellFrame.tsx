@@ -1,5 +1,5 @@
 import { StudioIconButton, StudioShellBreadcrumbTarget } from "@elsa-workflows/studio-ui";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { CircleHelp, ExternalLink, Github, PanelLeftClose, PanelLeftOpen, Shield } from "lucide-react";
 import type { StudioNavigationContribution, StudioPanelContribution } from "../../sdk";
 import { findNavigationLocation, getNavigationAreas, hasPageList } from "../navigation/areas";
@@ -43,6 +43,7 @@ export function ShellFrame({
 }: ShellFrameProps) {
   const [collapsed, setCollapsed] = useState(() => window.localStorage.getItem(pageListCollapsedStorageKey) === "true");
   const [breadcrumbTarget, setBreadcrumbTarget] = useState<HTMLDivElement | null>(null);
+  const contentId = useId();
   const phone = useMediaQuery(phoneQuery);
   const compact = useMediaQuery(compactQuery);
   const accessible = filterAccessibleNavigation(navigation, useShellNavigationAccess(enabledFeatures));
@@ -84,6 +85,7 @@ export function ShellFrame({
 
   return (
     <div className="studio-shell">
+      <a className="shell-skip-link" href={`#${contentId}`} onClick={skipToContent}>Skip to content</a>
       <ShellNavigation areas={areas} currentAreaId={areaId} currentItemId={itemId} docked={!compact && !collapsed}
         account={phone ? undefined : accountAction} onNavigate={onNavigate} />
       <div className="main-frame">
@@ -91,7 +93,7 @@ export function ShellFrame({
         <h1 className="shell-title">{title}</h1>
         {phone ? null : topbar}
         {tabStrip}
-        <main className="content" ref={contentRef}>
+        <main id={contentId} className="content" ref={contentRef}>
           {/* On a phone the top bar scrolls away with the page, which leaves the area bar as the only fixed bar. */}
           {phone ? topbar : null}
           <StudioShellBreadcrumbTarget.Provider value={breadcrumbTarget}>{children}</StudioShellBreadcrumbTarget.Provider>
@@ -112,6 +114,15 @@ function getBrandingLinks(branding: ReturnType<typeof getStudioBranding>) {
       ? { label: "Privacy", href: branding.privacyUrl, icon: Shield }
       : { label: "Documentation", href: "https://docs.elsaworkflows.io", icon: ExternalLink }] : [])
   ];
+}
+
+/** The content takes focus only for this jump, so that clicking a page's background keeps leaving focus alone. */
+function skipToContent(event: React.MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+  const content = document.getElementById(event.currentTarget.hash.slice(1))!;
+  content.tabIndex = -1;
+  content.focus();
+  content.addEventListener("blur", () => content.removeAttribute("tabindex"), { once: true });
 }
 
 /**
