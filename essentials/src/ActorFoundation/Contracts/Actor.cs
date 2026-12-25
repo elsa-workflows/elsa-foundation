@@ -27,7 +27,7 @@ public sealed record StartSpec(
     IReadOnlyDictionary<string, string>? Labels = null)
 {
     /// <summary>
-    /// When set, a tenant has at most one root with this key that has not ended. A start is refused with
+    /// When set, a tenant has at most one actor with this key that has not ended. A start is refused with
     /// <see cref="RefusalReason.AlreadyRunning"/> while there is one.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -161,6 +161,13 @@ internal static partial class RootEventStarts
             throw RowsChanged();
     }
 
+    /// <summary>Removes a start that may not create its workflow.</summary>
+    internal static async Task DropAsync(KernelDb db, string tenant, string id, CancellationToken token)
+    {
+        await using var engine = EngineDialect.For(db).Open(db);
+        await engine.Set<EventStartTargetEntity>().Where(row => row.Tenant == tenant && row.Id == id && row.Reference == null).ExecuteDeleteAsync(token);
+    }
+
     // The id of a start comes from its event, and an event is delivered once. So a deleted start cannot come back, and an attempt on it is refused.
     internal static async Task<int> PruneSettledAsync(KernelDb db, string tenant, CancellationToken token)
     {

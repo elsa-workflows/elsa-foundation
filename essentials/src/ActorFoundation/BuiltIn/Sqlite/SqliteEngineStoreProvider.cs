@@ -55,6 +55,9 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(BoundScope scope, ActorRef actor, string issuance,
             CancellationToken token) => Foundation.ConfirmChildBirthAsync(scope, actor, issuance, token);
 
+        public Task<ActorRef?> ClaimExclusiveKeyAsync(BoundScope scope, ActorRef actor, string exclusiveKey, CancellationToken token) =>
+            Foundation.ClaimExclusiveKeyAsync(scope, actor, exclusiveKey, token);
+
         public IEventStartAdmissions BindEventStarts(BoundScope scope) => Foundation.BindEventStarts(scope);
 
         public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) => Foundation.BindAuthoredStandaloneEvents(scope);

@@ -1416,7 +1416,8 @@ public sealed class KernelInstalledEventStartsTests
                     {
                         var storage = sp.GetRequiredService<KernelShellStorage>();
                         return new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(), Scope,
-                            Tenant, sp.GetRequiredService<KernelServing>().Capabilities, () => new PausableAdmissions(storage.BindEventStarts(Tenant), gate),
+                            Tenant, sp.GetRequiredService<KernelServing>().Capabilities, sp.GetRequiredService<WorkflowActivationStrategies>(),
+                            () => new PausableAdmissions(storage.BindEventStarts(Tenant), gate),
                             TimeProvider.System, sp.GetRequiredService<ILogger<KernelEventPublicationRelay>>(), retainsReceipts: true,
                             orderedScan: true);
                     }));

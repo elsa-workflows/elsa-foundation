@@ -122,6 +122,8 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
         Store.OpenOperatorsAsync(authorize, token);
     internal ValueTask<long> ReadClockAsync(CancellationToken token) => Store.ReadClockAsync(token);
     internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) => Store.BindAuthoredStandaloneEvents(scope);
+    internal Task<ActorRef?> ClaimExclusiveKeyAsync(BoundScope scope, ActorRef actor, string exclusiveKey, CancellationToken token) =>
+        Store.ClaimExclusiveKeyAsync(scope, actor, exclusiveKey, token);
     internal IEventStartAdmissions BindEventStarts(BoundScope scope) => Store.BindEventStarts(scope);
     internal IProtectedRootStarts BindPublishedStarts(BoundScope scope) => Store.BindPublishedStarts(scope);
     internal IPreparedRootStartHandoff BindPreparedStartQualification(BoundScope scope) => Store.BindPreparedStarts(scope);

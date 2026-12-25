@@ -13,6 +13,7 @@ using Elsa.Persistence.EntityFramework.HostMigration;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.Services.Values;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
@@ -32,6 +33,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan PeerPublicationRefreshInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ActivationRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan InlineSettlementBudget = TimeSpan.FromSeconds(5);
 
     private IEngineOwner? _owner;
@@ -120,6 +122,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             StepClock = clock,
             ServedWorkflow = serving.ServedWorkflow,
             PrepareChildStart = PrepareChildStartAsync,
+            ActivateChild = ActivateChildAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
         bool storesRuntimeData;
@@ -563,6 +566,34 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));
         // Attached Test Runs keep the trigger's existing mode for selections outside the persisted child modes.
         return (normalized, mode is PersistenceMode.Balanced or PersistenceMode.Durable ? mode.ToString() : null, null);
+    }
+
+    private async ValueTask<ActivityFault?> ActivateChildAsync(Workflow workflow, string? correlationId, ActorRef run, CancellationToken token)
+    {
+        string? key;
+        await using (var scope = await scopes.CreateAsyncScopeAsync(persistenceScope))
+        {
+            try { key = scope.ServiceProvider.GetRequiredService<WorkflowActivationStrategies>().GetExclusiveKey(workflow, correlationId); }
+            catch (WorkflowExecutableStartRejectedException refused) { return new("activation.correlation-id-required", refused.Message); }
+            // A run that is set aside before its first step cannot be resumed, so its parent would wait for ever.
+            catch (Exception error) { return new("activation.strategy-failed", error.Message); }
+        }
+        if (key is null) return null;
+        while (true)
+        {
+            try
+            {
+                return await storage.ClaimExclusiveKeyAsync(tenant, run, key, token) is { } active
+                    ? new("activation.already-running", $"The workflow did not run, because run '{active.Id}' is active and has the same activation strategy.")
+                    : null;
+            }
+            // An error would set the run aside, and after a lost answer it would hold its key until someone cancels it.
+            catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
+            {
+                logs.CreateLogger<KernelShellRuntime>().LogWarning(error, "The activation strategy of run {Run} will be checked again.", run.Id);
+                await Task.Delay(ActivationRetryDelay, clock, token);
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()
