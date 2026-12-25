@@ -188,7 +188,7 @@ public sealed class EfActivityDependencyProjectionUpdaterTests : IAsyncLifetime
         await using (var activities = database.Activities())
         {
             // That publication found no view to add its rows to.
-            activities.ActivityDefinitionVersionPublications.Add(Publication("published-meanwhile", "1.0.0", ActivityDefinitionVersionLifecycle.Active, definitionId: "other"));
+            activities.ActivityDefinitionVersionPublications.Add(Publication("published-meanwhile", "1.0.0", ActivityDefinitionVersionLifecycle.Active, definitionId: "other", directDependencyCount: 1));
             activities.ActivityDependencyEdges.Add(new() { Id = "edge", TenantId = Tenant, OwnerVersionId = "published-meanwhile", DependencyVersionId = OldVersionId, OccurrenceId = "occurrence", OwnerTemplateHash = "hash", DependencyTemplateHash = "hash" });
             await activities.SaveChangesAsync();
         }

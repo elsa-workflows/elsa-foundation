@@ -207,7 +207,8 @@ internal static class ActivityUpgradeFixtures
         ActivityDefinitionVersionLifecycle lifecycle,
         string? tenantId = Tenant,
         string definitionId = DependencyDefinitionId,
-        string? sourceDraftId = null) => new()
+        string? sourceDraftId = null,
+        int directDependencyCount = 0) => new()
     {
         Id = versionId,
         TenantId = tenantId,
@@ -223,7 +224,7 @@ internal static class ActivityUpgradeFixtures
         TemplateHash = $"hash-{versionId}",
         SourceReferenceId = $"source-{versionId}",
         ProviderFingerprint = "provider",
-        DirectDependencyCount = 0,
+        DirectDependencyCount = directDependencyCount,
         ClosedTemplateCount = 1,
         RuntimeRequirements = [],
         ResumeTargetCount = 0,

@@ -108,12 +108,13 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         var known = (current?.Items ?? []).ToLookup(x => OwnerKey(x.Owner));
         var items = everything ? [] : current!.Items.Where(x => x.Owner.Kind == "ActivityVersion").ToList();
         // A publication writes its own rows, unless the first view was still being made at that moment.
-        var published = (await ReadActivityVersionsAsync(everything ? null : current!.AsOf - Overlap, cancellationToken))
-            .Where(x => everything || !known.Contains(OwnerKey(x.Owner)))
-            .ToArray();
-        items.AddRange(published);
+        var published = everything
+            ? await activitiesDb.ActivityDependencyEdges.AsNoTracking().ToListAsync(cancellationToken)
+            : await ListEdgesWithoutRowsAsync(known, cancellationToken);
+        foreach (var edge in published)
+            items.Add(await ReadEdgeAsync(edge, cancellationToken));
         var owners = await ListOwnersAsync(cancellationToken);
-        var changed = everything || published.Length > 0 || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
+        var changed = everything || published.Count > 0 || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
 
         foreach (var (key, owner) in owners)
         {
@@ -160,37 +161,38 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         return owners.ToDictionary(x => OwnerKey(x.Reference));
     }
 
-    private async Task<List<ActivityDependencyItem>> ReadActivityVersionsAsync(DateTimeOffset? since, CancellationToken cancellationToken)
+    private async Task<List<ActivityDependencyEdge>> ListEdgesWithoutRowsAsync(
+        ILookup<(string Kind, string Id, string? TenantId), ActivityDependencyItem> known,
+        CancellationToken cancellationToken)
     {
-        var edges = activitiesDb.ActivityDependencyEdges.AsNoTracking();
-        if (since is not null)
-        {
-            var added = (await edges.Select(x => new { x.Id, x.CreatedAt }).ToListAsync(cancellationToken))
-                .Where(x => x.CreatedAt >= since)
-                .Select(x => x.Id)
-                .ToArray();
-            if (added.Length == 0)
-                return [];
-            edges = edges.Where(x => added.Contains(x.Id));
-        }
+        var missing = (await activitiesDb.ActivityDefinitionVersionPublications.AsNoTracking()
+                .Where(x => x.DirectDependencyCount > 0)
+                .Select(x => new { x.DefinitionVersionId, x.TenantId })
+                .ToListAsync(cancellationToken))
+            .Where(x => !known.Contains(("ActivityVersion", x.DefinitionVersionId, x.TenantId)))
+            .ToArray();
+        var edges = new List<ActivityDependencyEdge>();
+        foreach (var version in missing)
+            edges.AddRange(await EfActivityUpgradeScope
+                .ByReference(activitiesDb.ActivityDependencyEdges.AsNoTracking(), nameof(ActivityDependencyEdge.OwnerVersionId), version.DefinitionVersionId)
+                .Where(x => x.TenantId == version.TenantId)
+                .ToListAsync(cancellationToken));
+        return edges;
+    }
 
-        var items = new List<ActivityDependencyItem>();
-        foreach (var edge in await edges.ToListAsync(cancellationToken))
-        {
-            var owner = await RequiredPublicationAsync(edge.TenantId, edge.OwnerVersionId, cancellationToken);
-            var dependency = await RequiredPublicationAsync(edge.TenantId, edge.DependencyVersionId, cancellationToken);
-            items.Add(new(
-                edge.Id,
-                owner,
-                dependency,
-                new(edge.OccurrenceId, edge.NodeOrigin.ToArray()),
-                true,
-                1,
-                [owner, dependency],
-                edge.MemberUsage.ToArray()));
-        }
-
-        return items;
+    private async Task<ActivityDependencyItem> ReadEdgeAsync(ActivityDependencyEdge edge, CancellationToken cancellationToken)
+    {
+        var owner = await RequiredPublicationAsync(edge.TenantId, edge.OwnerVersionId, cancellationToken);
+        var dependency = await RequiredPublicationAsync(edge.TenantId, edge.DependencyVersionId, cancellationToken);
+        return new(
+            edge.Id,
+            owner,
+            dependency,
+            new(edge.OccurrenceId, edge.NodeOrigin.ToArray()),
+            true,
+            1,
+            [owner, dependency],
+            edge.MemberUsage.ToArray());
     }
 
     /// <summary>
