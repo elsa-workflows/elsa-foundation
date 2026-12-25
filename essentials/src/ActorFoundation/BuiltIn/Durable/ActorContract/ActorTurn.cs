@@ -290,6 +290,10 @@ internal sealed partial class ActorAdapter
         {
             var wasRunning = _row.Status == Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != Contract.ActorStatus.Running;
+            // A Cancelled run never starts a child it would have waited for: one this turn started goes with its unsent start, as
+            // a job does (#6923). A detached child is a run of its own and starts.
+            if (ended && _status == Contract.ActorStatus.Cancelled)
+                foreach (var child in _stagedChildren.Values.Where(_children.Remove)) _turn.WithdrawChild(child);
             var outcome = _turn.Outcome((Durable.InstanceStatus)_status);
             outcome.Memory = new(Memory);
             outcome.FoundationRecordedValues = _recordedValues;

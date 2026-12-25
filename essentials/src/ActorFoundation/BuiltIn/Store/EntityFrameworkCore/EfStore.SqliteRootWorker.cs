@@ -198,13 +198,11 @@ public sealed partial class EfStore
 
     internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
-        var timedFault = turn.Status == InstanceStatus.Faulted;
-        // A Cancelled end comes from a Terminate, a parent's child input, or the model's own step Cancel on ordinary inputs (#6739).
+        // A suspended root takes only an operator's Terminate or its parent's input. A step's own Cancel (#6739) comes from
+        // ordinary inputs, which wait until the root resumes.
         var terminated = turn.Status == InstanceStatus.Cancelled &&
-            (turn.OperatorTermination || turn.Inputs is [{ FoundationRootChildInput: true }] ||
-                turn.Inputs.All(input => input.Operator is null));
-        if (turn.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
-            turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
+            (turn.OperatorTermination || turn.Inputs is [{ FoundationRootChildInput: true }]);
+        if (turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
             !turn.TimedJob && turn.JobCompletion is not null)
             throw new NotSupportedException("The staged SQLite root worker supports ordinary and timed job checkpoints.");
 

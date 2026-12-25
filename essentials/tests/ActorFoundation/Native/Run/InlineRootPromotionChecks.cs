@@ -146,9 +146,17 @@ internal static class InlineRootPromotionChecks
                     Wf.SetOutput("set-output", "result", "after the cancel"))) { ExecutableSelection = "private-125-cancelled" };
                 var cancelledWait = new Workflow("inline-cancelled-wait", TestWf.Parallel("fork", null, TestWf.Event("event", "never"),
                     Wf.Node<CancelNow>("cancel-now"))) { ExecutableSelection = "private-125-cancelled-wait" };
-                var cancelledRecall = new Workflow("inline-cancelled-recall", TestWf.Parallel("fork", null,
-                    TestWf.Sequence("cancelling", TestWf.Delay("short", 50), Wf.Node<CancelRecallAcrossCutoff>("cancel-across-cutoff")),
-                    TestWf.Delay("recalled", 1_380))) { ExecutableSelection = "private-125-cancelled-recall" };
+                // Each of these recalls the timer of its other branch, sent by an in-memory turn and still pending.
+                Workflow Recalling(string name, bool acrossCutoff, Node last) => new("inline-recall-" + name, TestWf.Sequence("run",
+                    TestWf.Parallel("race", 1, TestWf.Delay("recalled", 1_380), acrossCutoff
+                        ? TestWf.Sequence("winner", TestWf.Delay("short", 50), Wf.Node<HoldAcrossCutoff>("hold"))
+                        : TestWf.Delay("short", 50)), last)) { ExecutableSelection = "private-125-recall-" + name };
+                var cancelledRecallInMemory = Recalling("cancelled-in-memory", false, Wf.Node<CancelNow>("last"));
+                var finishedRecallInMemory = Recalling("finished-in-memory", false, Wf.SetOutput("last", "result", "finished"));
+                var cancelledRecall = Recalling("cancelled", true, Wf.Node<CancelNow>("last"));
+                var finishedRecall = Recalling("finished", true, Wf.SetOutput("last", "result", "finished"));
+                var faultedRecall = Recalling("faulted", true, Wf.Node<FaultNow>("last"));
+                var waitingRecall = Recalling("waiting", true, TestWf.Event("last", "no-message"));
                 var selectedChild = new Workflow("inline-selected-child", Wf.SetOutput("child", "value", "selected inline child"))
                     { ExecutableSelection = "private-125-child" };
                 var parent = new Workflow("inline-parent", TestWf.Sequence("run", TestWf.Delay("short", 60),
@@ -172,7 +180,8 @@ internal static class InlineRootPromotionChecks
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", TestWf.Parallel("parallel", null, TestWf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
-                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, cancelledRecall, parent,
+                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, parent,
+                    cancelledRecallInMemory, finishedRecallInMemory, cancelledRecall, finishedRecall, faultedRecall, waitingRecall,
                     parkWorkflow, initialParkWorkflow, orderedParkWorkflow, shortJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
@@ -350,6 +359,7 @@ internal static class InlineRootPromotionChecks
                     }
                     await QualifyTerminalAsync();
                     await QualifyCancelledAsync();
+                    await QualifyRecallsAsync();
                     var delayed = QueueExpected("long-timer", longTimer, 1);
                     var runningJob = QueueExpected("timed-job", timedJob, 2);
                     await WaitForAsync(Task.WhenAll(delayed.Outcome, runningJob.Outcome));
@@ -586,20 +596,38 @@ internal static class InlineRootPromotionChecks
                         await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
                         await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
                         $"a first turn that a step cancels while withdrawing its own wait ends Cancelled without a write ({await withdrawn.Outcome}, {await beside.Outcome})");
+                }
 
-                    // A Cancel that recalls a timer an earlier in-memory turn sent, and that is still pending, is still refused alone.
-                    unwrittenRevision = 0;
-                    var recalled = QueueExpected("cancelled-recall", cancelledRecall, 2);
-                    var besideRecall = QueueExpected("beside-cancelled-recall", shortWait, 1);
-                    await WaitForAsync(CancelRecallAcrossCutoff.Entered.Task);
-                    await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
-                    CancelRecallAcrossCutoff.Release.SetResult();
-                    await owner.DrainEnteredTurnsAsync(token);
-                    var recall = await recalled.Outcome.WaitAsync(token);
-                    Check(recall == new InlineRootResult(InlineRootDisposition.Refused) && !ProtectorOffered(recalled.Reference.Id) &&
-                        await physical.ReadFirstRootAsync(scope.Tenant, recalled.Reference.Id, token) is null &&
-                        await besideRecall.Outcome.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
-                        $"a first turn that a step cancels while recalling an in-memory timer is refused alone ({recall}, {await besideRecall.Outcome})");
+                // A turn can recall a timer that an earlier turn of its run sent while the run was in memory (#6923). That timer has
+                // no row, so nothing of it reaches the store: the run ends without a write, or its first commit lacks the timer.
+                async Task QualifyRecallsAsync()
+                {
+                    var cancelledInMemory = QueueExpected("recall-cancelled-in-memory", cancelledRecallInMemory, 2);
+                    var finishedInMemory = QueueExpected("recall-finished-in-memory", finishedRecallInMemory, 2);
+                    await WaitForAsync(Task.WhenAll(cancelledInMemory.Outcome, finishedInMemory.Outcome));
+                    foreach (var (queued, status) in new[] { (cancelledInMemory, InstanceStatus.Cancelled), (finishedInMemory, InstanceStatus.Finished) })
+                        Check(await queued.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, status) &&
+                            !ProtectorOffered(queued.Reference.Id) &&
+                            await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is null,
+                            $"a run that recalls an in-memory timer and ends {status} within the window leaves no record ({await queued.Outcome})");
+
+                    foreach (var (workflow, status) in new[] { (cancelledRecall, InstanceStatus.Cancelled),
+                        (finishedRecall, InstanceStatus.Finished), (faultedRecall, InstanceStatus.Faulted), (waitingRecall, InstanceStatus.Running) })
+                    {
+                        HoldAcrossCutoff.Reset();
+                        var queued = QueueExpected("recall-" + status, workflow, 2);
+                        await WaitForAsync(HoldAcrossCutoff.Entered.Task);
+                        await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
+                        HoldAcrossCutoff.Release.SetResult();
+                        await owner.DrainEnteredTurnsAsync(token);
+                        var disposition = await queued.Outcome.WaitAsync(token);
+                        var row = await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token);
+                        await using var db = Open();
+                        var pending = row is null ? -1 : await db.Messages.CountAsync(message => message.Target == row.Actor.Id && !message.Done, token);
+                        Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, status) &&
+                            row is { Revision: 2 } && row.Status == status && pending == 0,
+                            $"a run that recalls an in-memory timer past the window commits {status} without it ({disposition}, row status {row?.Status}, {pending} pending)");
+                    }
                 }
 
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
@@ -1103,17 +1131,25 @@ internal static class InlineRootPromotionChecks
         }
     }
 
-    public sealed class CancelRecallAcrossCutoff : Activity
+    public sealed class HoldAcrossCutoff : Activity
     {
-        internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal static TaskCompletionSource Entered { get; private set; } = new();
+        internal static TaskCompletionSource Release { get; private set; } = new();
+
+        internal static void Reset() => (Entered, Release) = (new(TaskCreationOptions.RunContinuationsAsynchronously),
+            new(TaskCreationOptions.RunContinuationsAsynchronously));
 
         protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
         {
             Entered.TrySetResult();
             await Release.Task.WaitAsync(context.CancellationToken);
-            return Cancel("The step cancelled its run.");
+            return Complete();
         }
+    }
+
+    public sealed class FaultNow : Activity
+    {
+        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Fault("inline.fault", "The step faulted its run."));
     }
 
     public sealed class CancelNow : Activity
