@@ -68,7 +68,7 @@ public sealed partial class InMemoryStore
             var receiptUntil = checked(now + (long)IngressDeduplicationWindow.TotalMilliseconds);
             var publication = new EventRow(key.Item1, id, payload, keepUntil)
             {
-                FoundationTenant = tenant, FoundationIncarnation = incarnation, FoundationAcceptedAt = now
+                Tenant = tenant, FoundationIncarnation = incarnation, FoundationAcceptedAt = now
             };
             var ticketId = FoundationEventIdentity.PublishId(publication, incarnation);
             var address = InstanceRef.In(InstanceRef.Spread(ticketId, partitions), "publisher");
@@ -125,7 +125,7 @@ public sealed partial class InMemoryStore
         if (work is { Authored: { AcceptedAt: { } accepted } authored, Incarnation: var initial } && initial == Guid.Empty)
         {
             var framed = FoundationEventTicket.Decode(source);
-            if (framed.Key != work.Key || framed.Id != work.Id || framed.FoundationTenant != authored.Tenant ||
+            if (framed.Key != work.Key || framed.Id != work.Id || framed.Tenant != authored.Tenant ||
                 framed.KeepUntil != authored.KeepFor || _foundationEvents.ContainsKey((work.Key, work.Id)))
                 throw InvalidPublicationPage();
             _ = checked(_seq + 1);
@@ -140,7 +140,7 @@ public sealed partial class InMemoryStore
             return new(stored, [], _eventSerial, continuation, Insert: inserted);
         }
 
-        if (_foundationEvents.GetValueOrDefault((work.Key, work.Id)) is not { FoundationTenant: { } tenant } publication ||
+        if (_foundationEvents.GetValueOrDefault((work.Key, work.Id)) is not { Tenant: { } tenant } publication ||
             publication.FoundationIncarnation != work.Incarnation || publication.FoundationPublishTicket != exact)
             throw InvalidPublicationPage();
 

@@ -69,7 +69,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
             [Slot("ForEach.Body", Sequence("pass", Set("item", "v-last", VariableRead("value", "currentItem", scope: "each"))))]), Variable("v-last", "Last"))));
 
         Assert.Equal(["Input Collection = [\"a\",\"b\"]"], await DescribeAsync(run, "each"));
-        Assert.Equal(["\"a\"", "\"b\""], await PayloadsAsync("""SELECT CAST("Payload" AS TEXT) FROM "RecordedValues" WHERE "Kind" = 2 ORDER BY "Revision", "Ordinal" """));
+        Assert.Equal(["\"a\"", "\"b\""], await PayloadsAsync("""SELECT CAST("Payload" AS TEXT) FROM "elsa_engine_recorded_value" WHERE "Kind" = 2 ORDER BY "Revision", "Ordinal" """));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         var run = await RunAsync(Orders(), testRun: true);
 
         Assert.Equal(["Input value = \"paid\"", "Variable v-status = \"paid\""], await DescribeAsync(run, "assign"));
-        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "RecordedValues" WHERE "ExpiresAt" IS NOT NULL"""));
+        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value" WHERE "ExpiresAt" IS NOT NULL"""));
     }
 
     [Theory]
@@ -117,7 +117,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         await RunAsync(WithValueRecording(Orders(), workflowDays));
 
         Assert.Equal(TimeSpan.FromDays(expectedDays).TotalMilliseconds,
-            await ScalarAsync("""SELECT DISTINCT "ExpiresAt" - "RecordedAt" FROM "RecordedValues" """));
+            await ScalarAsync("""SELECT DISTINCT "ExpiresAt" - "RecordedAt" FROM "elsa_engine_recorded_value" """));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
 
         var variable = Assert.Single(await ListAsync(run, "assign"), value => value.Kind == ActorRecordedValueKind.Variable);
         Assert.Equal((ActorRecordedValueStatus.Withheld, 0), (variable.Status, variable.Size));
-        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "RecordedValues" WHERE instr(CAST("Payload" AS TEXT), 'secret') > 0"""));
+        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value" WHERE instr(CAST("Payload" AS TEXT), 'secret') > 0"""));
     }
 
     [Fact]
@@ -165,10 +165,10 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         var value = (await ListAsync(run, "assign"))[0];
 
         Assert.Null(await run.Values.ReadRecordedValueAsync(Tenant, run.Actor, run.Steps["log"], value.Revision, value.Ordinal, "ada", "request"));
-        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "RecordedValueReads" """));
+        Assert.Equal(0, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value_read" """));
 
         Assert.Equal("\"paid\""u8.ToArray(), (await ReadAsync(run, value))!.Payload);
-        Assert.Equal(1, await ScalarAsync("""SELECT count(*) FROM "RecordedValueReads" WHERE "Subject" = 'ada' AND "Correlation" = 'request'"""));
+        Assert.Equal(1, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value_read" WHERE "Subject" = 'ada' AND "Correlation" = 'request'"""));
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     {
         var run = await RunAsync(WithValueRecording(Orders()));
         var value = (await ListAsync(run, "assign"))[0];
-        await ExecuteAsync($"""UPDATE "RecordedValues" SET "ExpiresAt" = 1 WHERE "Revision" = {value.Revision} AND "Ordinal" = {value.Ordinal}""");
+        await ExecuteAsync($"""UPDATE "elsa_engine_recorded_value" SET "ExpiresAt" = 1 WHERE "Revision" = {value.Revision} AND "Ordinal" = {value.Ordinal}""");
 
         // Expiry holds from the moment it passes, before a sweep has run.
         Assert.Equal(ActorRecordedValueStatus.Expired, (await ListAsync(run, "assign"))[0].Status);
@@ -198,7 +198,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         Assert.Equal(1, await run.Values.ExpireRecordedValuesAsync(Tenant));
         Assert.Equal(0, await run.Values.ExpireRecordedValuesAsync(Tenant));
         Assert.Equal(["(Expired)", "Variable v-status = \"paid\""], await DescribeAsync(run, "assign"));
-        Assert.Equal(1, await ScalarAsync("""SELECT count(*) FROM "RecordedValues" WHERE "Payload" IS NULL"""));
+        Assert.Equal(1, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value" WHERE "Payload" IS NULL"""));
     }
 
     private sealed record Run(ActorRef Actor, IReadOnlyDictionary<string, string> Steps, IActorRecordedValues Values);

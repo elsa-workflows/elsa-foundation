@@ -285,7 +285,7 @@ public sealed partial class InMemoryStore
 
     private static void ValidateFoundationHeader(TurnCommit turn)
     {
-        if (turn.FoundationHeader is not { } header) return;
+        if (turn.Header is not { } header) return;
         if (turn.Row is not { Retired: false } || header.Labels.Count > HeaderLimits.MaxLabels ||
             header.Labels.Any(label => Encoding.UTF8.GetByteCount(label.Key) > 1024 || Encoding.UTF8.GetByteCount(label.Value) > 1024))
             throw new StoreException(Failure.Definite, "Actor headers carry at most five labels, with each name and value at most 1,024 bytes.");
@@ -295,16 +295,14 @@ public sealed partial class InMemoryStore
     {
         if (_referenceBirths.Count == 0) return;
         var address = new CreationAddress(row.Id, row.Creation);
-        if (previous is not null && (previous.Creation != row.Creation || previous.Model != row.Model))
-            RemoveRunHistory(new(previous.Id, previous.Creation), previous.Model);
-        if (!_referenceBirths.TryGetValue(address, out var binding)) return;
+        if (!_referenceBirths.ContainsKey(address)) return;
         if (row.Retired)
         {
-            RemoveFoundationMetadata(address, row.Model);
+            RemoveFoundationMetadata(address);
             return;
         }
 
-        if (turn.FoundationHeader is { } replacement)
+        if (turn.Header is { } replacement)
             _foundationHeaders[address] = new(replacement.TypeData, replacement.Labels.ToFrozenDictionary(StringComparer.Ordinal));
 
         if (row.Status == InstanceStatus.Running)
@@ -332,13 +330,10 @@ public sealed partial class InMemoryStore
             _foundationEnds[address] = new(row.Revision, now);
         if (turn.OpensPark)
             _foundationParks[address] = new(row.Revision, now);
-
-        ProjectRunHistory(binding, row, now);
     }
 
-    private void RemoveFoundationMetadata(CreationAddress address, string actorType)
+    private void RemoveFoundationMetadata(CreationAddress address)
     {
-        RemoveRunHistory(address, actorType);
         _foundationEnds.Remove(address);
         _foundationHeaders.Remove(address);
         _foundationParks.Remove(address);

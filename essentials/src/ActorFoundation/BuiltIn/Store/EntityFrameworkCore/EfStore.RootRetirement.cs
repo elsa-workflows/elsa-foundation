@@ -13,11 +13,11 @@ public sealed partial class EfStore
         await using var transaction = await BeginPinnedRootOperationAsync(db, token);
         return await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
-                SELECT 1 FROM "FoundationRootBirths" b JOIN "Instances" i
+                SELECT 1 FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
+                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference}
-                    AND i."Retired" AND i."FoundationTerminalRevision" IS NOT NULL AND i."FoundationTerminalAt" IS NOT NULL
+                    AND i."Retired" AND i."TerminalRevision" IS NOT NULL AND i."TerminalAt" IS NOT NULL
             ) AS "Value"
             """).SingleAsync(token);
     }
@@ -61,16 +61,16 @@ public sealed partial class EfStore
     private static Task<LiveCompoundRoot?> ReadLiveCompoundRootAsync(KernelDb db, WorkerRoot root, bool lockRow, CancellationToken token)
     {
         FormattableString query = $"""
-            SELECT i."Revision", i."Suspended", i."Jobs", i."NextJobGeneration", i."FoundationHeader" AS "Header", i."Fault"
-            FROM "Instances" i JOIN "FoundationRootBirths" b
+            SELECT i."Revision", i."Suspended", i."Jobs", i."NextJobGeneration", i."Header", i."Fault"
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                 ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
-                AND i."FoundationTenant" = {root.Tenant} AND i."FoundationReference" = {root.Reference}
+                AND i."Tenant" = {root.Tenant} AND i."Reference" = {root.Reference}
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."Jobs" IS NOT NULL
-                AND i."FoundationTerminalRevision" IS NULL AND i."FoundationTerminalAt" IS NULL
+                AND i."TerminalRevision" IS NULL AND i."TerminalAt" IS NULL
             """;
-        var parked = """ AND i."FoundationParkAt" IS NULL""";
+        var parked = """ AND i."ParkAt" IS NULL""";
         var writeLock = lockRow ? RootRetirementStatements.For(db).LiveRootLock : "";
         return db.Database.SqlQuery<LiveCompoundRoot>(FormattableStringFactory.Create(
             query.Format + parked + writeLock, query.GetArguments())).SingleOrDefaultAsync(token);
@@ -122,7 +122,7 @@ public sealed partial class EfStore
 
     internal static Task<bool> HasRootRetirementInboxResidueAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                 AND NOT "Done" AND ("InboxScope" <> {InboxKey.FoundationOccurrenceScope} OR "KeepUntil" IS NULL OR "EventMatch" IS NOT NULL))
             AS "Value"
             """).SingleAsync(token);

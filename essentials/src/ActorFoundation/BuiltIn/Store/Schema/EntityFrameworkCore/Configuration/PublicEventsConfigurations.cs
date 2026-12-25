@@ -8,12 +8,11 @@ internal sealed class PublicEventHostConfiguration : IEntityTypeConfiguration<Pu
 {
     public void Configure(EntityTypeBuilder<PublicEventHostEntity> b)
     {
-        b.ToTable("FoundationPublicEventHost", t =>
+        b.ToTable("elsa_engine_public_event_host", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\" = true");
+            t.HasCheckConstraint("CK_elsa_engine_public_event_host_Singleton", "\"Singleton\" = true");
         });
         b.HasKey(x => x.Singleton);
-        b.HasOne<ReferenceIssuerEntity>().WithMany().HasForeignKey(x => x.Singleton).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -21,18 +20,18 @@ internal sealed class EventPublicationConfiguration : IEntityTypeConfiguration<E
 {
     public void Configure(EntityTypeBuilder<EventPublicationEntity> b)
     {
-        b.ToTable("FoundationPublicEventPublications", t =>
+        b.ToTable("elsa_engine_event_publication", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventPublications_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
+            t.HasCheckConstraint("CK_elsa_engine_event_publication_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
         });
         b.HasKey(x => x.Ordinal);
         b.Property(x => x.Ordinal).ValueGeneratedOnAdd();
         b.HasAlternateKey(x => x.Occurrence);
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Operation, x.Incarnation }, "IX_FoundationPublicEventPublications_Operation").IsUnique();
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Operation }, "IX_FoundationPublicEventPublications_Replay").IsUnique()
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Operation, x.Incarnation }, "IX_elsa_engine_event_publication_Operation").IsUnique();
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Operation }, "IX_elsa_engine_event_publication_Replay").IsUnique()
             .HasFilter("\"ReceiptUntil\" IS NOT NULL");
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Ordinal }, "IX_FoundationPublicEventPublications_Retained");
-        b.HasIndex(x => new { x.CleanupAt, x.Ordinal }, "IX_FoundationPublicEventPublications_Cleanup");
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Ordinal }, "IX_elsa_engine_event_publication_Retained");
+        b.HasIndex(x => new { x.CleanupAt, x.Ordinal }, "IX_elsa_engine_event_publication_Cleanup");
     }
 }
 
@@ -40,16 +39,15 @@ internal sealed class EventDispatchConfiguration : IEntityTypeConfiguration<Even
 {
     public void Configure(EntityTypeBuilder<EventDispatchEntity> b)
     {
-        b.ToTable("FoundationPublicEventDispatch", t =>
+        b.ToTable("elsa_engine_event_dispatch", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_LiveThrough", "(\"LiveThroughInstance\" IS NULL) = (\"LiveThroughWait\" IS NULL)");
-            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_Order", "\"LiveComplete\" OR (\"StartThrough\" IS NULL AND NOT \"StartsComplete\")");
-            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_Partition", "\"Partition\" >= 0");
-            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_Status", "\"Status\" IN (0, 1, 2)");
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_LiveThrough", "(\"LiveThroughActor\" IS NULL) = (\"LiveThroughWait\" IS NULL)");
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Order", "\"LiveComplete\" OR (\"StartThrough\" IS NULL AND NOT \"StartsComplete\")");
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Partition", "\"Partition\" >= 0");
+            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Status", "\"Status\" IN (0, 1, 2)");
         });
         b.HasKey(x => x.Occurrence);
         b.HasIndex(x => x.Ticket).IsUnique();
-        b.HasOne<EventPublicationEntity>().WithMany().HasForeignKey(x => x.Occurrence).HasPrincipalKey(x => x.Occurrence).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -57,13 +55,13 @@ internal sealed class EventStartWaitConfiguration : IEntityTypeConfiguration<Eve
 {
     public void Configure(EntityTypeBuilder<EventStartWaitEntity> b)
     {
-        b.ToTable("FoundationPublicEventStarts", t =>
+        b.ToTable("elsa_engine_event_start_wait", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventStarts_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
+            t.HasCheckConstraint("CK_elsa_engine_event_start_wait_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
         });
         b.HasKey(x => new { x.Tenant, x.Key, x.Wait });
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Wait }, "IX_FoundationPublicEventStarts_CatchUp")
-            .HasFilter("\"CatchAfter\" < \"CatchThrough\"");
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Wait }, "IX_elsa_engine_event_start_wait_CatchUp")
+            .HasFilter("\"CatchThrough\" IS NOT NULL");
     }
 }
 
@@ -71,30 +69,14 @@ internal sealed class EventTargetConfiguration : IEntityTypeConfiguration<EventT
 {
     public void Configure(EntityTypeBuilder<EventTargetEntity> b)
     {
-        b.ToTable("FoundationPublicEventTargets", t =>
+        b.ToTable("elsa_engine_event_target", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventTargets_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
+            t.HasCheckConstraint("CK_elsa_engine_event_target_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
         });
         b.HasKey(x => new { x.Tenant, x.Publication, x.Registration });
         b.HasIndex(x => x.Reference).IsUnique();
-        b.HasIndex(x => new { x.Tenant, x.Publication, x.Wait }, "IX_FoundationPublicEventTargets_Pending")
+        b.HasIndex(x => new { x.Tenant, x.Publication, x.Wait }, "IX_elsa_engine_event_target_Pending")
             .HasFilter("\"Reference\" IS NULL");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
-    }
-}
-
-internal sealed class EventLiveWaitConfiguration : IEntityTypeConfiguration<EventLiveWaitEntity>
-{
-    public void Configure(EntityTypeBuilder<EventLiveWaitEntity> b)
-    {
-        b.ToTable("FoundationPublicEventLiveWaits", t =>
-        {
-            t.HasCheckConstraint("CK_FoundationPublicEventLiveWaits_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
-        });
-        b.HasKey(x => new { x.Key, x.Instance, x.Wait });
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Instance, x.Wait }, "IX_FoundationPublicEventLiveWaits_CatchUp")
-            .HasFilter("\"CatchAfter\" < \"CatchThrough\"");
-        b.HasOne<SubscriptionEntity>().WithMany().HasForeignKey(x => new { x.Key, x.Instance, x.Wait }).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -102,9 +84,8 @@ internal sealed class EventLiveReceiptConfiguration : IEntityTypeConfiguration<E
 {
     public void Configure(EntityTypeBuilder<EventLiveReceiptEntity> b)
     {
-        b.ToTable("FoundationPublicEventLiveReceipts");
+        b.ToTable("elsa_engine_event_live_receipt");
         b.HasKey(x => new { x.Occurrence, x.Delivery });
-        b.HasOne<EventPublicationEntity>().WithMany().HasForeignKey(x => x.Occurrence).HasPrincipalKey(x => x.Occurrence).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -112,9 +93,9 @@ internal sealed class EventHorizonConfiguration : IEntityTypeConfiguration<Event
 {
     public void Configure(EntityTypeBuilder<EventHorizonEntity> b)
     {
-        b.ToTable("FoundationPublicEventHorizons", t =>
+        b.ToTable("elsa_engine_event_horizon", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventHorizons_Through", "\"Through\" >= 0");
+            t.HasCheckConstraint("CK_elsa_engine_event_horizon_Through", "\"Through\" >= 0");
         });
         b.HasKey(x => x.Tenant);
     }
@@ -124,13 +105,12 @@ internal sealed class AuthoredEventHostConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<AuthoredEventHostEntity> b)
     {
-        b.ToTable("FoundationAuthoredStandaloneEventHost", t =>
+        b.ToTable("elsa_engine_authored_event_host", t =>
         {
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\" = true");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_host_Singleton", "\"Singleton\" = true");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_host_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
         });
         b.HasKey(x => x.Singleton);
-        b.HasOne<ReferenceIssuerEntity>().WithMany().HasForeignKey(x => x.Singleton).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -138,18 +118,17 @@ internal sealed class AuthoredEventTransferConfiguration : IEntityTypeConfigurat
 {
     public void Configure(EntityTypeBuilder<AuthoredEventTransferEntity> b)
     {
-        b.ToTable("FoundationAuthoredStandaloneEventTransfers", t =>
+        b.ToTable("elsa_engine_authored_event_transfer", t =>
         {
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_CommittedAt", "\"CommittedAt\" > 0");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 1024");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Fingerprint", "length(\"Fingerprint\") = 64");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Occurrence", "length(\"Occurrence\") = 64");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Partition", "\"Partition\" >= 0");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Payload", "octet_length(\"Payload\") <= 16621568");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_PayloadEscaped", "\"PayloadEscaped\" IN (false, true) AND (NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL)");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_CommittedAt", "\"CommittedAt\" > 0");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 256");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Fingerprint", "length(\"Fingerprint\") = 64");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Occurrence", "length(\"Occurrence\") = 64");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Partition", "\"Partition\" >= 0");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Payload", "octet_length(\"Payload\") <= 16621568");
+            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_PayloadEscaped", "\"PayloadEscaped\" IN (false, true) AND (NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL)");
         });
         b.HasKey(x => x.Occurrence);
-        b.HasIndex(x => new { x.CommittedAt, x.Occurrence }, "IX_FoundationAuthoredStandaloneEventTransfers_Page");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Publisher).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.CommittedAt, x.Occurrence }, "IX_elsa_engine_authored_event_transfer_Page");
     }
 }

@@ -80,7 +80,7 @@ internal static class SqlitePreparedStartChecks
                     { Outcome: Contract.AdmissionOutcome.Refused, Actor: null }, "one-way start is bound to the configured actor type");
             Require(calls == 1, "the one-way receipt and wrong-type refusal make no additional protection offers");
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-                { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()))
+                { DataSource = path, Pooling = false }.ToString()))
             {
                 await connection.OpenAsync(token);
                 await using var writer = connection.BeginTransaction(deferred: false);
@@ -125,6 +125,12 @@ internal static class SqlitePreparedStartChecks
                         { ["definition"] = "labelled", ["executable"] = "exe-other" }), token) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict },
                 "a repeat with other birth labels is a conflict: the labels are part of the creation fingerprint");
+            // The birth row keeps the executable in a column for names, which a longer value would overflow on PostgreSQL.
+            ValueTask<Contract.Admission> StartWithExecutable(int length) => oneWay.StartAsync($"executable-{length}", new(ActorType, "labelled-finish",
+                Labels: new Dictionary<string, string> { ["executable"] = new('e', length) }), token);
+            Require(await StartWithExecutable(256) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                    await StartWithExecutable(257) is { Outcome: Contract.AdmissionOutcome.Refused },
+                "an executable label takes at most 256 bytes");
             Require(!Json.Write(new StartSpec("model", "definition")).Contains("Labels", StringComparison.Ordinal),
                 "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
@@ -289,7 +295,7 @@ internal static class SqlitePreparedStartChecks
     private static KernelDb Open(string path)
     {
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
+            { DataSource = path, Pooling = false }.ToString()).Options;
         return KernelDb.ForRoots(options);
     }
 
@@ -297,7 +303,7 @@ internal static class SqlitePreparedStartChecks
     {
         await using var db = Open(path);
         return await db.Database.SqlQuery<string?>($"""
-            SELECT "Executable" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
+            SELECT "Executable" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {reference}
             """).SingleAsync(token);
     }
 
@@ -305,9 +311,9 @@ internal static class SqlitePreparedStartChecks
     {
         await using var db = Open(path);
         return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" b JOIN "Messages" m ON m."Id" = b."Creator"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" b JOIN "elsa_engine_message" m ON m."Id" = b."Creator"
                 WHERE b."Tenant" = {offer.Tenant} AND b."Reference" = {offer.Actor.Id} AND m."ReplyTo" IS NULL)
-                AND NOT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" WHERE "Reference" = {offer.Actor.Id}) AS "Value"
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" WHERE "Reference" = {offer.Actor.Id}) AS "Value"
             """).SingleAsync(token);
     }
 
@@ -317,7 +323,7 @@ internal static class SqlitePreparedStartChecks
         var deadline = await foundation.ReadClockAsync(token) + 2_000;
         var pause = new WaitForEnqueueDeadline(deadline);
         var options = new DbContextOptionsBuilder<KernelDb>()
-            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString())
+            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
         KernelDb Open() => KernelDb.ForRoots(options);
         var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
@@ -333,10 +339,10 @@ internal static class SqlitePreparedStartChecks
         var stage = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
             ?? throw new InvalidOperationException("The deadline witness did not prepare an exact root.");
         var rolledBack = await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" WHERE "Reference" = {stage.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {stage.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationRootReceipts" WHERE "Operation" = {stage.Operation})
-                AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {stage.Actor}) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" WHERE "Reference" = {stage.Reference})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {stage.Reference})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_start_receipt" WHERE "Operation" = {stage.Operation})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {stage.Actor}) AS "Value"
             """).SingleAsync(token);
         Require(result is null && pause.Reached && rolledBack,
             "a protected held start crossing the SQLite deadline after enqueue rolls back the birth, receipt, creator and stage consumption");
@@ -363,7 +369,7 @@ internal static class SqlitePreparedStartChecks
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.TrimStart().StartsWith("INSERT INTO \"Messages\"", StringComparison.Ordinal))
+            if (!command.CommandText.TrimStart().StartsWith("INSERT INTO \"elsa_engine_message\"", StringComparison.Ordinal))
                 return result;
             await using var clock = command.Connection!.CreateCommand();
             clock.Transaction = command.Transaction;

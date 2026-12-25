@@ -12,8 +12,8 @@ using PublicActor = Kernel.WorkflowActor.WorkflowActor;
 namespace Kernel.Native.Run;
 
 /// <summary>
-/// A run's row in the actor list and in workflow history: both follow its terminal and Park marks, a deletion removes the
-/// history row in its own commit, and a read refuses tables that another schema shadows.
+/// A run's row in the actor list: it follows the run's terminal and Park marks in the commit that sets them, and a deletion
+/// removes it with the run's history in one commit.
 /// </summary>
 internal static class PostgresShippedHistoryChecks
 {
@@ -56,16 +56,21 @@ internal static class PostgresShippedHistoryChecks
             await Drive(owner, kept);
         }
         var type = (await cold.ReadRootActorAsync(tenant.Tenant, target.Id, stop))!.Value.Item.Type;
-        Check(await HistoryRows(target) == 1 && (await cold.ReadRootWorkflowHistoryAsync(tenant.Tenant, type, null, null, null, null, null, null, 10, stop))
-                .Items.Select(item => item.Reference).Order(StringComparer.Ordinal).SequenceEqual(new[] { target.Id, kept.Id }.Order(StringComparer.Ordinal)),
-            "both finished roots of the real path are in workflow history");
+        Check((await Listed()).SequenceEqual(new[] { target.Id, kept.Id }.Order(StringComparer.Ordinal)), "both finished roots of the real path are listed");
+        Check(await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i
+                JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision" AND j.xmin = i.xmin
+                JOIN "elsa_engine_actor_list" l ON l."Tenant" = i."Tenant" AND l."Reference" = i."Reference"
+                    AND l."EndedAt" = i."TerminalAt" AND l.xmin = i.xmin
+                WHERE i."Tenant" = {tenant.Tenant} AND i."Reference" = {target.Id}) AS "Value"
+            """).SingleAsync(stop), "a run that finishes writes its terminal clock, journal and list row in one transaction");
 
         var selection = (await reads.GetAsync(tenant, target, stop))!.Selection;
         Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(target), "delete-retired", Contract.Kinds.Delete,
             JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted,
             "a selected Delete of the finished root is admitted");
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
-        await SuppressedHistoryDeleteRollsBack();
+        await SuppressedListDeleteRollsBack();
         await using (var owner = await Own("second"))
             for (var turn = 0; !(await Inbox(command)).Done; turn++)
             {
@@ -73,13 +78,12 @@ internal static class PostgresShippedHistoryChecks
                 await owner.WokenAsync(null, stop);
                 await owner.RunAsync(stop);
             }
-        Check(await HistoryRows(target) == 0 && await HistoryRows(kept) == 1 &&
+        Check(await StoredRows(target) == 0 && await StoredRows(kept) > 1 &&
             (await cold.ReadJournalOfAsync(0, finished.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }],
-            "retirement deletes only the retired root's history row, and the residue check admits the deletion marker");
-        Check((await cold.ReadRootWorkflowHistoryAsync(tenant.Tenant, type, null, null, null, null, null, null, 10, stop)).Items is [{ Reference: var left }] &&
-            left == kept.Id, "workflow history lists the kept root alone");
+            "retirement deletes only the retired root's rows, and the residue check admits the deletion marker");
+        Check(await Listed() is [var left] && left == kept.Id, "the list holds the kept root alone");
 
-        // Two seeded runs: one ends and one parks. Their marks show together in the list, in point reads and in history.
+        // Two seeded runs: one ends and one parks. Their marks show together in the list and in point reads.
         var header = DurableKeyJson.Write(new Header(Model, Definition, "{}", [new("definition", Definition)], false));
         foreach (var name in new[] { "ended", "parked" })
         {
@@ -87,21 +91,21 @@ internal static class PostgresShippedHistoryChecks
             db.Instances.Add(new InstanceEntity { Id = id, Partition = 0, Model = Model, Definition = Definition, Status = InstanceStatus.Running, State = "{}" });
             await db.SaveChangesAsync(stop);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
                 VALUES ({reference}, {tenant.Tenant}, {id}, 0, 1, {"creator-" + name}, 'seed');
-                UPDATE "Instances" SET "FoundationReference" = {reference}, "FoundationTenant" = {tenant.Tenant}, "FoundationHeader" = {header},
-                    "Revision" = 1, "FoundationWriteRevision" = 1 WHERE "Id" = {id};
+                UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {tenant.Tenant}, "Header" = {header},
+                    "Revision" = 1, "WriteRevision" = 1 WHERE "Id" = {id};
                 """, stop);
             await EfStore.WriteRootListAsync(db, id, header, stop);
         }
         Check((await Seeded(null)) is [{ TerminalRevision: null, ParkAt: null }, { TerminalRevision: null, ParkAt: null }],
             "both seeded runs are listed as running and unmarked");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "FoundationWriteRevision" = 2,
-                "FoundationTerminalRevision" = 2, "FoundationTerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "WriteRevision" = 2,
+                "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/ended';
-            UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
-                "Revision" = 2, "FoundationWriteRevision" = 2, "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
+                "Revision" = 2, "WriteRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked';
             """, stop);
         await EfStore.WriteRootListAsync(db, "0/ended", null, stop);
@@ -114,22 +118,22 @@ internal static class PostgresShippedHistoryChecks
         Check(await cold.ReadRootActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0) &&
             await cold.ReadRootActorAsync(tenant.Tenant, "ref-ended", stop) is ({ TerminalRevision: 2, ParkAt: null }, > 0),
             "point reads carry the same marks");
-        var seeded = (await History(cold)).Items;
-        Check(seeded.Select(item => item.Reference).Order(StringComparer.Ordinal).SequenceEqual(["ref-ended", "ref-parked"]) &&
-            seeded.Single(item => item.Reference == "ref-ended").UpdatedAt == marked[0].EndedAt,
-            "workflow history records both seeded runs");
 
         return 0;
 
         async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
 
-        // A trigger that skips the history delete leaves the row in place, so the residue check refuses the deletion marker
-        // and the whole retirement rolls back: the history row leaves only in the retirement's own commit.
-        async Task SuppressedHistoryDeleteRollsBack()
+        async Task<string[]> Listed() => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(type), default, 10, stop)).Items
+            .Select(item => item.Reference).Order(StringComparer.Ordinal)];
+
+        // A trigger that skips the list delete leaves the row in place, so the residue check refuses the deletion marker
+        // and the whole retirement rolls back: the list row leaves only in the retirement's own commit.
+        async Task SuppressedListDeleteRollsBack()
         {
             var store = Store();
+            var stored = await StoredRows(target);
             _ = await ProductStore.BindOwnerAsync(store, actorType, stop);
-            var lease = (await store.TakeAsync(0, "suppressed-history", Defaults.Lease, stop))!;
+            var lease = (await store.TakeAsync(0, "suppressed-list", Defaults.Lease, stop))!;
             var instance = new InstanceRow(finished.Actor.Id, finished.Model, finished.Definition, finished.Status, finished.State!, finished.Revision, null,
                 Creation: finished.Actor.Creation);
             var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), finished.Revision,
@@ -137,31 +141,26 @@ internal static class PostgresShippedHistoryChecks
             try
             {
                 await db.Database.ExecuteSqlRawAsync("""
-                    CREATE FUNCTION fixture_keep_history() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RETURN NULL; END $fn$;
-                    CREATE TRIGGER fixture_keep_history BEFORE DELETE ON "FoundationWorkflowHistory"
-                    FOR EACH ROW EXECUTE FUNCTION fixture_keep_history();
+                    CREATE FUNCTION fixture_keep_row() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RETURN NULL; END $fn$;
+                    CREATE TRIGGER fixture_keep_row BEFORE DELETE ON "elsa_engine_actor_list"
+                    FOR EACH ROW EXECUTE FUNCTION fixture_keep_row();
                     """, stop);
                 var result = await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop);
-                Check(!result.Landed && await HistoryRows(target) == 1 && !(await Inbox(command)).Done &&
+                Check(!result.Landed && await StoredRows(target) == stored && !(await Inbox(command)).Done &&
                     await cold.ReadFirstRootAsync(tenant.Tenant, target.Id, stop) is { Revision: var revision } && revision == finished.Revision,
-                    "a retirement whose history delete is suppressed rolls back the checkpoint, inbox and history row");
+                    "a retirement whose list delete is suppressed rolls back the checkpoint, inbox and history");
             }
             finally
             {
                 await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_keep_history ON "FoundationWorkflowHistory";
-                    DROP FUNCTION IF EXISTS fixture_keep_history();
+                    DROP TRIGGER IF EXISTS fixture_keep_row ON "elsa_engine_actor_list";
+                    DROP FUNCTION IF EXISTS fixture_keep_row();
                     """, stop);
                 await store.ReleaseAsync(0, lease.Epoch, stop);
             }
         }
 
-        Task<EfStore.RootWorkflowHistoryPage> History(EfStore store) =>
-            store.ReadRootWorkflowHistoryAsync(tenant.Tenant, Model, Definition, null, null, null, null, null, 10, stop);
-
-        async Task<int> HistoryRows(Contract.ActorRef root) => await db.Database.SqlQuery<int>($"""
-            SELECT count(*)::integer AS "Value" FROM "FoundationWorkflowHistory" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {root.Id}
-            """).SingleAsync(stop);
+        Task<long> StoredRows(Contract.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
 
         async Task<IScopeActivation> Own(string node)
         {

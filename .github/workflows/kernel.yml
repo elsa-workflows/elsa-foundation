@@ -632,41 +632,6 @@ jobs:
           dotnet restore ../../essentials/tests/ActorFoundation/Native/Run --locked-mode
           dotnet build ../../essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
 
-      # Every lane goes ahead; the step fails at the end if any phase's exit code was not 0.
-      - name: Workflow history birth, restart and tenant
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          NAT=(dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" pg-root-workflow-history)
-          failed=()
-          for fence in checked in-batch; do
-            label="$fence"
-            db="history_${fence//-/_}"
-            echo "::group::$label"
-            docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-            export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-            ok=false
-            if out=$("${NAT[@]}" "$fence" birth); then
-              printf '%s\n' "$out"
-              bookmark=$(awk '$1 == "projection-bookmark" { print $2 }' <<<"$out")
-              reference=$(awk '$1 == "tenant-reference" { print $2 }' <<<"$out")
-              if [ -n "$bookmark" ] && [ -n "$reference" ] &&
-                  "${NAT[@]}" "$fence" restart "$bookmark" &&
-                  "${NAT[@]}" "$fence" tenant "$bookmark" "$reference"; then
-                ok=true
-              fi
-            else
-              printf '%s\n' "$out"
-            fi
-            if [ "$ok" != true ]; then
-              echo "::error::Workflow history chain failed: $label"
-              failed+=("$label")
-            fi
-            echo "::endgroup::"
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
       # Each run on its own new database, under both fences; a failed run fails the step at the end.
       - name: Root state, history, Park and tenant rules
         if: ${{ !cancelled() }}

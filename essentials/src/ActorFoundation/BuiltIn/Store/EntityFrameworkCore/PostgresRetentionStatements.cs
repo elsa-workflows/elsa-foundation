@@ -36,7 +36,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
         await using var postgresTransaction = await db.Database.BeginTransactionAsync(token);
         await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
         // Serialize policy CAS even while the tenant has no row. An unchanged policy never locks the actor projection.
-        await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationRetentionPolicies" IN SHARE ROW EXCLUSIVE MODE""", token);
+        await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "elsa_engine_retention_policy" IN SHARE ROW EXCLUSIVE MODE""", token);
         var stored = await ReadPolicyRowAsync(db, tenant, token);
         var effective = DecodePolicy(tenant, type, stored);
         var result = await EvaluatePolicyChangeAsync(effective, expectedRevision, proposed, automaticLimit, stored.AsOf,
@@ -44,7 +44,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
             {
                 // Owner commits update this projection transactionally. Wait for existing writers and keep the latest
                 // committed projection stable until the policy is applied or refused.
-                await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationActorList" IN SHARE MODE""", token);
+                await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "elsa_engine_actor_list" IN SHARE MODE""", token);
                 return await ReadProjectedQuoteAsync(db, tenant, EncodeListFilter(type), null, before, after, null, token);
             });
         if (result.Outcome == ActorRetentionPolicyChangeOutcome.Applied)
@@ -80,13 +80,13 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
             asOf, token);
 
     private static Task<int> LockPolicyAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationRetentionPolicies" IN SHARE MODE""", token);
+        db.Database.ExecuteSqlRawAsync("""LOCK TABLE "elsa_engine_retention_policy" IN SHARE MODE""", token);
 
     private static async Task<PostgresPolicyRow> ReadPolicyRowAsync(KernelDb db, string tenant, CancellationToken token) =>
         await db.Database.SqlQuery<PostgresPolicyRow>($"""
             SELECT policy."ActorType", policy."Revision", policy."FinishedTicks", policy."CancelledTicks", policy."FaultedTicks",
                 policy."Authentication", issuer."Key", floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
-            FROM "FoundationRootIssuer" issuer LEFT JOIN "FoundationRetentionPolicies" policy ON policy."Tenant" = {tenant}
+            FROM "elsa_engine_reference_issuer" issuer LEFT JOIN "elsa_engine_retention_policy" policy ON policy."Tenant" = {tenant}
             """).SingleOrDefaultAsync(token) ?? throw new StoreFormatException(PostgresRootAdmission.RootIssuerMissing);
 
     private static ActorRetentionPolicy DecodePolicy(string tenant, string type, PostgresPolicyRow row) =>
@@ -97,10 +97,10 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
     private static async Task WritePolicyAsync(KernelDb db, string tenant, long expected, RetentionPolicyRow row, CancellationToken token)
     {
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRetentionPolicies" AS current ("Tenant", "ActorType", "Revision", "FinishedTicks", "CancelledTicks",
+            INSERT INTO "elsa_engine_retention_policy" AS current ("Tenant", "ActorType", "Revision", "FinishedTicks", "CancelledTicks",
                 "FaultedTicks", "Authentication")
             SELECT {tenant}, {row.ActorType}, {row.Revision}, {row.FinishedTicks}, {row.CancelledTicks}, {row.FaultedTicks}, {row.Authentication}
-            WHERE {expected} = 0 OR EXISTS (SELECT 1 FROM "FoundationRetentionPolicies" prior
+            WHERE {expected} = 0 OR EXISTS (SELECT 1 FROM "elsa_engine_retention_policy" prior
                     WHERE prior."Tenant" = {tenant} AND prior."Revision" = {expected} AND prior."ActorType" = {row.ActorType})
             ON CONFLICT ("Tenant") DO UPDATE SET "Revision" = excluded."Revision", "FinishedTicks" = excluded."FinishedTicks",
                 "CancelledTicks" = excluded."CancelledTicks", "FaultedTicks" = excluded."FaultedTicks", "Authentication" = excluded."Authentication"
@@ -125,7 +125,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
                 CASE WHEN quote."AsOf" <= quote."ProviderNow"
                     AND v."StoreSchema" = {expected.StoreSchema} AND v."MessageProtocol" = {expected.MessageProtocol}
                     AND v."JournalCodec" = {expected.JournalCodec}
-                THEN (SELECT count(*) FROM "FoundationActorList" l JOIN windows w ON w."Status" = l."Status"
+                THEN (SELECT count(*) FROM "elsa_engine_actor_list" l JOIN windows w ON w."Status" = l."Status"
                     WHERE l."Tenant" = {tenant} AND l."Type" = {type}::jsonb
                         AND l."ParkAt" IS NULL AND l."TerminalRevision" > 0 AND l."EndedAt" > 0
                         AND l."EndedAt" <= quote."AsOf" - w."Proposed"
@@ -133,7 +133,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
                         AND ({label}::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") entry(value)
                             WHERE entry.value = {label}::jsonb)))
                 ELSE 0 END AS "NewlyEligible"
-            FROM quote LEFT JOIN "KernelStoreVersions" v ON v."Id" = {StoreVersionEntity.MarkerId}
+            FROM quote LEFT JOIN "elsa_engine_store_version" v ON v."Id" = {StoreVersionEntity.MarkerId}
             """).SingleAsync(token);
         RequireSnapshotFormat(db, row.StoreSchema, row.MessageProtocol, row.JournalCodec);
         CheckQuoteClock(asOf, row.ProviderNow);

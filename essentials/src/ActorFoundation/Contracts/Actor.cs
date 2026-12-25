@@ -57,7 +57,7 @@ public sealed record SubscriptionSpec(string Key, string Wait, bool Keep);
 
 /// <summary>A supplied field is outside the foundation's representable metadata and message budget.</summary>
 public sealed class MetadataLimitExceeded(string? parameter, int limitBytes)
-    : ArgumentException($"The field must be representable in its text encoding and fit in {limitBytes:N0} bytes.", parameter)
+    : ArgumentException($"The field must be representable in its text encoding and fit in {limitBytes:N0} bytes. A name must not end with a space.", parameter)
 {
     public int LimitBytes { get; } = limitBytes;
 }

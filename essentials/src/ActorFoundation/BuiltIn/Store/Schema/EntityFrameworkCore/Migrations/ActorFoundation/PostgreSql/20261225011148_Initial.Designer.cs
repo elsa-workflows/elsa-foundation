@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.PostgreSql
 {
     [DbContext(typeof(ActorFoundationPostgreSqlDbContext))]
-    [Migration("20261224223541_Initial")]
+    [Migration("20261225011148_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -24,11 +24,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ActorListItemEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<byte[]>("CorrelationKey")
@@ -41,11 +43,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<long?>("EndedAt")
                         .HasColumnType("bigint");
-
-                    b.Property<string>("Header")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
 
                     b.Property<string>("Labels")
                         .IsRequired()
@@ -80,19 +77,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Reference");
 
-                    b.HasIndex(new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" }, "IX_FoundationActorList_Correlation")
+                    b.HasIndex(new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" }, "IX_elsa_engine_actor_list_Correlation")
                         .HasFilter("\"CorrelationKey\" IS NOT NULL");
 
-                    b.HasIndex(new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" }, "IX_FoundationActorList_Definition");
+                    b.HasIndex(new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" }, "IX_elsa_engine_actor_list_Definition");
 
-                    b.HasIndex(new[] { "Tenant", "Reference" }, "IX_FoundationActorList_Parked")
-                        .HasFilter("\"ParkAt\" IS NOT NULL");
+                    b.HasIndex(new[] { "Tenant", "Status", "SortAt", "Reference" }, "IX_elsa_engine_actor_list_Status");
 
-                    b.HasIndex(new[] { "Tenant", "Status", "SortAt", "Reference" }, "IX_FoundationActorList_Status");
+                    b.HasIndex(new[] { "Tenant", "SortAt", "Reference" }, "IX_elsa_engine_actor_list_Time");
 
-                    b.HasIndex(new[] { "Tenant", "SortAt", "Reference" }, "IX_FoundationActorList_Time");
-
-                    b.ToTable("FoundationActorList", (string)null);
+                    b.ToTable("elsa_engine_actor_list", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventHostEntity", b =>
@@ -106,18 +100,19 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Singleton");
 
-                    b.ToTable("FoundationAuthoredStandaloneEventHost", null, t =>
+                    b.ToTable("elsa_engine_authored_event_host", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\" = true");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_host_Singleton", "\"Singleton\" = true");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_host_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventTransferEntity", b =>
                 {
                     b.Property<string>("Occurrence")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("CommittedAt")
@@ -150,30 +145,31 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Occurrence");
 
-                    b.HasIndex(new[] { "CommittedAt", "Occurrence" }, "IX_FoundationAuthoredStandaloneEventTransfers_Page");
+                    b.HasIndex(new[] { "CommittedAt", "Occurrence" }, "IX_elsa_engine_authored_event_transfer_Page");
 
-                    b.ToTable("FoundationAuthoredStandaloneEventTransfers", null, t =>
+                    b.ToTable("elsa_engine_authored_event_transfer", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_CommittedAt", "\"CommittedAt\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_CommittedAt", "\"CommittedAt\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 1024");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 256");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Fingerprint", "length(\"Fingerprint\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Fingerprint", "length(\"Fingerprint\") = 64");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Occurrence", "length(\"Occurrence\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Occurrence", "length(\"Occurrence\") = 64");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Partition", "\"Partition\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Partition", "\"Partition\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Payload", "octet_length(\"Payload\") <= 16621568");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_Payload", "octet_length(\"Payload\") <= 16621568");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_PayloadEscaped", "\"PayloadEscaped\" IN (false, true) AND (NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_elsa_engine_authored_event_transfer_PayloadEscaped", "\"PayloadEscaped\" IN (false, true) AND (NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL)");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ChildCascadeEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Children")
@@ -191,26 +187,28 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Reference");
 
-                    b.ToTable("FoundationRootChildCascades", null, t =>
+                    b.ToTable("elsa_engine_child_cascade", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "\"Cursor\" < jsonb_array_length(\"Children\") + coalesce(jsonb_array_length(\"Jobs\"->'Entries'), 0)");
+                            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Children", "\"Cursor\" < jsonb_array_length(\"Children\") + coalesce(jsonb_array_length(\"Jobs\"->'Entries'), 0)");
 
-                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Cursor", "\"Cursor\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Cursor", "\"Cursor\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Jobs", "\"Jobs\" IS NULL OR coalesce(jsonb_array_length(\"Jobs\"->'Entries') > 0, false)");
+                            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs", "\"Jobs\" IS NULL OR coalesce(jsonb_array_length(\"Jobs\"->'Entries') > 0, false)");
 
-                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Revision", "\"Revision\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.DirectReceiptEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Operation")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("Until")
@@ -218,21 +216,22 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Reference", "Operation");
 
-                    b.HasIndex(new[] { "Until" }, "IX_FoundationDirectReceipts_Until");
+                    b.HasIndex(new[] { "Until" }, "IX_elsa_engine_direct_receipt_Until");
 
-                    b.ToTable("FoundationDirectReceipts", (string)null);
+                    b.ToTable("elsa_engine_direct_receipt", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventDispatchEntity", b =>
                 {
                     b.Property<string>("Occurrence")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<bool>("LiveComplete")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("LiveThroughInstance")
+                    b.Property<string>("LiveThroughActor")
                         .HasColumnType("text")
                         .UseCollation("C");
 
@@ -260,7 +259,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Ticket")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
                         .UseCollation("C");
 
                     b.HasKey("Occurrence");
@@ -268,46 +268,23 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex("Ticket")
                         .IsUnique();
 
-                    b.ToTable("FoundationPublicEventDispatch", null, t =>
+                    b.ToTable("elsa_engine_event_dispatch", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_LiveThrough", "(\"LiveThroughInstance\" IS NULL) = (\"LiveThroughWait\" IS NULL)");
+                            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_LiveThrough", "(\"LiveThroughActor\" IS NULL) = (\"LiveThroughWait\" IS NULL)");
 
-                            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_Order", "\"LiveComplete\" OR (\"StartThrough\" IS NULL AND NOT \"StartsComplete\")");
+                            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Order", "\"LiveComplete\" OR (\"StartThrough\" IS NULL AND NOT \"StartsComplete\")");
 
-                            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_Partition", "\"Partition\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Partition", "\"Partition\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationPublicEventDispatch_Status", "\"Status\" IN (0, 1, 2)");
+                            t.HasCheckConstraint("CK_elsa_engine_event_dispatch_Status", "\"Status\" IN (0, 1, 2)");
                         });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventEntity", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Id")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("KeepUntil")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Payload")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.HasKey("Key", "Id");
-
-                    b.HasIndex(new[] { "KeepUntil" }, "IX_Events_KeepUntil");
-
-                    b.ToTable("Events", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventHorizonEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("Through")
@@ -315,69 +292,27 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant");
 
-                    b.ToTable("FoundationPublicEventHorizons", null, t =>
+                    b.ToTable("elsa_engine_event_horizon", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventHorizons_Through", "\"Through\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_horizon_Through", "\"Through\" >= 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventLiveReceiptEntity", b =>
                 {
                     b.Property<string>("Occurrence")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Delivery")
-                        .HasColumnType("text")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
                         .UseCollation("C");
 
                     b.HasKey("Occurrence", "Delivery");
 
-                    b.ToTable("FoundationPublicEventLiveReceipts", (string)null);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventLiveWaitEntity", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Instance")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Wait")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("CatchAfter")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CatchThrough")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Registration")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("RetainFrom")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Tenant")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.HasKey("Key", "Instance", "Wait");
-
-                    b.HasIndex(new[] { "Tenant", "Key", "Instance", "Wait" }, "IX_FoundationPublicEventLiveWaits_CatchUp")
-                        .HasFilter("\"CatchAfter\" < \"CatchThrough\"");
-
-                    b.ToTable("FoundationPublicEventLiveWaits", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_FoundationPublicEventLiveWaits_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
-                        });
+                    b.ToTable("elsa_engine_event_live_receipt", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventPublicationEntity", b =>
@@ -396,7 +331,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Incarnation")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
                         .UseCollation("C");
 
                     b.Property<long?>("KeepUntil")
@@ -404,17 +340,20 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Key")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(321)
+                        .HasColumnType("character varying(321)")
                         .UseCollation("C");
 
                     b.Property<string>("Occurrence")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Operation")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Payload")
@@ -429,40 +368,46 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Ordinal");
 
-                    b.HasIndex(new[] { "CleanupAt", "Ordinal" }, "IX_FoundationPublicEventPublications_Cleanup");
+                    b.HasAlternateKey("Occurrence");
 
-                    b.HasIndex(new[] { "Tenant", "Key", "Operation", "Incarnation" }, "IX_FoundationPublicEventPublications_Operation")
+                    b.HasIndex(new[] { "CleanupAt", "Ordinal" }, "IX_elsa_engine_event_publication_Cleanup");
+
+                    b.HasIndex(new[] { "Tenant", "Key", "Operation", "Incarnation" }, "IX_elsa_engine_event_publication_Operation")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Tenant", "Key", "Operation" }, "IX_FoundationPublicEventPublications_Replay")
+                    b.HasIndex(new[] { "Tenant", "Key", "Operation" }, "IX_elsa_engine_event_publication_Replay")
                         .IsUnique()
                         .HasFilter("\"ReceiptUntil\" IS NOT NULL");
 
-                    b.HasIndex(new[] { "Tenant", "Key", "Ordinal" }, "IX_FoundationPublicEventPublications_Retained");
+                    b.HasIndex(new[] { "Tenant", "Key", "Ordinal" }, "IX_elsa_engine_event_publication_Retained");
 
-                    b.ToTable("FoundationPublicEventPublications", null, t =>
+                    b.ToTable("elsa_engine_event_publication", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventPublications_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_elsa_engine_event_publication_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartRegistrationEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Slot")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Node")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Authority")
@@ -472,24 +417,27 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Key")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(321)
+                        .HasColumnType("character varying(321)")
                         .UseCollation("C");
 
                     b.HasKey("Tenant", "Slot", "Node");
 
-                    b.HasIndex(new[] { "Tenant", "Key", "Slot", "Node" }, "IX_FoundationEventStartRegistrations_Match");
+                    b.HasIndex(new[] { "Tenant", "Key", "Slot" }, "IX_elsa_engine_event_start_registration_Match");
 
-                    b.ToTable("FoundationEventStartRegistrations", (string)null);
+                    b.ToTable("elsa_engine_event_start_registration", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartSlotEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Slot")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Fingerprint")
@@ -502,9 +450,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Slot");
 
-                    b.ToTable("FoundationEventStartSlots", null, t =>
+                    b.ToTable("elsa_engine_event_start_slot", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationEventStartSlots_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_slot_Revision", "\"Revision\" > 0");
                         });
                 });
 
@@ -529,7 +477,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Id")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Intent")
@@ -554,7 +503,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("Revision")
@@ -562,12 +512,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Slot")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Ordinal");
@@ -578,48 +530,51 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex("Tenant", "Id")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Tenant", "Id" }, "IX_FoundationEventStartTargets_Pending")
+                    b.HasIndex(new[] { "Tenant", "Id" }, "IX_elsa_engine_event_start_target_Pending")
                         .HasFilter("\"Reference\" IS NULL");
 
-                    b.HasIndex(new[] { "Tenant", "ReceiptUntil", "Id" }, "IX_FoundationEventStartTargets_Receipt")
+                    b.HasIndex(new[] { "Tenant", "ReceiptUntil", "Id" }, "IX_elsa_engine_event_start_target_Receipt")
                         .HasFilter("\"Reference\" IS NOT NULL");
 
-                    b.HasIndex(new[] { "Tenant", "Ordinal" }, "IX_FoundationEventStartTargets_Scan")
+                    b.HasIndex(new[] { "Tenant", "Ordinal" }, "IX_elsa_engine_event_start_target_Scan")
                         .HasFilter("\"Reference\" IS NULL");
 
-                    b.HasIndex(new[] { "Tenant", "Slot", "Revision" }, "IX_FoundationEventStartTargets_SlotPending")
+                    b.HasIndex(new[] { "Tenant", "Slot", "Revision" }, "IX_elsa_engine_event_start_target_SlotPending")
                         .HasFilter("\"Reference\" IS NULL");
 
-                    b.ToTable("FoundationEventStartTargets", null, t =>
+                    b.ToTable("elsa_engine_event_start_target", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationEventStartTargets_Ordinal", "\"Ordinal\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_target_Ordinal", "\"Ordinal\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationEventStartTargets_ReceiptUntil", "\"ReceiptUntil\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_target_ReceiptUntil", "\"ReceiptUntil\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationEventStartTargets_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_target_Revision", "\"Revision\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationEventStartTargets_State", "(\"Reference\" IS NULL AND \"Authority\" IS NOT NULL AND \"Intent\" IS NULL AND \"BirthFingerprint\" IS NULL) OR (\"Reference\" IS NOT NULL AND \"Authority\" IS NULL AND \"Payload\" IS NULL AND \"Intent\" IS NOT NULL AND \"BirthFingerprint\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_target_State", "(\"Reference\" IS NULL AND \"Authority\" IS NOT NULL AND \"Intent\" IS NULL AND \"BirthFingerprint\" IS NULL) OR (\"Reference\" IS NOT NULL AND \"Authority\" IS NULL AND \"Payload\" IS NULL AND \"Intent\" IS NOT NULL AND \"BirthFingerprint\" IS NOT NULL)");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartWaitEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Key")
-                        .HasColumnType("text")
+                        .HasMaxLength(321)
+                        .HasColumnType("character varying(321)")
                         .UseCollation("C");
 
                     b.Property<string>("Wait")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<long>("CatchAfter")
                         .HasColumnType("bigint");
 
-                    b.Property<long>("CatchThrough")
+                    b.Property<long?>("CatchThrough")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Incarnation")
@@ -637,27 +592,30 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Key", "Wait");
 
-                    b.HasIndex(new[] { "Tenant", "Key", "Wait" }, "IX_FoundationPublicEventStarts_CatchUp")
-                        .HasFilter("\"CatchAfter\" < \"CatchThrough\"");
+                    b.HasIndex(new[] { "Tenant", "Key", "Wait" }, "IX_elsa_engine_event_start_wait_CatchUp")
+                        .HasFilter("\"CatchThrough\" IS NOT NULL");
 
-                    b.ToTable("FoundationPublicEventStarts", null, t =>
+                    b.ToTable("elsa_engine_event_start_wait", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventStarts_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_wait_CatchUp", "\"CatchAfter\" <= \"CatchThrough\"");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventTargetEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Publication")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Registration")
-                        .HasColumnType("text")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
                         .UseCollation("C");
 
                     b.Property<string>("EventId")
@@ -678,7 +636,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("boolean");
 
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Start")
@@ -688,7 +647,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Wait")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.HasKey("Tenant", "Publication", "Registration");
@@ -696,19 +656,20 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex("Reference")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Tenant", "Publication", "Wait" }, "IX_FoundationPublicEventTargets_Pending")
+                    b.HasIndex(new[] { "Tenant", "Publication", "Wait" }, "IX_elsa_engine_event_target_Pending")
                         .HasFilter("\"Reference\" IS NULL");
 
-                    b.ToTable("FoundationPublicEventTargets", null, t =>
+                    b.ToTable("elsa_engine_event_target", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventTargets_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_elsa_engine_event_target_Payload", "NOT \"PayloadEscaped\" OR \"Payload\" IS NOT NULL");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity", b =>
                 {
                     b.Property<string>("Id")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<string>("Children")
@@ -728,58 +689,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
-                    b.Property<string>("FoundationHeader")
+                    b.Property<string>("Header")
                         .HasColumnType("text")
                         .UseCollation("C");
-
-                    b.Property<long?>("FoundationParkAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("FoundationParkCleared")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("FoundationParkClearing")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("FoundationParkClearingKind")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("FoundationParkGeneration")
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L);
-
-                    b.Property<string>("FoundationParkJobResult")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("FoundationParkLiveJob")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long?>("FoundationParkRevision")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("FoundationReference")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<byte[]>("FoundationStateWire")
-                        .HasColumnType("bytea");
-
-                    b.Property<string>("FoundationTenant")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long?>("FoundationTerminalAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("FoundationTerminalRevision")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("FoundationWriteRevision")
-                        .HasColumnType("bigint");
 
                     b.Property<int>("History")
                         .HasColumnType("integer");
@@ -800,8 +712,41 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
+                    b.Property<long?>("ParkAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ParkCleared")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ParkClearing")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<string>("ParkClearingKind")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long>("ParkGeneration")
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<string>("ParkJobResult")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<string>("ParkLiveJob")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long?>("ParkRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Partition")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Reference")
+                        .HasColumnType("text")
+                        .UseCollation("C");
 
                     b.Property<bool>("Retired")
                         .HasColumnType("boolean")
@@ -819,21 +764,37 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<int>("StateVersion")
                         .HasColumnType("integer");
 
+                    b.Property<byte[]>("StateWire")
+                        .HasColumnType("bytea");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
                     b.Property<bool>("Suspended")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Tenant")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long?>("TerminalAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("TerminalRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("WriteRevision")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
-                    b.ToTable("Instances", null, t =>
+                    b.ToTable("elsa_engine_actor", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Instances_ParkClearing", "(\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL) AND (\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL) AND (\"FoundationParkClearing\" IS NULL OR \"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete'))");
+                            t.HasCheckConstraint("CK_elsa_engine_actor_ParkClearing", "(\"ParkClearing\" IS NULL) = (\"ParkCleared\" IS NULL) AND (\"ParkClearing\" IS NULL) = (\"ParkClearingKind\" IS NULL) AND (\"ParkClearing\" IS NULL OR \"Status\" = 2 AND \"ParkAt\" IS NOT NULL AND \"ParkCleared\" > 0 AND \"ParkClearingKind\" IN ('kernel.terminate', 'kernel.delete'))");
 
-                            t.HasCheckConstraint("CK_Instances_ParkGeneration", "\"FoundationParkGeneration\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_actor_ParkGeneration", "\"ParkGeneration\" >= 0");
 
-                            t.HasCheckConstraint("CK_Instances_ParkRevision", "\"FoundationParkRevision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_actor_ParkRevision", "\"ParkRevision\" > 0");
                         });
                 });
 
@@ -845,42 +806,63 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long>("Position")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
+                        .UseCollation("C");
+
                     b.Property<string>("Entries")
                         .IsRequired()
                         .HasColumnType("text")
                         .UseCollation("C");
 
-                    b.Property<string>("Instance")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
+                    b.Property<long?>("EntryBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("FirstSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("LastSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RecordedAt")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("Revision")
                         .HasColumnType("bigint");
 
                     b.HasKey("Partition", "Position");
 
-                    b.HasIndex(new[] { "Partition", "Instance", "Revision" }, "IX_FoundationRootJournal_Outcome")
-                        .HasFilter("\"Entries\" LIKE '{\"Outcome\":%'");
+                    b.HasIndex("Partition", "Actor", "LastSequence")
+                        .IsUnique();
 
-                    b.HasIndex(new[] { "Partition", "Instance" }, "IX_Journal_Partition_Instance");
+                    b.ToTable("elsa_engine_journal", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_elsa_engine_journal_EntryBytes", "\"EntryBytes\" > 0");
 
-                    b.ToTable("Journal", (string)null);
+                            t.HasCheckConstraint("CK_elsa_engine_journal_FirstSequence", "\"FirstSequence\" > 0");
+
+                            t.HasCheckConstraint("CK_elsa_engine_journal_LastSequence", "\"LastSequence\" BETWEEN \"FirstSequence\" AND 9007199254740991 AND \"LastSequence\" - \"FirstSequence\" < 2147483647");
+                        });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyBindingEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("KeyDigest")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Actor")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long>("Generation")
@@ -895,7 +877,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Reference")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("ReuseAfter")
@@ -903,23 +886,27 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "KeyDigest");
 
+                    b.HasAlternateKey("Actor");
+
                     b.HasIndex("Reference")
                         .IsUnique();
 
-                    b.ToTable("FoundationKeyBindings", null, t =>
+                    b.ToTable("elsa_engine_key_binding", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationKeyBindings_Generation", "\"Generation\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_key_binding_Generation", "\"Generation\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyReceiptEntity", b =>
                 {
                     b.Property<string>("Actor")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<string>("Operation")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Fingerprint")
@@ -937,16 +924,17 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Actor", "Operation");
 
-                    b.ToTable("FoundationKeyReceipts", null, t =>
+                    b.ToTable("elsa_engine_key_receipt", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationKeyReceipts_Generation", "\"Generation\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_key_receipt_Generation", "\"Generation\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity", b =>
                 {
                     b.Property<string>("Id")
-                        .HasColumnType("text")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
                         .UseCollation("C");
 
                     b.Property<long>("InboxScope")
@@ -966,18 +954,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .IsConcurrencyToken()
                         .HasColumnType("bytea");
 
-                    b.Property<short?>("FoundationKeptBy")
-                        .HasColumnType("smallint");
-
-                    b.Property<long?>("FoundationReleasedBy")
-                        .HasColumnType("bigint");
-
                     b.Property<long>("JobGeneration")
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);
 
                     b.Property<long?>("KeepUntil")
                         .HasColumnType("bigint");
+
+                    b.Property<short?>("KeptBy")
+                        .HasColumnType("smallint");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -990,6 +975,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<string>("Payload")
                         .HasColumnType("text")
                         .UseCollation("C");
+
+                    b.Property<long?>("ReleasedBy")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("ReplyTo")
                         .HasColumnType("text")
@@ -1012,7 +1000,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Target")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long>("Trial")
@@ -1020,63 +1009,52 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Id", "InboxScope");
 
-                    b.HasIndex(new[] { "Partition", "Seen", "Due", "Seq" }, "IX_FoundationRootInbox_CohortGroups")
-                        .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%'");
+                    b.HasIndex(new[] { "Partition", "Seen", "Due", "Seq" }, "IX_elsa_engine_message_CohortGroups")
+                        .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'");
 
-                    b.HasIndex(new[] { "Partition", "Seen", "Due", "Seq" }, "IX_FoundationRootInbox_CohortGroups").HasAnnotation("Npgsql:IndexInclude", new[] { "Target" });
+                    b.HasIndex(new[] { "Partition", "Seen", "Due", "Seq" }, "IX_elsa_engine_message_CohortGroups").HasAnnotation("Npgsql:IndexInclude", new[] { "Target" });
 
-                    b.HasIndex(new[] { "Partition", "Target", "Seq", "Id" }, "IX_FoundationRootInbox_Inspectable")
-                        .HasFilter("\"InboxScope\" = -4 AND \"EventMatch\" IS NULL AND (NOT \"Done\" OR \"FoundationKeptBy\" IN (0, 1))");
+                    b.HasIndex(new[] { "Partition", "Target", "JobGeneration" }, "IX_elsa_engine_message_Jobs")
+                        .HasFilter("\"InboxScope\" = -7");
 
-                    b.HasIndex(new[] { "Partition", "Target", "JobGeneration", "Seq", "Id" }, "IX_FoundationRootInbox_LiveJob")
-                        .HasFilter("\"InboxScope\" = -7 AND NOT \"Done\" AND \"FoundationKeptBy\" IS NULL");
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_elsa_engine_message_KeepUntil")
+                        .HasFilter("\"Done\" AND \"KeptBy\" IS NULL");
 
-                    b.HasIndex(new[] { "Partition", "Target", "Id" }, "IX_FoundationRootInbox_ParkTimers")
-                        .HasFilter("\"InboxScope\" = -5 AND \"EventMatch\" IS NULL AND \"Kind\" = '!foundation-self-timer/1' AND (NOT \"Done\" OR \"FoundationKeptBy\" IS NOT NULL)");
+                    b.HasIndex(new[] { "Partition", "Target", "KeptBy", "Seq" }, "IX_elsa_engine_message_Kept")
+                        .HasFilter("\"KeptBy\" IS NOT NULL");
 
-                    b.HasIndex(new[] { "Partition", "Target", "Seq", "Id" }, "IX_FoundationRootInbox_Pending")
-                        .HasFilter("\"InboxScope\" = -4 AND \"EventMatch\" IS NULL AND NOT \"Done\"");
-
-                    b.HasIndex(new[] { "Partition", "Target", "JobGeneration" }, "IX_FoundationRootInbox_RecordedJobResult")
-                        .HasFilter("\"InboxScope\" = -7 AND \"Kind\" = 'job-finished'");
-
-                    b.HasIndex(new[] { "Partition", "Target", "FoundationKeptBy", "Seq", "Id" }, "IX_FoundationRootInbox_RecoveryKept")
-                        .HasFilter("\"InboxScope\" IN (-4, -5) AND \"EventMatch\" IS NULL AND \"Done\" AND \"FoundationKeptBy\" IN (0, 1)");
-
-                    b.HasIndex(new[] { "Partition", "Target", "FoundationReleasedBy", "Seq" }, "IX_FoundationRootInbox_Released")
-                        .HasFilter("\"InboxScope\" IN (-4, -5) AND \"EventMatch\" IS NULL AND NOT \"Done\" AND \"FoundationReleasedBy\" IS NOT NULL");
-
-                    b.HasIndex(new[] { "Partition", "Target", "Id" }, "IX_FoundationRootInbox_TerminalSelf")
-                        .HasFilter("\"InboxScope\" = -5 AND \"EventMatch\" IS NULL AND \"FoundationKeptBy\" IS NULL");
-
-                    b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_FoundationRootOperators_Pending")
-                        .HasFilter("\"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%' AND NOT \"Done\"");
-
-                    b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_FoundationRootOperators_Pending").HasAnnotation("Npgsql:IndexInclude", new[] { "Due" });
-
-                    b.HasIndex(new[] { "KeepUntil" }, "IX_Messages_KeepUntil")
-                        .HasFilter("\"Done\" AND \"FoundationKeptBy\" IS NULL");
-
-                    b.HasIndex(new[] { "Partition", "Due" }, "IX_Messages_Partition_Due")
+                    b.HasIndex(new[] { "Partition", "Due" }, "IX_elsa_engine_message_Partition_Due")
                         .HasFilter("NOT \"Done\"");
 
-                    b.HasIndex(new[] { "Partition", "Seq" }, "IX_Messages_Partition_Seq");
+                    b.HasIndex(new[] { "Partition", "Seq" }, "IX_elsa_engine_message_Partition_Seq");
 
-                    b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_Messages_Partition_Target_Seq")
+                    b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_elsa_engine_message_Partition_Target_Seq")
                         .HasFilter("NOT \"Done\"");
 
-                    b.ToTable("Messages", null, t =>
+                    b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_elsa_engine_message_Pending")
+                        .HasFilter("\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0' AND NOT \"Done\"");
+
+                    b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_elsa_engine_message_Pending").HasAnnotation("Npgsql:IndexInclude", new[] { "Due" });
+
+                    b.HasIndex(new[] { "Partition", "Target", "ReleasedBy", "Seq" }, "IX_elsa_engine_message_Released")
+                        .HasFilter("\"ReleasedBy\" IS NOT NULL AND NOT \"Done\"");
+
+                    b.HasIndex(new[] { "Partition", "Target", "Id" }, "IX_elsa_engine_message_Self")
+                        .HasFilter("\"InboxScope\" = -5");
+
+                    b.ToTable("elsa_engine_message", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Messages_KeptBy", "\"FoundationKeptBy\" IS NULL OR (\"FoundationKeptBy\" IN (0, 1) AND \"Done\")");
+                            t.HasCheckConstraint("CK_elsa_engine_message_KeptBy", "\"KeptBy\" IS NULL OR (\"KeptBy\" IN (0, 1) AND \"Done\")");
 
-                            t.HasCheckConstraint("CK_Messages_ReleasedBy", "\"FoundationReleasedBy\" IS NULL OR (\"FoundationReleasedBy\" > 0 AND \"InboxScope\" IN (-4, -5))");
+                            t.HasCheckConstraint("CK_elsa_engine_message_ReleasedBy", "\"ReleasedBy\" IS NULL OR (\"ReleasedBy\" > 0 AND \"InboxScope\" IN (-4, -5))");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.NodeEntity", b =>
                 {
                     b.Property<string>("Id")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<long>("LeaseUntil")
@@ -1106,17 +1084,19 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Id");
 
-                    b.ToTable("Nodes", (string)null);
+                    b.ToTable("elsa_engine_node", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.OperatorReceiptEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Operation")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Reference")
@@ -1129,23 +1109,26 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Operation");
 
-                    b.HasIndex(new[] { "Until" }, "IX_FoundationOperatorReceipts_Until");
+                    b.HasIndex(new[] { "Until" }, "IX_elsa_engine_operator_receipt_Until");
 
-                    b.ToTable("FoundationOperatorReceipts", (string)null);
+                    b.ToTable("elsa_engine_operator_receipt", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PagedEventStartEntity", b =>
                 {
                     b.Property<string>("Occurrence")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Slot")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Node")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Authority")
@@ -1163,40 +1146,45 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Occurrence", "Slot", "Node");
 
-                    b.HasIndex(new[] { "Tenant", "Slot", "Revision" }, "IX_FoundationPagedEventStarts_Slot");
+                    b.HasIndex(new[] { "Tenant", "Slot", "Revision" }, "IX_elsa_engine_event_start_page_Slot");
 
-                    b.ToTable("FoundationPagedEventStarts", null, t =>
+                    b.ToTable("elsa_engine_event_start_page", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPagedEventStarts_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_event_start_page_Revision", "\"Revision\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ParkSkippedEventEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Key")
-                        .HasColumnType("text")
+                        .HasMaxLength(321)
+                        .HasColumnType("character varying(321)")
                         .UseCollation("C");
 
                     b.Property<string>("Wait")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Event")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Reference", "Key", "Wait", "Event");
 
-                    b.ToTable("FoundationParkSkippedEvents", (string)null);
+                    b.ToTable("elsa_engine_park_skipped_event", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity", b =>
@@ -1231,7 +1219,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Id");
 
-                    b.ToTable("Partitions", (string)null);
+                    b.ToTable("elsa_engine_partition", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PlaybackActivityEntity", b =>
@@ -1240,11 +1228,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("integer");
 
                     b.Property<string>("Actor")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<string>("Activity")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<int>("CommitOrdinal")
@@ -1261,9 +1251,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<string>("Parent")
                         .HasColumnType("text")
                         .UseCollation("C");
-
-                    b.Property<long>("Position")
-                        .HasColumnType("bigint");
 
                     b.Property<long>("RecordedAt")
                         .HasColumnType("bigint");
@@ -1282,17 +1269,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex("Partition", "Actor", "Sequence")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Partition", "Position" }, "kernel_playback_commit");
-
-                    b.ToTable("FoundationJournalPlayback", null, t =>
+                    b.ToTable("elsa_engine_playback_activity", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationJournalPlayback_CommitOrdinal", "\"CommitOrdinal\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_activity_CommitOrdinal", "\"CommitOrdinal\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationJournalPlayback_Ordinal", "\"Ordinal\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_activity_Ordinal", "\"Ordinal\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationJournalPlayback_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_activity_Revision", "\"Revision\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationJournalPlayback_Sequence", "\"Sequence\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_activity_Sequence", "\"Sequence\" > 0");
                         });
                 });
 
@@ -1302,23 +1287,18 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("integer");
 
                     b.Property<string>("Actor")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long>("Sequence")
                         .HasColumnType("bigint");
 
-                    b.Property<long>("Position")
-                        .HasColumnType("bigint");
-
                     b.HasKey("Partition", "Actor", "Sequence");
 
-                    b.HasIndex("Partition", "Position")
-                        .IsUnique();
-
-                    b.ToTable("FoundationJournalPlaybackInvalid", null, t =>
+                    b.ToTable("elsa_engine_playback_gap", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationJournalPlaybackInvalid_Sequence", "\"Sequence\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_gap_Sequence", "\"Sequence\" > 0");
                         });
                 });
 
@@ -1328,53 +1308,39 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("integer");
 
                     b.Property<string>("Actor")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<string>("Scope")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
-
-                    b.Property<string>("Activity")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<int>("Known")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("Ordinal")
-                        .HasColumnType("bigint");
 
                     b.Property<long>("Sequence")
                         .HasColumnType("bigint");
 
-                    b.HasKey("Partition", "Actor", "Scope", "Activity");
+                    b.Property<long>("Ordinal")
+                        .HasColumnType("bigint");
 
-                    b.HasIndex(new[] { "Partition", "Actor", "Activity" }, "kernel_playback_scope_member");
+                    b.HasKey("Partition", "Actor", "Scope", "Sequence");
 
-                    b.HasIndex(new[] { "Partition", "Actor", "Scope", "Ordinal" }, "kernel_playback_scope_rank")
+                    b.HasIndex("Partition", "Actor", "Scope", "Ordinal")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Partition", "Actor", "Scope", "Sequence" }, "kernel_playback_scope_sequence")
-                        .IsUnique();
-
-                    b.HasIndex(new[] { "Partition", "Actor", "Sequence" }, "kernel_playback_scope_unknown")
-                        .HasFilter("\"Known\" = 0");
-
-                    b.ToTable("FoundationJournalPlaybackScopes", null, t =>
+                    b.ToTable("elsa_engine_playback_scope", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationJournalPlaybackScopes_Known", "\"Known\" = 1 OR (\"Known\" = 0 AND \"Scope\" = \"Activity\")");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_scope_Ordinal", "\"Ordinal\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationJournalPlaybackScopes_Ordinal", "\"Ordinal\" >= 0");
-
-                            t.HasCheckConstraint("CK_FoundationJournalPlaybackScopes_Sequence", "\"Sequence\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_playback_scope_Sequence", "\"Sequence\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PreparedStartEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Actor")
@@ -1407,35 +1373,38 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Reference");
 
-                    b.HasIndex(new[] { "Tenant", "Deadline", "Reference" }, "IX_FoundationPreparedRootStarts_Deadline");
+                    b.HasIndex(new[] { "Tenant", "Deadline", "Reference" }, "IX_elsa_engine_prepared_start_Deadline");
 
-                    b.ToTable("FoundationPreparedRootStarts", null, t =>
+                    b.ToTable("elsa_engine_prepared_start", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPreparedRootStarts_Deadline", "\"Deadline\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_start_Deadline", "\"Deadline\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedRootStarts_Fingerprint", "length(\"Fingerprint\") = 67");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_start_Fingerprint", "length(\"Fingerprint\") = 67");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedRootStarts_FirstRevision", "\"FirstRevision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_start_FirstRevision", "\"FirstRevision\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedRootStarts_Operation", "length(\"Operation\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_start_Operation", "length(\"Operation\") = 64");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedRootStarts_Reference", "length(\"Reference\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_start_Reference", "length(\"Reference\") = 64");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PreparedWaitReceiptEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Operation")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Cohort")
@@ -1453,22 +1422,23 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Operation");
 
-                    b.ToTable("FoundationPreparedWaitReceipts", null, t =>
+                    b.ToTable("elsa_engine_prepared_wait_receipt", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Cohort", "length(\"Cohort\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Cohort", "length(\"Cohort\") = 64");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" BETWEEN 0 AND 10000");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Count", "\"Count\" BETWEEN 0 AND 10000");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Operation", "length(\"Operation\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Operation", "length(\"Operation\") = 64");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Request", "length(\"Request\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Request", "length(\"Request\") = 64");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
                 {
                     b.Property<string>("Id")
-                        .HasColumnType("text")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
                         .UseCollation("C");
 
                     b.Property<long>("InboxScope")
@@ -1476,14 +1446,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Actor")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.HasKey("Id", "InboxScope");
 
-                    b.HasIndex(new[] { "Actor" }, "IX_FoundationProtectedTimedJobs_Actor");
+                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor");
 
-                    b.ToTable("FoundationProtectedTimedJobs", (string)null);
+                    b.ToTable("elsa_engine_protected_timed_job", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PublicEventHostEntity", b =>
@@ -1501,20 +1472,22 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Singleton");
 
-                    b.ToTable("FoundationPublicEventHost", null, t =>
+                    b.ToTable("elsa_engine_public_event_host", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\" = true");
+                            t.HasCheckConstraint("CK_elsa_engine_public_event_host_Singleton", "\"Singleton\" = true");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("Revision")
@@ -1553,21 +1526,22 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Reference", "Revision", "Ordinal");
 
-                    b.HasIndex(new[] { "Tenant", "ExpiresAt" }, "IX_RecordedValues_Expiry")
+                    b.HasIndex(new[] { "Tenant", "ExpiresAt" }, "IX_elsa_engine_recorded_value_Expiry")
                         .HasFilter("\"ExpiresAt\" IS NOT NULL");
 
-                    b.ToTable("RecordedValues", null, t =>
+                    b.ToTable("elsa_engine_recorded_value", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RecordedValues_Ordinal", "\"Ordinal\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_recorded_value_Ordinal", "\"Ordinal\" > 0");
 
-                            t.HasCheckConstraint("CK_RecordedValues_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_recorded_value_Revision", "\"Revision\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueReadEntity", b =>
                 {
                     b.Property<string>("Id")
-                        .HasColumnType("text")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
                         .UseCollation("C");
 
                     b.Property<string>("Correlation")
@@ -1583,7 +1557,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Reference")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("Revision")
@@ -1596,14 +1571,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Id");
 
-                    b.HasIndex(new[] { "Tenant", "Reference", "Revision", "Ordinal" }, "IX_RecordedValueReads_Value");
+                    b.HasIndex(new[] { "Tenant", "Reference", "Revision", "Ordinal" }, "IX_elsa_engine_recorded_value_read_Value");
 
-                    b.ToTable("RecordedValueReads", (string)null);
+                    b.ToTable("elsa_engine_recorded_value_read", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ReferenceIssuerEntity", b =>
@@ -1615,23 +1591,24 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .IsRequired()
                         .HasColumnType("bytea");
 
-                    b.Property<int>("Partitions")
+                    b.Property<int>("PartitionCount")
                         .HasColumnType("integer");
 
                     b.HasKey("Singleton");
 
-                    b.ToTable("FoundationRootIssuer", null, t =>
+                    b.ToTable("elsa_engine_reference_issuer", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRootIssuer_Partitions", "\"Partitions\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_reference_issuer_PartitionCount", "\"PartitionCount\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\" = true");
+                            t.HasCheckConstraint("CK_elsa_engine_reference_issuer_Singleton", "\"Singleton\" = true");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RetentionPolicyEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("ActorType")
@@ -1657,33 +1634,35 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant");
 
-                    b.ToTable("FoundationRetentionPolicies", null, t =>
+                    b.ToTable("elsa_engine_retention_policy", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") BETWEEN 1 AND 6146");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_ActorType", "length(\"ActorType\") BETWEEN 1 AND 1538");
 
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_Authentication", "length(\"Authentication\") = 32");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_Authentication", "length(\"Authentication\") = 32");
 
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_CancelledTicks", "\"CancelledTicks\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_CancelledTicks", "\"CancelledTicks\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_FaultedTicks", "\"FaultedTicks\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_FaultedTicks", "\"FaultedTicks\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_FinishedTicks", "\"FinishedTicks\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_FinishedTicks", "\"FinishedTicks\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_Revision", "\"Revision\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
+                            t.HasCheckConstraint("CK_elsa_engine_retention_policy_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Actor")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long>("Creation")
@@ -1695,7 +1674,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("C");
 
                     b.Property<string>("Executable")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Fingerprint")
@@ -1712,7 +1692,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Reference");
@@ -1720,21 +1701,22 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex("Actor", "Creation")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Tenant", "Executable" }, "IX_FoundationRootBirths_Executable")
+                    b.HasIndex(new[] { "Tenant", "Executable" }, "IX_elsa_engine_root_Executable")
                         .HasFilter("\"Executable\" IS NOT NULL");
 
-                    b.ToTable("FoundationRootBirths", null, t =>
+                    b.ToTable("elsa_engine_root", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRootBirths_FirstRevision", "\"FirstRevision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_root_FirstRevision", "\"FirstRevision\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationRootBirths_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
+                            t.HasCheckConstraint("CK_elsa_engine_root_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootResponseEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("CapturedAt")
@@ -1753,22 +1735,24 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Reference");
 
-                    b.ToTable("FoundationRootResponses", null, t =>
+                    b.ToTable("elsa_engine_root_response", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRootResponses_Payload", "octet_length(\"Payload\") <= 16728064 AND (\"Present\" OR \"Payload\" IS NULL)");
+                            t.HasCheckConstraint("CK_elsa_engine_root_response_Payload", "octet_length(\"Payload\") <= 16728064 AND (\"Present\" OR \"Payload\" IS NULL)");
 
-                            t.HasCheckConstraint("CK_FoundationRootResponses_ResponseKey", "length(\"ResponseKey\") = 64");
+                            t.HasCheckConstraint("CK_elsa_engine_root_response_ResponseKey", "length(\"ResponseKey\") = 64");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleControlEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Key")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("ActorType")
@@ -1800,13 +1784,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Key");
 
-                    b.ToTable("FoundationScheduleControls", (string)null);
+                    b.ToTable("elsa_engine_schedule_control", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleLineageEntity", b =>
                 {
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<bool>("Retired")
@@ -1814,19 +1799,21 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("RootReference")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Tenant")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Reference");
 
-                    b.HasIndex(new[] { "Tenant", "RootReference", "Retired" }, "IX_FoundationScheduleLineage_Cohort");
+                    b.HasIndex(new[] { "Tenant", "RootReference", "Retired" }, "IX_elsa_engine_schedule_lineage_Cohort");
 
-                    b.ToTable("FoundationScheduleLineage", (string)null);
+                    b.ToTable("elsa_engine_schedule_lineage", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleOwnerModeEntity", b =>
@@ -1840,9 +1827,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Singleton");
 
-                    b.ToTable("FoundationScheduleOwnerMode", null, t =>
+                    b.ToTable("elsa_engine_schedule_owner_mode", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationScheduleOwnerMode_Singleton", "\"Singleton\" = 1");
+                            t.HasCheckConstraint("CK_elsa_engine_schedule_owner_mode_Singleton", "\"Singleton\" = 1");
                         });
 
                     b.HasData(
@@ -1855,11 +1842,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleRootEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Key")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("ActorType")
@@ -1869,73 +1858,35 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Definition")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
 
                     b.Property<string>("Reference")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.HasKey("Tenant", "Key");
 
-                    b.HasIndex(new[] { "Tenant", "Definition", "Key" }, "IX_FoundationScheduleRoots_Definition");
+                    b.HasAlternateKey("Reference");
 
-                    b.ToTable("FoundationScheduleRoots", (string)null);
-                });
+                    b.HasIndex(new[] { "Tenant", "Definition", "Key" }, "IX_elsa_engine_schedule_Definition");
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SequencedJournalEntryEntity", b =>
-                {
-                    b.Property<int>("Partition")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Actor")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("LastSequence")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("EntryBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("FirstSequence")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("Position")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("RecordedAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Partition", "Actor", "LastSequence");
-
-                    b.HasIndex("Partition", "Actor", "Revision")
-                        .IsUnique();
-
-                    b.ToTable("FoundationSequencedJournal", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_FoundationSequencedJournal_EntryBytes", "\"EntryBytes\" > 0");
-
-                            t.HasCheckConstraint("CK_FoundationSequencedJournal_FirstSequence", "\"FirstSequence\" > 0");
-
-                            t.HasCheckConstraint("CK_FoundationSequencedJournal_LastSequence", "\"LastSequence\" BETWEEN \"FirstSequence\" AND 9007199254740991 AND \"LastSequence\" - \"FirstSequence\" < 2147483647");
-
-                            t.HasCheckConstraint("CK_FoundationSequencedJournal_Revision", "\"Revision\" > 0");
-                        });
+                    b.ToTable("elsa_engine_schedule", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.StartReceiptEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Operation")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Reference")
@@ -1948,9 +1899,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Operation");
 
-                    b.HasIndex(new[] { "Until" }, "IX_FoundationRootReceipts_Until");
+                    b.HasIndex(new[] { "Until" }, "IX_elsa_engine_start_receipt_Until");
 
-                    b.ToTable("FoundationRootReceipts", (string)null);
+                    b.ToTable("elsa_engine_start_receipt", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.StoreVersionEntity", b =>
@@ -1969,7 +1920,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Id");
 
-                    b.ToTable("KernelStoreVersions", (string)null);
+                    b.ToTable("elsa_engine_store_version", (string)null);
 
                     b.HasData(
                         new
@@ -1984,39 +1935,65 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SubscriptionEntity", b =>
                 {
                     b.Property<string>("Key")
-                        .HasColumnType("text")
+                        .HasMaxLength(321)
+                        .HasColumnType("character varying(321)")
                         .UseCollation("C");
 
-                    b.Property<string>("Instance")
-                        .HasColumnType("text")
+                    b.Property<string>("Actor")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<string>("Wait")
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .UseCollation("C");
+
+                    b.Property<long?>("CatchAfter")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CatchThrough")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("Partition")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Registration")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long?>("RetainFrom")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Start")
                         .HasColumnType("text")
                         .UseCollation("C");
 
-                    b.HasKey("Key", "Instance", "Wait");
+                    b.Property<string>("Tenant")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("C");
 
-                    b.HasIndex(new[] { "Instance" }, "IX_Subscriptions_Instance");
+                    b.HasKey("Key", "Actor", "Wait");
 
-                    b.ToTable("Subscriptions", (string)null);
+                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_subscription_Actor");
+
+                    b.HasIndex(new[] { "Key", "Actor", "Wait" }, "IX_elsa_engine_subscription_CatchUp")
+                        .HasFilter("\"CatchThrough\" IS NOT NULL");
+
+                    b.ToTable("elsa_engine_subscription", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.TerminalOutputEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<string>("Reference")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<long>("CapturedAt")
@@ -2035,27 +2012,29 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Reference");
 
-                    b.ToTable("FoundationWorkflowTerminalOutputs", null, t =>
+                    b.ToTable("elsa_engine_workflow_output", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationWorkflowTerminalOutputs_Names", "octet_length(\"Names\") <= 16752640");
+                            t.HasCheckConstraint("CK_elsa_engine_workflow_output_Names", "octet_length(\"Names\") <= 16752640");
 
-                            t.HasCheckConstraint("CK_FoundationWorkflowTerminalOutputs_Output", "octet_length(\"Output\") <= 16752640");
+                            t.HasCheckConstraint("CK_elsa_engine_workflow_output_Output", "octet_length(\"Output\") <= 16752640");
 
-                            t.HasCheckConstraint("CK_FoundationWorkflowTerminalOutputs_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_workflow_output_Revision", "\"Revision\" > 0");
                         });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkerAssignmentEntity", b =>
                 {
                     b.Property<string>("Tenant")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .UseCollation("C");
 
                     b.Property<int>("Partition")
                         .HasColumnType("integer");
 
                     b.Property<string>("Actor")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long>("Creation")
@@ -2089,7 +2068,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("OriginActor")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long>("OriginCreation")
@@ -2117,59 +2097,32 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Partition", "Actor", "Creation", "Generation");
 
-                    b.HasIndex(new[] { "Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot" }, "IX_FoundationWorkerAssignments_OriginSlot")
+                    b.HasIndex(new[] { "Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot" }, "IX_elsa_engine_worker_assignment_OriginSlot")
                         .IsUnique()
                         .HasFilter("\"Slot\" IS NOT NULL");
 
-                    b.HasIndex(new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" }, "IX_FoundationWorkerAssignments_PendingResult")
+                    b.HasIndex(new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_PendingResult")
                         .HasFilter("\"PendingResult\" IS NOT NULL");
 
-                    b.HasIndex(new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" }, "IX_FoundationWorkerAssignments_Queued")
+                    b.HasIndex(new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_Queued")
                         .HasFilter("\"Slot\" IS NULL AND \"ReceiptUntil\" IS NULL");
 
-                    b.HasIndex(new[] { "Tenant", "ReceiptUntil" }, "IX_FoundationWorkerAssignments_ReceiptDue")
+                    b.HasIndex(new[] { "Tenant", "ReceiptUntil" }, "IX_elsa_engine_worker_assignment_ReceiptDue")
                         .HasFilter("\"ReceiptUntil\" IS NOT NULL");
 
-                    b.ToTable("FoundationWorkerAssignments", null, t =>
+                    b.ToTable("elsa_engine_worker_assignment", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Assignment", "(\"ReceiptUntil\" IS NULL AND \"ReceiptResult\" IS NULL AND\n  ((\"Slot\" IS NULL AND \"Worker\" IS NULL AND \"Attempt\" IS NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NULL) OR\n   (\"Slot\" IS NOT NULL AND \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NOT NULL AND \"AttemptNumber\" > 0))) OR\n(\"ReceiptUntil\" IS NOT NULL AND length(\"ReceiptResult\") = 32 AND \"ReceiptResult\" IS NOT NULL AND \"Slot\" IS NULL AND\n  \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NOT NULL AND \"AttemptNumber\" > 0)");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Assignment", "(\"ReceiptUntil\" IS NULL AND \"ReceiptResult\" IS NULL AND\n  ((\"Slot\" IS NULL AND \"Worker\" IS NULL AND \"Attempt\" IS NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NULL) OR\n   (\"Slot\" IS NOT NULL AND \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NOT NULL AND \"AttemptNumber\" > 0))) OR\n(\"ReceiptUntil\" IS NOT NULL AND length(\"ReceiptResult\") = 32 AND \"ReceiptResult\" IS NOT NULL AND \"Slot\" IS NULL AND\n  \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NOT NULL AND \"AttemptNumber\" > 0)");
 
-                            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Deadline", "\"Deadline\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Deadline", "\"Deadline\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
 
-                            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Pending", "\"PendingResult\" IS NULL OR (\"ReceiptUntil\" IS NULL AND \"Slot\" IS NOT NULL AND \"EnteredAt\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Pending", "\"PendingResult\" IS NULL OR (\"ReceiptUntil\" IS NULL AND \"Slot\" IS NOT NULL AND \"EnteredAt\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Slot", "\"Slot\" > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkflowHistoryEntity", b =>
-                {
-                    b.Property<string>("Tenant")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Reference")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("UpdatedAt")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Tenant", "Reference");
-
-                    b.HasIndex(new[] { "Tenant", "UpdatedAt", "Reference" }, "IX_FoundationWorkflowHistory_Chronology")
-                        .IsDescending(false, true, false);
-
-                    b.ToTable("FoundationWorkflowHistory", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_FoundationWorkflowHistory_Revision", "\"Revision\" > 0");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Slot", "\"Slot\" > 0");
                         });
                 });
 
@@ -2254,305 +2207,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex("SchemaVersion");
 
                     b.ToTable("__ElsaSchemaFinalization_ElsaActorFoundation", (string)null);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventHostEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ReferenceIssuerEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Singleton")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventTransferEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Publisher")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ChildCascadeEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.DirectReceiptEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventDispatchEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventPublicationEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Occurrence")
-                        .HasPrincipalKey("Occurrence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventLiveReceiptEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventPublicationEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Occurrence")
-                        .HasPrincipalKey("Occurrence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventLiveWaitEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SubscriptionEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Key", "Instance", "Wait")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartRegistrationEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartSlotEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Slot")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventStartTargetEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventTargetEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("FoundationReference")
-                        .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyBindingEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyReceiptEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.KeyBindingEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Actor")
-                        .HasPrincipalKey("Actor")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.OperatorReceiptEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ParkSkippedEventEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PlaybackActivityEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SequencedJournalEntryEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition", "Position")
-                        .HasPrincipalKey("Partition", "Position")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PlaybackGapEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SequencedJournalEntryEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition", "Position")
-                        .HasPrincipalKey("Partition", "Position")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PlaybackScopeEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PlaybackActivityEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition", "Actor", "Activity")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PreparedStartEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Id", "InboxScope")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PublicEventHostEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ReferenceIssuerEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Singleton")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkflowHistoryEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Reference")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueReadEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Reference", "Revision", "Ordinal")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootResponseEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleControlEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleRootEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .HasPrincipalKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleLineageEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("RootReference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleRootEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SequencedJournalEntryEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.JournalEntryEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Partition", "Position")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.StartReceiptEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Reference")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.TerminalOutputEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkflowHistoryEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Reference")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

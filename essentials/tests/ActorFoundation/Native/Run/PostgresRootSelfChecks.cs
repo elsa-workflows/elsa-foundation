@@ -89,7 +89,7 @@ internal static class PostgresRootSelfChecks
         await using (var db = Open())
         {
             var bytes = await db.Database.SqlQuery<int>($"""
-                SELECT octet_length(split_part("Payload", chr(10), 2)) AS "Value" FROM "Messages" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
+                SELECT octet_length(split_part("Payload", chr(10), 2)) AS "Value" FROM "elsa_engine_message" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
                 """).SingleAsync(stop);
             Check(bytes == (FoundationMetadataLimits.MessageContentBytes + 2) / 3 * 4 && await db.Journal.CountAsync(stop) == 1,
                 "content that text cannot hold is stored once as base64, with one journal position");

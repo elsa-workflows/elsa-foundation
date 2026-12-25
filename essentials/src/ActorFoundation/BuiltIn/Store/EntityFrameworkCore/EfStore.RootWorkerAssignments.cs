@@ -8,7 +8,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string RootWorkerAssignmentsTable = "FoundationWorkerAssignments";
+    private const string RootWorkerAssignmentsTable = "elsa_engine_worker_assignment";
 
     // The qualification host classifies its own work-carrier type. The provider takes its origin from
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
@@ -28,7 +28,7 @@ public sealed partial class EfStore
                     checkpoint.ChildEffects?.JobPage is null)
                 {
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        DELETE FROM "FoundationWorkerAssignments"
+                        DELETE FROM "elsa_engine_worker_assignment"
                         WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
                             AND "ReceiptUntil" IS NULL
                         """, token);
@@ -38,7 +38,7 @@ public sealed partial class EfStore
                     // The validated ticket carries the generation of the pair consumed by this checkpoint.
                     var expiredKey = DurableKeyJson.Write((ticket.Read<JobTicket>() ?? throw RootShape()).Key);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        DELETE FROM "FoundationWorkerAssignments"
+                        DELETE FROM "elsa_engine_worker_assignment"
                         WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
                             AND "Generation" = {ticket.JobGeneration} AND "JobKey" = {expiredKey} AND "ReceiptUntil" IS NULL
                         """, token);
@@ -72,7 +72,7 @@ public sealed partial class EfStore
             {
                 var ticket = message.Read<JobTicket>();
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "FoundationWorkerAssignments" ("Tenant", "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline",
+                    INSERT INTO "elsa_engine_worker_assignment" ("Tenant", "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline",
                         "OriginPartition", "OriginActor", "OriginCreation")
                     VALUES ({tenant}, {partition}, {actor.Id}, {actor.Creation}, {message.JobGeneration}, {DurableKeyJson.Write(ticket.Key)}, {ticket.Deadline},
                         {origin.Partition}, {origin.Actor}, {origin.Creation}) ON CONFLICT DO NOTHING
@@ -130,7 +130,7 @@ public sealed partial class EfStore
             (await ReadWorkerExecutionBindingAsync(db, job, proof, token))?.Matches(childBinding) != true) return null;
 
         var occupied = await db.Database.SqlQuery<int>($"""
-            SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL
+            SELECT "Slot" AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Slot" IS NOT NULL
                 AND "Tenant" = {job.Tenant} AND "OriginPartition" = {queued.OriginPartition}
                 AND "OriginActor" = {queued.OriginActor} AND "OriginCreation" = {queued.OriginCreation}
             ORDER BY "Slot" LIMIT {limit}
@@ -150,7 +150,7 @@ public sealed partial class EfStore
         try
         {
             if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationWorkerAssignments" SET "Slot" = {slot}, "Worker" = {worker}, "Attempt" = {attempt},
+                UPDATE "elsa_engine_worker_assignment" SET "Slot" = {slot}, "Worker" = {worker}, "Attempt" = {attempt},
                     "LeaseUntil" = {until}, "AttemptNumber" = {attemptNumber}
                 WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                     AND "Generation" = {job.Generation} AND "JobKey" = {storedKey} AND "Slot" IS NULL AND "AttemptNumber" = {queued.AttemptNumber}
@@ -183,7 +183,7 @@ public sealed partial class EfStore
     {
         var job = grant.Job;
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationWorkerAssignments" SET "EnteredAt" = {now}
+            UPDATE "elsa_engine_worker_assignment" SET "EnteredAt" = {now}
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "Attempt" = {grant.Attempt} AND "EnteredAt" IS NULL
             """, token) == 1;
@@ -211,7 +211,7 @@ public sealed partial class EfStore
         if (until <= current) return grant;
 
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationWorkerAssignments" SET "LeaseUntil" = {until}
+            UPDATE "elsa_engine_worker_assignment" SET "LeaseUntil" = {until}
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "JobKey" = {DurableKeyJson.Write(job.Key)}
                 AND "Attempt" = {grant.Attempt} AND "LeaseUntil" = {current} AND "ReceiptUntil" IS NULL
@@ -237,7 +237,7 @@ public sealed partial class EfStore
             row.ParkProof is not null && await LockParkedWorkerJobInputsAsync(db, grant.Job, row, token) is null) return false;
         var job = grant.Job;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL, "Worker" = NULL, "Attempt" = NULL, "LeaseUntil" = NULL, "EnteredAt" = NULL, "PendingResult" = NULL
+            UPDATE "elsa_engine_worker_assignment" SET "Slot" = NULL, "Worker" = NULL, "Attempt" = NULL, "LeaseUntil" = NULL, "EnteredAt" = NULL, "PendingResult" = NULL
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "Attempt" = {grant.Attempt}
             """, token) != 1) return false;
@@ -257,27 +257,23 @@ public sealed partial class EfStore
         FormattableString sql = $"""
             SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber",
                 a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."ReceiptUntil", i."Jobs",
-                CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationParkLiveJob" END AS "ParkProof",
-                i."FoundationParkJobResult" AS "ParkResult",
-                CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationHeader" END AS "ParkHeader",
+                CASE WHEN i."ParkAt" IS NOT NULL THEN i."ParkLiveJob" END AS "ParkProof",
+                i."ParkJobResult" AS "ParkResult",
+                CASE WHEN i."ParkAt" IS NOT NULL THEN i."Header" END AS "ParkHeader",
                 a."PendingResult" IS NOT NULL AS "HasPendingCompletion"
-            FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
+            FROM "elsa_engine_worker_assignment" a JOIN "elsa_engine_root" b ON b."Tenant" = a."Tenant"
                 AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
-            JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                AND i."Partition" = b."Partition" AND i."Id" = b."Actor"/*instance-collation*/
+            JOIN "elsa_engine_actor" i ON i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
+                AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
             WHERE a."Tenant" = {job.Tenant} AND a."Partition" = {job.Partition} AND a."Actor" = {job.Actor} AND a."Creation" = {job.Creation}
                 AND a."Generation" = {job.Generation} AND a."JobKey" = {storedKey}
                 AND NOT i."Retired" AND ({allowSuspended} OR NOT i."Suspended")
-                AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
-                    OR ({allowParked} AND i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
-                        AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
-                        AND i."FoundationParkClearing" IS NULL))
+                AND ((i."Status" = {(int)InstanceStatus.Running} AND i."ParkAt" IS NULL)
+                    OR ({allowParked} AND i."Status" = {(int)InstanceStatus.Faulted} AND i."ParkAt" IS NOT NULL
+                        AND i."ParkLiveJob" IS NOT NULL AND i."Header" IS NOT NULL
+                        AND i."ParkClearing" IS NULL))
             """;
-        var postgres = db.Database.IsNpgsql();
-        // Match the Instances primary key for the point lookup. Assignment and birth identity use ordinal keys.
-        var format = sql.Format.Replace("/*instance-collation*/", postgres ? """ COLLATE "default" """ : "", StringComparison.Ordinal);
-        if (postgres) format += " FOR UPDATE OF i, a";
-        sql = FormattableStringFactory.Create(format, sql.GetArguments());
+        if (db.Database.IsNpgsql()) sql = FormattableStringFactory.Create(sql.Format + " FOR UPDATE OF i, a", sql.GetArguments());
         var row = (await db.Database.SqlQuery<StoredWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();
         return row is not null && JobRegistry.Read(row.Jobs).Contains(new JobRegistration(job.Key, job.Generation)) ? row : null;
     }

@@ -67,7 +67,7 @@ internal static class MigratedWorkerPairChecks
                 throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
             return () => KernelDb.ForRoots(options.Options, host);
         }
-        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         return () => KernelDb.ForRoots(options.Options, publicEventHost: host);
     }
 
@@ -148,7 +148,7 @@ internal static class MigratedWorkerPairChecks
         db.Database.SqlQuery<AssignmentRow>($"""
             SELECT "Actor", "Creation", "Generation", "JobKey", "Worker", "Attempt", "AttemptNumber",
                 "Deadline", "Slot", "EnteredAt", "ReceiptUntil", "ReceiptResult", "PendingResult" IS NOT NULL AS "Pending"
-            FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant} ORDER BY "Generation"
+            FROM "elsa_engine_worker_assignment" WHERE "Tenant" = {Tenant} ORDER BY "Generation"
             """).ToArrayAsync(token);
 
     private static (AssignmentRow Identity, string Digest) ReceiptSnapshot(AssignmentRow row) =>

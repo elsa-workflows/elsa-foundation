@@ -42,7 +42,7 @@ public sealed class KernelScheduleAuthorityTests
         var checkedOn = Now.AddSeconds(4);
         RuntimeKernelScheduleAttemptOutcome? result = RuntimeKernelScheduleAttemptOutcome.Accepted;
         using var attempt = new CancellationTokenSource();
-        var acceptor = new KernelScheduleOccurrenceAcceptor(fixture.Control.Scope, fixture.FoundationTenant, token =>
+        var acceptor = new KernelScheduleOccurrenceAcceptor(fixture.Control.Scope, fixture.Tenant, token =>
         {
             Assert.Equal(attempt.Token, token);
             return ValueTask.FromResult(checkedOn.AddSeconds(reads++).ToUnixTimeMilliseconds());
@@ -108,7 +108,7 @@ public sealed class KernelScheduleAuthorityTests
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(calendar: new Calendar()));
 
         var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
-            KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.FoundationTenant));
+            KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant));
         var start = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
         Assert.False(start.Ephemeral);
         Assert.Equal(expected, JsonSerializer.Deserialize<NativeStart>(start.Input!)!.Mode);
@@ -143,7 +143,7 @@ public sealed class KernelScheduleAuthorityTests
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync());
         var original = Offer(fixture, header);
         var calls = 0;
-        var acceptor = new KernelScheduleOccurrenceAcceptor(fixture.Control.Scope, fixture.FoundationTenant,
+        var acceptor = new KernelScheduleOccurrenceAcceptor(fixture.Control.Scope, fixture.Tenant,
             _ => throw new InvalidOperationException("A preflight refusal cannot read the Foundation clock."),
             (_, _, _, _, _) => { calls++; return ValueTask.FromResult(RuntimeKernelScheduleAttemptOutcome.Accepted); });
         var payload = JsonNode.Parse(header.Authority!)!.AsObject();
@@ -180,20 +180,20 @@ public sealed class KernelScheduleAuthorityTests
         var token = typeData["ExecutableSelection"]!.GetValue<string>();
         typeData["ExecutableSelection"] = JsonSerializer.Serialize(fixture.Control.Owner!.Executable with { ArtifactHash = "replaced" });
         payload["PinnedStart"] = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
-        Assert.Null(KernelScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.FoundationTenant));
+        Assert.Null(KernelScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
 
         typeData["ExecutableSelection"] = JsonSerializer.Serialize(fixture.Control.Owner.Executable, new JsonSerializerOptions { WriteIndented = true });
         payload["PinnedStart"] = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
-        Assert.Null(KernelScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.FoundationTenant));
+        Assert.Null(KernelScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
 
         typeData.Remove("ExecutableSelection");
         var legacyPinned = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
         payload["PinnedStart"] = legacyPinned;
-        Assert.Null(KernelScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.FoundationTenant));
+        Assert.Null(KernelScheduleAuthority.ReadOffer(original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant));
 
         payload["Version"] = 1;
         var replay = Assert.IsType<RuntimeKernelScheduleOccurrence>(KernelScheduleAuthority.ReadOffer(
-            original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.FoundationTenant, out _, out var material));
+            original with { Authority = payload.ToJsonString() }, fixture.Control.Scope, fixture.Tenant, out _, out var material));
         Assert.Null(material);
         Assert.Equal(legacyPinned, replay.PinnedStart);
         Assert.Equal(fixture.Control.Owner.Executable, replay.Executable);
@@ -208,7 +208,7 @@ public sealed class KernelScheduleAuthorityTests
         var offers = new List<RuntimeKernelScheduleOccurrence>();
         // Configure the host with the explicit default alias. Each committed source carries its own exact alias.
         var configured = control.Scope with { TenantId = PersistenceScope.DefaultValue };
-        var acceptor = new KernelScheduleOccurrenceAcceptor(configured, fixture.FoundationTenant,
+        var acceptor = new KernelScheduleOccurrenceAcceptor(configured, fixture.Tenant,
             _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), (occurrence, _, _, _, _) =>
             {
                 offers.Add(occurrence);
@@ -260,7 +260,7 @@ public sealed class KernelScheduleAuthorityTests
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(
             registry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>(), schedules: serving.SchedulesOf));
         var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
-            KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.FoundationTenant));
+            KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant));
         var pinned = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
         Assert.Equal("trigger", JsonSerializer.Deserialize<NativeStart>(pinned.Input!)!.TriggerNode);
     }
@@ -283,7 +283,7 @@ public sealed class KernelScheduleAuthorityTests
     }
 
     private static ScheduleOccurrence Offer(Fixture fixture, ScheduleHeader header) =>
-        new(fixture.FoundationTenant.Tenant, Actor, 6, Timer, Now.ToUnixTimeMilliseconds(), Now.AddMinutes(1).ToUnixTimeMilliseconds(), header.Authority!);
+        new(fixture.Tenant.Tenant, Actor, 6, Timer, Now.ToUnixTimeMilliseconds(), Now.AddMinutes(1).ToUnixTimeMilliseconds(), header.Authority!);
 
     private static async Task<Fixture> Publication(string? tenant, string definition = "scheduled-definition", ExecutableNode? trigger = null,
         PersistenceMode? persistenceMode = null)
@@ -311,7 +311,7 @@ public sealed class KernelScheduleAuthorityTests
         return new(control, source, ContractScopes.Bind(tenantName), references, executables);
     }
 
-    private sealed record Fixture(RuntimeKernelScheduleControl Control, WorkflowExecutableSourceReference Source, BoundScope FoundationTenant,
+    private sealed record Fixture(RuntimeKernelScheduleControl Control, WorkflowExecutableSourceReference Source, BoundScope Tenant,
         InMemoryWorkflowExecutableSourceReferenceStore References, InMemoryWorkflowExecutableStore Executables)
     {
         internal ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl? control = null, ICronCalendar? calendar = null,
@@ -319,7 +319,7 @@ public sealed class KernelScheduleAuthorityTests
             Func<Workflow, NativeSchedule[]>? schedules = null)
         {
             registry ??= FixtureActivityRegistry(KernelHostCapabilities.All);
-            return KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, FoundationTenant, References, Executables,
+            return KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, Tenant, References, Executables,
                 KernelHostCapabilities.All, schedules ?? SelectSchedules, access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
 
             NativeSchedule[] SelectSchedules(Workflow workflow) => [.. PrototypeSchedules.ForPublications([workflow], calendar is null

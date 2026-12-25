@@ -3147,7 +3147,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             foreach (var ticket in tickets.Where(t => t.Message.Kind == Kinds.Publish))
             {
                 var publication = FoundationEventTicket.Decode(ticket.Message);
-                if (publication.FoundationTenant is not null)
+                if (publication.Tenant is not null)
                     publication = publication with { FoundationPublishTicket = ticket.Message.InboxKey };
                 await Events.PublishAsync(_store, publication, Partitions, cancellationToken);
             }
@@ -3727,7 +3727,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             unit.Subscribed, unit.Unsubscribed, unit.Journal, unit.Unsubscribe,
             unit.Held.Where(i => i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey).ToList(), unit.Delete)
         {
-            FoundationHeader = unit.FoundationHeader,
+            Header = unit.Header,
             RootCreator = promotion ?? (unit is { Expected: null, OpensPark: false } &&
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
