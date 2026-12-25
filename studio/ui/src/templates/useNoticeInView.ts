@@ -10,7 +10,8 @@ export function useNoticeInView(notice: ReactNode) {
     const { top } = element.getBoundingClientRect();
     element.scrollIntoView({ block: "nearest" });
     // Studio keeps the focused control in view, and would scroll back to the button that the user pressed.
-    if (element.getBoundingClientRect().top !== top) element.focus({ preventScroll: true });
+    // Someone who went on typing in a field keeps the focus.
+    if (element.getBoundingClientRect().top !== top && !document.activeElement?.matches("input, textarea, select")) element.focus({ preventScroll: true });
   }, [hasNotice]);
   return noticeRef;
 }

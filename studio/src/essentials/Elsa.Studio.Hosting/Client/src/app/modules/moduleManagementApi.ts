@@ -42,9 +42,9 @@ export interface InstalledModule {
   manifest?: unknown;
 }
 
-export interface ModuleContribution { label: string; status: string }
-export interface PackageDependency { id: string; versionRange: string; group?: string | null }
-export interface ModuleDiagnostic { source: string; status: string; reason: string }
+interface ModuleContribution { label: string; status: string }
+interface PackageDependency { id: string; versionRange: string; group?: string | null }
+interface ModuleDiagnostic { source: string; status: string; reason: string }
 export interface UploadedPackage { fileName: string; size: number; lastWriteTimeUtc: string }
 
 export interface PackageFeed {
@@ -63,7 +63,7 @@ export type RetentionPolicy =
   | { status: string; keepNewestInactiveVersionsPerPackage: number | null }
   | { status?: undefined; retainLastNVersions: number | null; retainYoungerThanDays: number | null };
 
-export interface HostCapabilities {
+interface HostCapabilities {
   canUploadPackages: boolean;
   canManageFeeds: boolean;
   canReconcile: boolean;

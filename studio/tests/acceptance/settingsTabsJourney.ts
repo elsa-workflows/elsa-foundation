@@ -135,6 +135,9 @@ async function packageFeedsPage(page: Page, info: TestInfo, capture: Capture) {
   await selectHost(page, hosts, "Studio");
   const feeds = page.getByRole("region", { name: "Feeds table" });
   await expect(feeds).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Refresh package feeds", exact: true });
+  await expect(refresh).toHaveCSS("width", "32px");
+  await expect(refresh).toHaveCSS("height", "32px");
   await capture(page, info, "feeds-studio");
 
   const actions = feeds.getByRole("button", { name: /^Actions for / }).first();

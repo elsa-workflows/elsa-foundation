@@ -56,13 +56,18 @@ describe("StudioDetailPage", () => {
     expect(document.activeElement?.className).toBe("studio-detail-sections");
   });
 
-  it("moves to a notice that appears out of view, because Studio scrolls back to a focused button", () => {
+  it.each([
+    ["moves to", "button", "The test failed."],
+    ["leaves the focus in a field for", "input", ""]
+  ])("%s a notice that appears out of view", (_, focused, expected) => {
     let top = -100;
     HTMLElement.prototype.scrollIntoView = () => { top = 0; };
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect);
-    const { update } = render({ children: section });
-    update({ children: section, notice: "The test failed." });
-    expect(document.activeElement?.textContent).toBe("The test failed.");
+    const content = <><button>Test</button><input /></>;
+    const { host, update } = render({ children: content });
+    host.querySelector<HTMLElement>(focused)!.focus();
+    update({ children: content, notice: "The test failed." });
+    expect(document.activeElement?.textContent).toBe(expected);
     vi.restoreAllMocks();
   });
 
