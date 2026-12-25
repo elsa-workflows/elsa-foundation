@@ -523,7 +523,7 @@ internal static partial class NativeHttpEdgeChecks
         }
     }
 
-    /// <summary>The Native model, except that a turn of the workflow "fault" fails after its steps. A step that fails only records an incident.</summary>
+    /// <summary>The Native model, except that a turn of the workflow "fault" fails after its steps. A step that throws ends the workflow as faulted, but does not park it.</summary>
     private sealed class FaultingModel(NativeExecutionModel native) : NativeTerminalFixture.ReceiptModel(native, _ => false)
     {
         public override async ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)

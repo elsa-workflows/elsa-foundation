@@ -241,7 +241,7 @@ internal static class PostgresRootOperatorChecks
         var polled = await store.PollAsync(0, lease.Epoch, horizon, 8, ct);
         Check(polled.Messages.Select(m => m.Message).SequenceEqual([ordered[0], first, independent, third, second]) &&
             (await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 1, ct)).Messages.Single().Message == ordered[0],
-            "discovery offers each root its messages up to its first command, in the order of arrival, before applying the page limit");
+            "discovery offers each root its messages up to its first due command, in the order of arrival, before applying the page limit");
         await using (var db = Open())
         {
             Check(await db.Messages.AnyAsync(m => m.Target == independent.Target.Id && m.Id.StartsWith("operator/") &&
