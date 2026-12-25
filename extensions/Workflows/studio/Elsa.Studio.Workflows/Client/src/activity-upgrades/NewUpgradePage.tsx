@@ -17,6 +17,7 @@ import { activityDesignKeys, listActivityDefinitions } from "../activity-definit
 import { upgradeErrorMessage } from "./activityUpgradeModel";
 import { createActivityUpgradePlan } from "./activityUpgradesApi";
 import type { ActivityUpgradeRoot, ActivityUpgradeRootKind } from "./activityUpgradeTypes";
+import { compareSemVer, parseSemVer } from "../shared/semver";
 import { upgradePlanPath } from "./upgradePaths";
 import { useDefinitionNames } from "./useDefinitionNames";
 
@@ -44,7 +45,7 @@ export function NewUpgradePage({ context, navigate, choice, onChoose }: {
     queryKey: [...activityDesignKeys.definition(definitionId), "all-versions"],
     queryFn: async ({ signal }) => (await listAllActivityDefinitionVersions(context, definitionId, signal))
       .map(item => item.version)
-      .sort((left, right) => right.version.localeCompare(left.version, undefined, { numeric: true })),
+      .sort((left, right) => compareVersions(right.version, left.version)),
     enabled: definitionId !== ""
   });
   // Someone comes here after publishing a version, so the newest two are the likely choice.
@@ -83,6 +84,12 @@ export function NewUpgradePage({ context, navigate, choice, onChoose }: {
       {from && to ? <UsageSection key={`${from}|${to}`} context={context} fromVersionId={from} toVersionId={to} navigate={navigate} /> : null}
     </> : null}
   </StudioDetailPage>;
+}
+
+/** An installed activity can have a version that isn't semantic. */
+function compareVersions(left: string, right: string) {
+  const [first, second] = [parseSemVer(left), parseSemVer(right)];
+  return first && second ? compareSemVer(first, second) : left.localeCompare(right, undefined, { numeric: true });
 }
 
 function VersionOption({ version, disabled }: { version: { versionId: string; version: string; lifecycle: string }; disabled: boolean }) {

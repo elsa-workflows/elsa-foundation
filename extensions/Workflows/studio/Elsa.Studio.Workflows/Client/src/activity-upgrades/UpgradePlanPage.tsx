@@ -21,8 +21,11 @@ type Navigate = (path: string) => void;
 
 export function UpgradePlanPage({ context, planId, navigate }: { context: StudioEndpointContext; planId: string; navigate: Navigate }) {
   useStudioTimeZone();
-  const { plan: query, results, busy, problem, apply, check } = useUpgradePlan(context, planId);
+  const { plan: query, results: resultsQuery, busy, problem, apply, check } = useUpgradePlan(context, planId);
   const plan = query.data;
+  const results = resultsQuery.data ?? [];
+  const failed = query.isError ? upgradeErrorMessage(query.error, "load it")
+    : resultsQuery.isError ? upgradeErrorMessage(resultsQuery.error, "load the drafts of the applied steps") : null;
   const names = useDefinitionNames(context, plan ? [
     ...plan.replacements.map(item => ({ kind: "ActivityVersion", definitionId: item.from.definitionId })), ...plan.steps.map(step => step.target)
   ] : []);
@@ -49,8 +52,8 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
     description="Each step changes one draft. Nothing is published for you."
     breadcrumbs={<StudioShellBreadcrumbs items={[{ href: restart, label: "Activity upgrades" }]} current="Upgrade plan"
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />}
-    loading={query.isFetching} error={query.isError ? upgradeErrorMessage(query.error, "load it") : null}
-    onRefresh={async () => { await query.refetch(); }}
+    loading={query.isFetching || resultsQuery.isFetching} error={failed}
+    onRefresh={async () => { await Promise.all([query.refetch(), resultsQuery.isError ? resultsQuery.refetch() : null]); }}
     status={finished ? <StatusChip tone="success">Done</StatusChip> : undefined}>
     {plan ? <>
       <StudioPageSection title="Changes" description={finished ? undefined : `You can use this plan until ${formatStudioDate(new Date(plan.expiresAt))}.`}>

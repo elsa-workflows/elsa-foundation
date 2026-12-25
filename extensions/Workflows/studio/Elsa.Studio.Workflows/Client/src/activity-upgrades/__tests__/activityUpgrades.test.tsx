@@ -54,6 +54,17 @@ describe("New activity upgrade", () => {
     expect(container.textContent).not.toContain("through Send invoice");
   });
 
+  it("suggests the final release over its release candidate", async () => {
+    const { container } = open(`${upgrades}?definition=dependency`, {
+      "GET /definitions/dependency/versions": () => page([
+        version("dependency", "final", "1.0.0", "2026-07-02T00:00:00Z"), version("dependency", "candidate", "1.0.0-rc.1", "2026-07-01T00:00:00Z")
+      ]),
+      "GET /versions/candidate/dependencies": () => ({ nextCursor: null, items: [] })
+    });
+    await waitForText(container, "Nothing uses this version.");
+    expect(select(container, "To version").value).toBe("final");
+  });
+
   it("keeps the chosen activity and versions in the address", async () => {
     const { container } = open(upgrades, {});
     await waitForText(container, "Choose an activity");
@@ -87,8 +98,12 @@ describe("Activity upgrade plan", () => {
       "GET /upgrade-plans/plan-1/receipts/receipt-child": () => receipt(childApplyResult()),
       "GET /definitions/activity-child/versions": () => page([
         version("activity-child", "activity-child-v1", "1.0.0", "2026-07-01T00:00:00Z"),
-        ...published ? [version("activity-child", "activity-child-v2", "2.0.0", "2026-07-19T04:15:00Z")] : []
+        ...published ? [
+          version("activity-child", "activity-child-v2", "2.0.0", "2026-07-19T04:15:00Z"), version("activity-child", "activity-child-v3", "3.0.0", "2026-07-19T04:20:00Z")
+        ] : []
       ]),
+      "GET /versions/activity-child-v2": () => ({ versionId: "activity-child-v2", version: "2.0.0", sourceDraftId: "activity-child-draft" }),
+      "GET /versions/activity-child-v3": () => ({ versionId: "activity-child-v3", version: "3.0.0", sourceDraftId: "someone-elses-draft" }),
       "POST /upgrade-plans/plan-1/refresh": () => planTwo(false)
     });
     await waitForText(container, "Send invoice");
@@ -118,6 +133,21 @@ describe("Activity upgrade plan", () => {
     });
     await waitForText(container, "Publish before you continue");
     expect(button(container, "Continue")).toBeTruthy();
+  });
+
+  it("says that the drafts of applied steps could not be loaded, and loads them on Try again", async () => {
+    let available = false;
+    const { container } = open(`${upgrades}?plan=plan-1`, {
+      "GET /upgrade-plans/plan-1": () => planOne(true),
+      "GET /upgrade-plans/plan-1/receipts/receipt-child": () => {
+        if (!available) throw new StudioHttpError(500, "hidden cause");
+        return receipt(childApplyResult());
+      }
+    });
+    await waitForText(container, "The server could not load the drafts of the applied steps.");
+    available = true;
+    click(button(container, "Try again"));
+    await waitForText(container, "Publish before you continue");
   });
 
   it("finds out what became of a step when the answer got lost, without sending it again", async () => {

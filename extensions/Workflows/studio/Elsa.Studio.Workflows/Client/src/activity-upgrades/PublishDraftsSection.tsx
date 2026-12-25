@@ -4,7 +4,7 @@ import { useStudioWorkspaceWhenActive, type StudioEndpointContext } from "@elsa-
 import { StudioAlert, StudioButton, StudioListContainer, StudioListRow, StudioPageSection } from "@elsa-workflows/studio-ui";
 import { displayActivityDefinitionVersion } from "../activity-definitions/activityDefinitionDraftManagementShared";
 import { listAllActivityDefinitionVersions } from "../activity-definitions/activityDefinitionLifecycleApi";
-import { activityDesignKeys } from "../activity-definitions/activityDesignApi";
+import { activityDesignKeys, getActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { StudioLink } from "../shared/StudioLink";
 import { upgradeErrorMessage } from "./activityUpgradeModel";
 import { refreshActivityUpgradePlan } from "./activityUpgradesApi";
@@ -27,14 +27,11 @@ export function PublishDraftsSection({ context, planId, results, names, navigate
   const drafts = results.flatMap(result => result.awaitingPublications.map(draft => ({ ...draft, receiptId: result.receiptId!, appliedAt: result.appliedAt })));
   const published = useQueries({
     queries: drafts.map(draft => ({
-      queryKey: [...activityDesignKeys.definition(draft.definitionId), "published-since", draft.appliedAt],
+      queryKey: [...activityDesignKeys.definition(draft.definitionId), "published-from", draft.draftId],
       // The user publishes in the activity's own editor and comes back here.
       refetchOnMount: "always" as const,
       refetchOnWindowFocus: "always" as const,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => (await listAllActivityDefinitionVersions(context, draft.definitionId, signal))
-        .map(item => item.version)
-        .filter(version => Date.parse(version.publishedAt) > Date.parse(draft.appliedAt))
-        .sort((left, right) => Date.parse(right.publishedAt) - Date.parse(left.publishedAt))[0] ?? null
+      queryFn: ({ signal }: { signal: AbortSignal }) => findPublishedVersion(context, draft, signal)
     }))
   });
   const versions = published.map(query => query.data);
@@ -70,4 +67,11 @@ export function PublishDraftsSection({ context, planId, results, names, navigate
     {failed ? <StudioAlert tone="danger">{upgradeErrorMessage(failed.error, "list the published versions")}</StudioAlert> : null}
     {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
   </StudioPageSection>;
+}
+
+/** Another draft of the same activity can be published in the meantime, and the list doesn't say which draft a version came from. */
+async function findPublishedVersion(context: StudioEndpointContext, draft: { definitionId: string; draftId: string; appliedAt: string }, signal: AbortSignal) {
+  const since = (await listAllActivityDefinitionVersions(context, draft.definitionId, signal)).filter(({ version }) => Date.parse(version.publishedAt) > Date.parse(draft.appliedAt));
+  const versions = await Promise.all(since.map(({ version }) => getActivityDefinitionVersion(context, version.versionId, signal)));
+  return versions.find(version => version.sourceDraftId === draft.draftId) ?? null;
 }

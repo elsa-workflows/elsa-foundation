@@ -75,7 +75,7 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
   }
 
   return {
-    plan, results: results.data ?? [], busy, problem,
+    plan, results, busy, problem,
     apply: (stageId: string) => run(() => apply(stageId)),
     check: (stageId: string) => run(() => check(stageId))
   };
