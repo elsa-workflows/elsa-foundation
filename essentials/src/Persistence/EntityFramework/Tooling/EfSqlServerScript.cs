@@ -50,7 +50,8 @@ internal static class EfSqlServerScript
     /// <param name="module">The module the script is for, named in a refusal.</param>
     /// <param name="script">The script EF generated.</param>
     /// <param name="historyScript">The part of <paramref name="script"/> that creates the history table, and its schema when it has one.</param>
-    public static string Rewrite(string module, string script, string historyScript)
+    /// <param name="precondition">SQL to run before everything else, or null. When it fails, nothing after it runs.</param>
+    public static string Rewrite(string module, string script, string historyScript, string? precondition)
     {
         script = EfToolingLineEndings.Lf(script);
         var history = EfToolingLineEndings.Lf(historyScript).TrimEnd('\n') + "\n";
@@ -65,6 +66,9 @@ internal static class EfSqlServerScript
         var migrations = script[(history.Length + BatchEnd.Length)..].TrimStart('\n');
         if (migrations.StartsWith(TransactionStart, StringComparison.Ordinal))
             script = $"{TransactionStart}\n{history}\n{migrations[TransactionStart.Length..]}";
+
+        if (precondition is not null)
+            script = $"{EfToolingLineEndings.Lf(precondition).TrimEnd('\n')}\n{BatchEnd}\n{script}";
 
         script = script.TrimEnd('\n') + "\n";
         return Settings + script.Replace("\n" + BatchEnd, "\n" + BatchEnd + StopAfterError, StringComparison.Ordinal) + End;

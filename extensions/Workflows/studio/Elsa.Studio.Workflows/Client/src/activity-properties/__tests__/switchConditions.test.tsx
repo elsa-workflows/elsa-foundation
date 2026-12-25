@@ -4,20 +4,12 @@ import { createRoot } from "react-dom/client";
 import { CaseConditionEditor } from "../CaseConditionEditor";
 import { builtInPropertyEditors } from "../../../../../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addCollectionItem, canUpgradeSwitch, caseConditionInputKey, collectionSlotItems, getCollectionSlots, isPredicateOnlySwitch, moveCollectionItem, setCollectionCondition, upgradeSwitch } from "../../workflow-model/collectionSlots";
+import { addCollectionItem, caseConditionInputKey, collectionSlotItems, getCollectionSlots, isPredicateOnlySwitch, moveCollectionItem, setCollectionCondition } from "../../workflow-model/collectionSlots";
 import { createActivityNode, getChildSlots, resolveScope, resolveScopeFrames, replaceSlotActivities, planSlotNavigation } from "../../workflow-model/workflowAdapter";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../workflow-model/activityInputWire";
 import { collectionActivity, leafNode } from "../../__tests__/fixtures";
 
-function conditionCatalog() {
-  const catalog = structuredClone(collectionActivity("switch"));
-  catalog.activityVersionId = "switch-4.1";
-  const facet = catalog.designFacets![0] as { schemaVersion: string; payload: { slots: Record<string, unknown>[] } };
-  facet.schemaVersion = "2.0.0";
-  Object.assign(facet.payload.slots[0], { itemIdProperty: "caseId", conditionProperty: "condition" });
-  return catalog;
-}
-const catalog = conditionCatalog();
+const catalog = collectionActivity("switch");
 const empty = () => createActivityNode(catalog, "switch");
 const collection = getCollectionSlots(empty(), catalog)[0];
 
@@ -37,9 +29,6 @@ describe("Switch case conditions", () => {
       const id = collectionSlotItems(node, collection)![0].caseId;
       expect(typeof id).toBe("string");
       expect(id).not.toBe("");
-      const legacy = createActivityNode(collectionActivity("switch"), "old");
-      legacy.structure!.payload.cases = [{ match: "Approved", activity: null }];
-      expect((upgradeSwitch(legacy, catalog).structure!.payload.cases as Record<string, unknown>[])[0].caseId).toEqual(expect.any(String));
     } finally { vi.unstubAllGlobals(); }
   });
 
@@ -71,27 +60,7 @@ describe("Switch case conditions", () => {
     expect(replaceSlotActivities(removed, original, [leafNode("wrong")])).toBe(removed);
   });
 
-  it("upgrades in one immutable mutation without converting existing matches or changing descendants", () => {
-    const legacy = collectionActivity("switch");
-    const node = createActivityNode(legacy, "old");
-    node.inputs = [{ referenceKey: "Value", value: { expressionType: "Literal", value: "Approved" } }];
-    const branch = leafNode("existing");
-    node.structure!.payload = { cases: [{ match: "Approved", activity: branch, annotation: 7 }], default: leafNode("default"), unknown: true };
-    const upgraded = upgradeSwitch(node, catalog);
-    expect(upgraded.inputs).toBe(node.inputs);
-    expect(upgraded.activityVersionId).toBe(catalog.activityVersionId);
-    expect(upgraded.structure!.payload).toMatchObject(node.structure!.payload);
-    expect((upgraded.structure!.payload.cases as Record<string, unknown>[])[0]).toMatchObject({ activity: branch, annotation: 7, caseId: expect.any(String) });
-    expect((upgraded.structure!.payload.cases as Record<string, unknown>[])[0].condition).toBeUndefined();
-    expect(node.structure!.schemaVersion).toBe("1.0.0");
-    const roundtrip = expandStateFromWire(canonicalizeStateForWire({ rootActivity: upgraded })).rootActivity!;
-    expect(roundtrip.structure).toEqual(upgraded.structure);
-  });
-
-  it.each([null, [], "opaque"])("declines malformed v1/v2 payload %j without crashing the inspector", payload => {
-    const old = createActivityNode(collectionActivity("switch"), "old");
-    old.structure!.payload = payload as unknown as Record<string, unknown>;
-    expect(canUpgradeSwitch(old)).toBe(false);
+  it.each([null, [], "opaque"])("declines malformed payload %j without crashing the inspector", payload => {
     const current = empty(); current.structure!.payload = payload as unknown as Record<string, unknown>;
     expect(isPredicateOnlySwitch(current)).toBe(false);
   });
@@ -118,15 +87,6 @@ describe("Switch case conditions", () => {
     const childPlan = planSlotNavigation([], node, node.nodeId, currentSlot, "Switch / stale", versions)!;
     (node.structure!.payload.cases as Record<string, unknown>[])[1].match = "Approved";
     expect(resolveScopeFrames(node, childPlan.frames, versions).at(-1)!.label).toBe("Switch / Approved");
-  });
-
-  it("refuses activation-only secret upgrades and preserves malformed future cases", () => {
-    const node = createActivityNode(collectionActivity("switch"), "old");
-    node.inputs = [{ referenceKey: "Value", value: { expressionType: "Secret", value: { secretId: "secret" } } }];
-    expect(canUpgradeSwitch(node)).toBe(false);
-    expect(upgradeSwitch(node, catalog)).toBe(node);
-    node.inputs = []; node.structure!.payload.cases = [{ match: "ok", caseId: "future" }];
-    expect(upgradeSwitch(node, catalog)).toBe(node);
   });
 });
 

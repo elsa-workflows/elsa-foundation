@@ -2716,12 +2716,9 @@ public sealed partial class WorkflowExecutableCompilerTests
             ExpiresAt: null,
             ArtifactIdPrefix: "artifact-"));
 
-        var structure = executable.RootActivity.Structure;
-        Assert.NotNull(structure);
-        var executableStructure = structure!.Payload.Deserialize<RuntimeVariableStructureProjection>(
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.NotNull(executableStructure);
-        var materializedVariable = Assert.Single(executableStructure!.Variables);
+        var structure = Assert.IsType<ExecutableActivityStructure>(executable.RootActivity.Structure);
+        Assert.False(structure.Payload.TryGetProperty("variables", out _));
+        var materializedVariable = Assert.Single(structure.ScopeDeclarations!);
         Assert.Equal("var-counter", materializedVariable.VariableKey);
         Assert.Equal("Counter", materializedVariable.Name);
     }
@@ -3070,7 +3067,6 @@ public sealed partial class WorkflowExecutableCompilerTests
 
         Assert.Contains("var-message", exception.Message, StringComparison.Ordinal);
     }
-
 
     private sealed class PassThroughRootWriteLeaseManager : IWorkflowExecutableRootWriteLeaseManager
     {
@@ -3469,11 +3465,6 @@ public sealed partial class WorkflowExecutableCompilerTests
                 slot.Name,
                 slot.Activities.Select(Strip).ToArray())).ToArray(),
             node.Structure);
-    }
-
-    private sealed class RuntimeVariableStructureProjection
-    {
-        public IReadOnlyCollection<RuntimeVariableDeclaration> Variables { get; init; } = [];
     }
 
     [Activity("Tests.TriggerProbe"), Version("1.0.0")]

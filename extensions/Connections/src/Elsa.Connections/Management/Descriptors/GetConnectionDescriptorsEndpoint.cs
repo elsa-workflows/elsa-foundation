@@ -1,29 +1,24 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Connections.Core;
-using Elsa.Connections.Core.Types;
 using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using MinimalEndpoints;
-using static Elsa.Connections.ConnectionsHttp;
 
 namespace Elsa.Connections.Management.Descriptors;
 
-internal static class GetConnectionDescriptorsEndpoint
+[Get("/connections/descriptors")]
+[RequireAnyPermission(ConnectionsApi.WorkflowDesignRead, ConnectionsPermissions.Manage)]
+internal sealed class GetConnectionDescriptorsEndpoint(IConnectionTypeRegistry types, IAuthenticationSchemeRegistry schemes) : ApiEndpointWithoutRequest<ConnectionDescriptorsResponse>
 {
-    public static void Map(EndpointGroup api) =>
-        api.MapUnboundOperation("GET", $"{ConnectionsRoute}/descriptors", "ConnectionsDescriptors",
-                typeof(ConnectionDescriptorsResponse), StatusCodes.Status200OK, null, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, WorkflowDesignRead, ConnectionsPermissions.Manage);
-
-    private static async Task HandleAsync(HttpContext context)
+    public override void Configure(ApiEndpointOptions options)
     {
-        var types = context.RequestServices.GetRequiredService<IConnectionTypeRegistry>().List()
-            .Select(provider => provider.Descriptor).ToArray();
-        var schemes = context.RequestServices.GetRequiredService<IAuthenticationSchemeRegistry>().List()
-            .Select(provider => provider.Descriptor).ToArray();
-        await Json(new ConnectionDescriptorsResponse { Types = types, Schemes = schemes }).ExecuteAsync(context);
+        options.Operation = "ConnectionsDescriptors";
     }
+
+    public override Task<ConnectionDescriptorsResponse> HandleAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(new ConnectionDescriptorsResponse
+        {
+            Types = types.List().Select(provider => provider.Descriptor).ToArray(),
+            Schemes = schemes.List().Select(provider => provider.Descriptor).ToArray()
+        });
 }

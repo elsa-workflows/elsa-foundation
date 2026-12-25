@@ -164,7 +164,7 @@ public sealed class MigratedStoreTests : IDisposable
             await container.StartAsync();
             return container;
         }
-        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_POSTGRES") is not ("1" or "true"))
+        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES") is not ("1" or "true"))
         {
             throw new SkipException($"PostgreSQL unavailable: {exception.Message}");
         }

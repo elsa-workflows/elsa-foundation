@@ -177,6 +177,12 @@ public sealed class PublicationActivationTests
         public ValueTask<WorkflowActivationResult> DeactivateAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken = default) =>
             inner.DeactivateAsync(command, cancellationToken);
 
+        public ValueTask<WorkflowActivationResult> ActivateMaterialAsync(WorkflowMaterialActivationCommand command, CancellationToken cancellationToken = default) =>
+            inner.ActivateMaterialAsync(command, cancellationToken);
+
+        public ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(WorkflowMaterialDeactivationCommand command, CancellationToken cancellationToken = default) =>
+            inner.DeactivateMaterialAsync(command, cancellationToken);
+
         public ValueTask<WorkflowActivationResult> EnsureServingAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken = default) =>
             inner.EnsureServingAsync(workflowDefinitionId, slotName, cancellationToken);
     }

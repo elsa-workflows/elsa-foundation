@@ -1,5 +1,4 @@
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
-using System.Globalization;
 using System.Reflection;
 using Contracts = Elsa.Activities;
 using System.Text.Json;
@@ -199,10 +198,7 @@ public sealed class RuntimeInputBindingCompiler(
         string.Equals(value.ExpressionType, VariableExpressionType, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(value.ExpressionType, WorkflowRequestExpressionType, StringComparison.OrdinalIgnoreCase);
 
-    JsonElement IActivityTemplateInputBindingCompiler.CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> variables) =>
-        JsonSerializer.SerializeToElement(CompileVariableDeclarations(nodeId, variables), options: DescriptorPayloadSerializer.Options);
-
-    IReadOnlyList<RuntimeVariableDeclaration> IActivityTemplateInputBindingCompiler.CompileGraphVariableDeclarations(
+    IReadOnlyList<RuntimeVariableDeclaration> IActivityTemplateInputBindingCompiler.CompileGraphVariables(
         string nodeId, IEnumerable<VariableDefinition> variables) => CompileVariableDeclarations(nodeId, variables);
 
     internal RuntimeVariableDeclaration[] CompileVariableDeclarations(string nodeId, IEnumerable<VariableDefinition> variables)
@@ -1586,14 +1582,6 @@ public sealed class RuntimeInputBindingCompiler(
         if (element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return null;
         return ConversionFor(targetType, input).Read(element, targetType, diagnostic => ReportConversion(diagnostic, input));
     }
-
-    private static string DescribeAuthoredValue(object? value) =>
-        value switch
-        {
-            null => "null",
-            JsonElement element => element.ValueKind == JsonValueKind.String ? element.GetString() ?? "null" : element.GetRawText(),
-            _ => value.ToString() ?? "null"
-        };
 
     private static string? ExtractLiteralContent(object? value)
     {

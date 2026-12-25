@@ -111,7 +111,6 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
         WorkflowsDesignDbContext workflows,
         TestAccess access,
         IIdentityGenerator identities,
-        TimeProvider clock,
         IActivityStructureService? structure = null)
     {
         Activities = activities;
@@ -129,8 +128,7 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
             new ActivityContractAuthoringValidator(new EmptyCapabilityCatalog()),
             [new TestManifestRewriter()],
             identities,
-            new ImmediateLockProvider(),
-            clock);
+            new ImmediateLockProvider());
         // Replacing the one global projection row is a privileged-across-scopes act; the coordinator reads
         // and writes through a store bound to that context, as its production registration composes it.
         PrivilegedDesign = new EfActivityDesignStores(activities, PrivilegedAccess);

@@ -14,7 +14,7 @@ namespace Elsa.Activities.Switch.Internal;
 /// <c>Elsa.Workflows.Design.Core</c>); the runtime <c>Switch</c> activity class references no Design
 /// types, preserving the runtime/design split.
 /// </summary>
-internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivity.StructureSchemaVersion) : IActivityStructureHandler
+internal sealed class SwitchStructureHandler : IActivityStructureHandler
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -25,14 +25,12 @@ internal sealed class SwitchStructureHandler(string schemaVersion = SwitchActivi
 
     public string Kind => SwitchActivity.StructureKind;
 
-    public string SchemaVersion => schemaVersion;
+    public string SchemaVersion => SwitchActivity.StructureSchemaVersion;
 
     public Type AuthoredPayloadType => typeof(SwitchAuthoredStructure);
 
     public ActivityStructureInputProjection ProjectInputs(ActivityNode activity)
     {
-        if (SchemaVersion == SwitchActivity.LegacyStructureSchemaVersion)
-            return ActivityStructureInputProjection.Empty;
         var structure = ReadAuthoredStructure(activity);
         var inputs = new List<ActivityStructureInput>();
         foreach (var item in structure.Cases.Where(item => item.Condition is not null && !string.IsNullOrWhiteSpace(item.CaseId)))

@@ -62,5 +62,5 @@ Features that only declare a surface can reference `Elsa.Api.Capabilities.Core` 
 ## References
 
 - [Module README](README.md)
-- [Management API OpenAPI contract](../../../../../specs/220-domain-owned-apis/contracts/management-api.openapi.yaml)
+- [Management API OpenAPI contract](../../../../tests/Architecture/Tests/Baselines/management-api.openapi.yaml)
 - [Repository extension-point index](../../../../../EXTENSION_POINTS.md)

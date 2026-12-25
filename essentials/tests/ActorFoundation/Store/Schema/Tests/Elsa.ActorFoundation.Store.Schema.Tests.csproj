@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Compares the tables the engine's installer creates with those its EF migrations create (ADR 0102, slice 1).
-       Set ELSA_ACTOR_FOUNDATION_REQUIRE_POSTGRES to make a missing container fail instead of skip. -->
+       Set ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES to make a missing container fail instead of skip. -->
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="MySql.EntityFrameworkCore" />
+    <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Testcontainers.MySql" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

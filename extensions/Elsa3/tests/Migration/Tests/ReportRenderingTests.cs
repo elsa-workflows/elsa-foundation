@@ -12,14 +12,6 @@ namespace Elsa3.Migration.Tests;
 public sealed class ReportRenderingTests
 {
     [Fact]
-    public void Embedded_schema_is_identical_to_the_contract()
-    {
-        var contract = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Contracts", "report.schema.json"));
-
-        Assert.Equal(Normalize(contract), Normalize(ReportJson.ReadSchema()));
-    }
-
-    [Fact]
     public void Built_reports_validate_against_the_schema()
     {
         foreach (var report in SampleReports())
@@ -138,7 +130,6 @@ public sealed class ReportRenderingTests
         return match.Groups[1].Value;
     }
 
-    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
 
     private static IEnumerable<MigrationReport> SampleReports()
     {

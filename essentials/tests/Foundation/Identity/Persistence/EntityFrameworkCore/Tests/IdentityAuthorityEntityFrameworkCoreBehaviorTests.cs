@@ -2538,20 +2538,6 @@ public sealed partial class IdentityAuthorityEntityFrameworkCoreBehaviorTests
         SchemaVersion = IdentityIamEfModule.SchemaVersion
     };
 
-    private static UserClaimEntity UserClaimEntity(string tenantId, string userId, string id) => new()
-    {
-        Id = id,
-        TenantId = tenantId,
-        TenantLookupKey = tenantId,
-        UserId = userId,
-        UserLookupKey = $"{tenantId}\u001f{userId}",
-        ClaimType = "type",
-        ClaimValue = "value",
-        ClaimKey = $"{tenantId}\u001f{userId}\u001ftype",
-        Revision = 1,
-        SchemaVersion = IdentityIamEfModule.SchemaVersion
-    };
-
     private static UserTokenEntity UserTokenEntity(string tenantId, string userId, string provider, string name, string value) => new()
     {
         Id = $"{tenantId}\u001f{userId}\u001f{provider}\u001f{name}",

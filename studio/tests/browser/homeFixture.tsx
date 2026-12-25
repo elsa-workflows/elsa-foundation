@@ -12,7 +12,6 @@ import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.S
 
 const searchParams = new URLSearchParams(window.location.search);
 const edit = searchParams.get("edit") === "1";
-const before = searchParams.get("mode") === "home-before";
 const requestedTheme = searchParams.get("theme");
 const dark = requestedTheme === "dark";
 const themeId = dark ? "classic" : requestedTheme ?? "classic";
@@ -104,32 +103,6 @@ function seedLayout(api: ElsaStudioModuleApi, widgetIds: string[]) {
       widgets: widgetIds.map(id => ({ id, size: id === "home.get-started" ? "full" : "medium", visible: true }))
     }
   }));
-}
-
-/** Empty Home at main fbfc347: feature-gated widgets never rendered, so only Get started showed. */
-function createEmptyHomeApi(): ElsaStudioModuleApi {
-  const { api } = createWidgetHost();
-  api.dashboardWidgets.add(widget({
-    id: "home.get-started",
-    title: "Get started",
-    description: "Create a workflow, run it, and see what happened.",
-    defaultSize: "full",
-    supportedSizes: ["full"],
-    core: true,
-    component: () => (
-      <div className="home-get-started">
-        <p className="home-get-started-progress">2 of 3 done</p>
-        <ol className="home-get-started-steps">
-          <li data-done="true">Create a workflow</li>
-          <li data-done="true">Run it</li>
-          <li data-done="false">See what happened</li>
-        </ol>
-        <a className="home-get-started-cta" href="/workflows/instances">See what happened</a>
-      </div>
-    )
-  }));
-  seedLayout(api, ["home.get-started"]);
-  return api;
 }
 
 function createHomeApi(): ElsaStudioModuleApi {
@@ -262,7 +235,7 @@ function installCurrentDraftFixture(api: ElsaStudioModuleApi, scenario: string) 
 export function HomeFixture() {
   setAppearanceMode(appearance);
   const navigation = getStudioNavigation(moduleNavigation);
-  const api = before ? createEmptyHomeApi() : createHomeApi();
+  const api = createHomeApi();
   const draftScenario = searchParams.get("drafts");
   if (draftScenario) installCurrentDraftFixture(api, draftScenario);
 

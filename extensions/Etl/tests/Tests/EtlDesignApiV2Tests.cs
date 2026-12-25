@@ -34,14 +34,6 @@ public sealed partial class EtlDesignApiHttpTests
         Assert.Equal(raw, Assert.Single(read.Filters).Value.GetRawText());
     }
 
-    private static readonly string[] ConnectorAuthorPermissions =
-    [
-        EtlDesignPermissions.ReadDefinitions,
-        EtlDesignPermissions.ManageDefinitions,
-        EtlDesignPermissions.PublishDefinitions,
-        EtlDesignPermissions.ReadBindings
-    ];
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

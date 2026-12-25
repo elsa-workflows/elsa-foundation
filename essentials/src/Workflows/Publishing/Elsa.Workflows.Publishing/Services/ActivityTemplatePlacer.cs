@@ -159,7 +159,7 @@ public sealed class ActivityTemplatePlacer(
                     if (!overlays.TryGetValue(parentId, out var candidates) || candidates.Length != 1)
                         throw Rejected(parentId, "ActivityDataSelection/VariableDeclarationUnavailable", "The native scope has no exact compiled occurrence.");
                     var payload = candidates[0].Structure?.Payload;
-                    if (!SameKeys(scopedKeys, ReadCompiledVariableKeys(candidates[0].ScopeDeclarations, payload, parentId)) ||
+                    if (!SameKeys(scopedKeys, ReadCompiledVariableKeys(candidates[0].ScopeDeclarations)) ||
                         !SameKeys(iterationKeys, ReadCompiledIterationValues(payload, parentId)))
                         throw Rejected(parentId, "ActivityDataSelection/VariableDeclarationMismatch", "The compiled native scope does not preserve its actual declarations.");
                     if (declarations.TryGetValue(parentId, out var existing) && !SameKeys(keys, existing))
@@ -282,26 +282,10 @@ public sealed class ActivityTemplatePlacer(
     }
 
     private static IReadOnlyCollection<string> ReadCompiledVariableKeys(ExecutableNode node) =>
-        ReadCompiledVariableKeys(node.Structure?.ScopeDeclarations, node.Structure?.Payload, node.AuthoredActivityId);
+        ReadCompiledVariableKeys(node.Structure?.ScopeDeclarations);
 
-    private static IReadOnlyCollection<string> ReadCompiledVariableKeys(IReadOnlyList<RuntimeVariableDeclaration>? declarations,
-        JsonElement? payload, string origin)
-    {
-        if (declarations is not null) return declarations.Select(value => value.VariableKey).ToArray();
-        if (payload is not { ValueKind: JsonValueKind.Object } structure ||
-            !structure.TryGetProperty("variables", out var value) || value.ValueKind == JsonValueKind.Null)
-            return [];
-        try
-        {
-            // Retained executable templates encoded canonical declarations in their structure payload.
-            return (value.Deserialize<RuntimeVariableDeclaration[]>(DescriptorPayloadSerializer.Options)
-                    ?? throw new JsonException()).Select(x => x.VariableKey).ToArray();
-        }
-        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
-        {
-            throw Rejected(origin, "ActivityDataSelection/VariableDeclarationUnavailable", "The compiled variable declarations do not match their owned contract.");
-        }
-    }
+    private static IReadOnlyCollection<string> ReadCompiledVariableKeys(IReadOnlyList<RuntimeVariableDeclaration>? declarations) =>
+        declarations is null ? [] : declarations.Select(value => value.VariableKey).ToArray();
 
     private static IReadOnlyCollection<string> ReadCompiledIterationValues(ExecutableNode node) =>
         ReadCompiledIterationValues(node.Structure?.Payload, node.AuthoredActivityId);
@@ -1021,31 +1005,28 @@ public sealed class ActivityTemplatePlacer(
         if (structure is null)
             return null;
 
-        // The remapper sees module data, with historical compiled declarations and iteration names removed and
-        // restored after routing. A modern module's own variables member travels through its remapper untouched.
+        // The remapper sees module data only: publication's iteration names are removed and restored after routing.
         var payload = structure.Payload;
-        var owned = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        JsonElement? iterationValues = null;
         if (payload.ValueKind == JsonValueKind.Object)
         {
             var routed = payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
-            if (routed.Remove(CompiledStructureFields.IterationValues, out var iterations))
-                owned[CompiledStructureFields.IterationValues] = iterations;
-            if (structure.ScopeDeclarations is null && routed.Remove("variables", out var legacyVariables))
-                owned["variables"] = legacyVariables;
-            if (owned.Count != 0)
+            if (routed.Remove(CompiledStructureFields.IterationValues, out var names))
+            {
+                iterationValues = names;
                 payload = JsonSerializer.SerializeToElement(routed, options: DescriptorPayloadSerializer.Options);
+            }
         }
 
         var rewritten = activityStructureService.RemapExecutableStructure(
             new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, payload),
             placedNodeIds);
-        if (owned.Count == 0)
+        if (iterationValues is not { } iterations)
             return new(rewritten.Kind, rewritten.SchemaVersion, rewritten.Payload) { ScopeDeclarations = structure.ScopeDeclarations };
         if (rewritten.Payload.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException($"Structure '{rewritten.Kind}@{rewritten.SchemaVersion}' remapped to a non-object payload.");
         var restored = rewritten.Payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
-        foreach (var (field, value) in owned)
-            restored[field] = value;
+        restored[CompiledStructureFields.IterationValues] = iterations;
         return new(rewritten.Kind, rewritten.SchemaVersion, JsonSerializer.SerializeToElement(restored, options: DescriptorPayloadSerializer.Options))
         {
             ScopeDeclarations = structure.ScopeDeclarations

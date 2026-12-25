@@ -348,12 +348,6 @@ public sealed partial class World
         return null;
     }
 
-    private string? NativeCheck()
-    {
-        ScanJournal();
-        return null;    // what the journal says is reported through Faults, which Check reads first
-    }
-
     private string NativeCreation(string instance) => CreationProtocol.Origin(instance, Store.Instances.GetValueOrDefault(instance)?.Creation ?? 0);
 
     // ---- the end ---------------------------------------------------------------------------------------------------------

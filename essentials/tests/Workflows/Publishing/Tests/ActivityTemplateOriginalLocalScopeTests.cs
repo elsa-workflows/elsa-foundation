@@ -60,7 +60,7 @@ public sealed partial class ActivityTemplateDataSelectionTests
             childSlots: [new("graph-local-nodes", [setter])], activityContract: boundary.ActivityContract);
         var compiled = Container("owner", [change == "changed-declaration" ? "other" : "actual"]);
         var overlay = new ActivityTemplateOccurrenceCompilation("owner", JsonSerializer.SerializeToElement(Array.Empty<object>()),
-            new("owned", "1", compiled.Structure!.Payload));
+            new("owned", "1", compiled.Structure!.Payload)) { ScopeDeclarations = compiled.Structure.ScopeDeclarations };
         return (root, source, owner, change == "missing-overlay" ? [] : [overlay]);
     }
 }

@@ -1,14 +1,12 @@
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime.Bindings;
 using Elsa.Etl.Runtime.Csv;
 using Elsa.Etl.Runtime.Http;
-using Elsa.Etl.Runtime.Output;
 using Elsa.Etl.Runtime.Preparation;
 using Elsa.Etl.Runtime.Transformation;
 
@@ -44,7 +42,6 @@ internal sealed class EtlConnectorInputBatchBuilder : IAsyncDisposable
     private const int IndexEntrySize = EtlConnectorCsvSupport.IndexEntrySize;
     private const int BufferSize = 4096;
     private const string EmptyEnvelope = "{\"formatVersion\":2,\"records\":[]}";
-    private readonly string _root;
     private readonly EtlConnectorRunAdmission _admission;
     private readonly EtlConnectorPreparedRun _prepared;
     private readonly EtlPipelineV2 _pipeline;
@@ -61,13 +58,12 @@ internal sealed class EtlConnectorInputBatchBuilder : IAsyncDisposable
     private readonly long _sourceRecordCount;
     private bool _disposed;
 
-    private EtlConnectorInputBatchBuilder(string root, EtlConnectorRunAdmission admission,
+    private EtlConnectorInputBatchBuilder(EtlConnectorRunAdmission admission,
         EtlConnectorPreparedRun prepared, EtlPipelineV2 pipeline, int partitionOrdinal,
         FileStream? source, FileStream? index, EtlCsvHeaderMap? sourceHeader,
         IReadOnlyDictionary<EtlTypedValue, EtlTypedRow> lookupRows, long sourceRecordCount,
         IReadOnlyList<EtlJsonPointer> jsonlPointers, long jsonlFirstLineStart)
     {
-        _root = root;
         _admission = admission;
         _prepared = prepared;
         _pipeline = pipeline;
@@ -165,7 +161,7 @@ internal sealed class EtlConnectorInputBatchBuilder : IAsyncDisposable
                     throw Invalid("etl.source-index-invalid");
             }
 
-            var builder = new EtlConnectorInputBatchBuilder(root, admission, prepared, pipeline, partitionOrdinal,
+            var builder = new EtlConnectorInputBatchBuilder(admission, prepared, pipeline, partitionOrdinal,
                 source, index, sourceHeader, lookupRows, sourceRecordCount, jsonlPointers, jsonlFirstLineStart);
             streamsTransferred = true;
             return builder;

@@ -28,7 +28,6 @@ internal static class PostgresRootStateFamilyChecks
     private const string Model = "composed";
     private const string Definition = "definition-a";
     private const string Node = "family-edge";
-    private const string WriterDefinition = "family-approval";
 
     private sealed record PhysicalJobRow(long Revision, int Status, string State, string Header, byte[] Wire, string? Jobs);
     private sealed record Header(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);

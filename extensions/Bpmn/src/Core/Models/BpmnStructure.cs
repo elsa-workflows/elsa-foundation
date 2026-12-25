@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using Elsa.Expressions.Core.Models;
 
 namespace Elsa.Activities.Bpmn.Models;
 
@@ -13,12 +12,10 @@ public sealed class BpmnStructure
     public BpmnStructure(
         IReadOnlyCollection<BpmnElement>? elements = null,
         IReadOnlyCollection<BpmnSequenceFlow>? sequenceFlows = null,
-        IReadOnlyCollection<VariableDefinition>? variables = null,
         bool isTransaction = false)
     {
         Elements = elements ?? [];
         SequenceFlows = sequenceFlows ?? [];
-        Variables = variables ?? [];
         IsTransaction = isTransaction;
     }
 
@@ -27,10 +24,6 @@ public sealed class BpmnStructure
 
     [JsonPropertyName("sequenceFlows")]
     public IReadOnlyCollection<BpmnSequenceFlow> SequenceFlows { get; }
-
-    /// <summary>Container-scoped variable declarations materialized for the runtime.</summary>
-    [JsonPropertyName("variables")]
-    public IReadOnlyCollection<VariableDefinition> Variables { get; }
 
     /// <summary>
     /// Whether this nested process is a <b>transaction</b>: its scope may be cancelled from within by a

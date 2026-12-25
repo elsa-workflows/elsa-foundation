@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Security.Cryptography;
 using System.Text;
 using Elsa.Modularity.Planning.Models;
 
@@ -10,8 +9,6 @@ namespace Elsa.Modularity.Planning.Json;
 /// </summary>
 public static class SelectionDigest
 {
-    private static readonly UTF8Encoding s_utf8 = new(false, true);
-
     public static string ComputeDefinitionDigest(SelectionDefinition definition) =>
         Hash(DefinitionProjection(definition, includeDigest: false));
 

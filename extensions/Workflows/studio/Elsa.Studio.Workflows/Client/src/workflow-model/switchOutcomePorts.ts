@@ -1,6 +1,6 @@
 import type { ActivityNode } from "./workflowTypes";
 
-interface CaseOutcome { identity: string; label: string; outcome: string; stable: boolean }
+interface CaseOutcome { identity: string | null; outcome: string }
 const fixedOutcomes = ["Default", "Break"];
 
 /** Flowchart endpoints and completion outcomes use this same normalization at runtime. */
@@ -8,17 +8,13 @@ export const normalizeSwitchOutcome = (label: string) => label.trim();
 
 function cases(activity: ActivityNode): CaseOutcome[] | null {
   if (activity.structure?.kind !== "elsa.switch.structure"
-    || !["1.0.0", "2.0.0"].includes(activity.structure.schemaVersion)) return null;
+    || activity.structure.schemaVersion !== "2.0.0") return null;
   const items = activity.structure.payload.cases;
   if (!Array.isArray(items) || !items.every(item => record(item) && typeof item.match === "string")) return null;
   return items.map(item => {
     const value = item as Record<string, unknown>;
-    const label = value.match as string;
-    // Case identities belong to the condition schema; similarly named legacy metadata is opaque.
-    const stable = activity.structure!.schemaVersion === "2.0.0"
-      && typeof value.caseId === "string" && value.caseId.trim().length > 0;
-    return { label, outcome: normalizeSwitchOutcome(label), stable,
-      identity: stable ? `case:${value.caseId}` : `label:${label}` };
+    return { outcome: normalizeSwitchOutcome(value.match as string),
+      identity: typeof value.caseId === "string" && value.caseId.trim().length > 0 ? `case:${value.caseId}` : null };
   });
 }
 
@@ -30,7 +26,14 @@ export function switchOutcomePorts(activity: ActivityNode): { name: string; disp
   return names.map(name => ({ name, displayName: name }));
 }
 
-function groups(entries: CaseOutcome[]): Map<string, string[]> {
+/** Null when a case has no identity of its own, so its wires cannot be followed. */
+function identified(activity: ActivityNode): { identity: string; outcome: string }[] | null {
+  const entries = cases(activity);
+  if (!entries?.every((item): item is { identity: string; outcome: string } => item.identity !== null)) return null;
+  return new Set(entries.map(item => item.identity)).size === entries.length ? entries : null;
+}
+
+function groups(entries: { identity: string; outcome: string }[]): Map<string, string[]> {
   const result = new Map(fixedOutcomes.map(name => [name, [`fixed:${name}`]]));
   for (const item of entries.filter(item => item.outcome.length > 0)) result.set(item.outcome, [...(result.get(item.outcome) ?? []), item.identity]);
   return result;
@@ -38,24 +41,11 @@ function groups(entries: CaseOutcome[]): Map<string, string[]> {
 
 /** Follow a case's identity rather than its position or old caption when reconciling wires. */
 function outcomeChanges(previous: ActivityNode, next: ActivityNode): Map<string, string[]> | null {
-  const before = cases(previous), after = cases(next);
+  // An invalid document remains diagnosable without silently deleting its connections.
+  const before = identified(previous), after = identified(next);
   if (!before || !after) return null;
-  // An invalid condition document remains diagnosable without silently deleting its connections.
-  if ([previous, next].some((node, i) => node.structure?.schemaVersion === "2.0.0"
-    && ([before, after][i].some(item => !item.stable)
-      || new Set([before, after][i].map(item => item.identity)).size !== [before, after][i].length))) return null;
   const names = new Map(after.map(item => [item.identity, item.outcome]));
   for (const name of fixedOutcomes) names.set(`fixed:${name}`, name);
-  for (const old of before.filter(item => !item.stable)) {
-    const sameLabel = after.find(item => item.label === old.label);
-    if (sameLabel) names.set(old.identity, sameLabel.outcome);
-  }
-  // Legacy cases have no IDs. A single ordinary rename is unambiguous; additions/removals do not
-  // borrow the next case's position, which would accidentally retarget deleted-case connections.
-  const removed = before.filter(item => !item.stable && !after.some(candidate => candidate.label === item.label));
-  const added = after.filter(item => !before.some(candidate => candidate.label === item.label));
-  if (before.length === after.length && removed.length === 1 && added.length === 1)
-    names.set(removed[0].identity, added[0].outcome);
   const changes = new Map<string, string[]>();
   for (const [outcome, identities] of groups(before)) {
     const targets = [...new Set(identities.flatMap(id => names.get(id) ? [names.get(id)!] : []))];

@@ -112,15 +112,6 @@ public sealed class SwitchStructureHandlerTests : IDisposable
     [InlineData(" ")]
     public void Refuses_empty_case_identity(string id) => Assert.Throws<ArgumentException>(() => _handler.CompileExecutableStructure(PredicateNode(id)));
 
-    [Fact]
-    public void Legacy_handler_keeps_literal_matching_and_refuses_predicates()
-    {
-        var legacy = Assert.Single(_provider.GetServices<IActivityStructureHandler>(), h => h.Kind == SwitchActivity.StructureKind && h.SchemaVersion == SwitchActivity.LegacyStructureSchemaVersion);
-        var predicate = PredicateNode("a") with { Structure = new ActivityNodeStructure(SwitchActivity.StructureKind, SwitchActivity.LegacyStructureSchemaVersion, PredicateNode("a").Structure!.Payload) };
-        Assert.Throws<ArgumentException>(() => legacy.CompileExecutableStructure(predicate));
-        Assert.Empty(legacy.ProjectInputs(predicate).Inputs);
-    }
-
     private static ActivityNode PredicateNode(string id) => NewNode() with
     {
         Structure = new(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new

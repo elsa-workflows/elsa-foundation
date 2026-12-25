@@ -115,8 +115,7 @@ public sealed class SwitchMatchAnyKernelTests
             {
                 startNodeId = "switch",
                 connections = new[] { "Approved", "Notify", "Default" }.Select(label => new { source = new { nodeId = "switch", port = label }, target = new { nodeId = "joined" } })
-                    .Append(new { source = new { nodeId = "switch", port = "Audit" }, target = new { nodeId = "dead" } }).ToArray(),
-                variables = Array.Empty<object>()
+                    .Append(new { source = new { nodeId = "switch", port = "Audit" }, target = new { nodeId = "dead" } }).ToArray()
             }),
             slots: [Slot("Flowchart.Activities", [sw, WriteLine("joined", Literal("text", "j")), WriteLine("dead", Literal("text", "d"))])]);
         var turn = await NativeTurn.StartAsync(MapPrototype(Executable(flow)));
@@ -167,8 +166,7 @@ public sealed class SwitchMatchAnyKernelTests
         structure: Structure("elsa.flowchart.structure", new
         {
             startNodeId = "switch",
-            connections = Labels.Select(label => new { source = new { nodeId = "switch", port = label }, target = new { nodeId = "on-" + label } }).ToArray(),
-            variables = Array.Empty<object>()
+            connections = Labels.Select(label => new { source = new { nodeId = "switch", port = label }, target = new { nodeId = "on-" + label } }).ToArray()
         }),
         slots: [Slot("Flowchart.Activities", [@switch, .. Labels.Select(label => SetOutput("on-" + label, label, Literal("value", true, "Boolean")))])]);
 }

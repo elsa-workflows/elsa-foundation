@@ -18,14 +18,6 @@ public sealed class EfPublishingLedgerRegistrationTests
 {
     private static readonly PublishingEntityFrameworkCoreOptions Options = new() { ConnectionString = "Data Source=:memory:" };
 
-    private static readonly string[] Families =
-    [
-        PublishingPersistenceFamilyBackend.PublicationRecords,
-        PublishingPersistenceFamilyBackend.ActivityPublicationReceipts,
-        PublishingPersistenceFamilyBackend.ActivityDraftTestRuns,
-        PublishingPersistenceFamilyBackend.ActivityPublicationCommands
-    ];
-
     public static TheoryData<Type> ForeignContracts => new()
     {
         typeof(IPublicationRecordStore),
@@ -91,24 +83,6 @@ public sealed class EfPublishingLedgerRegistrationTests
         var failure = Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<
             ICommitActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference, ActivityPublicationReceipt>>());
         Assert.Contains("EF Activities Design", failure.Message, StringComparison.Ordinal);
-    }
-
-    private static ServiceCollection ComposeInMemoryDefaults()
-    {
-        var services = new ServiceCollection();
-        new WorkflowsPublishingFeature().ConfigureServices(services);
-        // The Publishing API feature adds the in-memory test-run default through the same ownership helper.
-        PublishingPersistenceFamilyBackend.TryAddInMemory<IActivityDraftTestRunStore, DefaultTestRunStore>(
-            services,
-            PublishingPersistenceFamilyBackend.ActivityDraftTestRuns,
-            PublishingPersistenceFamilyBackend.ActivityDraftTestRunContracts);
-        return services;
-    }
-
-    private static void AssertSingleImplementation<TContract, TStore>(IServiceCollection services)
-    {
-        Assert.Single(services, service => service.ServiceType == typeof(TContract));
-        Assert.Single(services, service => service.ServiceType == typeof(TStore));
     }
 
     private sealed class DefaultTestRunStore : IActivityDraftTestRunStore

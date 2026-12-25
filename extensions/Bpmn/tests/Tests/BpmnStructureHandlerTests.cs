@@ -123,7 +123,8 @@ public sealed class BpmnStructureHandlerTests : IDisposable
         var updated = _handler.ReplaceChildren(activity, [slot]);
         AssertChild(Assert.Single(Assert.Single(_handler.ProjectChildren(updated)).Activities));
         var compiled = _handler.CompileExecutableStructure(updated);
-        Assert.Equal("counter", Assert.Single(compiled.Payload.Deserialize<BpmnStructure>(SerializerOptions)!.Variables).ReferenceKey);
+        Assert.False(compiled.Payload.TryGetProperty("variables", out _));
+        Assert.Equal("counter", Assert.Single(_handler.ProjectScopedVariables(updated)).ReferenceKey);
 
         static void AssertChild(ActivityNode child)
         {
