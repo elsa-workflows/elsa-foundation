@@ -729,6 +729,21 @@ describe("review regression cases", () => {
     });
     window.history.pushState({}, "", "/");
   });
+  it("returns from a trigger to the searched list", async () => {
+    const context = { baseUrl: "https://backend.example/", http: { getJson: vi.fn(async (path: string) =>
+      path.endsWith("trigger-identity") ? actor : path.endsWith("triggers/trigger-1") ? trigger() : { items: [] }) } } as unknown as StudioEndpointContext;
+    window.history.pushState({}, "", "/workflows/triggers");
+    const { container, render } = mount(<TriggersRoute api={apiStub(context)} view="list" navigate={vi.fn()} />);
+    flushSync(() => fill(control(container, "Search triggers"), "daily"));
+    window.history.pushState({}, "", "/workflows/triggers/trigger-1");
+    const navigate = vi.fn();
+    render(<TriggersRoute api={apiStub(context)} view="details" navigate={navigate} />);
+    await vi.waitFor(() => expect(container.querySelector('nav[aria-label="Breadcrumb"] a')).not.toBeNull());
+    flushSync(() => container.querySelector<HTMLAnchorElement>('nav[aria-label="Breadcrumb"] a')!.click());
+    expect(navigate).toHaveBeenCalledWith("/workflows/triggers?search=daily");
+    window.history.pushState({}, "", "/");
+  });
+
   it("keeps the trigger's buttons in place during a refresh, but not usable", async () => {
     discovery.document.capabilities[0].links.push({ rel: "types", href: "custom/types" });
     const saved: TriggerView = { ...trigger(), actions: [{ action: "EnableTrigger", allowed: true }, { action: "DeleteTrigger", allowed: true }] };

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Zap } from "lucide-react";
 import { useStudioPagedCollection, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioCollectionPage, StudioTimestamp, useStudioListSearch } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../shared/StudioLink";
 import type { TriggerClient } from "./api";
 import { CreateTriggerDialog } from "./CreateTriggerDialog";
@@ -13,7 +13,7 @@ import type { TriggerView } from "./types";
 export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
   api: ElsaStudioModuleApi; client: TriggerClient; initialCreateOpen: boolean; navigate(path: string): void;
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useStudioListSearch();
   const [createOpen, setCreateOpen] = useState(initialCreateOpen);
   const { result: actor, reload: reloadActor } = useTriggerLoad(signal => client.actor(signal), "actor");
   const term = search.trim();

@@ -10,6 +10,7 @@ const notifications = { notify: vi.fn((_input: { level: string; title: string; m
 const cleanups: Array<() => void> = [];
 
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   notifications.notify.mockClear();
   cleanups.splice(0).forEach(cleanup => cleanup());
 });
@@ -52,6 +53,24 @@ describe("Connections page", () => {
     click(button(host, "Clear search"));
     await waitFor(() => host.textContent?.includes("No connections yet") === true);
     expect(host.textContent).not.toContain("No connections match your search");
+  });
+
+  it("starts with the search in its address, and loads the whole list when the menu opens it again", async () => {
+    window.history.replaceState(null, "", "/connections?search=customer");
+    const queries: (string | null)[] = [];
+    const { context } = endpointContext({
+      getJson: vi.fn(async (url: string) => {
+        if (!url.startsWith("/connections?")) return descriptors;
+        queries.push(new URL(url, "https://server.example").searchParams.get("search"));
+        return { items: [connection] };
+      })
+    });
+    const { host } = renderPage(context);
+    await waitFor(() => connectionRow(host) !== null);
+    window.history.pushState(null, "", "/connections");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await waitFor(() => queries.length === 2);
+    expect(queries).toEqual(["customer", null]);
   });
 
   it("keeps the accepted search after creating a connection outside its results", async () => {

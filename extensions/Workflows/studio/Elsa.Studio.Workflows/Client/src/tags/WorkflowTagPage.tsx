@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { StatusChip, StudioButton, StudioDetailPage, StudioField, StudioPageSection, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
-import { StudioHttpError, useStudioRouteLocation, useStudioUnsavedChanges, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, useStudioUnsavedChanges, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { createWorkflowTag, getWorkflowTag, listWorkflowTags, updateWorkflowTag, workflowOperationKey, type WorkflowTag, type WorkflowTagInput, type WorkflowTagValue } from "../definitions/workflowOrganizationApi";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications } from "../shared/notifications";
 import { StudioLink } from "../shared/StudioLink";
-import { readTagSearch, workflowTagPath, workflowTagsPath } from "./workflowTagPaths";
+import { workflowTagPath, workflowTagsPath } from "./workflowTagPaths";
 import "./workflowTags.css";
 
 type TagDraft = WorkflowTagInput & { values: WorkflowTagValue[] };
@@ -28,7 +28,6 @@ export function WorkflowTagPage({ context, tagId, navigate }: { context: StudioE
   const latest = useRef(0);
   const addValueRef = useRef<HTMLButtonElement>(null);
   const whenActive = useStudioWorkspaceWhenActive();
-  const address = useStudioRouteLocation();
 
   const saved = loaded ?? newTag;
   const tag = draft ?? saved;
@@ -94,7 +93,6 @@ export function WorkflowTagPage({ context, tagId, navigate }: { context: StudioE
       discard();
       whenActive(() => {
         getNotifications().notify({ level: "success", title: `Saved tag ${result.name}` });
-        // Without the search of the list, which could hide the new tag on return.
         if (!tagId) navigate(workflowTagPath(result.id));
       });
     } catch (failure) {
@@ -109,7 +107,7 @@ export function WorkflowTagPage({ context, tagId, navigate }: { context: StudioE
     }
   }
 
-  const breadcrumbs = <StudioShellBreadcrumbs items={[{ href: "/workflows/definitions", label: "Definitions" }, { href: workflowTagsPath(readTagSearch(address.search)), label: "Workflow tags" }]}
+  const breadcrumbs = <StudioShellBreadcrumbs items={[{ href: "/workflows/definitions", label: "Definitions" }, { href: workflowTagsPath, label: "Workflow tags" }]}
     current={title} renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />;
 
   const nameError = (name: string) => validated && !name.trim() ? "Enter a name." : undefined;

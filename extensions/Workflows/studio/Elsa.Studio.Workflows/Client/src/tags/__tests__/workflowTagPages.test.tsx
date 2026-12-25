@@ -75,8 +75,7 @@ describe("workflow tag pages", () => {
     const breadcrumb = () => container.querySelector('nav[aria-label="Breadcrumb"] a[href^="/workflows/tags"]');
     await waitForText(container, "1 tag loaded");
     await fill(search(), "R & D");
-    await vi.waitFor(() => expect(container.querySelector('a[href="/workflows/tags/region?search=R+%26+D"]')).not.toBeNull());
-    await click(container.querySelector('a[href="/workflows/tags/region?search=R+%26+D"]'));
+    await click(container.querySelector('a[href="/workflows/tags/region"]'));
     await waitForText(container, "Details");
     await click(breadcrumb());
     await waitForText(container, "Region");
