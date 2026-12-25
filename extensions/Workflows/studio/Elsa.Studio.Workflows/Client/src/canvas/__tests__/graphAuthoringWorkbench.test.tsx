@@ -170,6 +170,7 @@ function sidePanelLayout(overrides: Partial<ReturnType<typeof useSidePanelLayout
     phoneWidth: false,
     inspectorSheet: false,
     showCanvas: () => {},
+    restoreSidePanel: () => {},
     editorBodyClassName: "wf-editor-body",
     editorBodyStyle: { "--wf-palette-width": "260px", "--wf-inspector-width": "320px" },
     setInspectorCollapsed: () => {},

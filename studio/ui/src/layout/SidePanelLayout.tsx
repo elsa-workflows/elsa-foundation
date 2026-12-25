@@ -407,6 +407,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     setResponsiveExpandedSide(null);
     setInspectorRequested(false);
   }, []);
+  const restoreSidePanel = useCallback(() => setMaximizedSidePanel(null), []);
   const effectiveMaximizedSidePanel = !palettePresent && maximizedSidePanel === "palette" ? null : maximizedSidePanel;
   const paletteExpanded = palettePresent && !adaptiveLayout.paletteCollapsed && effectiveMaximizedSidePanel !== "inspector";
   const inspectorExpanded = !adaptiveLayout.inspectorCollapsed && effectiveMaximizedSidePanel !== "palette";
@@ -428,6 +429,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     phoneWidth,
     inspectorSheet,
     showCanvas,
+    restoreSidePanel,
     toggleSidePanelCollapsed,
     toggleSidePanelMaximized,
     startSidePanelResize,
