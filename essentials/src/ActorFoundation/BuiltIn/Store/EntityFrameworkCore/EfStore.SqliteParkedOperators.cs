@@ -94,8 +94,7 @@ public sealed partial class EfStore
         var facts = kept.Select(row => row.Facts).ToArray();
         var persisted = parentTerminate ? command with { Operator = null } : command;
         if (KeptSetDigest(facts) != digest || PageLength(facts) != count || ends != (count == facts.Length) ||
-            !await SettleSqliteRootInputsAsync(db, root.Reference, new(root.Actor, 1), [command.InboxKey], [persisted],
-                suspended: clearing is not null, token, parked: true))
+            !await WorkflowInbox.SettleCommandAsync(db, root, persisted, null, commandsOnly: false, token))
             return null;
         return kept.GetRange(0, count);
     }
@@ -179,47 +178,16 @@ public sealed partial class EfStore
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
                     AND "EventMatch" IS NULL AND NOT "Done" AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
                 """), token);
-        return await EnqueueSqliteParkControlAsync(db, root, turn.Command, turn.Mark, window, delay: 0, token);
-    }
-
-    // A refusal settles the exact operator envelope and leaves the Park and all kept inputs intact.
-    internal static async Task<bool> BindSqliteParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token)
-    {
-        var root = refusal.Root;
-        var command = refusal.Command;
-        var mark = command.Operator?.RootParkMark;
-        if (!await refusal.MatchesProtectionRefusalsAsync(db, token)) return false;
-        var suspended = (await ReadSqliteParkMarkAsync(db, root.Actor, root.Partition, token))?.Clearing is not null;
-        if (!await SettleSqliteRootInputsAsync(db, root.Reference, new(root.Actor, 1), [command.InboxKey],
-                [command], suspended, token, parked: true)) return false;
-        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_actor" SET "Revision" = {refusal.JournalRevision}, "WriteRevision" = {refusal.JournalRevision},
-                "ParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearing" END,
-                "ParkClearingKind" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearingKind" END,
-                "ParkCleared" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkCleared" END
-            WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {refusal.Expected}
-                AND "Status" = {(int)InstanceStatus.Faulted} AND NOT "Retired" AND "Suspended" = {refusal.Suspended}
-                AND "ParkAt" > 0 AND "ParkRevision" > 0 AND "Fault" IS NOT NULL
-                AND "TerminalAt" IS NULL AND "TerminalRevision" IS NULL
-                AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
-                AND (NOT {refusal.Retries} OR "ParkClearing" = {command.Id} AND "ParkClearingKind" = {command.Kind}
-                    AND "ParkAt" = {mark?.At} AND "ParkRevision" = {mark?.Revision})
-            """, token) != 1) return false;
-        await WriteRootListAsync(db, root.Actor, null, token);
-        return refusal.ProtectionRefusals is not { } previous || refusal.Stops ||
-            await EnqueueSqliteParkControlAsync(db, root, command, mark!, command.Operator!.RootParkWindow!.Value,
-                ParkRetryDelay(previous), token);
+        return await EnqueueSqliteParkControlAsync(db, root, turn.Command, turn.Mark, window, token);
     }
 
     private static async Task<bool> EnqueueSqliteParkControlAsync(KernelDb db, WorkerRoot root, Message command,
-        FoundationParkMark mark, long window, long delay, CancellationToken token)
+        FoundationParkMark mark, long window, CancellationToken token)
     {
         var (id, header) = OperatorEnvelope.ClearControl(root.Reference, command.Id, command.Kind, mark, window, command.Operator!.RootThenDelete);
-        var at = await ReadSqliteParkClockAsync(db, token);
-        var due = delay == 0 ? 0 : checked(at + delay);
-        var until = checked(at + window);
+        var until = checked(await ReadSqliteParkClockAsync(db, token) + window);
         await SqliteRootAdmission.EnqueueAsync(db, root.Actor, root.Partition, id, InboxKey.FoundationOccurrenceScope,
-            command.Kind, header, null, due, until, replyTo: null, token);
+            command.Kind, header, null, due: 0, until, replyTo: null, token);
         return true;
     }
 

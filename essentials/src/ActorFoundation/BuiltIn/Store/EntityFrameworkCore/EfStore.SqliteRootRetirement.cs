@@ -36,8 +36,8 @@ public sealed partial class EfStore
 
         if (park is null)
         {
-            if (!await SettleSqliteRootInputsAsync(db, root.Reference, current.Actor, [retire.Command.InboxKey],
-                    [retire.Command], running && (current.Suspended || retire.WithheldInputs), token)) return false;
+            if (!await WorkflowInbox.SettleCommandAsync(db, root, retire.Command, null,
+                    commandsOnly: running && (current.Suspended || retire.WithheldInputs), token)) return false;
         }
         else
         {

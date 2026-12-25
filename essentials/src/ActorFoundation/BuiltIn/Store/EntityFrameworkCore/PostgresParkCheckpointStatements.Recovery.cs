@@ -100,9 +100,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (!await BindRootTimerRearmsAsync(db, turn.Root, turn.JournalRevision, turn.SelfIssuer, turn.Rearms, facts.RestorableTimers, token))
             return false;
         var envelope = turn.Command with { Operator = turn.Command.Operator with { RootParkFacts = null } };
-        if (!await SettleRootInputsAsync(db, turn.Root.Reference, new(turn.Root.Actor, 1), [turn.Command.InboxKey], [envelope], turn.SelfIssuer,
-            turn.WithheldInputs || facts.Clearing is not null, token,
-            parked: turn.Prior == InstanceStatus.Faulted))
+        if (!await WorkflowInbox.SettleCommandAsync(db, turn.Root, envelope, turn.SelfIssuer, commandsOnly: turn.WithheldInputs, token))
             return false;
 
         if (!await BindRecoverableRootJobAsync(db, turn.Root.Actor, turn.Root.Partition, job, token)) return false;

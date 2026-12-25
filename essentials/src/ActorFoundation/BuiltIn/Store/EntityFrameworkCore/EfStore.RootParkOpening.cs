@@ -104,10 +104,8 @@ public sealed partial class EfStore
         };
     }
 
-    // A stored operator header that names a Park.
-    internal const string ParkSelectedOperator = "%\"Park\":{%";
-
-    internal sealed record LockedParkCheckpoint(long At, long? ParkAt, long? OpenRevision, byte[] StateDigest, byte[] HeaderDigest, int StateVersion);
+    /// <summary>What a stored command that names a park has in its header.</summary>
+    internal const string ParkInCommand = "\"Park\":{";
 
     internal sealed record RootParkOpening(WorkerRoot Root, long Expected, bool Opening, ParkKeepReason Reason, string EncodedFault,
         IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended, string? Jobs, long? NextJobGeneration, string Model,
@@ -118,18 +116,9 @@ public sealed partial class EfStore
         internal bool RetriesInitialTurn { get; init; }
         internal RootPublicationPark? Publication { get; init; }
 
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
-        {
-            return await ParkCheckpointStatements.For(db).BindOpeningAsync(db, this, cancellationToken);
-        }
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
+            ParkWriter.TrySaveAsync(db, this, cancellationToken);
     }
-
-    private static Task<bool> VerifyRootParkProjectionAsync(KernelDb db, string tenant, string reference, long revision,
-        string fault, CancellationToken token) => db.Database.SqlQuery<bool>($"""
-        SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
-            AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkRevision" = {revision} AND "ParkFault" = {fault}
-            AND "ParkAt" > 0 AND "EndedAt" IS NULL AND "TerminalRevision" IS NULL) AS "Value"
-        """).SingleAsync(token);
 
     internal static bool ParkInputsMatch(IEnumerable<Message> decoded, IEnumerable<Message> expected) =>
         decoded.OrderBy(input => input.InboxKey.Id, StringComparer.Ordinal)

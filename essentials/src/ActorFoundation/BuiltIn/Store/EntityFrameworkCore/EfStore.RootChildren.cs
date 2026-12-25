@@ -12,8 +12,10 @@ public sealed partial class EfStore
     private bool _takesAttachedTestRuns;
     private Func<string, CreationAddress, string>? _rootChildReference;
     private Func<string, string>? _rootChildMessageHandle;
-    private const string RootChildNoticePrefix = "!kernel-child-notice/1:";
-    internal const string RootChildInputPrefix = "!kernel-child-input/1:";
+    /// <summary>What every message between a workflow and its parent or children starts with, and the workflow's own reminder to end its children.</summary>
+    internal const string ChildWirePrefix = "!kernel-child-";
+    private const string RootChildNoticePrefix = ChildWirePrefix + "notice/1:";
+    internal const string RootChildInputPrefix = ChildWirePrefix + "input/1:";
     private sealed record StoredChildNotice(string Id, string Payload, bool Final);
     private sealed record StoredChildInput(string Id, string Kind, string? Payload);
 
@@ -204,40 +206,15 @@ public sealed partial class EfStore
         };
     }
 
-    // Removes the children whose final notice is among the turn's keys. The caller settles every key in the same transaction
-    // or rolls back, so a removed child never leaves its notice behind.
-    private static async Task<bool> CloseEndedChildRegistryAsync(KernelDb db, WorkerRoot root, IReadOnlyList<InboxKey> keys,
-        CancellationToken token)
-    {
-        var ids = keys.Where(key => IsChildOccurrence(root, key)).Select(key => key.Id).ToArray();
-        if (ids.Length == 0) return true;
-        var statements = RootChildStatements.For(db);
-        var actor = await statements.ReadEndedRegistryAsync(db, root, token);
-        if (actor is null) return false;
-        if (actor.Children is null) return true;
-        var pending = await db.Messages.AsNoTracking().Where(row => row.Target == root.Actor && row.Partition == root.Partition &&
-            row.Kind == Kinds.ChildFinished && row.InboxScope == InboxKey.FoundationOccurrenceScope &&
-            !row.Done && row.EventMatch == null && ids.Contains(row.Id)).ToArrayAsync(token);
-        var registry = ChildRegistry.Read(actor.Children);
-        var prior = registry.Count;
-        foreach (var row in pending)
-        {
-            if (!IsStoredRootChildNotice(row.Start)) return false;
-            var envelope = DecodeRootChildNotice(row, root.Reference);
-            if (envelope.Read<FoundationChildNotice>().Final)
-                registry.Remove(new(envelope.Sender!, envelope.SenderCreation));
-        }
-        return registry.Count == prior || await statements.WriteEndedRegistryAsync(db, root, actor, registry, token) == 1;
-    }
-
     private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope &&
         key.Id.StartsWith(root.Reference + "/child/", StringComparison.Ordinal);
 
     private static string ChildOccurrence(string reference, string id) =>
         reference + "/child/" + FoundationRootCreator.OperationDigest(id);
 
+    // SQLite derives this id in SQL, where it has no digest.
     private static string ChildNoticeOccurrence(string reference, string id, bool sqlite) =>
-        sqlite ? reference + SqliteChildNoticePath + id : ChildOccurrence(reference, id);
+        sqlite ? reference + "/child/notice/" + id : ChildOccurrence(reference, id);
 
     internal static string RootChildNoticePredicate(string alias) =>
         $"""(COALESCE({alias}."Start", '') LIKE '{RootChildNoticePrefix}%' OR COALESCE({alias}."Start", '') LIKE '{RootChildInputPrefix}%' OR COALESCE({alias}."Start", '') = '{RootChildCascadeWire}')""";
@@ -301,5 +278,4 @@ public sealed partial class EfStore
             row.Sender, TargetCreation: 1, SenderCreation: 1) { FoundationRootChildNotice = true, StorageId = row.Id })
             .WithInboxScope(InboxKey.FoundationOccurrenceScope);
     }
-
 }

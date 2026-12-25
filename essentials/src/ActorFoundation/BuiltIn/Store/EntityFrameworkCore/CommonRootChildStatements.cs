@@ -141,23 +141,6 @@ internal sealed partial class PostgresRootChildStatements : CommonRootChildState
 
     private PostgresRootChildStatements() { }
 
-    internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
-        db.Instances.FromSqlInterpolated($"""
-            SELECT i.* FROM "elsa_engine_actor" i
-            WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
-                AND i."Tenant" = {root.Tenant} AND i."Reference" = {root.Reference}
-                AND NOT i."Retired" AND i."TerminalRevision" = i."Revision" FOR UPDATE
-            """).AsNoTracking().SingleOrDefaultAsync(token);
-
-    internal override Task<int> WriteEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, InstanceEntity actor,
-        List<CreationAddress> registry, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_actor" SET "Children" = {ChildRegistry.Write(registry)}
-            WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {actor.Revision}
-                AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
-                AND "Children" IS NOT DISTINCT FROM {actor.Children} AND NOT "Retired" AND "TerminalRevision" = "Revision"
-            """, token);
-
     private protected override string SeqColumn => "";
     private protected override string NextSeq => "";
     private protected override string JsonCast => "::jsonb";
@@ -210,13 +193,6 @@ internal sealed class SqliteRootChildStatements : CommonRootChildStatements
     internal static readonly SqliteRootChildStatements Instance = new();
 
     private SqliteRootChildStatements() { }
-
-    internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
-        throw new NotSupportedException("The locked ended child registry read requires PostgreSQL.");
-
-    internal override Task<int> WriteEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, InstanceEntity actor,
-        List<CreationAddress> registry, CancellationToken token) =>
-        throw new NotSupportedException("The locked ended child registry write requires PostgreSQL.");
 
     internal override Task<FoundationChildBirthProof> ConfirmBirthAsync(KernelDb db,
         Func<byte[], Task<FoundationChildBirthProof>> confirm, CancellationToken token) =>

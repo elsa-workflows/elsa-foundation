@@ -886,14 +886,13 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                        SELECT 1 FROM "elsa_engine_message" op
                        WHERE op."Partition" = m."Partition" AND op."Target" = m."Target" AND op."Seq" < m."Seq"
                          AND op."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND op."Id" >= 'operator/' AND op."Id" < 'operator0'
-                         AND op."EventMatch" IS NULL AND NOT op."Done" AND op."Due" <= t.now /*supported-operator*/))
+                         AND op."EventMatch" IS NULL AND NOT op."Done" AND op."Due" <= t.now))
                    END)))
         """;
     private static readonly string RootOperatorPollFilter = RootOperatorPollTemplate
         .Replace("/*earlier-command-input*/",
             $"""AND (NOT target."Suspended" OR target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')""",
-            StringComparison.Ordinal)
-        .Replace(" /*supported-operator*/", "", StringComparison.Ordinal);
+            StringComparison.Ordinal);
     private static readonly string SqliteParkRecoveryPollFilter = SqliteRootPoll();
     private static readonly string SqliteAuthoredParkRecoveryPollFilter = SqliteRootPoll(authoredCohort: true);
 
@@ -908,13 +907,12 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     private static string SqliteRootPoll(bool authoredCohort = false) =>
         WithReleasedCohort(RootOperatorPollTemplate)
-        .Replace("/*earlier-command-input*/", $"""
+        .Replace("/*earlier-command-input*/", """
               AND (target."ParkAt" IS NOT NULL AND target."ParkClearing" IS NULL AND prior."ReplyTo" IS NULL
-                  AND NOT (prior."Id" >= 'operator/' AND prior."Id" < 'operator0') OR ({SqliteSupportedOperator("prior.", true)}))
+                  OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')
               /*root-child-prior*/
               """, StringComparison.Ordinal)
-        .Replace("/*supported-operator*/", "AND " + SqliteSupportedOperator("op.", true), StringComparison.Ordinal) +
-        SqliteRootPollScope(true, authoredCohort);
+        + SqliteRootPollScope(authoredCohort);
     internal const string RootClearingInputFilter = """AND (i."ParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" >= 'operator/' AND m."Id" < 'operator0')""";
     private static readonly string RootClearingOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
         """AND (target."ParkClearing" IS NULL OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')""", StringComparison.Ordinal);

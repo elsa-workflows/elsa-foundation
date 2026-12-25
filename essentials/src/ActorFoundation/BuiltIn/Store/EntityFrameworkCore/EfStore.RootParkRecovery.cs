@@ -25,7 +25,6 @@ public sealed partial class EfStore
         FormattableStringFactory.Create(WithParkInputScopes(query.Format), query.GetArguments());
 
     // While released rows of the current generation are pending, the poll offers only them, in Seq order.
-    internal static string RootReleasedCohortFilter() => " AND " + WithParkInputScopes(NoEarlierReleasedCohort);
     private const string NoEarlierReleasedCohort = """
         NOT EXISTS (SELECT 1 FROM "elsa_engine_message" c WHERE c."Partition" = m."Partition" AND c."Target" = m."Target"
             AND c."InboxScope" IN (/*park-input-scopes*/) AND c."EventMatch" IS NULL AND NOT c."Done" AND c."ReleasedBy" = i."ParkGeneration"
