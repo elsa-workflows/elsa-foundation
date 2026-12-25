@@ -1,5 +1,4 @@
 using CShells.Features;
-using Elsa.Http.Core.Authorization;
 using Elsa.Http.Core.Faults;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Runtime.Http.Routes;
@@ -61,8 +60,6 @@ public sealed class WorkflowsRuntimeStandaloneHttpFeatureTests
         Assert.Equal(TimeSpan.FromMinutes(1), options.MaxBackoffInterval);
         using var scope = provider.CreateScope();
         Assert.IsType<Faults.HttpEndpointFaultHandler>(scope.ServiceProvider.GetRequiredService<IHttpEndpointFaultHandler>());
-        Assert.IsType<Authorization.AuthenticationBasedHttpEndpointAuthorizationHandler>(
-            scope.ServiceProvider.GetRequiredService<IHttpEndpointAuthorizationHandler>());
     }
 
     [Theory]

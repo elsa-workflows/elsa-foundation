@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Responding;
-using Elsa.Http.Core.Authorization;
 using Elsa.Http.Core.Content;
 using Elsa.Http.Core.Routing;
 using Elsa.Persistence.Core.Contracts;
@@ -20,9 +19,9 @@ namespace Elsa.Activities.Http.StandaloneTriggers;
 /// <summary>Request-owned HTTP transport over a checked resource reservation and the common durable Runtime ingress port.</summary>
 internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
     IPersistenceAccessContextAccessor access, IOptions<HttpEndpointOptions> options, HttpTriggerSourceContext sourceContext,
-    ILogger<StandaloneHttpTriggerMiddleware> logger, IRuntimeIngressReservationReader? reservations = null,
+    ILogger<StandaloneHttpTriggerMiddleware> logger, HttpEndpointAuthorization authorization, IRuntimeIngressReservationReader? reservations = null,
     IStandaloneTriggerIngress<StandaloneHttpTriggerSource>? ingress = null, IRuntimeIngressTransportObserver? observations = null,
-    IHttpEndpointAuthorizationHandler? authorization = null, IHttpRequestBodyParser? bodyParser = null,
+    IHttpRequestBodyParser? bodyParser = null,
     IPersistenceOperationScopeFactory? scopes = null, TimeProvider? timeProvider = null,
     IRuntimeIngressDeliveryStore? deliveryStore = null) : IMiddleware
 {
@@ -52,8 +51,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             if (standalone.Length == 0) { await next(context); return; }
             // Authorization precedes disclosure of a corrupt/ambiguous claim set.
             var protectedEndpoint = standalone.Any(claim => !bool.TryParse(claim.Metadata.GetValueOrDefault(HttpEndpointRouting.AuthorizeMetadataKey), out var requires) || requires);
-            if (protectedEndpoint && (authorization is null || !await authorization.AuthorizeAsync(new(context))))
-            { await ProblemAsync(context, 401, "SourceUnauthorized", "Sign in to invoke this HTTP trigger."); return; }
+            if (protectedEndpoint && !await authorization.AuthorizeAsync(context, new(Policy: null))) return;
             owner = standalone[0];
             sourceContext.Bind(owner);
             if (standalone.Length != 1 || claims.Next is not null || claims.Items.Any(claim => claim.OwnerKind != RuntimeIngressReservation.StandaloneTriggerOwner))
@@ -117,8 +115,6 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             await RecordAsync(owner.Scope, acceptedSourceId!, exchangeId, RuntimeIngressTransportState.WriteCompleted,
                 context.Response.StatusCode, CancellationToken.None);
         }
-        catch (HttpEndpointAuthorizationConfigurationException)
-        { if (!context.Response.HasStarted) await ProblemAsync(context, 500, "SourceAuthorizationUnavailable", "The HTTP source authorization configuration is unavailable."); }
         catch (StandaloneTriggerAdmissionRefusedException refused)
         {
             var invalid = refused.Refusals.Any(item => item.Stage.Equals("Input", StringComparison.OrdinalIgnoreCase) || item.Stage.Equals("Mapping", StringComparison.OrdinalIgnoreCase));

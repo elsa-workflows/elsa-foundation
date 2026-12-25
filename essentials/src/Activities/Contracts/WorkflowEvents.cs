@@ -122,5 +122,14 @@ public interface ITriggerIndex
     string KeyPrefix { get; }
     IReadOnlySet<string> ActivityTypes { get; }
     TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served);
+
+    /// <summary>Why this host cannot take a new publication of these triggers, or null when it can.</summary>
+    /// <remarks>
+    /// For requirements on the configuration of the host, such as an authorization policy that an endpoint names. A publication
+    /// that is already stored is not asked again, so it still opens after the configuration changed. The module must therefore
+    /// also refuse such a trigger when it fires.
+    /// </remarks>
+    ValueTask<ActivityFault?> AdmitAsync(IReadOnlyList<ServedTrigger> candidates, CancellationToken cancellationToken = default) => new((ActivityFault?)null);
+
     ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default);
 }

@@ -591,6 +591,7 @@ Elsa.Activities.IStatefulActivity.ResumeAsync(Elsa.Activities.ActivityExecutionC
 Elsa.Activities.IStatefulActivity.StateVersion.get -> int
 Elsa.Activities.ITriggerIndex
 Elsa.Activities.ITriggerIndex.ActivityTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Activities.ITriggerIndex.AdmitAsync(System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! candidates, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityFault?>
 Elsa.Activities.ITriggerIndex.ApplyAsync(System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! triggers, long generation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Activities.ITriggerIndex.Check(System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! candidates, System.Collections.Generic.IReadOnlyList<Elsa.Activities.ServedTrigger!>! served) -> Elsa.Activities.TriggerCheck!
 Elsa.Activities.ITriggerIndex.KeyPrefix.get -> string!

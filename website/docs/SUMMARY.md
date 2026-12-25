@@ -8,6 +8,7 @@
   * [Workflow execution](essentials/workflow-execution.md)
   * [Persistence modes](essentials/persistence-modes.md)
   * [Activation strategies](essentials/activation-strategies.md)
+  * [Protect HTTP endpoints](essentials/protect-http-endpoints.md)
 * [Optional modules](extensions/README.md)
 * [Elsa Studio](studio/README.md)
   * [Organizing workflows](studio/organizing-workflows.md)
