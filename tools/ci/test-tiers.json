@@ -706,12 +706,6 @@
       "medianMinutes": null
     },
     {
-      "project": "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
-      "tier": "pr",
-      "trait": "child-process",
-      "medianMinutes": 1.83
-    },
-    {
       "project": "extensions/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.12
@@ -735,35 +729,6 @@
       "project": "extensions/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
-    },
-    {
-      "project": "extensions/Rules/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Rules.Persistence.EntityFrameworkCore.ProviderTests.csproj",
-      "tier": "integration",
-      "trait": "testcontainers",
-      "medianMinutes": null
-    },
-    {
-      "project": "extensions/Etl/tests/Sql/ProviderTests/Elsa.Etl.Sql.ProviderTests.csproj",
-      "tier": "integration",
-      "trait": "testcontainers",
-      "medianMinutes": null
-    },
-    {
-      "project": "extensions/Etl/tests/RabbitMq/ProviderTests/Elsa.Etl.RabbitMq.ProviderTests.csproj",
-      "tier": "integration",
-      "trait": "testcontainers",
-      "medianMinutes": null
-    },
-    {
-      "project": "extensions/Etl/tests/Persistence/ProviderTests/Elsa.Etl.Persistence.ProviderTests.csproj",
-      "tier": "integration",
-      "trait": "testcontainers",
-      "medianMinutes": null
-    },
-    {
-      "project": "extensions/Rules/tests/Tests/Elsa.Rules.Tests.csproj",
-      "tier": "pr",
-      "medianMinutes": null
     },
     {
       "project": "extensions/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj",
@@ -821,7 +786,6 @@
         "units": [
           "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
           "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
-          "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
           "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
           "essentials/tests/Foundation/Identity/Tests/Elsa.Foundation.Identity.Tests.csproj",
           "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj",
@@ -852,7 +816,6 @@
           "essentials/tests/Serialization/Tests/Elsa.Serialization.Tests.csproj",
           "essentials/tests/Locking/Tests/Elsa.Locking.Tests.csproj",
           "essentials/tests/Attention/Core/Tests/Elsa.Attention.Core.Tests.csproj",
-          "extensions/Rules/tests/Tests/Elsa.Rules.Tests.csproj",
           "essentials/tests/Primitives/Tests/Elsa.Primitives.Tests.csproj",
           "essentials/tests/Primitives/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj",
           "essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj",
@@ -974,7 +937,6 @@
           "migrations",
           "opentelemetry",
           "publishing",
-          "rules",
           "transaction-topology",
           "connections"
         ]
@@ -1004,10 +966,7 @@
           "locking-database",
           "mysql-feasibility",
           "runtime",
-          "secrets-sqlserver",
-          "etl-sql",
-          "etl-rabbitmq",
-          "etl-ef"
+          "secrets-sqlserver"
         ]
       }
     ]
@@ -1128,26 +1087,6 @@
       "suite": "locking-database",
       "project": "essentials/tests/Locking/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj",
       "require": "ELSA_LOCKING_DATABASE_REQUIRE_NATIVE_PROVIDERS"
-    },
-    {
-      "suite": "rules",
-      "project": "extensions/Rules/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Rules.Persistence.EntityFrameworkCore.ProviderTests.csproj",
-      "require": "ELSA_RULES_EF_REQUIRE_NATIVE_PROVIDERS"
-    },
-    {
-      "suite": "etl-sql",
-      "project": "extensions/Etl/tests/Sql/ProviderTests/Elsa.Etl.Sql.ProviderTests.csproj",
-      "require": "ELSA_ETL_SQL_REQUIRE_NATIVE_PROVIDERS"
-    },
-    {
-      "suite": "etl-rabbitmq",
-      "project": "extensions/Etl/tests/RabbitMq/ProviderTests/Elsa.Etl.RabbitMq.ProviderTests.csproj",
-      "require": "ELSA_ETL_RABBITMQ_REQUIRE_NATIVE_PROVIDERS"
-    },
-    {
-      "suite": "etl-ef",
-      "project": "extensions/Etl/tests/Persistence/ProviderTests/Elsa.Etl.Persistence.ProviderTests.csproj",
-      "require": "ELSA_ETL_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "connections",

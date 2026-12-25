@@ -185,14 +185,6 @@ public sealed class EfCoreDependencyGuardTests
         AssertReviewedModuleClosure(Adr0095DecisionsEf.ExpectedEfPackagesByProject, "business decisions");
 
     [Fact]
-    public void Every_admitted_Rules_project_resolves_only_its_reviewed_EF_closure() =>
-        AssertReviewedModuleClosure(Adr0088FiniteRulesEf.ExpectedEfPackagesByProject, "finite Rules");
-
-    [Fact]
-    public void Every_admitted_ETL_project_resolves_only_its_reviewed_EF_closure() =>
-        AssertReviewedModuleClosure(Adr0087FiniteEtlEf.ExpectedEfPackagesByProject, "finite ETL");
-
-    [Fact]
     public void Every_admitted_Agent_project_resolves_only_its_reviewed_EF_closure() =>
         AssertReviewedModuleClosure(Spec1179AgentEf.ExpectedEfPackagesByProject, "agent durable journal (#3523)");
 
@@ -813,8 +805,6 @@ public sealed class EfCoreDependencyGuardTests
                     Adr0073WorkflowsDesignEf.IsProjectPath(relativePath) ||
                     Adr0073ActivitiesDesignEf.IsProjectPath(relativePath) ||
                     Adr0073Elsa3ImportEf.IsProjectPath(relativePath) ||
-                    Adr0087FiniteEtlEf.IsProjectPath(relativePath) ||
-                    Adr0088FiniteRulesEf.IsProjectPath(relativePath) ||
                     Adr0095DecisionsEf.IsProjectPath(relativePath) ||
                     Adr0076ActivationGuardEf.IsProjectPath(relativePath) ||
                     Spec183ReadabilityEf.IsProjectPath(relativePath) ||
@@ -1388,52 +1378,6 @@ public sealed class EfCoreDependencyGuardTests
             ["extensions/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj"] =
                 [.. SqlitePackages(), "Microsoft.EntityFrameworkCore.Design", "Microsoft.EntityFrameworkCore.SqlServer", "Npgsql.EntityFrameworkCore.PostgreSQL", "MySql.EntityFrameworkCore"]
         };
-        public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
-    }
-
-    /// <summary>The narrow Rules runtime persistence admission for #3181 and ADR 0088.</summary>
-    internal static class Adr0088FiniteRulesEf
-    {
-        public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject =
-            new Dictionary<string, string[]>(StringComparer.Ordinal)
-            {
-                ["extensions/Rules/src/Persistence/EntityFrameworkCore/Elsa.Rules.Persistence.EntityFrameworkCore.csproj"] =
-                CorePackages(),
-                ["extensions/Rules/tests/Tests/Elsa.Rules.Tests.csproj"] =
-                [.. CorePackages(), "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
-                ["extensions/Rules/src/Tooling/Elsa.Rules.Tooling.csproj"] =
-                [.. ProviderPackages(), "Microsoft.EntityFrameworkCore.Design"],
-                ["extensions/Rules/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Rules.Persistence.EntityFrameworkCore.ProviderTests.csproj"] =
-                ProviderPackages()
-            };
-
-        public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
-
-        private static string[] ProviderPackages() =>
-            [.. CorePackages(), "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core",
-                "Microsoft.EntityFrameworkCore.SqlServer", "Npgsql.EntityFrameworkCore.PostgreSQL", "MySql.EntityFrameworkCore"];
-
-        private static string[] CorePackages() =>
-            ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational"];
-    }
-
-    /// <summary>The scoped ETL design module admission for #3109 and ADR 0087.</summary>
-    internal static class Adr0087FiniteEtlEf
-    {
-        public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject =
-            new Dictionary<string, string[]>(StringComparer.Ordinal)
-            {
-                ["extensions/Etl/src/Persistence/EntityFrameworkCore/Elsa.Etl.Persistence.EntityFrameworkCore.csproj"] =
-                ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational"],
-                ["extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj"] =
-                ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational", "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
-                // the design-time startup project that scaffolds the server engines' design migrations, and their contract suite.
-                ["extensions/Etl/src/Tooling/Elsa.Etl.Tooling.csproj"] =
-                ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational", "Microsoft.EntityFrameworkCore.SqlServer", "Npgsql.EntityFrameworkCore.PostgreSQL", "MySql.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Design"],
-                ["extensions/Etl/tests/Persistence/ProviderTests/Elsa.Etl.Persistence.ProviderTests.csproj"] =
-                ["Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Abstractions", "Microsoft.EntityFrameworkCore.Analyzers", "Microsoft.EntityFrameworkCore.Relational", "Microsoft.EntityFrameworkCore.SqlServer", "Npgsql.EntityFrameworkCore.PostgreSQL", "MySql.EntityFrameworkCore"]
-            };
-
         public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
     }
 

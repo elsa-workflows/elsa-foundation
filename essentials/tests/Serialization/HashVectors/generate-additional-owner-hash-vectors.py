@@ -136,26 +136,11 @@ def generate():
         ("store", "Elsa.Decisions.Persistence.EntityFrameworkCore", "Elsa.Decisions.Persistence.EntityFrameworkCore.EfDecisionStore`1",
          dict(declaringType="Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext", declaringAssembly="Elsa.Decisions.Persistence.EntityFrameworkCore")),
     ]
-    etl_store = "Elsa.Etl.Persistence.EntityFrameworkCore"
     for name, raw in variants:
         data = helper.load_json(raw)
         for owner_name, assembly, owner, extra in decision_owners:
             add(f"decision-{owner_name}/json-{name}", assembly, owner, "Fingerprint", [{"rawJson": raw}],
                 dict(representation="json", value=data), **extra)
-        add("etl-runtime-text/" + name, etl_store, "Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EtlRuntimeRecordCodec", "HashText", [{"text": raw}], data)
-        for side in ["invocation", "result"]:
-            invocation, result = (data, dict(status="Completed")) if side == "invocation" else (dict(invocationId="call-é"), data)
-            add(f"etl-result/{side}-{name}", "Elsa.Etl.Core", "Elsa.Etl.Core.Runtime.EtlRuntimeJson", "ResultEnvelopeHash",
-                [{"text": raw if side == "invocation" else '{"invocationId":"call-é"}'}, {"text": raw if side == "result" else '{"status":"Completed"}'}],
-                dict(purpose="etl-result-envelope-v1", invocation=invocation, result=result))
-        for kind, number in [("Http", 1), ("Sql", 3), ("RabbitMq", 4), ("Csv", 0), ("Jsonl", 2)]:
-            add(f"etl-route/{kind}-{name}", "Elsa.Etl.Runtime", "Elsa.Etl.Runtime.Execution.EtlConnectorOutputProcessor", "RouteHash",
-                [{"json": number}, {"utf8": raw}], data, frame=raw.encode() if kind in ["Csv", "Jsonl"] else None)
-        digest = hashlib.sha256(canonical(helper.load_json(variants[0][1])).encode()).hexdigest()
-        rows.append(dict(name="etl-input-verifier/" + name, assembly="Elsa.Etl.Runtime", type="Elsa.Etl.Runtime.Execution.EtlConnectorInputBatchBuilder",
-                         method="HasJsonHash", arguments=[dict(utf8=raw), dict(text=digest)], expected=name in ["base", "spelling"]))
-    rows.append(dict(name="etl-input-verifier/malformed", assembly="Elsa.Etl.Runtime", type="Elsa.Etl.Runtime.Execution.EtlConnectorInputBatchBuilder",
-                     method="HasJsonHash", arguments=[dict(utf8='{"x":'), dict(text=digest)], expected=False))
     for owner_name, assembly, owner, extra in decision_owners:
         lifecycle = dict(assetId="asset-é", expectedRevision="revision")
         add(f"decision-{owner_name}/clr-record", assembly, owner, "Fingerprint",
@@ -166,12 +151,6 @@ def generate():
     for label, tenant, actor, operation in [("base", "tenant-é", "actor-é", "operation"), ("tenant-only", "other", "actor-é", "operation"),
                                           ("actor", "tenant-é", "other-actor", "operation"), ("operation", "tenant-é", "actor-é", "other-operation")]:
         add("decision-operation/" + label, assembly, owner, "OperationId", [dict(json=dict(tenantId=tenant, actorId=actor, operationId=operation))], [actor, operation], **extra)
-    key = dict(definitionId="definition-é", sourceAlias="source", sourceHandle="handle", table="events", column="sequence")
-    for changed in [None, *key]:
-        value = dict(key)
-        if changed: value[changed] += "|changed"
-        add("etl-source-watermark/" + (changed or "base"), etl_store, "Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EfEtlRuntimeStore", "SourceWatermarkKey",
-            [dict(json=value)], dict(formatVersion=1, **opaque(value)))
     following = [
         ("authoring-schema", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.AuthoringSchemaExporter", "ComputeFingerprint", "sha256:", "rawJson", {}),
         ("authoring-json", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "JsonDigest", "", "rawJson", {}),
@@ -285,18 +264,6 @@ def generate():
         if label == "active-only": members = list(reversed(members))
         add("trigger-projection/" + label, runtime_store, "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfWorkflowTriggerBindingStore", "Fingerprint",
             [dict(json=members)], [binding_projection(item) for item in sorted(members, key=lambda item: item['triggerBindingId'])], uppercase=True)
-    for label, changed in [("base", {}), ("run", dict(runId="run-other")), ("source-handle", dict(source="source-other")),
-                           ("lookup-handle", dict(lookup="lookup-other")), ("pipeline", dict(pipeline="hash-other")),
-                           ("ignored-metadata", dict(alias="other", revision="other", partition="other"))]:
-        value = {**dict(runId="run-é", source="source-handle", lookup="lookup-handle", pipeline="pipeline-hash", alias="source", revision="revision", partition="partition-é"), **changed}
-        scope = dict(tenantId=None, persistencePartition=value['partition'])
-        snapshot = dict(scope=scope, runId=value['runId'],
-                        sourcePin=dict(scope=scope, alias=value['alias'], role=0, revision=value['revision'], handle=value['source'], expectedSha256=None),
-                        lookupPin=dict(scope=scope, alias="lookup", role=0, revision="revision", handle=value['lookup'], expectedSha256=None),
-                        sourceChunk=None, lookupChunk=None)
-        add("etl-source-index/" + label, "Elsa.Etl.Runtime", "Elsa.Etl.Runtime.Preparation.EtlFilePreparer", "SourceIndexIdentity",
-            [dict(json=snapshot), dict(text=value['pipeline'])],
-            dict(formatVersion=1, sourceIndexFormatVersion=1, runId=value['runId'], pipelineHash=value['pipeline'], sourcePinHandle=value['source'], lookupPinHandle=value['lookup']))
 
     # Source-reviewed typed projections; no production serializer contributes expected bytes.
     version = dict(id="version-é", definitionId="omitted-definition", version="1.2.3", hash=None,
@@ -345,12 +312,6 @@ def generate():
     release = 'Elsa.Workflows.Publishing.Releases.Runtime'
     for label, raw in variants:
         actual_digest = hashlib.sha256(helper.canonical(helper.load_json(raw)).encode()).hexdigest()
-        rows.append(dict(name='http-page-body-verify/' + label, assembly='Elsa.Etl.Runtime', type='Elsa.Etl.Runtime.Http.EtlHttpPageCache',
-            method='FixedTimeEqualsSha256', arguments=[dict(utf8=raw),dict(text=base_digest)], expected=actual_digest == base_digest))
-        page = dict(descriptor=dict(pageSequence=7, requestHash='request', body=dict(key='body',contentHash=base_digest,byteLength=len(variants[0][1].encode())),recordCount=1,nextContinuation=None),
-            decodedPage=None,provenance=dict(attemptId='attempt',fence=3,responseReceivedAtUtc='2026-01-15T08:00:00+00:00'),rawBody=base64.b64encode(variants[0][1].encode()).decode())
-        rows.append(dict(name='http-page-same-body/' + label, assembly='Elsa.Etl.Runtime', type='Elsa.Etl.Runtime.Http.EtlHttpPageCache',
-            method='SameBody', arguments=[dict(json=page),dict(utf8=raw)], expected=actual_digest == base_digest))
         descriptor = dict(kind='test',identity='identity-é',codec='test-json',codecVersion=1,payloadDigest='sha256:' + base_digest,byteLength=len(raw.encode()))
         rows.append(dict(name='release-matches-bytes/' + label,assembly=release,type=release + '.RuntimeCapturedContentCache',method='MatchesBytes',
             arguments=[dict(json=descriptor),dict(utf8=raw)],expected=actual_digest == base_digest))
@@ -363,8 +324,6 @@ def generate():
     for label, raw, expected_hash, length_delta in [('malformed','{',base_digest,0),('wrong-hash',variants[0][1],'0'*64,0),('wrong-length',variants[0][1],base_digest,1)]:
         descriptor=dict(kind='test',identity='identity',codec='test-json',codecVersion=1,payloadDigest='sha256:' + expected_hash,byteLength=len(raw.encode()) + length_delta)
         rows.append(dict(name='release-matches-bytes/' + label,assembly=release,type=release + '.RuntimeCapturedContentCache',method='MatchesBytes',arguments=[dict(json=descriptor),dict(utf8=raw)],expected=False))
-        if length_delta == 0:
-            rows.append(dict(name='http-page-body-verify/' + label,assembly='Elsa.Etl.Runtime',type='Elsa.Etl.Runtime.Http.EtlHttpPageCache',method='FixedTimeEqualsSha256',arguments=[dict(utf8=raw),dict(text=expected_hash)],expected=False))
     # Every signal collection participates, including ordered logs, nullable attributes and exact long counters.
     start, end = '2026-07-15T09:30:00+02:00', '2026-07-15T09:30:01+02:00'
     attrs = {'OwnerKey':'René','missing':None}
@@ -429,38 +388,6 @@ def generate():
                 path:raw.strip(' \t\r\n') for path in ['Item1.Variables[0].Default.Value','Item1.RootActivity.Inputs[0].Value.Value',
                     'Item1.Inputs[0].PropertyInfo','Item1.Inputs[0].UISpecifications','Item1.Inputs[0].DefaultValue',
                     'Item1.Outputs[0].PropertyInfo','Item1.Outputs[0].UISpecifications']})
-    # ETL identity framing and the two retained-row JSON digest owners are pinned separately.
-    def etl_frame(parts):
-        result=b''
-        for part in parts:
-            data=None if part is None else part.encode('utf-16-le',errors='surrogatepass')
-            result+=struct.pack('<i',-1 if data is None else len(data)) + (data or b'')
-        return result
-    for label, parts in [('empty',[]),('null',[None]),('empty-string',['']),('unicode',['René','雪']),
-        ('framing-a',['a|b','c']),('framing-b',['a','b|c']),('lone-a',[chr(0xD800)]),('lone-b',[chr(0xD801)])]:
-        frame=etl_frame(parts)
-        rows.append(dict(name='etl-identity-frame/' + label,assembly='Elsa.Etl.Core',type='Elsa.Etl.Core.Runtime.EtlRuntimeIdentity',method='Hash',
-            arguments=[dict(arrayArguments=[dict(clrNull=True) if part is None else dict(utf16=[ord(char) for char in part]) for part in parts])],
-            frameHex=frame.hex(),expected=hashlib.sha256(frame).hexdigest()))
-    for label, raw in [*variants,('root-null','null')]:
-        data=helper.load_json(raw)
-        for family, owner, method in [('etl-metadata-digest','Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EfEtlRuntimeStore','MetadataDigest'),
-                                      ('etl-definition-digest','Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EtlDefinitionRecordCodec','HashText')]:
-            add(family + '/' + label,'Elsa.Etl.Persistence.EntityFrameworkCore',owner,method,[dict(text=raw)],data)
-    address=dict(formatVersion=1,workflowExecutionId='workflow-é',activityExecutionId='activity-é',executableId='executable-é',executableHash='executable-hash',
-        nodeId='node-é',bookmarkId='bookmark-é',registrationId='registration-é',resumeTargetId='resume-é',stimulusType='etl-completed',stimulusHash='stimulus-hash',
-        payloadTypeAlias='EtlResult',payloadSchemaVersion=1,deduplicationPolicy='Once',providerId='elsa.etl.completion.v1')
-    for label, raw in variants:
-        digest=hashlib.sha256(helper.canonical(helper.load_json(raw)).encode()).hexdigest()
-        artifact=dict(constructorArguments=dict(formatVersion=dict(json=1),artifactId=dict(text='artifact-é'),contentHash=dict(text='claimed-content-hash'),
-            definitionId=dict(text='definition-é'),definitionVersion=dict(json=7),pipeline=dict(rawJson=raw)))
-        invocation=dict(constructorArguments=dict(Scope=dict(json=dict(tenantId=None,persistencePartition='partition-é')),RunId=dict(text='run-é'),Artifact=artifact,ResultAddress=dict(json=address)))
-        parts=['etl-invocation-v1',None,'partition-é','run-é','1','artifact-é','claimed-content-hash','definition-é','7','json-sha256:' + digest]
-        parts += [str(address[key]) for key in ['formatVersion','workflowExecutionId','activityExecutionId','executableId','executableHash','nodeId','bookmarkId','registrationId','resumeTargetId','stimulusType','stimulusHash','payloadTypeAlias','payloadSchemaVersion','deduplicationPolicy','providerId']]
-        frame=etl_frame(parts)
-        rows.append(dict(name='etl-invocation-fingerprint/' + label,assembly='Elsa.Etl.Core',type='Elsa.Etl.Core.Runtime.EtlRuntimeIdentity',method='InvocationFingerprint',
-            arguments=[invocation],frameHex=frame.hex(),expected=hashlib.sha256(frame).hexdigest(),
-            scope='Hash owner only; a mismatched claimed artifact hash is intentionally retained to detect changed raw pipeline data, not asserted as runtime admission.'))
     marker = '__S9_OWNER_RAW__'
     def typed_raw(value, raw):
         return dict(typedJson=json.dumps(value, ensure_ascii=True, separators=(',', ':')).replace(json.dumps(marker), raw))
@@ -518,50 +445,6 @@ def generate():
         if label=='empty-custom-properties':value['root']['customProperties']={}
         add('elsa3-source/' + label,'Elsa3.Activities.Design.Import','Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionAnalyzer','SourceFingerprint',
             [typed_raw(value,variants[0][1])],source_projection(value,variants[0][1]),'elsa3-source-')
-    # Actual binding constructors/resolvers: file identities are opaque; HTTP and SQL are ordinary owner JSON.
-    binding_scope=dict(tenantId='tenant-é',persistencePartition='partition-é')
-    scope_identity=hashlib.sha256(etl_frame(['etl-scope-v1','tenant-é','partition-é'])).hexdigest()
-    etl_runtime='Elsa.Etl.Runtime'
-    for platform,path in [('windows','C:\\etl-fixture\\source.csv'),('unix','/etl-fixture/source.csv')]:
-        for label,role,expected_hash in [('source',0,'A'*64),('source-lowercase',0,'a'*64),('output',2,None)]:
-            binding=dict(scope=binding_scope,alias='source',role=role,revision='v1',path=path,isCurrent=True,expectedSha256=expected_hash,
-                immutableInput=role==0,atomicPublication=role==2)
-            projection=opaque(dict(formatVersion=1,scopeIdentity=scope_identity,alias='source',role='Source' if role==0 else 'MainOutput',revision='v1',
-                path=path,expectedSha256=expected_hash.lower() if expected_hash else None,immutableInput=role==0,atomicPublication=role==2))
-            projection['role']='Source' if role==0 else 'MainOutput'
-            add('host-file-binding/' + platform + '-' + label,etl_runtime,'Elsa.Etl.Runtime.Bindings.HostFileBindings','Resolve',
-                [dict(json=binding_scope),dict(text='source'),dict(json=role)],projection,platform=platform,returnProperty='Handle',
-                instance=dict(constructorArguments=dict(bindings=dict(arrayArguments=[dict(json=binding)]))))
-    metadata=dict(tenantId='tenant-é',name='api',typeName='http',authScheme='api-key',owner='Tenant',status='Ready',
-        settings=[dict(key='baseurl',value='https://api.fixture.invalid/')],allowedHostsKind='fixed',allowedHosts=['api.fixture.invalid'])
-    for label in ['anonymous','connection','endpoint','paths','shard','connection-alias']:
-        endpoint='https://api.fixture.invalid/data' if label!='endpoint' else 'https://api.fixture.invalid/other'
-        paths=['/data','/other'] if label=='paths' else [endpoint.split('.invalid')[1]]
-        shards=[dict(id='north',seedUri=endpoint+'?cursor=first')]
-        if label=='shard':shards[0]['id']='south'
-        connection=None if label=='anonymous' else metadata
-        connection_name=None if connection is None else ('other' if label=='connection-alias' else 'API')
-        projection=dict(formatVersion=1,scopeIdentity=scope_identity,alias='source',role='Source',revision='v1',endpoint=endpoint,allowHttp=False,
-            allowedPaths=sorted(paths),idempotencyHeader='Idempotency-Key',connectionAlias=connection_name.lower() if connection_name else None,
-            shards=shards,connection=connection)
-        binding=dict(constructorArguments=dict(Scope=dict(json=binding_scope),Alias=dict(text='source'),Role=dict(text='Source'),Revision=dict(text='v1'),
-            EndpointPolicy=dict(constructorArguments=dict(endpoint=dict(text=endpoint),allowedPaths=dict(json=paths),allowHttp=dict(json=False))),
-            AllowHttp=dict(json=False),IsCurrent=dict(json=True),ConnectionName=dict(json=connection_name),IdempotencyHeader=dict(text='Idempotency-Key'),Shards=dict(json=shards)))
-        add('host-http-binding/' + label,etl_runtime,'Elsa.Etl.Runtime.Bindings.HostHttpBindings','ComputeHandle',[binding,dict(json=connection)],projection)
-    for label in ['base','password','tables-order','database','port','ledger']:
-        database='orders' if label!='database' else 'other'
-        port=5432 if label!='port' else 5433
-        password='fixture-password' if label!='password' else 'different-fixture-password'
-        tables=['public.orders','public.other'] if label!='tables-order' else ['public.other','public.orders']
-        ledger='elsa_etl_effect_ledger' if label!='ledger' else 'custom_ledger'
-        options=dict(tenantId='tenant-é',persistencePartition='partition-é',alias='warehouse',role='MainOutput',revision='v1',isCurrent=True,provider='postgresql',
-            connectionString=f'Host=db.fixture.invalid;Port={port};Database={database};Username=owner;Password={password}',allowedTables=tables,ledgerTable=ledger,createLedger=True)
-        instance=dict(constructorArguments=dict(options=dict(arrayArguments=[dict(json=options)]),engines=dict(arrayArguments=[dict(clrType='Elsa.Etl.Sql.PostgreSql.PostgreSqlEtlSqlEngine',
-            clrAssembly='Elsa.Etl.Sql.PostgreSql',constructorArguments={})])))
-        projection=dict(formatVersion=1,scopeIdentity=scope_identity,alias='warehouse',role='MainOutput',revision='v1',provider='postgresql',host='db.fixture.invalid',
-            port=str(port),database=database,user='owner',allowedTables=sorted(tables),ledgerTable=ledger,createLedger=True)
-        add('host-sql-binding/' + label,etl_runtime,'Elsa.Etl.Runtime.Bindings.HostSqlBindings','ResolveCurrent',
-            [dict(json=binding_scope),dict(text='warehouse'),dict(text='MainOutput'),dict(text='public.orders')],projection,instance=instance,returnProperty='Handle')
     # Publication review binds the explicitly selected draft/review facts, with opaque CLR strings.
     draft=dict(id='draft-é',tenantId=None,definitionId='definition-é',revision=9007199254740993)
     readiness=dict(kind='provider',key='fixture',schemaVersion='1',status='Ready',supportedSchemaVersions=['1','2'])
@@ -595,60 +478,6 @@ def generate():
         identity=hashlib.sha256(canonical(['user-task','run-é',effect]).encode()).hexdigest()
         rows.append(dict(name='user-task-identity/' + label,assembly='Elsa.UserTasks',type='Elsa.UserTasks.UserTaskWork',method='Identity',arguments=[dict(text='run-é'),dict(text=effect)],
             canonical=canonical(['user-task','run-é',effect]),expected='t' + identity[1:]))
-    connector_revision=dict(kind=4,revision=dict(alias='source',revision='v1',handle='source-handle',expectedSha256=None))
-    connector_bindings=dict(source=connector_revision,lookup=None,main=connector_revision,errors=connector_revision,httpShardIds=[])
-    for label,raw in variants:
-        invocation_row=next(row for row in rows if row['name']=='etl-invocation-fingerprint/'+label)
-        admission=dict(constructorArguments=dict(Invocation=invocation_row['arguments'][0],Bindings=dict(json=connector_bindings)))
-        for nonce in ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']:
-            projection=dict(formatVersion=2,kind='connector-input-snapshot',invocation=invocation_row['expected'],role='Source',pinHandle='source-handle',attempt=nonce)
-            add('rabbitmq-snapshot-identity/' + label + '-' + nonce[0],etl_runtime,'Elsa.Etl.Runtime.Preparation.EtlConnectorPreparer','RabbitMqSnapshotIdentity',
-                [admission,dict(json='-'.join([nonce[:8],nonce[8:12],nonce[12:16],nonce[16:20],nonce[20:]]))],projection)
-    # ETL terminal identity hashes the owner's u16-prefixed wire strings and camel-case enum, not CLR serialization.
-    etl_ef='Elsa.Etl.Persistence.EntityFrameworkCore'
-    terminal_instance=dict(constructorArguments=dict(db=dict(clrType='Elsa.Etl.Persistence.EntityFrameworkCore.EtlRuntimeSqliteDbContext',clrAssembly=etl_ef,
-        constructorArguments=dict(options=dict(constructorArguments={}))),clock=dict(systemTimeProvider=True),options=dict(json={}),logger=dict(json=None)))
-    terminal_invocation=next(row for row in rows if row['name']=='etl-invocation-fingerprint/base')['arguments'][0]
-    for label in ['success','fault','diagnostic','accepted','rejected','filtered','settlement-time']:
-        outcome=2 if label=='fault' else 0
-        diagnostic=dict(code='failure-é',recordOrdinal=9007199254740993,field='OwnerKey') if label=='diagnostic' else None
-        run=dict(invocationFingerprint='invocation-hash',acceptedRecords=9007199254740993 if label=='accepted' else 1,
-            rejectedRecords=2 if label=='rejected' else 0,filteredRecords=3 if label=='filtered' else 0)
-        projection=dict(version='u16:'+opaque('etl-terminal-v1'),invocationFingerprint='u16:'+opaque(run['invocationFingerprint']),outcome='faulted' if outcome==2 else 'succeeded',
-            diagnostic=None if diagnostic is None else dict(code='u16:'+opaque(diagnostic['code']),recordOrdinal=diagnostic['recordOrdinal'],field='u16:'+opaque(diagnostic['field'])),
-            acceptedRecords=run['acceptedRecords'],rejectedRecords=run['rejectedRecords'],filteredRecords=run['filteredRecords'])
-        add('etl-terminal/' + label,etl_ef,'Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EfEtlRuntimeStore','BuildTerminal',
-            [terminal_invocation,dict(json=outcome),dict(json=diagnostic),dict(json=run),dict(json=1 if label=='settlement-time' else 0)],projection,
-            instance=terminal_instance,returnProperty='ResultId')
-    # Publication identities are private production helpers used by the actual snapshot/index publishers.
-    source_chunk=dict(key='source.csv',contentHash='a'*64,byteLength=12)
-    for label,raw in variants:
-        invocation_row=next(row for row in rows if row['name']=='etl-invocation-fingerprint/'+label)
-        admission=dict(constructorArguments=dict(Invocation=invocation_row['arguments'][0],Bindings=dict(json=connector_bindings)))
-        add('connector-input-identity/' + label,etl_runtime,'Elsa.Etl.Runtime.Preparation.EtlConnectorPreparer','InputSnapshotIdentity',
-            [admission,dict(json=0),dict(text='source-handle')],dict(formatVersion=2,kind='connector-input-snapshot',invocation=invocation_row['expected'],role='Source',pinHandle='source-handle'))
-        for family,method,kind in [('connector-csv-index','CsvSourceIndexIdentity','connector-csv-source-index'),('connector-jsonl-index','JsonlSourceIndexIdentity','connector-jsonl-source-index')]:
-            add(family+'/' + label,etl_runtime,'Elsa.Etl.Runtime.Preparation.EtlConnectorPreparer',method,[admission,dict(text='source-handle'),dict(json=source_chunk)],
-                dict(formatVersion=2,kind=kind,invocation=invocation_row['expected'],sourcePinHandle='source-handle',sourceKey=source_chunk['key'],sourceHash=source_chunk['contentHash']))
-    base_invocation=next(row for row in rows if row['name']=='etl-invocation-fingerprint/base')
-    admission=dict(constructorArguments=dict(Invocation=base_invocation['arguments'][0],Bindings=dict(json=connector_bindings)))
-    for label,role,handle in [('lookup',1,'source-handle'),('handle',0,'changed-handle')]:
-        add('connector-input-identity/'+label,etl_runtime,'Elsa.Etl.Runtime.Preparation.EtlConnectorPreparer','InputSnapshotIdentity',
-            [admission,dict(json=role),dict(text=handle)],dict(formatVersion=2,kind='connector-input-snapshot',invocation=base_invocation['expected'],role='Lookup' if role==1 else 'Source',pinHandle=handle))
-    for label in ['key','hash','length']:
-        chunk=copy.deepcopy(source_chunk)
-        if label=='key':chunk['key']='other.csv'
-        if label=='hash':chunk['contentHash']='b'*64
-        if label=='length':chunk['byteLength']=13
-        for family,method,kind in [('connector-csv-index','CsvSourceIndexIdentity','connector-csv-source-index'),('connector-jsonl-index','JsonlSourceIndexIdentity','connector-jsonl-source-index')]:
-            add(family+'/'+label,etl_runtime,'Elsa.Etl.Runtime.Preparation.EtlConnectorPreparer',method,[admission,dict(text='source-handle'),dict(json=chunk)],
-                dict(formatVersion=2,kind=kind,invocation=base_invocation['expected'],sourcePinHandle='source-handle',sourceKey=chunk['key'],sourceHash=chunk['contentHash']))
-    for label in ['base','lookup','run','handle','ignored-scope-alias-revision']:
-        role=1 if label=='lookup' else 0;run='other-run' if label=='run' else 'run-é';handle='other-handle' if label=='handle' else 'source-handle'
-        pin=dict(scope=binding_scope,alias='source',role=role,revision='v1',handle=handle,expectedSha256='a'*64)
-        if label=='ignored-scope-alias-revision':pin.update(scope=dict(tenantId=None,persistencePartition='other'),alias='other',revision='v2')
-        add('v1-input-identity/'+label,etl_runtime,'Elsa.Etl.Runtime.Preparation.EtlFilePreparer','InputSnapshotIdentity',
-            [dict(json=pin),dict(text=run)],dict(formatVersion=1,snapshotFormatVersion=1,runId=run,role='Lookup' if role==1 else 'Source',pinHandle=handle))
     # The real native-catalog receipt verifier checks canonical content but returns exact retained payload bytes.
     for label,raw in variants:
         digest='sha256:'+hashlib.sha256(helper.canonical(helper.load_json(raw)).encode()).hexdigest()

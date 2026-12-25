@@ -43,8 +43,6 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0083 | [JavaScript Binding Grammar Is Selected by Host Policy and Pinned at Publish](0083-javascript-binding-grammar-is-pinned-at-publish.md) | Proposed; amendment accepted 2026-11-12 |
 | 0085 | [Elsa 3.8/3.9 Parity: Identity Administration and Scope](0085-elsa-3-parity-identity-administration-and-scope.md) | Accepted |
 | 0086 | [Native And BPMN Compensation Stay Separate Semantics Over Shared Runtime Identity](0086-native-and-bpmn-compensation-stay-separate.md) | Accepted |
-| 0087 | [ETL owns its execution domain](0087-etl-owns-its-execution-domain.md) | Accepted |
-| 0088 | [Rules owns its execution domain](0088-rules-owns-its-execution-domain.md) | Accepted |
 | 0089 | [Scripts Read Variables By Name And Publish Pins Them As Declared Parameters](0089-scripts-read-variables-by-name-and-publish-pins-them-as-declared-parameters.md) | Accepted |
 | 0090 | [Activities Change Variables As A Unit Of Work Committed With The Step](0090-activities-change-variables-as-a-unit-of-work-committed-with-the-step.md) | Accepted |
 | 0091 | [JSON Data Passes Through Unchanged And Every Serializer Derives From One Baseline](0091-json-data-passes-through-unchanged-and-every-serializer-derives-from-one-baseline.md) | Accepted (hash-input amendment 2026-11-20) |
