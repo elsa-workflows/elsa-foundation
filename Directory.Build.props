@@ -155,7 +155,6 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);RS0016;RS0017</WarningsNotAsErrors>
   </PropertyGroup>
 
-
   <!--
     Naming analyzer. Every production project (essentials/src, apps and extensions/<name>/src)
     compiles with essentials/build/Analyzers, which refuses retired terms in type and namespace names. Which
