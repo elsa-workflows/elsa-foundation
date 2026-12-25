@@ -6,10 +6,10 @@ This is a point-in-time report from direct repo facts. It is not a constitution 
 
 ## Summary
 
-- Source projects: 224
-- Test projects: 187
-- Discovered CShells feature classes: 140
-- Specs: 209
+- Source projects: 213
+- Test projects: 180
+- Discovered CShells feature classes: 131
+- Specs: 208
 - Direct package IDs with multiple versions: 0
 
 ## Package Version Clusters
@@ -18,7 +18,7 @@ No direct package ID has multiple direct versions.
 
 ## Test Visibility
 
-- Source projects without a direct test-project reference: 9
+- Source projects without a direct test-project reference: 8
 - This is only a visibility signal; tests may cover behavior indirectly through higher-level projects.
 
 ## Spec 006 State
