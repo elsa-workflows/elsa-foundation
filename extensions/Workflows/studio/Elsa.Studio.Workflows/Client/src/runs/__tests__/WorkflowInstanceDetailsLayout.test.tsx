@@ -255,7 +255,7 @@ describe("Run detail page layout", () => {
   it("uses workspace navigation intents while ignoring the workbench's own address-bar synchronization", async () => {
     let tabLocation = "/workflows/instances/run-1?historyEvent=A&returnTo=%2Fruns-first";
     const tab: StudioWorkspaceTabHandle = { id: "retained-run", active: true, get location() { return tabLocation; },
-      isActive: () => true, setTitle: vi.fn(), markPendingWork: vi.fn() };
+      isActive: () => true, setTitle: vi.fn(), holdWork: vi.fn(() => () => {}) };
     const renderPage = () => flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}>
       <WorkflowInstanceDetailsPage context={{} as StudioEndpointContext} ai={{} as StudioWeaverRegistry} navigate={() => {}} />
     </StudioWorkspaceTabProvider>));
