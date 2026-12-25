@@ -142,7 +142,8 @@ describe("the list of task forms", () => {
     await click("Create");
     expect(server.post).not.toHaveBeenCalled();
     expect(field("Form ID")!.getAttribute("aria-invalid")).toBe("true");
-    await enter(field("Form ID")!, "purchase-2");
+    await enter(field("Name")!, "Purchase 2");
+    expect(field("Form ID")!.getAttribute("aria-invalid")).not.toBe("true");
     await click("Create");
     expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms/purchase-2");
   });
@@ -366,6 +367,9 @@ describe("the form editor", () => {
     expect(selected()).toBe("Select Bravo");
     await click("Remove Bravo");
     expect(selected()).toBe("Select Alpha");
+    await click("Remove Alpha");
+    await click("Remove Charlie");
+    await vi.waitFor(() => expect(document.activeElement!.textContent).toContain("Your form is empty."));
   });
 
   it("stops at 100 fields", async () => {

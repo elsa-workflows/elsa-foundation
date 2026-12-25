@@ -56,11 +56,11 @@ export function FormCanvas({ rows, selectedId, disabled, fieldControls, onSelect
     // The button that had the focus is gone; continue at the field that takes its place.
     requestAnimationFrame(() => {
       const fields = list.current?.querySelectorAll<HTMLElement>(".user-task-designer__select-field");
-      fields?.[Math.min(index, fields.length - 1)]?.focus();
+      (fields?.[Math.min(index, fields.length - 1)] ?? list.current)?.focus();
     });
   };
 
-  if (!rows.length) return <div className="user-task-designer__form-surface user-task-designer__empty"><p>Your form is empty.</p><p>Add a control to start building.</p></div>;
+  if (!rows.length) return <div ref={list} tabIndex={-1} className="user-task-designer__form-surface user-task-designer__empty"><p>Your form is empty.</p><p>Add a control to start building.</p></div>;
   return <DndContext sensors={sensors} collisionDetection={closestCenter}
     onDragStart={({ activatorEvent }) => { resetDrag(); keyboardDrag.current = activatorEvent.type === "keydown"; }}
     onDragOver={({ active, over }) => { lastDragOverId.current = over && over.id !== active.id ? String(over.id) : null; }}
