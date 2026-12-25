@@ -20,8 +20,7 @@ public static class WorkflowPublicationTriggerServiceCollectionExtensions
             provider.GetServices<IWorkflowTriggerIndexObserver>(),
             provider.GetServices<IWorkflowTriggerIndexValidator>())
         {
-            EmptyRecurringProjection = provider.GetService<IRecurringTriggerScheduleStore>(),
-            RecurringScheduleProviders = provider.GetServices<IRecurringTriggerScheduleProvider>()
+            EmptyRecurringProjection = provider.GetService<IRecurringTriggerScheduleStore>()
         });
         return services;
     }

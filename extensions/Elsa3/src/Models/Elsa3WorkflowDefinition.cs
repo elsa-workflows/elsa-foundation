@@ -213,26 +213,8 @@ public sealed class Elsa3Endpoint
     public string Port { get; set; } = null!;
 }
 
-/// <summary>
-/// Shape used by every typed parameter on an activity:
-///   { "typeName": "...", "expression": { ... }, "memoryReference"?: { "id": "..." } }
-/// Input parameters carry an expression; output parameters carry only a memoryReference;
-/// input+output bindings carry both.
-/// </summary>
-public sealed class Elsa3TypedValue
-{
-    public string TypeName { get; set; } = null!;
-    public Elsa3Expression? Expression { get; set; }
-    public Elsa3MemoryReference? MemoryReference { get; set; }
-}
-
 public sealed class Elsa3Expression
 {
     public string Type { get; set; } = null!;   // "JavaScript", "Literal", "Object"
     public string Value { get; set; } = null!;
-}
-
-public sealed class Elsa3MemoryReference
-{
-    public string Id { get; set; } = null!;
 }

@@ -33,7 +33,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 [TriggerActivity]
 public sealed class Cron : Activity<CronResult>
 {
-    /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>
+    /// <summary>The stable activity type key the trigger provider matches on.</summary>
     public const string ActivityType = "Elsa.Cron";
 
     /// <summary>

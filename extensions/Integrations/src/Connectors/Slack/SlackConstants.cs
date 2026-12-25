@@ -25,17 +25,3 @@ internal static class SlackErrorCodes
     public const string InvalidResponse = "invalid_response";
     public const string HttpError = "http_error";
 }
-
-internal static class SlackScopes
-{
-    public const string ChatWrite = "chat:write";
-    public const string ChatWritePublic = "chat:write.public";
-    public const string ReactionsWrite = "reactions:write";
-    public const string ChannelsRead = "channels:read";
-    public const string GroupsRead = "groups:read";
-    public const string ImRead = "im:read";
-    public const string MpimRead = "mpim:read";
-    public const string UsersRead = "users:read";
-    public const string UsersReadEmail = "users:read.email";
-    public const string FilesWrite = "files:write";
-}

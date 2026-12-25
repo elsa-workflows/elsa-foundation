@@ -5,10 +5,8 @@ namespace Elsa.Diagnostics.OpenTelemetry.Core.Storage;
 /// <summary>Stable failure classifications exposed by OpenTelemetry persistence contracts.</summary>
 public enum OpenTelemetryPersistenceFailureReason
 {
-    CapabilityUnavailable,
     ConflictingOperation,
     ExpiredOperation,
-    InvalidRecord,
     CorruptData,
     ProviderFailure
 }
@@ -39,31 +37,6 @@ public abstract class OpenTelemetryPersistenceException : Exception
     public IReadOnlyDictionary<string, string> Context { get; }
 }
 
-/// <summary>Reports that a required portable store capability is unavailable.</summary>
-public sealed class OpenTelemetryPersistenceCapabilityException(
-    string operation,
-    string capability,
-    string message,
-    IReadOnlyDictionary<string, string>? context = null)
-    : OpenTelemetryPersistenceException(
-        OpenTelemetryPersistenceFailureReason.CapabilityUnavailable,
-        operation,
-        message,
-        With(context, "capability", capability))
-{
-    private static IReadOnlyDictionary<string, string> With(
-        IReadOnlyDictionary<string, string>? context,
-        string key,
-        string value)
-    {
-        var result = new Dictionary<string, string>(context ?? new Dictionary<string, string>(), StringComparer.Ordinal)
-        {
-            [key] = value
-        };
-        return result;
-    }
-}
-
 /// <summary>Reports an operation-identity conflict without exposing the concrete store type.</summary>
 public sealed class OpenTelemetryPersistenceConflictException(
     string operation,
@@ -85,19 +58,6 @@ public sealed class OpenTelemetryPersistenceExpiredException(
     Exception innerException)
     : OpenTelemetryPersistenceException(
         OpenTelemetryPersistenceFailureReason.ExpiredOperation,
-        operation,
-        message,
-        context,
-        innerException);
-
-/// <summary>Reports that normalized telemetry cannot be accepted by the portable persistence contract.</summary>
-public sealed class OpenTelemetryPersistenceValidationException(
-    string operation,
-    string message,
-    IReadOnlyDictionary<string, string> context,
-    Exception innerException)
-    : OpenTelemetryPersistenceException(
-        OpenTelemetryPersistenceFailureReason.InvalidRecord,
         operation,
         message,
         context,

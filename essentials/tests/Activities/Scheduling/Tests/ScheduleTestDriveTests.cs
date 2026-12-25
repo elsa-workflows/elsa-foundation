@@ -31,7 +31,6 @@ public sealed class ScheduleTestDriveTests
             settings.EnabledFeatures.Order(StringComparer.Ordinal));
         Assert.IsType<RecurringScheduleCalculator>(provider.GetRequiredService<IRecurringScheduleCalculator>());
         Assert.Null(provider.GetService<IRecurringTriggerScheduleStore>());
-        Assert.Empty(provider.GetServices<IRecurringTriggerScheduleProvider>());
         Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>(),
             stimulus => stimulus.Describe(TestRunTriggerFixture.Create(activity, input, expression).Node).IsRecognized);
         await AssertImmediateOccurrenceAsync(provider, activity, input, expression, next);

@@ -141,14 +141,6 @@ Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.Diagnostics.init ->
 Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.Equals(Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? other) -> bool
 Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.IsAccepted.get -> bool
 Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.IsAccepted.init -> void
-Elsa.Activities.Design.Core.Models.ActivityArgumentState
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.ActivityArgumentState(Elsa.Activities.Design.Core.Models.ActivityArgumentState! original) -> void
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.ActivityArgumentState(string! ReferenceKey, Elsa.Activities.Design.Core.Models.ActivityArgumentValue! Value) -> void
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.Deconstruct(out string! ReferenceKey, out Elsa.Activities.Design.Core.Models.ActivityArgumentValue! Value) -> void
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.ReferenceKey.get -> string!
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.ReferenceKey.init -> void
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.Value.get -> Elsa.Activities.Design.Core.Models.ActivityArgumentValue!
-Elsa.Activities.Design.Core.Models.ActivityArgumentState.Value.init -> void
 Elsa.Activities.Design.Core.Models.ActivityArgumentValue
 Elsa.Activities.Design.Core.Models.ActivityArgumentValue.<Clone>$() -> Elsa.Activities.Design.Core.Models.ActivityArgumentValue!
 Elsa.Activities.Design.Core.Models.ActivityArgumentValue.ActivityArgumentValue(System.Text.Json.JsonElement? Value, string! ExpressionType) -> void
@@ -1744,37 +1736,6 @@ Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.FromVersionId.get 
 Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.FromVersionId.init -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.ToVersionId.get -> string!
 Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.ToVersionId.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.<Clone>$() -> Elsa.Activities.Design.Core.Models.ArgumentDefinition!
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.ArgumentDefinition(string! ReferenceKey, string! Name, Elsa.Primitives.Models.TypeReference! Type, string? StorageDriverType, string! DisplayName, string? Category, bool? IsBrowsable = null, bool? IsSerializable = null, string? Description = null, float Order = 0, string? UiHint = null, System.Text.Json.JsonElement? PropertyInfo = null, System.Text.Json.JsonElement? UISpecifications = null) -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Category.get -> string?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Category.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out string! DisplayName, out string? Category, out bool? IsBrowsable, out bool? IsSerializable, out string? Description, out float Order, out string? UiHint, out System.Text.Json.JsonElement? PropertyInfo, out System.Text.Json.JsonElement? UISpecifications) -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Description.get -> string?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Description.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.DisplayName.get -> string!
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.DisplayName.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Equals(Elsa.Activities.Design.Core.Models.ArgumentDefinition? other) -> bool
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.IsBrowsable.get -> bool?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.IsBrowsable.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.IsSerializable.get -> bool?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.IsSerializable.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Name.get -> string!
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Name.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Order.get -> float
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Order.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.PropertyInfo.get -> System.Text.Json.JsonElement?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.PropertyInfo.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.ReferenceKey.get -> string!
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.ReferenceKey.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.StorageDriverType.get -> string?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.StorageDriverType.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Type.get -> Elsa.Primitives.Models.TypeReference!
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.Type.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.UiHint.get -> string?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.UiHint.init -> void
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.UISpecifications.get -> System.Text.Json.JsonElement?
-Elsa.Activities.Design.Core.Models.ArgumentDefinition.UISpecifications.init -> void
 Elsa.Activities.Design.Core.Models.CredentialInputDeclaration
 Elsa.Activities.Design.Core.Models.InputDefinition
 Elsa.Activities.Design.Core.Models.InputDefinition.<Clone>$() -> Elsa.Activities.Design.Core.Models.InputDefinition!
@@ -1822,10 +1783,6 @@ Elsa.Activities.Design.Core.Models.InputDefinition.UiHint.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.UiHint.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.UISpecifications.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Design.Core.Models.InputDefinition.UISpecifications.init -> void
-Elsa.Activities.Design.Core.Models.InputState
-Elsa.Activities.Design.Core.Models.InputState.Deconstruct(out string! ReferenceKey, out Elsa.Activities.Design.Core.Models.ActivityArgumentValue! Value) -> void
-Elsa.Activities.Design.Core.Models.InputState.Equals(Elsa.Activities.Design.Core.Models.InputState? other) -> bool
-Elsa.Activities.Design.Core.Models.InputState.InputState(string! ReferenceKey, Elsa.Activities.Design.Core.Models.ActivityArgumentValue! Value) -> void
 Elsa.Activities.Design.Core.Models.OutputDefinition
 Elsa.Activities.Design.Core.Models.OutputDefinition.<Clone>$() -> Elsa.Activities.Design.Core.Models.OutputDefinition!
 Elsa.Activities.Design.Core.Models.OutputDefinition.Category.get -> string?
@@ -1863,68 +1820,6 @@ Elsa.Activities.Design.Core.Models.OutputDefinition.UiHint.get -> string?
 Elsa.Activities.Design.Core.Models.OutputDefinition.UiHint.init -> void
 Elsa.Activities.Design.Core.Models.OutputDefinition.UISpecifications.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Design.Core.Models.OutputDefinition.UISpecifications.init -> void
-Elsa.Activities.Design.Core.Models.OutputState
-Elsa.Activities.Design.Core.Models.OutputState.Deconstruct(out string! ReferenceKey, out Elsa.Activities.Design.Core.Models.ActivityArgumentValue! Value) -> void
-Elsa.Activities.Design.Core.Models.OutputState.Equals(Elsa.Activities.Design.Core.Models.OutputState? other) -> bool
-Elsa.Activities.Design.Core.Models.OutputState.OutputState(string! ReferenceKey, Elsa.Activities.Design.Core.Models.ActivityArgumentValue! Value) -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.<Clone>$() -> Elsa.Activities.Design.Core.Models.ReusableActivityDefinition!
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ActivityTypeKey.get -> string!
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ActivityTypeKey.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Category.get -> string!
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Category.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ContentAuthority.get -> Elsa.Activities.Design.Core.Models.ActivityContentAuthority!
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ContentAuthority.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.CreatedAt.get -> System.DateTimeOffset
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.CreatedAt.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Deconstruct(out string! DefinitionId, out string! ActivityTypeKey, out string? TenantId, out string! Category, out string! DisplayName, out string? Description, out Elsa.Activities.Design.Core.Models.ActivityContentAuthority! ContentAuthority, out Elsa.Activities.Design.Core.Models.ActivityDefinitionForkOrigin? ForkedFrom, out string? HeadVersionId, out string? RecommendedVersionId, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt) -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.DefinitionId.get -> string!
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.DefinitionId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Description.get -> string?
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Description.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.DisplayName.get -> string!
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.DisplayName.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Equals(Elsa.Activities.Design.Core.Models.ReusableActivityDefinition? other) -> bool
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ForkedFrom.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionForkOrigin?
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ForkedFrom.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.HeadVersionId.get -> string?
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.HeadVersionId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.RecommendedVersionId.get -> string?
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.RecommendedVersionId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ReusableActivityDefinition(string! DefinitionId, string! ActivityTypeKey, string? TenantId, string! Category, string! DisplayName, string? Description, Elsa.Activities.Design.Core.Models.ActivityContentAuthority! ContentAuthority, Elsa.Activities.Design.Core.Models.ActivityDefinitionForkOrigin? ForkedFrom, string? HeadVersionId, string? RecommendedVersionId, System.DateTimeOffset CreatedAt, System.DateTimeOffset UpdatedAt) -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.TenantId.get -> string?
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.TenantId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.UpdatedAt.get -> System.DateTimeOffset
-Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.UpdatedAt.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.<Clone>$() -> Elsa.Activities.Design.Core.Models.ReusableActivityDraft!
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord!>!
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.ActivityPresentation.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.CreatedAt.get -> System.DateTimeOffset
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.CreatedAt.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Deconstruct(out string! DraftId, out string! DefinitionId, out string? TenantId, out long Revision, out string? SourceVersionId, out Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus Status, out Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState! State, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>! Layout, out Elsa.Activities.Design.Core.Models.ActivityDraftValidation? Validation, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt) -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.DefinitionId.get -> string!
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.DefinitionId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.DraftId.get -> string!
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.DraftId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Equals(Elsa.Activities.Design.Core.Models.ReusableActivityDraft? other) -> bool
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Layout.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>!
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Layout.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.ReusableActivityDraft(string! DraftId, string! DefinitionId, string? TenantId, long Revision, string? SourceVersionId, Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus Status, Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState! State, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>! Layout, Elsa.Activities.Design.Core.Models.ActivityDraftValidation? Validation, System.DateTimeOffset CreatedAt, System.DateTimeOffset UpdatedAt) -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Revision.get -> long
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Revision.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.SourceVersionId.get -> string?
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.SourceVersionId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.State.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState!
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.State.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Status.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Status.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.TenantId.get -> string?
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.TenantId.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.UpdatedAt.get -> System.DateTimeOffset
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.UpdatedAt.init -> void
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Validation.get -> Elsa.Activities.Design.Core.Models.ActivityDraftValidation?
-Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Validation.init -> void
 Elsa.Activities.Design.Core.Models.WellKnownActivityContentAuthorities
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.ActivityAvailabilityOptions() -> void
@@ -2056,9 +1951,6 @@ override Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.ToString() 
 override Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.ToString() -> string!
-override Elsa.Activities.Design.Core.Models.ActivityArgumentState.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Models.ActivityArgumentState.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Models.ActivityArgumentState.ToString() -> string!
 override Elsa.Activities.Design.Core.Models.ActivityArgumentValue.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.ActivityArgumentValue.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.ActivityArgumentValue.ToString() -> string!
@@ -2335,43 +2227,22 @@ override Elsa.Activities.Design.Core.Models.ActivityVersionProviderDiff.ToString
 override Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.ToString() -> string!
-override Elsa.Activities.Design.Core.Models.ArgumentDefinition.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Models.ArgumentDefinition.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Models.ArgumentDefinition.ToString() -> string!
 override Elsa.Activities.Design.Core.Models.InputDefinition.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.InputDefinition.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.InputDefinition.ToString() -> string!
-override Elsa.Activities.Design.Core.Models.InputState.<Clone>$() -> Elsa.Activities.Design.Core.Models.InputState!
-override Elsa.Activities.Design.Core.Models.InputState.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Models.InputState.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Models.InputState.ToString() -> string!
 override Elsa.Activities.Design.Core.Models.OutputDefinition.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.OutputDefinition.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.OutputDefinition.ToString() -> string!
-override Elsa.Activities.Design.Core.Models.OutputState.<Clone>$() -> Elsa.Activities.Design.Core.Models.OutputState!
-override Elsa.Activities.Design.Core.Models.OutputState.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Models.OutputState.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Models.OutputState.ToString() -> string!
-override Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.ToString() -> string!
-override Elsa.Activities.Design.Core.Models.ReusableActivityDraft.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Models.ReusableActivityDraft.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Models.ReusableActivityDraft.ToString() -> string!
 override Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.ToString() -> string!
 override Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.ToString() -> string!
-override sealed Elsa.Activities.Design.Core.Models.InputState.Equals(Elsa.Activities.Design.Core.Models.ActivityArgumentState? other) -> bool
-override sealed Elsa.Activities.Design.Core.Models.OutputState.Equals(Elsa.Activities.Design.Core.Models.ActivityArgumentState? other) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.operator !=(Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.operator ==(Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.operator !=(Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.operator ==(Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? right) -> bool
-static Elsa.Activities.Design.Core.Models.ActivityArgumentState.operator !=(Elsa.Activities.Design.Core.Models.ActivityArgumentState? left, Elsa.Activities.Design.Core.Models.ActivityArgumentState? right) -> bool
-static Elsa.Activities.Design.Core.Models.ActivityArgumentState.operator ==(Elsa.Activities.Design.Core.Models.ActivityArgumentState? left, Elsa.Activities.Design.Core.Models.ActivityArgumentState? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityArgumentValue.operator !=(Elsa.Activities.Design.Core.Models.ActivityArgumentValue? left, Elsa.Activities.Design.Core.Models.ActivityArgumentValue? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityArgumentValue.operator ==(Elsa.Activities.Design.Core.Models.ActivityArgumentValue? left, Elsa.Activities.Design.Core.Models.ActivityArgumentValue? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAuthoringCatalogEntry.operator !=(Elsa.Activities.Design.Core.Models.ActivityAuthoringCatalogEntry? left, Elsa.Activities.Design.Core.Models.ActivityAuthoringCatalogEntry? right) -> bool
@@ -2565,22 +2436,12 @@ static Elsa.Activities.Design.Core.Models.ActivityVersionProviderDiff.operator !
 static Elsa.Activities.Design.Core.Models.ActivityVersionProviderDiff.operator ==(Elsa.Activities.Design.Core.Models.ActivityVersionProviderDiff? left, Elsa.Activities.Design.Core.Models.ActivityVersionProviderDiff? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.operator !=(Elsa.Activities.Design.Core.Models.ActivityVersionReplacement? left, Elsa.Activities.Design.Core.Models.ActivityVersionReplacement? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.operator ==(Elsa.Activities.Design.Core.Models.ActivityVersionReplacement? left, Elsa.Activities.Design.Core.Models.ActivityVersionReplacement? right) -> bool
-static Elsa.Activities.Design.Core.Models.ArgumentDefinition.operator !=(Elsa.Activities.Design.Core.Models.ArgumentDefinition? left, Elsa.Activities.Design.Core.Models.ArgumentDefinition? right) -> bool
-static Elsa.Activities.Design.Core.Models.ArgumentDefinition.operator ==(Elsa.Activities.Design.Core.Models.ArgumentDefinition? left, Elsa.Activities.Design.Core.Models.ArgumentDefinition? right) -> bool
 static Elsa.Activities.Design.Core.Models.CredentialInputDeclaration.FindDeclared(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>? inputs) -> Elsa.Activities.Design.Core.Models.InputDefinition?
 static Elsa.Activities.Design.Core.Models.CredentialInputDeclaration.RefusalMessage(string! inputKey, string! source) -> string!
 static Elsa.Activities.Design.Core.Models.InputDefinition.operator !=(Elsa.Activities.Design.Core.Models.InputDefinition? left, Elsa.Activities.Design.Core.Models.InputDefinition? right) -> bool
 static Elsa.Activities.Design.Core.Models.InputDefinition.operator ==(Elsa.Activities.Design.Core.Models.InputDefinition? left, Elsa.Activities.Design.Core.Models.InputDefinition? right) -> bool
-static Elsa.Activities.Design.Core.Models.InputState.operator !=(Elsa.Activities.Design.Core.Models.InputState? left, Elsa.Activities.Design.Core.Models.InputState? right) -> bool
-static Elsa.Activities.Design.Core.Models.InputState.operator ==(Elsa.Activities.Design.Core.Models.InputState? left, Elsa.Activities.Design.Core.Models.InputState? right) -> bool
 static Elsa.Activities.Design.Core.Models.OutputDefinition.operator !=(Elsa.Activities.Design.Core.Models.OutputDefinition? left, Elsa.Activities.Design.Core.Models.OutputDefinition? right) -> bool
 static Elsa.Activities.Design.Core.Models.OutputDefinition.operator ==(Elsa.Activities.Design.Core.Models.OutputDefinition? left, Elsa.Activities.Design.Core.Models.OutputDefinition? right) -> bool
-static Elsa.Activities.Design.Core.Models.OutputState.operator !=(Elsa.Activities.Design.Core.Models.OutputState? left, Elsa.Activities.Design.Core.Models.OutputState? right) -> bool
-static Elsa.Activities.Design.Core.Models.OutputState.operator ==(Elsa.Activities.Design.Core.Models.OutputState? left, Elsa.Activities.Design.Core.Models.OutputState? right) -> bool
-static Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.operator !=(Elsa.Activities.Design.Core.Models.ReusableActivityDefinition? left, Elsa.Activities.Design.Core.Models.ReusableActivityDefinition? right) -> bool
-static Elsa.Activities.Design.Core.Models.ReusableActivityDefinition.operator ==(Elsa.Activities.Design.Core.Models.ReusableActivityDefinition? left, Elsa.Activities.Design.Core.Models.ReusableActivityDefinition? right) -> bool
-static Elsa.Activities.Design.Core.Models.ReusableActivityDraft.operator !=(Elsa.Activities.Design.Core.Models.ReusableActivityDraft? left, Elsa.Activities.Design.Core.Models.ReusableActivityDraft? right) -> bool
-static Elsa.Activities.Design.Core.Models.ReusableActivityDraft.operator ==(Elsa.Activities.Design.Core.Models.ReusableActivityDraft? left, Elsa.Activities.Design.Core.Models.ReusableActivityDraft? right) -> bool
 static Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId(string! activityTypeKey) -> string?
 static Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.VersionId(string! activityTypeKey, string! version) -> string?
 static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.operator !=(Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? left, Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? right) -> bool
@@ -2600,10 +2461,6 @@ static Elsa.Activities.Design.Core.Services.ActivityProviderManifestFingerprint.
 static Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity.CreateReceiptId(string! planId, string! idempotencyKeyHash) -> string!
 static Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity.CreateRequestFingerprint(string! planId, string! stageId) -> string!
 static Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity.HashIdempotencyKey(string! idempotencyKey) -> string!
-virtual Elsa.Activities.Design.Core.Models.ActivityArgumentState.<Clone>$() -> Elsa.Activities.Design.Core.Models.ActivityArgumentState!
-virtual Elsa.Activities.Design.Core.Models.ActivityArgumentState.EqualityContract.get -> System.Type!
-virtual Elsa.Activities.Design.Core.Models.ActivityArgumentState.Equals(Elsa.Activities.Design.Core.Models.ActivityArgumentState? other) -> bool
-virtual Elsa.Activities.Design.Core.Models.ActivityArgumentState.PrintMembers(System.Text.StringBuilder! builder) -> bool
 Elsa.Activities.Design.Core.Models.InputDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out string! DisplayName, out string? Category, out bool IsNullable, out bool? IsBrowsable, out bool? IsSerializable, out string? Description, out float Order, out string? UiHint, out System.Text.Json.JsonElement? PropertyInfo, out System.Text.Json.JsonElement? UISpecifications, out bool IsRequired, out System.Text.Json.JsonElement? DefaultValue, out string? DefaultSyntax, out bool? IsSensitive, out bool? IsCredential, out string? Tier, out string? ConnectionType, out string? VariableAccess) -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.InputDefinition(string! ReferenceKey, string! Name, Elsa.Primitives.Models.TypeReference! Type, string? StorageDriverType, string! DisplayName, string? Category, bool IsNullable, bool? IsBrowsable = null, bool? IsSerializable = null, string? Description = null, float Order = 0, string? UiHint = null, System.Text.Json.JsonElement? PropertyInfo = null, System.Text.Json.JsonElement? UISpecifications = null, bool IsRequired = false, System.Text.Json.JsonElement? DefaultValue = null, string? DefaultSyntax = null, bool? IsSensitive = null, bool? IsCredential = null, string? Tier = null, string? ConnectionType = null, string? VariableAccess = null) -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.VariableAccess.get -> string?
