@@ -1,7 +1,7 @@
 namespace Kernel.Sim;
 
 /// <summary>
-/// K1 slice 7: the host of a node in a set world, the node's <see cref="DurableHost.ForNode"/> host with its activations,
+/// The host of a node in a set world, the node's <see cref="DurableHost.ForNode"/> host with its activations,
 /// passes and give-ups queued in the order layer 1 asks for them. The host runs them one at a time under its lock, and a
 /// contended lock resumes its waiter on the thread pool; the simulation is one thread, whose calls complete when it
 /// answers them. The queue keeps every continuation on that thread and in order: an operation starts when the one before
@@ -9,7 +9,7 @@ namespace Kernel.Sim;
 /// </summary>
 public sealed class SerialHost(DurableHost host) : IScopeHost, IScopeCount, INodeLeaseHost
 {
-    // K1b: the node lease. The heartbeat runs off the turn, as the built-in runtime's own loop sends it; the node passes
+    // The node lease. The heartbeat runs off the turn, as the built-in runtime's own loop sends it; the node passes
     // are queued with the host's other operations.
     public TimeSpan? NodeLease => host.NodeLease;
     public ValueTask<Cluster?> HeartbeatAsync(TimeSpan window, CancellationToken cancellationToken = default) => host.HeartbeatAsync(window, cancellationToken);
@@ -33,7 +33,7 @@ public sealed class SerialHost(DurableHost host) : IScopeHost, IScopeCount, INod
         finally { done.SetResult(); }
     }
 
-    /// <summary>K1b: a whole pass of the node's Worker, queued as the host's own operations are (under its turn).</summary>
+    /// <summary>A whole pass of the node's Worker, queued as the host's own operations are (under its turn).</summary>
     public async Task RunNodeAsync(CancellationToken cancellationToken = default) => await Queued(() => host.RunNodeAsync(cancellationToken));
 
     public async ValueTask<IScopeActivation?> ActivateAsync(int scope, CancellationToken cancellationToken = default) =>
@@ -52,7 +52,7 @@ public sealed class SerialHost(DurableHost host) : IScopeHost, IScopeCount, INod
 }
 
 /// <summary>
-/// K1b review A: the give-ups a node's layer 1 made, as its host sees them. A scope given up (an activation disposed:
+/// The give-ups a node's layer 1 made, as its host sees them. A scope given up (an activation disposed:
 /// a <c>LoseAsync</c> of the node's Worker, or a fixed Worker's release) is recorded until the runtime asks for it again.
 /// A partition its Worker holds that the runtime does not know is adopted only when the runtime never gave it up since its
 /// last activation: the Worker brought it back by itself (a pending retake). One given up is a bug, reported, not adopted.

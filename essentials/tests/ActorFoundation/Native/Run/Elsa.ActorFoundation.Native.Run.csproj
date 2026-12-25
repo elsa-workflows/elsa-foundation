@@ -12,7 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="../../../../../prototypes/kernel-model/ef/Kernel.Ef.Run/Wire.cs" Link="Wire.cs" />
     <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
     <Compile Include="../../Simulation/NativeTerminalFixture.cs" Link="NativeTerminalFixture.cs" />
     <Compile Include="../../Store/EntityFramework/RelationalTimedJobChecks.cs" Link="RelationalTimedJobChecks.cs" />

@@ -60,6 +60,25 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
         Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
     }
 
+    /// <summary>A feed-loaded module that names no database uses the persistence resource the host selects for every shell.</summary>
+    [Fact]
+    public async Task A_feed_loaded_ef_module_uses_the_hosts_default_persistence_resource()
+    {
+        await SeedAsync(ConnectionString);
+        var settings = Settings(feed);
+        settings["Elsa:Boot:EagerShellActivation:Enabled"] = "True";
+        settings["Elsa:Persistence:DefaultResource"] = "primary";
+        settings["Elsa:Persistence:Resources:primary:Provider"] = "Sqlite";
+        settings["Elsa:Persistence:Resources:primary:ConnectionName"] = "Orders";
+        settings["ConnectionStrings:Orders"] = ConnectionString;
+
+        _host = await FoundationHostProcess.StartAsync(
+            ShellsOnSelectedResource(EntityFrameworkCoreFeature, OrdersFeature), feed.Directory, settings, awaitShells: true);
+
+        await WaitUntilAsync(async () => (await RecordAsync(ConnectionString)).FinalizedVersion == "2");
+        Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
+    }
+
     /// <summary>
     /// While a hold is on the version the feature needs, the host keeps it dormant and says why; releasing the hold on the
     /// database leaves dormancy in the running host, with no restart and no reload.

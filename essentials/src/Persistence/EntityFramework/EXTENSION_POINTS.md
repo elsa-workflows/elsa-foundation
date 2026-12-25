@@ -23,7 +23,7 @@ A host that enables resource preparation supplies one assembly-level
 `EfToolingShellDefaultsAttribute` naming a type that implements `IEfToolingShellDefaults`. Its
 `Configure(ShellBuilder, IConfiguration)` method declares that host's defaults without constructing
 features or activating a shell. The same declared composer is used by runtime enrollment and EF tooling,
-so the two paths share host-default composition. The Workbench integration is registered through
+so the two paths share host-default composition. Workbench and Foundation Host register it through
 `AddEfPersistenceResources` in `Elsa.Modularity.EntityFramework`; legacy-only hosts need not opt in.
 
 The verified first layout uses one target for enabled enrolled Runtime, Workflows Design, Activities

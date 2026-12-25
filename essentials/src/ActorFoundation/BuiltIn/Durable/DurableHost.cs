@@ -7,7 +7,7 @@ namespace Kernel.Durable;
 /// store refuses. It does not trust the runtime: if a runtime activates a scope on two nodes at once, the fence lets one
 /// of them write. Two shapes:
 /// <list type="bullet">
-/// <item>Per node (<see cref="ForNode"/>, K1 D1): one worker serves every scope the node activates, as one owned set.
+/// <item>Per node (<see cref="ForNode"/>): one worker serves every scope the node activates, as one owned set.
 /// Activating a scope adds its partition to the set (a take of that one fence row). A balance round can give up several
 /// of the set's partitions together. The set may be scattered. The worker polls the set in one query and flushes its partitions in one
 /// batch. The node's passes, activations and give-ups run one at a time, so the set changes only between passes, and
@@ -18,7 +18,7 @@ namespace Kernel.Durable;
 /// </summary>
 public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScopeSetRelease, IScopeSetGain
 {
-    private NodeHeartbeat? _beat;       // K1b: the node's heartbeat over this host's Workers, made at the first heartbeat
+    private NodeHeartbeat? _beat;       // The node's heartbeat over this host's Workers, made at the first heartbeat
     private (IKernelStore Store, int Placed, bool Part)? _counted;     // a node's host (ForNode): what its start checks
     private string? _name;              // ForNode and the constructor are the only writers; the node, for the heartbeat before any Worker exists
     private TimeSpan? _lease;           // ForNode and the constructor are the only writers; independent of Workers
@@ -79,7 +79,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     }
 
     /// <summary>
-    /// K1 slice 7, a node's host when the runtime starts it: the runtime's scopes, the workers' placement count
+    /// A node's host when the runtime starts it: the runtime's scopes, the workers' placement count
     /// (<see cref="WorkerOptions.Partitions"/>, which spread placement hashes over) and the store's partitions must be
     /// equal. Fewer would leave partitions with rows, and perhaps work, unserved; more would address partitions with no
     /// row. A mismatch refuses the start, naming the three counts. Only a node built with <c>placesPart</c> (the
@@ -122,7 +122,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
         finally { _turn.Release(); }
     }
 
-    // ---- K1b: the node lease (INodeLeaseHost) ---------------------------------------------------------------------
+    // ---- the node lease (INodeLeaseHost) ---------------------------------------------------------------------
 
     private IReadOnlyList<Worker> Workers
     {
@@ -210,7 +210,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     }
 
     /// <summary>
-    /// K1b: one pass of the node's worker under the host's turn, whether or not a scope is active. A Worker whose partitions
+    /// One pass of the node's worker under the host's turn, whether or not a scope is active. A Worker whose partitions
     /// are all pending still passes, so that the host's gate reopens and the last answer's retake runs. Null for a host of a
     /// worker per scope.
     /// </summary>

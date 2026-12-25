@@ -1,7 +1,7 @@
 namespace Kernel.Durable;
 
 /// <summary>
-/// K1b: a host's node heartbeat and its pass gate (ownership and fencing, "The node's heartbeat" and "Liveness follows
+/// A host's node heartbeat and its pass gate (ownership and fencing, "The node's heartbeat" and "Liveness follows
 /// the Worker's passes"). The host sends it on its own cadence; this decides whether it may, sends it, and hands the
 /// answer to each Worker with the monotonic time just before it was sent. The hand-over renews each Worker's guard at once,
 /// off the host's turn; each Worker's next pass runs the answer's stand-down side (<see cref="Worker.HeartbeatAnswered"/>),

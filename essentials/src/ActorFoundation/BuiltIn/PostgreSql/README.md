@@ -42,10 +42,10 @@ Keep the owner, request ingress and reads on the same store. Run its migrations 
 `full_page_writes`, enabled. Server and table tuning is left to the deployment.
 
 After an owner exits, its open transaction can still hold the partition row after the lease expires. Check
-`client_connection_check_interval` on the actual PostgreSQL owner session. The prototype's TLS fixture observed an
-enabled connection check abort a blocked query after PostgreSQL detected the lost socket and release the row lock.
+`client_connection_check_interval` on the actual PostgreSQL owner session. With the check on, PostgreSQL notices the lost
+socket, aborts the blocked query and releases the row; with it off, the row stays locked past the lease. The nightly check
+[`watchdog postgres stage=owner-exit`](../../../../tests/ActorFoundation/Store/EngineRun/ProviderWatchdog.cs) shows both.
 Measure network-partition recovery separately with the deployment's TCP keepalive settings.
-[Owner-exit evidence](https://github.com/elsa-workflows/elsa-foundation/blob/549b116bbc44a5e3e8123d22953d7f810624fdc6/prototypes/kernel-model/ENGINES.md#postgresql-process-exit-while-holding-a-fence)
 
 Start with default table settings. Under representative sustained and burst load, compare inbox backlog with WAL per
 commit, checkpoint activity, dead tuples and HOT-update share. Watch the age of open transactions and replication slot

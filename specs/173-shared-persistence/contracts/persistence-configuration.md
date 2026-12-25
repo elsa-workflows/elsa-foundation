@@ -95,7 +95,7 @@ The marker is combined with existing metadata without constructing feature class
 
 The marker is the enrollment gate. Property-name resemblance, assembly hardcoding, and feature constructor defaults are not enrollment mechanisms. An applicable participant with an opaque configurator refuses before that configurator is invoked.
 
-The 13 supported identities and their module/context ownership are canonical in [specification § Normative supported participants and constraints](../spec.md#normative-supported-participants-and-constraints). Dashboard readers, Identity IAM and provider configuration, Secrets, distributed contexts, Elsa 3 import, OpenIddict, private stores, and unknown/custom consumers remain outside automatic enrollment.
+The first-slice identities and their module/context ownership are canonical in [specification § Normative supported participants and constraints](../spec.md#normative-supported-participants-and-constraints). `DecisionsEntityFrameworkCore` is enrolled too, with its own `DecisionsDbContext` and the `Decisions` module. Dashboard readers, Identity IAM and provider configuration, Secrets, distributed contexts, Elsa 3 import, OpenIddict, private stores, and unknown/custom consumers remain outside automatic enrollment.
 
 ## Runtime and reload adapter
 

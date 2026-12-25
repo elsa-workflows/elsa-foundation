@@ -21,10 +21,10 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 MIN_COPIED_LINES = 8
 MIN_COPIED_CHARACTERS = 200
 
-PRODUCTION = re.compile(r"^(?!(tools|samples|specs|prototypes|e2e-tests)/)([^/]+/)*?(src|studio|apps)/")
+PRODUCTION = re.compile(r"^(?!(tools|samples|specs|e2e-tests)/)([^/]+/)*?(src|studio|apps)/")
 NOT_PRODUCTION = re.compile(r"/(tests?|Migrations|[Tt]emplates|Testing)/|\.Testing/|\.Designer\.cs$|\.g\.cs$")
 MENTIONS = re.compile(r"\.(csproj|props|targets|json|razor)$|/EXTENSION_POINTS\.md$")
-NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs|prototypes|tools)/")
+NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs|tools)/")
 
 COMMENT = r'//[^\n]*|/\*[\s\S]*?\*/'
 LITERAL = r'"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''

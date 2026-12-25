@@ -1,7 +1,7 @@
 namespace Kernel.Sim;
 
 /// <summary>
-/// K1 slice 2a: one worker owns several virtual partitions on the in-memory store. Turns in several partitions flush as
+/// One worker owns several virtual partitions on the in-memory store. Turns in several partitions flush as
 /// one owned batch. A refused fence rolls the whole flush back, and the worker then takes back, one at a time and at a
 /// new epoch, each partition it still holds; a lost answer does the same. Slice 2b: suspects, trials and child ids per
 /// virtual-partition epoch.
@@ -665,7 +665,7 @@ internal static class WorkerSetChecks
               && children.SequenceEqual([$"g0/child/0.{e0}.1", $"g1/child/1.{e1}.1", $"g0/child/0.{e0}.2", $"g0/child/0.{retaken}.1", $"g0/child/0.{again}.1"]),
             $"child ids stay unique across a lost-answer retake and a refused-fence reset: [{string.Join(", ", children)}]");
     }
-    // K1 slice 7: the runtime's scopes, the workers' placement count and the store's partitions are checked together when
+    // The runtime's scopes, the workers' placement count and the store's partitions are checked together when
     // the runtime starts a node's host; a store created at 64 with a runtime and workers at 1,024 is refused.
     private static async Task CountsAgree(Action<bool, string> check)
     {

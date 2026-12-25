@@ -6,7 +6,7 @@ using static Kernel.Native.TestWf;
 namespace Kernel.Sim;
 
 /// <summary>
-/// Round 5 C, N7's landed half under a late answer (the review bot's reading of <see cref="Wire.CommitAsync"/>): a commit
+/// N7's landed half under a late answer (the review bot's reading of <see cref="Wire.CommitAsync"/>): a commit
 /// executes and lands, its answer stays on the wire past the owner's lease, the owner stands down and takes again, and
 /// only then does the wire deliver the old answer as a lost one. The store recorded the batch's sendings when it landed;
 /// the stale failure must give nothing back to the pending list (the landing is recorded, and the take discarded the

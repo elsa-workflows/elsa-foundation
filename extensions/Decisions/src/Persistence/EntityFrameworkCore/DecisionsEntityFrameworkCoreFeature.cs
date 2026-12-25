@@ -14,6 +14,7 @@ namespace Elsa.Decisions.Persistence.EntityFrameworkCore;
 [ManifestFeatureCategory("Decisions")]
 [ManifestFeatureCategory("Persistence")]
 [UsesEfModule("Decisions")]
+[EfPersistenceResourceParticipant]
 [ShellFeature(name: "DecisionsEntityFrameworkCore", DisplayName = "Decisions Entity Framework Core", Description = "Persists decision assets, immutable versions, cases and completed test receipts.")]
 public class DecisionsEntityFrameworkCoreFeature : IShellFeature
 {
