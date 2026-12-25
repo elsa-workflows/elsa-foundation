@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Management.Update;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -117,8 +118,8 @@ public sealed class ConnectionsApiTests
     {
         await using var host = await StartHostAsync(configure: services =>
         {
-            services.RemoveAll<IConnectionManager>();
-            services.AddScoped<IConnectionManager>(_ => new FailingConnectionManager(failure));
+            services.RemoveAll<IConnectionRepository>();
+            services.AddSingleton<IConnectionRepository>(_ => new FailingConnectionRepository(failure));
         });
         using var client = host.GetTestClient();
 
@@ -463,23 +464,22 @@ public sealed class ConnectionsApiTests
         return app;
     }
 
-    /// <summary>Fails every update with the exception the default manager throws for a store outage.</summary>
-    private sealed class FailingConnectionManager(Func<string, Exception> failure) : IConnectionManager
+    /// <summary>Fails every read, so an update fails with the given exception.</summary>
+    private sealed class FailingConnectionRepository(Func<string, Exception> failure) : IConnectionRepository
     {
-        public ValueTask<ConnectionMetadata?> UpdateAsync(string tenantId, string name, UpdateConnectionRequest request, CancellationToken cancellationToken = default) =>
-            throw failure(name);
+        public ValueTask<ConnectionDocument?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw failure(name);
 
-        public ValueTask<ConnectionMetadata> CreateAsync(string tenantId, CreateConnectionRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<bool> IsSecretReferencedAsync(string tenantId, string secretName, string? excludedConnectionName = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<ConnectionMetadata?> FindAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<IReadOnlyList<ConnectionDocument>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<IReadOnlyList<ConnectionMetadata>> ListAsync(string tenantId, ConnectionQuery? query = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<bool> TryAddAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<ConnectionTestResult> TestAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public ValueTask<ConnectionMetadata?> RevokeAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask SaveAsync(ConnectionDocument document, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<bool> DeleteAsync(string tenantId, string name, int expectedVersion, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class HeaderAuthenticationHandler(

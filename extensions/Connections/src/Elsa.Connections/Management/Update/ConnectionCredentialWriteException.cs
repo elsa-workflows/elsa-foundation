@@ -1,4 +1,6 @@
-namespace Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Management;
+
+namespace Elsa.Connections.Management.Update;
 
 /// <summary>
 /// Thrown when a connection update was saved but a step that follows the save failed in the secret store: writing a
@@ -7,7 +9,7 @@ namespace Elsa.Connections.Core.Management;
 /// several steps failed), so infrastructure exceptions never cross the connection boundary unwrapped. A write lost to
 /// a concurrent writer is a <see cref="ConnectionConflictException"/> instead.
 /// </summary>
-public sealed class ConnectionCredentialWriteException : Exception
+internal sealed class ConnectionCredentialWriteException : Exception
 {
     public ConnectionCredentialWriteException(string connectionName, IReadOnlyCollection<string> fieldNames, string message, Exception innerException)
         : base(message, innerException)

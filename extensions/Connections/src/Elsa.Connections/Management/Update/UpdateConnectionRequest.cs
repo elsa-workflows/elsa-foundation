@@ -1,6 +1,8 @@
-namespace Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Management;
 
-public sealed class UpdateConnectionRequest
+namespace Elsa.Connections.Management.Update;
+
+internal sealed class UpdateConnectionRequest
 {
     public string? DisplayName { get; set; }
     public IDictionary<string, string>? Settings { get; set; }
