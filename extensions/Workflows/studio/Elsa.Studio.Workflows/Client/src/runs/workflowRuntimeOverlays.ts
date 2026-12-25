@@ -117,9 +117,7 @@ export function applyRuntimeOverlays<TNodeData extends Record<string, unknown>>(
       ?? [...historicalIncidents].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))[0];
     const runtime: WorkflowRuntimeNodeOverlay = {
       status: latestActivity?.status,
-      subStatus: latestActivity?.subStatus,
       activityExecutionId: latestActivity?.activityExecutionId,
-      faultCount: nodeActivities.reduce((sum, activity) => sum + (activity.faultCount ?? 0) + (activity.aggregateFaultCount ?? 0), 0),
       incidentCount: activeIncidents.length,
       historicalIncidentCount: historicalIncidents.length,
       primaryIncidentId: primaryIncident?.incidentId,

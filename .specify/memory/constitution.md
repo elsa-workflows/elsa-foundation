@@ -21,7 +21,7 @@ The framework Gate index applies. Elsa-specific gates with an automated check (t
 
 | § | Gate | Check |
 |---|---|---|
-| §E2.2 | Runtime takes no Design reference beyond the allow-list | `ArchitectureGuardTests.Runtime_projects_do_not_add_design_references` (allow-list `DeferredRuntimeDesignReferences`), `.Activity_construction_runtime_path_has_no_design_reference`, `.Dispatch_workflow_modules_preserve_runtime_design_and_transport_boundaries` |
+| §E2.2 | Runtime takes no Design reference | `ArchitectureGuardTests.Runtime_projects_do_not_add_design_references`, `.Activity_construction_runtime_path_has_no_design_reference`, `.Dispatch_workflow_modules_preserve_runtime_design_and_transport_boundaries` |
 | §E2.3 | `Elsa.Primitives` has no external package | `ArchitectureGuardTests.Elsa_primitives_has_no_external_package_references` |
 | §E2.7 | Elsa 3 stays behind the import boundary | `Elsa3MigrationBoundaryTests`, `ArchitectureGuardTests.Runtime_projects_do_not_reference_elsa3_compatibility_projects` |
 | §E5 | No project hand-maintains its package version; own-package ranges are bounded at the next major | `NoLiteralProjectVersionGuardTests`, `PackageRangesBuildCheckTests` |
@@ -41,7 +41,7 @@ The pinned root-level domains (D1): `Elsa.Activities`, `Elsa.Agent`, `Elsa.Api`,
 
 **framework §2.18 — Elsa specialization.** `Elsa.Workflows.*` splits into two co-equal sub-domains with separate persistence: `.Design.*` designs and persists workflow definitions; `.Runtime.*` executes workflows and persists runtime state. Their packages (§E2.2.1 Design, §E2.2.2 Runtime): [elsa-worked-examples](../../docs/reference/elsa-worked-examples.md#design-and-runtime-packages).
 
-**Hard rule.** No `Elsa.Workflows.Runtime.*` project depends on `Elsa.Workflows.Design.*`. **One allow-listed exception:** `Elsa.Workflows.Runtime.JavaScript → Elsa.Workflows.Design.Core` (MD-2, 2026-07-02), held in `ArchitectureGuardTests.DeferredRuntimeDesignReferences` while JavaScript function-declaration ownership is unstable, with its follow-up in the [runtime-execution-seam program goal](../../docs/program-goals/runtime-execution-seam.md). A new exception needs the same: a guard allow-list entry plus program-goal tracking. The Design → Runtime seam itself is deferred (framework Deferred).
+**Hard rule.** No `Elsa.Workflows.Runtime.*` project depends on `Elsa.Workflows.Design.*`. An exception needs a guard allow-list entry plus program-goal tracking. The Design → Runtime seam itself is deferred (framework Deferred).
 
 **§E2.2.3 Deployment-shape gate.** The split exists so Elsa supports Design-only, Runtime-only and combined deployments. A change to it MUST preserve those shapes or amend this section.
 

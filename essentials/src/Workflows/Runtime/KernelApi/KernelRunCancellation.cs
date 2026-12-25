@@ -5,7 +5,6 @@ using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -115,7 +114,7 @@ internal sealed class KernelRunCancellationCapabilitySource : IApiCapabilitySour
 
     public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>([
-            new(RuntimeApiCapabilities.CapabilityId, 1,
+            new(WorkflowsRuntimeKernelRetainedApiFeature.CapabilityId, 1,
                 [new(Link, KernelRunCancellation.Route, templated: true)],
                 $"{WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner}.Cancellation")]);
 }

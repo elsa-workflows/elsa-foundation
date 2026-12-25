@@ -1208,27 +1208,6 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /runtime/workflows/instances/{workflowExecutionId}/incidents:
-    parameters:
-      - $ref: '#/components/parameters/WorkflowExecutionId'
-    get:
-      tags: [Runtime]
-      operationId: listWorkflowIncidents
-      responses:
-        '200':
-          description: Runtime incidents for the workflow execution
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: true
-
 components:
   securitySchemes:
     bearerAuth:

@@ -73,8 +73,7 @@ public sealed record InputDefinition(
 }
 
 /// <summary>
-/// The direction of an input that binds a variable (spec 1231 FR-022): <see cref="Read"/> for a
-/// <c>ReadOnlyVariableReference&lt;T&gt;</c>, <see cref="ReadWrite"/> for a <c>VariableReference&lt;T&gt;</c>. Such an
+/// The direction of an input that binds a variable: the activity only reads it, or also writes it. Such an
 /// input's <see cref="InputDefinition.Type"/> is the value type; its binding names a declared variable.
 /// </summary>
 public static class InputVariableAccess

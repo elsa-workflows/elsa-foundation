@@ -238,31 +238,24 @@ public sealed class WorkflowExecutionStartDispatchResult
         string workflowExecutionId,
         WorkflowExecutableIdentity pinnedExecutable,
         WorkflowExecutionCommandDispatchResult commandDispatch,
-        WorkflowExecutionActorDescriptor agent,
         WorkflowExecutableSourceProvenance? pinnedSource = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
         ArgumentNullException.ThrowIfNull(pinnedExecutable);
         ArgumentNullException.ThrowIfNull(commandDispatch);
-        ArgumentNullException.ThrowIfNull(agent);
 
         if (!string.Equals(workflowExecutionId, commandDispatch.WorkflowExecutionId, StringComparison.Ordinal))
             throw new ArgumentException("Start dispatch result workflow execution ID must match command dispatch result.", nameof(commandDispatch));
 
-        if (!string.Equals(workflowExecutionId, agent.WorkflowExecutionId, StringComparison.Ordinal))
-            throw new ArgumentException("Start dispatch result workflow execution ID must match agent descriptor.", nameof(agent));
-
         WorkflowExecutionId = workflowExecutionId;
         PinnedExecutable = pinnedExecutable;
         CommandDispatch = commandDispatch;
-        Agent = agent;
         PinnedSource = pinnedSource;
     }
 
     public string WorkflowExecutionId { get; }
     public WorkflowExecutableIdentity PinnedExecutable { get; }
     public WorkflowExecutionCommandDispatchResult CommandDispatch { get; }
-    public WorkflowExecutionActorDescriptor Agent { get; }
     public WorkflowExecutableSourceProvenance? PinnedSource { get; }
 
     /// <summary>An in-process reply for the authenticated request that owns this Test Run.</summary>

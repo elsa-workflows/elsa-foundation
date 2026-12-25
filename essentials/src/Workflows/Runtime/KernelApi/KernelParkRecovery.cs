@@ -8,7 +8,6 @@ using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
@@ -245,7 +244,7 @@ internal sealed class KernelParkRecoveryCapabilitySource : IApiCapabilitySource
 {
     public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>([
-            new(RuntimeApiCapabilities.CapabilityId, 1,
+            new(WorkflowsRuntimeKernelRetainedApiFeature.CapabilityId, 1,
                 [new("workflow-instance-recovery", KernelParkRecovery.Route, templated: true)],
                 $"{WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner}.Recovery")]);
 }

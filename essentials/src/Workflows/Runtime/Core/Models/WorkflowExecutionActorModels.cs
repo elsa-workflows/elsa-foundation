@@ -103,56 +103,6 @@ public sealed class WorkflowTestRunReplyBudget(long startedAtTimestamp, TimeSpan
     public TimeSpan Remaining => Timeout - Stopwatch.GetElapsedTime(StartedAtTimestamp);
 }
 
-public sealed class WorkflowExecutionActorDescriptor
-{
-    public WorkflowExecutionActorDescriptor(
-        string workflowExecutionId,
-        string agentId,
-        string providerName,
-        WorkflowExecutionActorStatus status,
-        WorkflowExecutionActorCapabilities capabilities,
-        DateTimeOffset activatedAt,
-        string? lastCheckpointId = null,
-        IReadOnlyDictionary<string, string>? metadata = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
-
-        if (lastCheckpointId is not null && string.IsNullOrWhiteSpace(lastCheckpointId))
-            throw new ArgumentException("Last checkpoint ID cannot be blank when provided.", nameof(lastCheckpointId));
-
-        WorkflowExecutionId = workflowExecutionId;
-        AgentId = agentId;
-        ProviderName = providerName;
-        Status = status;
-        Capabilities = capabilities;
-        ActivatedAt = activatedAt;
-        LastCheckpointId = lastCheckpointId;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-    }
-
-    public string WorkflowExecutionId { get; }
-    public string AgentId { get; }
-    public string ProviderName { get; }
-    public WorkflowExecutionActorStatus Status { get; }
-    public WorkflowExecutionActorCapabilities Capabilities { get; }
-    public DateTimeOffset ActivatedAt { get; }
-    public string? LastCheckpointId { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-}
-
-[Flags]
-public enum WorkflowExecutionActorCapabilities
-{
-    None = 0,
-    InProcessMailbox = 1 << 0,
-    DistributedPlacement = 1 << 1,
-    LeaseFencing = 1 << 2,
-    DurableTimers = 1 << 3,
-    Passivation = 1 << 4
-}
-
 public enum WorkflowExecutionCommandDispatchStatus
 {
     Accepted,
@@ -168,12 +118,4 @@ public enum WorkflowExecutionCommandDispatchStatus
     Duplicate,
     Rejected,
     Deferred
-}
-
-public enum WorkflowExecutionActorStatus
-{
-    Active,
-    Passivating,
-    Passivated,
-    Unavailable
 }

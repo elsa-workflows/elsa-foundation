@@ -230,14 +230,12 @@ describe("SequenceDesigner", () => {
     expect(container.querySelector(".wf-sequence-list")).toBeNull();
   });
 
-  it("renders runtime status, faults, and active, historical, and contained incident actions", () => {
+  it("renders runtime status and active, historical, and contained incident actions", () => {
     const onIncidentClick = vi.fn();
     const node = workflowNode("runtime-step", "Write Line", {
       runtimeNodeId: "runtime-write-line",
       runtime: runtimeOverlay({
         status: "Running",
-        subStatus: "Retrying",
-        faultCount: 2,
         incidentCount: 1,
         primaryIncidentId: "active-incident",
         hasBlockingIncident: true,
@@ -259,9 +257,7 @@ describe("SequenceDesigner", () => {
     });
     const { callbacks } = mount([node, historyNode], { readOnly: true, selectedNodeId: "runtime-step" });
 
-    expect(stepButton("runtime-step").querySelector(".wf-sequence-status")?.textContent).toBe("Running · Retrying");
-    expect(container.querySelector(".wf-node-runtime-count")?.textContent).toBe("2 faults");
-    expect(container.querySelector(".wf-node-runtime-count")?.getAttribute("data-health")).toBe("blocking");
+    expect(stepButton("runtime-step").querySelector(".wf-sequence-status")?.textContent).toBe("Running");
     expect(container.querySelector(".wf-sequence-item")?.classList.contains("faulted")).toBe(true);
     expect(stepButton("runtime-step").dataset.runtimeNodeId).toBe("runtime-write-line");
 
@@ -491,7 +487,6 @@ function workflowNodeActivity(id: string) {
 
 function runtimeOverlay(overrides: Partial<WorkflowRuntimeNodeOverlay> = {}): WorkflowRuntimeNodeOverlay {
   return {
-    faultCount: 0,
     incidentCount: 0,
     hasBlockingIncident: false,
     selected: false,

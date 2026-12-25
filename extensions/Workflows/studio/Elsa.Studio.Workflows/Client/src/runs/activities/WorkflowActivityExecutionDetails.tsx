@@ -11,18 +11,16 @@ import type { ExecutableGraphNodeFacts } from "../../executables/executableGraph
 import { resolveRuntimeActivityLabel as resolveActivityLabel } from "./runtimeActivityDisplay";
 import { readPortableExpressionDefinition } from "../../activity-properties/activityProperties";
 import { isMaskedInput, readSecretReference } from "../../activity-properties/maskedInput";
-import { buildInputInspectionRows, evaluationPhase, evaluationSequence, inputRuntimeSnapshot, readDeclaredActivityInputs, type InputInspectionRow, type InputInspectionState } from "./inputInspectionRows";
+import { buildInputInspectionRows, inputRuntimeSnapshot, readDeclaredActivityInputs, type InputInspectionRow, type InputInspectionState } from "./inputInspectionRows";
 import { formatActivityVersion, formatDate, formatDuration, shortTypeName } from "../../shared/workflowFormatting";
 import { CopyValueButton } from "../../executables/executableShared";
 import { WorkflowStatusBadge } from "../../shared/WorkflowStatusBadge";
-import { formatCaptureMode, formatSnapshotPayload, runtimeValueContextId, RuntimeValueEvidenceCard, RuntimeValueEvidenceContent, RuntimeValueEvidenceResolutionProvider } from "./RuntimeValueEvidence";
+import { formatCaptureMode, formatCapturedPayload, runtimeValueContextId, RuntimeValueEvidenceCard, RuntimeValueEvidenceContent, RuntimeValueEvidenceResolutionProvider } from "./RuntimeValueEvidence";
 import "./activityInspection.css";
 import type { PreparedAttachedExecution } from "../../test-runs/prepareAttachedExecution";
 import { ExecutionWarningBadge, ExecutionWarningsSection } from "../ExecutionWarnings";
 
 const ActivityHistoryJournal = lazy(async () => ({ default: (await import("../history/HistoryInspection")).ActivityHistoryJournal }));
-
-const ReusableBoundaryInspector = lazy(async () => ({ default: (await import("./ReusableBoundaryInspector")).ReusableBoundaryInspector }));
 
 const valueRecordingHint = "A published workflow records step values only when its author turns that on, under Recorded values in the workflow's properties.";
 
@@ -200,9 +198,7 @@ export function WorkflowActivityExecutionDetails({
     activity.activityType);
   const activityDescription = executableNodeFacts?.presentation?.description?.trim();
   const activityTypeLabel = shortTypeName(activity.activityType) ?? activity.activityType;
-  const reusableBoundary = currentInspectionState.status === "ready" ? currentInspectionState.inspection?.boundary ?? null : null;
-  const overviewVersion = formatActivityVersion(reusableBoundary?.version ?? activity.activityTypeVersion);
-  const statusLabel = [activity.status, activity.subStatus].filter(Boolean).join(" · ");
+  const overviewVersion = formatActivityVersion(activity.activityTypeVersion);
   const startedLabel = formatDate(activity.startedAt);
   const completedLabel = formatDate(activity.completedAt);
   const durationLabel = formatDuration(activity.startedAt, activity.completedAt) || "Unknown";
@@ -222,7 +218,6 @@ export function WorkflowActivityExecutionDetails({
     { id: "events", label: "Events" }
   ];
   const effectiveDetailTab: ActivityExecutionDetailView = detailTabs.some(tab => tab.id === activeDetailTab) ? activeDetailTab : "overview";
-  const executionAttempt = currentInspectionState.status === "ready" ? currentInspectionState.inspection?.attempt : null;
   const executionDetailRows = [
     ...(compact ? [
       { label: "Started", value: startedLabel, copiedLabel: "start time" },
@@ -232,13 +227,7 @@ export function WorkflowActivityExecutionDetails({
     { label: "Activity Execution ID", value: activity.activityExecutionId, copiedLabel: "activity execution ID", code: true },
     { label: "Authored Activity ID", value: activity.authoredActivityId, copiedLabel: "authored activity ID", code: true },
     { label: "Activity type", value: `${activity.activityType}@${activity.activityTypeVersion}`, copiedLabel: "activity type", code: true },
-    { label: "Completed", value: completedLabel, copiedLabel: "completion time" },
-    ...(executionAttempt ? [{
-      label: "Attempt",
-      value: `${executionAttempt.attemptNumber} of ${executionAttempt.totalAttempts ?? "?"}`,
-      copiedLabel: "attempt",
-      code: true
-    }] : [])
+    { label: "Completed", value: completedLabel, copiedLabel: "completion time" }
   ];
   const markCopied = (label: string) => { setCopyStatus(""); getNotifications().notify({ level: "success", title: `Copied ${label}.` }); };
   const markCopyFailed = (label: string) => setCopyStatus(`Could not copy ${label}.`);
@@ -268,16 +257,14 @@ export function WorkflowActivityExecutionDetails({
               ? <p className="wf-activity-overview-description">{activityDescription}</p>
               : null}
             <div className="wf-activity-copy-line wf-activity-overview-type">
-              {reusableBoundary
-                ? <span>Reusable activity <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>
-                : <span title={activity.activityType}>{activityTypeLabel} <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>}
+              <span title={activity.activityType}>{activityTypeLabel} <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>
             </div>
           </div>
           <span className="wf-activity-overview-status">
-            <WorkflowStatusBadge status={activity.status} subStatus={activity.subStatus} />
+            <WorkflowStatusBadge status={activity.status} />
             <CopyValueButton
               scope={copyScope}
-              value={statusLabel}
+              value={activity.status}
               ariaLabel="Copy activity status"
               copiedLabel="activity status"
               onCopied={markCopied}
@@ -327,14 +314,6 @@ export function WorkflowActivityExecutionDetails({
             </li>)}</ul> : <p>No incidents recorded for this execution.</p>}
           </section> : null}
           <WorkflowActivityOutcomeEvidence state={currentInspectionState} />
-          {currentInspectionState.status === "ready" && currentInspectionState.inspection?.boundary ? (
-            <ActivityBoundaryDetails
-              key={JSON.stringify([selectedContextIdentity, selectedWorkflowExecutionId, selectedActivityExecutionId])}
-              context={context}
-              inspection={currentInspectionState.inspection}
-              activityLabel={activityLabel}
-            />
-          ) : null}
           <section className="wf-instance-section">
             <details className="wf-activity-inspection-disclosure wf-activity-execution-details">
               <summary>
@@ -390,27 +369,6 @@ export function WorkflowActivityExecutionDetails({
         </StudioTabPanel>
       </RuntimeValueEvidenceResolutionProvider>
     </>
-  );
-}
-
-function ActivityBoundaryDetails({ context, inspection, activityLabel }: { context: StudioEndpointContext; inspection: ActivityExecutionInspection; activityLabel: string }) {
-
-  const [open, setOpen] = useState(false);
-
-  return (
-    <section className="wf-instance-section wf-activity-boundary-details">
-      <details className="wf-activity-inspection-disclosure" onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span>Inside this activity</span>
-        </summary>
-        {open ? (
-          <Suspense fallback={<p role="status">Loading activity steps...</p>}>
-            <ReusableBoundaryInspector context={context} inspection={inspection} activityLabel={activityLabel} />
-          </Suspense>
-        ) : null}
-      </details>
-    </section>
   );
 }
 
@@ -541,7 +499,7 @@ function AuthoredSourceValueFallback({ source }: { source: InputInspectionRow["a
   const expressionType = source?.expressionType || "Unknown";
   const portableDefinition = source ? readPortableExpressionDefinition(source.value, expressionType) : null;
   const sourceValue = portableDefinition?.source ?? source?.value;
-  const text = formatSnapshotPayload(sourceValue);
+  const text = formatCapturedPayload(sourceValue);
   const bounded = text.length > 4_000 ? `${text.slice(0, 3_997)}...` : text;
 
   return (
@@ -657,9 +615,7 @@ function InputInspectionRowCard({
               ["Type", row.declaredType || "Unknown type"],
               ...(latest ? [
                 ["Capture", formatCaptureMode(latest.captureMode)],
-                ["Captured", formatDate(latest.capturedAt)],
-                ...(evaluationPhase(latest) ? [["Phase", formatCaptureMode(evaluationPhase(latest)!)]] : []),
-                ...(typeof evaluationSequence(latest) === "number" ? [["Sequence", String(evaluationSequence(latest))]] : [])
+                ["Captured", formatDate(latest.capturedAt)]
               ] : [])
             ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
@@ -678,13 +634,8 @@ function InputEvaluationHistory({ evaluations }: { evaluations: ActivityExecutio
     <details>
       <summary>Evaluation history ({evaluations.length})</summary>
       <ol>
-        {evaluations.map((evaluation, index) => (
-          <li key={evaluation.evaluationId || `${evaluation.capturedAt}:${index}`}>
-            <strong>{evaluationPhase(evaluation) ? formatCaptureMode(evaluationPhase(evaluation)!) : "Unknown phase"}</strong>
-            {typeof evaluationSequence(evaluation) === "number" ? ` · sequence ${evaluationSequence(evaluation)}` : " · legacy sequence"}
-            {` · ${formatDate(evaluation.capturedAt)}`}
-            {evaluation.failure?.code ? ` · ${evaluation.failure.code}` : ""}
-          </li>
+        {evaluations.map(evaluation => (
+          <li key={evaluation.evidenceId}>{formatDate(evaluation.capturedAt)}</li>
         ))}
       </ol>
     </details>
@@ -790,7 +741,7 @@ function resolveExpressionSourceRenderer(
 
 function GenericExpressionSource({ expressionType, value, expanded = false }: { expressionType: string; value: unknown; expanded?: boolean }) {
 
-  const text = formatSnapshotPayload(value);
+  const text = formatCapturedPayload(value);
   const bounded = text.length > 4_000 ? `${text.slice(0, 3_997)}...` : text;
   return (
     <div className="wf-input-inspection-expression">
@@ -824,11 +775,7 @@ function formatInputInspectionState(state: InputInspectionState) {
     legacyIdentity: "Legacy name-only identity",
     redacted: "Redacted",
     permissionHidden: "Permission hidden",
-    metadataOnly: "Metadata only",
-    unavailable: "Unavailable",
-    unsupported: "Unsupported snapshot",
-    truncated: "Truncated snapshot",
-    failedEvaluation: "Evaluation failed"
+    unavailable: "Unavailable"
   };
   return labels[state];
 }
@@ -881,10 +828,8 @@ function WorkflowActivityValueEvidence({
     );
   }
 
-  const captureModeByKey = new Map(snapshots.map(snapshot => [formatCaptureMode(snapshot.captureMode).toLowerCase(), snapshot.captureMode]));
-  const captureModes = [...captureModeByKey.values()];
+  const captureModes = [...new Set(snapshots.map(snapshot => snapshot.captureMode))];
   const homogeneousCaptureMode = captureModes.length === 1;
-  const captureModeLabel = homogeneousCaptureMode ? formatCaptureMode(captureModes[0] ?? "Run data") : "Mixed capture modes";
 
   return (
     <section className="wf-instance-section">
@@ -895,14 +840,13 @@ function WorkflowActivityValueEvidence({
             {snapshots.length}
           </span>
         </h4>
-        <span className="wf-runtime-capture-mode">{captureModeLabel}</span>
+        <span className="wf-runtime-capture-mode">{homogeneousCaptureMode ? formatCaptureMode(captureModes[0]!) : "Mixed capture modes"}</span>
       </header>
       <div className={`wf-runtime-input-list${subject === "ActivityOutput" ? " wf-activity-output-list" : ""}`} role="list">
-        {snapshots.map((snapshot, index) => (
+        {snapshots.map(snapshot => (
           <RuntimeValueEvidenceCard
-            key={snapshot.evidenceId || `${snapshot.name}:${snapshot.capturedAt}:${snapshot.captureMode}:${index}`}
+            key={snapshot.evidenceId}
             snapshot={snapshot}
-            compactObjects={subject === "ActivityOutput"}
             showCaptureMode={!homogeneousCaptureMode}
           />
         ))}

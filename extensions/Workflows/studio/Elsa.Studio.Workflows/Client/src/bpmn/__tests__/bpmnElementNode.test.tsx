@@ -174,7 +174,6 @@ describe("BpmnElementNode runtime incident cue", () => {
           runtimeNodeId: "node-sub",
           runtime: {
             status: "Faulted",
-            faultCount: 1,
             incidentCount: 2,
             historicalIncidentCount: 0,
             primaryIncidentId: "incident-1",
@@ -203,7 +202,6 @@ describe("BpmnElementNode runtime incident cue", () => {
       runtimeNodeId: "node-sub",
       runtime: {
         status: "Running",
-        faultCount: 0,
         incidentCount: 0,
         hasBlockingIncident: false,
         containedIncidentCount: 1,

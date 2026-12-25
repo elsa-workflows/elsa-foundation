@@ -62,9 +62,8 @@ export interface WorkflowNodeData extends ActivityCardPreview, Record<string, un
   sourcePorts: WorkflowPortDescriptor[];
   suppressFlowPorts?: boolean;
   runtime?: WorkflowRuntimeNodeOverlay;
-  /** Short presentation cues derived only from confirmed occurrence evidence. */
+  /** Short presentation cue derived only from confirmed occurrence evidence. */
   executionPulse?: string;
-  incomingExecutionPulse?: string;
   /** Runtime activity identity for canvases whose visible node id is a different domain element id. */
   runtimeNodeId?: string;
   /** Catalog identity used at render time so reusable activities resolve without an eager icon table. */
@@ -98,16 +97,13 @@ export interface WorkflowPortDescriptor {
 
 export interface WorkflowEdgeData extends Record<string, unknown> {
   vertices?: XYPosition[];
-  executionPulse?: string;
   /** The connection's source port is not in its source node's outcome set (FR-013). */
   missingPort?: boolean;
 }
 
 export interface WorkflowRuntimeNodeOverlay {
   status?: string;
-  subStatus?: string | null;
   activityExecutionId?: string;
-  faultCount: number;
   incidentCount: number;
   historicalIncidentCount?: number;
   primaryIncidentId?: string;

@@ -215,8 +215,6 @@ export function WorkflowFlowEdge(props: EdgeProps<WorkflowEdge>) {
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       />
-      {props.data?.executionPulse ? <path key={props.data.executionPulse} className="wf-execution-edge-pulse" data-execution-pulse="connection"
-        d={path} pathLength={1} vectorEffect="non-scaling-stroke" aria-hidden="true" /> : null}
       {actions ? (
         <EdgeLabelRenderer>
           <div

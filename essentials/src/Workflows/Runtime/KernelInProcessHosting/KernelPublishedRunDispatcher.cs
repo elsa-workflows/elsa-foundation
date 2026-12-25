@@ -245,7 +245,6 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
     private static WorkflowExecutionStartDispatchResult CreateResult(string operationId, string id, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, WorkflowExecutionCommandDispatchStatus status, DateTimeOffset recordedAt,
         string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHeldReply? heldReply = null) =>
-        new(id, material, new(operationId, id, status, recordedAt, reason, metadata),
-            new(id, id, "actor-foundation", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, recordedAt), source)
+        new(id, material, new(operationId, id, status, recordedAt, reason, metadata), source)
             { TestRunHeldReply = heldReply };
 }

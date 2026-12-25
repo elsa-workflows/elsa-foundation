@@ -32,7 +32,6 @@ const api = vi.hoisted(() => ({
   supportsActivityExecutionInspection: vi.fn(),
   supportsActivityExecutionBrowsing: vi.fn(),
   browseActivityExecutions: vi.fn(),
-  getActivityExecutionLayout: vi.fn(),
   supportsWorkflowInstanceHealthFilter: vi.fn(),
   listActivities: vi.fn()
 }));
@@ -206,7 +205,7 @@ describe("workflow run workbench incident navigation", () => {
     api.browseActivityExecutions.mockResolvedValue({ items: [{ execution: activityExecution(), position: 1 }], totalCount: 1, previousCursor: null, nextCursor: null });
     api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
       if (id === "missing-parent") throw new Error("not found");
-      return activityInspection({ provenance: { parentActivityExecutionId: "missing-parent" } as ActivityExecutionInspection["provenance"] });
+      return activityInspection({ parentActivityExecutionId: "missing-parent" });
     });
     renderWorkbench("activity", "execution-target");
     await vi.waitFor(() => expect(container.textContent).toContain("Execution context could not be resolved"));
@@ -285,13 +284,13 @@ describe("workflow run workbench incident navigation", () => {
     api.browseActivityExecutions.mockResolvedValue({ items: [{ execution: activityExecution(), position: 1 }], totalCount: 1, previousCursor: null, nextCursor: null });
     const pending = deferred<ActivityExecutionInspection>();
     api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "slow-parent" ? pending.promise
-      : activityInspection({ provenance: { parentActivityExecutionId: "slow-parent" } as ActivityExecutionInspection["provenance"] }));
+      : activityInspection({ parentActivityExecutionId: "slow-parent" }));
     renderWorkbench("activity", "execution-target");
     await vi.waitFor(() => expect(container.textContent).toContain("Resolving execution scope"));
     click(container.querySelector<HTMLButtonElement>('button[aria-label="Refresh execution"]')!);
     await vi.waitFor(() => expect(container.textContent).toContain("interrupted by refresh"));
     expect(buttonByText(container, "Retry execution scope")).toBeTruthy();
-    pending.resolve(activityInspection({ activityExecutionId: "slow-parent", provenance: {} as ActivityExecutionInspection["provenance"] }));
+    pending.resolve(activityInspection({ activityExecutionId: "slow-parent" }));
     await pending.promise;
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(container.textContent).toContain("interrupted by refresh");
@@ -306,7 +305,7 @@ describe("workflow run workbench incident navigation", () => {
     }));
     const pending = deferred<ActivityExecutionInspection>();
     api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "slow-parent" ? pending.promise
-      : activityInspection({ provenance: { parentActivityExecutionId: "slow-parent" } as ActivityExecutionInspection["provenance"] }));
+      : activityInspection({ parentActivityExecutionId: "slow-parent" }));
     renderWorkbench(initialTab, "execution-target");
     await vi.waitFor(() => expect(container.textContent).toContain("Resolving execution scope"));
     const activeTab = container.querySelector<HTMLButtonElement>("[data-tab-id='activity']");
@@ -314,7 +313,7 @@ describe("workflow run workbench incident navigation", () => {
     click(activeTab);
     expect(container.textContent).toContain("Resolving execution scope");
     expect(buttonByText(container, "Retry execution scope")).toBeFalsy();
-    pending.resolve(activityInspection({ activityExecutionId: "slow-parent", provenance: {} as ActivityExecutionInspection["provenance"] }));
+    pending.resolve(activityInspection({ activityExecutionId: "slow-parent" }));
     await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
     await vi.waitFor(() => expect(container.querySelector("[data-tab-id='overview']")?.getAttribute("aria-selected")).toBe("true"));
     expect(container.textContent).not.toContain("interrupted");
@@ -342,40 +341,18 @@ describe("workflow run workbench incident navigation", () => {
     api.browseActivityExecutions.mockResolvedValue({ items: [{ execution: activityExecution(), position: 1 }], totalCount: 1, previousCursor: null, nextCursor: null });
     const pending = deferred<ActivityExecutionInspection>();
     api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "slow-parent" ? pending.promise
-      : activityInspection({ provenance: { parentActivityExecutionId: "slow-parent" } as ActivityExecutionInspection["provenance"] }));
+      : activityInspection({ parentActivityExecutionId: "slow-parent" }));
     if (action === "Back to workflow run canvas") observedWidth = 390;
     renderWorkbench("activity", "execution-target");
     await vi.waitFor(() => expect(container.textContent).toContain("Resolving execution scope"));
     await vi.waitFor(() => expect(action === "Timeline" ? buttonByText(container, action) : container.querySelector<HTMLButtonElement>(`[aria-label="${action}"]`)).toBeTruthy());
     click(action === "Timeline" ? buttonByText(container, action) : container.querySelector<HTMLButtonElement>(`[aria-label="${action}"]`));
     await vi.waitFor(() => expect(buttonByText(container, "Retry execution scope")).toBeTruthy());
-    pending.resolve(activityInspection({ activityExecutionId: "slow-parent", provenance: {} as ActivityExecutionInspection["provenance"] }));
+    pending.resolve(activityInspection({ activityExecutionId: "slow-parent" }));
     await pending.promise;
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(buttonByText(container, "Retry execution scope")).toBeTruthy();
     expect(container.querySelector(".wf-activity-overview")).toBeNull();
-  });
-
-  it("browses internal executions absent from the outer graph using their pinned boundary layout", async () => {
-    api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
-    const internal = { ...activityExecution(), activityExecutionId: "internal", executableNodeId: "internal-node", authoredActivityId: "historical-child" };
-    api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [internal], incidents: [] }));
-    api.browseActivityExecutions.mockImplementation(async (_context, _run, request) => ({ items: [{ execution: {
-      ...internal, activityExecutionId: request.anchorActivityExecutionId ?? "internal", executableNodeId: request.executableNodeId ?? "internal-node"
-    }, position: 1 }], totalCount: 1, previousCursor: null, nextCursor: null }));
-    api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "boundary"
-      ? activityInspection({ activityExecutionId: "boundary", provenance: {} as ActivityExecutionInspection["provenance"], boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"] })
-      : activityInspection({ ...internal, outcomeNames: internal.outcomeNames ?? [], executionSequence: 2, provenance: { parentActivityExecutionId: "boundary" } as ActivityExecutionInspection["provenance"] }));
-    api.getActivityExecutionLayout.mockResolvedValue({ workflowExecutionId: "run-1", activityExecutionId: "boundary", nodes: [{
-      executableNodeId: "internal-node", authoredActivityId: "historical-child", templateNodeId: "template-child", activityType: writeLine.activityTypeKey,
-      activityTypeVersion: "1", hasPinnedGeometry: false, x: 0, y: 0
-    }], connections: [], nestedBoundaries: [] });
-    renderWorkbench("activity", "internal");
-    await vi.waitFor(() => expect(container.querySelector(".wf-boundary-layout-list")).toBeTruthy());
-    await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
-    expect(container.querySelector(".wf-execution-browser")).toBeNull();
-    expect(api.getActivityExecutionLayout).toHaveBeenCalledWith(expect.anything(), "run-1", "boundary", expect.any(AbortSignal));
-    expect(container.querySelector(".wf-boundary-layout-list button")?.textContent).toContain("Write Line");
   });
 
   it("keeps the diagram view when selecting a reusable activity or inlined child present in the outer graph", async () => {
@@ -398,8 +375,7 @@ describe("workflow run workbench incident navigation", () => {
           ...nestedExec,
           outcomeNames: [],
           executionSequence: 2,
-          provenance: { parentActivityExecutionId: "root-exec" } as ActivityExecutionInspection["provenance"],
-          boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"]
+          parentActivityExecutionId: "root-exec"
         });
       }
       if (id === "target-exec") {
@@ -407,14 +383,13 @@ describe("workflow run workbench incident navigation", () => {
           ...targetExec,
           outcomeNames: [],
           executionSequence: 3,
-          provenance: { parentActivityExecutionId: "nested-exec" } as ActivityExecutionInspection["provenance"]
+          parentActivityExecutionId: "nested-exec"
         });
       }
       return activityInspection({
         ...rootExec,
         outcomeNames: [],
-        executionSequence: 1,
-        provenance: {} as ActivityExecutionInspection["provenance"]
+        executionSequence: 1
       });
     });
     renderWorkbench("activity", "nested-exec");
@@ -423,8 +398,6 @@ describe("workflow run workbench incident navigation", () => {
     click(container.querySelector<HTMLButtonElement>('.wf-sequence-step[data-id="nested-sequence"]'));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(container.querySelector('.wf-sequence-step[data-id="nested-sequence"]')).toBeTruthy();
-    expect(container.querySelector(".wf-boundary-layout-list")).toBeNull();
-    expect(api.getActivityExecutionLayout).not.toHaveBeenCalled();
 
     // Navigating into the inlined child slot and selecting the child also stays in the diagram view.
     click(container.querySelector<HTMLButtonElement>(".wf-sequence-slot"));
@@ -432,8 +405,6 @@ describe("workflow run workbench incident navigation", () => {
     click(container.querySelector<HTMLButtonElement>('.wf-sequence-step[data-id="target-node"]'));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(container.querySelector('.wf-sequence-step[data-id="target-node"]')).toBeTruthy();
-    expect(container.querySelector(".wf-boundary-layout-list")).toBeNull();
-    expect(api.getActivityExecutionLayout).not.toHaveBeenCalled();
   });
 
   it.each(["leaf", "scope"])("keeps a newer canvas selection when an earlier %s scope-step lookup completes late", async selected => {
@@ -444,7 +415,7 @@ describe("workflow run workbench incident navigation", () => {
     api.getExecutable.mockResolvedValue(pinned);
     const make = (id: string, node: string, authored: string, parent: string | null) => ({ ...activityExecution(), activityExecutionId: id,
       executableNodeId: node, authoredActivityId: authored, status: "Completed", incidentCount: 0, incidentIds: [],
-      parentActivityExecutionId: parent, provenance: { parentActivityExecutionId: parent }, executionSequence: 1 });
+      parentActivityExecutionId: parent, executionSequence: 1 });
     const rows = [make("root", "compiled-root-sequence", "root-sequence", null),
       make("scope4", "compiled-nested-sequence", "nested-sequence", "root"), make("scope5", "compiled-nested-sequence", "nested-sequence", "root"),
       make("write4", "compiled-target", "target-node", "scope4"), make("write5", "compiled-target", "target-node", "scope5"),
@@ -456,7 +427,7 @@ describe("workflow run workbench incident navigation", () => {
     api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
       if (selected === "scope" && deferStep && !deferredOnce && id === "scope5") { deferredOnce = true; return pending.promise; }
       const row = rows.find(item => item.activityExecutionId === id)!;
-      return activityInspection({ ...row, outcomeNames: [], incidents: [], provenance: row.provenance as ActivityExecutionInspection["provenance"] });
+      return activityInspection({ ...row, outcomeNames: [], incidents: [] });
     });
     const result = (request: Record<string, string | number | undefined>) => {
       const matches = rows.filter(item => (!request.executableNodeId || item.executableNodeId === request.executableNodeId) &&
@@ -490,7 +461,7 @@ describe("workflow run workbench incident navigation", () => {
     const newerId = selected === "leaf" ? "other4" : "scope4";
     await vi.waitFor(() => expect(window.location.search).toContain(newerId));
     pending.resolve(selected === "leaf" ? result({ executableNodeId: "compiled-target", ancestorActivityExecutionId: "scope5", limit: 1 })
-      : activityInspection({ ...rows[2], outcomeNames: [], incidents: [], provenance: rows[2].provenance as ActivityExecutionInspection["provenance"] }));
+      : activityInspection({ ...rows[2], outcomeNames: [], incidents: [] }));
     await pending.promise;
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(window.location.search).toContain(newerId);
@@ -1686,8 +1657,6 @@ function activityExecution(): ActivityExecutionStateSummary {
     scheduledAt: "2026-10-01T12:00:00Z",
     incidentCount: 1,
     incidentIds: ["incident-target"],
-    faultCount: 1,
-    aggregateFaultCount: 0,
     metadata: {}
   };
 }
@@ -1815,7 +1784,6 @@ function activityInspection(overrides: Partial<ActivityExecutionInspection> = {}
     status: "Faulted",
     executionSequence: 1,
     scheduledAt: "2026-10-01T12:00:00Z",
-    provenance: {} as ActivityExecutionInspection["provenance"],
     outcomeNames: [],
     incidents: [incident()],
     valueSnapshots: [],
@@ -1834,8 +1802,8 @@ it("shows the short flowchart cause while retaining the original technical messa
 
 it("shows workflow outputs in run details while preserving payload format and redaction", async () => {
   api.getWorkflowInstance.mockResolvedValue({ ...workflowDetails(), outputs: {
-    ReviewData: { value: { kind: "object", properties: [{ name: "Note", value: { kind: "string", preview: "Approved" } }] }, captureMode: "DiagnosticSnapshot", isRedacted: false, capturedAt: "2026-11-04T10:00:00Z" },
-    Payload: { value: { kind: "object", Note: "Raw payload" }, captureMode: "Payload", isRedacted: false, capturedAt: "2026-11-04T10:00:00Z" },
+    ReviewData: { value: { Note: "Approved" }, isRedacted: false, capturedAt: "2026-11-04T10:00:00Z" },
+    Payload: { value: { kind: "object", Note: "Raw payload" }, isRedacted: false, capturedAt: "2026-11-04T10:00:00Z" },
     Secret: { value: "must-never-render", isRedacted: true, redactionReason: "Hidden by policy", capturedAt: "2026-11-04T10:00:00Z" }
   } });
   renderWorkbench("details");
@@ -1893,7 +1861,7 @@ it.each(["chooser", "arrow", "ambiguous", "denied401", "denied403", "missing404"
   api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
   const make = (id: string, node: string, authored: string, parent: string | null) => ({ ...activityExecution(), activityExecutionId: id,
     executableNodeId: node, authoredActivityId: authored, status: "Completed", incidentCount: 0, incidentIds: [],
-    parentActivityExecutionId: parent, provenance: { parentActivityExecutionId: parent }, executionSequence: 1 });
+    parentActivityExecutionId: parent, executionSequence: 1 });
   const rows = [make("root", "compiled-root-sequence", "root-sequence", null),
     make("scope4", "compiled-nested-sequence", "nested-sequence", "root"), make("scope5", "compiled-nested-sequence", "nested-sequence", "root"),
     make("write4", "compiled-target", "target-node", "scope4"), make("write5", "compiled-target", "target-node", "scope5")];
@@ -1905,7 +1873,7 @@ it.each(["chooser", "arrow", "ambiguous", "denied401", "denied403", "missing404"
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
     if (delay && id === "scope5") return pending.promise;
     const row = rows.find(item => item.activityExecutionId === id)!;
-    return activityInspection({ ...row, outcomeNames: [], incidents: [], provenance: row.provenance as ActivityExecutionInspection["provenance"] });
+    return activityInspection({ ...row, outcomeNames: [], incidents: [] });
   });
   const initialScopePage = mode === "ambiguous" ? deferred<void>() : null;
   api.browseActivityExecutions.mockImplementation(async (_context, _run, request) => {
@@ -1985,12 +1953,12 @@ it.each(["chooser", "arrow", "ambiguous", "denied401", "denied403", "missing404"
     await vi.waitFor(() => expect(container.textContent).toContain(denied ? "Resolving execution scope" : "previous scope"));
     expect(container.querySelector(".wf-activity-overview") !== null).toBe(!denied);
     delay = false;
-    pending.resolve(activityInspection({ ...rows[2], outcomeNames: [], incidents: [], provenance: rows[2].provenance as ActivityExecutionInspection["provenance"] }));
+    pending.resolve(activityInspection({ ...rows[2], outcomeNames: [], incidents: [] }));
     await vi.waitFor(() => expect(window.location.search).toContain("write5"));
     await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
     return;
   }
-  pending.resolve(activityInspection({ ...rows[2], outcomeNames: [], incidents: [], provenance: rows[2].provenance as ActivityExecutionInspection["provenance"] }));
+  pending.resolve(activityInspection({ ...rows[2], outcomeNames: [], incidents: [] }));
   delay = false;
   if (mode === "ambiguous") {
     await vi.waitFor(() => expect(container.textContent).toContain("Choose a recorded execution"));
@@ -2008,14 +1976,14 @@ it("completes own-scope occurrence navigation", async () => {
   api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
   const make = (id: string, node: string, authored: string, parent: string | null) => ({ ...activityExecution(), activityExecutionId: id,
     executableNodeId: node, authoredActivityId: authored, status: "Completed", incidentCount: 0, incidentIds: [],
-    parentActivityExecutionId: parent, provenance: { parentActivityExecutionId: parent }, executionSequence: 1 });
+    parentActivityExecutionId: parent, executionSequence: 1 });
   const rows = [make("root", "compiled-root-sequence", "root-sequence", null),
     make("scope4", "compiled-nested-sequence", "nested-sequence", "root"), make("scope5", "compiled-nested-sequence", "nested-sequence", "root"),
     make("write4", "compiled-target", "target-node", "scope4"), make("write5", "compiled-target", "target-node", "scope5")];
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: rows, incidents: [] }));
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
     const row = rows.find(item => item.activityExecutionId === id)!;
-    return activityInspection({ ...row, outcomeNames: [], incidents: [], provenance: row.provenance as ActivityExecutionInspection["provenance"] });
+    return activityInspection({ ...row, outcomeNames: [], incidents: [] });
   });
   api.browseActivityExecutions.mockImplementation(async (_context, _run, request) => {
     const matches = rows.filter(item => (!request.executableNodeId || item.executableNodeId === request.executableNodeId) &&
@@ -2041,21 +2009,20 @@ it.each(["empty", "mismatched"])("does not revive an unavailable prepared child 
   api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
   const make = (id: string, node: string, authored: string, parent: string | null) => ({ ...activityExecution(), activityExecutionId: id,
     executableNodeId: node, authoredActivityId: authored, status: "Completed", incidentCount: 0, incidentIds: [],
-    parentActivityExecutionId: parent, provenance: { parentActivityExecutionId: parent }, executionSequence: 1 });
+    parentActivityExecutionId: parent, executionSequence: 1 });
   const rows = [make("root", "compiled-root-sequence", "root-sequence", null),
     make("scope4", "compiled-nested-sequence", "nested-sequence", "root"), make("scope5", "compiled-nested-sequence", "nested-sequence", "root"),
     make("write4", "compiled-target", "target-node", "scope4"), make("write5", "compiled-target", "target-node", "scope5")];
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: rows, incidents: [] }));
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
     const row = rows.find(item => item.activityExecutionId === id)!;
-    return activityInspection({ ...row, outcomeNames: [], incidents: [], provenance: row.provenance as ActivityExecutionInspection["provenance"],
+    return activityInspection({ ...row, outcomeNames: [], incidents: [],
       valueSnapshots: id === "write5" ? [{ evidenceId: "prepared-output", name: "Prepared output", subject: "ActivityOutput",
-        captureMode: "DiagnosticSnapshot", captureState: "diagnosticSnapshotCaptured", state: "captured",
-        type: { kind: "alias", id: "String", schema: null }, capturedAt: "2026-10-01T12:00:00Z", payload: null, snapshot: null,
-        captureReason: "Diagnostic snapshot captured.", isSensitive: false, accessState: "resolutionAvailable", metadata: {} }] : [] });
+        captureMode: "Payload",
+        type: { kind: "alias", id: "String", schema: null }, capturedAt: "2026-10-01T12:00:00Z", captureReason: "Recorded by the workflow's settings.", isSensitive: false, accessState: "resolutionAvailable", metadata: {} }] : [] });
   });
-  valueApi.getActivityExecutionValuePayload.mockResolvedValue({ evidenceId: "prepared-output", captureMode: "DiagnosticSnapshot",
-    payload: { kind: "string", preview: "PREPARED_CHILD_VALUE" } });
+  valueApi.getActivityExecutionValuePayload.mockResolvedValue({ evidenceId: "prepared-output",
+    payload: "PREPARED_CHILD_VALUE" });
   const pending = deferred<ActivityExecutionBrowsePage>();
   let phase: "available" | "unavailable" | "pending" = "available";
   const pageFor = (request: { executableNodeId?: string; parentActivityExecutionId?: string; ancestorActivityExecutionId?: string; limit?: number }) => {
@@ -2111,7 +2078,7 @@ function enableRecordedPlayback() {
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: rows, incidents: [] }));
   api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => activityInspection({
-    ...rows.find(row => row.activityExecutionId === id)!, outcomeNames: [], provenance: { parentActivityExecutionId: null } as ActivityExecutionInspection["provenance"], incidents: [], valueSnapshots: [] }));
+    ...rows.find(row => row.activityExecutionId === id)!, outcomeNames: [], parentActivityExecutionId: null, incidents: [], valueSnapshots: [] }));
   api.browseActivityExecutions.mockImplementation(async () => ({ items: rows.map((execution, index) => ({ execution, position: index + 1,
     previousActivityExecutionId: rows[index - 1]?.activityExecutionId ?? null, nextActivityExecutionId: rows[index + 1]?.activityExecutionId ?? null })),
     totalCount: rows.length, previousCursor: null, nextCursor: null }));
@@ -2131,7 +2098,7 @@ function enableRecordedPlayback() {
 
 it.each(["pointerdown", "keydown", "wheel"] as const)("preserves independent exact ancestry when %s pauses initial playback preparation", async interaction => {
   const { rows, readPage } = enableRecordedPlayback();
-  // The run summary must agree with the recorded provenance: a root summary (parent null) is resolved
+  // The run summary must agree with the recorded parent: a root summary (parent null) is resolved
   // from known ancestry without an exact ancestry read.
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [{ ...rows[0], parentActivityExecutionId: "slow-parent" }, ...rows.slice(1)], incidents: [] }));
   const occurrences = deferred<ReturnType<typeof readPage>>();
@@ -2140,7 +2107,7 @@ it.each(["pointerdown", "keydown", "wheel"] as const)("preserves independent exa
   const preparation = deferred<unknown>();
   historyApi.getWorkflowHistoryEvent.mockReturnValue(preparation.promise);
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "slow-parent" ? ancestry.promise
-    : activityInspection({ ...rows[0], outcomeNames: [], provenance: { parentActivityExecutionId: "slow-parent" } as ActivityExecutionInspection["provenance"] }));
+    : activityInspection({ ...rows[0], outcomeNames: [], parentActivityExecutionId: "slow-parent" }));
   api.browseActivityExecutions.mockImplementation(async (_context, _run, request: { anchorActivityExecutionId?: string }) => ({
     items: [{ execution: request.anchorActivityExecutionId === "slow-parent" ? { ...rows[0], activityExecutionId: "slow-parent" } : rows[0], position: 1 }],
     totalCount: 1, previousCursor: null, nextCursor: null
@@ -2161,7 +2128,7 @@ it.each(["pointerdown", "keydown", "wheel"] as const)("preserves independent exa
   click(activeTab);
   expect(historyApi.getWorkflowHistoryEvent.mock.calls.at(-1)?.[3]?.aborted).toBe(true);
   expect(api.getActivityExecutionInspection.mock.calls.find(call => call[2] === "slow-parent")?.[3]?.aborted).toBe(false);
-  ancestry.resolve(activityInspection({ ...rows[0], outcomeNames: [], activityExecutionId: "slow-parent", provenance: {} as ActivityExecutionInspection["provenance"] }));
+  ancestry.resolve(activityInspection({ ...rows[0], outcomeNames: [], activityExecutionId: "slow-parent" }));
   await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
   expect(container.textContent).not.toContain("Resolving execution scope");
   expect(buttonByText(container, "Retry execution scope")).toBeFalsy();
@@ -2254,7 +2221,7 @@ it("retains confirmed inspector content until playback's exact destination is pr
   await vi.waitFor(() => expect(api.getActivityExecutionInspection.mock.calls.some(call => call[2] === rows[1].activityExecutionId)).toBe(true));
   expect(previous.isConnected).toBe(true); expect(previous.textContent).toContain(rows[0].activityExecutionId);
   expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Loading step 2");
-  held.resolve(activityInspection({ ...rows[1], outcomeNames: [], provenance: { parentActivityExecutionId: null } as ActivityExecutionInspection["provenance"], incidents: [] }));
+  held.resolve(activityInspection({ ...rows[1], outcomeNames: [], parentActivityExecutionId: null, incidents: [] }));
   await vi.waitFor(() => expect(container.querySelector("[aria-label='History event details']")?.textContent).toContain(rows[1].activityExecutionId));
   expect(container.querySelector("[aria-label='History event details']")?.textContent).not.toContain("Loading exact recorded event");
   expect(buttonByText(container, "Timeline")?.getAttribute("aria-selected")).toBe("true"); expect(document.activeElement).toBe(next);
@@ -2529,7 +2496,6 @@ it("keeps custom activity and sibling execution details accessible after steppin
     incidentCount: 0,
     incidentIds: [],
     parentActivityExecutionId: parent,
-    provenance: { parentActivityExecutionId: parent },
     executionSequence: 1
   });
   const rows = [
@@ -2551,7 +2517,7 @@ it("keeps custom activity and sibling execution details accessible after steppin
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: rows, incidents: [] }));
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
     const row = rows.find(item => item.activityExecutionId === id)!;
-    return activityInspection({ ...row, outcomeNames: ["Done"], incidents: [], provenance: row.provenance as ActivityExecutionInspection["provenance"] });
+    return activityInspection({ ...row, outcomeNames: ["Done"], incidents: [] });
   });
   api.browseActivityExecutions.mockImplementation(async (_context, _run, request) => {
     const matches = rows.filter(item =>
@@ -2689,7 +2655,6 @@ it("pans only offscreen flowchart activities by default, lets users switch focus
       status: "Completed",
       incidentCount: 0,
       incidentIds: [],
-      faultCount: 0,
       scheduledAt: "2026-10-01T12:00:00Z",
       startedAt: "2026-10-01T12:00:00Z",
       completedAt: "2026-10-01T12:00:01Z",
@@ -2703,7 +2668,6 @@ it("pans only offscreen flowchart activities by default, lets users switch focus
       status: "Completed",
       incidentCount: 0,
       incidentIds: [],
-      faultCount: 0,
       scheduledAt: "2026-10-01T12:00:02Z",
       startedAt: "2026-10-01T12:00:02Z",
       completedAt: "2026-10-01T12:00:03Z",
@@ -2724,7 +2688,7 @@ it("pans only offscreen flowchart activities by default, lets users switch focus
   });
   api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => {
     const row = rows.find(item => item.activityExecutionId === id) ?? rows[0];
-    return activityInspection({ ...row, outcomeNames: ["Done"], incidents: [], provenance: row.provenance as ActivityExecutionInspection["provenance"] });
+    return activityInspection({ ...row, outcomeNames: ["Done"], incidents: [] });
   });
 
   mockFlowInstance.getViewport.mockReturnValue({ x: 0, y: 0, zoom: 0.85 });
@@ -2821,7 +2785,6 @@ it("displays custom activity presentation names on the Sequence diagram, Activit
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   api.getExecutable.mockResolvedValue(sequenceRoot);
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({
@@ -2889,7 +2852,6 @@ it("does not flash scope loading text or singleton occurrence controls in the sc
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const nestedExec = {
     ...activityExecution(),
@@ -2901,7 +2863,6 @@ it("does not flash scope loading text or singleton occurrence controls in the sc
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const firstLeaf = {
     ...activityExecution(),
@@ -2913,7 +2874,6 @@ it("does not flash scope loading text or singleton occurrence controls in the sc
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const secondLeaf = {
     ...activityExecution(),
@@ -2925,7 +2885,6 @@ it("does not flash scope loading text or singleton occurrence controls in the sc
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const allExecutions = [rootExec, nestedExec, firstLeaf, secondLeaf];
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: allExecutions, incidents: [] }));
@@ -2948,7 +2907,7 @@ it("does not flash scope loading text or singleton occurrence controls in the sc
       ...found,
       outcomeNames: ["Done"],
       incidents: [],
-      provenance: { parentActivityExecutionId: found.parentActivityExecutionId ?? null } as ActivityExecutionInspection["provenance"]
+      parentActivityExecutionId: found.parentActivityExecutionId ?? null
     });
   });
 
@@ -3019,7 +2978,6 @@ it("does not flash Child executions or loading execution browsers above the insp
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const nestedExec = {
     ...activityExecution(),
@@ -3032,7 +2990,6 @@ it("does not flash Child executions or loading execution browsers above the insp
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const firstLeaf = {
     ...activityExecution(),
@@ -3045,7 +3002,6 @@ it("does not flash Child executions or loading execution browsers above the insp
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const secondLeaf = {
     ...activityExecution(),
@@ -3058,7 +3014,6 @@ it("does not flash Child executions or loading execution browsers above the insp
     status: "Completed",
     incidentCount: 0,
     incidentIds: [],
-    faultCount: 0
   };
   const allExecutions = [rootExec, nestedExec, firstLeaf, secondLeaf];
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: allExecutions, incidents: [] }));
@@ -3082,7 +3037,7 @@ it("does not flash Child executions or loading execution browsers above the insp
       ...found,
       outcomeNames: ["Done"],
       incidents: [],
-      provenance: { parentActivityExecutionId: found.parentActivityExecutionId ?? null } as ActivityExecutionInspection["provenance"]
+      parentActivityExecutionId: found.parentActivityExecutionId ?? null
     });
   });
 

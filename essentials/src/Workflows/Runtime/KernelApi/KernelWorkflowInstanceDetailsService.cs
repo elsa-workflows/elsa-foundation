@@ -117,7 +117,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
                 return new(null, true, protection is null ? SensitivityUnknown : WorkflowValueView.Sensitive, at);
             JsonElement value = default;
             if (stored?.TryGetValue(name, out value) == true || values?.RootElement.TryGetProperty(name, out value) == true)
-                return new(value.Clone(), false, null, at) { CaptureMode = nameof(RuntimePayloadCaptureMode.Payload) };
+                return new(value.Clone(), false, null, at);
             return new(null, true, drivers?.GetValueOrDefault(name) == WellKnownRuntimeDurableValueStorageDrivers.Memory
                 ? MemoryOnly
                 : "The retained workflow output is unavailable.", at);

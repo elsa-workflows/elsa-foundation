@@ -5,8 +5,6 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
 - `Do.Body` child slot (at most one body activity)
 - A `Done` composite outcome emitted once the condition no longer holds or a body `Break` ends the loop
 - A `Break` body outcome (matched by name) that ends the loop early
-- A distinct engine `IterationId` per pass, threaded through the body child's
-  `ActivitySchedulingProvenance.IterationId` (ADR 0028 / #259)
 
 ## Cross-domain contributions
 
