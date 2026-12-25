@@ -111,6 +111,13 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
     /// <summary>Deletes everything that a deleted workflow sent to itself.</summary>
     internal Task DeleteOwnAsync(CancellationToken token) => Own.ExecuteDeleteAsync(token);
 
+    /// <summary>Settles every message that is still pending when its workflow is deleted.</summary>
+    internal Task SettleRestAsync(CancellationToken token) =>
+        engine.Set<StoredMessage>().Where(row => row.Partition == workflow.Partition && row.Target == workflow.Id && !row.Done &&
+                row.InboxScope == InboxKey.FoundationOccurrenceScope)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, true).SetProperty(row => row.Payload, (string?)null)
+                .SetProperty(row => row.Start, (string?)null).SetProperty(row => row.ReplyTo, (string?)null), token);
+
     /// <summary>Whether a message is pending that did not come from outside.</summary>
     internal Task<bool> HasOtherWorkAsync(CancellationToken token) =>
         engine.Set<StoredMessage>().AnyAsync(row => row.Partition == workflow.Partition && row.Target == workflow.Id && !row.Done &&

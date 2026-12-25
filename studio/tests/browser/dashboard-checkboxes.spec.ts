@@ -268,3 +268,42 @@ for (const width of [320, 360, 1280]) {
     await expect(open).toBeFocused();
   });
 }
+
+for (const width of [320, 390, 1280]) {
+  test(`the Export menu in a source-record dialog opens above it, centred at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/dashboard-checkboxes.html?sourceRecords");
+    await page.getByRole("button", { name: "View matching records", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Matching source records", exact: true });
+    await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+    const frame = (await dialog.boundingBox())!;
+    expect(Math.abs(frame.x + frame.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(frame.y + frame.height / 2 - 400)).toBeLessThanOrEqual(1);
+
+    const trigger = dialog.getByRole("button", { name: "Export table", exact: true });
+    await trigger.click();
+    const items = page.getByRole("menuitem");
+    await expect(items.first()).toBeFocused();
+    await items.last().click({ trial: true });
+    const menu = (await page.getByRole("menu").boundingBox())!;
+    const anchor = (await trigger.boundingBox())!;
+    expect(Math.min(Math.abs(menu.y - anchor.y - anchor.height), Math.abs(anchor.y - menu.y - menu.height))).toBeLessThanOrEqual(12);
+    await page.screenshot({ path: info.outputPath("export-menu.png") });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    // A click on the padding of the menu moves the focus to the dialog, with the menu still open.
+    await trigger.click();
+    await expect(items.first()).toBeFocused();
+    const list = (await page.getByRole("menu").boundingBox())!;
+    await page.mouse.click(list.x + list.width / 2, list.y - 1);
+    await expect(items.first()).not.toBeFocused();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+}

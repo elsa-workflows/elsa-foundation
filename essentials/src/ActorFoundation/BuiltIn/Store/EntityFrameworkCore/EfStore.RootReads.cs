@@ -30,8 +30,6 @@ public sealed partial class EfStore : IRootReadStore
         ReadRootParkInboxAsync(tenant, reference, mark, afterRevision, after, limit, token);
     Task<bool> IRootReadStore.CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token) =>
         CanRetryParkDeliveryAsync(tenant, reference, mark, token);
-    Task<ActorRetentionQuote> IRootReadStore.ReadRootRetentionQuoteAsync(string tenant, string actorType, ActorRetentionWindows previous, ActorRetentionWindows proposed, KeyValuePair<string, string>? definitionLabel, long? asOf, CancellationToken token) =>
-        ReadRootRetentionQuoteAsync(tenant, actorType, previous, proposed, definitionLabel, asOf, token);
     Task<ActorRetentionPolicy> IRootReadStore.ReadRootRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token) =>
         ReadRootRetentionPolicyAsync(scope, actorType, token);
     Task<ActorRetentionPolicyChange> IRootReadStore.TryApplyRootRetentionPolicyAsync(BoundScope scope, string actorType, long expectedRevision, ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token) =>

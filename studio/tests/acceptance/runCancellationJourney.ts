@@ -124,7 +124,8 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const timelineTab = page.getByRole("tab", { name: "Timeline", exact: true });
   if (await timelineTab.count()) await timelineTab.click();
   await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
-  await page.getByRole("region", { name: "Run timeline", exact: true }).getByRole("button", { name: "Filter events", exact: true }).click();
+  const openFilter = page.getByRole("region", { name: "Run timeline", exact: true }).getByRole("button", { name: "Filter events", exact: true });
+  await openFilter.click();
   const eventFilter = page.getByRole("dialog", { name: "Filter events", exact: true });
   const submitSearch = eventFilter.getByRole("button", { name: "Search", exact: true });
   await expect(submitSearch).toBeInViewport({ ratio: 1 });
@@ -133,6 +134,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   expect(Math.abs(heights[0] - heights[1]), `Search and its field are equally tall: ${heights.join(" and ")}`).toBeLessThanOrEqual(1);
   await capture(page, info, "run-event-filter");
   await page.keyboard.press("Escape");
+  await expect(eventFilter).toHaveCount(0); await expect(openFilter).toBeFocused();
 
   // From Runs: the row's ⋯ menu, scoped to this journey's workflow.
   const definitionId = (await api<WorkflowInstanceDetails>(runPath(rowRun))).instance.definitionId;

@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using static Kernel.EntityFramework.EfStore;
+using JournalEntryEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.JournalEntryEntity;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
@@ -27,6 +29,9 @@ internal abstract class EngineDialect
 
     /// <summary>Ends a query on one table whose rows several transactions can hold together.</summary>
     protected abstract string ForShare { get; }
+
+    /// <summary>Ends a query that holds its rows until the transaction ends, and skips those that another transaction holds.</summary>
+    protected abstract string ForUpdateFree { get; }
 
     /// <summary>The expression for the time of the database, in Unix milliseconds.</summary>
     protected abstract string Clock { get; }
@@ -69,13 +74,40 @@ internal abstract class EngineDialect
     }
 
     /// <summary>
+    /// The first <paramref name="count"/> rows of <typeparamref name="T"/> by <paramref name="order"/> that <paramref name="where"/> finds and nobody
+    /// else holds. Nobody else holds or changes them until the transaction ends.
+    /// </summary>
+    internal IQueryable<T> HoldFree<T>(ActorFoundationDbContext context, string where, string order, int count, params object[] values) where T : class
+    {
+        var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
+        return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count} {ForUpdateFree}", values);
+    }
+
+    /// <summary>The rows of <typeparamref name="T"/> that belong to the workflows <paramref name="ids"/>, by its columns Partition and Actor.</summary>
+    internal virtual IQueryable<T> OfWorkflows<T>(ActorFoundationDbContext context, string[] ids) where T : class
+    {
+        var workflows = context.Set<StoredActor>().Where(workflow => ids.Contains(workflow.Id));
+        return context.Set<T>().Where(row => workflows.Any(workflow =>
+            workflow.Partition == EF.Property<int>(row, nameof(JournalEntryEntity.Partition)) &&
+            workflow.Id == EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
+    }
+
+    /// <summary>
     /// Begins a transaction for reading that holds the format of the store. On a database with one writer at a time, it does not keep a
     /// writer out.
     /// </summary>
     internal async Task<IDbContextTransaction> BeginReadAsync(KernelDb db, CancellationToken token)
     {
         await db.Database.OpenConnectionAsync(token);
-        var transaction = await StartReadAsync(db, token);
+        return await HoldFormatAsync(db, await StartReadAsync(db, token), token);
+    }
+
+    /// <summary>Begins a transaction for writing that holds the format of the store.</summary>
+    internal async Task<IDbContextTransaction> BeginWriteAsync(KernelDb db, CancellationToken token) =>
+        await HoldFormatAsync(db, await db.Database.BeginTransactionAsync(token), token);
+
+    private async Task<IDbContextTransaction> HoldFormatAsync(KernelDb db, IDbContextTransaction transaction, CancellationToken token)
+    {
         try
         {
             await HoldFormatAsync(db, token);
@@ -106,7 +138,14 @@ internal abstract class EngineDialect
     internal virtual Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>What the list keeps of a workflow's header.</summary>
-    internal abstract RootListHeader ReadListHeader(string header);
+    internal RootListHeader ReadListHeader(string header)
+    {
+        var read = ReadRootListHeader(header);
+        return read with { Type = ToDocument(read.Type), Labels = ToDocument(read.Labels) };
+    }
+
+    /// <summary><paramref name="json"/> as a JSON column can keep it.</summary>
+    internal virtual string ToDocument(string json) => json;
 
     protected abstract ActorFoundationDbContext Create(DbContextOptions<KernelDb> host);
 
@@ -139,11 +178,13 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
-        internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header).ForJsonb();
+        internal override string ToDocument(string json) => EncodeListFilter(json);
 
         protected override string Clock => RootClockMilliseconds;
 
         protected override string ForShare => "FOR SHARE";
+
+        protected override string ForUpdateFree => "FOR UPDATE SKIP LOCKED";
 
         protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).LockFormatAsync(db, token);
 
@@ -188,11 +229,19 @@ internal abstract class EngineDialect
             foreach (var message in messages) message.Seq = ++last;
         }
 
-        internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);
+        // SQLite would read the whole table for the query of the other databases. This one uses the index on both columns.
+        internal override IQueryable<T> OfWorkflows<T>(ActorFoundationDbContext context, string[] ids)
+        {
+            var partitions = ids.Select(id => new InstanceRef(id).Partition).Distinct().ToArray();
+            return context.Set<T>().Where(row => partitions.Contains(EF.Property<int>(row, nameof(JournalEntryEntity.Partition))) &&
+                ids.Contains(EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
+        }
 
         protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
         protected override string ForShare => "";
+
+        protected override string ForUpdateFree => "";
 
         protected override async Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token)
         {

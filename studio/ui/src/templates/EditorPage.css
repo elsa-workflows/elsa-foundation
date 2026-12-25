@@ -57,6 +57,8 @@
 }
 .studio-editor-state > * { flex: none; }
 .studio-editor-state > [data-state] { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
+/* The save state is what people look for, so the live text gives way first. */
+.studio-editor-state > .studio-editor-live { overflow: hidden; flex: 0 1000 auto; text-overflow: ellipsis; }
 .studio-editor-state > [data-state="unsaved"] { color: var(--studio-warning-fg); }
 .studio-editor-state > :is([data-state="failed"], [data-state="conflict"]) { color: var(--studio-danger-fg); }
 /* The state gets its own row where it doesn't fit beside the buttons. */
