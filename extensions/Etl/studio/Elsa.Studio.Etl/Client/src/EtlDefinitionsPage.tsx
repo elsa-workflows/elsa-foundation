@@ -2,7 +2,7 @@ import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioPageHeader, StudioButton, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useRef, useState } from "react";
-import { useStudioRouteLocation, useStudioWorkspaceRetainedEffect, useStudioWorkspaceTab, useStudioWorkspaceWhenActive, studioNavigationRequestedEvent, type StudioNavigationRequest, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { useStudioRouteLocation, useStudioUnsavedChanges, useStudioWorkspaceRetainedEffect, useStudioWorkspaceWhenActive, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { classifyEtlApiError, EtlApiError, invalidateEtlApiCapabilityCache, type EtlApiFailureKind } from "./etlApi";
 import { isValidEtlDefinitionId, sameEtlPipeline } from "./authoringHelpers";
 import { connectorAuthoringProfile, fileAuthoringProfile, type EtlAuthoringProfile } from "./authoringProfiles";
@@ -341,21 +341,9 @@ function EtlDefinitionWorkspace<TPipeline extends EtlPipeline | EtlPipelineV2, T
     }
   }
 
-  const owner = useStudioWorkspaceTab();
-  useEffect(() => {
-    if (!routed || !definition) return;
-    let valid = true;
-    const active = () => valid && (!owner || owner.isActive());
-    const guard = (event: Event) => {
-      if (!active() || !operation.current && !isDirty) return;
-      const detail = (event as CustomEvent<StudioNavigationRequest>).detail;
-      if (operation.current || detail?.intent === "probe" || !detail?.confirmWith) {event.preventDefault();return;}
-      detail.confirmWith(async () => active() && !operation.current &&
-        await dialogs.confirm({title:"Discard draft edits?",message:`Leave ${definition} and discard unsaved changes?`,confirmLabel:"Discard edits",tone:"danger"}) && active() && !operation.current);
-    };
-    window.addEventListener(studioNavigationRequestedEvent,guard);
-    return () => {valid=false;window.removeEventListener(studioNavigationRequestedEvent,guard);};
-  },[definition,dialogs,isDirty,owner,pipeline,routed]);
+  // Creating a draft ends with opening it, so it does not hold the page.
+  const saving = mutation === "saving" || mutation === "validating" || mutation === "publishing";
+  useStudioUnsavedChanges({ dirty: routed && isDirty, saving: routed && saving, dialogs, subject: "pipeline" });
 
   const loadSelection = useRef(selectDefinition);
   loadSelection.current = selectDefinition;

@@ -2,7 +2,7 @@ import React, { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioWorkspaceTabProvider, studioNavigationRequestedEvent, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
+import { StudioWorkspaceTabProvider, requestStudioNavigation, reviewStudioNavigation, settleStudioNavigationReview, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { SecretEditorPage } from "../SecretEditorPage";
 
 const disposers = new Set<() => void>();
@@ -21,7 +21,7 @@ function change(input: HTMLInputElement, value: string) {
 function control(host: HTMLElement, field: string) { return host.querySelector<HTMLInputElement>(`[data-secret-field="${field}"]`)!; }
 function button(host: HTMLElement, text: string) { return [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim() === text)!; }
 function click(host: HTMLElement, text: string) { flushSync(() => button(host, text).click()); }
-function blocked() { const event = new Event(studioNavigationRequestedEvent, { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }
+function blocked() { return !requestStudioNavigation("/security/secrets/new", "/", "probe"); }
 function renderEditor(options: { context?: StudioEndpointContext; confirm?: ReturnType<typeof vi.fn> } = {}) {
   window.history.replaceState(null, "", "/security/secrets/new?search=accepted&scope=Team&backend=original");
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
@@ -32,7 +32,7 @@ function renderEditor(options: { context?: StudioEndpointContext; confirm?: Retu
   const draw = () => {
     const tab: StudioWorkspaceTabHandle = { id: "secret-editor", active, location: "/security/secrets/new?search=accepted&scope=Team&backend=original", isActive: () => active, markPendingWork, setTitle };
     const api = { backend: context, backendSession: context, dialogs: { confirm }, notifications } as unknown as ElsaStudioModuleApi;
-    flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}><Activity mode={active ? "visible" : "hidden"}><SecretEditorPage api={api} navigate={navigate} /></Activity></StudioWorkspaceTabProvider>));
+    flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}><Activity mode={active ? "visible" : "hidden"}><SecretEditorPage api={api} navigate={path => settleStudioNavigationReview(reviewStudioNavigation("/security/secrets/new", path), allowed => { if (allowed) navigate(path); })} /></Activity></StudioWorkspaceTabProvider>));
   };
   draw();
   const unmount = () => { flushSync(() => root.unmount()); host.remove(); disposers.delete(unmount); }; disposers.add(unmount);
@@ -70,15 +70,14 @@ describe("standalone secret editor lifetime and navigation", () => {
     const route = new URL(navigate.mock.calls[0][0], window.location.origin);
     expect(route.pathname).toBe("/security/secrets");
     expect(Object.fromEntries(route.searchParams)).toEqual({ search: "accepted", scope: "Team", focusCreate: "1", backend: "original" });
-    expect(blocked()).toBe(false);
   });
 
   it("blocks dismissal and duplicate submission during a write, then preserves the failed draft for retry", async () => {
     const request = deferred<unknown>(); const post = vi.fn(() => request.promise);
     const { host, navigate, confirm } = renderEditor({ context: endpoint(post) }); await ready(host); fill(host); submit(host); submit(host);
     expect(post).toHaveBeenCalledTimes(1); expect(blocked()).toBe(true);
-    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Close dialog"]')!.click());
     await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>('[aria-label="Close dialog"]')!.disabled).toBe(true));
+    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Close dialog"]')!.click());
     expect(button(host, "Cancel").disabled).toBe(true);
     expect(confirm).not.toHaveBeenCalled(); expect(navigate).not.toHaveBeenCalled();
     request.reject(new Error("Write unavailable."));

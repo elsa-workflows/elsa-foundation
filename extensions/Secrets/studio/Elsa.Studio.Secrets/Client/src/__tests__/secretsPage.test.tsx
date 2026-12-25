@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, reviewStudioNavigation, settleStudioNavigationReview, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { SecretEditorPage } from "../SecretEditorPage";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { SecretsPage } from "../SecretsPage";
@@ -828,7 +828,11 @@ function render(options: {
   let visible = true;
   function Harness({ context }: { context: StudioEndpointContext }) {
     const [path, setPath] = useState("/security/secrets");
-    const navigate = (next: string) => { window.history.pushState(window.history.state, "", next); setPath(next); };
+    const navigate = (next: string) => settleStudioNavigationReview(reviewStudioNavigation(path, next), allowed => {
+      if (!allowed) return;
+      window.history.pushState(window.history.state, "", next);
+      setPath(next);
+    });
     const pathname = new URL(path, window.location.origin).pathname;
     const api = { backend: context, dialogs, notifications } as unknown as ElsaStudioModuleApi;
     if (pathname.endsWith("/new")) return <SecretEditorPage api={api} navigate={navigate} />;

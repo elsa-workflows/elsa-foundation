@@ -480,7 +480,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await capture(page, info, "secret-duplicate");
   await secret.getByRole("button", { name: "Cancel", exact: true }).click();
   // The failed duplicate leaves an unsaved draft, so leaving asks before discarding it.
-  await page.getByRole("dialog", { name: "Discard secret edits?", exact: true }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(secret).toBeHidden();
   await expect(page.getByRole("button", { name: "New secret", exact: true }).first()).toBeFocused();
 

@@ -976,6 +976,7 @@ function renderDialog(options: {
       <ConnectionCreateDialog
         initialConnection={options.initialConnection}
         context={overrides.context ?? initialContext}
+        dialogs={{ confirm: async () => true } as unknown as StudioDialogApi}
         descriptors={options.descriptors ?? testDescriptors}
         onCancel={onCancel}
         onCreated={onCreated}
