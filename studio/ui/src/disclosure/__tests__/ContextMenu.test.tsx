@@ -37,6 +37,13 @@ it("takes the focus at once when it belongs to an element", () => {
   expect(document.activeElement?.textContent).toContain("Copy");
 });
 
+it("opens below the element that it belongs to", () => {
+  flushSync(() => root.render(null));
+  flushSync(() => root.render(<ContextMenu at={opener} label="All tabs" items={items} onClose={() => {}} />));
+  // The opener ends at 11, and the usual gap follows.
+  expect(document.querySelector<HTMLElement>(".studio-overflow-menu-popover")?.style.top).toBe("17px");
+});
+
 it("closes with Escape too when no action can run", () => {
   flushSync(() => root.render(null));
   flushSync(() => root.render(<ContextMenu at={{ x: 10, y: 10 }} label="Canvas actions" items={[items[0]]} onClose={() => log.push("closed")} />));

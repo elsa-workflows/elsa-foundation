@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { attachActivityDataJson } from "./activityDataJourneySupport";
 import { runStatus } from "./runStatus";
+import { runLiveVersion } from "../workflowEditor";
 import { studioBackendLink } from "./studioBackendLink";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -56,8 +57,7 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
   await page.goto(editor);
   const start = async () => {
     const starting = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/execute"));
-    await page.getByRole("button", { name: "Test run options", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Run live version/ }).click();
+    await runLiveVersion(page);
     return await starting;
   };
   const { workflowExecutionId: active } = await (await start()).json() as { workflowExecutionId: string };
