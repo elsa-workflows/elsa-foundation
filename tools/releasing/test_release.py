@@ -189,9 +189,27 @@ class ReleaseTests(unittest.TestCase):
     def test_images_keep_their_digest_and_latest_moves_last(self):
         self.registry.tags["elsa/host", "latest"] = "sha256:preview"
         for _ in range(2):
-            promote.promote_images(self.build(), self.files, self.registry)
+            promote.promote_images(self.build()["images"], self.files, self.registry)
         self.assertEqual(["elsa/host:4.0.0", "elsa/essentials:4.0.0", "elsa/host:latest"], self.registry.copied)
         self.assertEqual(self.digests["host.tar"], self.registry.tags["elsa/host", "latest"])
+
+    def preview(self, tags):
+        rows = [{"repository": f"elsa/{name}", "tags": tags, "archive": f"images/{name}.tar", "digest": self.digests[f"{name}.tar"]}
+                for name in ("host", "essentials")]
+        promote.promote_preview(rows, self.files, self.registry)
+
+    def test_a_preview_publishes_every_image_or_none(self):
+        self.registry.tags["elsa/essentials", "4.0.0-preview.1"] = "sha256:other"
+        with self.assertRaisesRegex(ValueError, "other content: elsa/essentials:4.0.0-preview.1"):
+            self.preview(["4.0.0-preview.1"])
+        self.assertEqual([], self.registry.copied)
+        self.preview(["4.0.0-preview.2"])
+        self.assertEqual(["elsa/host:4.0.0-preview.2", "elsa/essentials:4.0.0-preview.2"], self.registry.copied)
+
+    def test_a_preview_never_moves_latest(self):
+        with self.assertRaisesRegex(ValueError, "only prerelease tags"):
+            self.preview(["4.0.0-preview.1", "latest"])
+        self.assertEqual([], self.registry.copied)
 
 
 if __name__ == "__main__":

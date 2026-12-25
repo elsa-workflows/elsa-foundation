@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build a release candidate's images as files, from its packages. Nothing is pulled from or pushed to our registries.
+"""Build the images of a release candidate or a preview as files, from its packages. Nothing is pulled from or pushed to our registries.
 
   build  one platform: an OCI archive per image, with its SBOM and provenance
   join   both platforms: one archive per image and images.json, which tools/releasing reads
 
-The packages are the artifacts of the candidate's runs, unpacked: elsa-foundation-nuget-packages of Packages and
+The packages are the artifacts of its runs, unpacked: elsa-foundation-nuget-packages of Packages and
 studio-signed-release of Studio Packages.
 """
 
@@ -39,8 +39,8 @@ def prepare(packages, studio, inputs):
     source = read(studio / "nuget/studio-package-build.json")
     plan = read(packages / "plan.json")
     commit = plan["commit"]
-    if plan["mode"] != "candidate":
-        raise ValueError("The Packages run is not a release candidate")
+    if plan["mode"] not in ("candidate", "publish"):
+        raise ValueError(f"The Packages run built neither a release candidate nor a preview, but a {plan['mode']}")
     if source["commit"] != commit:
         raise ValueError(f"Studio was built from {source['commit']}, the packages from {commit}")
 

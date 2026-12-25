@@ -4,6 +4,25 @@ The order of the 4.0.0 release, tracked in [#2085](https://github.com/elsa-workf
 rules behind it are GA-001 to GA-006 in [spec 150](../../specs/150-package-version-computation/spec.md). Only the owner
 publishes, tags or approves a candidate. The product is `4.0.0`; its packages keep their own numbers, such as `4.0.32`.
 
+## Preview for customers
+
+A preview is a matching set of the four product images, the Elsa packages and the Studio packages, built from one `main`
+commit. It can be repeated as often as needed until the candidate (step 7 below). It never moves `latest` or publishes to
+NuGet.org or npm, so it needs only the Feedz and Docker Hub keys.
+
+1. Pick a number. The images and the Studio packages share it: `4.0.0-preview.4000` is the first, and each next preview
+   takes the next number. Older previews used lower numbers that did not match between Server and Studio. The Elsa
+   packages keep their own numbers, such as `4.0.40-preview`.
+2. When the `main` commit you want has passed CI, start **Packages** on `main` with `publish: true` and, directly after
+   it, **Studio Packages** on `main` with target `feedz-preview` and that number as `preview_version`. Check that both runs
+   show the same commit. If something was merged in between, cancel both and start again. After that `main` can move on.
+3. When both have passed, run **Release images** on `main` with the two run ids. It builds the images and checks them as it
+   does for a candidate, including the Compose file that customers use, on PostgreSQL. Then it waits.
+4. The owner approves the job **Publish the preview images** in that run. Before the first push it refuses a number that
+   already names other images. If it stops part way, run the failed job again.
+5. Announce the number and the commit with a link to [Try a preview](../try-a-preview.md), and say whether the database of
+   the previous preview can be kept. Any change to a migration means it can't.
+
 ## Before the release branch
 
 1. Merge the last change to a package's public API, folder or stored data. Each one invalidates a candidate.
@@ -45,9 +64,9 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
 10. Run **Release images** on the branch with those two run ids. It builds the Essentials Server and Studio, and the two
     Foundation images under them, from those packages. On AMD64 and ARM64 it starts the pair offline, migrates
     PostgreSQL with the candidate's own `dotnet-elsa`, and runs the trigger, task and form journeys in a browser;
-    screenshots are in the `evidence-*` artifacts. It pushes nothing: its `release-images` artifact holds one
-    multi-platform OCI archive per image, SBOM and provenance included, and `images.json` with each image's repository,
-    tags and digest.
+    screenshots are in the `evidence-*` artifacts. On a release branch it pushes nothing: its `release-images` artifact
+    holds one multi-platform OCI archive per image, SBOM and provenance included, and `images.json` with each image's
+    repository, tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
     database. A fix means starting again at step 8.
 
