@@ -803,6 +803,7 @@ Elsa.Activities.Design.Core.Models.ActivityInputContract.DisplayName.init -> voi
 Elsa.Activities.Design.Core.Models.ActivityInputContract.Durability.get -> Elsa.Activities.Design.Core.Models.ActivityBoundaryDurability
 Elsa.Activities.Design.Core.Models.ActivityInputContract.Durability.init -> void
 Elsa.Activities.Design.Core.Models.ActivityInputContract.Equals(Elsa.Activities.Design.Core.Models.ActivityInputContract? other) -> bool
+Elsa.Activities.Design.Core.Models.ActivityInputContract.HidesValue() -> bool
 Elsa.Activities.Design.Core.Models.ActivityInputContract.IsNullable.get -> bool
 Elsa.Activities.Design.Core.Models.ActivityInputContract.IsNullable.init -> void
 Elsa.Activities.Design.Core.Models.ActivityInputContract.IsRequired.get -> bool
@@ -1790,6 +1791,7 @@ Elsa.Activities.Design.Core.Models.InputDefinition.Description.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.DisplayName.get -> string!
 Elsa.Activities.Design.Core.Models.InputDefinition.DisplayName.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.Equals(Elsa.Activities.Design.Core.Models.InputDefinition? other) -> bool
+Elsa.Activities.Design.Core.Models.InputDefinition.HidesValue() -> bool
 Elsa.Activities.Design.Core.Models.InputDefinition.IsBrowsable.get -> bool?
 Elsa.Activities.Design.Core.Models.InputDefinition.IsBrowsable.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.IsCredential.get -> bool?

@@ -164,6 +164,27 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(expected, Assert.Single((await CompileAsync(version)).InputContract!.Inputs).IsSensitive);
     }
 
+    [Theory]
+    [InlineData("password", true)]
+    [InlineData(null, false)]
+    public void A_password_typed_for_a_reusable_activity_is_sensitive_in_the_binding(string? uiHint, bool expected)
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var input = new DesignActivityInputContract("token", "Token", new TypeReference("String"), false, true,
+            new ActivityInputDefault("JavaScript", JsonSerializer.SerializeToElement("'fallback'")), "elsa.json", UiHint: uiHint);
+        var boundary = new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.GraphActivity, "1", JsonSerializer.SerializeToElement(new { }));
+        var typed = new WorkflowArgumentState("token", new ArgumentValue(JsonSerializer.SerializeToElement("typed"), "Literal"), null, null, null, null);
+
+        RuntimeInputBinding[] bindings =
+        [
+            compiler.CompilePublishedBoundaryInput("node", input, typed),
+            compiler.CompileUnboundPublishedBoundaryInput("node", input, boundary),
+            compiler.CompileUnboundPublishedBoundaryInput("node", input with { Default = null }, boundary)
+        ];
+
+        Assert.All(bindings, binding => Assert.Equal(expected, binding.EffectivePolicy.IsSensitive));
+    }
+
     private Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionVersion version) =>
         TestCompiler.Create(new FakeVersionStore(version), new FakeActivityVersionStore([_writeLineActivity]),
             _activityStructureService, TestWellKnownTypeRegistry.Create()).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask();

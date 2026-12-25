@@ -502,7 +502,7 @@ public sealed partial class GraphActivityProviderTests
         Assert.False(first.ExecutableRoot.Descriptor.Payload.TryGetProperty("templateHash", out _));
         // Every graph compiled now is a closed value scope, so placement remaps its body.
         Assert.Equal("closed", first.ExecutableRoot.Descriptor.Payload.GetProperty("scopeModel").GetString());
-        Assert.Equal("elsa.activity-graph/compiler/5.6.0", GraphActivityProvider.Fingerprint);
+        Assert.Equal("elsa.activity-graph/compiler/5.7.0", GraphActivityProvider.Fingerprint);
         Assert.Equal(2, first.ResourceMeasurements.LocalNodeCount);
         Assert.Equal(2, first.ResourceMeasurements.MaximumObservedAuthoredDepth);
         Assert.Equal(2, first.ResourceMeasurements.DependencyCount);
@@ -539,6 +539,27 @@ public sealed partial class GraphActivityProviderTests
             payload.GetProperty("outcomeMappings").Deserialize<OutcomeMapping[]>(
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         Assert.Equal(["Accepted", "Declined"], compilation.ExecutableRoot.ActivityContract!.Outcomes);
+    }
+
+    [Fact]
+    public async Task An_input_typed_into_a_password_box_is_compiled_as_sensitive()
+    {
+        var contract = OutcomeContract(("accepted", "Accepted"), ("declined", "Declined")) with
+        {
+            Inputs =
+            [
+                new("token", "Token", new TypeReference("String"), false, true, null, "elsa.json", UiHint: "password"),
+                new("note", "Note", new TypeReference("String"), false, true, null, "elsa.json")
+            ]
+        };
+
+        var compilation = await _provider.CompileAsync(new("definition-1", "activity-type-1", "draft-1", 7, "2.0.0", contract, CreateSchemaTwoManifest(),
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin", OutcomeContract(("approved", "Approved"), ("rejected", "Rejected")))],
+            "provider-fingerprint"));
+
+        var inputs = compilation.ExecutableRoot!.ActivityContract!.Inputs;
+        Assert.True(inputs["token"].Policy.IsSensitive);
+        Assert.False(inputs["note"].Policy.IsSensitive);
     }
 
     [Fact]
