@@ -167,7 +167,6 @@
 
 .studio-anchored-popover.studio-add-option-popover,
 .studio-anchored-popover.studio-overflow-menu-popover {
-  overflow: auto;
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-md);
   background: var(--studio-surface);

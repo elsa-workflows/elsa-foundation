@@ -63,6 +63,7 @@ describe("shell user menu", () => {
   }
 
   const trigger = () => container.querySelector<HTMLButtonElement>(".user-menu-button");
+  const modes = () => [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemradio"]')];
   const signOutItem = () => document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]');
 
   /** Opens the menu from the keyboard, as Radix does for Enter on its trigger. */
@@ -70,11 +71,24 @@ describe("shell user menu", () => {
     await act(() => trigger()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   }
 
-  it("shows no account control when sign-in is off", async () => {
+  it("offers only the appearance when sign-in is off", async () => {
     await renderShell(null);
+    expect(trigger()!.getAttribute("aria-label")).toBe("Appearance");
 
-    expect(container.querySelector(".topbar")).not.toBeNull();
-    expect(trigger()).toBeNull();
+    await openMenu();
+
+    expect(modes().map(mode => mode.textContent)).toEqual(["System", "Light", "Dark", "High contrast"]);
+    expect(signOutItem()).toBeNull();
+  });
+
+  it("switches the appearance and stays open", async () => {
+    await renderShell(manager);
+    await openMenu();
+
+    await act(() => modes()[2].click());
+
+    expect(document.documentElement.getAttribute("data-theme-mode")).toBe("dark");
+    expect(modes().map(mode => mode.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false"]);
   });
 
   it("names the signed-in user and opens the account menu from the keyboard", async () => {
@@ -88,7 +102,7 @@ describe("shell user menu", () => {
     expect(trigger()!.getAttribute("aria-expanded")).toBe("true");
     expect(document.querySelector('[role="menu"]')!.textContent).toContain("Signed in asAlice Admin");
     expect(signOutItem()!.textContent).toBe("Sign out");
-    expect(document.activeElement).toBe(signOutItem());
+    expect(document.activeElement).toBe(modes()[0]);
   });
 
   it("falls back to the subject when the session carries no display name", async () => {

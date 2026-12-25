@@ -60,7 +60,6 @@
 }
 
 .studio-refresh-popover {
-  overflow: auto;
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius);
   background: var(--studio-surface);

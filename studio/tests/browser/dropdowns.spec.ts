@@ -9,7 +9,7 @@ for (const appearance of ["light", "dark", "high-contrast"]) {
     const styles = await capture.evaluate(element => {
       const style = getComputedStyle(element);
       const surface = element.closest(".studio-form-control") ?? element;
-      return { appearance: style.appearance, height: element.getBoundingClientRect().height, background: getComputedStyle(surface).backgroundColor, image: style.backgroundImage, padding: parseFloat(style.paddingInlineEnd) };
+      return { appearance: style.appearance, height: surface.getBoundingClientRect().height, background: getComputedStyle(surface).backgroundColor, image: style.backgroundImage, padding: parseFloat(style.paddingInlineEnd) };
     });
     expect(styles.appearance).toBe("none");
     expect(styles.height).toBeGreaterThanOrEqual(32);

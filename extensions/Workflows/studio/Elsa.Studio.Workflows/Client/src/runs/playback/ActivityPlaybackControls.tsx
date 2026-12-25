@@ -135,7 +135,6 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
       aria-label="Playback options"
       className="wf-playback-options-popover"
       minWidth={300}
-      maxHeight={520}
       onDismiss={() => setOptionsOpen(false)}
       onKeyDown={event => {
         if (event.key === "Escape") {

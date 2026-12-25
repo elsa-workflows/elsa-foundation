@@ -14,8 +14,11 @@ import { createPortal } from "react-dom";
 export interface AnchoredPopoverOptions {
   gap?: number;
   viewportPadding?: number;
+  /** For a long list that is read beside its anchor. Without it, a popover scrolls only when it doesn't fit the window. */
   maxHeight?: number;
   minWidth?: number;
+  /** Stays above or below the anchor and scrolls there, such as beside a field the user types in. */
+  keepAnchorVisible?: boolean;
 }
 
 export interface AnchoredPopoverPosition {
@@ -42,8 +45,9 @@ export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLA
 const defaultOptions: Required<AnchoredPopoverOptions> = {
   gap: 6,
   viewportPadding: 8,
-  maxHeight: 240,
-  minWidth: 0
+  maxHeight: Infinity,
+  minWidth: 0,
+  keepAnchorVisible: false
 };
 
 export function calculateAnchoredPopoverPosition(
@@ -57,15 +61,19 @@ export function calculateAnchoredPopoverPosition(
   const availableAbove = Math.max(0, anchor.top - settings.viewportPadding - settings.gap);
   const desiredHeight = Math.min(popover.height, settings.maxHeight);
   const placement = availableBelow >= desiredHeight || availableBelow >= availableAbove ? "bottom" : "top";
-  const availableHeight = placement === "bottom" ? availableBelow : availableAbove;
+  const windowHeight = Math.max(0, viewport.height - settings.viewportPadding * 2);
+  const availableHeight = !settings.keepAnchorVisible ? windowHeight
+    : placement === "bottom" ? availableBelow : availableAbove;
   const maxHeight = Math.min(settings.maxHeight, availableHeight);
   const maxWidth = Math.max(0, viewport.width - settings.viewportPadding * 2);
   const width = Math.min(maxWidth, Math.max(settings.minWidth, anchor.width, popover.width));
   const left = clamp(anchor.left, settings.viewportPadding, Math.max(settings.viewportPadding, viewport.width - settings.viewportPadding - width));
   const renderedHeight = Math.min(popover.height, maxHeight);
-  const top = placement === "bottom"
-    ? anchor.bottom + settings.gap
-    : anchor.top - settings.gap - renderedHeight;
+  const top = clamp(
+    placement === "bottom" ? anchor.bottom + settings.gap : anchor.top - settings.gap - renderedHeight,
+    settings.viewportPadding,
+    settings.viewportPadding + windowHeight - renderedHeight
+  );
 
   return { placement, top, left, width, maxHeight };
 }
@@ -116,7 +124,8 @@ export function AnchoredPopover({
 
     setPosition(calculateAnchoredPopoverPosition(
       anchorRect,
-      popover.getBoundingClientRect(),
+      // The height of all its content: the box itself is still limited by the previous position.
+      { width: popover.getBoundingClientRect().width, height: popover.scrollHeight + popover.offsetHeight - popover.clientHeight },
       viewport,
       optionsRef.current
     ));
@@ -192,6 +201,7 @@ export function AnchoredPopover({
     left: position?.left ?? 0,
     width: position?.width,
     maxHeight: position?.maxHeight,
+    overflow: "auto",
     opacity: position ? 1 : 0,
     pointerEvents: position ? undefined : "none"
   };

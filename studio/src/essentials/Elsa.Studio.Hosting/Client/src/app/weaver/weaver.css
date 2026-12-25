@@ -73,7 +73,6 @@
 .weaver-mode-menu {
   display: grid;
   max-width: 22rem;
-  overflow: hidden;
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius);
   background: var(--studio-surface-raised);

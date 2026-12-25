@@ -357,7 +357,7 @@ destination can keep their existing controls.
 - Use `StudioIconButton` for an icon-only action. Pass one decorative 16px lucide icon and a sentence-case `aria-label`; the label also supplies the default tooltip. Use `variant="danger"` for a destructive icon action.
 - Keep embedded editors, diagnostic streams, dashboards and graph workspaces shaped
   for their task. Use the same typography, controls, semantic colors and feedback.
-  A compact page header is available through `studio-page-header--compact` for docked panels.
+  A docked panel uses `<StudioPageHeader compact>`; the dock gives that header its padding.
 
 Collection layouts should follow Connections and Workflow Definitions: keep the header,
 filter toolbar, bordered results and footer separated by the shared page gap. Size the

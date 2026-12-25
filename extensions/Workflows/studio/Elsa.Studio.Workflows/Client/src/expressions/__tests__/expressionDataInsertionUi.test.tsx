@@ -299,6 +299,9 @@ it("places the chooser above or below the compact source line, never over it (#6
     if (this.classList.contains("wf-data-chooser")) return new DOMRect(0, 0, 300, 300);
     return original.call(this);
   });
+  const contentHeight = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.classList.contains("wf-data-chooser") ? 300 : 0;
+  });
   try {
     await open();
     const popover = document.querySelector<HTMLElement>(".wf-data-chooser")!;
@@ -306,6 +309,7 @@ it("places the chooser above or below the compact source line, never over it (#6
     // The chooser ends above the compact editor's top edge, with the popover gap, so the source line stays visible.
     expect(parseFloat(popover.style.top) + 300).toBeLessThanOrEqual(600 - 6);
   } finally {
+    contentHeight.mockRestore();
     bounds.mockRestore();
   }
 });
