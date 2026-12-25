@@ -14,7 +14,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(`/diagnostics-index.html?theme=${theme}`);
 
-      const diagnostics = page.locator(".diagnostics-view");
+      const diagnostics = page.getByRole("region", { name: "Diagnostics", exact: true });
       await expect(diagnostics).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", theme);
       await expect(page.getByText("Host diagnostics widget remains visible.")).toBeVisible();
@@ -24,8 +24,6 @@ for (const theme of ["light", "dark"] as const) {
         const link = links[index];
         await expect(link).toBeVisible();
         await expect(link).toHaveAttribute("href", path);
-        await expect(link.locator(".diagnostics-task-preview")).toBeVisible();
-        await expect(link.locator(".diagnostics-task-preview")).toHaveAttribute("aria-hidden", "true");
       }
 
       const cardRows = await Promise.all(links.map(async link => Math.round((await link.boundingBox())!.y)));
@@ -55,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
 
       const contentOverflow = await diagnostics.evaluate(section => {
         const issues: string[] = [];
-        const content = Array.from(section.querySelectorAll<HTMLElement>("a[href], p, [data-diagnostics-description]"));
+        const content = Array.from(section.querySelectorAll<HTMLElement>("a[href], p"));
         for (const element of content) {
           let ancestor: HTMLElement | null = element;
           while (ancestor && ancestor !== section) {

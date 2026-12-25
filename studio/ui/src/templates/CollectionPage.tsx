@@ -75,7 +75,8 @@ export interface StudioCollectionPageProps<T> {
   /** A menu at the end of each row. The label names the item. */
   rowActions?: { getLabel(item: T): string; getItems(item: T): OverflowMenuItem[] };
   selection?: StudioCollectionPageSelection<T>;
-  empty: { icon: React.ReactNode; description: string };
+  /** The title defaults to "No … yet". */
+  empty: { icon: React.ReactNode; title?: string; description: string };
   /** The server returned only the first items and has no next part, so the count is not the total. */
   truncated?: boolean;
   /** For a list the server returns in parts. Leave out `totalCount` when the server doesn't tell it, and `onLoadMore` when every item is loaded. */
@@ -155,7 +156,7 @@ export function StudioCollectionPage<T>({
             description={filtered ? "Change or clear the filters." : "Try a different name."}
             actions={<StudioButton onClick={clear}>{filtered ? "Clear filters" : "Clear search"}</StudioButton>} />
         : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description="Choose another view to see the rest." />
-        : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} yet`} description={empty.description} actions={createButton} />}
+        : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={empty.title ?? `No ${plural} yet`} description={empty.description} actions={createButton} />}
     </div>
     {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}
       loadMore={paging?.onLoadMore ? { hasMore: !loading, busy: paging.loadingMore, onLoadMore: () => { keepFocus(items.length); paging.onLoadMore?.(); } } : undefined} /> : null}

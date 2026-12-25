@@ -1,5 +1,6 @@
 .studio-detail-sections {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--studio-page-gap);
   max-width: 52rem;
 }

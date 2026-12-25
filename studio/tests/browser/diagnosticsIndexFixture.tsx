@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Diagnostics } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { DiagnosticsPage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/diagnostics/DiagnosticsPage";
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { filterAccessibleNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/placement";
@@ -15,7 +15,7 @@ setAppearanceMode(theme);
 const contributedNavigation: StudioNavigationContribution[] = [
   { id: "open-telemetry", label: "OpenTelemetry", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 880 },
   { id: "structured-logs", label: "Structured logs", path: "/diagnostics/structured-logs", parentId: "diagnostics", order: 860 },
-  { id: "console", label: "Console", path: "/diagnostics/console", parentId: "diagnostics", order: 840 },
+  { id: "console", label: "Console", description: "Follow what the server and Studio write to their consoles.", path: "/diagnostics/console", parentId: "diagnostics", order: 840 },
   { id: "custom-audit", label: "Database audit", path: "/diagnostics/audit", parentId: "diagnostics", order: 900 }
 ];
 
@@ -55,7 +55,7 @@ export function DiagnosticsIndexFixture() {
       onNavigate={navigate}
     >
       <output data-testid="diagnostics-route" aria-live="polite">{path}</output>
-      <Diagnostics api={api} navigation={filteredNavigation} onNavigate={navigate} />
+      <DiagnosticsPage api={api} navigation={filteredNavigation} navigate={navigate} />
     </ShellFrame>
   );
 }

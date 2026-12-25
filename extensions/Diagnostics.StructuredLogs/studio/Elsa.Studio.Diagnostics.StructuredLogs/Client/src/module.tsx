@@ -106,6 +106,7 @@ export function register(api: ElsaStudioModuleApi) {
     id: "structured-logs", requiresBackend:[{id:"elsa.api.structured-logs",contractVersion:"1"}],
     requiresPermission: "diagnostics/structured-logs:read",
     label: "Structured logs",
+    description: "Search the application logs, or follow them live.",
     path: "/diagnostics/structured-logs",
     order: 860,
     parentId: "diagnostics"

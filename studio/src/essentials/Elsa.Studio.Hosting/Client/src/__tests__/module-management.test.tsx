@@ -1,1339 +1,391 @@
 import React from "react";
-import { createStudioRegistry } from "../app/registry";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModuleManagementPage } from "../app/modules/ModuleManagementPage";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createStudioRegistry } from "../app/registry";
+import { ModulesPage } from "../app/modules/ModulesPage";
 import { PackageFeedsPage } from "../app/modules/PackageFeedsPage";
-import { createEndpointContext, createHttpClient, StudioHttpError, type ElsaStudioModuleApi } from "../sdk";
+import type { CleanupReport } from "../app/modules/moduleManagementApi";
+import { AuthContext } from "../auth/AuthContext";
+import type { AuthContextValue } from "../auth/types";
+import { createEndpointContext, createHttpClient } from "../sdk";
 import { withQueryClient } from "./queryTestUtils";
 
-describe("module management page", () => {
-  it.each([renderModuleManagementPage, renderPackageFeedsPage])("keeps loading content inside the selected host panel (%#)", async render => {
-    let release = (_value: unknown) => {};
-    const pending = new Promise(resolve => { release = resolve; });
-    const { container, unmount } = await render(stubApi({ bridgeRegistryGetJson: async () => pending }), "server");
-    try {
-      assertLinkedPanels(container);
-      const selected = container.querySelector("[aria-label='Hosts'] [aria-selected='true']")!;
-      const panel = document.getElementById(selected.getAttribute("aria-controls")!)!;
-      expect(panel.querySelector('[aria-label^="Loading Server"]')).not.toBeNull();
-      release(bridgeRegistryEnvelope(null, "unreachable"));
-      await flushPromises();
-      assertLinkedPanels(container);
-      expect(panel.textContent).toContain("Server module registry is unavailable");
-    } finally { release(bridgeRegistryEnvelope(null, "unreachable")); await unmount(); }
+const studioPath = "/_elsa/module-management";
+const bridgePath = "/_elsa/studio/backend-management/registry";
+const unmounts: (() => void)[] = [];
+let answers: Record<string, () => Response | Promise<Response>>;
+let requests: { method: string; path: string; body: unknown }[];
+
+beforeEach(() => {
+  requests = [];
+  answers = {
+    [`GET ${studioPath}/registry`]: () => Response.json(studioRegistry()),
+    [`GET ${bridgePath}`]: () => Response.json({ status: "available", detail: "", registry: serverRegistry() })
+  };
+});
+afterEach(() => {
+  unmounts.splice(0).forEach(unmount => unmount());
+  window.history.replaceState({}, "", "/");
+});
+
+describe("modules", () => {
+  it("lists the server's modules first, and Studio's in their own view", async () => {
+    const page = await open("/settings/modules");
+    expect(page.rows()).toEqual(["Acme.Activities Loaded 1.2.3 Acme feed", "Elsa.Workbench Loaded — Built in"]);
+
+    await page.click("Studio");
+    expect(window.location.search).toBe("?host=studio");
+    expect(page.rows()).toEqual(["Acme.Orphan Loaded 3.0.0 Studio feed", "Secrets Available 2.0.0 Studio feed", "Workflows Disabled 1.0.0 Built in"]);
   });
 
-  it.each([renderModuleManagementPage, renderPackageFeedsPage])("links host panels through keyboard selection (%#)", async render => {
-    const { container, unmount } = await render(stubApi());
-    try {
-      assertLinkedPanels(container);
-      for (const key of ["End", "Home", "ArrowRight", "ArrowLeft"]) {
-        const selected = container.querySelector<HTMLButtonElement>("[aria-label='Hosts'] [aria-selected='true']")!;
-        selected.focus();
-        flushSync(() => selected.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
-        await flushPromises();
-        expect(document.activeElement).toBe(container.querySelector("[aria-label='Hosts'] [aria-selected='true']"));
-        assertLinkedPanels(container);
-      }
-      for (const tab of container.querySelectorAll<HTMLButtonElement>("[aria-label='Inspector'] [role='tab']")) {
-        flushSync(() => tab.click());
-        await flushPromises();
-        assertLinkedPanels(container);
-      }
-    } finally { await unmount(); }
+  it("narrows the list by name, ID and source", async () => {
+    const page = await open("/settings/modules?host=studio");
+    await page.fill("Search modules", "elsa.studio.sec");
+    expect(page.rows()).toHaveLength(1);
+    await page.fill("Search modules", "");
+    await page.select("Source", "Built in");
+    expect(page.rows()).toEqual(["Workflows Disabled 1.0.0 Built in"]);
   });
 
-  it.each([renderModuleManagementPage, renderPackageFeedsPage])("keeps unavailable host recovery inside its linked panel (%#)", async render => {
-    const { container, unmount } = await render(stubApi({ bridgeRegistryGetJson: async () => bridgeRegistryEnvelope(null, "unreachable") }), "server");
-    try {
-      expect(container.textContent).toContain("Server module registry is unavailable");
-      assertLinkedPanels(container);
-      const selected = container.querySelector("[aria-label='Hosts'] [aria-selected='true']")!;
-      const panel = document.getElementById(selected.getAttribute("aria-controls")!);
-      expect(panel?.textContent).toContain("Server module registry is unavailable");
-    } finally { await unmount(); }
+  it("opens a module at its own address, with its problems, contents and package", async () => {
+    const page = await open("/settings/modules");
+    await page.click("Acme.Activities");
+    expect(window.location.pathname).toBe("/settings/modules/server/Acme.Activities%401.2.3");
+    const text = page.text();
+    for (const expected of ["Package manifest not found.", "Send mail", "Enabled", "Acme.Core", "[1.0.0, )", "/packages/acme"]) expect(text).toContain(expected);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
+  it("doesn't call Studio's note that it accepted a module a problem", async () => {
+    const page = await open("/settings/modules/studio/Elsa.Studio.Secrets");
+    expect(page.text()).toContain("Secrets");
+    expect(page.text()).not.toContain("Problems");
   });
 
-  it("renders Studio host module and package registry details", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    const sourceNav = sourceNavigator(container);
-    const gridPanel = activeGridPanel(container);
-
-    expect(container.textContent).toContain("Studio");
-    expect(sourceNav?.textContent).toContain("Built-in");
-    expect(sourceNav?.textContent).toContain("Nuplane");
-    expect(sourceNav?.textContent).toContain("studio-local-packages");
-    expect(sourceNav?.textContent).not.toContain("Drop folder");
-    expect(gridPanel?.textContent).toContain("Built-in modules");
-    expect(gridPanel?.textContent).toContain("Feature management");
-    expect(gridPanel?.textContent).toContain("Elsa.Studio.FeatureManagement");
-    expect(gridPanel?.textContent).toContain("Source kind");
-    expect(gridPanel?.textContent).toContain("static-web-asset");
-    expect(gridPanel?.textContent).not.toContain("Upload packages");
-    expect(container.querySelector(".studio-page-header")?.textContent).not.toContain("Upload packages");
-    expect(container.textContent).not.toContain("Elsa.Studio.FeatureManagement.1.0.1.nupkg");
-
-    await clickSourceButton(container, "Nuplane");
-
-    expect(activeGridPanel(container)?.textContent).toContain("Nuplane packages");
-    expect(activeGridPanel(container)?.textContent).toContain("Package source");
-    expect(activeGridPanel(container)?.textContent).toContain("studio-local-packages");
-    expect(activeGridPanel(container)?.textContent).toContain("installed");
-    expect(activeGridPanel(container)?.textContent).toContain("Drop .nupkg files here");
-    expect(activeGridPanel(container)?.textContent).toContain("Upload packages");
-    expect(activeGridPanel(container)?.textContent).toContain("Staged uploads");
-    expect(activeGridPanel(container)?.textContent).toContain("Elsa.Studio.FeatureManagement.1.0.1.nupkg");
-    expect(document.querySelector(".studio-dialog-overlay")).toBeNull();
-
-    await unmount();
+  it("says that a module at an old address is gone", async () => {
+    const page = await open("/settings/modules/server/Acme.Gone%401.0.0");
+    expect(page.text()).toContain("The module could not be loaded");
+    expect(page.text()).toContain("It is no longer installed.");
   });
 
-  it("selects the Server host by default on the modules and package feeds pages", async () => {
-    for (const render of [renderModuleManagementPage, renderPackageFeedsPage]) {
-      const { container, unmount } = await render(stubApi(), null);
-      const hostTabs = container.querySelector("[aria-label='Hosts']");
+  it.each([
+    ["unreachable", "Studio can't reach the server."],
+    ["unauthorized", "The server refused Studio's management key."],
+    ["degraded", "The server did not answer as expected."]
+  ])("explains once that the server is %s, and offers to try again", async (status, words) => {
+    answers[`GET ${bridgePath}`] = () => Response.json({ status, detail: "Bridge internals", registry: null });
+    const page = await open("/settings/modules");
+    expect(page.text().split(words)).toHaveLength(2);
+    expect(page.text()).not.toContain("Bridge internals");
 
-      expect(hostTabs?.querySelector("[aria-selected='true']")?.getAttribute("data-tab-id")).toBe("server");
-
-      await unmount();
-    }
+    answers[`GET ${bridgePath}`] = () => Response.json({ status: "available", registry: serverRegistry() });
+    await page.click("Try again");
+    expect(page.rows()).toHaveLength(2);
   });
 
-  it("keeps drop-folder package management inline instead of opening a dialog", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickSourceButton(container, "Nuplane");
-
-    expect(document.querySelector(".studio-dialog-overlay")).toBeNull();
-    expect(container.textContent).not.toContain("Package drop folder");
-
-    const uploadPackagesButton = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Upload packages");
-    expect(uploadPackagesButton).toBeTruthy();
-    expect(stagedUploads(container)?.textContent).toContain("Elsa.Studio.FeatureManagement.1.0.1.nupkg");
-
-    flushSync(() => {
-      uploadPackagesButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(document.querySelector(".studio-dialog-overlay")).toBeNull();
-
-    const packageTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Package");
-    expect(packageTab).toBeTruthy();
-
-    flushSync(() => {
-      packageTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(container.querySelectorAll(".modules-dialog-backdrop")).toHaveLength(0);
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("Package drop folder");
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("Upload .nupkg");
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("package correlation");
-
-    await unmount();
+  it("explains a server that was never connected as a setup, not as an error", async () => {
+    answers[`GET ${bridgePath}`] = () => Response.json({ status: "unconfigured", detail: "", registry: null });
+    const page = await open("/settings/modules");
+    expect(page.text()).toContain("The server is not connected");
+    expect(page.container.querySelector("[role='alert']")).toBeNull();
   });
 
-  it("keeps host operations and feed management outside the selected module inspector", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("Operations");
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("Host operations");
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("New feed");
-    expect(container.querySelector(".modules-inspector")?.textContent).not.toContain("Save retention");
-
-    await unmount();
-  });
-
-  it("renders module and package manifests in a dedicated inspector tab", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickSourceButton(container, "Nuplane");
-    await clickRowContaining(activeGridPanel(container), "Elsa.Studio.FeatureManagement");
-
-    const manifestTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Manifest");
-    expect(manifestTab).toBeTruthy();
-
-    flushSync(() => {
-      manifestTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("elsa-package");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("Elsa.Studio.FeatureManagement");
-
-    await unmount();
-  });
-
-  it("shows module load status and reasons under module management diagnostics", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickRowContaining(activeGridPanel(container), "Elsa.Studio.FeatureManagement");
-
-    const diagnosticsTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Diagnostics");
-    expect(diagnosticsTab).toBeTruthy();
-
-    flushSync(() => {
-      diagnosticsTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    const inspector = container.querySelector(".modules-inspector");
-    expect(inspector?.textContent).toContain("Diagnostics");
-    expect(inspector?.textContent).toContain("available");
-    expect(inspector?.textContent).toContain("Module manifest accepted.");
-
-    await unmount();
-  });
-
-  it("shows package dependencies in the package inspector tab", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickSourceButton(container, "Nuplane");
-    await clickRowContaining(activeGridPanel(container), "Elsa.Studio.FeatureManagement");
-
-    const packageTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Package");
-    expect(packageTab).toBeTruthy();
-
-    flushSync(() => {
-      packageTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("Dependencies");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("Elsa.Studio.Core");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("[1.0.0, )");
-
-    await unmount();
-  });
-
-  it("shows staged drop-folder packages inline without treating them as package source rows", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi({
-      hostGetJson: async () => ({
-        ...studioRegistry(),
-        packages: [],
-        dropFolderPackages: [{
-          fileName: "Elsa.Custom.Widget.2.4.6.nupkg",
-          path: "/studio/packages/Elsa.Custom.Widget.2.4.6.nupkg",
-          size: 4096,
-          lastWriteTimeUtc: new Date().toISOString()
-        }]
-      })
-    }));
-    await clickSourceButton(container, "Nuplane");
-    const gridPanel = activeGridPanel(container);
-
-    expect(stagedUploads(container)?.textContent).toContain("Elsa.Custom.Widget.2.4.6.nupkg");
-    expect(stagedUploads(container)?.textContent).toContain("Elsa.Custom.Widget");
-    expect(stagedUploads(container)?.textContent).toContain("2.4.6");
-    expect(sourceNavigator(container)?.textContent).not.toContain("Drop folder");
-    expect(gridPanel?.textContent).toContain("No active Nuplane packages are installed for Studio.");
-    expect(gridPanel?.textContent).not.toContain("drop-folder");
-
-    await unmount();
-  });
-
-  it("triggers the hidden file input from the inline Upload Packages button", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickSourceButton(container, "Nuplane");
-
-    const input = document.querySelector<HTMLInputElement>(".modules-hidden-input");
-    const uploadPackagesButton = Array.from(activeGridPanel(container)?.querySelectorAll("button") ?? [])
-      .find(button => button.textContent === "Upload packages");
-    expect(input).toBeTruthy();
-    expect(uploadPackagesButton).toBeTruthy();
-    const clickSpy = vi.spyOn(input!, "click").mockImplementation(() => undefined);
-
-    flushSync(() => {
-      uploadPackagesButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(clickSpy).toHaveBeenCalled();
-
-    await unmount();
-  });
-
-  it("uploads multiple valid package files from the file picker and ignores non-packages", async () => {
-    const fetchMock = mockFetch();
-    const hostGetJson = vi.fn(async () => studioRegistry());
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ hostGetJson }));
-    await clickSourceButton(container, "Nuplane");
-
-    const input = document.querySelector<HTMLInputElement>(".modules-hidden-input");
-    expect(input).toBeTruthy();
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [
-        new File(["one"], "Elsa.One.1.0.0.nupkg"),
-        new File(["notes"], "notes.txt"),
-        new File(["two"], "Elsa.Two.1.0.0.nupkg")
-      ]
-    });
-
-    flushSync(() => {
-      input!.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await flushPromises();
-    await flushPromises();
-
-    const uploadCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/_elsa/module-management/packages/upload"));
-    expect(uploadCalls).toHaveLength(2);
-    expect(hostGetJson).toHaveBeenCalledTimes(2);
-
-    await unmount();
-  });
-
-  it("shows an error when the selected upload files contain no packages", async () => {
-    const fetchMock = mockFetch();
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickSourceButton(container, "Nuplane");
-
-    const input = document.querySelector<HTMLInputElement>(".modules-hidden-input");
-    expect(input).toBeTruthy();
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [new File(["notes"], "notes.txt")]
-    });
-
-    flushSync(() => {
-      input!.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("Select one or more .nupkg package files.");
-
-    await unmount();
-  });
-
-  it("uploads package files dropped on the inline drop zone", async () => {
-    const fetchMock = mockFetch();
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    await clickSourceButton(container, "Nuplane");
-
-    const dropZone = container.querySelector(".modules-upload-dropzone");
-    expect(dropZone).toBeTruthy();
-    const dropEvent = new Event("drop", { bubbles: true, cancelable: true });
-    Object.defineProperty(dropEvent, "dataTransfer", {
-      value: {
-        files: [
-          new File(["one"], "Elsa.One.1.0.0.nupkg"),
-          new File(["notes"], "notes.txt")
-        ]
-      }
-    });
-
-    flushSync(() => {
-      dropZone!.dispatchEvent(dropEvent);
-    });
-    await flushPromises();
-    await flushPromises();
-
-    const uploadCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/_elsa/module-management/packages/upload"));
-    expect(uploadCalls).toHaveLength(1);
-
-    await unmount();
-  });
-
-  it("deletes staged uploads through the existing drop-folder API after confirmation", async () => {
-    const fetchMock = mockFetch();
-    const confirm = vi.fn<ElsaStudioModuleApi["dialogs"]["confirm"]>(async () => true);
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ confirm }));
-    await clickSourceButton(container, "Nuplane");
-
-    const deleteButton = stagedUploads(container)?.querySelector<HTMLButtonElement>("[title*='Delete Elsa.Studio.FeatureManagement.1.0.1.nupkg']");
-    expect(deleteButton).toBeTruthy();
-
-    flushSync(() => {
-      deleteButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-    await flushPromises();
-
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0]![0]).toMatchObject({ tone: "danger" });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://studio.example/_elsa/module-management/packages/drop-folder/Elsa.Studio.FeatureManagement.1.0.1.nupkg",
-      expect.objectContaining({ method: "DELETE" })
-    );
-    expect(container.textContent).toContain("Nuplane reconciliation is running.");
-    expect(container.textContent).not.toContain("Reconcile or restart may be required.");
-
-    await unmount();
-  });
-
-  it("does not delete a staged upload when the confirmation is cancelled", async () => {
-    const fetchMock = mockFetch();
-    const confirm = vi.fn<ElsaStudioModuleApi["dialogs"]["confirm"]>(async () => false);
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ confirm }));
-    await clickSourceButton(container, "Nuplane");
-
-    const deleteButton = stagedUploads(container)?.querySelector<HTMLButtonElement>("[title*='Delete Elsa.Studio.FeatureManagement.1.0.1.nupkg']");
-    expect(deleteButton).toBeTruthy();
-
-    flushSync(() => {
-      deleteButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-    await flushPromises();
-
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await unmount();
-  });
-
-  it("filters Nuplane package rows by package source while keeping built-in modules reachable", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi({
-      hostGetJson: async () => ({
-        ...studioRegistry(),
-        packages: [
-          ...studioRegistry().packages,
-          {
-            id: "Elsa.External.Widget",
-            version: "2.0.0",
-            feedName: "external-feed",
-            sourceName: "external-feed",
-            installPath: "/studio/packages/Elsa.External.Widget/2.0.0",
-            manifest: null,
-            dependencies: []
-          }
-        ],
-        dropFolderPackages: []
-      })
-    }));
-
-    expect(sourceNavigator(container)?.textContent).toContain("external-feed");
-    expect(sourceNavigator(container)?.textContent).toContain("studio-local-packages");
-    expect(sourceNavigator(container)?.textContent).not.toContain("Drop folder");
-    expect(activeGridPanel(container)?.textContent).toContain("Feature management");
-
-    await clickSourceButton(container, "external-feed");
-
-    expect(activeGridPanel(container)?.textContent).toContain("Elsa.External.Widget");
-    expect(activeGridPanel(container)?.textContent).not.toContain("Elsa.Studio.FeatureManagement");
-
-    await clickSourceButton(container, "Built-in");
-
-    expect(activeGridPanel(container)?.textContent).toContain("Feature management");
-    expect(activeGridPanel(container)?.textContent).not.toContain("Elsa.External.Widget");
-
-    await unmount();
-  });
-
-  it("shows origin, source kind, package source, and Nuplane state in the inspector", async () => {
-    const { container, unmount } = await renderModuleManagementPage(stubApi());
-    const overview = container.querySelector(".modules-inspector");
-
-    expect(overview?.textContent).toContain("Origin");
-    expect(overview?.textContent).toContain("Built-in");
-    expect(overview?.textContent).toContain("Source kind");
-    expect(overview?.textContent).toContain("static-web-asset");
-    expect(overview?.textContent).toContain("Package source");
-    expect(overview?.textContent).toContain("Nuplane state");
-
-    await clickSourceButton(container, "Nuplane");
-    await clickRowContaining(activeGridPanel(container), "Elsa.Studio.FeatureManagement");
-
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("Nuplane");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("studio-local-packages");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("installed");
-
-    await unmount();
-  });
-
-  it("renders host-scoped package feeds on a dedicated page", async () => {
-    const bridgeRegistryGetJson = vi.fn(async () => bridgeRegistryEnvelope(serverRegistry()));
-    const { container, unmount } = await renderPackageFeedsPage(stubApi({ bridgeRegistryGetJson }));
-
-    expect(container.textContent).toContain("Package feeds");
-    expect(container.textContent).not.toContain("Studio host");
-    expect(container.textContent).toContain("studio-local-packages");
-    expect(container.textContent).toContain("New feed");
-    expect(container.textContent).toContain("Retention");
-    expect(container.textContent).toContain("Reconcile");
-    expect(container.textContent).toContain("Preview cleanup");
-    expect(container.textContent).toContain("Change ledger");
-    expect(container.textContent).toContain("Feed registration changes require restart");
-    const operationsPanel = container.querySelector("[aria-label='Studio feed operations']");
-    const retentionPanel = container.querySelector("[aria-label='Studio retention settings']");
-    expect(operationsPanel?.textContent).toContain("Reconcile");
-    expect(operationsPanel?.textContent).toContain("Preview cleanup");
-    expect(operationsPanel?.textContent).not.toContain("Retention");
-    expect(retentionPanel?.textContent).toContain("Retention");
-    expect(retentionPanel?.textContent).toContain("Save retention");
-    expect(container.querySelector("[name='feedName']")).toBeNull();
-
-    const refresh = container.querySelector<HTMLButtonElement>("button[aria-label='Refresh package feeds']");
-    expect(refresh?.title).toBe("Refresh package feeds");
-    const deleteFeedButton = container.querySelector<HTMLButtonElement>("button[aria-label='Delete studio-local-packages']");
-    expect(deleteFeedButton?.dataset.variant).toBe("danger");
-
-    const editFeedButton = container.querySelector("[aria-label='Edit studio-local-packages']");
-    expect(editFeedButton).toBeTruthy();
-
-    flushSync(() => {
-      editFeedButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(document.querySelector("[role=dialog]")).toBeTruthy();
-    expect(document.querySelector<HTMLInputElement>("[name='feedName']")?.value).toBe("studio-local-packages");
-    expect(document.querySelector<HTMLInputElement>("[name='directoryPath']")?.value).toBe("packages");
-    expect(document.querySelector("[role=dialog] button[type=submit]")?.textContent).toBe("Save");
-
-    const closeEditFeedButton = document.querySelector<HTMLButtonElement>("button[aria-label='Close edit feed']");
-    expect(closeEditFeedButton?.title).toBe("Close edit feed");
-
-    flushSync(() => {
-      closeEditFeedButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    const addFeedButton = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "New feed");
-    expect(addFeedButton).toBeTruthy();
-
-    flushSync(() => {
-      addFeedButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(document.querySelector("[role=dialog]")).toBeTruthy();
-    expect(document.querySelector("[role=dialog] [name='feedName']")).toBeTruthy();
-    expect(document.querySelector("[role=dialog] [aria-label='Include all packages']")).toBeTruthy();
-    flushSync(() => document.querySelector<HTMLButtonElement>("[aria-label='Close add feed']")!.click());
-    await flushPromises();
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    expect(serverTab).toBeTruthy();
-
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(bridgeRegistryGetJson).toHaveBeenCalledWith("/_elsa/studio/backend-management/registry");
-    // The Server tab reads its feeds through the bridge (read-only) and shows the mutations-unavailable note; its feeds
-    // still render (#248).
-    expect(container.textContent).toContain("Server host management is read-only in Studio");
-    expect(container.textContent).toContain("local-packages");
-
-    await unmount();
-  });
-
-  it.each(["add", "edit"] as const)("focuses, contains, and restores focus for the %s feed dialog", async mode => {
-    const { container, unmount } = await renderPackageFeedsPage(stubApi());
-    const opener = mode === "add"
-      ? Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => button.textContent?.trim() === "New feed")!
-      : container.querySelector<HTMLButtonElement>("[aria-label='Edit studio-local-packages']")!;
-    opener.focus();
-    flushSync(() => opener.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await flushPromises();
-    await flushAnimationFrame();
-
-    const dialog = document.querySelector<HTMLElement>("[role='dialog']")!;
-    const name = dialog.querySelector<HTMLInputElement>("[name=feedName]")!;
-    expect(document.activeElement).toBe(name);
-    const focusable = [...dialog.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)")];
-    focusable[0]!.focus();
-    flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })));
-    expect(document.activeElement).toBe(focusable.at(-1));
-    flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
-    await flushPromises();
-    expect(document.querySelector("[role='dialog']")).toBeNull();
-    expect(document.activeElement).toBe(opener);
-
-    await unmount();
-  });
-
-  it("submits a new package feed through the form when Enter requests submission", async () => {
-    const fetchMock = mockFetch();
-    const { container, unmount } = await renderPackageFeedsPage(stubApi());
-    const addFeedButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => button.textContent?.trim() === "New feed")!;
-    flushSync(() => addFeedButton.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await flushPromises();
-    await flushAnimationFrame();
-
-    const form = document.querySelector<HTMLFormElement>("form[role=dialog]")!;
-    const name = form.querySelector<HTMLInputElement>("[name='feedName']")!;
-    setInputValue(name, "test-feed");
-    flushSync(() => form.requestSubmit());
-    await flushPromises();
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://studio.example/_elsa/module-management/feeds",
-      expect.objectContaining({ method: "POST", body: expect.stringContaining('"name":"test-feed"') })
-    );
-    expect(document.querySelector("[role='dialog']")).toBeNull();
-    await unmount();
-  });
-
-  it("preserves version ranges and directory settings when editing only trust", async () => {
-    const fetchMock = mockFetch();
-    const registry = studioRegistry();
-    const includePatterns = ["Elsa.Example [1.0.0, 2.0.0)"];
-    const directory = { watch: false, debounceWindow: "00:00:08" };
-    const { container, unmount } = await renderPackageFeedsPage(stubApi({
-      hostGetJson: async () => ({
-        ...registry,
-        feeds: [{ ...registry.feeds[0], includeAll: false, includePatterns, directory }]
-      })
-    }));
-    const edit = container.querySelector<HTMLButtonElement>("[aria-label='Edit studio-local-packages']")!;
-    flushSync(() => edit.click());
-    const form = document.querySelector<HTMLFormElement>("form[role=dialog]")!;
-    flushSync(() => form.querySelector<HTMLInputElement>("[name=trust]")!.click());
-    flushSync(() => form.requestSubmit());
-    await flushPromises();
-
-    const write = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
-    expect(JSON.parse(String(write?.[1]?.body))).toMatchObject({
-      trust: "Trusted", includeAll: false, includePatterns, directory
-    });
-    await unmount();
-  });
-
-  it("confirms before deleting a package feed and calls the delete API when confirmed", async () => {
-    const fetchMock = mockFetch();
-    const confirm = vi.fn<ElsaStudioModuleApi["dialogs"]["confirm"]>(async () => true);
-    const { container, unmount } = await renderPackageFeedsPage(stubApi({ confirm }));
-
-    const deleteFeedButton = container.querySelector<HTMLButtonElement>("[aria-label='Delete studio-local-packages']");
-    expect(deleteFeedButton).toBeTruthy();
-
-    flushSync(() => {
-      deleteFeedButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-    await flushPromises();
-
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0]![0]).toMatchObject({ tone: "danger" });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://studio.example/_elsa/module-management/feeds/studio-local-packages",
-      expect.objectContaining({ method: "DELETE" })
-    );
-
-    await unmount();
-  });
-
-  it("does not delete a package feed when the confirmation is cancelled", async () => {
-    const fetchMock = mockFetch();
-    const confirm = vi.fn<ElsaStudioModuleApi["dialogs"]["confirm"]>(async () => false);
-    const { container, unmount } = await renderPackageFeedsPage(stubApi({ confirm }));
-
-    const deleteFeedButton = container.querySelector<HTMLButtonElement>("[aria-label='Delete studio-local-packages']");
-    expect(deleteFeedButton).toBeTruthy();
-
-    flushSync(() => {
-      deleteFeedButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-    await flushPromises();
-
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await unmount();
-  });
-
-  it("loads Server registry through the Studio management bridge when the Server tab is selected", async () => {
-    // The Server-tab registry read routes through the bridge on api.host (#246); the backend context is never probed.
-    const bridgeRegistryGetJson = vi.fn(async () => bridgeRegistryEnvelope(serverRegistry()));
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ bridgeRegistryGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    expect(serverTab).toBeTruthy();
-
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(bridgeRegistryGetJson).toHaveBeenCalledWith("/_elsa/studio/backend-management/registry");
-    expect(container.textContent).toContain("Server");
-    expect(activeGridPanel(container)?.textContent).toContain("Workflows Runtime API");
-    expect(container.textContent).toContain("local-packages");
-
-    await unmount();
-  });
-
-  it("adapts the Workbench registry shape into built-in and Nuplane Server rows", async () => {
-    const backendGetJson = vi.fn(async () => workbenchRegistry(true));
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ backendGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    expect(serverTab).toBeTruthy();
-    flushSync(() => serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await flushPromises();
-
-    expect(activeGridPanel(container)?.textContent).toContain("Elsa.Workbench");
-    expect(Array.from(sourceNavigator(container)?.querySelectorAll(".modules-source-button em") ?? []).map(count => count.textContent)).toEqual(["1", "1"]);
-
-    await clickRowContaining(activeGridPanel(container), "Elsa.Workbench");
-    await clickInspectorTab(container, "Contributions");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("Workflow Runtime");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("feature");
-
-    await clickSourceButton(container, "Nuplane");
-    expect(activeGridPanel(container)?.textContent).toContain("Elsa.Samples.Nuplane.Activities");
-    expect(activeGridPanel(container)?.textContent).toContain("local-packages");
-    expect(activeGridPanel(container)?.textContent).not.toContain("Upload packages");
-    expect(activeGridPanel(container)?.textContent).toContain("read-only in Studio");
-
-    await clickRowContaining(activeGridPanel(container), "Elsa.Samples.Nuplane.Activities");
-    await clickInspectorTab(container, "Package");
-    const inspector = container.querySelector(".modules-inspector")?.textContent ?? "";
-    expect(inspector).toContain("1.2.3");
-    expect(inspector).toContain("local-packages");
-    expect(inspector).toContain("/server/packages/Elsa.Samples.Nuplane.Activities/1.2.3");
-    expect(inspector).toContain("Elsa.Activities.Design.Core");
-    expect(container.textContent).not.toContain("Upload packages");
-
-    await unmount();
-  });
-
-  it("adapts a built-in-only Workbench registry without classifying the host as a Nuplane package", async () => {
-    const backendGetJson = vi.fn(async () => workbenchRegistry(false));
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ backendGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    expect(serverTab).toBeTruthy();
-    flushSync(() => serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await flushPromises();
-
-    expect(activeGridPanel(container)?.textContent).toContain("Elsa.Workbench");
-    expect(activeGridPanel(container)?.textContent).toContain("Server");
-    expect(Array.from(sourceNavigator(container)?.querySelectorAll(".modules-source-button em") ?? []).map(count => count.textContent)).toEqual(["1", "0"]);
-    expect(activeGridPanel(container)?.textContent).not.toContain("local-packages");
-
-    await clickRowContaining(activeGridPanel(container), "Elsa.Workbench");
-    await clickInspectorTab(container, "Overview");
-    const inspector = container.querySelector(".modules-inspector")?.textContent ?? "";
-    expect(inspector).toContain("OriginBuilt-in");
-    expect(inspector).toContain("Packagen/a");
-
-    await unmount();
-  });
-
-  it("fills duplicate package metadata from the Workbench module and deduplicates feature diagnostics", async () => {
-    const backendGetJson = vi.fn(async () => workbenchRegistry(true, true));
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ backendGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    expect(serverTab).toBeTruthy();
-    flushSync(() => serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await flushPromises();
-    await clickSourceButton(container, "Nuplane");
-
-    expect(activeGridPanel(container)?.querySelectorAll(".studio-data-grid-row")).toHaveLength(1);
-    await clickRowContaining(activeGridPanel(container), "Elsa.Samples.Nuplane.Activities");
-    await clickInspectorTab(container, "Package");
-    const inspector = container.querySelector(".modules-inspector")?.textContent ?? "";
-    expect(inspector).toContain("1.2.3");
-    expect(inspector).toContain("local-packages");
-    expect(inspector).toContain("/server/packages/Elsa.Samples.Nuplane.Activities/1.2.3");
-    expect(inspector).toContain("Elsa.Activities.Design.Core");
-
-    await clickInspectorTab(container, "Manifest");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain("elsa-package");
-    expect(container.querySelector(".modules-inspector")?.textContent).toContain('"version": "1.2.3"');
-    await clickInspectorTab(container, "Diagnostics");
-    const diagnostics = Array.from(container.querySelectorAll(".modules-diagnostic-row"));
-    expect(diagnostics).toHaveLength(2);
-    expect(diagnostics.map(row => row.textContent).join(" ")).toContain("Feature load failed");
-    expect(diagnostics.map(row => row.textContent).join(" ")).toContain("Experimental feature warning");
-
-    await unmount();
-  });
-
-  it("renders an explicit unavailable state on the Server tab when the bridge reports the backend is unreachable", async () => {
-    // The bridge answers with an explicit unavailable status; the Server tab names the state instead of blanking.
-    const bridgeRegistryGetJson = vi.fn(async () => bridgeRegistryEnvelope(null, "unreachable"));
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ bridgeRegistryGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(container.textContent).toContain("Server module registry is unavailable");
-    expect(container.textContent).toContain("Unreachable");
-    // The workbench is not rendered for an unavailable backend.
-    expect(activeGridPanel(container)).toBeNull();
-
-    await unmount();
-  });
-
-  it.each([renderModuleManagementPage, renderPackageFeedsPage])("explains optional privileged host management once on the Server tab (%#)", async render => {
-    const bridgeRegistryGetJson = vi.fn(async () => bridgeRegistryEnvelope(null, "unconfigured"));
-    const { container, unmount } = await render(stubApi({ bridgeRegistryGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    const panel = activeGridPanel(container)?.parentElement ?? container.querySelector("[role='tabpanel']:not([hidden])")!;
-    expect(panel.textContent).toContain("Server module management is not connected");
-    expect(panel.textContent).toContain("Ask your administrator to connect this server");
-    expect(panel.textContent).toContain("Studio:BackendServerBaseUrl");
-    expect(panel.textContent).toContain("Studio:BackendBaseUrl");
-    expect(panel.textContent).toContain("Studio:BackendModuleManagementApiKey");
-    expect(panel.textContent?.match(/Server module management is not connected/g)).toHaveLength(1);
-    expect(panel.querySelector('[role="alert"]')).toBeNull();
-    expect(panel.querySelector(".studio-empty-state")).not.toBeNull();
-    expect(activeGridPanel(container)).toBeNull();
-
-    await unmount();
-  });
-
-  it("keeps the Studio tab working when the backend management bridge is down", async () => {
-    // The bridge throws (Studio-origin failure). The Studio tab still renders its own registry read.
-    const { container, unmount } = await renderModuleManagementPage(stubApi({
-      bridgeRegistryGetJson: async () => { throw new Error("bridge offline"); }
-    }));
-
-    // Studio tab (default) renders normally.
-    expect(activeGridPanel(container)?.textContent).toContain("Feature management");
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    // Server tab surfaces the bridge failure explicitly ("unknown"), not a blank page.
-    expect(container.textContent).toContain("Server module registry is unavailable");
-
-    // Switching back to Studio still works.
-    const studioTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Studio");
-    flushSync(() => {
-      studioTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-    expect(activeGridPanel(container)?.textContent).toContain("Feature management");
-
-    await unmount();
-  });
-
-  it("renders a distinct permission-denied state (not backend-unavailable) when the bridge registry read is forbidden", async () => {
-    // A 403 on the Server-tab bridge registry read is a Studio authorization failure — the signed-in user lacks
-    // module-management:read (#249). It must render "Permission required" / "do not have permission", NOT the
-    // backend-unavailable/unreachable state and NOT a login prompt.
-    const { container, unmount } = await renderModuleManagementPage(stubApi({
-      bridgeRegistryGetJson: async () => { throw new StudioHttpError(403, "Forbidden"); }
-    }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(container.textContent).toContain("Permission required");
-    expect(container.textContent).toContain("do not have permission");
-    expect(container.textContent).toContain("module-management:read");
-    // Not conflated with a backend-unavailable/reachability state.
-    expect(container.textContent).not.toContain("Unreachable");
-    expect(container.textContent).not.toContain("could not be reached");
-    expect(container.textContent).not.toContain("check the backend management configuration");
-    // The workbench is not rendered.
-    expect(activeGridPanel(container)).toBeNull();
-
-    await unmount();
-  });
-
-  it("renders a sparse Server registry without blanking the page", async () => {
-    const backendGetJson = vi.fn(async () => ({
-      host: { id: "server", displayName: "Server", runtime: "Elsa.Server", contentRootPath: "/server" },
-      generatedAt: new Date().toISOString(),
-      modules: [{
-        id: "ServerOnlyModule",
-        displayName: "Server only module",
-        surface: "Server",
-        runtime: "Elsa.Server",
-        sourceKind: "backend",
-        scope: "backend",
-        version: "",
-        status: "available",
-        compatibility: "unknown",
-        packageId: null,
-        packageVersion: null,
-        contributions: null,
-        diagnostics: null,
-        manifest: null
-      }],
-      packages: null,
-      dropFolderPackages: null,
-      feeds: null,
-      retentionPolicy: null,
-      capabilities: null,
-      diagnostics: null
-    }));
-    const { container, unmount } = await renderModuleManagementPage(stubApi({ backendGetJson }));
-
-    const serverTab = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Server");
-    expect(serverTab).toBeTruthy();
-
-    flushSync(() => {
-      serverTab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushPromises();
-
-    expect(container.textContent).toContain("Server only module");
-    expect(container.textContent).not.toBe("");
-
-    await unmount();
-  });
-
-  it("sends no management-key header on module management operations (#248)", async () => {
-    // ADR 0037 / #248: the app builds its endpoint contexts with no management-key header, so module-management
-    // requests carry none. The SPA holds no host management key at all.
-    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const context = createEndpointContext("https://foundation.example/");
-    await context.http.getJson("/_elsa/module-management/registry");
-
-    const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
-    expect(headers.get("X-Elsa-Module-Management-Key")).toBeNull();
+  it("keeps the list after a failed refresh, but not after the user lost access", async () => {
+    const page = await open("/settings/modules?host=studio");
+    answers[`GET ${studioPath}/registry`] = () => new Response("", { status: 500 });
+    await page.click("Refresh modules");
+    expect(page.rows()).toHaveLength(3);
+    expect(page.text()).toContain("Modules could not be loaded. Studio did not answer as expected.");
+
+    answers[`GET ${studioPath}/registry`] = () => new Response("", { status: 403 });
+    await page.click("Try again");
+    expect(page.container.querySelectorAll("tbody tr")).toHaveLength(0);
+    expect(page.text()).toContain("You don't have permission to see them.");
   });
 });
 
-// Wraps a Server registry payload in the Studio management bridge's available envelope (#246, ADR 0037), so the host
-// stub can serve the Server tab's registry read through the bridge path the way the real bridge does.
-function bridgeRegistryEnvelope(registry: unknown, status = "available") {
-  return { status, detail: "", backendBaseUrl: "https://foundation.example", checkedAt: new Date().toISOString(), registry: status === "available" ? registry : null };
-}
+describe("package feeds", () => {
+  const studioFeeds = "/settings/package-feeds?host=studio";
 
-function stubApi(options?: {
-  hostGetJson?: (url: string) => Promise<unknown>;
-  backendGetJson?: (url: string) => Promise<unknown>;
-  // Overrides the Server-tab bridge registry read directly (e.g. to assert routing or to return an unavailable
-  // envelope). Takes precedence over deriving the envelope from `backendGetJson`.
-  bridgeRegistryGetJson?: (url: string) => Promise<unknown>;
-  confirm?: (options: { message: string }) => Promise<boolean>;
-}): ElsaStudioModuleApi {
-  const studioRegistryRead = options?.hostGetJson ?? (async () => studioRegistry());
-  const backendRegistryRead = options?.backendGetJson ?? (async () => serverRegistry());
-  // The Server tab reads the backend registry through the Studio management bridge on api.host (#246), so both host
-  // registries resolve on api.host. Dispatch the bridge path to a Server envelope (built from `backendGetJson` unless
-  // `bridgeRegistryGetJson` overrides it); every other host read serves the Studio registry.
-  const hostGetJson = async (url: string) => {
-    if (url === "/_elsa/studio/backend-management/registry") {
-      return options?.bridgeRegistryGetJson
-        ? options.bridgeRegistryGetJson(url)
-        : bridgeRegistryEnvelope(await backendRegistryRead(url));
-    }
-    return studioRegistryRead(url);
+  it("only shows the server's feeds, and the rules of its own cleanup", async () => {
+    const page = await open("/settings/package-feeds");
+    expect(page.text()).toContain("Change them on the server itself.");
+    expect(page.text()).toContain("Acme feed");
+    expect(page.text()).toContain("The server keeps the last 3 versions of each package, and every version younger than 30 days.");
+    for (const action of ["New feed", "Upload packages", "Preview cleanup", "Save"]) expect(page.button(action)).toBeUndefined();
+  });
+
+  it("keeps the keyboard focus on the host that the user switches to", async () => {
+    const page = await open("/settings/package-feeds");
+    await page.click("Studio");
+    expect(document.activeElement?.textContent).toBe("Studio");
+  });
+
+  it("creates a feed with an online address or a folder", async () => {
+    answers[`POST ${studioPath}/feeds`] = () => Response.json({ requiresRestart: true });
+    const page = await open(studioFeeds);
+    await page.click("New feed");
+    await page.click("Create");
+    expect(page.text()).toContain("Enter a name.");
+    expect(page.text()).toContain("Enter an address or a folder.");
+
+    await page.fill("Name (required)", "Nightly");
+    await page.fill("Address (required)", "https://feeds.example/index.json");
+    await page.click("Trust this feed. Studio installs packages only from feeds you trust.");
+    await page.click("Create");
+    expect(sent("POST", "/feeds")).toEqual([expect.objectContaining({
+      name: "Nightly", serviceIndex: "https://feeds.example/index.json", directoryPath: null, trust: "Trusted", includeAll: true, includePatterns: ["*"]
+    })]);
+    expect(page.text()).toContain("Restart Studio to use the changed feeds.");
+    // The dialog is a form of its own: it must not save the page around it.
+    expect(sent("PUT", "/retention-policy")).toEqual([]);
+  });
+
+  it("takes the trust back when a feed gets another address, and keeps what the server refused", async () => {
+    answers[`PUT ${studioPath}/feeds/Studio%20feed`] = () => Response.json({ error: "Feed 'Studio feed' is read-only." }, { status: 409 });
+    const page = await open(studioFeeds);
+    await page.click("Actions for Studio feed");
+    await page.click("Edit");
+    await page.fill("Address (required)", "/other");
+    await page.click("Save", "[role='dialog']");
+    expect(sent("PUT", "/feeds/Studio%20feed")).toEqual([expect.objectContaining({ serviceIndex: null, directoryPath: "/other", trust: "Untrusted", includePatterns: ["Acme.*"], includeAll: false })]);
+    expect(page.text()).toContain("The feed could not be saved. Feed 'Studio feed' is read-only.");
+    expect(page.field("Address (required)").value).toBe("/other");
+  });
+
+  it("deletes a feed only after the user agrees", async () => {
+    answers[`DELETE ${studioPath}/feeds/Studio%20feed`] = () => Response.json({ requiresRestart: true });
+    const confirm = vi.fn(async () => false);
+    const page = await open(studioFeeds, { confirm });
+    const remove = async () => { await page.click("Actions for Studio feed"); await page.click("Delete", "[role='menu']"); };
+    await remove();
+    expect(sent("DELETE", "/feeds/Studio%20feed")).toHaveLength(0);
+    confirm.mockResolvedValue(true);
+    await remove();
+    expect(sent("DELETE", "/feeds/Studio%20feed")).toHaveLength(1);
+  });
+
+  it("does nothing when the user agrees after leaving the page", async () => {
+    let agree!: (answer: boolean) => void;
+    const page = await open(studioFeeds, { confirm: () => new Promise(resolve => { agree = resolve; }) });
+    await page.click("Actions for Acme.Upload.1.0.0.nupkg");
+    await page.click("Delete", "[role='menu']");
+    await page.click("Server");
+    agree(true);
+    await settle();
+    expect(requests.filter(request => request.method === "DELETE")).toEqual([]);
+  });
+
+  it("names the packages that a check could not install", async () => {
+    answers[`POST ${studioPath}/reconcile`] = () => Response.json({ reconcile: { outcome: "Completed", failedPackages: ["Acme.Broken"] } });
+    const page = await open(studioFeeds);
+    await page.click("Check for new packages");
+    expect(page.text()).toContain("Studio could not check for new packages. These packages could not be installed: Acme.Broken.");
+  });
+
+  it("uploads packages, reads the list again and names the one that failed", async () => {
+    answers[`POST ${studioPath}/packages/upload`] = vi.fn()
+      .mockImplementationOnce(() => Response.json({ fileName: "One.nupkg" }))
+      .mockImplementationOnce(() => Response.json({ error: "The uploaded file is not a valid .nupkg package." }, { status: 400 }));
+    const page = await open(studioFeeds);
+    const reads = () => requests.filter(request => request.path === `${studioPath}/registry`).length;
+    const before = reads();
+    await page.choose("One.nupkg", "Two.nupkg");
+    expect(page.notify).toHaveBeenCalledWith({ level: "success", title: "1 package uploaded." });
+    expect(page.text()).toContain("Not every package was uploaded. Two.nupkg: The uploaded file is not a valid .nupkg package.");
+    expect(reads()).toBeGreaterThan(before);
+
+    await page.choose("Notes.txt");
+    expect(page.text()).toContain("“Notes.txt” could not be uploaded. Choose .nupkg files only.");
+  });
+
+  it("offers a user who may only look no way to change anything", async () => {
+    const page = await open(studioFeeds, { permissions: ["module-management:read"] });
+    expect(page.text()).toContain("Acme.Upload.1.0.0.nupkg");
+    for (const action of ["New feed", "Check for new packages", "Upload packages", "Preview cleanup", "Save", "Actions for Studio feed"]) expect(page.button(action)).toBeUndefined();
+  });
+
+  describe("cleanup", () => {
+    const keep = "Old versions to keep of each package";
+
+    it("saves the number of versions with the page", async () => {
+      let saved: number | null = 2;
+      answers[`GET ${studioPath}/registry`] = () => Response.json({ ...studioRegistry(), retentionPolicy: { status: "Supported", keepNewestInactiveVersionsPerPackage: saved } });
+      answers[`PUT ${studioPath}/retention-policy`] = () => { saved = null; return Response.json({}); };
+      const page = await open(studioFeeds);
+      await page.fill(keep, "some");
+      await page.click("Save");
+      expect(page.text()).toContain("Enter a whole number of versions, or nothing to keep them all.");
+      expect(sent("PUT", "/retention-policy")).toEqual([]);
+
+      await page.fill(keep, "");
+      await page.click("Save");
+      expect(sent("PUT", "/retention-policy")).toEqual([{ keepNewestInactiveVersionsPerPackage: null }]);
+      expect(page.field(keep).value).toBe("");
+      expect(page.text()).not.toContain("You have unsaved changes.");
+      expect(page.button("Preview cleanup")!.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("deletes only what the user saw in the preview and agreed to", async () => {
+      const page = await open(studioFeeds);
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report());
+      await page.click("Preview cleanup");
+      expect(sent("POST", "/prune")).toEqual([{ dryRun: true }]);
+      expect(page.text()).toContain("1 version can be deleted. Nothing is deleted yet.");
+
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report({ mode: "Execute", status: "Completed" }, "Deleted"));
+      await page.click("Delete 1 version");
+      const { rootLabel, rootIdentity, enrollmentEpoch, retention } = report();
+      expect(sent("POST", "/prune")[1]).toEqual({ dryRun: false, confirmation: { rootLabel, rootIdentity, enrollmentEpoch, retention } });
+      expect(page.text()).toContain("1 version deleted.");
+      expect(page.button("Delete 1 version")).toBeUndefined();
+    });
+
+    it("tells how far a cleanup came that stopped", async () => {
+      const page = await open(studioFeeds);
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report());
+      await page.click("Preview cleanup");
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report({ mode: "Execute", status: "Failed" }, "Deleted"));
+      await page.click("Delete 1 version");
+      expect(page.text()).toContain("The cleanup stopped after it deleted 1 version. Preview it again to see what is left.");
+    });
+
+    it.each<Partial<CleanupReport>>([
+      { inventoryComplete: false }, { enrollmentEpoch: null }, { rootIdentity: null },
+      { protectionKnowledge: "Unknown", diagnostics: [{ code: "EnrollmentRequired", message: "No complete enrollment" }] }
+    ])("offers no deletion when Studio can't be sure what is in use: %j", async overrides => {
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report(overrides));
+      const page = await open(studioFeeds);
+      await page.click("Preview cleanup");
+      expect(page.text()).toContain("Studio can't clean up safely");
+      expect(page.button("Delete 1 version")).toBeUndefined();
+    });
+
+    it("can clean up after a process that stopped without ending its use of a package", async () => {
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report({ protectionKnowledge: "Unknown", diagnostics: [{ code: "StaleGraphUseRequiresRecovery", message: "" }] }));
+      const page = await open(studioFeeds);
+      await page.click("Preview cleanup");
+      expect(page.button("Delete 1 version")).toBeDefined();
+    });
+  });
+});
+
+const sent = (method: string, path: string) => requests.filter(request => request.method === method && request.path === studioPath + path).map(request => request.body);
+
+async function open(path: string, options: { confirm?: () => Promise<boolean>; permissions?: string[] } = {}) {
+  window.history.replaceState({}, "", path);
+  const http = createHttpClient("https://studio.example/", { fetch: async (input, init) => {
+    const { pathname } = new URL(String(input));
+    const method = init?.method ?? "GET";
+    requests.push({ method, path: pathname, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+    return answers[`${method} ${pathname}`]?.() ?? new Response("", { status: 404 });
+  } });
+  const context = createEndpointContext("https://studio.example/");
+  const notify = vi.fn();
+  const registry = createStudioRegistry({ hostVersion: "1.0.0", sdkVersion: "1.0.0", ...context });
+  const api = {
+    ...registry, host: { ...registry.host, http }, notifications: { ...registry.notifications!, notify },
+    dialogs: { ...registry.dialogs, confirm: options.confirm ?? (async () => true) }
   };
+  const auth = options.permissions ? { session: { status: "authenticated", permissions: options.permissions } } as unknown as AuthContextValue : null;
+  const Page = path.startsWith("/settings/modules") ? ModulesPage : PackageFeedsPage;
+  function Host() {
+    const [, render] = React.useReducer((count: number) => count + 1, 0);
+    return <Page api={api} navigate={next => { window.history.replaceState({}, "", next); render(); }} />;
+  }
 
-  const api = createStudioRegistry({ hostVersion: "1.0.0", sdkVersion: "1.0.0", ...createEndpointContext("https://studio.example/") });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  flushSync(() => root.render(<AuthContext.Provider value={auth}>{withQueryClient(<Host />)}</AuthContext.Provider>));
+  unmounts.push(() => { flushSync(() => root.unmount()); container.remove(); });
+  await settle();
+
+  // Menus and dialogs open outside the container.
+  const nameOf = (element: Element) => element.getAttribute("aria-label") ?? element.textContent?.trim();
+  const button = (name: string, within = "body") => [...document.querySelectorAll<HTMLElement>(`${within} :is(button, [role='menuitem'], label, a, tbody tr)`)]
+    .find(element => nameOf(element) === name || (element.matches("tr") && element.querySelector("td, th")?.textContent === name));
+  const field = (label: string) => {
+    const byLabel = document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+    return byLabel ?? document.getElementById([...document.querySelectorAll("label")].find(item => item.textContent === label)!.htmlFor) as HTMLInputElement;
+  };
+  const change = async (element: HTMLInputElement | HTMLSelectElement, value: string, event: string) => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")!.set!.call(element, value);
+    flushSync(() => { element.dispatchEvent(new Event(event, { bubbles: true })); });
+    await settle();
+  };
   return {
-    ...api,
-    host: {
-      baseUrl: "https://studio.example/",
-      hostVersion: "1.0.0",
-      sdkVersion: "1.0.0",
-      http: stubHttp("https://studio.example/", hostGetJson)
+    container, notify, button, field,
+    text: () => document.body.textContent!,
+    rows: () => [...container.querySelectorAll("tbody tr")].map(row => [...row.children].map(cell => cell.textContent).join(" ")),
+    fill: (label: string, value: string) => change(field(label), value, "input"),
+    select: (label: string, value: string) => change(field(label), value, "change"),
+    async click(name: string, within?: string) {
+      const target = button(name, within);
+      if (!target) throw new Error(`No "${name}" to click.`);
+      flushSync(() => target.click());
+      await settle();
     },
-    backend: {
-      baseUrl: "https://foundation.example/",
-      // Kept for the read-only slice's out-of-scope mutations (upload/reconcile/prune/feed/retention), which still use
-      // the backend context directly. Registry READS no longer touch it — a read here would be a regression.
-      http: stubHttp("https://foundation.example/", async () => { throw new Error("backend context must not be probed for registry reads"); })
-    },
-    diagnostics: {
-      ...api.diagnostics,
-      add() {},
-      list: () => []
-    },
-    // Default to auto-confirming so tests unrelated to the destructive-confirm flow are
-    // unaffected; the confirm-specific tests pass an explicit resolver.
-    dialogs: {
-      confirm: options?.confirm ?? (async () => true),
-      prompt: async () => null,
-      alert: async () => undefined
+    async choose(...names: string[]) {
+      const input = field("Package files");
+      Object.defineProperty(input, "files", { configurable: true, value: names.map(name => new File(["x"], name)) });
+      flushSync(() => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+      await settle();
     }
   };
 }
 
-function stubHttp(baseUrl: string, getJson: (url: string) => Promise<unknown>) {
-  const http = createEndpointContext(baseUrl).http;
+async function settle() {
+  for (let i = 0; i < 6; i++) await new Promise(resolve => setTimeout(resolve, 0));
+}
+
+function report(overrides: Partial<CleanupReport> = {}, physicalOutcome: string | null = null): CleanupReport {
   return {
-    ...http,
-    requestJson: http.requestJson,
-    getJson: stubGetJson(baseUrl, getJson),
+    mode: "Preview", status: "Preview", rootLabel: "default", rootIdentity: { volume: "v", file: "f" }, enrollmentEpoch: 7,
+    retention: { keepNewestInactiveVersionsPerPackage: 1 }, protectionKnowledge: "Known", inventoryComplete: true, diagnostics: [], inventoryIssues: [],
+    candidates: [
+      { install: { packageId: "Acme.Widget", version: "1.0.0" }, classification: "Eligible", reasons: [], physicalOutcome },
+      { install: { packageId: "Acme.Widget", version: "2.0.0" }, classification: "Retained", reasons: ["Active"], physicalOutcome: null }
+    ],
+    ...overrides
   };
 }
 
-function sourceNavigator(container: Element) {
-  return container.querySelector("[aria-label='Module sources']");
-}
+const feed = (name: string) => ({ name, serviceIndex: "https://acme.example/index.json", directoryPath: null, includeAll: false, includePatterns: ["Acme.*"], directory: { watch: true, debounceWindow: "00:00:01" } });
 
-function activeGridPanel(container: Element) {
-  return container.querySelector(".modules-grid-panel");
-}
-
-function stagedUploads(container: Element) {
-  return container.querySelector("[aria-label='Studio staged uploads'], [aria-label='Server staged uploads']");
-}
-
-function setInputValue(input: HTMLInputElement, value: string) {
-  flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
-function mockFetch() {
-  const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-async function clickSourceButton(container: Element, text: string) {
-  const button = Array.from(sourceNavigator(container)?.querySelectorAll("button") ?? [])
-    .find(candidate => candidate.textContent?.includes(text));
-
-  if (!button) {
-    throw new Error(`Could not find source button containing '${text}'.`);
-  }
-
-  flushSync(() => {
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await flushPromises();
-}
-
-async function clickRowContaining(section: Element | null, text: string) {
-  const row = Array.from(section?.querySelectorAll(".studio-data-grid-row") ?? [])
-    .find(button => button.textContent?.includes(text));
-
-  if (!row) {
-    throw new Error(`Could not find row containing '${text}'.`);
-  }
-
-  flushSync(() => {
-    row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await flushPromises();
-}
-
-async function clickInspectorTab(container: Element, text: string) {
-  const button = Array.from(container.querySelectorAll(".modules-inspector [role='tab'], .modules-inspector button"))
-    .find(candidate => candidate.textContent?.trim() === text);
-
-  if (!button) {
-    throw new Error(`Could not find inspector tab '${text}'.`);
-  }
-
-  flushSync(() => {
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await flushPromises();
-}
-
+/** As Elsa.Studio.Hosting.Nuplane answers. */
 function studioRegistry() {
+  const module = { surface: "Studio", runtime: "Acme.Studio", scope: "frontend", sourceKind: "static-web-asset", compatibility: "compatible", packageId: null, packageVersion: null, contributions: [], manifest: { entry: "/module.js", styles: [], capabilities: [] } };
+  const installed = { feedName: "Studio feed", sourceName: "", installPath: "/packages", manifest: null, dependencies: [] };
   return {
-    host: { id: "studio", displayName: "Studio", runtime: "Elsa.Studio.Workbench.Host", contentRootPath: "/studio" },
-    generatedAt: new Date().toISOString(),
-    modules: [{
-      id: "Elsa.Studio.FeatureManagement",
-      displayName: "Feature management",
-      surface: "Studio",
-      runtime: "Elsa.Studio.Workbench.Host",
-      sourceKind: "static-web-asset",
-      scope: "full-stack",
-      version: "1.0.1",
-      status: "loaded",
-      compatibility: "compatible",
-      packageId: null,
-      packageVersion: null,
-      contributions: [{ id: "feature-management:http", type: "http", label: "HTTP endpoints", status: "active" }],
-      diagnostics: [{ source: "Elsa.Studio.FeatureManagement", status: "available", reason: "Module manifest accepted." }],
-      manifest: {
-        entry: "/_content/Elsa.Studio.FeatureManagement/module.js",
-        styles: ["/_content/Elsa.Studio.FeatureManagement/module.css"],
-        capabilities: ["navigation", "routes", "setting-editors"]
-      }
-    }],
-    packages: [{
-      id: "Elsa.Studio.FeatureManagement",
-      version: "1.0.1",
-      feedName: "studio-local-packages",
-      sourceName: "studio-local-packages",
-      installPath: "/studio/packages/Elsa.Studio.FeatureManagement/1.0.1",
-      manifest: {
-        kind: "elsa-package",
-        path: "/studio/packages/Elsa.Studio.FeatureManagement/1.0.1/elsa-package.json",
-        content: {
-          schemaVersion: "1.0",
-          package: { id: "Elsa.Studio.FeatureManagement", version: "1.0.1" }
-        },
-        text: null
-      },
-      dependencies: [{ id: "Elsa.Studio.Core", versionRange: "[1.0.0, )", group: "net10.0", source: "nuspec" }]
-    }],
-    dropFolderPackages: [{
-      fileName: "Elsa.Studio.FeatureManagement.1.0.1.nupkg",
-      path: "/studio/packages/Elsa.Studio.FeatureManagement.1.0.1.nupkg",
-      size: 4096,
-      lastWriteTimeUtc: new Date().toISOString()
-    }],
-    feeds: [{
-      name: "studio-local-packages",
-      directoryPath: "packages",
-      serviceIndex: null,
-      includeAll: true,
-      includePatterns: ["*"],
-      directory: { watch: true, debounceWindow: "00:00:01" }
-    }],
-    retentionPolicy: { keepNewestInactiveVersionsPerPackage: null, status: "Supported" },
-    capabilities: { canUploadPackages: true, canManageFeeds: true, canReconcile: true, canPrunePackages: true, canManageRetentionPolicy: true, feedChangesRequireRestart: true },
+    host: { id: "studio", displayName: "Studio", runtime: "Acme.Studio", contentRootPath: "/studio" }, generatedAt: "2026-01-01T00:00:00Z",
+    modules: [
+      { ...module, id: "Elsa.Studio.Workflows", displayName: "Workflows", version: "1.0.0", status: "disabled", diagnostics: [] },
+      { ...module, id: "Elsa.Studio.Secrets", displayName: "Secrets", version: "2.0.0", status: "available", diagnostics: [{ source: "Elsa.Studio.Secrets", status: "available", reason: "Module manifest accepted." }] }
+    ],
+    packages: [{ ...installed, id: "elsa.studio.secrets", version: "2.0.0" }, { ...installed, id: "Acme.Orphan", version: "3.0.0" }],
+    dropFolderPackages: [{ fileName: "Acme.Upload.1.0.0.nupkg", path: "/drop/Acme.Upload.1.0.0.nupkg", size: 4096, lastWriteTimeUtc: "2026-01-01T00:00:00Z" }],
+    feeds: [{ ...feed("Studio feed"), trust: "Trusted" }],
+    retentionPolicy: { keepNewestInactiveVersionsPerPackage: 1, status: "Supported" },
+    capabilities: { canUploadPackages: true, canManageFeeds: true, canReconcile: true, canPrunePackages: true, feedChangesRequireRestart: true, canManageRetentionPolicy: true },
     diagnostics: []
   };
 }
 
+/** As Elsa.Modularity.Api answers. */
 function serverRegistry() {
   return {
-    host: { id: "server", displayName: "Server", runtime: "Elsa.Server", contentRootPath: "/server" },
-    generatedAt: new Date().toISOString(),
-    modules: [{
-      id: "WorkflowsRuntimeApi",
-      displayName: "Workflows Runtime API",
-      surface: "Server",
-      runtime: "Elsa.Server",
-      sourceKind: "cshells-feature",
-      scope: "backend",
-      version: "",
-      status: "available",
-      compatibility: "unknown",
-      packageId: null,
-      packageVersion: null,
-      contributions: [],
-      diagnostics: [],
-      manifest: null
-    }],
-    packages: [{
-      id: "Elsa.Samples.Nuplane.Activities",
-      version: "1.0.0",
-      feedName: "local-packages",
-      sourceName: "local-packages",
-      installPath: "/server/packages/Elsa.Samples.Nuplane.Activities/1.0.0",
-      manifest: {
-        kind: "elsa-package",
-        path: "/server/packages/Elsa.Samples.Nuplane.Activities/1.0.0/elsa-package.json",
-        content: {
-          schemaVersion: "1.0",
-          package: { id: "Elsa.Samples.Nuplane.Activities", version: "1.0.0" }
-        },
-        text: null
-      },
-      dependencies: [{ id: "Elsa.Activities.Design.Core", versionRange: "[1.0.0, )", group: "net10.0", source: "nuspec" }]
-    }],
-    dropFolderPackages: [{
-      fileName: "Elsa.Samples.Nuplane.Activities.1.0.0.nupkg",
-      path: "/server/packages/Elsa.Samples.Nuplane.Activities.1.0.0.nupkg",
-      size: 4096,
-      lastWriteTimeUtc: new Date().toISOString()
-    }],
-    feeds: [{
-      name: "local-packages",
-      directoryPath: "packages",
-      serviceIndex: null,
-      includeAll: true,
-      includePatterns: ["*"],
-      directory: { watch: true, debounceWindow: "00:00:01" }
-    }],
+    host: { id: "server", displayName: "Server", runtime: "Elsa.Workbench", contentRootPath: "/server" }, generatedAt: "2026-01-01T00:00:00Z",
+    modules: [
+      { id: "Elsa.Workbench", displayName: "Elsa.Workbench", packageId: "Elsa.Workbench", version: "", sourceKind: "server", feedName: "", sourceName: "", installPath: "", status: "loaded", compatibility: "compatible", manifest: null, dependencies: [], features: [], diagnostics: [] },
+      { id: "Acme.Activities@1.2.3", displayName: "Acme.Activities", packageId: "Acme.Activities", version: "1.2.3", sourceKind: "package", feedName: "acme", sourceName: "Acme feed", installPath: "/packages/acme", status: "loaded", compatibility: "warning", manifest: null,
+        dependencies: [{ id: "Acme.Core", versionRange: "[1.0.0, )", group: "net10.0", source: "nuspec" }],
+        features: [{ id: "SendMail", displayName: "Send mail", enabled: true, diagnostics: [] }],
+        diagnostics: [{ source: "Acme.Activities", status: "warning", reason: "Package manifest not found." }] }
+    ],
+    dropFolderPackages: [], feeds: [feed("Acme feed")],
     retentionPolicy: { retainLastNVersions: 3, retainYoungerThanDays: 30, mode: "Automatic", protectLastKnownGood: true },
     capabilities: { canUploadPackages: true, canManageFeeds: true, canReconcile: true, canPrunePackages: true, feedChangesRequireRestart: true },
     diagnostics: []
   };
-}
-
-function workbenchRegistry(includeNuplanePackage: boolean, includeDuplicatePackageMetadata = false) {
-  const builtIn = {
-    id: "Elsa.Workbench",
-    displayName: "Elsa.Workbench",
-    packageId: "Elsa.Workbench",
-    version: "",
-    sourceKind: "server",
-    feedName: "",
-    sourceName: "",
-    installPath: "",
-    status: "loaded",
-    compatibility: "compatible",
-    manifest: null,
-    dependencies: [],
-    features: [{
-      id: "WorkflowsRuntimeApi",
-      displayName: "Workflow Runtime",
-      enabled: true,
-      sourceKind: "cshells-feature",
-      diagnostics: []
-    }],
-    diagnostics: []
-  };
-  const nuplanePackage = {
-    id: "Elsa.Samples.Nuplane.Activities@1.2.3",
-    displayName: "Elsa.Samples.Nuplane.Activities",
-    packageId: "Elsa.Samples.Nuplane.Activities",
-    version: "1.2.3",
-    sourceKind: "package",
-    feedName: "local-packages",
-    sourceName: "local-packages",
-    installPath: "/server/packages/Elsa.Samples.Nuplane.Activities/1.2.3",
-    status: "loaded",
-    compatibility: "compatible",
-    manifest: {
-      kind: "elsa-package",
-      path: "/server/packages/Elsa.Samples.Nuplane.Activities/1.2.3/elsa-package.json",
-      content: { package: { id: "Elsa.Samples.Nuplane.Activities", version: "1.2.3" } },
-      text: null
-    },
-    dependencies: [{ id: "Elsa.Activities.Design.Core", versionRange: "[1.0.0, )", group: "net10.0", source: "nuspec" }],
-    features: [{
-      id: "NuplaneActivities",
-      displayName: "Nuplane Activities",
-      enabled: true,
-      sourceKind: "nuplane-feature",
-      diagnostics: includeDuplicatePackageMetadata
-        ? [
-            { source: "", status: "failed", reason: "Feature load failed" },
-            { source: "NuplaneActivities", status: "warning", reason: "Experimental feature warning" }
-          ]
-        : []
-    }],
-    diagnostics: includeDuplicatePackageMetadata
-      ? [{ source: "NuplaneActivities", status: "failed", reason: "Feature load failed" }]
-      : []
-  };
-
-  const registry = {
-    host: { id: "server", displayName: "Server", runtime: "Elsa.Workbench", contentRootPath: "/server" },
-    generatedAt: new Date().toISOString(),
-    modules: includeNuplanePackage ? [builtIn, nuplanePackage] : [builtIn],
-    dropFolderPackages: [],
-    feeds: [{
-      name: "local-packages",
-      directoryPath: "packages",
-      serviceIndex: null,
-      includeAll: true,
-      includePatterns: ["*"],
-      directory: { watch: true, debounceWindow: "00:00:01" }
-    }],
-    retentionPolicy: { retainLastNVersions: 3, retainYoungerThanDays: 30, mode: "Automatic", protectLastKnownGood: true },
-    capabilities: { canUploadPackages: true, canManageFeeds: true, canReconcile: true, canPrunePackages: true, feedChangesRequireRestart: true },
-    diagnostics: []
-  };
-
-  if (includeDuplicatePackageMetadata) {
-    return {
-      ...registry,
-      packages: [{
-        id: "Elsa.Samples.Nuplane.Activities",
-        version: "1.2.3",
-        feedName: "",
-        sourceName: "",
-        installPath: "",
-        manifest: { kind: "elsa-package", path: "", content: null, text: null },
-        dependencies: []
-      }]
-    };
-  }
-
-  return registry;
-}
-
-async function renderModuleManagementPage(api: ElsaStudioModuleApi, hostId: "studio" | "server" | null = "studio") {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-
-  flushSync(() => {
-    root.render(withQueryClient(<ModuleManagementPage api={api} />));
-  });
-  await flushPromises();
-  if (hostId) {
-    selectHostTab(container, hostId);
-    await flushPromises();
-  }
-
-  return {
-    container,
-    unmount: async () => {
-      flushSync(() => root.unmount());
-      container.remove();
-    }
-  };
-}
-
-async function renderPackageFeedsPage(api: ElsaStudioModuleApi, hostId: "studio" | "server" | null = "studio") {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-
-  flushSync(() => {
-    root.render(withQueryClient(<PackageFeedsPage api={api} />));
-  });
-  await flushPromises();
-  if (hostId) {
-    selectHostTab(container, hostId);
-    await flushPromises();
-  }
-
-  return {
-    container,
-    unmount: async () => {
-      flushSync(() => root.unmount());
-      container.remove();
-    }
-  };
-}
-
-// The pages default to the Server host; most cases here exercise the Studio registry, so select it explicitly.
-function selectHostTab(container: Element, hostId: "studio" | "server") {
-  const tab = container.querySelector<HTMLButtonElement>(`[aria-label='Hosts'] [data-tab-id='${hostId}']`);
-  flushSync(() => tab!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-}
-
-async function flushAnimationFrame() {
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-}
-
-async function flushPromises() {
-  // TanStack Query settles across several microtask/render cycles (queryFn resolve → cache commit →
-  // re-render), so flush a handful of macrotasks to let the registry queries reach their terminal state.
-  for (let i = 0; i < 5; i++) {
-    await new Promise(resolve => setTimeout(resolve, 0));
-  }
-}
-
-function assertLinkedPanels(container: Element) {
-  const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-  expect(tabs.length).toBeGreaterThan(0);
-  const ids = Array.from(container.querySelectorAll('[id]'), element => element.id);
-  expect(new Set(ids).size).toBe(ids.length);
-  for (const tab of tabs) {
-    const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
-    expect(panel, `Panel for ${tab.textContent}`).not.toBeNull();
-    expect(panel?.getAttribute("role")).toBe("tabpanel");
-    expect(panel?.getAttribute("aria-labelledby")).toBe(tab.id);
-    expect(panel?.hidden).toBe(tab.getAttribute("aria-selected") !== "true");
-  }
-}
-
-// Preserve the generic HTTP contract by parsing fixture JSON through the normal transport.
-function stubGetJson(baseUrl: string, read: (url: string) => Promise<unknown>) {
-  return createHttpClient(baseUrl, {
-    fetch: async input => Response.json(await read(new URL(String(input)).pathname))
-  }).getJson;
 }

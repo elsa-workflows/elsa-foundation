@@ -183,6 +183,7 @@ another way passes the same props.
 | `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. |
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
 | `selection` | Acting on several items at once, such as deleting them. `actions` are the buttons shown while items are selected. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
+| `empty` | What the user sees when nothing exists yet. The title defaults to "No … yet"; give your own only when the list is empty for another reason, such as a server that is not connected. |
 | `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |
 | `notice` | Feedback on the last action on an item, above the list. The page scrolls to it when it appears, so name the item and leave `notice` out while there is none. Clear it when the next action starts, or a second failure stays out of view. |
@@ -490,6 +491,7 @@ such as Overview in Diagnostics. Feature-area navigation forwards the same field
 so list every permission that gives the page a use, such as read and manage.
 
 Declare an `icon` for every page in a list. It sits in front of the page's name and on its workspace tab.
+A page under Diagnostics also needs a `description`: one sentence that the Diagnostics overview shows with its link.
 
 An area without accessible pages isn't shown, and an area with one page opens that page directly. On a screen of up
 to 1024px, or when the user hides the page list, an area opens its pages over the content. On a phone the areas are
