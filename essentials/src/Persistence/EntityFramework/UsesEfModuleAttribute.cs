@@ -9,7 +9,7 @@ namespace Elsa.Persistence.EntityFramework;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="AllowMultiple"/> because a feature can depend on more than one module:
+/// <see cref="AttributeUsageAttribute.AllowMultiple"/> because a feature can depend on more than one module:
 /// <c>WorkflowsDashboardPortfolioEntityFrameworkCoreFeature</c> reads both <c>RuntimeDbContext</c> and
 /// <c>WorkflowsDesignDbContext</c> while registering migrations for neither. The attribute is carried on the
 /// feature class wherever that class lives — <c>AspNetCoreIdentityEntityFrameworkCoreFeature</c> sits in a

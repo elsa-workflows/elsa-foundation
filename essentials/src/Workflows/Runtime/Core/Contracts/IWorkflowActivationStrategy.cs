@@ -20,8 +20,8 @@ public interface IWorkflowActivationStrategy
     string DisplayName { get; }
 
     /// <summary>
-    /// Whether a start needs a correlation id. Such a start is refused without one, and a workflow that a schedule or an
-    /// HTTP request starts cannot use the strategy, because neither carries one.
+    /// Whether a start needs a correlation id. Such a start is refused without one, and a workflow that a schedule, an
+    /// HTTP request or a standalone trigger starts cannot use the strategy, because none of them carries one.
     /// </summary>
     bool RequiresCorrelationId { get; }
 

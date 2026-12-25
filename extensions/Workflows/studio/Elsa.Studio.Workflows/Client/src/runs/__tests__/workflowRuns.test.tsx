@@ -103,7 +103,8 @@ describe("Runs", () => {
 
   it("offers no health on a host that does not count incidents", async () => {
     links = [pageLink];
-    show();
+    show("?incidentHealth=active");
+    await vi.waitFor(() => expect(lastRequest()).toEqual({ take: "50" }));
     await settled("run-1");
     expect(host.querySelector("[role=tablist]")).toBeNull();
     expect([...host.querySelectorAll("th")].map(header => header.textContent)).not.toContain("Health");

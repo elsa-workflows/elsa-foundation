@@ -17,16 +17,6 @@ namespace Elsa.Activities.Http.Receiving;
 /// body/headers/query through its trigger activity's Result. Resumed instances receive the same model as the
 /// resume input.
 /// </para>
-/// </remarks>
-/// <param name="Path">The endpoint-relative request path (below the configured base path), without leading/trailing slashes.</param>
-/// <param name="Method">The HTTP method (verb) of the request.</param>
-/// <param name="Headers">The request headers, keyed by header name.</param>
-/// <param name="Query">The request query-string values, keyed by parameter name.</param>
-/// <param name="Body">The raw request body as a string, if any.</param>
-/// <param name="RouteData">Route parameters extracted from the matched route template, e.g. <c>{ id = "42" }</c> for <c>orders/{id}</c>; empty when the template has none. Optional on the wire (older payloads deserialize with null; consumers coalesce to empty).</param>
-/// <param name="Form">The form fields of a <c>multipart/form-data</c> or <c>application/x-www-form-urlencoded</c> request, keyed by field name (spec 1247); null when there are none.</param>
-/// <param name="Files">The files of a <c>multipart/form-data</c> request, in request order, each with its bytes inline (spec 1247); null when there are none. A multipart request keeps no raw <see cref="Body"/>, so the bytes are stored once.</param>
-/// <remarks>
 /// <para>
 /// <b>Parsed content is not on the wire.</b> The parsed body is <em>derived</em> at the
 /// <see cref="HttpEndpoint"/> activity from <see cref="Body"/> + the request <c>Content-Type</c> header
@@ -98,18 +88,31 @@ public sealed class HttpRequestModel
         Files = files is { Count: > 0 } ? Array.AsReadOnly(files.ToArray()) : null;
     }
 
+    /// <summary>The endpoint-relative request path (below the configured base path), without leading/trailing slashes.</summary>
     public string Path { get; }
+
+    /// <summary>The HTTP method (verb) of the request.</summary>
     public string Method { get; }
+
+    /// <summary>The request headers, keyed by header name.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Headers { get; }
+
+    /// <summary>The request query-string values, keyed by parameter name.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Query { get; }
+
+    /// <summary>The raw request body as a string, if any. Null for a multipart request, so the bytes of its files are stored once.</summary>
     public string? Body { get; }
+
+    /// <summary>Route parameters extracted from the matched route template, e.g. <c>{ id = "42" }</c> for <c>orders/{id}</c>; empty when the template has none.</summary>
     public IReadOnlyDictionary<string, string> RouteData { get; }
+
+    /// <summary>The form fields of a <c>multipart/form-data</c> or <c>application/x-www-form-urlencoded</c> request, keyed by field name (spec 1247); null when there are none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Form { get; }
 
     /// <summary>
-    /// The uploaded files on the way to the endpoint. The endpoint gives them as its <c>Files</c> result and leaves them
-    /// off its <c>Request</c>, so their bytes are stored once; an author is therefore not offered this member (#6954).
+    /// The uploaded files on the way to the endpoint, in request order, each with its bytes inline; null when there are
+    /// none. The endpoint gives them as its <c>Files</c> result and leaves them off its <c>Request</c>, so their bytes are stored once; an author is therefore not offered this member (#6954).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonShapeIgnore]

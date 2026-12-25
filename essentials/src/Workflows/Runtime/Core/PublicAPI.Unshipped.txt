@@ -4956,6 +4956,7 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase.CancelledBeforeDispatch
 Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase.DispatchCommitted = 1 -> Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase
 Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase.Pending = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase
 Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase.TargetAccepted = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase
+Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase.TargetRefused = 4 -> Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientPhase
 Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientProgress
 Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientProgress.AcceptTarget(Elsa.Workflows.Runtime.Core.Models.RuntimeTargetAcceptanceReceipt! receipt) -> Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientProgress!
 Elsa.Workflows.Runtime.Core.Models.RuntimeRecipientProgress.AttemptCount.get -> int
@@ -5462,6 +5463,7 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlRequest.TriggerId.get ->
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleObservation.FailureCount.init -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlRequest.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlRequest? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlOutcome.AlreadyAccepted = 4 -> Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlOutcome
+Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlOutcome.AlreadyRefused = 5 -> Elsa.Workflows.Runtime.Core.Models.RuntimeIngressControlOutcome
 Elsa.Workflows.Runtime.Core.Models.RuntimeIngressDeliveryQuery.Limit.init -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeIngressReservationPage.Items.init -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeIngressReservationReader
@@ -6120,6 +6122,7 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStartHandoff.CommitPrepare
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStartHandoff.ReadPreparedStartAttemptAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeCommittedRecipientAuthority! authority, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long Generation, bool Disarmed)?>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStartHandoff.TryBindPreparedStartAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeDeliverySourceContext! source, Elsa.Workflows.Runtime.Core.Models.RuntimeCommittedRecipientAuthority! authority, long previousGeneration, string! tenant, string! actorReference, string! issuance, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long?>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStartHandoff.ReconcilePreparedStartAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeDeliverySourceContext! source, Elsa.Workflows.Runtime.Core.Models.RuntimeCommittedRecipientAuthority! authority, long generation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxItem!>
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStartHandoff.RefusePreparedStartAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeDeliverySourceContext! source, Elsa.Workflows.Runtime.Core.Models.RuntimeCommittedRecipientAuthority! authority, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxItem!>
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedStartProof
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedStartProof.Unresolved = 0 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedStartProof
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedStartProof.Accepted = 1 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedStartProof
@@ -6966,6 +6969,7 @@ static readonly Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaimT
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Missing = 1 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Pending = 0 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Ready = 3 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Refused = 4 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.TooLarge = 2 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
 Elsa.Workflows.Runtime.Core.Models.RuntimeIngressWaitCandidate.RuntimeIngressWaitCandidate(string! stimulusType, string! stimulusHash, System.Text.Json.JsonElement? input, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata, Elsa.Primitives.Models.ValueTypeDescriptor? payloadType = null, string? providerId = null) -> void
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.Deconstruct(out string! Id, out string! TenantId, out string! WorkflowExecutionId, out string! InvocationId, out string! ExecutableNodeId, out string! OperationKey, out string! Title, out string? Description, out string? AssigneeId, out string? GroupId, out string? ClaimantId, out System.Collections.Generic.IReadOnlyList<string!>! Actions, out System.Collections.Generic.IReadOnlyList<string!>! OptionalFormActions, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskForm? Form, out System.Text.Json.JsonElement Prefill, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus Status, out long Revision, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskHistory!>! History, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskDecision? Decision) -> void

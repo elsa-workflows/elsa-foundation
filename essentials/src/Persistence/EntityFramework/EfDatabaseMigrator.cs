@@ -6,17 +6,17 @@ namespace Elsa.Persistence.EntityFramework;
 
 /// <summary>
 /// Applies or validates pending migrations after the provider guard.
-/// <see cref="DatabaseFacade.MigrateAsync"/> already takes
+/// <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync"/> already takes
 /// <c>IHistoryRepository.AcquireDatabaseLockAsync</c> (EF 9+). Hosts that call
 /// <c>IMigrator.Migrate</c> or apply pending migrations themselves must take that same lock;
-/// wrapping <see cref="DatabaseFacade.MigrateAsync"/> in a second lock is not required and races. On SQLite, whose lock a killed
+/// wrapping <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync"/> in a second lock is not required and races. On SQLite, whose lock a killed
 /// process leaves behind, it goes through <see cref="EfSqliteMigrationLock"/> instead (#2196).
 /// </summary>
 /// <remarks>
 /// <para>
 /// Under both policies a pending contracting migration whose schema family is not yet finalized at the version its
 /// opt-out names refuses the context's whole pending batch before anything runs, with
-/// <see cref="EfContractingMigrationRefusedException"/>: <see cref="DatabaseFacade.MigrateAsync"/>
+/// <see cref="EfContractingMigrationRefusedException"/>: <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync"/>
 /// cannot apply some of a context's pending migrations and withhold others. Every host's module migrator and the
 /// persistence tool's <c>apply</c> and <c>validate</c> come through here, so none of them can skip the check.
 /// </para>

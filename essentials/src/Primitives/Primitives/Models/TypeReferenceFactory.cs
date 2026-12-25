@@ -14,7 +14,7 @@ public static class TypeReferenceFactory
     /// <see cref="CollectionKind.Dictionary"/>,
     /// else <see cref="CollectionKind.Single"/>) and resolves the element type's alias via
     /// <paramref name="aliasResolver"/>. The element/collection inspection is name-based so it works on
-    /// reflection-only types loaded in a <see cref="System.Reflection.MetadataLoadContext"/>.
+    /// reflection-only types loaded in a <c>MetadataLoadContext</c>.
     /// </summary>
     /// <remarks>
     /// A collection whose element is itself a collection recurses: the result names the nested

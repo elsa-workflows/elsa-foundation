@@ -116,6 +116,17 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimePreparedSt
         }, cancellationToken);
     }
 
+    public async ValueTask<RuntimePostCommitOutboxItem> RefusePreparedStartAsync(RuntimeDeliverySourceContext source,
+        RuntimeCommittedRecipientAuthority authority, CancellationToken cancellationToken = default)
+    {
+        RequirePreparedStarts();
+        return await MutateAsync(source, item =>
+        {
+            var progress = ReadPreparedStart(item, authority).Progress;
+            return progress.IsSettled ? item : SavePreparedStart(item, progress.RefuseTarget());
+        }, cancellationToken);
+    }
+
     private IRuntimePreparedStartAttemptProof RequirePreparedStarts() =>
         preparedStarts ?? throw new NotSupportedException("Prepared start attempt reconciliation is available only in private qualification.");
 

@@ -1,6 +1,6 @@
 import { ActivityIconsFixture } from "./activityIconsFixture";
 import { ActivityInputEvidenceFixture } from "./activityInputEvidenceFixture";
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -24,22 +24,16 @@ import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { Download, ListTree, Package, PackageOpen, Play, Sparkles, Upload } from "lucide-react";
 import { PanelTabList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/PanelTabList";
-import { WorkflowDefinitions } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
-import { useWorkflowDefinitionBrowseSession } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowDefinitionBrowseSession";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
-import { createLocalNotificationStorage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/notificationStorage";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
-import { NotificationCenter } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/NotificationCenter";
 import { useRunDetailLayout } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/useRunDetailLayout";
 import {
   createEndpointContext,
   createNotificationController,
   type StudioActivityDescriptor,
-  type StudioAiContributionApi,
-  type StudioEndpointContext,
   type StudioExpressionDescriptor,
   type StudioExpressionEditorContribution,
   type StudioExpressionToolingClient
@@ -99,10 +93,6 @@ const referenceFixture = secretReferenceFixture || connectionReferenceFixture;
 const lazyBoundaryFixture = searchParams.get("mode") === "lazy-boundary";
 const inputEvidenceFixture = searchParams.get("mode") === "input-evidence";
 const runDetailFixture = searchParams.get("mode") === "run-detail" || inputEvidenceFixture;
-const moveDefinitionsFixture = searchParams.get("mode") === "move-definitions";
-const folderRestructureFixture = searchParams.get("mode") === "folder-restructure";
-const moveDefinitionsFailureFixture = moveDefinitionsFixture && searchParams.get("move") === "failure";
-const moveDefinitionsFolderSourceFixture = moveDefinitionsFixture && searchParams.get("source") === "folder";
 const elsa3ReusableImportFixture = window.location.pathname.startsWith("/workflows/activity-definitions/import-elsa3");
 const activityUpgradeFixture = window.location.pathname.startsWith("/workflows/activity-definitions/upgrades");
 const activityDefinitionsFixture = searchParams.get("mode") === "activity-definitions" ||
@@ -129,10 +119,6 @@ const expressionFieldCount = Math.max(1, Math.min(50, Number(searchParams.get("f
 const referenceJavaScriptExpression = `formatTotal(total)${" + total".repeat(248)}`;
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-function DirectWorkflowDefinitions({ context, ai }: { context: StudioEndpointContext; ai: StudioAiContributionApi }) {
-  const session = useWorkflowDefinitionBrowseSession(context);
-  return <WorkflowDefinitions context={context} ai={ai} onOpen={() => undefined} session={session} />;
-}
 const endpointContext = createEndpointContext(window.location.origin);
 
 const DeferredWorkflowPanel = lazy(() => new Promise<{ default: React.ComponentType }>(resolve => {
@@ -1061,250 +1047,6 @@ function LazyBoundaryFixture() {
   );
 }
 
-function MoveDefinitionsFixture() {
-  const [moved, setMoved] = useState(false);
-  // The host owns notifications at runtime; the fixture stands in for it with a localStorage-backed
-  // controller so results survive a page reload the way they do in the real shell.
-  const [notifications] = useState(() => {
-    const controller = createNotificationController({ storage: createLocalNotificationStorage() });
-    controller.setScope("fixture");
-    setNotifications(controller.api);
-    return controller;
-  });
-  const navigateFixture = useCallback((path: string) => window.history.pushState({}, "", path), []);
-  const movedRef = useRef(false);
-  const destinationRef = useRef<string | null | undefined>(undefined);
-  const movedDefinitionIdRef = useRef<string | undefined>(undefined);
-  const folder = useMemo(() => ({ id: "folder-operations", parentId: null, name: "Operations", normalizedName: "operations", createdAt: "", lastModifiedAt: "" }), []);
-  const definition = (id: string, name: string, folderId: string | null = null) => ({
-    id, name, description: "Browser workflow", createdAt: "2026-07-19T00:00:00Z", lastModifiedAt: movedRef.current ? "2026-07-19T00:01:00Z" : "2026-07-19T00:00:00Z",
-    latestVersion: "1.0.0", versionCount: 1, draftId: null, deletedAt: null, folderId
-  });
-  const context = useMemo(() => ({
-    baseUrl: "browser-move-definitions",
-    http: {
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return { capabilities: [{
-          id: "elsa.api.workflow-design", contractVersion: "1", links: [
-            { rel: "workflow-definitions-page", href: "browser/definition-pages" },
-            { rel: "workflow-folders", href: "browser/folders" },
-            { rel: "workflow-definition-folder-move", href: "browser/definition-placement" }
-          ]
-        }] };
-        if (url.startsWith("/browser/folders/folder-operations")) return { folder, ancestors: [] };
-        if (url.startsWith("/browser/folders")) return { items: [folder], nextContinuationToken: null };
-        if (url.startsWith("/browser/definition-pages")) {
-          (window as Window & { capabilityRequests?: string[] }).capabilityRequests = [
-            ...((window as Window & { capabilityRequests?: string[] }).capabilityRequests ?? []),
-            url
-          ];
-          const query = new URL(url, window.location.origin).searchParams;
-          const folderId = query.get("folderId");
-          const unfiled = query.get("unfiled") === "true";
-          const next = query.get("continuationToken");
-          const movedId = movedDefinitionIdRef.current ?? "definition-browser";
-          const movedName = movedId === "folder-definition-2" ? "Moved folder workflow" : "Moved workflow";
-          if (folderId && moveDefinitionsFolderSourceFixture) {
-            if (movedRef.current) return {
-              items: [
-                definition("folder-definition-1", "Folder remaining workflow", folder.id),
-                ...(destinationRef.current === folderId ? [definition(movedId, movedName, folder.id)] : [])
-              ],
-              nextContinuationToken: null
-            };
-            return next
-              ? { items: [definition("folder-definition-2", "Folder page 2 workflow", folder.id)], nextContinuationToken: null }
-              : { items: [definition("folder-definition-1", "Folder page 1 workflow", folder.id)], nextContinuationToken: "folder-page-2" };
-          }
-          if (folderId) return { items: destinationRef.current === folderId ? [definition(movedId, movedName, folderId)] : [], nextContinuationToken: null };
-          if (unfiled) return { items: destinationRef.current === null ? [definition(movedId, movedName)] : [], nextContinuationToken: null };
-          if (movedRef.current) return { items: [definition(movedId, movedName)], nextContinuationToken: null };
-          return next ? { items: [definition("definition-2", "Second page workflow")], nextContinuationToken: null } : { items: [definition("definition-1", "First page workflow")], nextContinuationToken: "page-2" };
-        }
-        throw new Error(`Unexpected browser fixture request: ${url}`);
-      },
-      postJson: async (url: string, body: unknown) => {
-        (window as Window & { moveRequests?: unknown[] }).moveRequests = [...((window as Window & { moveRequests?: unknown[] }).moveRequests ?? []), { url, body }];
-        if (moveDefinitionsFailureFixture) throw new Error("Destination is currently unavailable.");
-        const placement = body as { definitionIds: string[]; folderId: string | null };
-        movedDefinitionIdRef.current = placement.definitionIds[0];
-        destinationRef.current = placement.folderId;
-        movedRef.current = true;
-        setMoved(true);
-        return {};
-      }
-    }
-  }) as unknown as StudioEndpointContext, [folder]);
-  const ai = useMemo(() => ({ promptActions: { list: () => [] }, dispatchPrompt: () => undefined }) as unknown as StudioAiContributionApi, []);
-
-  return <main className="wf-editor browser-fixture" data-moved={moved}>
-    <h1>Workflow definitions</h1>
-    <NotificationCenter controller={notifications} navigate={navigateFixture} />
-    <DirectWorkflowDefinitions context={context} ai={ai} />
-    <ToastHost controller={notifications} navigate={navigateFixture} />
-  </main>;
-}
-
-function FolderRestructureFixture() {
-  const [notifications] = useState(() => {
-    const controller = createNotificationController();
-    setNotifications(controller.api);
-    return controller;
-  });
-  const [, setRevision] = useState(0);
-  const foldersRef = useRef([
-    { id: "folder-platform", parentId: null as string | null, name: "Platform", normalizedName: "platform", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-operations", parentId: "folder-platform" as string | null, name: "Operations", normalizedName: "operations", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-descendant", parentId: "folder-operations" as string | null, name: "Private descendant", normalizedName: "private descendant", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-archive", parentId: null as string | null, name: "Archive", normalizedName: "archive", createdAt: "", lastModifiedAt: "" },
-    { id: "folder-empty", parentId: "folder-archive" as string | null, name: "Empty folder", normalizedName: "empty folder", createdAt: "", lastModifiedAt: "" }
-  ]);
-  const capabilityAbsent = searchParams.get("capabilities") === "absent";
-  const folderCapabilityAbsent = searchParams.get("capabilities") === "folders-absent";
-  const continuationPaging = searchParams.get("paging") === "continuation";
-  const rejectedOperation = searchParams.get("failure");
-  const definition = useCallback((id: string, name: string, folderId: string | null = null, folderBreadcrumb?: { id: string; name: string }[]) => ({
-    id, name, description: "Browser workflow", createdAt: "2026-07-19T00:00:00Z", lastModifiedAt: "2026-07-19T00:00:00Z",
-    latestVersion: "1.0.0", versionCount: 1, draftId: null, deletedAt: null, folderId, ...(folderBreadcrumb ? { folderBreadcrumb } : {})
-  }), []);
-  const findFolder = useCallback((id: string) => foldersRef.current.find(folder => folder.id === id), []);
-  const ancestorsOf = useCallback((folder: NonNullable<ReturnType<typeof findFolder>>) => {
-    const result: typeof foldersRef.current = [];
-    let parentId = folder.parentId;
-    while (parentId) {
-      const parent = findFolder(parentId);
-      if (!parent) break;
-      result.unshift(parent);
-      parentId = parent.parentId;
-    }
-    return result;
-  }, [findFolder]);
-
-  setDialogs({
-    confirm: async options => {
-      (window as Window & { folderConfirmations?: unknown[] }).folderConfirmations = [
-        ...((window as Window & { folderConfirmations?: unknown[] }).folderConfirmations ?? []),
-        options
-      ];
-      return true;
-    },
-    prompt: async options => {
-      (window as Window & { folderPrompts?: unknown[] }).folderPrompts = [
-        ...((window as Window & { folderPrompts?: unknown[] }).folderPrompts ?? []),
-        options
-      ];
-      return null;
-    },
-    alert: async () => undefined
-  });
-
-  const context = useMemo(() => ({
-    baseUrl: "browser-folder-restructure",
-    http: {
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return { capabilities: [{
-          id: "elsa.api.workflow-design", contractVersion: "1", links: [
-            { rel: "workflow-definitions-page", href: "browser/restructure/definition-pages" },
-            ...(folderCapabilityAbsent ? [] : [
-              { rel: "workflow-folders", href: "browser/restructure/folders" }
-            ]),
-            ...(capabilityAbsent ? [] : [
-              { rel: "workflow-folder-rename", href: "browser/restructure/folders/{folderId}/rename", templated: true },
-              { rel: "workflow-folder-move", href: "browser/restructure/folders/{folderId}/move", templated: true },
-              { rel: "workflow-folder-delete-empty", href: "browser/restructure/folders/{folderId}", templated: true }
-            ])
-          ]
-        }] };
-        if (url.startsWith("/browser/restructure/folders?")) {
-          const query = new URL(url, window.location.origin).searchParams;
-          const parentId = query.get("parentId");
-          if (continuationPaging && !parentId) {
-            return query.get("continuationToken") === "root-next"
-              ? { items: foldersRef.current.filter(folder => folder.id === "folder-archive"), nextContinuationToken: null }
-              : { items: foldersRef.current.filter(folder => folder.id === "folder-platform"), nextContinuationToken: "root-next" };
-          }
-          return { items: foldersRef.current.filter(folder => folder.parentId === parentId), nextContinuationToken: null };
-        }
-        if (url.startsWith("/browser/restructure/folders/")) {
-          const id = decodeURIComponent(url.slice("/browser/restructure/folders/".length));
-          const folder = findFolder(id);
-          return folder ? { folder, ancestors: ancestorsOf(folder) } : null;
-        }
-        if (url.startsWith("/browser/restructure/definition-pages")) {
-          (window as Window & { browseRequests?: string[] }).browseRequests = [
-            ...((window as Window & { browseRequests?: string[] }).browseRequests ?? []),
-            url
-          ];
-          const query = new URL(url, window.location.origin).searchParams;
-          const folderId = query.get("folderId");
-          const searchTerm = (query.get("searchTerm") ?? "").trim().toLowerCase();
-          const items = folderId === "folder-operations"
-            ? [definition("definition-operations", "Operations workflow", folderId)]
-            : folderId === "folder-platform"
-              ? [definition("definition-platform", "Platform workflow", folderId)]
-              : folderId === "folder-archive"
-                ? [definition("definition-archive", "Archive workflow", folderId)]
-                : folderId === "folder-empty"
-                  ? []
-                  : [definition("definition-all", "All workflow", "folder-operations", [
-                    { id: "folder-platform", name: "Platform" },
-                    { id: "folder-operations", name: "Operations" }
-                  ])];
-          const filtered = searchTerm
-            ? items.filter(item => item.name.toLowerCase().includes(searchTerm))
-            : items;
-          return { items: filtered, nextContinuationToken: null };
-        }
-        throw new Error(`Unexpected browser fixture request: ${url}`);
-      },
-      postJson: async (url: string, body: unknown) => {
-        (window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests = [
-          ...((window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests ?? []),
-          { method: "POST", url, body }
-        ];
-        const rename = url.match(/^\/browser\/restructure\/folders\/([^/]+)\/rename$/);
-        if (rename) {
-          if (rejectedOperation === "rename") throw new Error("Rename rejected by the server.");
-          const folder = findFolder(decodeURIComponent(rename[1]));
-          if (folder) {
-            folder.name = (body as { name: string }).name;
-            folder.normalizedName = folder.name.toLocaleLowerCase();
-          }
-          setRevision(current => current + 1);
-          return {};
-        }
-        const move = url.match(/^\/browser\/restructure\/folders\/([^/]+)\/move$/);
-        if (move) {
-          if (rejectedOperation === "move") throw new Error("Move rejected by the server.");
-          const folder = findFolder(decodeURIComponent(move[1]));
-          if (folder) folder.parentId = (body as { parentId: string | null }).parentId;
-          setRevision(current => current + 1);
-          return {};
-        }
-        throw new Error(`Unexpected browser fixture POST: ${url}`);
-      },
-      deleteJson: async (url: string) => {
-        (window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests = [
-          ...((window as Window & { folderMutationRequests?: unknown[] }).folderMutationRequests ?? []),
-          { method: "DELETE", url }
-        ];
-        if (rejectedOperation === "delete") throw new Error("Folder is not empty.");
-        const id = decodeURIComponent(url.slice("/browser/restructure/folders/".length));
-        foldersRef.current = foldersRef.current.filter(folder => folder.id !== id);
-        setRevision(current => current + 1);
-        return {};
-      }
-    }
-  }) as unknown as StudioEndpointContext, [ancestorsOf, capabilityAbsent, continuationPaging, definition, findFolder, folderCapabilityAbsent, rejectedOperation]);
-  const ai = useMemo(() => ({ promptActions: { list: () => [] }, dispatchPrompt: () => undefined }) as unknown as StudioAiContributionApi, []);
-
-  return <main className="wf-editor browser-fixture">
-    <h1>Workflow folders</h1>
-    <DirectWorkflowDefinitions context={context} ai={ai} />
-    <ToastHost controller={notifications} navigate={() => {}} />
-  </main>;
-}
-
 function RunDetailFixture() {
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const layout = useRunDetailLayout({ selectedActivityId });
@@ -1924,7 +1666,7 @@ const root = createRoot(document.getElementById("root")!);
 
 async function renderRequestedFixture() {
   // Toast, bell and sheet styles live in the shared primitives sheet; load it only where they render.
-  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || moveDefinitionsFixture || dictionaryFixture || folderRestructureFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
+  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || dictionaryFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
   if (searchParams.get("mode") === "intrinsic-labels") {
     const { IntrinsicLabelsFixture } = await import("./intrinsicLabelsFixture");
     root.render(<IntrinsicLabelsFixture />);
@@ -1986,16 +1728,6 @@ async function renderRequestedFixture() {
   if (searchParams.get("mode") === "incident-diagnostics") {
     const { IncidentDiagnosticsFixture } = await import("./incidentDiagnosticsFixture");
     root.render(<IncidentDiagnosticsFixture />);
-    return;
-  }
-  if (searchParams.get("mode") === "definition-versions") {
-    const { DefinitionVersionsFixture } = await import("./definitionVersionsFixture");
-    root.render(<DefinitionVersionsFixture />);
-    return;
-  }
-  if (searchParams.get("mode") === "workflow-definition-browse") {
-    const { WorkflowDefinitionBrowseFixture } = await import("./workflowDefinitionBrowseFixture");
-    root.render(<WorkflowDefinitionBrowseFixture />);
     return;
   }
   if (searchParams.get("mode") === "workflow-library") {
@@ -2078,10 +1810,6 @@ async function renderRequestedFixture() {
         ? <RunDetailFixture />
         : lazyBoundaryFixture
           ? <LazyBoundaryFixture />
-          : folderRestructureFixture
-            ? <FolderRestructureFixture />
-            : moveDefinitionsFixture
-              ? <MoveDefinitionsFixture />
               : <Fixture />
   );
 }

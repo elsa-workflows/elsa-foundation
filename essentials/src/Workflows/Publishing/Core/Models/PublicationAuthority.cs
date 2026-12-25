@@ -27,7 +27,7 @@ public sealed record PublicationRecord(
 /// <summary>One publishing request for the shared activation lifecycle.</summary>
 /// <remarks>
 /// The candidate is publishing's journal row; the executable and provenance-bearing source reference are what
-/// <see cref="IWorkflowActivationCoordinator"/> actually needs. Publishing supplies all three and owns none of
+/// activation actually needs. Publishing supplies all three and owns none of
 /// the activation sequence.
 /// </remarks>
 public sealed record PublicationActivationRequest(

@@ -6,7 +6,7 @@ namespace Elsa.Workflows;
 
 /// <summary>
 /// Turns the request of a workflow written in C# into the workflow's inputs: one for each public property, under the key that
-/// <see cref="IWorkflowBuilder{TRequest,TResult}.From{T}"/> reads it by.
+/// <c>IWorkflowBuilder.From</c> reads it by.
 /// </summary>
 public static class WorkflowRequestInputs
 {

@@ -1,4 +1,4 @@
-import React, { lazy, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceTitle } from "@elsa-workflows/studio-sdk";
 import type { StudioContributionAvailability, StudioActivityPropertyEditorContribution, StudioWeaverRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionToolingClient, StudioWorkflowDesignerPanelContribution, StudioWorkflowRunInputEditorContribution, StudioTestStimulusEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowWeaverController } from "./weaver/workflowWeaver";
@@ -6,7 +6,6 @@ import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
 import { updateWorkflowDefinitionIdInUrl } from "./definitions/workflowDefinitionUrl";
 import type { ExpressionToolingCacheIdentity } from "./expressions/expressionToolingClient";
 import type { ExecutableBrowseLocation } from "./executables/WorkflowExecutables";
-import { useWorkflowDefinitionBrowseSession } from "./definitions/workflowDefinitionBrowseSession";
 import { defaultStudioPathNavigation } from "./shared/StudioLink";
 import { upgradePlanPath } from "./activity-upgrades/upgradePaths";
 import { readRunSelection } from "./runs/runSelectionUrl";
@@ -46,9 +45,7 @@ export function WorkflowManagementPage({
 }) {
   const [definitionId, setDefinitionId] = useState(readDefinitionIdFromUrl);
   const [requestedPanel, setRequestedPanel] = useState(readWorkflowEditorPanelFromUrl);
-  const [homeCreateRequestId, setHomeCreateRequestId] = useState<string | null>(null);
-  const homeCreateSequence = useRef(0);
-  const browseSession = useWorkflowDefinitionBrowseSession(context);
+  const [createRequested, setCreateRequested] = useState(false);
   const returnPlanId = useStudioRouteLocation().searchParams.get("returnPlan");
   const backTo = returnPlanId ? { href: upgradePlanPath(returnPlanId), label: "Upgrade plan" } : undefined;
 
@@ -63,18 +60,14 @@ export function WorkflowManagementPage({
       }
       setDefinitionId(selectedDefinitionId);
       setRequestedPanel(selectedDefinitionId && url.searchParams.get("panel") === "artifacts" ? "artifacts" : null);
-      setHomeCreateRequestId(shouldCreate && !selectedDefinitionId
-        ? `home-create-${++homeCreateSequence.current}`
-        : null);
+      setCreateRequested(shouldCreate && !selectedDefinitionId);
     };
     syncFromLocation();
     window.addEventListener("popstate", syncFromLocation);
     return () => window.removeEventListener("popstate", syncFromLocation);
   }, []);
 
-  const acknowledgeHomeCreate = useCallback((requestId: string) => {
-    setHomeCreateRequestId(current => current === requestId ? null : current);
-  }, []);
+  const acknowledgeCreateRequest = useCallback(() => setCreateRequested(false), []);
 
   const openDefinition = useCallback((id: string | null) => {
     const url = updateWorkflowDefinitionIdInUrl(new URL(window.location.href), id);
@@ -84,16 +77,14 @@ export function WorkflowManagementPage({
 
   return definitionId
     ? (
-      <WorkflowLazyBoundary label="workflow designer" backdropOptOut>
+      <WorkflowLazyBoundary key="designer" label="workflow designer" backdropOptOut>
         <WorkflowEditor operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} weaver={weaver} propertyEditors={propertyEditors} expressionEditors={expressionEditors} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} backTo={backTo} onBack={() => backTo ? defaultStudioPathNavigation(backTo.href) : openDefinition(null)} />
       </WorkflowLazyBoundary>
     )
     : (
-      <WorkflowsPageFrame definitions>
-        <WorkflowLazyBoundary label="workflow definitions">
-          <WorkflowDefinitions context={context} ai={ai} weaver={weaver} onOpen={openDefinition} session={browseSession} homeCreateRequestId={homeCreateRequestId} onHomeCreateRequestHandled={acknowledgeHomeCreate} runInputEditors={runInputEditors} />
-        </WorkflowLazyBoundary>
-      </WorkflowsPageFrame>
+      <WorkflowLazyBoundary key="definitions" label="workflow definitions">
+        <WorkflowDefinitions key={context.baseUrl} context={context} ai={ai} weaver={weaver} onOpen={openDefinition} createRequested={createRequested} onCreateRequestHandled={acknowledgeCreateRequest} runInputEditors={runInputEditors} />
+      </WorkflowLazyBoundary>
     );
 }
 
@@ -206,22 +197,10 @@ export function WorkflowInstanceDetailsPage({ context, ai, weaver, expressionEdi
           : "timeline";
 
   return (
-    <WorkflowsPageFrame workbench>
+    <section className="studio-page wf-page wf-page--run-workbench" data-studio-workspace-backdrop="none">
       <WorkflowLazyBoundary label="workflow run">
         <WorkflowInstanceDetailsWorkbench context={context} ai={ai} weaver={weaver} expressionEditors={expressionEditors} incidentRootCauseProviders={incidentRootCauseProviders} workflowExecutionId={workflowExecutionId} initialActivityExecutionId={initialActivityExecutionId} initialInspectorTab={initialInspectorTab} initialReturnTo={initialReturnTo} initialHistorySearch={initialSelection.current.historySearch} initialHistoryNavigation={historyNavigation} navigate={navigate} onRunTitleChange={setRunTitle} />
       </WorkflowLazyBoundary>
-    </WorkflowsPageFrame>
-  );
-}
-
-function WorkflowsPageFrame({ workbench = false, definitions = false, children }: {
-  workbench?: boolean;
-  definitions?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={`studio-page wf-page${workbench ? " wf-page--run-workbench" : ""}${definitions ? " wf-page--definitions" : ""}`} data-studio-workspace-backdrop={workbench ? "none" : undefined}>
-      {children}
     </section>
   );
 }

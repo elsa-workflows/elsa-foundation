@@ -197,7 +197,7 @@ internal static class RuntimeIngressAdmissionValidation
             throw new ArgumentException("Recipient failures require a typed recovery state and sanitized diagnostic code.");
         var delivery = item.SubscriptionDelivery;
         var current = delivery.Progress.SingleOrDefault(progress => progress.RecipientId == id) ?? throw new InvalidDataException("The recipient was not accepted.");
-        if (current.Phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch) return item;
+        if (current.IsSettled) return item;
         return item.WithSubscriptionDelivery(delivery.WithProgress(new RuntimeRecipientProgress(id, current.Phase, current.Seal, current.Receipt,
             checked(current.AttemptCount + 1), retryAt, code, recoveryState) { PreparedStartAttempt = current.PreparedStartAttempt }));
     }

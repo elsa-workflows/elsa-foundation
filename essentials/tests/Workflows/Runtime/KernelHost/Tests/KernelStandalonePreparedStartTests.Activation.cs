@@ -57,13 +57,8 @@ public sealed partial class KernelStandalonePreparedStartTests
     private static async Task RunActivationAsync(bool postgres)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
-        await using var stores = await KernelTestStores.CreateAsync(postgres, deadline.Token);
-        await RunActivationAsync(stores.Provider,
-            stores.FoundationPath, stores.Foundation, stores.Runtime, deadline.Token);
-    }
-
-    private static async Task RunActivationAsync(string provider, string? path, string? foundation, string runtime, CancellationToken token)
-    {
+        var token = deadline.Token;
+        await using var stores = await KernelTestStores.CreateAsync(postgres, token);
         var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         var model = ExecutableOf("standalone-activated-v1", Definition, SetOutput("result", "value", Literal("value", "exact actor")));
         var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
@@ -79,14 +74,14 @@ public sealed partial class KernelStandalonePreparedStartTests
         Dictionary<string, string> actorBySource;
         var recoverableProof = new HidePositiveProof();
 
-        await using (var host = OpenHost(lostObservation: true))
+        await using (var host = OpenActivationHost(stores, clock, recoverableProof))
         {
             await EnablePreparedRuntimeSchemaAsync(host, token);
             await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
             var services = operation.ServiceProvider;
             var publication = await PublishAsync(services, executable, 0, clock.GetUtcNow(), token);
-            await WriteTriggerAsync(services, EventId, "event", new { name = EventId });
-            await WriteTriggerAsync(services, TimerId, "timer", new { interval = "PT1H" });
+            await WriteTriggerAsync(services, EventId, "event", new { name = EventId }, [Definition], clock.GetUtcNow(), token);
+            await WriteTriggerAsync(services, TimerId, "timer", new { interval = "PT1H" }, [Definition], clock.GetUtcNow(), token);
             var shell = host.Services.GetRequiredService<KernelShellRuntime>();
             await shell.StartAsync(token);
             try
@@ -134,7 +129,7 @@ public sealed partial class KernelStandalonePreparedStartTests
         }
 
         clock.Advance(TimeSpan.FromMinutes(2));
-        await using (var host = OpenHost(lostObservation: false))
+        await using (var host = OpenActivationHost(stores, clock))
         {
             await EnablePreparedRuntimeSchemaAsync(host, token);
             var shell = host.Services.GetRequiredService<KernelShellRuntime>();
@@ -182,79 +177,87 @@ public sealed partial class KernelStandalonePreparedStartTests
             }
             finally { await StopAsync(shell); }
         }
+    }
 
-        WebApplication OpenHost(bool lostObservation)
+    private static WebApplication OpenActivationHost(KernelTestStores stores, TimeProvider clock, HidePositiveProof? lostObservation = null,
+        LoseFirstRefusal? lostRefusal = null)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        var services = builder.Services;
+        services.AddAuthentication(DeliveryAuth).AddScheme<AuthenticationSchemeOptions, DeliveryAuthentication>(DeliveryAuth, _ => { });
+        services.AddFoundationIdentityAbstractions(options =>
+            options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { DeliveryAuth });
+        services.AddSingleton<IPermissionResourceHandler, DenyFixtureRun>();
+        services.AddAuthorization();
+        services.AddSingleton(clock);
+        new EventsFeature().ConfigureServices(services);
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        WorkflowPublicationDefaults.Add(services);
+        new RuntimeArtifactsEntityFrameworkCoreFeature
         {
-            var builder = WebApplication.CreateBuilder();
-            builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
-            builder.Logging.SetMinimumLevel(LogLevel.Warning);
-            var services = builder.Services;
-            services.AddAuthentication(DeliveryAuth).AddScheme<AuthenticationSchemeOptions, DeliveryAuthentication>(DeliveryAuth, _ => { });
-            services.AddFoundationIdentityAbstractions(options =>
-                options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { DeliveryAuth });
-            services.AddSingleton<IPermissionResourceHandler, DenyFixtureRun>();
-            services.AddAuthorization();
-            services.AddSingleton<TimeProvider>(clock);
-            new EventsFeature().ConfigureServices(services);
-            new ActivitiesPrimitivesFeature().ConfigureServices(services);
-            WorkflowPublicationDefaults.Add(services);
-            new RuntimeArtifactsEntityFrameworkCoreFeature
-            {
-                Provider = provider, ConnectionString = runtime, RecoveryContinuationSigningKey = new string('r', 32)
-            }.ConfigureServices(services);
-            new RuntimePublicationEntityFrameworkCoreFeature().ConfigureServices(services);
-            new RuntimePreparedStandaloneEntityFrameworkCoreFeature().ConfigureServices(services);
-            new WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature().ConfigureServices(services);
-            new PreparedStandaloneScheduleTriggersFeature().ConfigureServices(services);
-            services.AddStandaloneTriggerIngress<FixtureEvent>(new("event", 1, EventFamily, EventSchema));
-            services.AddScoped<IStandaloneTriggerSourceContext<FixtureEvent>, EventContext>();
-            var hosting = new WorkflowsRuntimeKernelHostingFeature
-            {
-                Provider = provider, SqlitePath = path, PostgresConnectionString = foundation, PreparedStandaloneStarts = true
-            };
-            hosting.ConfigureServices(services);
-            hosting.PostConfigureServices(services);
-            var kernel = new WorkflowsRuntimeKernelFeature();
-            kernel.ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
-            kernel.PostConfigureServices(services);
-            var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
-            retainedApi.ConfigureServices(services);
-            retainedApi.PostConfigureServices(services);
-            var api = new StandaloneTriggersApiFeature();
-            api.ConfigureServices(services);
-            api.PostConfigureServices(services);
-            if (lostObservation)
-            {
-                var descriptor = services.Single(item => item.ServiceType == typeof(IRuntimePreparedStartAttemptProof));
-                services.Remove(descriptor);
-                services.AddScoped<IRuntimePreparedStartAttemptProof>(sp =>
-                    recoverableProof.Wrap((IRuntimePreparedStartAttemptProof)descriptor.ImplementationFactory!(sp)));
-            }
-            var app = builder.Build();
-            app.UseAuthentication();
-            app.UseAuthorization();
-            app.Use((context, next) =>
-            {
-                context.RequestServices.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(Persistence));
-                return next(context);
-            });
-            api.MapEndpoints(app, app.Environment);
-            return app;
+            Provider = stores.Provider, ConnectionString = stores.Runtime, RecoveryContinuationSigningKey = new string('r', 32)
+        }.ConfigureServices(services);
+        new RuntimePublicationEntityFrameworkCoreFeature().ConfigureServices(services);
+        new RuntimePreparedStandaloneEntityFrameworkCoreFeature().ConfigureServices(services);
+        new WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature().ConfigureServices(services);
+        new PreparedStandaloneScheduleTriggersFeature().ConfigureServices(services);
+        services.AddStandaloneTriggerIngress<FixtureEvent>(new("event", 1, EventFamily, EventSchema));
+        services.AddScoped<IStandaloneTriggerSourceContext<FixtureEvent>, EventContext>();
+        var hosting = new WorkflowsRuntimeKernelHostingFeature
+        {
+            Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation, PreparedStandaloneStarts = true
+        };
+        hosting.ConfigureServices(services);
+        hosting.PostConfigureServices(services);
+        var kernel = new WorkflowsRuntimeKernelFeature();
+        kernel.ConfigureServices(services);
+        Compiled.RegisterFixtureActivities(services);
+        kernel.PostConfigureServices(services);
+        var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
+        retainedApi.ConfigureServices(services);
+        retainedApi.PostConfigureServices(services);
+        var api = new StandaloneTriggersApiFeature();
+        api.ConfigureServices(services);
+        api.PostConfigureServices(services);
+        if (lostObservation is not null)
+        {
+            var descriptor = services.Single(item => item.ServiceType == typeof(IRuntimePreparedStartAttemptProof));
+            services.Remove(descriptor);
+            services.AddScoped<IRuntimePreparedStartAttemptProof>(sp =>
+                lostObservation.Wrap((IRuntimePreparedStartAttemptProof)descriptor.ImplementationFactory!(sp)));
         }
+        if (lostRefusal is not null)
+        {
+            var descriptor = services.Single(item => item.ServiceType == typeof(IRuntimeIngressDeliveryStore));
+            services.Remove(descriptor);
+            services.AddScoped(sp => lostRefusal.Wrap((IRuntimeIngressDeliveryStore)(descriptor.ImplementationFactory?.Invoke(sp)
+                ?? ActivatorUtilities.CreateInstance(sp, descriptor.ImplementationType!))));
+        }
+        var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.Use((context, next) =>
+        {
+            context.RequestServices.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(Persistence));
+            return next(context);
+        });
+        api.MapEndpoints(app, app.Environment);
+        return app;
+    }
 
-        async Task WriteTriggerAsync<T>(IServiceProvider services, string id, string type, T configuration)
-        {
-            var now = clock.GetUtcNow();
-            var origin = new TriggerManagementOrigin(TriggerManagementKind.Studio);
-            var trigger = new StandaloneTrigger(id, id, type, 1, JsonSerializer.SerializeToElement(configuration), 1, 1, 1,
-                TriggerDesiredState.Enabled, origin, now, now, "qualification", tenantId: Persistence.Value);
-            var subscription = new TriggerSubscription(id + "-subscription", id, Definition, KernelServing.DefaultSlotName, "native",
-                1, 1, true, [], origin, new(id + "-grant", id, id + "-subscription", Definition, KernelServing.DefaultSlotName,
-                    "native", type, 1, TriggerGrantStatus.Granted, "qualification", now));
-            await services.GetRequiredService<IStandaloneTriggerStore>().WriteAsync(DeliveryScope,
-                new(id + "-create", id + "-create", "qualification", null, trigger, [subscription]), token);
-        }
+    private static async Task WriteTriggerAsync<T>(IServiceProvider services, string id, string type, T configuration,
+        string[] definitions, DateTimeOffset now, CancellationToken token)
+    {
+        var origin = new TriggerManagementOrigin(TriggerManagementKind.Studio);
+        var trigger = new StandaloneTrigger(id, id, type, 1, JsonSerializer.SerializeToElement(configuration), 1, 1, 1,
+            TriggerDesiredState.Enabled, origin, now, now, "qualification", tenantId: Persistence.Value);
+        var subscriptions = definitions.Select(definition => new TriggerSubscription(id + "-" + definition, id, definition, KernelServing.DefaultSlotName,
+            "native", 1, 1, true, [], origin, new(id + "-grant-" + definition, id, id + "-" + definition, definition, KernelServing.DefaultSlotName,
+                "native", type, 1, TriggerGrantStatus.Granted, "qualification", now))).ToArray();
+        await services.GetRequiredService<IStandaloneTriggerStore>().WriteAsync(DeliveryScope,
+            new(id + "-create", id + "-create", "qualification", null, trigger, subscriptions), token);
     }
 
     private static ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(IServiceProvider services, CancellationToken token, int limit = 10) =>

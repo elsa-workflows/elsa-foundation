@@ -137,7 +137,10 @@ internal sealed class TriggerDeliveryOperations(IStandaloneTriggerStore resource
             var slotName = SlotName(recipient);
             var readable = slotName is not null && await access.HasAsync("workflows/runtime:read", new TriggerTargetResource(recipient.LogicalDefinitionId, slotName), ct);
             var findings = new List<TriggerFinding>();
-            if (progress.LastFailureCode is { } failure) findings.Add(new(SafeCode(failure), "Recipient recovery requires attention."));
+            if (progress.LastFailureCode is { } failure)
+                findings.Add(new(SafeCode(failure), progress.Phase == RuntimeRecipientPhase.TargetRefused
+                    ? "The workflow's activation strategy allows one active run, and one was active. This start is not repeated."
+                    : "Recipient recovery requires attention."));
             TriggerExecutionReference? execution = null; string? currentVersion = null; string? targetDisplayName = null;
             if (readable)
             {
@@ -151,6 +154,7 @@ internal sealed class TriggerDeliveryOperations(IStandaloneTriggerStore resource
             {
                 RuntimeRecipientPhase.Pending => "NotDispatched", RuntimeRecipientPhase.DispatchCommitted => "DispatchCommitted",
                 RuntimeRecipientPhase.CancelledBeforeDispatch => "Cancelled", RuntimeRecipientPhase.TargetAccepted => "Started",
+                RuntimeRecipientPhase.TargetRefused => "Refused",
                 _ => "AdmissionUnknown"
             };
             recipients.Add(new(recipient.RecipientId, RuntimeIngressInspection.RecipientRevision(progress), recipient.SubscriptionId,

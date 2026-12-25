@@ -87,7 +87,7 @@ public sealed record EngineStoreAccess(IIngress Ingress, IActorReads Reads, IAct
 public interface IEngineOwner : IHostedService, IAsyncDisposable
 {
     /// <summary>
-    /// Runs the job of a <see cref="JobOffer"/> on this host, unless the offer was used before or ended. Returns when the attempt is over,
+    /// Runs the job of a <see cref="Kernel.Durable.JobOffer"/> on this host, unless the offer was used before or ended. Returns when the attempt is over,
     /// whatever its result. Fails without using the offer when this host cannot run the job.
     /// </summary>
     /// <param name="abandon">Gives the job back, so that it is offered again.</param>

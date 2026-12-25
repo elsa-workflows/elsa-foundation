@@ -599,59 +599,9 @@
   background: color-mix(in srgb, var(--wf-danger) 18%, transparent);
 }
 
-.wf-status-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 14px 18px 0;
-  border: 1px solid color-mix(in srgb, var(--wf-success) 35%, var(--wf-border));
-  border-radius: var(--wf-radius);
-  background: var(--wf-success-soft);
-  color: var(--studio-success-fg);
-  font-size: var(--studio-body-size);
-  padding: 10px 12px;
-}
-
 .wf-alert.compact {
   margin: 0;
   padding: 8px 10px;
-}
-
-.wf-selection-bar {
-  display: flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 14px 18px 0;
-  border: 1px solid color-mix(in srgb, var(--wf-accent) 38%, var(--wf-border));
-  border-radius: var(--wf-radius-md);
-  background: var(--wf-accent-soft);
-  color: var(--wf-text);
-  font-size: var(--studio-body-size);
-  padding: 8px 10px;
-}
-
-.wf-selection-bar span {
-  font-weight: var(--studio-title-weight, 700);
-}
-
-.wf-selection-bar button {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-  color: var(--wf-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--studio-label-size);
-  padding: 0 8px;
-}
-
-.wf-selection-bar button:hover {
-  background: var(--wf-panel-muted);
 }
 
 .wf-filter-chip {
@@ -664,24 +614,6 @@
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
   padding: 0 9px;
-}
-
-.wf-grid {
-  display: grid;
-  overflow: hidden;
-}
-
-.wf-grid-head,
-.wf-grid-row {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 120px 150px 190px minmax(0, auto);
-  align-items: start;
-  gap: 12px;
-  text-align: left;
-}
-
-.wf-grid-row {
-  cursor: pointer;
 }
 
 .wf-instance-workbench {
@@ -1709,37 +1641,6 @@
   outline-offset: 2px;
 }
 
-.wf-row-select {
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  align-items: center;
-  justify-content: center;
-}
-
-.wf-row-select input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--wf-accent);
-  cursor: pointer;
-}
-
-.wf-grid-row strong,
-.wf-grid-row small {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-grid-row small {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  margin-top: 2px;
-}
-
 .wf-artifact-cell,
 .wf-source-cell {
   display: grid;
@@ -1867,62 +1768,6 @@
 
 .wf-row-actions button.danger:disabled {
   border-color: var(--wf-border);
-}
-
-.wf-pagination {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: -4px 18px 14px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius-md);
-  background: var(--wf-panel);
-  color: var(--wf-muted-text);
-  font-size: var(--studio-body-size);
-  padding: 8px 10px;
-}
-
-.wf-pagination-summary {
-  color: var(--wf-text);
-  font-weight: 600;
-}
-
-.wf-page-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.wf-page-controls button {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-  color: var(--wf-text);
-  cursor: pointer;
-  font: inherit;
-  padding: 0 9px;
-  white-space: nowrap;
-}
-
-.wf-page-controls button:hover:not(:disabled) {
-  background: var(--wf-panel-muted);
-}
-
-.wf-page-controls button:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.wf-page-controls span {
-  min-width: 86px;
-  text-align: center;
-  white-space: nowrap;
 }
 
 .wf-dialog-backdrop {
@@ -5504,20 +5349,6 @@ button.wf-reference-select {
     grid-template-columns: 1fr;
   }
 
-  .wf-grid-head,
-  .wf-grid-row {
-    grid-template-columns: 32px minmax(160px, 1fr) minmax(150px, auto);
-  }
-
-  .wf-grid-head > span:nth-child(3),
-  .wf-grid-head > span:nth-child(4),
-  .wf-grid-head > span:nth-child(5),
-  .wf-grid-row > span:nth-child(3),
-  .wf-grid-row > span:nth-child(4),
-  .wf-grid-row > span:nth-child(5) {
-    display: none;
-  }
-
   .wf-editor-body {
     grid-template-columns:
       var(--wf-palette-width, 180px)
@@ -5547,17 +5378,6 @@ button.wf-reference-select {
     flex-wrap: wrap;
   }
 
-}
-
-@media (max-width: 700px) {
-  .wf-pagination {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .wf-page-controls {
-    justify-content: space-between;
-  }
 }
 
 /* ------------------------------------------------------------------ *
@@ -5702,10 +5522,6 @@ button.wf-reference-select {
   line-height: 1.5;
 }
 
-/* Layered depth on list/summary containers (closer to Elsa 3's ring + shadow). */
-.wf-pagination {
-  box-shadow: var(--wf-shadow-sm);
-}
 
 /* Respect users who prefer reduced motion. Scoped to the module so it stays a
    good host citizen rather than imposing a global !important reset. */

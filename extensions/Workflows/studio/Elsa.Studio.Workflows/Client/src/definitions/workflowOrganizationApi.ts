@@ -1,7 +1,6 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowFolder } from "../workflow-model/workflowTypes";
 import { capabilityIds, resolveCapabilityLink } from "../shared/capabilities";
-export { workflowOrganizationSupport } from "./workflowOrganizationCapabilities";
 
 export interface WorkflowOrganizationPermissions {
   canAssignTags?: boolean;

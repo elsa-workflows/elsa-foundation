@@ -29,6 +29,8 @@ internal sealed class KernelStandaloneRequestResponseReader(PersistenceScope per
             throw new NotSupportedException("The selected standalone request has unqualified ordinary wait recipients.");
         if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch)
             return new(RuntimeStandaloneResponseState.Missing);
+        if (progress.Phase == RuntimeRecipientPhase.TargetRefused)
+            return new(RuntimeStandaloneResponseState.Refused);
         if (item.Status == RuntimePostCommitOutboxStatus.FailedFinal &&
             progress is { Phase: RuntimeRecipientPhase.Pending, RecoveryState: RuntimeRecipientRecoveryState.BlockedCapability,
                 LastFailureCode: { } failure } && failure == requests.WaitAuthorityConflictCode)

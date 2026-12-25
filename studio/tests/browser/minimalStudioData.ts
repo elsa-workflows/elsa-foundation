@@ -1,5 +1,4 @@
 export const minimalWorkflowNames = ["Order fulfillment", "Customer onboarding", "Invoice approval", "Inventory sync", "Daily reporting", "Return processing"];
-export const minimalWorkflowDescriptions = ["Process new customer orders", "Welcome and provision new accounts", "Review invoices before payment", "Synchronize stock across channels", "Prepare the daily operations summary", "Coordinate returns and refunds"];
 
 export const minimalLogEntries = [
   "Request received", "Order validation completed", "Inventory reserved", "Confirmation sent", "Workflow run completed", "Run inspection opened", "Retry scheduled after temporary failure", "Request received"
