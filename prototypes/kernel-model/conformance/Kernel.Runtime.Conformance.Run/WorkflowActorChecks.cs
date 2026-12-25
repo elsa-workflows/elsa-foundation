@@ -105,6 +105,7 @@ internal static class WorkflowActorChecks
         public string Key => "job";
         public string AttemptId => "e803";
         public int AttemptNumber => 1;
+        public int FailedAttempts => 0;
         public long? Deadline => 100;
     }
 

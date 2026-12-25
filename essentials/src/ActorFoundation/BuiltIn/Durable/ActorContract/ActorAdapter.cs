@@ -669,6 +669,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         public string? Arguments => job.Arguments;
         public string AttemptId => job.AttemptId ?? throw new InvalidOperationException("A job execution needs an attempt.");
         public int AttemptNumber => job.AttemptNumber;
+        public int FailedAttempts => job.FailedAttempts;
         public long? Deadline => job.Deadline;
     }
 }

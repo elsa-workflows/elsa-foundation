@@ -2109,11 +2109,19 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
+                    b.Property<long?>("AvailableAt")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("Deadline")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("EnteredAt")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("FailedAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("JobKey")
                         .IsRequired()
@@ -2139,6 +2147,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("nvarchar(max)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<string>("Pool")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasDefaultValue("default")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<byte[]>("ReceiptResult")
                         .HasColumnType("varbinary(max)");
 
@@ -2161,7 +2177,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex(new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_PendingResult")
                         .HasFilter("[PendingResult] IS NOT NULL");
 
-                    b.HasIndex(new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_Queued")
+                    b.HasIndex(new[] { "Tenant", "Pool", "Partition", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_Queued")
                         .HasFilter("[Slot] IS NULL AND [ReceiptUntil] IS NULL");
 
                     b.HasIndex(new[] { "Tenant", "ReceiptUntil" }, "IX_elsa_engine_worker_assignment_ReceiptDue")
@@ -2171,11 +2187,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         {
                             t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Assignment", "([ReceiptUntil] IS NULL AND [ReceiptResult] IS NULL AND\n  (([Slot] IS NULL AND [Worker] IS NULL AND [Attempt] IS NULL AND [LeaseUntil] IS NULL AND [EnteredAt] IS NULL) OR\n   ([Slot] IS NOT NULL AND [Worker] IS NOT NULL AND [Attempt] IS NOT NULL AND [LeaseUntil] IS NOT NULL AND [AttemptNumber] > 0))) OR\n([ReceiptUntil] IS NOT NULL AND DATALENGTH([ReceiptResult]) = 32 AND [ReceiptResult] IS NOT NULL AND [Slot] IS NULL AND\n  [Worker] IS NOT NULL AND [Attempt] IS NOT NULL AND [LeaseUntil] IS NULL AND [EnteredAt] IS NOT NULL AND [AttemptNumber] > 0)");
 
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_AvailableAt", "[AvailableAt] IS NULL OR ([Slot] IS NULL AND [ReceiptUntil] IS NULL)");
+
                             t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Creation", "[Creation] > 0 AND [OriginCreation] > 0");
 
                             t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Deadline", "[Deadline] > 0");
 
-                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Generation", "[Generation] >= 0 AND [AttemptNumber] >= 0");
+                            t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Generation", "[Generation] >= 0 AND [AttemptNumber] >= 0 AND [FailedAttempts] >= 0");
 
                             t.HasCheckConstraint("CK_elsa_engine_worker_assignment_Pending", "[PendingResult] IS NULL OR ([ReceiptUntil] IS NULL AND [Slot] IS NOT NULL AND [EnteredAt] IS NOT NULL)");
 

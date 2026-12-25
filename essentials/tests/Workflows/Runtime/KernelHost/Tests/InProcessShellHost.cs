@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using CShells;
 using CShells.Configuration;
@@ -32,6 +33,22 @@ internal static class InProcessShellHost
 {
     public const string ShellName = "default";
 
+    internal static readonly Assembly[] Assemblies =
+    [
+        typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
+        typeof(WorkflowsRuntimeKernelFeature).Assembly,
+        typeof(InProcessShellHost).Assembly,
+        typeof(WorkflowsPublishingFeature).Assembly,
+        typeof(WorkflowDesignValidationsFeature).Assembly,
+        typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+        typeof(EventsFeature).Assembly,
+        typeof(TasksFeature).Assembly,
+        typeof(FileSystemLockingFeature).Assembly,
+        typeof(SerializationFeature).Assembly,
+        typeof(ExpressionsFeature).Assembly,
+        typeof(JintFeature).Assembly
+    ];
+
     /// <param name="directory">The app's content root, which also holds its lock files.</param>
     /// <param name="runtimeProvider">The Runtime store's EF provider.</param>
     /// <param name="runtimeConnection">The Runtime store's connection string.</param>
@@ -51,19 +68,7 @@ internal static class InProcessShellHost
         builder.Services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate);
         configureServices?.Invoke(builder.Services);
         builder.Services.AddCShells(shells => shells
-            .WithAssemblies(
-                typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
-                typeof(WorkflowsRuntimeKernelFeature).Assembly,
-                typeof(InProcessShellHost).Assembly,
-                typeof(WorkflowsPublishingFeature).Assembly,
-                typeof(WorkflowDesignValidationsFeature).Assembly,
-                typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
-                typeof(EventsFeature).Assembly,
-                typeof(TasksFeature).Assembly,
-                typeof(FileSystemLockingFeature).Assembly,
-                typeof(SerializationFeature).Assembly,
-                typeof(ExpressionsFeature).Assembly,
-                typeof(JintFeature).Assembly)
+            .WithAssemblies(Assemblies)
             .AddShell(ShellName, shell =>
             {
                 addEngine(shell);

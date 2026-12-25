@@ -1,6 +1,9 @@
+using CShells.DependencyInjection;
+using CShells.Lifecycle;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Postgres;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -34,6 +37,30 @@ public sealed class KernelShellStoreConfigurationTests
 
         Assert.Contains("JobsPerHost and JobsPerWorkflow", Assert.Throws<InvalidOperationException>(() =>
             feature.ConfigureServices(new ServiceCollection())).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The refusals also show that a shell's configuration reaches the settings of one job.</summary>
+    [Theory]
+    [InlineData("JobAttempts", "0")]
+    [InlineData("Jobs:Acme.SendInvoice:MaxAttempts", "0")]
+    [InlineData("Jobs:Acme.SendInvoice:FirstDelay", "-00:00:01")]
+    public async Task A_retry_setting_that_makes_no_sense_is_refused(string setting, string value)
+    {
+        const string feature = $"CShells:Shells:{InProcessShellHost.ShellName}:Features:{WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName}";
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{feature}:SqlitePath"] = "unused.db",
+            [$"{feature}:{setting}"] = value
+        }).Build();
+        var services = new ServiceCollection().AddLogging().AddSingleton<IConfiguration>(configuration);
+        services.AddCShells(shells => shells
+            .WithAssemblies(InProcessShellHost.Assemblies)
+            .WithConfigurationProvider(configuration));
+        await using var host = services.BuildServiceProvider();
+
+        var refused = await Record.ExceptionAsync(() => host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(InProcessShellHost.ShellName));
+
+        Assert.Contains("Set JobAttempts, and MaxAttempts under Jobs", refused?.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

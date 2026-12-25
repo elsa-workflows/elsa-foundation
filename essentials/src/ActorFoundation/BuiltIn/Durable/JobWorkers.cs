@@ -455,24 +455,30 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         catch (OperationCanceledException) { }
         catch (Exception error) { reportError(error); }
 
-        async Task FinishAsync(Task<JobFinished?> callback)
+        async Task FinishAsync(Task<JobOutcome?> callback)
         {
-            JobFinished? result;
+            JobOutcome? outcome;
             // A handler that ignores its cancellation holds neither a slot nor a stopping host.
-            try { result = await callback.WaitAsync(granted.Token); }
+            try { outcome = await callback.WaitAsync(granted.Token); }
             catch (OperationCanceledException) when (_abandoned.IsCancellationRequested && !granted.IsCancellationRequested)
             {
                 await store.TryReleaseWorkerGrantAsync(grant, lease.Token);
                 return;
             }
-            if (result is null) return;
+            if (outcome is null) return;
             // The job has run, so a failed save is tried again for as long as the lease holds.
             for (var delay = TimeSpan.FromMilliseconds(50);; delay = TimeSpan.FromMilliseconds(Math.Min(1_000, delay.TotalMilliseconds * 2)))
             {
                 try
                 {
-                    // Staging checks the current lease in the store. The first save may have been committed without an answer.
-                    if (await store.StageWorkerCompletionAsync(grant, result, lease.Token) is StageWorkerCompletion.Staged or StageWorkerCompletion.AlreadyStaged)
+                    // Both check the current attempt in the store. The first save may have been committed without an answer.
+                    if (outcome.RetryAfter is { } wait && await store.TryRetryWorkerJobAsync(grant, wait, lease.Token) is var retry and not RetryWorkerJob.TooLate)
+                    {
+                        // The next job of the workflow can have the slot.
+                        if (retry == RetryWorkerJob.Retried) SignalWaiting(grant.Job.Partition);
+                        return;
+                    }
+                    if (await store.StageWorkerCompletionAsync(grant, outcome.Finished, lease.Token) is StageWorkerCompletion.Staged or StageWorkerCompletion.AlreadyStaged)
                         SignalResults(grant.Job.Partition);
                     return;
                 }

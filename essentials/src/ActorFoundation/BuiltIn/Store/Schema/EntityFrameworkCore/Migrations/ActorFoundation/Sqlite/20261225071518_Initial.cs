@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.PostgreSql
+namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.Sqlite
 {
     /// <inheritdoc />
     public partial class Initial : Migration
@@ -14,9 +14,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "__ElsaDatabaseIdentity_ElsaActorFoundation",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "integer", nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C")
+                    Id = table.Column<int>(type: "INTEGER", nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -27,16 +27,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "__ElsaSchemaFinalization_ElsaActorFoundation",
                 columns: table => new
                 {
-                    Family = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    DatabaseIdentity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    FinalizedVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    IntentJson = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    HoldsJson = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    HistoryJson = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    FinishJson = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    FinishHistoryJson = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Family = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    FinalizedVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                    IntentJson = table.Column<string>(type: "TEXT", nullable: true),
+                    HoldsJson = table.Column<string>(type: "TEXT", nullable: false),
+                    HistoryJson = table.Column<string>(type: "TEXT", nullable: false),
+                    FinishJson = table.Column<string>(type: "TEXT", nullable: true),
+                    FinishHistoryJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -47,39 +47,39 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_actor",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Model = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Definition = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Status = table.Column<int>(type: "integer", nullable: false),
-                    State = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Jobs = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    NextJobGeneration = table.Column<long>(type: "bigint", nullable: true),
-                    CustomHandles = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Parent = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: true, collation: "C"),
-                    Fault = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    History = table.Column<int>(type: "integer", nullable: false),
-                    Suspended = table.Column<bool>(type: "boolean", nullable: false),
-                    Children = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    StateVersion = table.Column<int>(type: "integer", nullable: false),
-                    Retired = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
-                    KeepUntil = table.Column<long>(type: "bigint", nullable: true),
-                    Reference = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Tenant = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Header = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    WriteRevision = table.Column<long>(type: "bigint", nullable: true),
-                    TerminalRevision = table.Column<long>(type: "bigint", nullable: true),
-                    TerminalAt = table.Column<long>(type: "bigint", nullable: true),
-                    StateWire = table.Column<byte[]>(type: "bytea", nullable: true),
-                    ParkAt = table.Column<long>(type: "bigint", nullable: true),
-                    ParkRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ParkGeneration = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
-                    ParkJobResult = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    ParkLiveJob = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    ParkClearing = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    ParkClearingKind = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    ParkCleared = table.Column<long>(type: "bigint", nullable: true)
+                    Id = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Model = table.Column<string>(type: "TEXT", nullable: false),
+                    Definition = table.Column<string>(type: "TEXT", nullable: false),
+                    Status = table.Column<int>(type: "INTEGER", nullable: false),
+                    State = table.Column<string>(type: "TEXT", nullable: false),
+                    Jobs = table.Column<string>(type: "TEXT", nullable: true),
+                    NextJobGeneration = table.Column<long>(type: "INTEGER", nullable: true),
+                    CustomHandles = table.Column<string>(type: "TEXT", nullable: true),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Parent = table.Column<string>(type: "TEXT", maxLength: 191, nullable: true),
+                    Fault = table.Column<string>(type: "TEXT", nullable: true),
+                    History = table.Column<int>(type: "INTEGER", nullable: false),
+                    Suspended = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Children = table.Column<string>(type: "TEXT", nullable: true),
+                    StateVersion = table.Column<int>(type: "INTEGER", nullable: false),
+                    Retired = table.Column<bool>(type: "INTEGER", nullable: false, defaultValue: false),
+                    KeepUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    Reference = table.Column<string>(type: "TEXT", nullable: true),
+                    Tenant = table.Column<string>(type: "TEXT", nullable: true),
+                    Header = table.Column<string>(type: "TEXT", nullable: true),
+                    WriteRevision = table.Column<long>(type: "INTEGER", nullable: true),
+                    TerminalRevision = table.Column<long>(type: "INTEGER", nullable: true),
+                    TerminalAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    StateWire = table.Column<byte[]>(type: "BLOB", nullable: true),
+                    ParkAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    ParkRevision = table.Column<long>(type: "INTEGER", nullable: true),
+                    ParkGeneration = table.Column<long>(type: "INTEGER", nullable: false, defaultValue: 0L),
+                    ParkJobResult = table.Column<string>(type: "TEXT", nullable: true),
+                    ParkLiveJob = table.Column<string>(type: "TEXT", nullable: true),
+                    ParkClearing = table.Column<string>(type: "TEXT", nullable: true),
+                    ParkClearingKind = table.Column<string>(type: "TEXT", nullable: true),
+                    ParkCleared = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -93,20 +93,20 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_actor_list",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Status = table.Column<int>(type: "integer", nullable: false),
-                    EndedAt = table.Column<long>(type: "bigint", nullable: true),
-                    Type = table.Column<string>(type: "jsonb", nullable: false),
-                    Labels = table.Column<string>(type: "jsonb", nullable: false),
-                    TerminalRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ParkAt = table.Column<long>(type: "bigint", nullable: true),
-                    ParkFault = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    ParkRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ParkResolution = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    SortAt = table.Column<long>(type: "bigint", nullable: false),
-                    DefinitionKey = table.Column<byte[]>(type: "bytea", maxLength: 32, nullable: true),
-                    CorrelationKey = table.Column<byte[]>(type: "bytea", maxLength: 32, nullable: true)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Status = table.Column<int>(type: "INTEGER", nullable: false),
+                    EndedAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    Type = table.Column<string>(type: "TEXT", nullable: false),
+                    Labels = table.Column<string>(type: "TEXT", nullable: false),
+                    TerminalRevision = table.Column<long>(type: "INTEGER", nullable: true),
+                    ParkAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    ParkFault = table.Column<string>(type: "TEXT", nullable: true),
+                    ParkRevision = table.Column<long>(type: "INTEGER", nullable: true),
+                    ParkResolution = table.Column<string>(type: "TEXT", nullable: true),
+                    SortAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    DefinitionKey = table.Column<byte[]>(type: "BLOB", maxLength: 32, nullable: true),
+                    CorrelationKey = table.Column<byte[]>(type: "BLOB", maxLength: 32, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -117,8 +117,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_authored_event_host",
                 columns: table => new
                 {
-                    Singleton = table.Column<bool>(type: "boolean", nullable: false),
-                    Tenant = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    Singleton = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Tenant = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -131,14 +131,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_authored_event_transfer",
                 columns: table => new
                 {
-                    Occurrence = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Publisher = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    EventName = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    PayloadEscaped = table.Column<bool>(type: "boolean", nullable: false),
-                    CommittedAt = table.Column<long>(type: "bigint", nullable: false),
-                    Fingerprint = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Occurrence = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Publisher = table.Column<string>(type: "TEXT", nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    EventName = table.Column<string>(type: "TEXT", nullable: false),
+                    Payload = table.Column<string>(type: "TEXT", nullable: true),
+                    PayloadEscaped = table.Column<bool>(type: "INTEGER", nullable: false),
+                    CommittedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Fingerprint = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -156,18 +156,18 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_child_cascade",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Jobs = table.Column<string>(type: "jsonb", nullable: true),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Cursor = table.Column<int>(type: "integer", nullable: false),
-                    Children = table.Column<string>(type: "jsonb", nullable: false)
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Jobs = table.Column<string>(type: "TEXT", nullable: true),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Cursor = table.Column<int>(type: "INTEGER", nullable: false),
+                    Children = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_child_cascade", x => x.Reference);
-                    table.CheckConstraint("CK_elsa_engine_child_cascade_Children", "\"Cursor\" < jsonb_array_length(\"Children\") + coalesce(jsonb_array_length(\"Jobs\"->'Entries'), 0)");
+                    table.CheckConstraint("CK_elsa_engine_child_cascade_Children", "json_valid(\"Children\") AND json_type(\"Children\") = 'array' AND\n\"Cursor\" < json_array_length(\"Children\") + coalesce(json_array_length(\"Jobs\", '$.Entries'), 0)");
                     table.CheckConstraint("CK_elsa_engine_child_cascade_Cursor", "\"Cursor\" > 0");
-                    table.CheckConstraint("CK_elsa_engine_child_cascade_Jobs", "\"Jobs\" IS NULL OR coalesce(jsonb_array_length(\"Jobs\"->'Entries') > 0, false)");
+                    table.CheckConstraint("CK_elsa_engine_child_cascade_Jobs", "\"Jobs\" IS NULL OR json_valid(\"Jobs\") AND coalesce(json_array_length(\"Jobs\", '$.Entries') > 0, false)");
                     table.CheckConstraint("CK_elsa_engine_child_cascade_Revision", "\"Revision\" > 0");
                 });
 
@@ -175,9 +175,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_direct_receipt",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Operation = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Until = table.Column<long>(type: "bigint", nullable: false)
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Until = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -188,16 +188,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_dispatch",
                 columns: table => new
                 {
-                    Occurrence = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Ticket = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false, collation: "C"),
-                    Target = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Status = table.Column<int>(type: "integer", nullable: false),
-                    LiveThroughActor = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    LiveThroughWait = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    LiveComplete = table.Column<bool>(type: "boolean", nullable: false),
-                    StartThrough = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    StartsComplete = table.Column<bool>(type: "boolean", nullable: false)
+                    Occurrence = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Ticket = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false),
+                    Target = table.Column<string>(type: "TEXT", nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Status = table.Column<int>(type: "INTEGER", nullable: false),
+                    LiveThroughActor = table.Column<string>(type: "TEXT", nullable: true),
+                    LiveThroughWait = table.Column<string>(type: "TEXT", nullable: true),
+                    LiveComplete = table.Column<bool>(type: "INTEGER", nullable: false),
+                    StartThrough = table.Column<string>(type: "TEXT", nullable: true),
+                    StartsComplete = table.Column<bool>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -212,8 +212,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_horizon",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Through = table.Column<long>(type: "bigint", nullable: false)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Through = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -225,8 +225,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_live_receipt",
                 columns: table => new
                 {
-                    Occurrence = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Delivery = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false, collation: "C")
+                    Occurrence = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Delivery = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -237,18 +237,19 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_publication",
                 columns: table => new
                 {
-                    Ordinal = table.Column<long>(type: "bigserial", nullable: false),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "character varying(321)", maxLength: 321, nullable: false, collation: "C"),
-                    Operation = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Incarnation = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false, collation: "C"),
-                    Occurrence = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    EventId = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    PayloadEscaped = table.Column<bool>(type: "boolean", nullable: false),
-                    ReceiptUntil = table.Column<long>(type: "bigint", nullable: true),
-                    KeepUntil = table.Column<long>(type: "bigint", nullable: true),
-                    CleanupAt = table.Column<long>(type: "bigint", nullable: false)
+                    Ordinal = table.Column<long>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", maxLength: 321, nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Incarnation = table.Column<string>(type: "TEXT", maxLength: 36, nullable: false),
+                    Occurrence = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    EventId = table.Column<string>(type: "TEXT", nullable: false),
+                    Payload = table.Column<string>(type: "TEXT", nullable: true),
+                    PayloadEscaped = table.Column<bool>(type: "INTEGER", nullable: false),
+                    ReceiptUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    KeepUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    CleanupAt = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -261,13 +262,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_start_page",
                 columns: table => new
                 {
-                    Occurrence = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Slot = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Node = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Authority = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Occurrence = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Slot = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Node = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Authority = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -279,12 +280,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_start_registration",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Slot = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Ordinal = table.Column<int>(type: "integer", nullable: false),
-                    Node = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "character varying(321)", maxLength: 321, nullable: false, collation: "C"),
-                    Authority = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Slot = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
+                    Node = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", maxLength: 321, nullable: false),
+                    Authority = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -295,10 +296,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_start_slot",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Slot = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Fingerprint = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Slot = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Fingerprint = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -310,20 +311,21 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_start_target",
                 columns: table => new
                 {
-                    Ordinal = table.Column<long>(type: "bigserial", nullable: false),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Slot = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Node = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Key = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    EventId = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Authority = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true, collation: "C"),
-                    Intent = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    BirthFingerprint = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    ReceiptUntil = table.Column<long>(type: "bigint", nullable: false)
+                    Ordinal = table.Column<long>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Id = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Slot = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Node = table.Column<string>(type: "TEXT", nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Key = table.Column<string>(type: "TEXT", nullable: false),
+                    EventId = table.Column<string>(type: "TEXT", nullable: false),
+                    Authority = table.Column<string>(type: "TEXT", nullable: true),
+                    Payload = table.Column<string>(type: "TEXT", nullable: true),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                    Intent = table.Column<string>(type: "TEXT", nullable: true),
+                    BirthFingerprint = table.Column<string>(type: "TEXT", nullable: true),
+                    ReceiptUntil = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -338,14 +340,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_start_wait",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "character varying(321)", maxLength: 321, nullable: false, collation: "C"),
-                    Wait = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Incarnation = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Start = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    RetainFrom = table.Column<long>(type: "bigint", nullable: false),
-                    CatchAfter = table.Column<long>(type: "bigint", nullable: false),
-                    CatchThrough = table.Column<long>(type: "bigint", nullable: true)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", maxLength: 321, nullable: false),
+                    Wait = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Incarnation = table.Column<string>(type: "TEXT", nullable: false),
+                    Start = table.Column<string>(type: "TEXT", nullable: false),
+                    RetainFrom = table.Column<long>(type: "INTEGER", nullable: false),
+                    CatchAfter = table.Column<long>(type: "INTEGER", nullable: false),
+                    CatchThrough = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -357,16 +359,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_target",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Publication = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Registration = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Wait = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    EventId = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Start = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    PayloadEscaped = table.Column<bool>(type: "boolean", nullable: false),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true, collation: "C")
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Publication = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Registration = table.Column<string>(type: "TEXT", maxLength: 36, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", nullable: false),
+                    Wait = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    EventId = table.Column<string>(type: "TEXT", nullable: false),
+                    Start = table.Column<string>(type: "TEXT", nullable: false),
+                    Payload = table.Column<string>(type: "TEXT", nullable: true),
+                    PayloadEscaped = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -378,15 +380,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_journal",
                 columns: table => new
                 {
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Position = table.Column<long>(type: "bigint", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Entries = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    FirstSequence = table.Column<long>(type: "bigint", nullable: true),
-                    LastSequence = table.Column<long>(type: "bigint", nullable: true),
-                    EntryBytes = table.Column<long>(type: "bigint", nullable: true),
-                    RecordedAt = table.Column<long>(type: "bigint", nullable: true)
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Position = table.Column<long>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Entries = table.Column<string>(type: "TEXT", nullable: false),
+                    FirstSequence = table.Column<long>(type: "INTEGER", nullable: true),
+                    LastSequence = table.Column<long>(type: "INTEGER", nullable: true),
+                    EntryBytes = table.Column<long>(type: "INTEGER", nullable: true),
+                    RecordedAt = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -400,14 +402,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_key_binding",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    KeyDigest = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    KeyBytes = table.Column<byte[]>(type: "bytea", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Generation = table.Column<long>(type: "bigint", nullable: false),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    ReuseAfter = table.Column<long>(type: "bigint", nullable: false)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    KeyDigest = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    KeyBytes = table.Column<byte[]>(type: "BLOB", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Generation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    ReuseAfter = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -420,11 +422,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_key_receipt",
                 columns: table => new
                 {
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Operation = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Fingerprint = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Generation = table.Column<long>(type: "bigint", nullable: false),
-                    Reference = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Fingerprint = table.Column<string>(type: "TEXT", nullable: false),
+                    Generation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -436,26 +438,26 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_message",
                 columns: table => new
                 {
-                    InboxScope = table.Column<long>(type: "bigint", nullable: false),
-                    Id = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false, collation: "C"),
-                    JobGeneration = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
-                    EventMatch = table.Column<byte[]>(type: "bytea", nullable: true),
-                    Seq = table.Column<long>(type: "bigserial", nullable: false),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Target = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Kind = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Sender = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Start = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Due = table.Column<long>(type: "bigint", nullable: false),
-                    Seen = table.Column<long>(type: "bigint", nullable: false),
-                    Attempts = table.Column<int>(type: "integer", nullable: false),
-                    Trial = table.Column<long>(type: "bigint", nullable: false),
-                    KeepUntil = table.Column<long>(type: "bigint", nullable: true),
-                    Done = table.Column<bool>(type: "boolean", nullable: false),
-                    ReplyTo = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    KeptBy = table.Column<short>(type: "smallint", nullable: true),
-                    ReleasedBy = table.Column<long>(type: "bigint", nullable: true)
+                    InboxScope = table.Column<long>(type: "INTEGER", nullable: false),
+                    Id = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false),
+                    JobGeneration = table.Column<long>(type: "INTEGER", nullable: false, defaultValue: 0L),
+                    EventMatch = table.Column<byte[]>(type: "BLOB", nullable: true),
+                    Seq = table.Column<long>(type: "INTEGER", nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Target = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Kind = table.Column<string>(type: "TEXT", nullable: false),
+                    Payload = table.Column<string>(type: "TEXT", nullable: true),
+                    Sender = table.Column<string>(type: "TEXT", nullable: true),
+                    Start = table.Column<string>(type: "TEXT", nullable: true),
+                    Due = table.Column<long>(type: "INTEGER", nullable: false),
+                    Seen = table.Column<long>(type: "INTEGER", nullable: false),
+                    Attempts = table.Column<int>(type: "INTEGER", nullable: false),
+                    Trial = table.Column<long>(type: "INTEGER", nullable: false),
+                    KeepUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    Done = table.Column<bool>(type: "INTEGER", nullable: false),
+                    ReplyTo = table.Column<string>(type: "TEXT", nullable: true),
+                    KeptBy = table.Column<short>(type: "INTEGER", nullable: true),
+                    ReleasedBy = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -468,12 +470,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_node",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    ReadableStoreSchema = table.Column<string>(type: "text", nullable: false, defaultValue: "", collation: "C"),
-                    ReadableMessageProtocol = table.Column<string>(type: "text", nullable: false, defaultValue: "", collation: "C"),
-                    ReadableJournalCodec = table.Column<string>(type: "text", nullable: false, defaultValue: "", collation: "C"),
-                    SeenAt = table.Column<long>(type: "bigint", nullable: false),
-                    LeaseUntil = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L)
+                    Id = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    ReadableStoreSchema = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
+                    ReadableMessageProtocol = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
+                    ReadableJournalCodec = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
+                    SeenAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    LeaseUntil = table.Column<long>(type: "INTEGER", nullable: false, defaultValue: 0L)
                 },
                 constraints: table =>
                 {
@@ -484,10 +486,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_operator_receipt",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Operation = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Until = table.Column<long>(type: "bigint", nullable: false)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", nullable: false),
+                    Until = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -498,10 +500,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_park_skipped_event",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "character varying(321)", maxLength: 321, nullable: false, collation: "C"),
-                    Wait = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Event = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C")
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", maxLength: 321, nullable: false),
+                    Wait = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Event = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -512,14 +514,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_partition",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "integer", nullable: false),
-                    Owner = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Epoch = table.Column<long>(type: "bigint", nullable: false),
-                    WindowStart = table.Column<long>(type: "bigint", nullable: true),
-                    WindowEnd = table.Column<long>(type: "bigint", nullable: true),
-                    Position = table.Column<long>(type: "bigint", nullable: false),
-                    Died = table.Column<bool>(type: "boolean", nullable: false),
-                    Backlog = table.Column<int>(type: "integer", nullable: false, defaultValue: 0)
+                    Id = table.Column<int>(type: "INTEGER", nullable: false),
+                    Owner = table.Column<string>(type: "TEXT", nullable: true),
+                    Epoch = table.Column<long>(type: "INTEGER", nullable: false),
+                    WindowStart = table.Column<long>(type: "INTEGER", nullable: true),
+                    WindowEnd = table.Column<long>(type: "INTEGER", nullable: true),
+                    Position = table.Column<long>(type: "INTEGER", nullable: false),
+                    Died = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Backlog = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0)
                 },
                 constraints: table =>
                 {
@@ -530,16 +532,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_playback_activity",
                 columns: table => new
                 {
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Activity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Ordinal = table.Column<long>(type: "bigint", nullable: false),
-                    Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    CommitOrdinal = table.Column<int>(type: "integer", nullable: false),
-                    Observation = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    RecordedAt = table.Column<long>(type: "bigint", nullable: false),
-                    Parent = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Activity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Ordinal = table.Column<long>(type: "INTEGER", nullable: false),
+                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    CommitOrdinal = table.Column<int>(type: "INTEGER", nullable: false),
+                    Observation = table.Column<string>(type: "TEXT", nullable: false),
+                    RecordedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Parent = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -554,9 +556,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_playback_gap",
                 columns: table => new
                 {
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Sequence = table.Column<long>(type: "bigint", nullable: false)
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Sequence = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -568,11 +570,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_playback_scope",
                 columns: table => new
                 {
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Scope = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    Ordinal = table.Column<long>(type: "bigint", nullable: false)
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Scope = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
+                    Ordinal = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -585,15 +587,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_prepared_start",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Actor = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Operation = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Fingerprint = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Executable = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Deadline = table.Column<long>(type: "bigint", nullable: false),
-                    FirstRevision = table.Column<long>(type: "bigint", nullable: true)
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", nullable: false),
+                    Fingerprint = table.Column<string>(type: "TEXT", nullable: false),
+                    Executable = table.Column<string>(type: "TEXT", nullable: true),
+                    Deadline = table.Column<long>(type: "INTEGER", nullable: false),
+                    FirstRevision = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -609,11 +611,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_prepared_wait_receipt",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Operation = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Request = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Cohort = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Count = table.Column<int>(type: "integer", nullable: false)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Request = table.Column<string>(type: "TEXT", nullable: false),
+                    Cohort = table.Column<string>(type: "TEXT", nullable: false),
+                    Count = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -628,9 +630,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_protected_timed_job",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false, collation: "C"),
-                    InboxScope = table.Column<long>(type: "bigint", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C")
+                    Id = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false),
+                    InboxScope = table.Column<long>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -641,9 +643,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_public_event_host",
                 columns: table => new
                 {
-                    Singleton = table.Column<bool>(type: "boolean", nullable: false),
-                    ActorType = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    ProtectsStarts = table.Column<bool>(type: "boolean", nullable: false)
+                    Singleton = table.Column<bool>(type: "INTEGER", nullable: false),
+                    ActorType = table.Column<string>(type: "TEXT", nullable: false),
+                    ProtectsStarts = table.Column<bool>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -655,18 +657,18 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_recorded_value",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Ordinal = table.Column<int>(type: "integer", nullable: false),
-                    Kind = table.Column<int>(type: "integer", nullable: false),
-                    Key = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    ActivityExecution = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    RecordedAt = table.Column<long>(type: "bigint", nullable: false),
-                    Status = table.Column<int>(type: "integer", nullable: false),
-                    Size = table.Column<int>(type: "integer", nullable: false),
-                    ExpiresAt = table.Column<long>(type: "bigint", nullable: true),
-                    Payload = table.Column<byte[]>(type: "bytea", nullable: true)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
+                    Kind = table.Column<int>(type: "INTEGER", nullable: false),
+                    Key = table.Column<string>(type: "TEXT", nullable: false),
+                    ActivityExecution = table.Column<string>(type: "TEXT", nullable: false),
+                    RecordedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Status = table.Column<int>(type: "INTEGER", nullable: false),
+                    Size = table.Column<int>(type: "INTEGER", nullable: false),
+                    ExpiresAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    Payload = table.Column<byte[]>(type: "BLOB", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -679,14 +681,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_recorded_value_read",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false, collation: "C"),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Ordinal = table.Column<int>(type: "integer", nullable: false),
-                    ReadAt = table.Column<long>(type: "bigint", nullable: false),
-                    Subject = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Correlation = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Id = table.Column<string>(type: "TEXT", maxLength: 36, nullable: false),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
+                    ReadAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Subject = table.Column<string>(type: "TEXT", nullable: false),
+                    Correlation = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -697,9 +699,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_reference_issuer",
                 columns: table => new
                 {
-                    Singleton = table.Column<bool>(type: "boolean", nullable: false),
-                    Key = table.Column<byte[]>(type: "bytea", nullable: false),
-                    PartitionCount = table.Column<int>(type: "integer", nullable: false)
+                    Singleton = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Key = table.Column<byte[]>(type: "BLOB", nullable: false),
+                    PartitionCount = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -712,13 +714,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_retention_policy",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    ActorType = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    FinishedTicks = table.Column<long>(type: "bigint", nullable: true),
-                    CancelledTicks = table.Column<long>(type: "bigint", nullable: true),
-                    FaultedTicks = table.Column<long>(type: "bigint", nullable: true),
-                    Authentication = table.Column<byte[]>(type: "bytea", nullable: false)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    ActorType = table.Column<string>(type: "TEXT", nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    FinishedTicks = table.Column<long>(type: "INTEGER", nullable: true),
+                    CancelledTicks = table.Column<long>(type: "INTEGER", nullable: true),
+                    FaultedTicks = table.Column<long>(type: "INTEGER", nullable: true),
+                    Authentication = table.Column<byte[]>(type: "BLOB", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -729,39 +731,39 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     table.CheckConstraint("CK_elsa_engine_retention_policy_FaultedTicks", "\"FaultedTicks\" >= 0");
                     table.CheckConstraint("CK_elsa_engine_retention_policy_FinishedTicks", "\"FinishedTicks\" >= 0");
                     table.CheckConstraint("CK_elsa_engine_retention_policy_Revision", "\"Revision\" > 0");
-                    table.CheckConstraint("CK_elsa_engine_retention_policy_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
+                    table.CheckConstraint("CK_elsa_engine_retention_policy_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND instr(\"Tenant\", char(0)) = 0 AND \"Tenant\" NOT GLOB '*[^a-z0-9-]*'");
                 });
 
             migrationBuilder.CreateTable(
                 name: "elsa_engine_root",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Creation = table.Column<long>(type: "bigint", nullable: false),
-                    Creator = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    FirstRevision = table.Column<long>(type: "bigint", nullable: false, defaultValue: 1L),
-                    Fingerprint = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Executable = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true, collation: "C")
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Creation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Creator = table.Column<string>(type: "TEXT", nullable: false),
+                    FirstRevision = table.Column<long>(type: "INTEGER", nullable: false, defaultValue: 1L),
+                    Fingerprint = table.Column<string>(type: "TEXT", nullable: false),
+                    Executable = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_root", x => x.Reference);
                     table.CheckConstraint("CK_elsa_engine_root_FirstRevision", "\"FirstRevision\" > 0");
-                    table.CheckConstraint("CK_elsa_engine_root_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'");
+                    table.CheckConstraint("CK_elsa_engine_root_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64 AND instr(\"Tenant\", char(0)) = 0 AND \"Tenant\" NOT GLOB '*[^a-z0-9-]*'");
                 });
 
             migrationBuilder.CreateTable(
                 name: "elsa_engine_root_response",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    ResponseKey = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    CapturedAt = table.Column<long>(type: "bigint", nullable: false),
-                    Present = table.Column<bool>(type: "boolean", nullable: false),
-                    Payload = table.Column<byte[]>(type: "bytea", nullable: true)
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    ResponseKey = table.Column<string>(type: "TEXT", nullable: false),
+                    CapturedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Present = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Payload = table.Column<byte[]>(type: "BLOB", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -774,11 +776,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_schedule",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Definition = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    ActorType = table.Column<string>(type: "text", nullable: false, collation: "C")
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Definition = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    ActorType = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -790,14 +792,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_schedule_control",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Definition = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    ActorType = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Kind = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Fingerprint = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Key = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Definition = table.Column<string>(type: "TEXT", nullable: false),
+                    ActorType = table.Column<string>(type: "TEXT", nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Kind = table.Column<string>(type: "TEXT", nullable: false),
+                    Fingerprint = table.Column<string>(type: "TEXT", nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -808,10 +810,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_schedule_lineage",
                 columns: table => new
                 {
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    RootReference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Retired = table.Column<bool>(type: "boolean", nullable: false)
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    RootReference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Retired = table.Column<bool>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -822,8 +824,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_schedule_owner_mode",
                 columns: table => new
                 {
-                    Singleton = table.Column<int>(type: "integer", nullable: false),
-                    ScheduleActor = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    Singleton = table.Column<int>(type: "INTEGER", nullable: false),
+                    ScheduleActor = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -835,10 +837,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_start_receipt",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Operation = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Until = table.Column<long>(type: "bigint", nullable: false)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Operation = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", nullable: false),
+                    Until = table.Column<long>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -849,10 +851,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_store_version",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "integer", nullable: false),
-                    StoreSchema = table.Column<int>(type: "integer", nullable: false),
-                    MessageProtocol = table.Column<int>(type: "integer", nullable: false),
-                    JournalCodec = table.Column<int>(type: "integer", nullable: false)
+                    Id = table.Column<int>(type: "INTEGER", nullable: false),
+                    StoreSchema = table.Column<int>(type: "INTEGER", nullable: false),
+                    MessageProtocol = table.Column<int>(type: "INTEGER", nullable: false),
+                    JournalCodec = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -863,16 +865,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_subscription",
                 columns: table => new
                 {
-                    Key = table.Column<string>(type: "character varying(321)", maxLength: 321, nullable: false, collation: "C"),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Wait = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Start = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true, collation: "C"),
-                    Registration = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    RetainFrom = table.Column<long>(type: "bigint", nullable: true),
-                    CatchAfter = table.Column<long>(type: "bigint", nullable: true),
-                    CatchThrough = table.Column<long>(type: "bigint", nullable: true)
+                    Key = table.Column<string>(type: "TEXT", maxLength: 321, nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Wait = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Start = table.Column<string>(type: "TEXT", nullable: true),
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                    Registration = table.Column<string>(type: "TEXT", nullable: true),
+                    RetainFrom = table.Column<long>(type: "INTEGER", nullable: true),
+                    CatchAfter = table.Column<long>(type: "INTEGER", nullable: true),
+                    CatchThrough = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -883,33 +885,37 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_worker_assignment",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Partition = table.Column<int>(type: "integer", nullable: false),
-                    Actor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    Creation = table.Column<long>(type: "bigint", nullable: false),
-                    Generation = table.Column<long>(type: "bigint", nullable: false),
-                    JobKey = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Deadline = table.Column<long>(type: "bigint", nullable: false),
-                    OriginPartition = table.Column<int>(type: "integer", nullable: false),
-                    OriginActor = table.Column<string>(type: "character varying(191)", maxLength: 191, nullable: false, collation: "C"),
-                    OriginCreation = table.Column<long>(type: "bigint", nullable: false),
-                    Slot = table.Column<int>(type: "integer", nullable: true),
-                    Worker = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    Attempt = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    LeaseUntil = table.Column<long>(type: "bigint", nullable: true),
-                    AttemptNumber = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
-                    EnteredAt = table.Column<long>(type: "bigint", nullable: true),
-                    ReceiptUntil = table.Column<long>(type: "bigint", nullable: true),
-                    ReceiptResult = table.Column<byte[]>(type: "bytea", nullable: true),
-                    PendingResult = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    Creation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Generation = table.Column<long>(type: "INTEGER", nullable: false),
+                    JobKey = table.Column<string>(type: "TEXT", nullable: false),
+                    Deadline = table.Column<long>(type: "INTEGER", nullable: false),
+                    OriginPartition = table.Column<int>(type: "INTEGER", nullable: false),
+                    OriginActor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
+                    OriginCreation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Slot = table.Column<int>(type: "INTEGER", nullable: true),
+                    Worker = table.Column<string>(type: "TEXT", nullable: true),
+                    Attempt = table.Column<string>(type: "TEXT", nullable: true),
+                    LeaseUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    AttemptNumber = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    FailedAttempts = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    AvailableAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    Pool = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false, defaultValue: "default"),
+                    EnteredAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    ReceiptUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    ReceiptResult = table.Column<byte[]>(type: "BLOB", nullable: true),
+                    PendingResult = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_worker_assignment", x => new { x.Tenant, x.Partition, x.Actor, x.Creation, x.Generation });
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Assignment", "(\"ReceiptUntil\" IS NULL AND \"ReceiptResult\" IS NULL AND\n  ((\"Slot\" IS NULL AND \"Worker\" IS NULL AND \"Attempt\" IS NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NULL) OR\n   (\"Slot\" IS NOT NULL AND \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NOT NULL AND \"AttemptNumber\" > 0))) OR\n(\"ReceiptUntil\" IS NOT NULL AND length(\"ReceiptResult\") = 32 AND \"ReceiptResult\" IS NOT NULL AND \"Slot\" IS NULL AND\n  \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NOT NULL AND \"AttemptNumber\" > 0)");
+                    table.CheckConstraint("CK_elsa_engine_worker_assignment_AvailableAt", "\"AvailableAt\" IS NULL OR (\"Slot\" IS NULL AND \"ReceiptUntil\" IS NULL)");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Deadline", "\"Deadline\" > 0");
-                    table.CheckConstraint("CK_elsa_engine_worker_assignment_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
+                    table.CheckConstraint("CK_elsa_engine_worker_assignment_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0 AND \"FailedAttempts\" >= 0");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Pending", "\"PendingResult\" IS NULL OR (\"ReceiptUntil\" IS NULL AND \"Slot\" IS NOT NULL AND \"EnteredAt\" IS NOT NULL)");
                     table.CheckConstraint("CK_elsa_engine_worker_assignment_Slot", "\"Slot\" > 0");
                 });
@@ -918,12 +924,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_workflow_output",
                 columns: table => new
                 {
-                    Tenant = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Reference = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    CapturedAt = table.Column<long>(type: "bigint", nullable: false),
-                    Names = table.Column<string>(type: "text", nullable: false, collation: "C"),
-                    Output = table.Column<byte[]>(type: "bytea", nullable: true)
+                    Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    CapturedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Names = table.Column<string>(type: "TEXT", nullable: false),
+                    Output = table.Column<byte[]>(type: "BLOB", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1104,9 +1110,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_CohortGroups",
                 table: "elsa_engine_message",
-                columns: new[] { "Partition", "Seen", "Due", "Seq" },
-                filter: "\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'")
-                .Annotation("Npgsql:IndexInclude", new[] { "Target" });
+                columns: new[] { "Partition", "Seen", "Due", "Seq", "Target" },
+                filter: "\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_message_CohortSequence",
+                table: "elsa_engine_message",
+                columns: new[] { "Partition", "Seq", "Target", "Due", "Seen" },
+                filter: "\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Jobs",
@@ -1133,11 +1144,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 filter: "NOT \"Done\"");
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_message_Partition_Seq",
-                table: "elsa_engine_message",
-                columns: new[] { "Partition", "Seq" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Partition_Target_Seq",
                 table: "elsa_engine_message",
                 columns: new[] { "Partition", "Target", "Seq" },
@@ -1146,9 +1152,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Pending",
                 table: "elsa_engine_message",
-                columns: new[] { "Partition", "Target", "Seq" },
-                filter: "\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0' AND NOT \"Done\"")
-                .Annotation("Npgsql:IndexInclude", new[] { "Due" });
+                columns: new[] { "Partition", "Target", "Seq", "Due" },
+                filter: "\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0' AND NOT \"Done\"");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Released",
@@ -1161,6 +1166,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 table: "elsa_engine_message",
                 columns: new[] { "Partition", "Target", "Id" },
                 filter: "\"InboxScope\" = -5");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_message_Seq",
+                table: "elsa_engine_message",
+                column: "Seq",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_operator_receipt_Until",
@@ -1260,7 +1271,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_worker_assignment_Queued",
                 table: "elsa_engine_worker_assignment",
-                columns: new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" },
+                columns: new[] { "Tenant", "Pool", "Partition", "Actor", "Creation", "Generation" },
                 filter: "\"Slot\" IS NULL AND \"ReceiptUntil\" IS NULL");
 
             migrationBuilder.CreateIndex(
