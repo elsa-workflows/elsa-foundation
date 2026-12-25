@@ -20,14 +20,6 @@ internal sealed class ParkSkippedEventEntity
     [MaxLength(KeyLength.Digest)] public string Event { get; set; } = "";
 }
 
-/// <summary>A timed job message that must survive while its actor is parked.</summary>
-internal sealed class ProtectedTimedJobEntity
-{
-    [MaxLength(KeyLength.Message)] public string Id { get; set; } = "";
-    public long InboxScope { get; set; }
-    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
-}
-
 /// <summary>How long a tenant keeps ended actors.</summary>
 internal sealed class RetentionPolicyEntity
 {

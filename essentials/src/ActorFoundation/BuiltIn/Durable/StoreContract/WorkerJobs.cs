@@ -88,9 +88,8 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             }
             else if (generatedBirth) generated = new(actor.Fingerprint, null);
 
-            if (await jobs.ReadTicketAsync(job, ct) is not { } message ||
-                RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket ||
-                ticket.Key != job.Key || ticket.Deadline != stored.Deadline) return null;
+            if (await ReadTicketAsync(jobs, job, stored, ct) is not { } message ||
+                RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
             var state = actor.Model == scheduleType ? await jobs.ReadActorStateAsync(job, ct) : null;
             return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom,
                 ticket.Pool ?? JobPool.Default);
@@ -110,7 +109,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
                 !Waits(stored, dispatch.Queued.PriorAttempt) || stored.AttemptNumber == int.MaxValue ||
                 stored.Origin != (dispatch.DetachedOrigin ?? OwnOrigin(job))) return null;
-            if (await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is not { } ticket || ticket.Payload != dispatch.TicketPayload) return null;
+            if (await ReadTicketAsync(jobs, job, stored, ct) is not { } ticket || ticket.Payload != dispatch.TicketPayload) return null;
             if (dispatch.Binding.Generated is { } generated &&
                 !(MatchesBirth(actor, generated) && Binding(actor, generated).Matches(dispatch.Binding))) return null;
 
@@ -132,7 +131,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         {
             var job = offer.Job;
             if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
-                await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return null;
+                await ReadTicketAsync(jobs, job, stored, ct) is null) return null;
             var now = await jobs.ReadTimeAsync(ct);
             if (!IsOffered(stored, offer, now)) return null;
             var grant = new WorkerJobGrant(job, stored.Origin, worker, Guid.NewGuid().ToString("N"), stored.Slot!.Value,
@@ -174,7 +173,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             var job = grant.Job;
             if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
                 stored.HasPendingResult || stored.LeaseUntil is not { } current || grant.LeaseUntil > current ||
-                await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return null;
+                await ReadTicketAsync(jobs, job, stored, ct) is null) return null;
 
             var now = await jobs.ReadTimeAsync(ct);
             if (now >= current || now >= stored.Deadline) return null;
@@ -202,7 +201,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         {
             if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.KeepsJobs ||
                 !mayRelease(await jobs.ReadTimeAsync(ct), stored) ||
-                actor.State.Parked && await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return false;
+                actor.State.Parked && await ReadTicketAsync(jobs, job, stored, ct) is null) return false;
             await jobs.ReleaseAsync(job, stored.FailedAttempts, availableAt: null, ct);
             return true;
         }, token);
@@ -215,7 +214,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         {
             if (await HoldAsync(jobs, grant.Job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
                 stored.EnteredAt is null || stored.HasPendingResult ||
-                await jobs.HoldTicketAsync(grant.Job, actor, stored.Deadline, ct) is null) return RetryWorkerJob.Refused;
+                await ReadTicketAsync(jobs, grant.Job, stored, ct) is null) return RetryWorkerJob.Refused;
             var now = await jobs.ReadTimeAsync(ct);
             if (now >= stored.LeaseUntil || now >= stored.Deadline) return RetryWorkerJob.Refused;
             if (delayMs >= stored.Deadline - now) return RetryWorkerJob.TooLate;
@@ -239,7 +238,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
                     ? StageWorkerCompletion.AlreadyAccepted : StageWorkerCompletion.Refused;
 
             if (held?.Actor is not { State.KeepsJobs: true } actor || !Registers(actor, job) || !Matches(stored, grant) || stored.EnteredAt is null ||
-                await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return StageWorkerCompletion.Refused;
+                await ReadTicketAsync(jobs, job, stored, ct) is null) return StageWorkerCompletion.Refused;
             var now = await jobs.ReadTimeAsync(ct);
             if (now >= stored.LeaseUntil || now >= stored.Deadline) return StageWorkerCompletion.Refused;
             if (stored.HasPendingResult)
@@ -307,7 +306,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         // Only the deadline's own message records a timeout, so that a report can't use its reserved error.
         if (submitted?.Error == JobResultEncoding.DeadlineError || held?.Actor is not { State.AcceptsResults: true } actor || !Registers(actor, job) ||
             !Matches(stored, grant) || stored.EnteredAt is null || payload is null && !stored.HasPendingResult ||
-            await jobs.HoldTicketAsync(job, actor, stored.Deadline, token) is null) return default;
+            await ReadTicketAsync(jobs, job, stored, token) is null) return default;
         var now = await jobs.ReadTimeAsync(token);
         if (!WorkerJobGrant.MaySettle(now, stored.Deadline, stored.LeaseUntil, fromStoredResult: payload is null)) return default;
 
@@ -316,7 +315,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         payload ??= pending!;
         if (payload == JobResultEncoding.Payload(new(job.Key, null, JobResultEncoding.DeadlineError)) ||
             actor.State.Parked && !FoundationMetadataLimits.FitsContent(payload)) return default;
-        await jobs.AcceptResultAsync(job, actor, payload, new(checked(now + receiptMs), Digest(payload)), token);
+        await jobs.AcceptResultAsync(job, payload, new(checked(now + receiptMs), Digest(payload)), token);
         return (WorkerResultDisposition.Accepted, payload);
     }
 
@@ -330,7 +329,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         if (!await HoldsParentAsync(jobs, job, generated, token) ||
             await HoldAsync(jobs, job, token) is not var (actor, stored) || !actor.State.StartsJobs ||
             !Matches(stored, grant) || stored.EnteredAt is not null || !MatchesBirth(actor, generated) ||
-            await jobs.HoldTicketAsync(job, actor, stored.Deadline, token) is not { } message ||
+            await ReadTicketAsync(jobs, job, stored, token) is not { } message ||
             expectedPayload is not null && message.Payload != expectedPayload ||
             RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
         var now = await jobs.ReadTimeAsync(token);
@@ -347,6 +346,10 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     private static async Task<(StoredJobActor Actor, StoredWorkerJob Job)?> HoldAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job,
         CancellationToken token) =>
         await jobs.HoldJobAsync(job, token) is { } held && Registers(held.Actor, job) ? held : null;
+
+    /// <summary>The ticket of a job that its actor still waits for.</summary>
+    private static async Task<Message?> ReadTicketAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job, StoredWorkerJob stored, CancellationToken token) =>
+        await jobs.ReadTicketAsync(job, token) is { } message && message.Read<JobTicket>().Deadline == stored.Deadline ? message : null;
 
     private static bool Registers(StoredJobActor actor, WorkerJobIdentity job) =>
         JobRegistry.Read(actor.Jobs).Contains(new JobRegistration(job.Key, job.Generation));

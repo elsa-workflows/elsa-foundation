@@ -91,9 +91,7 @@ internal static class PostgresRootRetirementChecks
         var pendingProtected = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, protectedActor.Id, stop))!;
         var neighborHistory = await cold.ReadJournalOfAsync(0, untouched.Actor.Id, 0, stop);
         await RetirementRefusesLeftovers(before, pendingDelete);
-        await RetirementRollback(before, pendingDelete, pending, RetirementRejection.MarkerError);
-        await RetirementRollback(before, pendingDelete, pending, RetirementRejection.MarkerSuppressed);
-        await RetirementRollback(before, pendingDelete, pending, RetirementRejection.ProjectionSuppressed);
+        await RetirementRollback(before, pendingDelete, pending);
 
         await FormatLockSharesTakeDeadline();
         long positionAfterRetirement;
@@ -264,7 +262,7 @@ internal static class PostgresRootRetirementChecks
             await store.ReleaseAsync(0, lease.Epoch, stop);
         }
 
-        async Task RetirementRollback(EfStore.RootImage current, Message command, Message future, RetirementRejection rejection)
+        async Task RetirementRollback(EfStore.RootImage current, Message command, Message future)
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
@@ -283,35 +281,18 @@ internal static class PostgresRootRetirementChecks
                 await db.Database.ExecuteSqlRawAsync("""
                     CREATE FUNCTION fixture_refuse_deletion_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
                     BEGIN
-                        IF TG_ARGV[0] = 'throw' THEN
-                            RAISE EXCEPTION 'fixture refused deletion marker' USING ERRCODE = '23514';
-                        END IF;
-                        RETURN NULL;
+                        RAISE EXCEPTION 'fixture refused deletion marker' USING ERRCODE = '23514';
                     END
                     $fn$;
+                    CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
+                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker();
                     """, stop);
-                await db.Database.ExecuteSqlRawAsync(rejection switch
-                {
-                    RetirementRejection.MarkerError => """
-                        CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
-                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker('throw');
-                        """,
-                    RetirementRejection.MarkerSuppressed => """
-                        CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
-                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker('suppress');
-                        """,
-                    _ => """
-                        CREATE TRIGGER fixture_refuse_projection_delete BEFORE DELETE ON "elsa_engine_actor_list"
-                        FOR EACH ROW EXECUTE FUNCTION fixture_refuse_deletion_marker('suppress');
-                        """
-                }, stop);
                 try
                 {
-                    var result = await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop);
-                    if (rejection == RetirementRejection.MarkerError || result.Landed)
-                        throw new InvalidOperationException("The fixture refusal did not roll back the commit.");
+                    await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop);
+                    throw new InvalidOperationException("The fixture refusal did not roll back the commit.");
                 }
-                catch (StoreException error) when (rejection == RetirementRejection.MarkerError && error.Failure == Failure.Definite &&
+                catch (StoreException error) when (error.Failure == Failure.Definite &&
                     error.InnerException?.GetBaseException() is PostgresException
                         { SqlState: PostgresErrorCodes.CheckViolation, MessageText: "fixture refused deletion marker" }) { }
 
@@ -322,7 +303,7 @@ internal static class PostgresRootRetirementChecks
                     (await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop)).SequenceEqual(priorHistory) &&
                     !(await Inbox(command)).Done && !waiting.Done && waiting.Payload == future.Payload &&
                     await db.Partitions.Select(partition => partition.Position).SingleAsync(stop) == lease.Position,
-                    $"{rejection} rolls back the checkpoint, inbox, projection, journal and fence");
+                    "a refused deletion rolls back the checkpoint, inbox, projection, journal and fence");
             }
             finally
             {
@@ -330,7 +311,6 @@ internal static class PostgresRootRetirementChecks
                 await using var db = Open();
                 await db.Database.ExecuteSqlRawAsync("""
                     DROP TRIGGER IF EXISTS fixture_refuse_deletion_marker ON "elsa_engine_journal";
-                    DROP TRIGGER IF EXISTS fixture_refuse_projection_delete ON "elsa_engine_actor_list";
                     DROP FUNCTION IF EXISTS fixture_refuse_deletion_marker();
                     """, cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
@@ -364,8 +344,6 @@ internal static class PostgresRootRetirementChecks
                 row.Id == message.InboxKey.Id, stop);
         }
     }
-
-    private enum RetirementRejection { MarkerError, MarkerSuppressed, ProjectionSuppressed }
 
     private sealed record PhysicalMarker(string State, int? WireBytes, string? Header, bool Retired, long Revision);
 

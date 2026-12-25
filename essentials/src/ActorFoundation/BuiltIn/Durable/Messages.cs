@@ -83,26 +83,20 @@ internal sealed record FoundationTerminalStamp(long Revision, long At);
 
 internal sealed record FoundationParkMark(long Revision, long At);
 
-internal sealed record FoundationRootParkTimer(string Id, long Sequence, ParkKeepReason? KeptBy, long Bytes, string Envelope)
+/// <summary>The message on which a workflow failed. <paramref name="Proof"/> is a digest of it.</summary>
+internal sealed record FoundationFailedParkDelivery(string Id, long Scope, long Bytes, string Proof, string? EventKey, string? EventWait, string? EventId);
+
+/// <summary>How many of the messages that a parked workflow keeps one commit can settle, and whether those are all of them.</summary>
+internal readonly record struct FoundationParkPage(int Rows, long Bytes, bool Fits);
+
+/// <summary>
+/// What a workflow kept when an operator's command on its park was read. This holds while the workflow has <paramref name="Revision"/>.
+/// <paramref name="Page"/> counts the messages that a recovery delivers again, or everything that the end of the workflow clears.
+/// </summary>
+internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, long Revision, FoundationParkPage Page)
 {
-    internal static string Digest(Message timer) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-        DurableKeyJson.CodeUnits(DurableKeyJson.Write(new { timer.Id, timer.Kind, timer.Due, timer.Payload }))));
-
-    // The SQLite wire holds escaped text in base64. PostgreSQL splits it into a compact byte column.
-    internal static long RearmBytes(ParkTimerRecipe recipe)
-    {
-        if (recipe.Payload is not { } payload) return InMemoryStore.RestoreWaitAllowance;
-        long size = System.Text.Encoding.UTF8.GetByteCount(payload);
-        if (payload.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(payload)) size = (size + 2) / 3 * 4;
-        return InMemoryStore.RestoreWaitAllowance + size;
-    }
-}
-
-internal sealed record FoundationFailedParkDelivery(string Id, long Scope, long Sequence, long Bytes, string Proof,
-    string? EventKey, string? EventWait, string? EventId, string Target, int Partition);
-
-internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arrived, int Consumed, bool FitsPage, string KeptDigest)
-{
+    /// <summary>The messages that a recovery clears, because the workflow failed on them.</summary>
+    internal int Consumed { get; init; }
     internal FoundationFailedParkDelivery? FailedInput { get; init; }
     internal bool RetryFitsPage { get; init; }
     internal bool RestoresFailedDelivery(FoundationOperatorCommand command) =>
@@ -112,21 +106,19 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arr
     internal Message? InlineRetry { get; init; }
     internal bool KeepsInlineRetry { get; init; }
     internal bool KeepsQueuedCreator { get; init; }
-    internal string? RecoverableJobRegistry { get; init; }
-    internal string? RecoveredJobRegistry { get; init; }
-    internal string? RestorableTimers { get; init; }
+    /// <summary>The jobs that go on after a recovery.</summary>
+    internal string? RemainingJobs { get; init; }
+    /// <summary>The timers that are still there after a recovery. Null when they are too many to recover.</summary>
+    internal IReadOnlyList<Message>? Timers { get; init; }
 
-    // S5b: the row holds jobs, children, custom handles or subscriptions, which a parked Terminate cannot dispose of yet.
+    /// <summary>The workflow has jobs, children, custom handles or waits that its end cannot settle.</summary>
     internal bool Outstanding { get; init; }
-    // S5b-3a: a pending row other than a direct input, which the retirement of a Terminate-then-delete refuses.
+    /// <summary>A message other than one from outside is pending, so the workflow cannot be deleted yet.</summary>
     internal bool Residue { get; init; }
-    // S5b: the store marks the command's row unseen when a Park keep changes the kept set (EfStore.RereadsParkFacts), so
-    // the owner forgets a copy read ahead of the keep and reads it again. Without it the stale command stays in memory.
-    internal bool Rereads { get; init; }
-    // S5b-2: the open clearing's operation and total, and the rows of the next page (Page == the whole set when it fits).
+    /// <summary>The command that is clearing what the workflow keeps, page by page, and how much it has cleared.</summary>
     internal string? Clearing { get; init; }
     internal long Cleared { get; init; }
-    internal int Page { get; init; }
+
     internal const int MaxProtectionRefusals = 5;
     internal long ProtectionRefusals { get; init; }
 
@@ -134,10 +126,6 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arr
     internal static string ProtectionRefusal(string operation) => Json.Write(new { Outcome = "refused", Operation = operation, Reason = "unavailable" });
     internal static string ProtectionStopped(string operation, long cleared) =>
         Json.Write(new { Outcome = "clearing-stopped", Operation = operation, Reason = "unavailable", Cleared = cleared });
-
-    // S5b-2: the store marks the root's pending inputs unseen in a clearing's Open (EfStore.ClearsParkInPages), so the owner
-    // forgets the copies it read ahead and the poll withholds them until the end.
-    internal bool ClearsInPages { get; init; }
 }
 
 /// <summary>A message. Times are database time in milliseconds.</summary>

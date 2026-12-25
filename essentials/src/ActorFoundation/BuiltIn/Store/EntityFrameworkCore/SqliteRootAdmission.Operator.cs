@@ -36,7 +36,7 @@ internal sealed partial class SqliteRootAdmission
                 """).SingleOrDefaultAsync(token);
 
         public async Task<string?> ReadFailedDeliveryAsync(string tenant, string reference, FoundationParkMark park, CancellationToken token) =>
-            (await EfStore.ReadFailedParkDeliveryAsync(Database, tenant, reference, park, token))?.Proof;
+            (await ParkReader.ReadFailedDeliveryAsync(Database, tenant, reference, park, token))?.Proof;
 
         public Task<bool> HasHeldCallersAsync(CreationAddress root, int limit, CancellationToken token) =>
             EfStore.SqliteHeldOperatorCapacityReachedAsync(Database, root.Id, new InstanceRef(root.Id).Partition, limit, token);

@@ -39,10 +39,10 @@ internal sealed class HeldWorkflow
             {
                 Id = row.Id, Partition = row.Partition, Tenant = row.Tenant, Reference = row.Reference, Header = row.Header, Parent = row.Parent,
                 Status = row.Status, Revision = row.Revision, WriteRevision = row.WriteRevision, Suspended = row.Suspended, Fault = row.Fault,
-                Jobs = row.Jobs, NextJobGeneration = row.NextJobGeneration, Children = row.Children,
+                Jobs = row.Jobs, NextJobGeneration = row.NextJobGeneration, Children = row.Children, CustomHandles = row.CustomHandles,
                 TerminalAt = row.TerminalAt, TerminalRevision = row.TerminalRevision,
                 ParkAt = row.ParkAt, ParkRevision = row.ParkRevision, ParkGeneration = row.ParkGeneration,
-                ParkJobResult = row.ParkJobResult, ParkLiveJob = row.ParkLiveJob,
+                ParkJobResult = row.ParkJobResult,
                 ParkClearing = row.ParkClearing, ParkClearingKind = row.ParkClearingKind, ParkCleared = row.ParkCleared
             })
             .SingleOrDefaultAsync(token);

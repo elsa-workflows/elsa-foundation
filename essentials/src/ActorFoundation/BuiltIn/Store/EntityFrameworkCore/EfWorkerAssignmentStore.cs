@@ -15,7 +15,7 @@ internal sealed class EfWorkerAssignmentStore(Func<KernelDb> create) : IWorkerAs
     public async Task<long> ReadTimeAsync(CancellationToken token)
     {
         await using var db = create();
-        return await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        return await EngineDialect.For(db).ReadTimeAsync(db, token);
     }
 
     // SQLite reads a snapshot, which neither waits for the writer nor keeps it out.
@@ -61,7 +61,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
 
     public ValueTask DisposeAsync() => _engine.DisposeAsync();
 
-    public Task<long> ReadTimeAsync(CancellationToken token) => RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+    public Task<long> ReadTimeAsync(CancellationToken token) => _dialect.ReadTimeAsync(db, token);
 
     public Task<WorkerAttachedParent?> ReadParentAsync(WorkerJobIdentity job, string parent, CancellationToken token) =>
         ReadParentAsync(Actors.Where(actor => actor.Id == parent), job, parent, token);
@@ -92,7 +92,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     private async Task<(StoredJobActor Actor, StoredWorkerJob Job)?> ReadJobAsync(WorkerJobIdentity job, string hold, CancellationToken token)
     {
         var rows = await _engine.Database.SqlQueryRaw<JobRow>($$"""
-            SELECT i."Status", i."Retired", i."Suspended", i."ParkAt", i."ParkClearing", i."ParkLiveJob", i."ParkJobResult", i."Header", i."Parent",
+            SELECT i."Status", i."Retired", i."Suspended", i."ParkAt", i."ParkClearing", i."Header", i."Parent",
                 i."Fault", i."Jobs", b."Reference", b."Fingerprint", b."Creator", b."Executable",
                 a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber", a."FailedAttempts", a."AvailableAt",
                 a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."PendingResult" IS NOT NULL AS "HasPendingResult", a."ReceiptUntil", a."ReceiptResult"
@@ -114,18 +114,8 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
             row.FailedAttempts, row.AvailableAt, row.Slot, row.Worker, row.Attempt, row.LeaseUntil, row.EnteredAt, row.PendingResult is not null, new(row.ReceiptUntil!.Value, row.ReceiptResult!));
     }
 
-    public async Task<Message?> ReadTicketAsync(WorkerJobIdentity job, CancellationToken token)
-    {
-        var id = EfStore.StoredJobId(InboxKey.Ticket(job.Actor, job.Key, job.Creation, job.Generation));
-        var stored = await db.Messages.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id && row.InboxScope == EfStore.RootTimedJobScope &&
-            row.Partition == job.Partition && row.Target == job.Actor && row.JobGeneration == job.Generation && !row.Done, token);
-        return stored is null ? null : EfStore.DecodeRootTimedRow(stored);
-    }
-
-    public Task<Message?> HoldTicketAsync(WorkerJobIdentity job, StoredJobActor actor, long deadline, CancellationToken token) =>
-        actor.State.Parked
-            ? EfStore.HoldParkedTicketAsync(db, job, actor, deadline, token)
-            : EfStore.HoldOpenTicketAsync(db, job, deadline, token);
+    public Task<Message?> ReadTicketAsync(WorkerJobIdentity job, CancellationToken token) =>
+        Messages(job).ReadTicketAsync(new(job.Key, job.Generation), token);
 
     public async Task<string?> ReadActorStateAsync(WorkerJobIdentity job, CancellationToken token) =>
         await Actors.Where(actor => actor.Id == job.Actor).Select(actor => actor.StateWire).SingleOrDefaultAsync(token) is { } state
@@ -169,10 +159,10 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     public Task SavePendingResultAsync(WorkerJobIdentity job, string payload, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row.SetProperty(x => x.PendingResult, payload), token));
 
-    public async Task AcceptResultAsync(WorkerJobIdentity job, StoredJobActor actor, string payload, WorkerResultReceipt receipt,
+    public async Task AcceptResultAsync(WorkerJobIdentity job, string payload, WorkerResultReceipt receipt,
         CancellationToken token)
     {
-        await EfStore.ReplaceTicketWithResultAsync(db, job, actor.State.Parked, payload, token);
+        await Messages(job).ReplaceTicketAsync(new(job.Key, job.Generation), payload, token);
         await WriteAsync(Find(job).ExecuteUpdateAsync(row => row
             .SetProperty(x => x.Slot, (int?)null).SetProperty(x => x.LeaseUntil, (long?)null).SetProperty(x => x.PendingResult, (string?)null)
             .SetProperty(x => x.ReceiptUntil, receipt.Until).SetProperty(x => x.ReceiptResult, receipt.Digest), token));
@@ -281,7 +271,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
             {
                 Grant = job,
                 Status = (int?)actor.Status, Retired = (bool?)actor.Retired, Suspended = (bool?)actor.Suspended, Parked = actor.ParkAt != null,
-                KeepsParkedJobs = actor.ParkAt != null && actor.ParkLiveJob != null && actor.ParkClearing == null
+                KeepsParkedJobs = actor.ParkAt != null && actor.ParkClearing == null
             }).ToArrayAsync(token);
         return Array.ConvertAll(rows, row => new PendingWorkerResult(row.Grant.Decode(), row.Status is { } status
             ? new JobActorState((InstanceStatus)status, row.Retired == true, row.Suspended == true, row.Parked, row.KeepsParkedJobs) : null));
@@ -302,6 +292,8 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     // The index of the waiting jobs starts with the tenant and the pool.
     private IQueryable<WorkerAssignmentEntity> Waiting(JobQueue queue) =>
         Jobs.Where(row => row.Tenant == queue.Tenant && row.Pool == queue.Pool && row.Slot == null && row.ReceiptUntil == null);
+
+    private JobMessages Messages(WorkerJobIdentity job) => new(_dialect, _engine, job.Actor);
 
     private IQueryable<WorkerAssignmentEntity> Find(WorkerJobIdentity job)
     {
@@ -328,8 +320,6 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         public required bool Suspended { get; init; }
         public required long? ParkAt { get; init; }
         public required string? ParkClearing { get; init; }
-        public required string? ParkLiveJob { get; init; }
-        public required string? ParkJobResult { get; init; }
         public required string Header { get; init; }
         public required string? Parent { get; init; }
         public required string? Fault { get; init; }
@@ -359,9 +349,9 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
             var header = DurableKeyJson.Read<EfStore.RootHeader>(Header);
             var parked = ParkAt is not null;
             return (
-                new(new((InstanceStatus)Status, Retired, Suspended, parked, KeepsParkedJobs: parked && ParkLiveJob is not null && ParkClearing is null),
+                new(new((InstanceStatus)Status, Retired, Suspended, parked, KeepsParkedJobs: parked && ParkClearing is null),
                     Reference, Fingerprint, Generated: Executable is null && Creator == "root:" + job.Actor, header.Model, header.TypeData, header.Labels,
-                    Parent, Fault, Jobs, ParkLiveJob, ParkJobResult),
+                    Parent, Fault, Jobs),
                 new(new(job.Tenant, OriginPartition, OriginActor, OriginCreation), Deadline, AttemptNumber, FailedAttempts, AvailableAt, Slot, Worker, Attempt,
                     LeaseUntil, EnteredAt, HasPendingResult, ReceiptUntil is { } until ? new(until, ReceiptResult!) : null));
         }

@@ -38,9 +38,7 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
         Update(workflow.Row);
         if (!await workflow.TrySaveAsync(token)) return false;
 
-        if (before.HasTimers &&
-            !await ClearTerminalRootSelfAsync(db, _before.Actor, _partition, _before.Revision, turn.Issue, includeImmediate: false, token))
-            return false;
+        if (before.HasTimers) await inbox.DeleteTimersAsync(token);
         return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
     }
 
@@ -94,8 +92,6 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
         var rows = await inbox.Messages.Where(row => row.InboxScope == RootTimedJobScope && ids.Contains(row.Id) && !row.Done)
             .OrderBy(row => row.Seq).ToListAsync(token);
         if (!rows.Select(row => DecodeRootTimedRow(WorkflowInbox.ToKernel(row))).SequenceEqual(turn.Inputs)) return false;
-        await engine.Set<ProtectedTimedJobEntity>()
-            .Where(row => row.Actor == _actor && row.InboxScope == RootTimedJobScope && ids.Contains(row.Id)).ExecuteDeleteAsync(token);
         rows.ForEach(row => WorkflowInbox.Settle(engine, row));
         return true;
     }

@@ -22,12 +22,15 @@ public sealed partial class EfStore
         await using var db = create();
         if (!db.Database.IsNpgsql() && !db.Database.IsSqlite())
             throw new StoreFormatException("The store of an owner needs PostgreSQL or SQLite.");
-        var key = await RootSelfStatements.For(db).ReadIssuerKeyAsync(db, token);
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        if (pinned is null && db.Database.IsNpgsql()) await RequireStoreVersionsAsync(db, token);
+        var key = db.Database.IsNpgsql()
+            ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token) : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)
                 throw new InvalidOperationException("The root owner is already bound.");
-            RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed), CheckRootTimerRearmsAsync);
+            RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed));
             RootJobHandle = seed => FoundationSelfSend.Handle(key, seed);
             if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
             _takesAttachedTestRuns = true;
@@ -54,6 +57,11 @@ public sealed partial class EfStore
         return EncodeRootSelfEnvelope(m, new(revision, ordinal, m.Kind, m.Due));
     }
 
+    /// <summary>The message of a timer that a recovery at <paramref name="revision"/> sets again.</summary>
+    internal static Message EncodeTimerAgain(string actor, long revision, ParkTimerRecipe timer) =>
+        EncodeRootSelfEnvelope(FoundationSelfSend.Create(actor, 1, timer.Id, timer.Kind, timer.Payload, timer.Due),
+            new(revision, 0, timer.Kind, timer.Due, Rearmed: true));
+
     private static Message EncodeRootSelfEnvelope(Message message, RootSelfHeader envelope)
     {
         // Leave ordinary payloads verbatim, including embedded newlines. A missing separator encodes null.
@@ -69,7 +77,7 @@ public sealed partial class EfStore
             .WithInboxScope(RootSelfScope);
     }
 
-    private static Message DecodeRootSelf(MessageEntity row, FoundationSelfIssuer? issue)
+    internal static Message DecodeRootSelf(MessageEntity row, FoundationSelfIssuer? issue)
     {
         var actor = row.InboxScope == RootSelfScope && row.EventMatch is null ? SelfActor(InboxKey.Issued(row.Id)) : null;
         if (issue is null || row.JobGeneration != 0 || actor != row.Target || row.Sender != actor ||
@@ -100,8 +108,7 @@ public sealed partial class EfStore
             body.Revision < 1 || body.Ordinal < 0 || body.Kind is null || !FoundationMetadataLimits.IsOrdinaryKind(body.Kind)) throw RootShape();
         var id = storageId[prefix.Length..];
         if (body.Rearmed
-                ? !issue.RearmsTimers || body.Ordinal != 0 || body.Due is null ||
-                    !FoundationSelfSend.HasTimerTag(issue.Handle, origin, id)
+                ? body.Ordinal != 0 || body.Due is null || !FoundationSelfSend.HasTimerTag(issue.Handle, origin, id)
                 : id != FoundationSelfSend.Issue(issue.Handle, origin, body.Revision, body.Ordinal, body.Due))
             throw RootShape();
         return id;
