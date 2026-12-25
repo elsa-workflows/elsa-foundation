@@ -62,7 +62,7 @@ test("keeps the deferred event timeline from moving the diagram", async ({ page 
   const gate = new Promise<void>(resolve => { releaseHistory = resolve; });
   let pendingModules = 0;
   // Delay only the real lazy UI modules. Runtime evidence stays on the fixture's existing contract.
-  await page.route("**/run-history/RunHistory*.tsx*", async route => {
+  await page.route("**/runs/history/RunHistory*.tsx*", async route => {
     pendingModules++;
     await gate;
     await route.continue();

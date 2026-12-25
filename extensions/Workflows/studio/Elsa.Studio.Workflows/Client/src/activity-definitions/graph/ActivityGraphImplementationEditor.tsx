@@ -24,7 +24,6 @@ import type {
   StudioExpressionDescriptor,
   StudioExpressionEditorContribution
 } from "@elsa-workflows/studio-sdk";
-import { useStudioThemeLayout } from "@elsa-workflows/studio-sdk";
 import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { ActivityCatalogItem, ActivityNode, ArgumentType, VariableDefinition, WorkflowDefinitionState, WorkflowDraft, WorkflowInput } from "../../workflow-model/workflowTypes";
 import {
@@ -55,7 +54,6 @@ import { GraphAuthoringCanvas } from "../../canvas/GraphAuthoringCanvas";
 import { activityGraphDocumentAdapter, activityGraphLayoutToDesign } from "./activityGraphDocumentAdapter";
 import type { WorkflowEdge, WorkflowEditorPanelTab } from "../../editor/editorTypes";
 import { GraphAuthoringWorkbench } from "../../canvas/GraphAuthoringWorkbench";
-import { AddStepButton, authorsInline } from "../../canvas/AddStepButton";
 import { useGraphAuthoringCanvas } from "../../canvas/useGraphAuthoringCanvas";
 import { persistedNodeWidth } from "../../canvas/nodeWidth";
 import {
@@ -323,7 +321,6 @@ export function ActivityGraphImplementationEditor({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [paletteSearch, setPaletteSearch] = useState("");
   const [activeLeftPanelId, setActiveLeftPanelId] = useState("activities");
-  const themeLayout = useStudioThemeLayout();
   const [activeRightPanelId, setActiveRightPanelId] = useState("inspector");
   const [activeInspectorTabId, setActiveInspectorTabId] = useState<ActivityInspectorTabId>("inputs");
   const [diagnosticFocusVersion, setDiagnosticFocusVersion] = useState(0);
@@ -483,9 +480,6 @@ export function ActivityGraphImplementationEditor({
   const slot = ownerSupported ? scope?.slot : undefined;
   const isBpmnSlot = slot?.mode === "bpmn";
   const elements = isBpmnSlot ? bpmnPaletteElements : emptyGraphElements;
-  // Authoring inline drops the activity list, not the Activities tab: it also holds the scope owner and
-  // the root-composition chooser.
-  const inlineSteps = authorsInline(themeLayout, isBpmnSlot);
   const activities = slot?.activities ?? emptyActivities;
   // A BPMN canvas selects ELEMENTS, whose id is the elementId rather than an activity node id. An
   // activity-bearing element resolves to the activity it binds so the ordinary inspector applies; a
@@ -965,7 +959,7 @@ export function ActivityGraphImplementationEditor({
           {catalogQuery.isPending ? <span role="status">Loading the authorized activity catalog…</span> : null}
           {catalogQuery.isError ? <span role="alert">The activity catalog is unavailable. Existing graph state remains unchanged.</span> : null}
           {!root.activityVersionId ? <div className="ad-graph-root-options" role="group" aria-label="Graph composition">{availableActivities.filter(activity => getChildSlots(createActivityNode(activity, "root"), activity).length > 0).map(activity => <button key={activity.activityVersionId} type="button" onClick={() => chooseRoot(activity.activityVersionId)} disabled={readOnly || !designerViewIsActive}>{getActivityDisplay(activity)}</button>)}</div> : null}
-          {inlineSteps ? null : <ActivityPalettePanel
+          <ActivityPalettePanel
             paletteSearch={paletteSearch}
             onSearchChange={setPaletteSearch}
             groups={filteredPaletteGroups}
@@ -986,7 +980,7 @@ export function ActivityGraphImplementationEditor({
             onActivityDragStart={interactions.onPaletteDragStart}
             onActivityDragEnd={interactions.onPaletteDragEnd}
             onActivityPointerDown={interactions.onPalettePointerDown}
-          />}
+          />
         </div>
       )
     },
@@ -1217,8 +1211,6 @@ export function ActivityGraphImplementationEditor({
                 onPickActivity={activity => placeActivity(activity)}
                 onBrowseAll={interactions.openEmptyConnectMenu}
               />
-            ) : inlineSteps ? (
-              <AddStepButton disabled={readOnly} onOpen={interactions.openAddStepMenu} />
             ) : nodes.length > 0 ? null : slot.mode === "flowchart" || slot.mode === "bpmn" ? (
               <button type="button" className="wf-empty-canvas-add" onClick={() => interactions.openEmptyConnectMenu()} disabled={readOnly}>
                 <Plus size={15} /> Add activity

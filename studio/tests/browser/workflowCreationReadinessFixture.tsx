@@ -5,7 +5,6 @@ import type { CreateWorkflowDraft } from "../../../extensions/Workflows/studio/E
 import { CreateWorkflowDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/create/CreateWorkflowDialog";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const scenario = new URLSearchParams(window.location.search).get("scenario") ?? "ready";

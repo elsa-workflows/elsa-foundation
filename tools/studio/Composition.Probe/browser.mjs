@@ -41,21 +41,8 @@ try {
   if (!shared.sameReact || !shared.sdk || !shared.register || shared.marker !== marker || errors.length || missing.length) {
     throw new Error(JSON.stringify({ shared, errors, missing }));
   }
-  const themeName = process.env.STUDIO_COMPOSITION_THEME_NAME;
-  if (themeName) {
-    const themeId = process.env.STUDIO_COMPOSITION_THEME_ID;
-    if (themeId) {
-      await page.waitForFunction(expected => document.documentElement.getAttribute("data-theme") === expected, themeId);
-    }
-    const title = await page.getByRole("button", { name: "Select theme", exact: true }).getAttribute("title");
-    if (!title?.includes(themeName)) throw new Error("Restarted browser did not apply the persisted default theme");
-    await page.getByRole("button", { name: "Select theme", exact: true }).click();
-    const themeOption = page.getByRole("menuitemradio", { name: themeName, exact: true });
-    await themeOption.waitFor({ state: "visible" });
-    if (await themeOption.getAttribute("aria-checked") !== "true") throw new Error("Restarted browser did not select the persisted theme colors");
-  }
   await page.screenshot({ path: process.env.STUDIO_COMPOSITION_OUTPUT.replace(/\.json$/, ".png"), fullPage: true });
-  const result = { browserVersion: browser.version(), routes, shared, errors, missing, themeName: themeName ?? null };
+  const result = { browserVersion: browser.version(), routes, shared, errors, missing };
   await writeFile(process.env.STUDIO_COMPOSITION_OUTPUT, JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } finally {
