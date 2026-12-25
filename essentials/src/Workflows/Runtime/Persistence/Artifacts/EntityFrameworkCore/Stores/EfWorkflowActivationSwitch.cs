@@ -129,7 +129,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
             async scope =>
             {
                 var reverted = replaced is null
-                    ? await _authority.StageDeactivationAsync(new(slot.WorkflowDefinitionId, slot.SlotName, revert.Source, slot.Revision, revert.UpdatedAt), cancellationToken)
+                    ? await _authority.StageDeactivationAsync(new(slot.WorkflowDefinitionId, slot.SlotName, revert.Source, slot.Revision, revert.UpdatedAt), cancellationToken, undo: true)
                     : await _authority.StageActivationAsync(
                         new(slot.WorkflowDefinitionId, slot.SlotName, replaced, transition.ReplacedSource ?? revert.Source, slot.Revision, revert.UpdatedAt, WorkflowActivationOwnershipIntent.TakeOver),
                         cancellationToken);

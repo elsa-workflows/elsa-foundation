@@ -93,7 +93,8 @@ public sealed class InMemoryWorkflowActivationAuthority : IWorkflowActivationAut
     }
 
     /// <summary>The transition <see cref="TryDeactivateAsync"/> would make, or its refusal; changes nothing. The caller holds <see cref="Gate"/>.</summary>
-    internal WorkflowActivationTransition PlanDeactivation(WorkflowDeactivationSlotRequest request)
+    /// <param name="undo">The slot takes back an activation that failed, so it does not remember it as unpublished.</param>
+    internal WorkflowActivationTransition PlanDeactivation(WorkflowDeactivationSlotRequest request, bool undo = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Source);
@@ -103,7 +104,11 @@ public sealed class InMemoryWorkflowActivationAuthority : IWorkflowActivationAut
         if (current.Revision != request.ExpectedRevision) return Conflict(current, WorkflowActivationConflict.RevisionMismatch, "The activation slot revision changed; another writer moved it first.");
         if (current.ActiveActivationId is not null && current.Source is not null && !current.Source.IsSameOwnerAs(request.Source))
             return Conflict(current, WorkflowActivationConflict.ForeignSource, $"Definition '{request.WorkflowDefinitionId}' slot '{request.SlotName}' is owned by activation source '{current.Source.Describe()}'; '{request.Source.Describe()}' cannot deactivate it.");
-        var next = current with { ActiveActivationId = null, Source = null, Revision = current.Revision + 1, UpdatedAt = request.UpdatedAt };
+        var next = current with
+        {
+            ActiveActivationId = null, Source = null, Revision = current.Revision + 1, UpdatedAt = request.UpdatedAt,
+            UnpublishedActivationId = undo ? current.UnpublishedActivationId : current.ActiveActivationId ?? current.UnpublishedActivationId
+        };
         return new WorkflowActivationTransition(true, next, current.ActiveActivationId, ReplacedSource: current.Source);
     }
 

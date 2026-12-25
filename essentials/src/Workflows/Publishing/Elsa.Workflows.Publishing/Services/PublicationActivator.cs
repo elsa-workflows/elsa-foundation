@@ -199,6 +199,13 @@ public sealed class PublicationActivator(
                 return new(true, slot);
             return new(false, slot, Failure: MapFailure(completion));
         }
+        if (slot is { ActiveActivationId: null, UnpublishedActivationId: { } unpublishedId } &&
+            await publicationStore.FindAsync(unpublishedId, cancellationToken) is { Status: PublicationStatus.Candidate or PublicationStatus.Active } unpublished)
+        {
+            await PublicationRecordRetirement.RetireUnpublishedAsync(publicationStore, sourceReferenceStore, unpublished, timeProvider.GetUtcNow(), cancellationToken);
+            return new(true, slot);
+        }
+
         if (slot is not { ActiveActivationId: { } publicationId, Source: { } source } ||
             !source.IsSameOwnerAs(Source) ||
             await publicationStore.FindAsync(publicationId, cancellationToken) is not { } publication)
