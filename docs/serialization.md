@@ -142,7 +142,7 @@ pre-stable rule applies beside the Distributed gate below, rather than claiming 
 | `json-unmatched-member` | warning | A JSON key matches no member under the effective conversion contract | key path, target type |
 | `json-unmatched-member-refused` | refusal | The same, under a scoped contract that selects strict handling | key path, target type |
 | `json-unmatched-coverage-unavailable` | info | A custom converter gives no matching information, so unmatched keys are not checked for that type | target type, converter |
-| `json-datetime-offset-missing` | refusal (400 at an API) | A date-time without `Z` or an offset reaches an Elsa API or a conversion to an instant, or an `Unspecified` `DateTime` is written through a conversion contract (FR-016, FR-016c) | path, target type |
+| `json-datetime-offset-missing` | refusal (400 at an API) | A date-time without `Z` or an offset reaches an Elsa API or a conversion to an instant, or an `Unspecified` `DateTime` is written through a conversion contract | path, target type |
 | `json-integral-conversion-refused` | refusal | A floating-point CLR value is passed to an integral target without an explicit conversion | path, target type |
 | `json-depth-exceeded` | refusal | Carried JSON would exceed the effective serializer or enclosing writer depth limit, before any raw value is written | root path, enclosing depth, depth limit; no carried keys or values |
 | `ELS3-LITERAL-KEY-AMBIGUOUS` | refusal | An Elsa 3 literal has keys that differ only in case and both fit one member | node, input, the keys |
