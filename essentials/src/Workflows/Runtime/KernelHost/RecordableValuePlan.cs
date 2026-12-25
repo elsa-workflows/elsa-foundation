@@ -17,6 +17,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// variable as sensitive. Then forward, into everything that reads a withheld value. Both ways pass through an expression,
 /// a script, and an activity that declares that it echoes the input. They stop at any other activity: it answers for its
 /// own outputs, and is not taken to repeat its protected inputs in them.
+/// A value that is kept in memory or by a host's storage driver is withheld too, because a record would copy it to the
+/// database. That rule covers the steps that read or write the value itself. What a step makes of it is recorded.
 /// </remarks>
 internal sealed class RecordableValuePlan
 {
@@ -66,6 +68,8 @@ internal sealed class RecordableValuePlan
         foreach (var node in workflow.Nodes.Values) plan.WithholdDeclared(node);
         plan.UntilSettled(plan.FollowBack);
         plan.UntilSettled(plan.FollowForward);
+        // Last, so that it does not spread along the data flow as a secret does.
+        plan.WithholdKeptElsewhere();
 
         return new(
             workflow.Nodes.Values.ToDictionary(node => node.Id, plan.Step, StringComparer.Ordinal),
@@ -147,6 +151,35 @@ internal sealed class RecordableValuePlan
     private bool IsDeclaredProtected(Native.Node node, string key) =>
         _executable.NodesById[node.Id].ActivityContract?.Inputs.GetValueOrDefault(key) is { } input && (input.IsCredential || input.Policy.HidesValue()) ||
         _registrations?.GetValueOrDefault(node.Id)?.Descriptor.Inputs.Any(declared => declared.Key == key && (declared.IsCredential || declared.IsSensitive)) == true;
+
+    // ---- what the run's own state does not keep ----
+
+    private void WithholdKeptElsewhere()
+    {
+        foreach (var variable in _workflow.VariableStorage.Keys) WithholdVariable("", variable);
+        foreach (var input in _workflow.StoredInputs.Keys) WithholdVariable("", MemberOf(WorkflowInput, input));
+        foreach (var node in _workflow.Nodes.Values)
+        {
+            foreach (var path in node.ResultStorage.Keys) WithholdResult(node.Id, path);
+            foreach (var (variable, _) in node.CompositeVariables?.Where(variable => variable.Value.Storage is not null) ?? []) WithholdVariable(BodyOf(node), variable);
+            foreach (var variable in node.Graph?.Variables.Where(variable => variable.Storage is not null) ?? []) WithholdVariable(node.Id, variable.Name);
+            foreach (var input in node.Graph?.Inputs.Where(input => input.Storage is not null) ?? [])
+            {
+                WithholdVariable(node.Id, input.Name);
+                _inputs.Add((node.Id, input.Name));
+            }
+        }
+
+        foreach (var node in _workflow.Nodes.Values.Where(WritesKeptElsewhere))
+            foreach (var key in InputKeys(node)) _inputs.Add((node.Id, key));
+    }
+
+    private bool WritesKeptElsewhere(Native.Node node) => _executable.NodesById[node.Id].IntrinsicKind switch
+    {
+        WorkflowIntrinsicKind.Set => IsVariableWithheld(BodyOf(node), TargetOf(node)),
+        WorkflowIntrinsicKind.SetOutput => BodyOf(node) is { Length: > 0 } body ? IsResultWithheld(body, TargetOf(node)) : _workflow.OutputStorage.ContainsKey(TargetOf(node)),
+        _ => false
+    };
 
     // ---- back, to what a protected value was copied from ----
 

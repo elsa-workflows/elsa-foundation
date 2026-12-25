@@ -14,7 +14,7 @@ public sealed record ValueRecordingLimits(int TurnBytes, int RunBytes, int Reten
 /// <summary>An input, output or variable that a run can record.</summary>
 /// <param name="Key">The key its declaration gives it.</param>
 /// <param name="Source">Where the engine finds the value: an input's name on the node, or an output's path in the result.</param>
-/// <param name="Withheld">Whether the value is recorded without its payload, because it is a secret, is marked sensitive or was computed from one that is.</param>
+/// <param name="Withheld">Whether the value is recorded without its payload, because it is a secret, is marked sensitive, was computed from one that is, or is kept outside the database.</param>
 public sealed record RecordableValue(string Key, string Source, bool Withheld);
 
 public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IReadOnlyList<RecordableValue> Outputs);
