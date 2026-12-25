@@ -3,7 +3,7 @@
 ## Commands
 
 The commands run through the .NET tool `Elsa3.Migration.Cli`, or in a clone with
-`elsa3-migration`:
+`dotnet run --project extensions/Elsa3/src/Migration/Cli --` in place of `elsa3-migration`:
 
 ```text
 elsa3-migration workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]

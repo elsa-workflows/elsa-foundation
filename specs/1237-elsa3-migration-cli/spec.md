@@ -7,13 +7,13 @@
 **Input**: A test migration an engineer migrating from Elsa 3 runs on their own machine, as often as they like. It
 converts their Elsa 3 workflow export, runs the real Elsa 4 import and publish against a disposable in-memory database,
 and writes a complete report plus a folder of migrated Elsa 4 content. It is a .NET tool, and also runs from a clone
-of this repository next to the Elsa 3 migration host of specification 1236. It never publishes anywhere, and nothing it builds outlives the run.
+of this repository next to the Elsa 3 migration host of specification 1236. It never publishes anywhere, and nothing it
+builds outlives the run.
 
 ## Rule and boundary
 
 The CLI is a console project, `Elsa3.Migration.Cli`, at `extensions/Elsa3/src/Migration/Cli/`, with two commands,
-`workflows inventory` and `workflows assess`. It ships as the .NET tool
-`elsa3-migration`. An engineer who adds their own features runs it from their clone with
+`workflows inventory` and `workflows assess`. It ships as the .NET tool `elsa3-migration`. An engineer who adds their own features runs it from their clone with
 `dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export>`, and can debug it from the
 IDE like the migration host.
 

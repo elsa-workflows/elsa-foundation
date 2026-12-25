@@ -1,8 +1,8 @@
 # Quickstart: Elsa 3 workflows migration CLI
 
 Install the .NET tool `Elsa3.Migration.Cli` for `inventory`. `assess` with your own features runs from a clone of this
-repository, next to the Elsa 3 migration host of specification 1236, and needs the .NET SDK the repository pins. The migration skill normally starts these commands for you. Run those
-from the repository root.
+repository, next to the Elsa 3 migration host of specification 1236, and needs the .NET SDK the repository pins. Run
+that one from the repository root. The migration skill normally starts these commands for you.
 
 ## Inventory
 

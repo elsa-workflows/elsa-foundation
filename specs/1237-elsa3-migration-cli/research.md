@@ -242,8 +242,9 @@ The addition list of step 2, `elsa3-migration.features.json`, only adds feature 
 remove an Elsa 3 addition.
 
 Configuration is read from beside the CLI's assembly, where the build and the tool package put the host's settings files.
-The git-ignored `shells.Local.json` is copied there by a build and is never part of the package. Then the tooling activates the shell itself: CShells activates lazily, and the host's activation
-hosted service never runs because the CLI's host is never started, so `MigrationComposition` calls
+The git-ignored `shells.Local.json` is copied there by a build and is never part of the package.
+
+Then the tooling activates the shell itself: CShells activates lazily, and the host's activation hosted service never runs because the CLI's host is never started, so `MigrationComposition` calls
 `IShellRegistry.GetOrActivateAsync` with the host composition's shell name. An exception from that call is
 `composition-failed`, and `--out` is created only after it returns. No web server starts.
 
