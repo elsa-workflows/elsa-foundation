@@ -58,12 +58,12 @@ describe("New activity upgrade", () => {
   it("leaves a published workflow to its draft, which a second draft would hide", async () => {
     const { container } = open(`${upgrades}?definition=dependency`, {
       "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
-        { owner: { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft" }, path: [], isDirect: true },
         { owner: { kind: "WorkflowVersion", definitionId: "workflow", versionId: "workflow-v3", version: "3.0.0" }, path: [], isDirect: true }
-      ] })
+      ] }),
+      "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" }, draft: { id: "upgraded-draft" }, versions: [] })
     });
-    await waitForText(container, "Upgrade and publish its draft instead.");
-    expect(container.textContent).toContain("1 of 1 selected");
+    await waitForText(container, "It already has a draft. Upgrade and publish that instead.");
+    expect(container.textContent).toContain("0 of 0 selected");
   });
 
   it("suggests the final release over its release candidate", async () => {
@@ -310,7 +310,7 @@ const library: Handlers = {
   "GET /definitions/dependency": () => activity("dependency", "Create invoice"),
   "GET /definitions/activity-child": () => activity("activity-child", "Send invoice"),
   "GET /definitions/packaged": () => activity("packaged", "Packaged activity", "package"),
-  "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" }, drafts: [], versions: [] }),
+  "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" }, draft: null, versions: [] }),
   "GET /definitions/dependency/versions": () => page([
     version("dependency", "dependency-v1", "1.0.0", "2026-07-01T00:00:00Z"), version("dependency", "dependency-v2", "2.0.0", "2026-07-02T00:00:00Z")
   ]),

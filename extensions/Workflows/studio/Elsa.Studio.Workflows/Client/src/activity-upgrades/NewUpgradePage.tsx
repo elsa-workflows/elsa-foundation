@@ -111,11 +111,12 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A workflow opens its newest draft only, so a second one would hide what the author is working on.
-  const hasDraft = (user: ActivityUser) => user.root.kind === "WorkflowVersion"
-    && users.some(other => other.root.kind === "WorkflowDraft" && other.owner.definitionId === user.owner.definitionId);
-  const fixedReason = (user: ActivityUser) => names.get(user.owner.definitionId)?.readOnly ? "It comes from an installed package, so it can't be changed here."
-    : hasDraft(user) ? "Upgrade and publish its draft instead." : null;
+  const fixedReason = (user: ActivityUser) => {
+    const definition = names.get(user.owner.definitionId);
+    if (definition?.readOnly) return "It comes from an installed package, so it can't be changed here.";
+    // A workflow opens its newest draft only, so a second one would hide what the author is working on.
+    return user.root.kind === "WorkflowVersion" && definition?.hasDraft ? "It already has a draft. Upgrade and publish that instead." : null;
+  };
   const selectable = users.filter(user => !fixedReason(user));
   // A published version only changes through a new draft, so it is left to the user to ask for that.
   const selected = selectable.filter(user => selection ? selection.has(user.key) : user.root.kind.endsWith("Draft"));

@@ -444,6 +444,27 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         Assert.Equal("activity.upgrade.stale-plan", failure.ErrorCode);
     }
 
+    [Fact]
+    public async Task A_published_workflow_with_a_draft_gets_no_second_one()
+    {
+        await using (var workflows = database.Workflows())
+        {
+            workflows.Versions.Add(new(WorkflowDefinitionId, "1.0.0", payloads.Serialize(WorkflowState(OldVersionId)))
+            {
+                Id = "w-v1", TenantId = Tenant, CreatedAt = TimeProvider.System.GetUtcNow()
+            });
+            await workflows.SaveChangesAsync();
+        }
+        await using var scope = Scope();
+        var plan = await Planner(scope).PlanAsync(new([new(OldVersionId, NewVersionId)], [new("WorkflowVersion", "w-v1")], true, true, Tenant, "access"));
+
+        await Assert.ThrowsAsync<ActivityUpgradeApplyException>(() => scope.Applier(new FrozenTimeProvider(Now.AddMinutes(1)))
+            .ApplyAsync(new(plan.PlanId, Assert.Single(plan.Stages).StageId, "apply")).AsTask());
+
+        await using var after = database.Workflows();
+        Assert.Equal(WorkflowDraftId, (await after.Drafts.SingleAsync()).Id);
+    }
+
     /// <summary>
     /// The usage information can get back what a published version uses after a step made a draft of that version.
     /// </summary>
@@ -467,6 +488,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
                 Id = "w-v1", TenantId = Tenant, CreatedAt = TimeProvider.System.GetUtcNow()
             });
             await workflows.SaveChangesAsync();
+            await workflows.Drafts.ExecuteDeleteAsync();
         }
         await using var scope = Scope();
         await scope.Updater.RebuildAsync();

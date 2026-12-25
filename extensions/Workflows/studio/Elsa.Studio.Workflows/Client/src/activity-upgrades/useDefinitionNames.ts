@@ -14,6 +14,8 @@ export interface DefinitionName {
   name: string;
   /** Set for an activity that comes from an installed package, which Studio can't change. */
   readOnly: boolean;
+  /** Set for a workflow that someone is working on. */
+  hasDraft: boolean;
 }
 
 /** The plans and usages of the server only have ids. This looks up the names of what they refer to. */
@@ -23,9 +25,12 @@ export function useDefinitionNames(context: StudioEndpointContext, references: D
     queries: distinct.map(({ kind, definitionId }) => ({
       queryKey: [...activityDesignKeys.definition(definitionId), "upgrade-name", kind.startsWith("Workflow")],
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<DefinitionName> => {
-        if (kind.startsWith("Workflow")) return { name: (await getDefinition(context, definitionId, signal)).definition.name, readOnly: false };
+        if (kind.startsWith("Workflow")) {
+          const workflow = await getDefinition(context, definitionId, signal);
+          return { name: workflow.definition.name, readOnly: false, hasDraft: Boolean(workflow.draft) };
+        }
         const { definition } = await getActivityDefinition(context, definitionId, signal);
-        return { name: definition.displayName, readOnly: !isActivityDefinitionEnumValue(definition.contentAuthority.kind, "Design") };
+        return { name: definition.displayName, readOnly: !isActivityDefinitionEnumValue(definition.contentAuthority.kind, "Design"), hasDraft: false };
       },
       staleTime: 60_000
     })),
