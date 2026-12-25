@@ -45,7 +45,7 @@
                 {
                   "referenceKey": "CanStartWorkflow",
                   "value": {
-                    "value": "true",
+                    "value": true,
                     "expressionType": "Literal"
                   }
                 }

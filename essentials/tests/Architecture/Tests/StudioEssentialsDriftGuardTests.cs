@@ -249,6 +249,10 @@ public sealed class StudioEssentialsDriftGuardTests
         var declared = ServerProjects().SelectMany(project => project.Features).ToHashSet(StringComparer.Ordinal);
         var undeclared = EnabledServerFeatures().Where(feature => !declared.Contains(feature)).Order(StringComparer.Ordinal);
         Assert.Empty(undeclared);
+        using var catalog = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoRoot, "essentials/src/Modularity/Planning/Catalogs/foundation-selection-catalog.json")));
+        var offered = catalog.RootElement.GetProperty("profiles").EnumerateArray()
+            .SelectMany(definition => definition.GetProperty("members").EnumerateArray()).Select(member => member.GetString()!);
+        Assert.Empty(offered.Where(feature => !declared.Contains(feature)));
 
         var served = ServerCapabilities();
         Assert.Superset(new HashSet<string>(["elsa.api.workflow-design", "elsa.api.runtime", "elsa.api.standalone-triggers", "elsa.api.secrets", "elsa.api.workflow-dashboard"]), served);

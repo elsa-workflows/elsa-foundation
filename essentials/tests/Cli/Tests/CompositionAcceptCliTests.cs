@@ -1,3 +1,4 @@
+using Elsa.Modularity.Planning.Catalog;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -135,8 +136,8 @@ public sealed class CompositionAcceptCliTests
         if (OperatingSystem.IsWindows())
             return;
         using var fixture = new CompositionBridgeFixture();
-        var initialized = DotnetElsa.Run("composition", "init", "--profile", "embedded-runtime@1",
-            "--group", "diagnostics-ef@2", "--output", fixture.OutputPath);
+        var initialized = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1",
+            "--group", "diagnostics-ef@1", "--output", fixture.OutputPath);
         Assert.Equal(ToolExitCode.Success, initialized.ExitCode);
         var input = JsonNode.Parse(File.ReadAllText(fixture.OutputPath))!.AsObject();
         input["add"] = new JsonArray("CustomCapability");
@@ -148,8 +149,10 @@ public sealed class CompositionAcceptCliTests
         Assert.Equal(ToolExitCode.Success, run.ExitCode);
         var output = JsonNode.Parse(File.ReadAllText(fixture.AcceptedOutputPath))!.AsObject();
         AssertOnlyAcceptedSelectionChanged(input, output);
-        Assert.Contains("CustomCapability", Strings(output["accepted"]!["featureIds"]!.AsArray()));
-        Assert.Equal(21, output["accepted"]!["featureIds"]!.AsArray().Count);
+        var catalog = FoundationSelectionCatalog.Load();
+        Assert.Equal(
+            catalog.Profiles.Concat(catalog.Groups).SelectMany(definition => definition.Members).Append("CustomCapability").Distinct().Order(StringComparer.Ordinal),
+            Strings(output["accepted"]!["featureIds"]!.AsArray()));
         Assert.Empty(output["accepted"]!["locks"]!.AsArray());
         using var preview = ReadPreview(run.Output + run.Error);
         Assert.Contains(preview.RootElement.GetProperty("findings").EnumerateArray(),

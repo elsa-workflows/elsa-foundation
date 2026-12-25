@@ -17,7 +17,7 @@ What was run, and where the code is:
   `sim --placement-check` is its witness. When this round ran, nothing in the kernel used it. Since K1 (the sections
   below) the kernel hosts 1,024 virtual partitions, and a node's one worker owns a set of them.
 - `experiments/VirtualPartitions`: the two variants as EF stores over the kernel's entity classes, keys and
-  concurrency tokens, the measurement harness, and the ownership simulation ([its README](experiments/VirtualPartitions/README.md)).
+  concurrency tokens, the measurement harness, and the ownership simulation. Deleted since; git history has it.
   Experiment code: no default changed. The commit SQL is EF's `SaveChanges` with the fence as concurrency tokens, or
   the fence checked as its own statement first, as `EfStore` does today; takes are conditional
   statements with RETURNING, as the take is today; carve, split and merge are conditional UPDATE, INSERT and DELETE
@@ -168,7 +168,7 @@ are at K1 slice 0; where `addffea7c` differed, its seeds are in brackets.
 ### K1 slice 0: marks per virtual-partition epoch, partial takeover, the resets, the projector (18 November)
 
 Before any Worker change, variant (i) of the simulation now also models what K1 changes in the protocol
-([the README](experiments/VirtualPartitions/README.md) has the detail):
+(git history has the detail):
 
 - **D4.** Messages carry Seen and Trial marks recorded at their virtual partition's epoch at the take. The poll reads
   `Seen < epoch` against that partition's epoch. The suspect test asks whether this process took that (partition,

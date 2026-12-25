@@ -25,7 +25,6 @@ public sealed class WorkflowsRuntimeStandaloneHttpShellCompositionTests : IAsync
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMemoryCache();
         // The task executor needs a lock provider to exist; the pump takes no lock.
         services.AddSingleton<IDistributedLockProvider, NoLocks>();
         services.AddCShells(shells => shells

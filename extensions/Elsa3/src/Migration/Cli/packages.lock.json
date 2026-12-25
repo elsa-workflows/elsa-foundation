@@ -845,16 +845,6 @@
       "elsa.api.capabilities.core": {
         "type": "Project"
       },
-      "elsa.caching.core": {
-        "type": "Project"
-      },
-      "elsa.caching.memory": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Caching.Core": "[4.0.0-dev, )"
-        }
-      },
       "elsa.cluster.core": {
         "type": "Project",
         "dependencies": {
@@ -1134,7 +1124,6 @@
           "Elsa.ActorFoundation.Hosting": "[4.0.0-dev, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
-          "Elsa.Caching.Memory": "[4.0.0-dev, )",
           "Elsa.Cluster.Readability": "[4.0.0-dev, )",
           "Elsa.Events": "[4.0.0-dev, )",
           "Elsa.Expressions": "[4.0.0-dev, )",
