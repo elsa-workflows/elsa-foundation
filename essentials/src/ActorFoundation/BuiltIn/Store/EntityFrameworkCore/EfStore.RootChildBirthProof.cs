@@ -20,7 +20,7 @@ public sealed partial class EfStore
         var dialect = EngineDialect.For(db);
         try
         {
-            await using var transaction = await dialect.BeginAsync(db, writes: false, token);
+            await using var transaction = await dialect.BeginReadAsync(db, token);
             await using var engine = dialect.Open(db);
             var key = await engine.Set<ReferenceIssuerEntity>().Select(issuer => issuer.Key).SingleAsync(token);
             if (FoundationChildIssuance.Verify(key, scope.Tenant, child, issuance) is not { } birth) return FoundationChildBirthProof.Unresolved;

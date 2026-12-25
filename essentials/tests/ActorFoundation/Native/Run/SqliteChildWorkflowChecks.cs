@@ -230,7 +230,7 @@ internal static class SqliteChildWorkflowChecks
             await WaitAsync(bulkParent, row => row.Status == InstanceStatus.Running);
             await SendAsync(bulkParent, "spawn-and-terminate", Fixture.SpawnAndTerminate);
             await WaitAsync(bulkParent, row => row is { Revision: > 2, Children: null });
-            await PostgresChildWorkflowChecks.CheckEndedInItsFirstTurnAsync(db, bulkParent, token);
+            await PostgresChildWorkflowChecks.CheckOnlyChildEndedAsync(db, bulkParent, token);
             await SendAsync(bulkParent, "spawn-page-overflow", Fixture.Spawn);
             var bulk = await WaitAsync(bulkParent, row => ChildRegistry.Read(row.Children).Count > CascadeProtocol.PageLimit);
             var lastChild = await ReferenceAsync(ChildRegistry.Read(bulk.Children)[^1]);

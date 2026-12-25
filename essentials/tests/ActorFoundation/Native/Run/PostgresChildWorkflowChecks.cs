@@ -230,7 +230,7 @@ internal static class PostgresChildWorkflowChecks
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "spawn-and-terminate", ChildFixtureActor.SpawnAndTerminate,
                 cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "a parent starts a child and ends it in the same turn");
             await WaitForAsync(bulkParent, image => image is { Revision: > 2, Children: null }, successor);
-            await CheckEndedInItsFirstTurnAsync(db, bulkParent, token);
+            await CheckOnlyChildEndedAsync(db, bulkParent, token);
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "bulk-spawn", ChildFixtureActor.Spawn,
                 cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the bounded cascade fixture starts one registry larger than a page");
             var registry = await WaitForAsync(bulkParent, image => ChildRegistry.Read(image.Children).Count > CascadeProtocol.PageLimit, successor);
@@ -418,7 +418,7 @@ internal static class PostgresChildWorkflowChecks
     }
 
     /// <summary>The child that <paramref name="parent"/> started and ended in one turn got both messages.</summary>
-    internal static async Task CheckEndedInItsFirstTurnAsync(KernelDb db, Contract.ActorRef parent, CancellationToken token)
+    internal static async Task CheckOnlyChildEndedAsync(KernelDb db, Contract.ActorRef parent, CancellationToken token)
     {
         var children = await db.Database.SqlQuery<int>($"""
             SELECT child."Status" AS "Value" FROM "elsa_engine_actor" child JOIN "elsa_engine_actor" parent ON parent."Id" = child."Parent"

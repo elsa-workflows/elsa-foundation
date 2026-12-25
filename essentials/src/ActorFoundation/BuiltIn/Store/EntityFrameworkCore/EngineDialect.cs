@@ -66,13 +66,13 @@ internal abstract class EngineDialect
     }
 
     /// <summary>
-    /// Begins a transaction that holds the format of the store. On a database with one writer at a time, only one that
-    /// <paramref name="writes"/> keeps other writers out.
+    /// Begins a transaction for reading that holds the format of the store. On a database with one writer at a time, it does not keep a
+    /// writer out.
     /// </summary>
-    internal async Task<IDbContextTransaction> BeginAsync(KernelDb db, bool writes, CancellationToken token)
+    internal async Task<IDbContextTransaction> BeginReadAsync(KernelDb db, CancellationToken token)
     {
         await db.Database.OpenConnectionAsync(token);
-        var transaction = await StartAsync(db, writes, token);
+        var transaction = await StartReadAsync(db, token);
         try
         {
             await HoldFormatAsync(db, token);
@@ -85,7 +85,7 @@ internal abstract class EngineDialect
         }
     }
 
-    protected virtual Task<IDbContextTransaction> StartAsync(KernelDb db, bool writes, CancellationToken token) => db.Database.BeginTransactionAsync(token);
+    protected virtual Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token) => db.Database.BeginTransactionAsync(token);
 
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
     protected abstract Task HoldFormatAsync(KernelDb db, CancellationToken token);
@@ -180,11 +180,10 @@ internal abstract class EngineDialect
 
         protected override string ForShare => "";
 
-        // A deferred transaction reads one snapshot and never waits for the writer.
-        protected override async Task<IDbContextTransaction> StartAsync(KernelDb db, bool writes, CancellationToken token)
+        protected override async Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token)
         {
-            var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: !writes);
-            return (await db.Database.UseTransactionAsync(transaction, token))!;
+            var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
+            return new ReadTransaction((await db.Database.UseTransactionAsync(transaction, token))!, transaction);
         }
 
         protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RequireSqliteOperationalFormatAsync(db, token);
@@ -199,5 +198,34 @@ internal abstract class EngineDialect
             """;
 
         protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationSqliteDbContext(_options.For(host));
+
+        /// <summary>
+        /// A deferred transaction, which reads one snapshot and never waits for the writer. EF cannot begin one, and it does not end a
+        /// transaction that it did not begin.
+        /// </summary>
+        private sealed class ReadTransaction(IDbContextTransaction transaction, SqliteTransaction owned) : IDbContextTransaction
+        {
+            public Guid TransactionId => transaction.TransactionId;
+
+            public void Commit() => transaction.Commit();
+
+            public Task CommitAsync(CancellationToken cancellationToken = default) => transaction.CommitAsync(cancellationToken);
+
+            public void Rollback() => transaction.Rollback();
+
+            public Task RollbackAsync(CancellationToken cancellationToken = default) => transaction.RollbackAsync(cancellationToken);
+
+            public void Dispose()
+            {
+                transaction.Dispose();
+                owned.Dispose();
+            }
+
+            public async ValueTask DisposeAsync()
+            {
+                await transaction.DisposeAsync();
+                await owned.DisposeAsync();
+            }
+        }
     }
 }
