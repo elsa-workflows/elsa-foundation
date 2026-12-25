@@ -8,7 +8,7 @@ export function watchStudioModuleChanges(options:{canReload():boolean;resetDocum
  const retry=()=>{
   if(!queued || !options.canReload())return;
   const current=`${window.location.pathname}${window.location.search}${window.location.hash}`;
-  if(!requestStudioNavigation(current,"/"))return;
+  if(!requestStudioNavigation(current,"/","reload"))return;
   queued=false;options.resetDocument("/");
  };
  const changed=()=>{queued=true;options.onPending();retry();};

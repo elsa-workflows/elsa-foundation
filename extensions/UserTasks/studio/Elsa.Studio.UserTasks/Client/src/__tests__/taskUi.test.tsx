@@ -392,7 +392,7 @@ describe("an open form in a workspace tab that goes to the background and return
     if (fails) get.mockImplementation(async path => { if (fails(path)) throw new Error("Offline"); return serve(path); });
     const context = api(get), navigate = vi.fn();
     let visible = true;
-    const show = (active: boolean) => act(() => { visible = active; root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "form", active, location: "/forms", isActive: () => visible, markPendingWork() {}, setTitle() {} }}><FormLifecyclePage api={context} formId="purchase" navigate={navigate} /></StudioWorkspaceTabProvider></Activity>); });
+    const show = (active: boolean) => act(() => { visible = active; root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "form", active, location: "/forms", isActive: () => visible, holdWork: () => () => {}, setTitle() {} }}><FormLifecyclePage api={context} formId="purchase" navigate={navigate} /></StudioWorkspaceTabProvider></Activity>); });
     await show(true);
     if (fails) return { context, get, navigate, show };
     await vi.waitFor(() => expect(name()?.value).toBe(form.name));

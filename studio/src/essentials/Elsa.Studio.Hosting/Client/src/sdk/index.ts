@@ -2157,10 +2157,11 @@ export const studioNavigationRequestedEvent = "elsa:studio-navigation-requested"
 
 /**
  * Why the host asks a navigation guard. `navigate` replaces the current screen, `close` closes the
- * workspace tab that shows it, and `probe` only asks whether the screen holds unsaved or pending work:
- * a guard prevents default to report it and must not show UI or change state for a probe.
+ * workspace tab that shows it, `reload` loads Studio again with all its tabs, and `probe` only asks whether
+ * the screen holds unsaved or pending work: a guard prevents default to report it and must not show UI or
+ * change state for a probe.
  */
-export type StudioNavigationIntent = "navigate" | "close" | "probe";
+export type StudioNavigationIntent = "navigate" | "close" | "reload" | "probe";
 
 export interface StudioNavigationRequest {
   fromPath: string;

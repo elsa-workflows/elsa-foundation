@@ -29,7 +29,7 @@ import { runtimeValueContextId } from "./activities/RuntimeValueEvidence";
 import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
-import { Activity as ActivityIcon, AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, RefreshCw, SlidersHorizontal, Sparkles, Variable, Workflow as WorkflowIcon } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, RefreshCw, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioWorkflowRunRelatedLinkContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../shared/capabilities";
@@ -89,7 +89,7 @@ import { isTerminalExecution, readObservedExecution, useExecutionObservation, ty
 import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
 import { useWorkflowInspectionContext } from "./useWorkflowInspectionContext";
 export { formatSnapshotPayload } from "./activities/RuntimeValueEvidence";
-import type { InstanceInspectorTab, WorkflowEditorPanelTab, WorkflowInstanceInspectionData } from "../editor/editorTypes";
+import type { InstanceInspectorTab, WorkflowInstanceInspectionData } from "../editor/editorTypes";
 import {
   activityNodeKey,
   dispatchAiAction,
@@ -2643,11 +2643,11 @@ function WorkflowInstanceInspector({
   // Spec 1266: the run's current variable values, on a host that reads them.
   const currentVariables = Array.isArray(details?.variables) ? details.variables : null;
   const variablesShown = lifecycleSupported !== false || currentVariables !== null;
-  const tabs: WorkflowEditorPanelTab[] = [
-    { id: "activity", title: "Activity", order: 1, icon: <ActivityIcon size={14} />, render: () => null },
-    { id: "issues", title: incidentCount > 0 ? `Issues (${incidentCount})` : "Issues", order: 2, icon: <AlertCircle size={14} />, render: () => null },
-    ...(variablesShown ? [{ id: "variables", title: "Variables", order: 3, icon: <Variable size={14} />, render: () => null }] : []),
-    { id: "details", title: "Details", order: 4, icon: <SlidersHorizontal size={14} />, render: () => null }
+  const tabs = [
+    { id: "activity", title: "Activity" },
+    { id: "issues", title: incidentCount > 0 ? `Issues (${incidentCount})` : "Issues" },
+    ...(variablesShown ? [{ id: "variables", title: "Variables" }] : []),
+    { id: "details", title: "Details" }
   ];
   const lostUpdateWarningCount = details?.lostUpdateWarningCount ?? 0;
   // A host without the variable lifecycle reads, whose run details carry no current values, has no Variables tab: a

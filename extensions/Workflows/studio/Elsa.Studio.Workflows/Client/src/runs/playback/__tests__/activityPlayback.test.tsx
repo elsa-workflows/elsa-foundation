@@ -35,7 +35,7 @@ function Probe() {
 }
 function render() {
   flushSync(() => root.render(<StudioWorkspaceTabProvider value={{ id: "tab", active: workspaceActive, location: "/run", isActive: () => workspaceActive,
-    markPendingWork() {}, setTitle() {} }}><Activity mode={hideWithActivity && !workspaceActive ? "hidden" : "visible"}><Probe /></Activity></StudioWorkspaceTabProvider>));
+    holdWork: () => () => {}, setTitle() {} }}><Activity mode={hideWithActivity && !workspaceActive ? "hidden" : "visible"}><Probe /></Activity></StudioWorkspaceTabProvider>));
 }
 async function settle() { for (let count = 0; count < 60; count++) await Promise.resolve(); render(); }
 async function command(action: () => unknown) { flushSync(() => { void action(); }); await settle(); }

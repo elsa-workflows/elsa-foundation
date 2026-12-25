@@ -1,10 +1,9 @@
-import React, { useEffect, useId, useState } from "react";
-import { formatStudioDate, useStudioTimeZone, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import React, { useId, useState } from "react";
+import { formatStudioDate, useStudioTimeZone, useStudioUnsavedChanges, type StudioDialogApi, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioDetailPage, StudioFactList, StudioPageSection, type StudioDetailPageProps } from "@elsa-workflows/studio-ui";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { ScopeMatchingHint } from "./SecretScopePicker";
 import { SecretFormField } from "./SecretFormField";
-import type { SecretEditorState } from "./SecretEditorTabs";
 import { statusLabel, statusTone, type SecretDescriptorsResponse, type SecretMetadata } from "./secretTypes";
 
 interface SecretDetailProps extends Pick<StudioDetailPageProps, "breadcrumbs" | "loading" | "error" | "onRefresh"> {
@@ -12,11 +11,11 @@ interface SecretDetailProps extends Pick<StudioDetailPageProps, "breadcrumbs" | 
   descriptors: SecretDescriptorsResponse;
   notifications?: StudioNotificationApi;
   copyScope: object;
-  onStateChange(state: SecretEditorState): void;
+  dialogs: Pick<StudioDialogApi, "confirm">;
   onSave(request: { displayName: string; description: string }): Promise<void>;
 }
 
-export function SecretDetail({ secret, descriptors, notifications, copyScope, onStateChange, onSave, ...page }: SecretDetailProps) {
+export function SecretDetail({ secret, descriptors, notifications, copyScope, dialogs, onSave, ...page }: SecretDetailProps) {
   useStudioTimeZone();
   const savedName = secret.displayName ?? "";
   const savedDescription = secret.description ?? "";
@@ -29,7 +28,7 @@ export function SecretDetail({ secret, descriptors, notifications, copyScope, on
   const scopeId = useId();
   const scopeHelpId = useId();
   const dirty = displayName.trim() !== savedName.trim() || description.trim() !== savedDescription.trim();
-  useEffect(() => { onStateChange({ dirty, busy: saving }); }, [dirty, saving, onStateChange]);
+  useStudioUnsavedChanges({ dirty, saving, dialogs, subject: "secret" });
   const store = descriptors.stores.find(item => item.name === secret.storeName);
   const type = descriptors.types.find(item => item.name === secret.typeName);
 

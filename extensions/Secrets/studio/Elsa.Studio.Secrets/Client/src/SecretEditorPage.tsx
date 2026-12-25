@@ -64,12 +64,12 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       }} onCancel={leave} />;
   }
   const page = {
-    breadcrumbs: <StudioShellBreadcrumbs items={[{ label: "Secrets", onClick: leave, disabled: formState.busy }]} current={title} />,
+    breadcrumbs: <StudioShellBreadcrumbs items={[{ label: "Secrets", onClick: leave }]} current={title} />,
     loading, error, onRefresh: () => setRevision(value => value + 1)
   };
   if (!data?.secret) return <StudioDetailPage {...page} title={title} subject="secret" />;
   return <SecretDetail {...page} key={data.secret.id} secret={data.secret} descriptors={data.descriptors} notifications={api.notifications}
-    copyScope={scope} onStateChange={setFormState} onSave={async request => {
+    copyScope={scope} dialogs={api.dialogs} onSave={async request => {
       const origin = lifetime.current;
       const secret = await updateSecret(api.backend, name, request);
       if (!current()) return;
