@@ -294,7 +294,7 @@ it("reports an unsaved backend profile to a workspace probe without prompting, a
   const container=globalThis.document.createElement("div");globalThis.document.body.appendChild(container);
   const root=createRoot(container);
   flushSync(()=>root.render(<BackendsPage connections={connections} navigate={()=>undefined} path="/settings/backends/new"/>));
-  const input=container.querySelector<HTMLInputElement>("input")!;
+  const input=globalThis.document.querySelector<HTMLInputElement>("[role=dialog] input")!;
   const setValue=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!;
   flushSync(()=>{setValue.call(input,"Staging");input.dispatchEvent(new Event("input",{bubbles:true}));});
   await new Promise(resolve=>setTimeout(resolve,0));

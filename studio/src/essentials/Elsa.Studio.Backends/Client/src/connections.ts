@@ -95,6 +95,7 @@ export class BackendConnections {
     this.snapshot = {profiles:this.configured,active:null,loading:true,busy:false,error:null,profileError:null,signInProfile:null};
   }
   dispose() {this.ended=true;this.abort.abort();this.operation++;this.signInCandidate=null;this.snapshot.active?.retire();this.listeners.clear();}
+  get authenticationProfiles() { return Object.keys(this.config.backends?.authenticationProfiles ?? {}); }
   getSnapshot = () => this.snapshot;
   subscribe = (listener:() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private assertActive() {if(this.ended)throw new DOMException("The backend management lifetime has ended.","AbortError");}
@@ -103,11 +104,9 @@ export class BackendConnections {
     if (!this.allowPersonal) return;
     if (this.hostIdentity.status !== "authenticated") {
       const stored = localStorage.getItem(this.localKey);
-      if (stored) {
-        const value = JSON.parse(stored) as {revision?:string;profiles:unknown};
-        this.personal = validatePersonalProfiles(value.profiles);
-        this.revision = value.revision;
-      }
+      const value = stored ? JSON.parse(stored) as {revision?:string;profiles:unknown} : {profiles:[]};
+      this.personal = validatePersonalProfiles(value.profiles);
+      this.revision = value.revision;
     } else {
       try {
         const document = await this.hostContext.http.getJson<{revision:string;value:{profiles:unknown}}>(this.config.profileApiPath,{signal:this.abort.signal});
@@ -118,12 +117,17 @@ export class BackendConnections {
     const configured = new Set(this.configured.map(item => item.id));
     this.personal = this.personal.filter(item => !configured.has(item.id));
   }
+  /** Reads the personal profiles again, for example after they changed in another browser tab. */
+  async reloadProfiles() {
+    let profileError:string|null = null;
+    try { await this.loadPersonal(); }
+    catch (error) { profileError = connectionError(error); }
+    this.update({profiles:[...this.configured,...this.personal],profileError});
+  }
   initialize() { return this.initializing ??= this.initializeCore(); }
   private async initializeCore() {
-    try { await this.loadPersonal(); }
-    catch (error) { this.update({profileError:`Personal profiles could not be loaded. ${connectionError(error)}`}); }
+    await this.reloadProfiles();
     if(this.ended)return;
-    this.update({profiles:[...this.configured,...this.personal]});
     const query = new URLSearchParams(window.location.search);
     // A resource URL without a backend reference means the configured default, never another tab's last choice.
     const id = query.get("backend") ?? (window.location.pathname === "/" ? readSessionValue(selectionKey) : null) ?? this.defaultId;
