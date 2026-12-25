@@ -7,7 +7,7 @@ using Kernel.Graph;
 namespace Kernel.Native;
 
 /// <summary>Stateless: the next child follows from the position of the one that completed.</summary>
-[InterventionParent(1), EffectFree]
+[EffectFree]
 public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototypeStartChildren, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
@@ -349,7 +349,7 @@ public sealed record ParallelState
 }
 
 /// <summary>Fork and threshold join. It counts its branches in its own state, where Elsa 4 queried the activity-state store.</summary>
-[InterventionParent(1), EffectFree]
+[EffectFree]
 public sealed class Parallel : CompositeActivity, IInterventionParent, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
@@ -446,7 +446,6 @@ public sealed record ForEachState
 /// Each pass runs the body in an iteration scope that declares currentItem and, unless <see cref="ExposeIndex"/> is off,
 /// currentIndex (spec 1256). A pass whose index is hidden carries it in its tag, so it stays its own iteration.
 /// </summary>
-[InterventionParent(2)]
 public sealed class ForEach : CompositeActivity, IInterventionParent, IPrototypeEntryOnlyInputs, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>

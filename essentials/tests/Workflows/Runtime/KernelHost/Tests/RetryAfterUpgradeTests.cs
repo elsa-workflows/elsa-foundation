@@ -19,7 +19,6 @@ public sealed class RetryAfterUpgradeTests
         """
         {
           "InterventionEnabled": true,
-          "InterventionPolicy": 5,
           "Mode": "Balanced",
           "Started": true,
           "Next": 3,

@@ -31,10 +31,9 @@ public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? option
     public string Key => ModelKey;
     public Type StateType => typeof(NativeState);
 
-    /// <summary>Version 13 gates mapped chart completion; old recovery policies remain unchanged.</summary>
-    public int StateVersion => 13;
+    public int StateVersion => 1;
     public object UpgradeState(string state, int fromVersion) =>
-        fromVersion < StateVersion ? NativeExecutionModel.Upgrade(state, fromVersion) : throw new NotSupportedException($"native state has no version {fromVersion}");
+        throw new NotSupportedException($"native state has no version {fromVersion}");
 
     internal WorkflowRegistry Registry => registry;
     internal NativeOptions Options { get; } = options ?? new NativeOptions();

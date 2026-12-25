@@ -28,7 +28,6 @@ public sealed record GraphState(string Scope)
 /// with the one a Complete in its body names, which ends the rest of the body. Its result is its outputs, read in that
 /// scope as it completes. A nested GraphActivity is its own boundary.
 /// </summary>
-[InterventionParent(5)]
 public sealed class GraphActivity : CompositeActivity, IExitBoundary, IInterventionParent
 {
     public const string CompleteOutcomeUnknownFaultCode = "activity.graph.complete.outcome-unknown";

@@ -55,7 +55,8 @@ internal static class NativeTerminalFixture
         public Type StateType => native.StateType;
         public virtual int StateVersion => native.StateVersion;
         public object CreateState(PublicModel.WorkflowStart start) => native.CreateState(start);
-        public virtual object UpgradeState(string state, int fromVersion) => native.UpgradeState(state, fromVersion);
+        // The checks run a next version of the model whose state has the same shape.
+        public virtual object UpgradeState(string state, int fromVersion) => Json.Read<NativeState>(state);
         public virtual async ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
         {
             await native.TurnAsync(turn, cancellationToken);

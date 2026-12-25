@@ -2,12 +2,12 @@ using System.Text.Json.Nodes;
 using Kernel.Durable;
 using Kernel.Native;
 
-// Literal policy/root/parent fixtures, not an actual historical binary or writer migration.
-internal static class RootPolicyReader
+// Literal root and parent fixtures, apart from the schedules that write them.
+internal static class RootReader
 {
     private static NativeState Held()
     {
-        var state = new NativeState { Started = true, InterventionEnabled = true, InterventionPolicy = 2 };
+        var state = new NativeState { Started = true, InterventionEnabled = true };
         state.Frames.Add("f", new() { Id = "f", Node = "leaf", RecoveryInputs = new() { ["Value"] = 7 }, RecoveryMaterial = new() { ["root"] = "leaf" },
             OperationKey = "logical", Intervention = new("incident", new("dependency", "repair needed")) });
         return state;
@@ -29,7 +29,6 @@ internal static class RootPolicyReader
     }
     private static IEnumerable<(string Name, Action Run)> Cases()
     {
-        yield return ("unused-policy", () => Check(!Json.Write(new NativeState()).Contains("InterventionPolicy", StringComparison.Ordinal), "unused policy changed legacy shape"));
         yield return ("held-codec", () => { var json = Json.Write(Held()); var state = Json.Read<NativeState>(json); NativeInterventions.Validate(state); Check(Json.Write(state) == json, "root codec changed"); });
         yield return ("staged-codec", () => NativeInterventions.Validate(Json.Read<NativeState>(Json.Write(RootStaged()))));
         foreach (var change in new[] { "wrong-root", "tag", "scope", "borrowed", "other-frame", "other-work" }) yield return ("staged-" + change, () =>
@@ -66,27 +65,14 @@ internal static class RootPolicyReader
             if (change == "other-work") state.Agenda.Add(new() { Frame = "other", Node = "other" });
             Refuse(() => NativeInterventions.Validate(state), change == "wrong-root" ? "Invalid native root retry lineage." : "Invalid native staged root obligation.");
         });
-        yield return ("v6-staged-policy", () =>
-        {
-            var json = Json.Write(RecoveryReader.Staged()); var copy = (NativeState)new NativeModel(new()).UpgradeState(json, 6); NativeInterventions.Validate(copy);
-            Check(Json.Write(copy) == json && NativeInterventions.Policy(copy) == 1 && copy.InterventionPolicy == 0, "v6 retry data gained latest capabilities or changed");
-        });
-        yield return ("mixed-v6-policy", () => Refuse(() => new NativeModel(new()).UpgradeState(Json.Write(Held()), 6), "Legacy native state contains unsupported recovery policy data."));
-        foreach (var version in new[] { -1, 6 }) yield return ("unsupported-policy-" + version, () =>
-        {
-            var state = Held(); state.InterventionPolicy = version;
-            try { NativeInterventions.Validate(state); } catch (NotSupportedException e) when (e.Message == "Unsupported native intervention policy.") { return; }
-            throw new InvalidOperationException("R30: unsupported policy accepted");
-        });
         foreach (var change in new (string Name, Action<NativeState> Apply)[]
         {
-            ("old-policy-root", s => s.InterventionPolicy = 0), ("root-tag", s => s.Frames["f"].Tag = "branch"),
+            ("root-tag", s => s.Frames["f"].Tag = "branch"),
             ("root-iteration", s => s.Frames["f"].Scope = new()), ("root-borrowed", s => s.Frames["f"].LexicalScope = "foreign"),
             ("wrong-root-material", s => s.Frames["f"].RecoveryMaterial!["root"] = "other"), ("wrong-root-kind", s => s.Frames["f"].RecoveryMaterial!["root"] = 7),
             ("other-root", s => s.Frames.Add("other", new() { Id = "other", Node = "other" })),
             ("other-work", s => s.Agenda.Add(new() { Frame = "other", Node = "other" }))
         }) yield return (change.Name, () => { var state = Held(); change.Apply(state); Refuse(() => NativeInterventions.Validate(state), "Invalid native intervention ownership."); });
-        yield return ("old-policy-staged-root", () => { var state = RootStaged(); state.InterventionPolicy = 0; Refuse(() => NativeInterventions.Validate(state), "Invalid native root retry lineage."); });
         foreach (var kind in new[] { "valid", "index", "item", "missing-index", "missing-item", "tag", "node", "finished", "null-items" }) yield return ("iteration-" + kind, () =>
         {
             var definition = TestWf.ForEach("loop", Binding.Literal(new[] { 7, 9 }), Wf.Node<RootLeaf>("leaf"));
@@ -104,8 +90,8 @@ internal static class RootPolicyReader
     private static void Refuse(Action action, string expected)
     {
         try { action(); } catch (InvalidOperationException e) when (e.Message == expected) { return; }
-        throw new InvalidOperationException("R30: invalid policy/root/iteration data accepted: " + expected);
+        throw new InvalidOperationException("R30: invalid root/iteration data accepted: " + expected);
     }
-    internal static IEnumerable<string> Names => Cases().Select(c => "recovery-policy-reader:" + c.Name);
-    internal static void Run() { foreach (var c in Cases()) { c.Run(); Console.WriteLine("PASS recovery-policy-reader:" + c.Name); } Console.WriteLine($"{Names.Count()}/{Names.Count()} literal recovery policy/root/iteration readers passed."); }
+    internal static IEnumerable<string> Names => Cases().Select(c => "recovery-root-reader:" + c.Name);
+    internal static void Run() { foreach (var c in Cases()) { c.Run(); Console.WriteLine("PASS recovery-root-reader:" + c.Name); } Console.WriteLine($"{Names.Count()}/{Names.Count()} literal recovery root/iteration readers passed."); }
 }

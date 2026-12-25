@@ -114,7 +114,7 @@ jobs:
           # The incident, retry and effect-key checks, which the sweep's mix cannot reach. They take a few seconds each.
           RECOVERY="dotnet essentials/tests/Workflows/Runtime/Native/Recovery/Run/$BIN/Kernel.Native.Recovery.Run.dll"
           $RECOVERY
-          for mode in --stateful --stateful-policy --retry --retry-refusals --root-recovery --root-policy --thrown-faults; do
+          for mode in --stateful --retry --retry-refusals --root-recovery --thrown-faults; do
             $RECOVERY "$mode"
           done
           # The value scopes of composites. Without an argument it runs everything.
@@ -347,7 +347,7 @@ jobs:
           # The incident, retry and effect-key checks, which the sweep's mix cannot reach. They take a few seconds each.
           RECOVERY="dotnet essentials/tests/Workflows/Runtime/Native/Recovery/Run/$BIN/Kernel.Native.Recovery.Run.dll"
           $RECOVERY
-          for mode in --stateful --stateful-policy --retry --retry-refusals --root-recovery --root-policy --thrown-faults; do
+          for mode in --stateful --retry --retry-refusals --root-recovery --thrown-faults; do
             $RECOVERY "$mode"
           done
           # The value scopes of composites. Without an argument it runs everything.

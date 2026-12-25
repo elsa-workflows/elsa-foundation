@@ -10,7 +10,7 @@ internal sealed partial class Burst
         while (error is TargetInvocationException { InnerException: { } inner }) error = inner;
         return error;
     }
-    private bool HandlesAuthoredFault(Frame frame, Exception error) => NativeInterventions.Policy(_s) >= 5 && frame.RecoveryInputs is not null &&
+    private bool HandlesAuthoredFault(Frame frame, Exception error) => frame.RecoveryInputs is not null &&
         !(AuthoredCause(error) is OperationCanceledException && cancellationToken.IsCancellationRequested);
 
     private static Transition AuthoredFault(Exception error)

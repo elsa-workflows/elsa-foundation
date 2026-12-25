@@ -58,7 +58,7 @@ internal static class NativeRetries
             NativeStatefulRecovery.Validate(s, r.Source);
             NativeInputEvaluation.Validate(r.Source);
             if (r.Source.Parent is not null) continue;
-            if (NativeInterventions.Policy(s) < 2 || !NativeInterventions.RootDescriptor(r.Source))
+            if (!NativeInterventions.RootDescriptor(r.Source))
                 throw new InvalidOperationException("Invalid native root retry lineage.");
             var queued = s.Agenda.Where(w => w.Frame == r.Successor && !w.Resume).ToArray(); s.Frames.TryGetValue(r.Successor, out var current);
             if (queued.Length == 0 && current is null) continue; // completed/superseded forensic receipts need no live root
@@ -133,7 +133,6 @@ internal sealed partial class Burst
             request.RequireSelective && !source.SelectiveRetry ||
             source.Intervention is not { Outcome: "WaitForIntervention" } incident || incident.Id != request.Incident)
             return Result("NotEligible");
-        if (source.RecoveryMaterial is null) return Result("MaterialIdentityUnavailable"); // v5 incidents are not blessed by the newest registry
         Frame? parent = null;
         if (source.Parent is { } parentId)
         { if (!_s.Frames.TryGetValue(parentId, out parent) || Blocked(parent.Id)) return Result("ParentUnavailable"); }
@@ -181,7 +180,7 @@ internal sealed partial class Burst
         var work = new Work { Frame = successor, Node = source.Node, Parent = source.Parent, Tag = source.Tag, LexicalScope = source.LexicalScope,
             SelectiveRetry = source.SelectiveRetry,
             Scope = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal), RetrySource = source.Id,
-            RecoveryInputs = (JsonObject?)source.RecoveryInputs?.DeepClone(), RecoveryMaterial = (JsonObject)source.RecoveryMaterial.DeepClone(), OperationKey = source.OperationKey };
+            RecoveryInputs = (JsonObject?)source.RecoveryInputs?.DeepClone(), RecoveryMaterial = (JsonObject)source.RecoveryMaterial!.DeepClone(), OperationKey = source.OperationKey };
         // All preparation completed. One normal checkpoint owns resolution, parent rebind and the owed successor.
         (_s.Retries ??= new(StringComparer.Ordinal)).Add(request.Id, new(request, archived, successor));
         _s.Frames.Remove(source.Id); if (parent is not null) parent.State = prepared; _s.Next++; _s.Agenda.Add(work); _retryAccepted = true;

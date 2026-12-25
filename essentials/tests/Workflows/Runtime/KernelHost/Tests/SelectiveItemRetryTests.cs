@@ -126,7 +126,6 @@ public sealed class SelectiveItemRetryTests
             $"pending=[{string.Join(", ", pending.Keys)}]; trace=[{string.Join(", ", trace)}]");
         Assert.DoesNotContain("successor", called);
         Assert.Equal(1, called.Count(node => node == "valid-body"));
-        VerifyCheckpointVersion(waiting.Native, Open(), 16, "Legacy native state contains unsupported composite input evaluation data.");
         var originalSecond = pending["second"];
         var malformed = JsonSerializer.Deserialize<Native.NativeState>(JsonSerializer.Serialize(waiting.Native))!;
         var malformedSource = malformed.Frames[originalSecond.Id];
@@ -389,7 +388,6 @@ public sealed class SelectiveItemRetryTests
         {
             Assert.Equal(continueWithIncidents ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, waiting.Status);
             Assert.DoesNotContain(waiting.Native.Frames.Values, frame => frame.Intervention is not null || frame.InputEvaluation is not null);
-            Assert.Equal(14, ((Models.IExecutionModel)Open()).CheckpointVersion(waiting.Native));
             Assert.Equal(continueWithIncidents ? new[] { "valid", "successor" } : [], calls.Select(call => call.Node));
             return;
         }
@@ -398,7 +396,6 @@ public sealed class SelectiveItemRetryTests
             Assert.Equal(Contract.ActorStatus.Finished, waiting.Status);
             Assert.Equal(["second", "valid", "first", "successor"], calls.Select(call => call.Node));
             Assert.Equal(["second", "valid", "first"], inputs.Reads);
-            Assert.Equal(14, ((Models.IExecutionModel)Open()).CheckpointVersion(waiting.Native));
             return;
         }
 
@@ -418,7 +415,6 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal("True", original.Tag);
         Assert.Equal("w:/source", Assert.Single(original.VariableReads!).Key);
         Assert.Null(original.RecoveryInputs);
-        VerifyCheckpointVersion(waiting.Native, Open());
 
         var nonselective = await waiting.DeliverAsync(Open(), Retry(original, "nonselective", requireSelective: false));
         Assert.Null(nonselective.Native.Retries);
@@ -449,7 +445,6 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal(original.VariableReads, receipt.Source.VariableReads);
         Assert.Null(owed.RecoveryInputs);
         Assert.Equal(original.OperationKey, owed.OperationKey);
-        VerifyCheckpointVersion(queued.Native, Open());
         Assert.Single(calls);
 
         await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Version = int.MaxValue },
@@ -526,38 +521,6 @@ public sealed class SelectiveItemRetryTests
             Node(node, "Tests.BoundBackgroundItem",
                 [Expression("Prefix", "JavaScript", "prefix", "Int32"), Expression("Value", "JavaScript", node, "Int32")],
                 descriptorType: Activities.ActivityRegistry.CatalogConsumer);
-    }
-
-    private static void VerifyCheckpointVersion(Native.NativeState checkpoint, Native.NativeExecutionModel model,
-        int expectedVersion = 15, string expectedRefusal = "Legacy native state contains unsupported input evaluation data.")
-    {
-        var version = ((Models.IExecutionModel)model).CheckpointVersion(checkpoint);
-        Assert.Equal(expectedVersion, version);
-        var error = Assert.Throws<InvalidOperationException>(() => model.UpgradeState(JsonSerializer.Serialize(checkpoint), version - 1));
-        Assert.Equal(expectedRefusal, error.Message);
-
-        var previousOwner = new WorkflowActor([new PreviousCheckpointReader(version - 1)]);
-        var currentOwner = new WorkflowActor([model]);
-        Contract.ActorHeader Header(int savedVersion) => new(new("instance-1"), WorkflowActor.ActorType, "tenant",
-            Contract.ActorStatus.Running, null, null, null,
-            JsonSerializer.Serialize(new { Model = model.Key, Workflow = "bind-test", Version = savedVersion }),
-            new Dictionary<string, string>());
-        Assert.True(previousOwner.Withholds(Header(version)));
-        Assert.False(currentOwner.Withholds(Header(version)));
-        Assert.False(previousOwner.Withholds(Header(version - 1)));
-    }
-
-    private sealed class PreviousCheckpointReader(int version) : Models.IExecutionModel
-    {
-        public string Key => Native.NativeExecutionModel.ModelKey;
-        public Type StateType => typeof(Native.NativeState);
-        public int StateVersion => version;
-        public object CreateState(Models.WorkflowStart start) => throw new NotSupportedException();
-        public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
-        public long TerminalGrowth(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
     }
 
     [Theory]

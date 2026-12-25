@@ -16,11 +16,6 @@ internal static class RecoveryReader
     private static IEnumerable<(string Name, Action Run)> Cases()
     {
         yield return ("current-roundtrip", () => { var json = Json.Write(Valid()); var copy = Json.Read<NativeState>(json); NativeInterventions.Validate(copy); Check(Json.Write(copy) == json, "codec lost intervention data"); });
-        foreach (var version in new[] { 1, 2, 3, 4 })
-            yield return ("mixed-v" + version, () => Refuse(() => new NativeModel(new()).UpgradeState(Json.Write(Valid()), version), "Legacy native state contains unsupported recovery data."));
-        yield return ("v5-intervention", () => { var json = Json.Write(Valid()); Check(Json.Write(new NativeModel(new()).UpgradeState(json, 5)) == json, "v5 intervention was changed or blessed with current material"); });
-        yield return ("v5-null", () => Check(new NativeModel(new()).UpgradeState("null", 5) is null, "v5 null checkpoint changed"));
-        yield return ("mixed-successor-v5", () => Refuse(() => new NativeModel(new()).UpgradeState(Json.Write(Staged()), 5), "Legacy native state contains unsupported successor data."));
         yield return ("staged-codec", () => { var json = Json.Write(Staged()); var state = Json.Read<NativeState>(json); NativeInterventions.Validate(state); Check(Json.Write(state) == json, "staged source/successor codec changed"); });
         foreach (var entry in new (string Name, Action<NativeState> Apply, string Error)[]
         {

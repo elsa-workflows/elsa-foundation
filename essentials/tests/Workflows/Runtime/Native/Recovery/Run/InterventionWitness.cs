@@ -13,12 +13,12 @@ internal sealed class InterventionWitness
     private static string Name((string Mode, bool Parallel, bool Nested, bool Reverse, bool Reload) c) =>
         $"recovery:intervention,{c.Mode},parallel={c.Parallel},nested={c.Nested},reverse={c.Reverse},reload={c.Reload}";
     internal static IEnumerable<string> Names => Cases.Select(Name).Concat(from m in new[] { Modes.Balanced, Modes.Durable }
-        from k in new[] { "legacy", "custom-absorption", "unbound-input" } select $"recovery:policy,{m},{k}");
+        from k in new[] { "disabled", "custom-absorption", "unbound-input" } select $"recovery:routing,{m},{k}");
     internal static void Run()
     {
         foreach (var c in Cases) new InterventionWitness().Execute(c);
-        foreach (var m in new[] { Modes.Balanced, Modes.Durable }) foreach (var k in new[] { "legacy", "custom-absorption", "unbound-input" })
-            new InterventionWitness().Policy(m, k);
+        foreach (var m in new[] { Modes.Balanced, Modes.Durable }) foreach (var k in new[] { "disabled", "custom-absorption", "unbound-input" })
+            new InterventionWitness().Routing(m, k);
         Console.WriteLine("38/38 actual ordinary intervention schedules passed; operator retry and broader activation remain unqualified.");
     }
     private readonly World _world = new(new Config(2, 1, Flaw.None, Native: true)) { Auto = true };
@@ -78,10 +78,10 @@ internal sealed class InterventionWitness
             "R11: a faulted source accepted authored signal work");
         if (c.Reload)
         {
-            workflow.InterventionRequested = false; // effective policy belongs to the saved invocation, not latest options
+            workflow.InterventionRequested = false; // the saved run decides, not the latest request
             Apply(new("crash", _owner)); Apply(new("tick", 20_000)); _owner = 1 - _owner; Apply(new("take", Actor.Id)); Drain();
             Check(State.InterventionEnabled && Json.Write(State.Frames[source.Id]) == retained && Json.Write(State.LexicalScopes) == resources && MutableFault.Calls == 1,
-                "R6: cold owner changed intervention policy, source material or live values");
+                "R6: cold owner changed the intervention, source material or live values");
         }
         if (c.Parallel)
         {
@@ -101,14 +101,14 @@ internal sealed class InterventionWitness
             "R8: ordinary cancellation leaked or resurrected intervention work");
         Console.WriteLine("PASS " + Name(c));
     }
-    private void Policy(string mode, string kind)
+    private void Routing(string mode, string kind)
     {
         var leaf = kind == "unbound-input" ? Wf.Node<MutableFault>("fault") : Wf.Node<MutableFault>("fault", ("Value", Binding.Literal(17)), ("Data", Binding.Literal(new JsonObject())));
         var root = Wf.Node<AbsorbRecoveryFault>("absorber").With(kind == "custom-absorption" ? leaf : TestWf.Sequence("parent", leaf));
-        var workflow = Wf.Workflow("intervention-policy", root); workflow.InterventionRequested = kind != "legacy"; Start(workflow, mode);
+        var workflow = Wf.Workflow("intervention-routing", root); workflow.InterventionRequested = kind != "disabled"; Start(workflow, mode);
         Check(_world.Store.Instances[_target.Id].Status == InstanceStatus.Finished && State.Frames.Count == 0 && MutableFault.Calls == 1,
-            "R9: intervention changed legacy, explicit absorption or unsupported unbound-input fault routing");
-        Console.WriteLine($"PASS recovery:policy,{mode},{kind}");
+            "R9: intervention changed disabled, explicit absorption or unsupported unbound-input fault routing");
+        Console.WriteLine($"PASS recovery:routing,{mode},{kind}");
     }
 }
 

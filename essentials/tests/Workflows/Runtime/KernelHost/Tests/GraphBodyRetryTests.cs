@@ -47,7 +47,7 @@ public sealed class GraphBodyRetryTests
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
         Assert.Equal(7, finished.Output?["result"]?.GetValue<int>());
         Assert.Equal("Approved", finished.Native.Results["observer"]!["selection"]!.GetValue<string>());
-        Assert.False(Native.LexicalScopes.Present(finished.Native));
+        Assert.Null(finished.Native.LexicalScopes);
         Assert.Equal(["healthy", "body", "body", "body", "successor"], fixture.Calls);
 
         var replay = await finished.DeliverAsync(fixture.Open(), Retry(failedAgain, "repaired"));
@@ -170,7 +170,7 @@ public sealed class GraphBodyRetryTests
             Assert.Equal("item.failed", end.SubStatus);
             Assert.Equal(["body"], fixture.Calls);
         }
-        Assert.False(Native.LexicalScopes.Present(end.Native));
+        Assert.Null(end.Native.LexicalScopes);
     }
 
     private static Native.Frame AssertPending(NativeTurn turn)

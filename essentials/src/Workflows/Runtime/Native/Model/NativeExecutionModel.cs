@@ -15,18 +15,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     public const string ModelKey = "native";
     public string Key => ModelKey;
     public Type StateType => typeof(NativeState);
-    private const int WaitRecipeStateVersion = 14;
-    private const int InputEvaluationStateVersion = 15;
-    private const int CompositeInputEvaluationStateVersion = 16;
-    private const int CurrentStateVersion = CompositeInputEvaluationStateVersion;
-    public int StateVersion => CurrentStateVersion;
-    // Older owners can still read ordinary checkpoints. A queued retry inherits its requirement from the archived source.
-    int Models.IExecutionModel.CheckpointVersion(object state) => state switch
-    {
-        NativeState native when NativeInputEvaluation.CompositePresent(native) => CompositeInputEvaluationStateVersion,
-        NativeState native when NativeInputEvaluation.Present(native) => InputEvaluationStateVersion,
-        _ => WaitRecipeStateVersion
-    };
+    public int StateVersion => 1;
 
     /// <param name="workflow">The workflow to run (<see cref="Workflow.Id"/>).</param>
     /// <param name="definition">
@@ -49,7 +38,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         new() { Mode = JsonSerializer.Deserialize<NativeStart>(input ?? "{}")!.Mode };
 
     public object UpgradeState(string state, int fromVersion) =>
-        Upgrade(state, fromVersion);
+        throw new NotSupportedException($"native state has no version {fromVersion}");
 
     public string? ValidateMigration(Models.InstanceInfo source, object state, string target)
         => ValidateMigration(source, state, target, out _);
@@ -81,27 +70,6 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         }
         if (source.ExecutableSelection is not null) targetExecutableSelection = after.ExecutableSelection;
         return null;
-    }
-
-    internal static NativeState Upgrade(string state, int fromVersion)
-    {
-        if (fromVersion < 1 || fromVersion >= CurrentStateVersion)
-            throw new NotSupportedException($"native state has no version {fromVersion}");
-        var native = System.Text.Json.JsonSerializer.Deserialize<NativeState>(state);
-        // A failed initial turn can leave a genuine JSON-null checkpoint; preserve its existing missing-state behavior.
-        if (native is null)
-            return fromVersion == WaitRecipeStateVersion ? throw new InvalidOperationException("The workflow state is absent.") : null!;
-        if (fromVersion < 4 && LexicalScopes.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported lexical scope data.");
-        if (fromVersion < 5 && NativeInterventions.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported recovery data.");
-        if (fromVersion < 6 && NativeRetries.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported successor data.");
-        if (fromVersion < 7 && native.InterventionPolicy != 0) throw new InvalidOperationException("Legacy native state contains unsupported recovery policy data.");
-        if (fromVersion < CompositeInputEvaluationStateVersion && NativeInputEvaluation.CompositePresent(native))
-            throw new InvalidOperationException("Legacy native state contains unsupported composite input evaluation data.");
-        if (fromVersion < InputEvaluationStateVersion && NativeInputEvaluation.Present(native))
-            throw new InvalidOperationException("Legacy native state contains unsupported input evaluation data.");
-        if (native.InterventionPolicy < 0 || native.InterventionPolicy > (fromVersion < 8 ? 2 : fromVersion < 9 ? 3 : fromVersion < 11 ? 4 : 5) ||
-            fromVersion < 8 && NativeStatefulRecovery.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported stateful recovery data.");
-        return native;
     }
 
     private sealed record InlineMaterial(NativeExecutionModel Owner, Workflow Workflow);

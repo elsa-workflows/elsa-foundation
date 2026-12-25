@@ -6,11 +6,6 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Kernel.Native;
 
 // Private opt-in recovery profile, no operator API; the product incident strategies are RaiseIncident below (#6727).
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-internal sealed class InterventionParentAttribute(int version) : Attribute
-{
-    internal int Version { get; } = version;
-}
 internal interface IInterventionParent
 {
     bool CanRetryChild(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) => true;
@@ -31,8 +26,6 @@ public sealed partial class NativeState
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool InterventionEnabled { get; set; }
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    internal int InterventionPolicy { get; set; } // absent/zero is the v5/v6 child-only policy, never latest-host capability
     /// <summary>Under <see cref="IncidentStrategy.Fault"/>: the first incident's fault, which ends the run once nothing more can run.</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal ActivityFault? PendingFault { get; set; }
@@ -67,10 +60,9 @@ public sealed partial class Frame
 
 internal static class NativeInterventions
 {
-    internal static int Policy(NativeState state) => state.InterventionEnabled ? state.InterventionPolicy == 0 ? 1 : state.InterventionPolicy : 0;
-    internal static bool Present(NativeState state) => state.InterventionEnabled || state.InterventionPolicy != 0 || NativeRetries.Present(state) || state.Frames.Values.Any(f =>
+    internal static bool Present(NativeState state) => NativeRetries.Present(state) || state.Frames.Values.Any(f =>
         f.Intervention is not null || f.RecoveryInputs is not null || f.InputEvaluation is not null || f.OperationKey is not null || f.RecoveryStateful);
-    internal static bool RootShape(NativeState state, Frame frame) => Policy(state) >= 2 && frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null &&
+    internal static bool RootShape(NativeState state, Frame frame) => frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null &&
         !state.Frames.Values.Any(f => f.Id != frame.Id) && state.Agenda.Count == 0;
     internal static bool RootDescriptor(Frame frame) => frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null && frame.RecoveryMaterial?["root"] is JsonValue value &&
         value.TryGetValue<string>(out var node) && node == frame.Node;
@@ -92,7 +84,6 @@ internal static class NativeInterventions
         }
         if (!state.Started || state.Mode is not (Modes.Balanced or Modes.Durable))
             throw new InvalidOperationException("Invalid native intervention profile state.");
-        if (state.InterventionPolicy is < 0 or > 5) throw new NotSupportedException("Unsupported native intervention policy.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var f in state.Frames.Values)
         {
@@ -120,7 +111,6 @@ internal sealed partial class Burst
         if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
             throw new NotSupportedException("Native intervention requires a qualified Balanced/Durable invocation.");
         _s.InterventionEnabled = true;
-        _s.InterventionPolicy = 5;
     }
 
     private void EnableSelectiveRetry()
@@ -128,7 +118,6 @@ internal sealed partial class Burst
         if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
             throw new InvalidOperationException("Selective item retry requires a persisted Balanced or Durable workflow.");
         _s.InterventionEnabled = true;
-        _s.InterventionPolicy = 5;
     }
 
     private bool InterventionParent(Frame frame, bool retryAlreadyPrepared = false)
@@ -142,14 +131,11 @@ internal sealed partial class Burst
             // The successor already owns the state prepared for its source. Asking the callback again here
             // would require a second preparation against the successor rather than checking the committed receipt.
             return retryAlreadyPrepared
-                ? NativeInterventions.Policy(_s) >= 5 && node.Hosted is not null && options.HostedComposites is not null
+                ? node.Hosted is not null && options.HostedComposites is not null
                 : TryPrepareHostedRetry(node, parent, frame, out _);
         }
 
-        if (!typeof(IInterventionParent).IsAssignableFrom(node.Type) ||
-            node.Type.GetCustomAttribute<InterventionParentAttribute>() is not { Version: >= 1 } policy ||
-            policy.Version > NativeInterventions.Policy(_s))
-            return false;
+        if (!typeof(IInterventionParent).IsAssignableFrom(node.Type)) return false;
 
         var lexicalScopeOwner = frame.LexicalScope is { } scope ? _s.LexicalScopes?.GetValueOrDefault(scope)?.Owner : null;
         return ((IInterventionParent)Activator.CreateInstance(node.Type)!).CanRetryChild(node, parent, frame, lexicalScopeOwner);
@@ -158,8 +144,7 @@ internal sealed partial class Burst
     private bool TryPrepareHostedRetry(Node node, Frame parent, Frame child, out JsonNode? prepared)
     {
         prepared = null;
-        if (NativeInterventions.Policy(_s) < 5 || node.Hosted is not { } registration ||
-            options.HostedComposites is not { } composites) return false;
+        if (node.Hosted is not { } registration || options.HostedComposites is not { } composites) return false;
 
         var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
         var activation = new NativeChildActivation(child.Id, child.Node, child.Tag, child.Scope);
@@ -171,7 +156,7 @@ internal sealed partial class Burst
     private JsonObject? PinRecoveryInputs(Frame frame, Node node, IScope scope)
     {
         // Existing Snapshot/Create owns binding materialization. The bounded profile requires every input bound;
-        // Unbound CLR defaults do not supply recovery material; policy5 handles activation only after this snapshot.
+        // Unbound CLR defaults do not supply recovery material; intervention handles activation only after this snapshot.
         if (!_s.InterventionEnabled || !(_wf.InterventionRequested || frame.SelectiveRetry) ||
             !RecoverableKind(node) || node.Background && !frame.SelectiveRetry ||
             !InterventionBoundary(frame, retryAlreadyPrepared: frame.RetrySource is not null) ||

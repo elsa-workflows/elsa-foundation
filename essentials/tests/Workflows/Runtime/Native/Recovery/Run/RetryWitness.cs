@@ -8,10 +8,10 @@ using Kernel.Sim.Native;
 internal static class RetryWitness
 {
     private static string[] Cuts => ["steady", "reload-before", "reload-staged", "lost-before-apply", "lost-answer", "sibling-before"];
-    private static string[] Refusals => ["legacy-v5", "replace-leaf", "replace-binding", "replace-capture", "replace-parent", "replace-job-timeout"];
+    private static string[] Refusals => ["replace-leaf", "replace-binding", "replace-capture", "replace-parent", "replace-job-timeout"];
     internal static IEnumerable<string> Names => from m in new[] { Modes.Balanced, Modes.Durable } from d in new[] { false, true } from c in Cuts select $"recovery:successor,{m},parallel-parent={d},cut={c}";
     internal static IEnumerable<string> RefusalNames => (from m in new[] { Modes.Balanced, Modes.Durable } from d in new[] { false, true } from c in Refusals
-        select $"recovery:{(c == "legacy-v5" ? "seeded-context" : "material-refusal")},{m},parallel-parent={d},case={c}")
+        select $"recovery:material-refusal,{m},parallel-parent={d},case={c}")
         .Prepend("recovery:untimed-background-material-unchanged");
     internal static void Run(bool full = false, bool refusals = false)
     {
@@ -21,10 +21,10 @@ internal static class RetryWitness
 
     private static void CheckUntimedMaterial()
     {
-        var workflow = Wf.Workflow("legacy", TestWf.AsBackground(Wf.Node<CallService>("leaf")));
-        var old = $$"""{"workflow":"legacy","root":"leaf","variables":{},"parents":[],"nodes":[{"Id":"leaf","Type":{{JsonSerializer.Serialize(typeof(CallService).Name)}},"Slot":null,"Background":true,"Children":[],"Connections":[],"Gateways":[],"Captures":[],"Inputs":[]}]}""";
+        var workflow = Wf.Workflow("untimed", TestWf.AsBackground(Wf.Node<CallService>("leaf")));
+        var old = $$"""{"workflow":"untimed","root":"leaf","variables":{},"parents":[],"nodes":[{"Id":"leaf","Type":{{JsonSerializer.Serialize(typeof(CallService).Name)}},"Slot":null,"Background":true,"Children":[],"Connections":[],"Gateways":[],"Captures":[],"Inputs":[]}]}""";
         if (NativeRecoveryMaterial.Describe(workflow).ToJsonString() != old)
-            throw new InvalidOperationException("An untimed background node changed the legacy Native recovery material bytes.");
+            throw new InvalidOperationException("An untimed background node changed the native recovery material bytes.");
         Console.WriteLine("PASS recovery:untimed-background-material-unchanged");
     }
 
@@ -85,14 +85,6 @@ internal static class RetryWitness
         if (cut == "reload-before") { Reload(); Drain(); }
         var request = new NativeRetry("operator-1", source.Id, source.Intervention!.Id, "dependency repaired");
         var serial = State().Next;
-        if (cut == "legacy-v5")
-        {
-            // Deliberately seeded old-schema context, separately counted; not a historical writer/binary claim.
-            var old = State(); StatefulPolicy.RemoveNewStatefulPins(old); old.InterventionPolicy = 0; old.Frames[source.Id].RecoveryMaterial = null;
-            var upgraded = new NativeModel(new()).UpgradeState(Json.Write(old), 5);
-            world.Store.Instances[target.Id] = world.Store.Instances[target.Id] with { State = Json.Write(upgraded) };
-            Reload(); Drain();
-        }
         if (cut.StartsWith("replace-", StringComparison.Ordinal))
         {
             var replacement = Build(cut == "replace-leaf", changesJobTimeout ? TimeSpan.FromSeconds(2) : null);
@@ -127,10 +119,10 @@ internal static class RetryWitness
         if (Refusals.Contains(cut))
         {
             Drain(); var refused = State();
-            Check(world.Deliveries.Select(d => d.Reply.Item).OfType<NativeRetryResult>().LastOrDefault()?.Result == (cut == "legacy-v5" ? "MaterialIdentityUnavailable" : "MaterialUnavailable") &&
+            Check(world.Deliveries.Select(d => d.Reply.Item).OfType<NativeRetryResult>().LastOrDefault()?.Result == "MaterialUnavailable" &&
                 RetryLeaf.Invocations.Count == 1 && refused.Retries is null && refused.Next == serial && refused.Frames[source.Id].Intervention == source.Intervention,
-                "R18: unverifiable or replaced material was retried or refusal mutated its source obligation");
-            Console.WriteLine($"PASS recovery:{(cut == "legacy-v5" ? "seeded-context" : "material-refusal")},{mode},parallel-parent={direct},case={cut}"); return;
+                "R18: replaced material was retried or refusal mutated its source obligation");
+            Console.WriteLine($"PASS recovery:material-refusal,{mode},parallel-parent={direct},case={cut}"); return;
         }
         NativeState checkpoint;
         if (cut.StartsWith("lost-", StringComparison.Ordinal))

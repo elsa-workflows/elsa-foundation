@@ -20,13 +20,6 @@ internal sealed record NativeInputEvaluation(int Version, string Id, bool Comple
     internal static NativeInputEvaluation BeforeInputs(string operation) => new(1, EvaluationId(operation));
     internal static NativeInputEvaluation ForComposite(string operation, NativeCompositeInputPass pass) =>
         new(CompositeVersion, EvaluationId(operation)) { Composite = pass };
-    internal static bool CompositePresent(NativeState state) =>
-        state.Frames.Values.Any(frame => frame.InputEvaluation?.Version == CompositeVersion) ||
-        state.Retries?.Values.Any(receipt => receipt?.Source?.InputEvaluation?.Version == CompositeVersion) == true;
-
-    internal static bool Present(NativeState state) =>
-        state.Frames.Values.Any(frame => frame.InputEvaluation is not null) ||
-        state.Retries?.Values.Any(receipt => receipt?.Source?.InputEvaluation is not null) == true;
 
     internal static void Validate(Frame frame)
     {
