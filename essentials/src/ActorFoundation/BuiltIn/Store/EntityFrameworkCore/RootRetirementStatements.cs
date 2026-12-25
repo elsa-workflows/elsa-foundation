@@ -30,6 +30,7 @@ internal abstract class RootRetirementStatements
             DELETE FROM "elsa_engine_recorded_value" WHERE {references};
             DELETE FROM "elsa_engine_recorded_value_read" WHERE {references};
             DELETE FROM "elsa_engine_actor_list" WHERE {references};
+            DELETE FROM "elsa_engine_exclusive_start" WHERE {references};
             DELETE FROM "elsa_engine_park_skipped_event" WHERE "Reference" IN (SELECT "vReference" FROM {rows});
             UPDATE "elsa_engine_schedule_lineage" SET "Retired" = true WHERE "Reference" IN (SELECT "vReference" FROM {rows});
             """, [JsonSerializer.Serialize(roots.Select(root => new object[] { root.Tenant, root.Reference, root.Actor, root.Partition }))], token);

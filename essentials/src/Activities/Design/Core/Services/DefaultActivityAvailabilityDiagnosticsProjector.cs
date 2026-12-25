@@ -51,10 +51,10 @@ public sealed class DefaultActivityAvailabilityDiagnosticsProjector : IActivityA
         bool managementHasOnlyUnresolvedSetRules)
     {
         if ((hasHostIncludeRules && !hostIncludeKeys.Contains(activity.ActivityTypeKey)) || hostExcludeKeys.Contains(activity.ActivityTypeKey))
-            return Entry(activity, ActivityAvailabilityDiagnosticState.BlockedByHostBaseline, ActivityAvailabilityPolicyLayer.HostBaseline, "Blocked by host activity availability baseline.");
+            return Entry(activity, ActivityAvailabilityDiagnosticState.BlockedByHostBaseline, ActivityAvailabilityPolicyLayer.HostBaseline, "The server configuration does not allow this activity.");
 
         if (managementSettings is not null && IsHiddenByManagement(activity.ActivityTypeKey, managementSettings.Mode, managementKeys, managementHasOnlyUnresolvedSetRules))
-            return Entry(activity, ActivityAvailabilityDiagnosticState.HiddenByManagementSettings, ActivityAvailabilityPolicyLayer.ManagementSettings, "Hidden by management activity availability settings.");
+            return Entry(activity, ActivityAvailabilityDiagnosticState.HiddenByManagementSettings, ActivityAvailabilityPolicyLayer.ManagementSettings, "Turned off in the activity availability settings.");
 
         return Entry(activity, ActivityAvailabilityDiagnosticState.Available, ActivityAvailabilityPolicyLayer.Catalog, "Available for new workflow authoring.");
     }

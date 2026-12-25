@@ -33,11 +33,6 @@
   --wf-warning-soft: color-mix(in srgb, var(--studio-warning) 12%, var(--studio-surface));
   --wf-warning-text: var(--studio-warning-fg);
 
-  /* Toggle-switch thumb. A near-white constant (not a raw #fff) that stays lighter than both
-     the off track (--wf-muted-text) and the on track (--wf-accent) in light AND dark mode,
-     where the former literal #fff had no theme-aware token backing it. */
-  --wf-switch-knob: oklch(0.99 0 0);
-
   /* Shared control and panel radii. */
   --wf-radius-sm: var(--studio-radius-sm);
   --wf-radius: var(--studio-radius);
@@ -328,60 +323,6 @@
   align-items: center;
   gap: 8px;
   margin-left: auto;
-}
-
-/* Shared on/off switch, used by the availability page. */
-.wf-switch-input {
-  position: relative;
-  width: 34px;
-  height: 20px;
-  appearance: none;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--studio-radius-pill);
-  background: var(--wf-muted-text);
-  cursor: pointer;
-  margin: 0;
-  padding: 0;
-}
-
-.wf-switch-input::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--studio-radius-pill);
-  background: var(--wf-switch-knob);
-  transition: transform 120ms ease;
-}
-
-.wf-switch-input:checked {
-  border-color: var(--wf-accent);
-  background: var(--wf-accent);
-}
-
-.wf-switch-input:checked::before {
-  transform: translateX(14px);
-}
-
-.wf-switch-input:indeterminate {
-  border-color: color-mix(in srgb, var(--wf-accent) 60%, var(--wf-border));
-  background: color-mix(in srgb, var(--wf-accent) 55%, var(--wf-muted-text));
-}
-
-.wf-switch-input:indeterminate::before {
-  transform: translateX(7px);
-}
-
-.wf-switch-input:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.wf-switch-input:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--wf-accent) 34%, transparent);
-  outline-offset: 2px;
 }
 
 .wf-actions button:where(:not(.studio-button, .studio-icon-button)),

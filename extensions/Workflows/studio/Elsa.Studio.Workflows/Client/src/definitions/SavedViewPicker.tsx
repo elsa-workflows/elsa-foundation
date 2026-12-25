@@ -12,7 +12,7 @@ export function useWorkflowViews(context: StudioEndpointContext, enabled: boolea
 }
 
 /** Applies a saved view to the definitions list, and saves what the list shows as a view. */
-export function SavedViewPicker({ context, views, loading, canShare, location, onApply, onSaved }: {
+export function SavedViewPicker({ context, views, loading, canShare, location, onApply, onSaved, onSaveFailed }: {
   context: StudioEndpointContext;
   views: readonly WorkflowLibraryView[];
   loading: boolean;
@@ -20,6 +20,8 @@ export function SavedViewPicker({ context, views, loading, canShare, location, o
   location: WorkflowDefinitionBrowseLocation;
   onApply(location: WorkflowDefinitionBrowseLocation): void;
   onSaved(view: WorkflowLibraryView): void;
+  /** Another session can have changed the view, so that only its new revision can be saved over. */
+  onSaveFailed(): void;
 }) {
   const [saving, setSaving] = useState(false);
   const applied = views.find(view => view.id === location.viewId);
@@ -37,13 +39,13 @@ export function SavedViewPicker({ context, views, loading, canShare, location, o
     </StudioField>
     <StudioButton onClick={() => setSaving(true)}>Save view</StudioButton>
     {views.length > 0 ? <StudioLink className="studio-button" data-variant="ghost" href="/workflows/views">Manage views</StudioLink> : null}
-    {saving ? <SaveViewDialog context={context} location={location} applied={applied} canShare={canShare}
+    {saving ? <SaveViewDialog context={context} location={location} applied={applied} canShare={canShare} onFailed={onSaveFailed}
       onClose={() => setSaving(false)} onSaved={view => { setSaving(false); notifySuccess(`Saved view ${view.name}`); onSaved(view); }} /> : null}
   </>;
 }
 
-function SaveViewDialog({ context, location, applied, canShare, onClose, onSaved }: {
-  context: StudioEndpointContext; location: WorkflowDefinitionBrowseLocation; applied?: WorkflowLibraryView; canShare: boolean; onClose(): void; onSaved(view: WorkflowLibraryView): void;
+function SaveViewDialog({ context, location, applied, canShare, onClose, onFailed, onSaved }: {
+  context: StudioEndpointContext; location: WorkflowDefinitionBrowseLocation; applied?: WorkflowLibraryView; canShare: boolean; onClose(): void; onFailed(): void; onSaved(view: WorkflowLibraryView): void;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(applied?.name ?? "");
@@ -55,7 +57,7 @@ function SaveViewDialog({ context, location, applied, canShare, onClose, onSaved
     setBusy(true); setError(null);
     try {
       onSaved(await saveWorkflowView(context, { name: name.trim(), query: workflowBrowseQuery(location), shared, columns: location.columns ?? [], revision: existing?.revision }, existing?.id));
-    } catch (caught) { setError(`The view could not be saved. ${caught instanceof Error ? caught.message : "Check your access and try again."}`); setBusy(false); }
+    } catch (caught) { setError(`The view could not be saved. ${caught instanceof Error ? caught.message : "Check your access and try again."}`); setBusy(false); onFailed(); }
   };
   return <StudioDialog open title="Save view" description="Keeps the folder, filters, sorting and columns of the list under a name."
     onClose={onClose} initialFocusRef={nameRef} dismissDisabled={busy} dismissOnOutsideClick={false}

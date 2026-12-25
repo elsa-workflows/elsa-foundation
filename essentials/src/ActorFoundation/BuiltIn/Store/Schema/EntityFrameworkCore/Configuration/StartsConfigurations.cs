@@ -46,6 +46,16 @@ internal sealed class StartReceiptConfiguration : IEntityTypeConfiguration<Start
     }
 }
 
+internal sealed class ExclusiveStartConfiguration : IEntityTypeConfiguration<ExclusiveStartEntity>
+{
+    public void Configure(EntityTypeBuilder<ExclusiveStartEntity> b)
+    {
+        b.ToTable("elsa_engine_exclusive_start");
+        b.HasKey(x => new { x.Tenant, x.Key });
+        b.HasIndex(x => x.Reference, "IX_elsa_engine_exclusive_start_Reference");
+    }
+}
+
 internal sealed class DirectReceiptConfiguration : IEntityTypeConfiguration<DirectReceiptEntity>
 {
     public void Configure(EntityTypeBuilder<DirectReceiptEntity> b)

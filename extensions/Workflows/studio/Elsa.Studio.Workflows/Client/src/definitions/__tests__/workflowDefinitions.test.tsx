@@ -18,7 +18,7 @@ const savedView = { id: "mine", name: "Recent invoices", shared: false, revision
 const organizationLinks = [
   { rel: "workflow-organization", href: "definitions/{definitionId}/organization", templated: true },
   { rel: "workflow-favorites", href: "definitions/{definitionId}/favorite", templated: true },
-  { rel: "workflow-tags", href: "tags" }, { rel: "workflow-views", href: "views" }, { rel: "workflow-folders", href: "folders" }
+  { rel: "workflow-tags", href: "tags" }, { rel: "workflow-views", href: "views" }, { rel: "workflow-view", href: "views/{viewId}", templated: true }, { rel: "workflow-folders", href: "folders" }
 ];
 
 let host: HTMLDivElement;
@@ -104,6 +104,14 @@ it("offers only what the server supports without folders, tags, views and favori
   expect([...host.querySelectorAll("[role=tab]")].map(item => item.textContent)).toEqual(["All", "Recycle bin"]);
   expect(host.textContent).not.toContain("Saved view");
   expect(await openMenu("Order intake")).toEqual(["Show executables", "Delete"]);
+});
+
+it("leaves out of a link what the server doesn't support without folders, tags, views and favorites", async () => {
+  links = links.filter(link => !organizationLinks.includes(link));
+  await open("?folderId=finance&favoritesOnly=true&view=mine&search=in");
+  await vi.waitFor(() => expect(lastList().searchParams.has("folderId")).toBe(false));
+  expect(lastList().searchParams.get("favoritesOnly")).not.toBe("true");
+  expect(lastList().searchParams.get("searchTerm")).toBe("in");
 });
 
 it("names the tags of a workflow, also those beyond the first part of the catalog", async () => {
@@ -235,6 +243,31 @@ it("doesn't take over what the Recycle bin read from before a deletion", async (
   await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
 });
 
+it("saves over a view that another session changed, on the second try", async () => {
+  let revision = "1";
+  answers["/views"] = async () => ({ items: [{ ...savedView, canEdit: true, revision }], permissions });
+  const save = vi.fn(async (_url: string, body?: unknown) => {
+    if ((body as { revision: string }).revision !== "2") { revision = "2"; throw new Error("Someone else changed this view."); }
+    return savedView;
+  });
+  postJson.mockImplementation(save); putJson.mockImplementation(save);
+  await open("?view=mine");
+  click(await vi.waitFor(() => { const found = button("Save view"); expect(found).toBeDefined(); return found; }));
+  const update = () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Update Recent invoices")!;
+  click(await vi.waitFor(() => { expect(update()).toBeDefined(); return update(); }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Someone else changed this view."));
+  await vi.waitFor(() => expect(requested.filter(url => url.pathname === "/views")).toHaveLength(2));
+  await new Promise(resolve => setTimeout(resolve));
+  click(update());
+  await vi.waitFor(() => expect(update()).toBeUndefined());
+});
+
+it("keeps showing a condition that its tag no longer supports", async () => {
+  await open(`?tagFilters=${encodeURIComponent(JSON.stringify([{ tagId: "team", operator: "all", valueIds: ["sales"] }]))}`);
+  await vi.waitFor(() => expect(field("Condition").textContent).toContain("Has none of the values"));
+  expect(field("Condition").selectedOptions[0].textContent).toBe("Has all of the values");
+});
+
 it("applies a condition on tag values once a value is chosen, and forgets the values with the condition", async () => {
   await open(`?tagFilters=${encodeURIComponent(JSON.stringify([{ tagId: "team", operator: "exists" }]))}`);
   const condition = await vi.waitFor(() => { const found = field("Condition"); expect(found.options.length).toBeGreaterThan(2); return found; });
@@ -250,19 +283,9 @@ it("applies a condition on tag values once a value is chosen, and forgets the va
 });
 
 it("keeps its own filters when a view is saved while another workspace tab is in front", async () => {
-  let active = true;
   let finish!: () => void;
   postJson.mockImplementation(() => new Promise(resolve => { finish = () => resolve(savedView); }));
-  const show = (visible: boolean) => {
-    active = visible;
-    flushSync(() => root.render(<QueryClientProvider client={client}><React.Activity mode={visible ? "visible" : "hidden"}>
-      <StudioWorkspaceTabProvider value={{ id: "tab", active: visible, location: "/workflows/definitions?folderId=finance&search=in", isActive: () => active, holdWork: () => () => {}, setTitle: () => {} }}>
-        <WorkflowDefinitions context={context} ai={ai} onOpen={onOpen} />
-      </StudioWorkspaceTabProvider></React.Activity></QueryClientProvider>));
-  };
-  const client = new QueryClient();
-  const ai = createWeaverRegistry();
-  window.history.replaceState({}, "", "/workflows/definitions?folderId=finance&search=in");
+  const { show } = workspaceTab("?folderId=finance&search=in");
   show(true);
   click(await vi.waitFor(() => { const found = button("Save view"); expect(found).toBeDefined(); return found; }));
   const name = document.querySelector<HTMLInputElement>('[role="dialog"] input[required], dialog input[required]')!;
@@ -277,6 +300,19 @@ it("keeps its own filters when a view is saved while another workspace tab is in
   window.history.replaceState({}, "", "/workflows/definitions?folderId=finance&search=in");
   show(true);
   await vi.waitFor(() => expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ folderId: "finance", search: "in", view: "mine" }));
+});
+
+it("follows an address that changed while another workspace tab was in front", async () => {
+  const tab = workspaceTab("?folderId=finance&search=in");
+  tab.show(true);
+  await vi.waitFor(() => expect(lastList().searchParams.get("folderId")).toBe("finance"));
+  tab.show(false);
+  window.history.replaceState({}, "", "/workflows/definitions?search=order");
+  tab.show(true);
+  const asked = () => requested.find(url => url.searchParams.get("searchTerm") === "order");
+  await vi.waitFor(() => expect(asked()).toBeDefined());
+  expect(asked()!.searchParams.has("folderId")).toBe(false);
+  await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("order"));
 });
 
 it("sends nothing when the user doesn't confirm", async () => {
@@ -342,6 +378,20 @@ async function open(search = "", expected = "Order intake", weaver?: ReturnType<
     <WorkflowDefinitions context={context} ai={ai} weaver={weaver} onOpen={onOpen} />
   </QueryClientProvider>));
   await vi.waitFor(() => expect(row(expected)).toBeDefined());
+}
+
+/** The page in a workspace tab, which the shell keeps while another tab is in front. */
+function workspaceTab(search: string) {
+  const client = new QueryClient(), ai = createWeaverRegistry(), location = `/workflows/definitions${search}`;
+  let active = true;
+  window.history.replaceState({}, "", location);
+  return { show: (visible: boolean) => {
+    active = visible;
+    flushSync(() => root.render(<QueryClientProvider client={client}><React.Activity mode={visible ? "visible" : "hidden"}>
+      <StudioWorkspaceTabProvider value={{ id: "tab", active: visible, location, isActive: () => active, holdWork: () => () => {}, setTitle: () => {} }}>
+        <WorkflowDefinitions context={context} ai={ai} onOpen={onOpen} />
+      </StudioWorkspaceTabProvider></React.Activity></QueryClientProvider>));
+  } };
 }
 
 async function openWithWeaver(search = "") {

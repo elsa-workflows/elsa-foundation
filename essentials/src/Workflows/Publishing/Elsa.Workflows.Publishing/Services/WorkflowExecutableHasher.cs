@@ -39,6 +39,8 @@ public sealed class WorkflowExecutableHasher
     public string ComputeHash(ExecutableNode rootActivity, WorkflowExecutableInputContract inputContract,
         IReadOnlyCollection<WorkflowExecutableDependency> dependencies, PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables, IncidentStrategyReference? incidentStrategy,
-        WorkflowValuePolicies valuePolicies, IReadOnlyDictionary<string, string>? outputStorageDrivers = null, ValueRecordingPolicy? valueRecording = null) =>
-        _inner.ComputeHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables, incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording);
+        WorkflowValuePolicies valuePolicies, IReadOnlyDictionary<string, string>? outputStorageDrivers = null, ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null) =>
+        _inner.ComputeHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables, incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording,
+            activationStrategy);
 }

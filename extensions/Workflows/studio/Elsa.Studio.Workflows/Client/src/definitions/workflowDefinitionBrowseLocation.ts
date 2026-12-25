@@ -65,6 +65,11 @@ export function workflowBrowseLocationFromQuery(query: WorkflowLibraryQuery, vie
     viewId, columns, publicationState: query.publicationState ?? undefined };
 }
 
+/** What is left of a location when the server has no folders, tags, favorites and saved views. */
+export function withoutOrganization(location: WorkflowDefinitionBrowseLocation): WorkflowDefinitionBrowseLocation {
+  return { ...location, folderSelection: "all", tagFilters: undefined, favoritesOnly: false, viewId: undefined };
+}
+
 /** Two locations with the same key show the same list. */
 export function workflowBrowseKey(location: WorkflowDefinitionBrowseLocation) {
   return JSON.stringify([workflowBrowseQuery(location), shownColumns(location.columns).sort()]);

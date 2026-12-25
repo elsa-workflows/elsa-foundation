@@ -5,6 +5,11 @@ import "./workflowTags.css";
 
 /** The server reads at most this many conditions. */
 const conditionLimit = 16;
+const operatorLabels: Record<WorkflowTagFilter["operator"], string> = {
+  exists: "Has the tag", missing: "Doesn't have the tag", any: "Has any of the values", all: "Has all of the values", none: "Has none of the values"
+};
+const operatorsOf = (tag?: WorkflowTag): WorkflowTagFilter["operator"][] =>
+  tag?.mode !== "controlled" ? ["exists", "missing"] : tag.cardinality === "multiple" ? ["exists", "missing", "any", "all", "none"] : ["exists", "missing", "any", "none"];
 const retired = (item: { name: string; deprecated?: boolean }) => `${item.name}${item.deprecated ? " (retired)" : ""}`;
 
 /** Conditions on tags, all of which a workflow must meet. */
@@ -13,6 +18,7 @@ export function WorkflowTagFilters({ tags, filters, onChange }: { tags: readonly
   return <div className="wf-tag-filters" role="group" aria-label="Tag conditions">
     {filters.map((filter, index) => {
       const tag = tags.find(item => item.id === filter.tagId);
+      const operators = operatorsOf(tag);
       const valueIds = filter.valueIds ?? [];
       return <div className="wf-tag-filter" key={index} role="group" aria-label={`Tag condition ${index + 1}`}>
         <StudioField label="Tag">
@@ -26,13 +32,8 @@ export function WorkflowTagFilters({ tags, filters, onChange }: { tags: readonly
             const operator = event.target.value as WorkflowTagFilter["operator"];
             replace(index, { tagId: filter.tagId, operator, ...(comparesTagValues(operator) ? { valueIds } : {}) });
           }}>
-            <option value="exists">Has the tag</option>
-            <option value="missing">Doesn't have the tag</option>
-            {tag?.mode === "controlled" ? <>
-              <option value="any">Has any of the values</option>
-              {tag.cardinality === "multiple" ? <option value="all">Has all of the values</option> : null}
-              <option value="none">Has none of the values</option>
-            </> : null}
+            {operators.includes(filter.operator) ? null : <option value={filter.operator} disabled>{operatorLabels[filter.operator]}</option>}
+            {operators.map(operator => <option key={operator} value={operator}>{operatorLabels[operator]}</option>)}
           </select>
         </StudioField>
         {comparesTagValues(filter.operator) && valueIds.length === 0 ? <small>Choose a value to apply this condition.</small> : null}

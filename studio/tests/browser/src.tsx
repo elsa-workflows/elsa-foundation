@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActivityPropertiesPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
 import { ActivityDefinitionsPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionsPage";
-import { ActivityUpgradeWorkbenchPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/ActivityUpgradeWorkbenchPage";
+import { ActivityUpgradesPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/ActivityUpgradesPage";
 import { Elsa3ReusableImportPage } from "../../../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/Elsa3ReusableImportPage";
 import {
   activityGraphImplementationEditorContribution,
@@ -206,10 +206,10 @@ function ActivityDefinitionRoutesFixture() {
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
   const route = path.startsWith("/workflows/activity-definitions/upgrades")
-    ? <ActivityUpgradeWorkbenchPage context={endpointContext} navigateToStudioPath={navigate} />
-    : <QueryClientProvider client={queryClient}><ActivityDefinitionsPage context={endpointContext} activityEditors={() => [activityGraphImplementationEditorContribution]} runtime={{ identity: { tenantId: "browser-tenant", subject: "browser-author" }, activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } } }} navigateToStudioPath={navigate} /></QueryClientProvider>;
+    ? <ActivityUpgradesPage context={endpointContext} navigate={navigate} />
+    : <ActivityDefinitionsPage context={endpointContext} activityEditors={() => [activityGraphImplementationEditorContribution]} runtime={{ identity: { tenantId: "browser-tenant", subject: "browser-author" }, activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } } }} navigateToStudioPath={navigate} />;
   return <>
-    {route}
+    <QueryClientProvider client={queryClient}>{route}</QueryClientProvider>
     <ToastHost controller={notifications} navigate={navigate} />
     <DialogHost />
   </>;

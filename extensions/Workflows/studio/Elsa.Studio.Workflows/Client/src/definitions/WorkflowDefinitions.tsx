@@ -18,7 +18,7 @@ import { WorkflowFolderPanel } from "./folders/WorkflowFolderPanel";
 import { definitionListKey, useDefinitionLists, type DefinitionListPage } from "./definitionLists";
 import { SavedViewPicker, useWorkflowViews } from "./SavedViewPicker";
 import { useDefinitionActions } from "./useDefinitionActions";
-import { parseWorkflowDefinitionBrowseLocation, updateWorkflowDefinitionBrowseUrl, workflowBrowseKey, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
+import { parseWorkflowDefinitionBrowseLocation, updateWorkflowDefinitionBrowseUrl, withoutOrganization, workflowBrowseKey, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
 import { updateWorkflowDefinitionIdInUrl } from "./workflowDefinitionUrl";
 import { listWorkflowTags, type WorkflowLibraryQuery, type WorkflowTag, type WorkflowTagPage } from "./workflowOrganizationApi";
 import "./workflowDefinitions.css";
@@ -51,14 +51,17 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   const client = useQueryClient();
   const address = useStudioRouteLocation();
   const whenActive = useStudioWorkspaceWhenActive();
-  const [location, setLocation] = useState(() => parseWorkflowDefinitionBrowseLocation(address.search));
+  const [requested, setRequested] = useState(() => parseWorkflowDefinitionBrowseLocation(address.search));
   const [selected, setSelected] = useState(noKeys);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [run, setRun] = useState<{ id: number; definition: WorkflowDefinitionSummary } | null>(null);
 
-  const follow = (next: WorkflowDefinitionBrowseLocation) => { setLocation(next); setSelected(noKeys); };
+  const follow = (next: WorkflowDefinitionBrowseLocation) => { setRequested(next); setSelected(noKeys); };
   useEffect(() => {
     const update = () => follow(parseWorkflowDefinitionBrowseLocation(window.location.search));
+    // The address can have changed while another workspace tab was in front.
+    const current = parseWorkflowDefinitionBrowseLocation(window.location.search);
+    setRequested(previous => JSON.stringify(previous) === JSON.stringify(current) ? previous : current);
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
@@ -72,9 +75,11 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
     follow(next);
   });
 
-  const organized = useQuery({
+  const hasOrganization = useQuery({
     queryKey: ["workflow-organization", context.baseUrl], retry: false, queryFn: () => hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-organization")
-  }).data === true;
+  }).data;
+  const organized = hasOrganization === true;
+  const location = hasOrganization === false ? withoutOrganization(requested) : requested;
   const tagCatalog = useQuery({ queryKey: ["workflow-tag-catalog", context.baseUrl], enabled: organized, staleTime: 0, retry: false, queryFn: () => loadTags(context) });
   const tags = tagCatalog.data?.items ?? noTags;
   const permissions = tagCatalog.data?.permissions ?? {};
@@ -211,7 +216,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
     const showColumn = (column: string, shown: boolean) => change({ columns: shown ? [...columns, column] : columns.filter(item => item !== column) });
     return [
       { label: "Saved view", value: location.viewId ?? "", onChange: () => change({ viewId: undefined }), control: <SavedViewPicker context={context} location={location}
-        views={savedViews.data?.items ?? []} loading={savedViews.isLoading} canShare={savedViews.data?.permissions?.canShareViews === true} onApply={next => change(next, "push")}
+        views={savedViews.data?.items ?? []} loading={savedViews.isLoading} canShare={savedViews.data?.permissions?.canShareViews === true} onApply={next => change(next, "push")} onSaveFailed={() => void savedViews.refetch()}
         onSaved={async view => { await savedViews.refetch(); change({ viewId: view.id }); }} /> },
       { label: "Tags", advanced: true, value: tagFilters.length ? "set" : "", onChange: () => change({ tagFilters: [] }), control: <>
         <WorkflowTagFilters tags={tags} filters={tagFilters} onChange={next => change({ tagFilters: next })} />

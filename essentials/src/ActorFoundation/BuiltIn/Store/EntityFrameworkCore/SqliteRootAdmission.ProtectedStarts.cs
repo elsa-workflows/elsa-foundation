@@ -37,8 +37,11 @@ internal sealed partial class SqliteRootAdmission
                 """).SingleOrDefaultAsync(token);
         }
 
-        public async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
-            CancellationToken token)
+        public Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token) =>
+            ExclusiveStarts.CreateAsync(db, tenant, root.Creator.Start!, root.Reference, ct => FindStartedAsync(tenant, operationDigest, ct),
+                ct => WriteRootAsync(tenant, operationDigest, root, keepFor, ct), token);
+
+        private async Task<string?> WriteRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token)
         {
             if (await FindStartedAsync(tenant, operationDigest, token) is { } winner) return winner;
             var until = checked(await ReadClockAsync(token) + (long)keepFor.TotalMilliseconds);

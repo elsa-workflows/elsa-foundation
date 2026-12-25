@@ -309,7 +309,8 @@ Minors are corrected here, and its condition NL-C1 is tracked in the plan's
 The owner reviewed the closed StateMachine program's decisions OD1 to OD49
 ([#3815](https://github.com/elsa-workflows/elsa-foundation/issues/3815)) against the kernel and answered four
 questions. [StateMachine on the kernel](statemachine-on-the-kernel.md) gives each decision's disposition and K7's
-invariants S1 to S4, a coordinator design under these answers.
+invariants S1 to S4, a coordinator design under these answers. On 24 November the owner moved StateMachine after
+release 1 ([scope](../adr/0099-clean-slate-execution-kernel.md#10-release-1-scope)).
 
 | Date | Rule | Source |
 |---|---|---|

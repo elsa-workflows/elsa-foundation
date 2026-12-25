@@ -119,6 +119,8 @@ Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanRefresher
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanRefresher.RefreshAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlanRefreshRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePlan!>
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePublishedDraftResolver
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePublishedDraftResolver.ResolveAsync(string! publishedVersionId, string! expectedKind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePublishedDraft?>
+Elsa.Activities.Design.Core.Contracts.IActivityUsageRefresher
+Elsa.Activities.Design.Core.Contracts.IActivityUsageRefresher.RefreshAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Elsa.Activities.Design.Core.Contracts.IActivityVersionDiffer
 Elsa.Activities.Design.Core.Contracts.IActivityVersionDiffer.DiffAsync(Elsa.Activities.Design.Core.Models.ActivityVersionDiffRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityVersionDiff!>
 Elsa.Activities.Design.Core.Models.ActivityAdmissionContext
@@ -1492,13 +1494,15 @@ Elsa.Activities.Design.Core.Models.ActivityUpgradeRoot.Kind.get -> string!
 Elsa.Activities.Design.Core.Models.ActivityUpgradeRoot.Kind.init -> void
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.<Clone>$() -> Elsa.Activities.Design.Core.Models.ActivityUpgradeStage!
-Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.ActivityUpgradeStage(string! StageId, int Order, Elsa.Activities.Design.Core.Models.ActivityUpgradeStageStatus Status, System.Collections.Generic.IReadOnlyList<string!>! StepIds, System.Collections.Generic.IReadOnlyList<string!>! DependsOnStageIds) -> void
-Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.Deconstruct(out string! StageId, out int Order, out Elsa.Activities.Design.Core.Models.ActivityUpgradeStageStatus Status, out System.Collections.Generic.IReadOnlyList<string!>! StepIds, out System.Collections.Generic.IReadOnlyList<string!>! DependsOnStageIds) -> void
+Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.ActivityUpgradeStage(string! StageId, int Order, Elsa.Activities.Design.Core.Models.ActivityUpgradeStageStatus Status, System.Collections.Generic.IReadOnlyList<string!>! StepIds, System.Collections.Generic.IReadOnlyList<string!>! DependsOnStageIds, string? ReceiptId = null) -> void
+Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.Deconstruct(out string! StageId, out int Order, out Elsa.Activities.Design.Core.Models.ActivityUpgradeStageStatus Status, out System.Collections.Generic.IReadOnlyList<string!>! StepIds, out System.Collections.Generic.IReadOnlyList<string!>! DependsOnStageIds, out string? ReceiptId) -> void
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.DependsOnStageIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.DependsOnStageIds.init -> void
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.Equals(Elsa.Activities.Design.Core.Models.ActivityUpgradeStage? other) -> bool
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.Order.get -> int
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.Order.init -> void
+Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.ReceiptId.get -> string?
+Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.ReceiptId.init -> void
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.StageId.get -> string!
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.StageId.init -> void
 Elsa.Activities.Design.Core.Models.ActivityUpgradeStage.Status.get -> Elsa.Activities.Design.Core.Models.ActivityUpgradeStageStatus

@@ -422,9 +422,9 @@ describe("SequenceDesigner", () => {
       activityTypeKey: "Elsa.OldActivity"
     });
     expect(container.querySelector(".wf-sequence-availability")?.getAttribute("aria-label"))
-      .toBe("No longer available for new use · Removed");
+      .toBe("No longer available for new use · No longer installed");
     expect(stepButton("removed").getAttribute("aria-label"))
-      .toContain("No longer available for new use · Removed");
+      .toContain("No longer available for new use · No longer installed");
   });
 });
 

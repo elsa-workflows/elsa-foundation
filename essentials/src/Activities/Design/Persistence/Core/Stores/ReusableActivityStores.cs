@@ -173,15 +173,4 @@ public interface IActivityDependencyProjectionRebuilder
     Task RebuildAsync(
         ActivityDependencyProjectionRebuild rebuild,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Replaces the complete derived snapshot at the next provider-owned sequence. This is the
-    /// recovery/convergence path for source mutations that intentionally do not synchronously couple
-    /// their transaction to Activity Design.
-    /// </summary>
-    Task<ActivityDependencyProjectionRebuild> RebuildCurrentAsync(
-        string rebuildId,
-        DateTimeOffset asOf,
-        IReadOnlyList<ActivityDependencyItem> items,
-        CancellationToken cancellationToken = default);
 }

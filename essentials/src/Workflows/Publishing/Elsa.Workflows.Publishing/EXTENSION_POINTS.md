@@ -166,14 +166,16 @@ The supplied EF Core provider (`AddPublishingEntityFrameworkCore(...)`) composes
 feature's `IActivityDraftTestRunStore`.
 
 That EF composition also registers `RebuildActivityUsageStartupTask` (`IStartupTask`, scoped,
-`[Order(6)]`). After catalog reconciliation it invokes
-`IActivityDependencyProjectionRebuildCoordinator` in a separate, explicitly privileged scope across
-tenants. Each shell start refreshes the derived usage snapshot from current activity and workflow
+`[Order(6)]`). After catalog reconciliation it works in a separate, explicitly privileged scope across
+tenants. Each shell start rebuilds the derived usage snapshot from current activity and workflow
 drafts and versions, serialized by a per-shell distributed maintenance lock. Lock and rebuild failures
 are logged without failing shell activation; shutdown cancellation propagates and lock loss cancels the rebuild.
 A failed rebuild preserves the previous snapshot. With no snapshot, the dependency API returns
 `503 activity.dependency.unavailable` with recovery guidance, rather than claiming zero usages.
-Ordinary edits still follow the coordinator's snapshot semantics; this is not a live usage index.
+
+It also registers `IActivityUsageRefresher` (scoped), which Activities Design calls before it reads usages and before
+it plans an upgrade. A refresh reads only the drafts and versions that changed since the last one, so saving a workflow
+costs nothing extra. A draft that can't be read keeps the usages it had, and is logged.
 
 ## Executable compilation fan-in
 

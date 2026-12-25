@@ -7,6 +7,7 @@
   * [Import an Elsa 3 workflow](essentials/import-elsa-3.md)
   * [Workflow execution](essentials/workflow-execution.md)
   * [Persistence modes](essentials/persistence-modes.md)
+  * [Activation strategies](essentials/activation-strategies.md)
 * [Optional modules](extensions/README.md)
 * [Elsa Studio](studio/README.md)
   * [Organizing workflows](studio/organizing-workflows.md)

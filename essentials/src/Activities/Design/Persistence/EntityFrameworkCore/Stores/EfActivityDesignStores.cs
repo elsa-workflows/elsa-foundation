@@ -548,17 +548,6 @@ public sealed partial class EfActivityDesignStores(
         await SaveAsync(cancellationToken);
     }
 
-    public async Task<ActivityDependencyProjectionRebuild> RebuildCurrentAsync(string rebuildId, DateTimeOffset asOf, IReadOnlyList<ActivityDependencyItem> items, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(rebuildId);
-        ArgumentNullException.ThrowIfNull(items);
-        var current = await ById(db.ActivityDependencyProjections.AsNoTracking(), ActivityDependencyProjectionState.CurrentId).SingleOrDefaultAsync(cancellationToken);
-        var sequence = checked((current?.Sequence ?? 0) + 1);
-        var rebuild = new ActivityDependencyProjectionRebuild(rebuildId, sequence, asOf, items);
-        await RebuildAsync(rebuild, cancellationToken);
-        return rebuild;
-    }
-
     public async Task<ActivityDependencyProjectionSlice> ReadAsync(ActivityDependencyProjectionReadRequest request, CancellationToken cancellationToken = default)
     {
         EnsureReadTenant(request.TenantId);
@@ -1648,7 +1637,7 @@ public sealed partial class EfActivityDesignStores(
 
     private static IQueryable<T> ApplyVisibility<T>(IQueryable<T> rows, string? tenantId)
         where T : ActivityManagementProjectionRevision => tenantId is null ? rows.Where(x => x.TenantId == null) : rows.Where(x => x.TenantId == null || x.TenantId == tenantId);
-    private static string Fingerprint(ActivityDependencyProjectionState projection) => Elsa.Serialization.Core.JsonHashInput.Hash(new { projection.RebuildId, projection.Sequence, projection.AsOf, projection.Items }).ToUpperInvariant();
+    private static string Fingerprint(ActivityDependencyProjectionState projection) => Elsa.Serialization.Core.JsonHashInput.Hash(new { projection.RebuildId, projection.Sequence, projection.Items }).ToUpperInvariant();
 
     private static bool IsIncluded(string kind, bool drafts, bool versions) =>
         kind.EndsWith("Draft", StringComparison.Ordinal) ? drafts : versions;

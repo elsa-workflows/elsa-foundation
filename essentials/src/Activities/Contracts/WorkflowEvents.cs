@@ -36,7 +36,10 @@ public enum EventRefusal
 {
     RateLimited,
     Busy,
-    InboxFull
+    InboxFull,
+
+    /// <summary>The workflow's activation strategy allows no second run beside the one in <see cref="EventReply.RunId"/>.</summary>
+    AlreadyRunning
 }
 
 public sealed record EventReply(

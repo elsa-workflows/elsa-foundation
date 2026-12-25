@@ -139,7 +139,7 @@ internal sealed class HeldRootRequests : IReplyTransport
                     return new(null, null, Error: "missing");
                 // The start keeps its birth labels (#6350): a published route's birth records its executable.
                 if (!StartLabels.TryEncode(start.Spec.Labels, out var labels)) return new(null, null, Error: "missing");
-                spec = new(start.Spec.Type, start.Spec.TypeData, start.Spec.Input, History: (History)start.Spec.History, Labels: labels);
+                spec = StartSpec.ForRoot(start.Spec, labels);
                 break;
             default:
                 throw new NotSupportedException("The held reply edge does not support this request target.");

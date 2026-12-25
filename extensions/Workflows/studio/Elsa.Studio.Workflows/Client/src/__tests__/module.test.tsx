@@ -2287,7 +2287,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("renders activity availability rows with compact types and helpful descriptions", async () => {
+  it("renders activity availability grouped by category, with what blocks them", async () => {
     stubActivityAvailabilityFetch({
       items: [
         availabilityDiagnosticEntry({ displayName: "Activity" }),
@@ -2295,45 +2295,33 @@ describe("workflows module", () => {
           activityDefinitionId: "send-email-v1",
           activityTypeKey: "Elsa.Activities.Email.SendEmail",
           displayName: "Send Email",
-          description: null,
           category: "Messaging",
           state: "BlockedByHostBaseline",
           layer: "HostBaseline",
           referenceName: "Elsa.Activities.Email.SendEmail",
           reason: "Disabled by the host baseline."
         })
-      ]
+      ],
+      activities: [runJavaScriptActivity]
     });
 
     const { container, unmount } = await renderRegisteredRoute("/workflows/activity-availability");
 
-    await waitForText(container, "Run JavaScript");
+    await waitForText(container, "Runs JavaScript code inside a workflow.");
     await waitForText(container, "Disabled by the host baseline.");
 
-    const list = container.querySelector(".availability-activity-list");
-    expect(list?.textContent).toContain("RunJavaScript.Activity");
-    expect(list?.textContent).toContain("Runs JavaScript code inside a workflow.");
-    expect(list?.textContent).not.toContain(runJavaScriptTypeKey);
-    expect(list?.textContent).not.toContain("Catalog activity is available.");
+    expect(container.textContent).not.toContain("Catalog activity is available.");
+    expect(container.textContent).toContain("1 of 2 available");
+    const groups = [...container.querySelectorAll(".activity-availability-group > header")];
+    expect(groups.map(header => header.textContent)).toEqual(["Messaging (1)", "Scripting (1)"]);
 
-    // Rows are grouped under category headers instead of repeating a category badge per row.
-    const groupTitles = Array.from(container.querySelectorAll(".availability-group-title")).map(title => title.textContent);
-    expect(groupTitles).toEqual(["Messaging1", "Scripting1"]);
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(true);
+    expect(availabilityCheckbox(container, "Send Email").checked).toBe(false);
+    expect(availabilityCheckbox(container, "Send Email").disabled).toBe(true);
 
-    // Switches express effective availability: in AllExcept mode an unlisted activity is ON,
-    // and a host-blocked activity is forced off and not editable.
-    const runJavaScriptSwitch = checkboxByLabel(container, "Run JavaScript available in new workflows");
-    const sendEmailSwitch = checkboxByLabel(container, "Send Email available in new workflows");
-    expect(runJavaScriptSwitch?.checked).toBe(true);
-    expect(sendEmailSwitch?.checked).toBe(false);
-    expect(sendEmailSwitch?.disabled).toBe(true);
-
-    // The "Hidden only" quick filter narrows the list to activities that are not effectively available.
-    await click(buttonByText(container, "Hidden only"));
-    expect(list?.textContent).toContain("Send Email");
-    expect(list?.textContent).not.toContain("Run JavaScript");
-    await click(buttonByText(container, "Hidden only"));
-    expect(list?.textContent).toContain("Run JavaScript");
+    await click(availabilityCheckbox(container, "Show only unavailable"));
+    expect(container.textContent).toContain("Send Email");
+    expect(container.textContent).not.toContain("Run JavaScript");
 
     await unmount();
   });
@@ -2367,15 +2355,14 @@ describe("workflows module", () => {
 
     await waitForText(container, "Run JavaScript");
     await waitForText(container, "Send Email");
-    expect(container.querySelector(".availability-counts")?.textContent).toContain("1 host blocked");
-    expect(checkboxByLabel(container, "Run JavaScript available in new workflows")?.checked).toBe(true);
-    expect(checkboxByLabel(container, "Send Email available in new workflows")?.disabled).toBe(true);
-    expect(container.querySelector(".availability-mode button.active strong")?.textContent).toBe("All except");
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(true);
+    expect(availabilityCheckbox(container, "Send Email").disabled).toBe(true);
+    expect(availabilityCheckbox(container, "Every activity is available, except the ones you turn off").checked).toBe(true);
 
     await unmount();
   });
 
-  it("sanitizes activity availability load errors and offers a retry", async () => {
+  it("keeps server details out of a failed load and loads again on request", async () => {
     const rawServerError = [
       "System.InvalidOperationException: Failed to bind the request.",
       "Authorization: Bearer secret-token",
@@ -2400,73 +2387,82 @@ describe("workflows module", () => {
 
     const { container, unmount } = await renderRegisteredRoute("/workflows/activity-availability");
 
-    await waitForText(container, "Activity availability could not be loaded.");
+    await waitForText(container, "The activity availability could not be loaded");
     const alert = container.querySelector("[role='alert']");
-    expect(alert?.textContent).toContain("Check the server logs for technical details.");
     expect(alert?.textContent).not.toContain("InvalidOperationException");
     expect(alert?.textContent).not.toContain("Authorization");
     expect(alert?.textContent).not.toContain("secret-token");
     expect(alert?.textContent).not.toContain("Cookie");
     expect(alert?.textContent?.length).toBeLessThan(160);
 
-    await click(buttonByText(container, "Retry"));
-    await waitForText(container, "No availability diagnostics reported.");
+    await click(buttonByText(container, "Try again"));
+    await waitForText(container, "No activities are installed.");
     expect(container.querySelector("[role='alert']")).toBeNull();
     expect(diagnosticsAttempts).toBe(2);
 
     await unmount();
   });
 
-  it("saves mode-aware availability toggles and inspects activity metadata in the details panel", async () => {
+  it("shows the details of an activity, and saves which activities and sets are turned off", async () => {
     let savedBody: { mode: number; rules: { activityTypes: string[]; sets: string[] } } | null = null;
     stubActivityAvailabilityFetch({
       items: [availabilityDiagnosticEntry()],
       sets: [{ name: "Scripting Tools", activityTypeKeys: [runJavaScriptTypeKey] }],
-      activities: [{
-        activityVersionId: "run-javascript-v1",
-        activityTypeKey: runJavaScriptTypeKey,
-        version: "1.0.0",
-        category: "Scripting",
-        displayName: "Run JavaScript",
-        description: "Runs JavaScript code inside a workflow.",
-        executionType: "Task",
-        inputs: [{ name: "script", displayName: "Script", type: { typeName: "String" }, description: "The code to run." }],
-        outputs: [],
-        designFacets: []
-      }],
+      activities: [runJavaScriptActivity],
       onSave: body => { savedBody = body; }
     });
 
     const { container, unmount } = await renderRegisteredRoute("/workflows/activity-availability");
     await waitForText(container, "Run JavaScript");
 
-    // Clicking the row opens the details inspector with catalog metadata and the raw payload.
-    await click(container.querySelector("button[title='Show activity details']"));
-    const details = container.querySelector(".availability-details");
-    expect(details?.textContent).toContain(runJavaScriptTypeKey);
-    expect(details?.textContent).toContain("1.0.0");
-    expect(details?.textContent).toContain("Script");
-    expect(details?.textContent).toContain("Raw metadata");
+    await click(container.querySelector("button[aria-label='Details of Run JavaScript']"));
+    const facts = container.querySelector(".activity-availability-row dl")?.textContent;
+    expect(facts).toContain(runJavaScriptTypeKey);
+    expect(facts).toContain("1.0.0");
+    expect(facts).toContain("Script");
 
-    // Excluding a set locks its members' switches: an individual rule can't override the set rule.
-    const setSwitch = checkboxByLabel(container, "Activities in the Scripting Tools set available in new workflows");
-    expect(setSwitch?.checked).toBe(true);
-    await click(setSwitch);
-    const lockedSwitch = checkboxByLabel(container, "Run JavaScript available in new workflows");
-    expect(lockedSwitch?.checked).toBe(false);
-    expect(lockedSwitch?.disabled).toBe(true);
-    expect(lockedSwitch?.title).toBe('Controlled by the "Scripting Tools" set rule');
-    await click(checkboxByLabel(container, "Activities in the Scripting Tools set available in new workflows"));
+    // A set decides for its activities.
+    await click(availabilityCheckbox(container, "Scripting Tools (1)"));
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(false);
+    expect(availabilityCheckbox(container, "Run JavaScript").disabled).toBe(true);
+    expect(container.textContent).toContain("Set: Scripting Tools");
+    await click(buttonByText(container, "Discard"));
 
-    // Turning the switch off marks the draft dirty; saving stores the AllExcept exclusion list.
-    const saveButton = buttonByText(container, "Save");
-    expect(saveButton?.disabled).toBe(true);
-    await click(checkboxByLabel(container, "Run JavaScript available in new workflows"));
-    expect(container.textContent).toContain("Unsaved changes");
+    // The other starting point takes its label at its word, and the saved one brings the saved choices back.
+    const [everything, nothing] = container.querySelectorAll<HTMLInputElement>("input[type=radio]");
+    await click(availabilityCheckbox(container, "Run JavaScript"));
+    await click(nothing);
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(false);
+    await click(everything);
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(true);
+
+    expect(buttonByText(container, "Save")?.getAttribute("aria-disabled")).toBe("true");
+    await click(availabilityCheckbox(container, "Run JavaScript"));
+    expect(container.textContent).toContain("You have unsaved changes.");
     await click(buttonByText(container, "Save"));
-    await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: "Activity availability saved." })));
+    await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: "Activity availability saved" })));
     expect(savedBody).toEqual({ scope: "host-default", mode: 0, rules: { activityTypes: [runJavaScriptTypeKey], sets: [] } });
-    expect(container.textContent).not.toContain("Unsaved changes");
+    await vi.waitFor(() => expect(container.textContent).not.toContain("You have unsaved changes."));
+
+    await unmount();
+  });
+
+  it("removes a missing activity from the choices once it is saved", async () => {
+    let savedBody: { rules: { activityTypes: string[]; sets: string[] } } | null = null;
+    stubActivityAvailabilityFetch({
+      settings: { scope: "host-default", mode: "AllExcept", rules: { activityTypes: ["Contoso.Gone"], sets: ["Old set"] } },
+      items: [["ActivityType", "Contoso.Gone"], ["ActivitySet", "Old set"]].map(([referenceKind, referenceName]) => ({
+        state: "UnresolvedReference", layer: "ManagementSettings", referenceKind, referenceName, reason: "Not installed."
+      })),
+      onSave: body => { savedBody = body; }
+    });
+
+    const { container, unmount } = await renderRegisteredRoute("/workflows/activity-availability");
+    await waitForText(container, "Contoso.Gone");
+    await click(container.querySelector("button[aria-label='Remove Contoso.Gone']"));
+    expect(container.textContent).toContain("Will be removed when you save");
+    await click(buttonByText(container, "Save"));
+    await vi.waitFor(() => expect(savedBody?.rules).toEqual({ activityTypes: [], sets: ["Old set"] }));
 
     await unmount();
   });
@@ -4214,12 +4210,28 @@ function writeLinesDescriptor() {
   };
 }
 
+function availabilityCheckbox(container: ParentNode, label: string) {
+  return [...container.querySelectorAll("label")].find(item => item.textContent === label)!.querySelector("input")!;
+}
+
+const runJavaScriptActivity = {
+  activityVersionId: "run-javascript-v1",
+  activityTypeKey: runJavaScriptTypeKey,
+  version: "1.0.0",
+  category: "Scripting",
+  displayName: "Run JavaScript",
+  description: "Runs JavaScript code inside a workflow.",
+  executionType: "Task",
+  inputs: [{ name: "script", displayName: "Script", type: { typeName: "String" }, description: "The code to run." }],
+  outputs: [],
+  designFacets: []
+};
+
 function availabilityDiagnosticEntry(overrides: Record<string, unknown> = {}) {
   return {
     activityDefinitionId: "run-javascript-v1",
     activityTypeKey: runJavaScriptTypeKey,
     displayName: "Run JavaScript",
-    description: "Runs JavaScript code inside a workflow.",
     category: "Scripting",
     state: "Available",
     layer: "Catalog",

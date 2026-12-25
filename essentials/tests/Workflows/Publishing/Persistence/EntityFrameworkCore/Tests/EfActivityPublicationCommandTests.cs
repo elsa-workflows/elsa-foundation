@@ -40,6 +40,9 @@ public sealed partial class EfActivityPublicationCommandTests : IAsyncLifetime
         design = await SqliteTestDatabase.CreateAsync<ActivitiesDesignSqliteDbContext>(options => new(options));
         runtime = await SqliteTestDatabase.CreateAsync<RuntimeSqliteDbContext>(options => new(options));
         await SeedAsync("definition-1", "draft-1");
+        await using var seed = design.Open<ActivitiesDesignSqliteDbContext>(options => new(options));
+        seed.ActivityDependencyProjections.Add(new() { Id = ActivityDependencyProjectionState.CurrentId, RebuildId = "empty", AsOf = Seeded });
+        await seed.SaveChangesAsync();
     }
 
     public async Task DisposeAsync()
@@ -112,7 +115,7 @@ public sealed partial class EfActivityPublicationCommandTests : IAsyncLifetime
             before = await RuntimeRowsAsync(inspect);
             Assert.Null(await ((IActivityDefinitionVersionPublicationStore)inspect.DesignStores).FindAsync("version-1"));
             Assert.Empty(await inspect.Design.ActivityDefinitionVersions.AsNoTracking().ToListAsync());
-            Assert.Empty(await inspect.Design.ActivityDependencyProjections.AsNoTracking().ToListAsync());
+            Assert.Equal(0, (await inspect.Design.ActivityDependencyProjections.AsNoTracking().SingleAsync()).Sequence);
             Assert.Equal(ActivityDefinitionDraftStatus.Active, (await ((IActivityDefinitionDraftStore)inspect.DesignStores).FindAsync("draft-1"))!.Status);
             Assert.Null(await inspect.Receipts.FindAsync(null, "publish-operation-1"));
         }
