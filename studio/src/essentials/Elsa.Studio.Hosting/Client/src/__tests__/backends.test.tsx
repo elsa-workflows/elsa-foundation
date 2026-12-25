@@ -15,7 +15,7 @@ const b:StudioBackendProfile = {id:"b",name:"Backend B",baseUrl:"https://other.e
 const document = {capabilities:[{id:"elsa.api.runtime",contractVersion:"1",links:[{rel:"workflow-instances",href:"runtime/workflows/instances"}]}]};
 const response = (value:unknown,status=200) => new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
 function manager(token="token-a"):AuthProviderManager {
-  return {getSession:()=>user,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
+  return {getSession:()=>user,subscribe:()=>()=>undefined,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
 }
 function controller(commit=vi.fn(),identity=user,confirm=vi.fn(async () => false)) {
   const host = {...createEndpointContext("https://studio.example/"),http:{...createEndpointContext("https://studio.example/").http,getJson:vi.fn().mockRejectedValue(new StudioHttpError(404,"Not found"))}};

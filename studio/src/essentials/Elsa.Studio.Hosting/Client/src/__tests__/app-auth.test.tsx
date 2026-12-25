@@ -192,6 +192,31 @@ describe("studio auth mounting", () => {
     await unmount();
   });
 
+  it("offers to sign in again, and keeps the screen, when the session ends while Studio is open", async () => {
+    let session: AuthSession = { status: "authenticated", subject: "alice", roles: [], permissions: [] };
+    let notify = () => {};
+    const manager = stubManager(() => session);
+    manager.subscribe = listener => { notify = listener; return () => undefined; };
+    const { container, flush, unmount } = renderBoundary(manager);
+    await flush();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    session = { status: "anonymous", roles: [], permissions: [] };
+    flushSync(() => notify());
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Your session has ended.");
+    expect(container.textContent).toContain("Dashboard");
+    expect(manager.login).not.toHaveBeenCalled();
+
+    flushSync(() => container.querySelector("button")!.click());
+    await flush();
+    expect(manager.login).toHaveBeenCalledTimes(1);
+    // The browser can still ask about unsaved changes, and the user can stay.
+    expect(container.textContent).toContain("Dashboard");
+
+    await unmount();
+  });
+
   it("shows a retryable error when the authentication backend is unavailable", async () => {
     const manager = stubManager(() => ({ status: "unknown", roles: [], permissions: [] }));
     manager.initialize = vi.fn(async () => {
@@ -391,6 +416,7 @@ function emptyModules(): StudioModulesResponse {
 function stubManager(getSession: () => AuthSession): AuthProviderManager {
   return {
     getSession: vi.fn(getSession),
+    subscribe: () => () => undefined,
     getCapabilities: vi.fn<AuthProviderManager["getCapabilities"]>(async () => ({ ownershipMode: "foundation-owned", providers: [] })),
     initialize: vi.fn(async () => getSession()),
     login: vi.fn(async () => undefined),

@@ -255,6 +255,8 @@ time zone.
   challenge: the backend-owned login page. Studio renders no login page of its own.
 - A failed sign-out keeps the menu open and says so in place.
 - When no auth provider is configured, the menu is omitted.
+- When the server ends the session while Studio is open, the screens stay and `SessionEndedNotice` above them offers
+  **Sign in**. After signing in, the user is back on the same screen. The browser asks first when there are unsaved changes.
 
 ## Toasts vs banners
 

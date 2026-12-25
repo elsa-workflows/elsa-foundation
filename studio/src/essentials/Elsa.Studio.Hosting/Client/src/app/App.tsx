@@ -21,6 +21,7 @@ import { AuthProvider, AnonymousAuthProvider, evaluateBackendRequirements, revie
 import { createStudioRegistry, findFeatureAreaForPath } from "./registry";
 import { getStudioRuntimeConfig, getStudioRuntimeSettings } from "./runtime";
 import { StudioAuthBoundary, createStudioAuthManager, createStudioEndpointContext } from "./auth/studioAuth";
+import { SessionEndedNotice } from "./auth/SessionEndedNotice";
 import { disposeStudioModuleInstance, initializeStudioModules, registerStudioModuleInstances, type StudioLoadedModule } from "./loader";
 import {watchStudioModuleChanges} from "./moduleReset";
 import {ConfiguredBackendConnection,reloadConnectionOnPageRestore} from "./connection";
@@ -694,7 +695,7 @@ function ConnectionApplication({authManager,connections,modules,manifest}:{authM
  </>}
  </ShellFrame>;
  const content=<SelectedBackendApplication authManager={authManager} backendSession={snapshot.active} connections={connections} modules={modules} manifest={manifest}/>;
- return <HostAuthContext.Provider value={hostAuth}>{snapshot.active.manager===authManager ? content : snapshot.active.manager?<AuthProvider manager={snapshot.active.manager}>{content}</AuthProvider>:<AnonymousAuthProvider>{content}</AnonymousAuthProvider>}</HostAuthContext.Provider>;
+ return <HostAuthContext.Provider value={hostAuth}>{snapshot.active.manager===authManager ? content : snapshot.active.manager?<AuthProvider manager={snapshot.active.manager}><SessionEndedNotice manager={snapshot.active.manager}/>{content}</AuthProvider>:<AnonymousAuthProvider>{content}</AnonymousAuthProvider>}</HostAuthContext.Provider>;
 }
 
 function SelectedBackendApplication(props:ConnectionApplicationProps) {

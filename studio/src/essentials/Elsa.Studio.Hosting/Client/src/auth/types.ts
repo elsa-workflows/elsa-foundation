@@ -82,6 +82,8 @@ export interface AuthProviderAdapter {
 
 export interface AuthProviderManager {
   getSession(): AuthSession;
+  /** Calls the listener when the session changed, also when a request found that the server ended it. */
+  subscribe(listener: () => void): () => void;
   getCapabilities(): Promise<AuthCapabilities>;
   initialize(): Promise<AuthSession>;
   login(options?: LoginOptions): Promise<void>;
