@@ -606,14 +606,8 @@ select option:disabled {
   border-radius: var(--studio-radius-pill);
 }
 
-.nav-section a.nav-child:hover {
+.nav-section a.nav-child:not(.active):hover {
   color: var(--studio-text);
-}
-
-.nav-section a.nav-child.active {
-  background: color-mix(in srgb, var(--studio-accent) 8%, transparent);
-  color: var(--studio-text);
-  font-weight: 600;
 }
 
 .nav-section-group {
