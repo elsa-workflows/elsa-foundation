@@ -134,6 +134,16 @@ describe("workspace tabs", () => {
     expect(readHistoryTabId(window.history.state)).toBe(tabId);
   });
 
+  it("opens another page at its top, and stays in place when only the query changes", async () => {
+    await mount("/list");
+    const content = container.querySelector("main")!;
+    content.scrollTop = 400;
+    await act(() => controller.navigate("/list?page=2"));
+    expect(content.scrollTop).toBe(400);
+    await act(() => controller.navigate("/list/item"));
+    expect(content.scrollTop).toBe(0);
+  });
+
   it("keeps a dirty editor mounted during browser Back and completes the original traversal once", async () => {
     await mount("/list");
     await act(() => controller.navigate("/editor"));

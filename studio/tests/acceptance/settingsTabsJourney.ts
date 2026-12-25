@@ -114,6 +114,11 @@ async function modulesPage(page: Page, info: TestInfo, capture: Capture) {
   await expect(table.getByRole("row").nth(1)).toBeVisible();
   await capture(page, info, "modules-studio");
 
+  // A module far down the list still opens at the top of its page.
+  await table.getByRole("row").last().getByRole("cell").first().click();
+  await expect(page.locator(".studio-detail-page").getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Modules", exact: true }).click();
+  await expect(table).toBeVisible();
   await page.getByRole("searchbox", { name: "Search modules" }).fill("Elsa.Studio.Workflows");
   const module = table.getByRole("row").filter({ hasText: "Workflows" }).first();
   await module.getByRole("cell").first().click();

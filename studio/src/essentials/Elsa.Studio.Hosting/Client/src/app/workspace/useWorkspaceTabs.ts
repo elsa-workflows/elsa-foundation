@@ -192,6 +192,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       const qualified = optionsRef.current.qualifyPath(nextPath);
       if (!qualified) return;
       window.history.pushState(withHistoryTabId(null, ownerId), "", qualified);
+      // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
+      if (locationPathname(unqualifyLocation(qualified)) !== locationPathname(unqualifyLocation(origin))) pendingScrollRef.current = 0;
       accept(currentRelativeLocation());
       if (isHomeRunDetailPath(locationPathname(qualified))) recordHomeRunDetailOpened();
       window.dispatchEvent(new PopStateEvent("popstate"));
@@ -437,8 +439,9 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
   }, [persist, scopeKey]);
 
-  // Restore the shared content area's scroll offset for the tab that just became active. A remounting
+  // Put the shared content area at the scroll offset of the tab or page that just opened. A remounting
   // screen may still be loading, so retry for a few frames until its content is tall enough.
+  const activePath = locationPathname(getActiveTab(state).location);
   useLayoutEffect(() => {
     const target = pendingScrollRef.current;
     const content = contentRef.current;
@@ -454,7 +457,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
     handle = window.requestAnimationFrame(retry);
     return () => window.cancelAnimationFrame(handle);
-  }, [contentRef, state.activeId]);
+  }, [contentRef, state.activeId, activePath]);
 
   const isActive = useCallback((id: string) => stateRef.current.activeId === id, []);
   const holdWork = useCallback((id: string) => {
