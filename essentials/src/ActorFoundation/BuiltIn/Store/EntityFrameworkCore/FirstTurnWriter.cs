@@ -26,7 +26,7 @@ internal static class FirstTurnWriter
         AddWorkflow(db, engine, first, db.FencedAt);
         try { await engine.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { return false; }
-        return first.ChildEffects is null || await first.ChildEffects.BindAsync(db, first.Tenant, token);
+        return await ChildWriter.TrySaveAsync(db, engine, first.Tenant, first.ChildEffects, token);
     }
 
     private static Task<StoredMessage?> ReadStartAsync(KernelDb db, ActorFoundationDbContext engine, FirstRootCheckpoint first, CancellationToken token)
