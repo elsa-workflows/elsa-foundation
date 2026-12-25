@@ -375,19 +375,21 @@ public sealed class WorkflowsDesignApiContractTests
         Assert.Equal("route-definition", host.Domain.LastDeleteDefinitionId);
     }
 
-    [Fact]
-    public async Task Permanent_delete_reports_conflict_when_definition_is_not_soft_deleted()
+    [Theory]
+    [InlineData("trusted-delete-409", "must be soft-deleted")]
+    [InlineData("trusted-delete-published", "still published in slot")]
+    public async Task Permanent_delete_reports_a_refusal_as_a_conflict_with_its_reason(string identity, string reason)
     {
         await using var host = await AuthorizationHost.StartAsync();
         using var request = LifecycleRequest(HttpMethod.Delete, "/design/workflows/definitions/route-definition/permanent",
             "{\"operationKey\":\"permanent-op\",\"definitionId\":\"body-definition\"}");
         request.Headers.Remove(AuthorizationHost.IdentityHeader);
-        request.Headers.TryAddWithoutValidation(AuthorizationHost.IdentityHeader, "trusted-delete-409");
+        request.Headers.TryAddWithoutValidation(AuthorizationHost.IdentityHeader, identity);
 
         using var response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("must be soft-deleted", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains(reason, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Equal("route-definition", host.Domain.LastDeleteDefinitionId);
     }
 
@@ -810,11 +812,11 @@ public sealed class WorkflowsDesignApiContractTests
                 claims.Add(new Claim(IdentityClaimTypes.Normalized, "v1"));
                 claims.Add(new Claim(IdentityClaimTypes.Permission, "workflows/design:other"));
             }
-            else if (identity is "trusted" or "trusted-read" or "trusted-manage" or "trusted-delete-409" or "tenant-allowed" or "tenant-denied" or "resource-denied" or "trusted-no-tenant" or "wildcard-tenant-denied" or "wildcard-no-tenant" or "manage-tenant-denied" or "manage-no-tenant" or "manage-resource-denied" or "wildcard-resource-denied")
+            else if (identity is "trusted" or "trusted-read" or "trusted-manage" or "trusted-delete-409" or "trusted-delete-published" or "tenant-allowed" or "tenant-denied" or "resource-denied" or "trusted-no-tenant" or "wildcard-tenant-denied" or "wildcard-no-tenant" or "manage-tenant-denied" or "manage-no-tenant" or "manage-resource-denied" or "wildcard-resource-denied")
             {
                 claims.Add(new Claim(IdentityClaimTypes.Normalized, "v1"));
                 claims.Add(new Claim(IdentityClaimTypes.Permission,
-                    identity is "trusted" or "wildcard-tenant-denied" or "wildcard-no-tenant" or "wildcard-resource-denied" ? PermissionKey.Wildcard : identity is "trusted-manage" or "trusted-delete-409" or "manage-tenant-denied" or "manage-no-tenant" or "manage-resource-denied" ? WorkflowDesignPermissions.Manage : WorkflowDesignPermissions.Read));
+                    identity is "trusted" or "wildcard-tenant-denied" or "wildcard-no-tenant" or "wildcard-resource-denied" ? PermissionKey.Wildcard : identity is "trusted-manage" or "trusted-delete-409" or "trusted-delete-published" or "manage-tenant-denied" or "manage-no-tenant" or "manage-resource-denied" ? WorkflowDesignPermissions.Manage : WorkflowDesignPermissions.Read));
                 if (identity is not ("trusted-no-tenant" or "wildcard-no-tenant" or "manage-no-tenant"))
                     claims.Add(new Claim(IdentityClaimTypes.TenantId, identity is "tenant-denied" or "wildcard-tenant-denied" or "manage-tenant-denied" ? "tenant-other" : "tenant-design"));
                 if (identity is "resource-denied" or "manage-resource-denied" or "wildcard-resource-denied")

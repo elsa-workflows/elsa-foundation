@@ -1,3 +1,5 @@
+using Elsa.Workflows.Design.Persistence.Core.Exceptions;
+
 namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 
 /// <summary>
@@ -10,6 +12,9 @@ namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 /// </summary>
 public interface IWorkflowDefinitionPermanentDeletionGuard
 {
-    /// <summary>Throws <see cref="InvalidOperationException"/> when the definition must not be permanently deleted yet.</summary>
+    /// <summary>
+    /// Throws when the definition must not be permanently deleted yet. The design API answers an exception it knows,
+    /// such as <see cref="WorkflowDefinitionStillPublishedException"/>, with its reason, and any other with a server error.
+    /// </summary>
     Task EnsureCanDeleteAsync(string definitionId, CancellationToken cancellationToken = default);
 }
