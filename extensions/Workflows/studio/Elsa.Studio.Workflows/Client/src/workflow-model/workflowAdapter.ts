@@ -808,7 +808,7 @@ export function hasSwitchCaseOutgoingConnections(root: ActivityNode, activity: A
     const defaults = new Set<unknown>(payload.elements.filter(isRecord).map(value => value.defaultFlowId).filter(id => typeof id === "string"));
     if (payload.sequenceFlows.some(value => isRecord(value) && ids.has(value.sourceRef)
       && value.isDefault !== true && !defaults.has(value.flowId)
-      && typeof value.conditionOutcome === "string" && normalizeSwitchOutcome(value.conditionOutcome) === outcome)) return true;
+      && typeof value.conditionOutcome === "string" && value.conditionOutcome.trim() && normalizeSwitchOutcome(value.conditionOutcome) === outcome)) return true;
   }
   return getChildSlots(root, catalog).some(slot => slot.activities.some(child => hasSwitchCaseOutgoingConnections(child, activity, index, catalog)));
 }

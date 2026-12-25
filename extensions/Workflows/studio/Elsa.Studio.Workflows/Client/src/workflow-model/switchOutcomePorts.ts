@@ -87,7 +87,8 @@ export function reconcileSwitchOutcomeConnections(scope: ActivityNode, previous:
     const sourceId = bpmn ? connection.sourceRef : record(source) ? source.nodeId : null;
     const port = bpmn ? connection.conditionOutcome : record(source) ? source.port : null;
     if (typeof sourceId !== "string" || typeof port !== "string") return [connection];
-    if (bpmn && (connection.isDefault === true || defaultFlows.has(connection.flowId as string))) return [connection];
+    // A sequence flow with a blank condition takes any outcome, so it names no case.
+    if (bpmn && (!port.trim() || connection.isDefault === true || defaultFlows.has(connection.flowId as string))) return [connection];
     const targets = transitions.get(sourceId)?.get(normalizeSwitchOutcome(port));
     if (!targets) return [connection];
     changed = true;

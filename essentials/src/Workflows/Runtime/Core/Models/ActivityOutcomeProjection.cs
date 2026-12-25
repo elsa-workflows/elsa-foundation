@@ -6,8 +6,8 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <summary>Derives outcome keys from the exact authored material shared by publication and later admission.</summary>
 public static class ActivityOutcomeProjection
 {
-    /// <summary>The outcome that a Switch case selects: its label, or Done when that is blank, as for a connection without a port.</summary>
-    public static string ForCase(string label) => string.IsNullOrWhiteSpace(label) ? ActivityOutcomes.Done : label;
+    /// <summary>The outcome that a Switch case selects: its trimmed label, or Done when that is blank, as a connection reads its port.</summary>
+    public static string ForCase(string label) => string.IsNullOrWhiteSpace(label) ? ActivityOutcomes.Done : label.Trim();
 
     /// <summary>Returns the outcome keys declared by an executable node's structure.</summary>
     public static IEnumerable<string> ForStructure(ExecutableActivityStructure? structure)

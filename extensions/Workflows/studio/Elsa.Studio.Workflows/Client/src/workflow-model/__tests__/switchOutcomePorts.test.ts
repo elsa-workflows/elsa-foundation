@@ -79,6 +79,22 @@ describe("structured Switch outcome ports", () => {
     expect(getActivitySourcePorts(blank).map(port => port.name)).toEqual(["Done", "Default", "Break"]);
     expect(hasSwitchCaseOutgoingConnections(graph(blank, "Done"), blank, 0)).toBe(true);
   });
+  it("keeps the wires of a blank case and a Done case that share a port", () => {
+    const node = subject(["", "Done"]), root = graph(node, "Done");
+    expect(getActivitySourcePorts(node).map(port => port.name)).toEqual(["Done", "Default", "Break"]);
+    expect(hasSwitchCaseOutgoingConnections(root, node, 0)).toBe(false);
+    expect(wires(change(root, items(node).slice(1)))).toEqual(wires(root));
+    const renamed = change(root, items(node).map((item, i) => i === 0 ? { ...item, match: "Approved" } : item));
+    expect(wires(renamed).map(wire => wire.source.port).sort()).toEqual(["Approved", "Default", "Done"]);
+  });
+  it("leaves a BPMN flow without a condition alone when a blank case is renamed", () => {
+    const blank = subject([""]), next = subject(["Accepted"]);
+    const scope = createActivityNode(bpmnActivity, "process");
+    scope.structure!.payload = { elements: [{ elementId: "task", childNodeId: "switch" }],
+      sequenceFlows: [{ flowId: "any", sourceRef: "task", targetRef: "end", conditionOutcome: " " }] };
+    expect(reconcileSwitchOutcomeConnections(scope, [blank], [next])).toBe(scope);
+    expect(hasSwitchCaseOutgoingConnections(scope, blank, 0)).toBe(false);
+  });
   it("warns before removing connected outcomes, while retaining shared Default wires", () => {
     const node = subject(), root = graph(node);
     expect(hasSwitchCaseOutgoingConnections(root, node, 0)).toBe(true);

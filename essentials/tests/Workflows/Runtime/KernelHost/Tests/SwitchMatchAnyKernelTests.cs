@@ -155,9 +155,9 @@ public sealed class SwitchMatchAnyKernelTests
     }
 
     [Fact]
-    public void A_case_with_an_empty_label_is_declared_as_done() =>
+    public void A_case_declares_its_trimmed_label_or_done() =>
         Assert.Equal(["Done", "a"], ActivityOutcomeProjection.ForStructure(
-            Structure("elsa.switch.structure", new { cases = new[] { new { match = "" }, new { match = "a" } } }, "2.0.0")));
+            Structure("elsa.switch.structure", new { cases = new[] { new { match = "" }, new { match = " a " } } }, "2.0.0")));
 
     private static readonly string[] Labels = ["Approved", "Audit", "Notify", "Default"];
 
