@@ -51,7 +51,7 @@ therefore faults the same way again.
 - Keep independent data in separate variables. Two branches that change different fields of one object both write
   the whole object, so the second is a lost update.
 
-The publisher warns about writes whose order the definition does not fix:
+Draft validation warns about writes whose order the definition does not fix:
 [variable write order](reference/variable-write-order.md).
 
 ## Script writes
@@ -100,3 +100,4 @@ shares nothing with the variable ([value adapters](reference/value-adapters.md#c
   parenthesized value (`(variables.o || {}).x = 1`) count like plain assignments.
 - **Run time.** An equal value writes nothing. A computed write to a name the script cannot see faults the step;
   nothing is created.
+- **Transient variables.** The engine keeps none: a script that reads or writes one faults the step.
