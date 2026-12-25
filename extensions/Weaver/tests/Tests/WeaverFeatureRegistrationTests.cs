@@ -1,9 +1,11 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Extensions;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Core.Services;
+using Elsa.Weaver.Core.Capabilities;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
 using Elsa.Weaver.GitHubCopilot;
-using Elsa.Weaver.GitHubCopilot.Services;
 using Elsa.Weaver.Workflows;
 using Microsoft.Extensions.DependencyInjection;
 

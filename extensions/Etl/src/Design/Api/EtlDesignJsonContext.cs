@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
-using Elsa.Etl.Design.Api.Models;
 
 namespace Elsa.Etl.Design.Api;
 

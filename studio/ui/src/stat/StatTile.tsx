@@ -48,9 +48,7 @@ export function StudioSparkline({
 
 /**
  * KPI / stat slab: a label, a large value, an optional signed delta (tinted success for a
- * rise, danger for a drop), and an optional inline sparkline. The container uses the card
- * surface so material themes render it as a raised slab automatically — no per-tile
- * material override needed.
+ * rise, danger for a drop), and an optional inline sparkline.
  */
 export function StudioStatTile({
   label,

@@ -64,7 +64,7 @@ public sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
-    /// <summary>When set, only waits with this correlation id resume, and no run starts. Blank is none: every wait of the name hears it.</summary>
+    /// <summary>When set, only waits with this correlation id resume. Blank is none: every wait of the name hears it.</summary>
     [Input] public string? CorrelationId { get; set; }
     /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
     [Input] public bool IsLocalEvent { get; set; }

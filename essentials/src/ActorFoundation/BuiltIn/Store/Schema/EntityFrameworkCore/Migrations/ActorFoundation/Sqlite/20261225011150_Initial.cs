@@ -281,13 +281,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
                     Slot = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
                     Node = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
                     Key = table.Column<string>(type: "TEXT", maxLength: 321, nullable: false),
                     Authority = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_elsa_engine_event_start_registration", x => new { x.Tenant, x.Slot, x.Node });
+                    table.PrimaryKey("PK_elsa_engine_event_start_registration", x => new { x.Tenant, x.Slot, x.Ordinal });
                 });
 
             migrationBuilder.CreateTable(

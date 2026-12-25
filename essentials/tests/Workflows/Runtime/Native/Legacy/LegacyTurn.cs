@@ -35,6 +35,7 @@ internal sealed class LegacyTurn : INativeTurn
     public long Now => _turn.Now;
     public long StepTime => Now;
     public NativeState State => (NativeState)_turn.State;
+    public object? Memory { get; set; }
     public object? Ambient => _turn.Ambient;
     public IReceiptClock Clock { get; }
     public IReadOnlyList<Contract.Message> Items { get; }
@@ -80,6 +81,7 @@ internal sealed class LegacyTurn : INativeTurn
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) =>
         _turn.SetStatus((InstanceStatus)status, subStatus, output);
     public void SetLabel(string name, string? value) => throw new NotSupportedException("The legacy host projects no labels.");
+    public void RecordOutput(JsonNode output) => throw new NotSupportedException("The legacy host stores no values outside the state.");
 
     public string EffectKey(string node, string iteration, int attempt) =>
         Kernel.Workflows.EffectKey.For(_turn.Instance, node, iteration, attempt);

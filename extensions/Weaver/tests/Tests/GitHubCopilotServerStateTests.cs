@@ -1,7 +1,6 @@
-using Elsa.Weaver.GitHubCopilot.Services;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Core.Services;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.GitHubCopilot;
 using GitHub.Copilot;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;

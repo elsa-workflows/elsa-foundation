@@ -105,6 +105,10 @@ public sealed class WorkflowDeclaredInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasExplicitNullDefault => DefaultValue is { ValueKind: JsonValueKind.Null };
 
+    /// <summary>The storage driver that keeps the input's value during the run, or null when the run's own state does.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StorageDriverKey { get; init; }
+
     /// <summary>Whether the author marked the input as a secret or sensitive value. A run never records it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsSensitive { get; init; }

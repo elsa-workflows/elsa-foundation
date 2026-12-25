@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
 

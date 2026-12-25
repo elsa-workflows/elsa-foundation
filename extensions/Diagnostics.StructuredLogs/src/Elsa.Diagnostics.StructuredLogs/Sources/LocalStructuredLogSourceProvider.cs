@@ -1,6 +1,5 @@
 using System.Diagnostics;
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core.Sources;
 
 namespace Elsa.Diagnostics.StructuredLogs.Sources;
 

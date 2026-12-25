@@ -43,7 +43,7 @@ reference DLLs must match the candidate archives and its version stamp.
 | Archive controls | Original/restored success; genuine dependency/framework omission, exclusive/empty dependency ranges, missing vendor/CSS/chunk, empty entry and changed SDK failures; originals immutable |
 | [API closure](ApiPackageClosure.Probe/README.md) | Isolated package-only restore/publish/run; precise missing-Core dependency control and restoration |
 | [Hosting assets](HostingAssets.Probe/README.md) | Actual standard/fallback shell, custom frontend opt-out and collision; vendor/runtime faults and restoration; archive/cache/publish/HTTP/browser observations |
-| [Composition](Composition.Probe/README.md) | Four external custom-module/optional profiles, separate actual Web, cold auth, managed theme restart and actual network stream across native replacement |
+| [Composition](Composition.Probe/README.md) | Three external custom-module/optional profiles, separate actual Web, cold auth, and actual network stream across native replacement |
 | [Hosting reuse/pruning](HostingReuse.Probe/README.md) | Existing scripted shared-adapter sequencing plus actual enrolled store/admitted range overlap, each normal/control/restored; this is distinct from the actual production package consumers |
 
 Only the precise intended stage, diagnostic, input bytes and causal state qualify

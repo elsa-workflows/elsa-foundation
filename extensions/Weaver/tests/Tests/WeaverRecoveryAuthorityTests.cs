@@ -1,9 +1,12 @@
-using Elsa.Weaver.Api.Extensions;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Weaver.Api;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Proposals;
+using Elsa.Weaver.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 

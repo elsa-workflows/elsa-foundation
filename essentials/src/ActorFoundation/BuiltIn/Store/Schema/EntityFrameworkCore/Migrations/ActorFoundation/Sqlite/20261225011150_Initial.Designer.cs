@@ -372,9 +372,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Node")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Authority")
                         .IsRequired()
@@ -385,7 +384,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasMaxLength(321)
                         .HasColumnType("TEXT");
 
-                    b.HasKey("Tenant", "Slot", "Node");
+                    b.Property<string>("Node")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Tenant", "Slot", "Ordinal");
 
                     b.HasIndex(new[] { "Tenant", "Key", "Slot" }, "IX_elsa_engine_event_start_registration_Match");
 

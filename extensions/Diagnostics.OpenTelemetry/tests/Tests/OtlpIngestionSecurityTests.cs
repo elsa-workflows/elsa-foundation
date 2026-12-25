@@ -1,6 +1,6 @@
 using System.Net;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using Elsa.Diagnostics.OpenTelemetry.Ingestion;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
 using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests.Ingestion;

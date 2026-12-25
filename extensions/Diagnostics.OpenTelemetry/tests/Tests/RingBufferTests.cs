@@ -1,4 +1,4 @@
-using Elsa.Diagnostics.OpenTelemetry.Providers.InMemory;
+using Elsa.Diagnostics.OpenTelemetry.Storage;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests.InMemory;
 

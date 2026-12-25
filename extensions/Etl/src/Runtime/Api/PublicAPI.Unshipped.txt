@@ -1,466 +1,466 @@
 #nullable enable
-Elsa.Etl.Runtime.Api.Endpoints.CancelRun.Endpoint
-Elsa.Etl.Runtime.Api.Endpoints.CancelRun.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations! operations) -> void
-Elsa.Etl.Runtime.Api.Endpoints.GetRun.Endpoint
-Elsa.Etl.Runtime.Api.Endpoints.GetRun.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations! operations) -> void
-Elsa.Etl.Runtime.Api.Endpoints.ListPartitions.Endpoint
-Elsa.Etl.Runtime.Api.Endpoints.ListPartitions.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations! operations) -> void
-Elsa.Etl.Runtime.Api.Endpoints.ListRuns.Endpoint
-Elsa.Etl.Runtime.Api.Endpoints.ListRuns.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations! operations) -> void
+Elsa.Etl.Runtime.Api.CancelRun.Endpoint
+Elsa.Etl.Runtime.Api.CancelRun.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.IEtlRuntimeOperations! operations) -> void
+Elsa.Etl.Runtime.Api.CompleteRun.Endpoint
+Elsa.Etl.Runtime.Api.CompleteRun.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.IEtlRuntimeOperations! operations) -> void
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView!
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Deconstruct(out string! Source, out string? Lookup, out string! Output, out string! Errors) -> void
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Equals(Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Errors.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Errors.init -> void
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.EtlRunBindingAliasesView(string! Source, string? Lookup, string! Output, string! Errors) -> void
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Lookup.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Lookup.init -> void
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Output.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Output.init -> void
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Source.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Source.init -> void
+Elsa.Etl.Runtime.Api.EtlRunCancellationView
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunCancellationView!
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.CancellationAccepted.get -> bool
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.CancellationAccepted.init -> void
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.Deconstruct(out bool CancellationAccepted, out Elsa.Etl.Runtime.Api.EtlRunTerminalResultView! TerminalResult) -> void
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.Equals(Elsa.Etl.Runtime.Api.EtlRunCancellationView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.EtlRunCancellationView(bool CancellationAccepted, Elsa.Etl.Runtime.Api.EtlRunTerminalResultView! TerminalResult) -> void
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.TerminalResult.get -> Elsa.Etl.Runtime.Api.EtlRunTerminalResultView!
+Elsa.Etl.Runtime.Api.EtlRunCancellationView.TerminalResult.init -> void
+Elsa.Etl.Runtime.Api.EtlRunCompletionView
+Elsa.Etl.Runtime.Api.EtlRunCompletionView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunCompletionView!
+Elsa.Etl.Runtime.Api.EtlRunCompletionView.Deconstruct(out string! Result) -> void
+Elsa.Etl.Runtime.Api.EtlRunCompletionView.Equals(Elsa.Etl.Runtime.Api.EtlRunCompletionView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunCompletionView.EtlRunCompletionView(string! Result) -> void
+Elsa.Etl.Runtime.Api.EtlRunCompletionView.Result.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunCompletionView.Result.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView!
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Deconstruct(out long RecordCount, out long InputBytes, out bool OutputRetained, out Elsa.Etl.Runtime.Api.EtlRunEffectView? Main, out Elsa.Etl.Runtime.Api.EtlRunEffectView? Errors) -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Equals(Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Errors.get -> Elsa.Etl.Runtime.Api.EtlRunEffectView?
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Errors.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.EtlRunConnectorOwedView(long RecordCount, long InputBytes, bool OutputRetained, Elsa.Etl.Runtime.Api.EtlRunEffectView? Main, Elsa.Etl.Runtime.Api.EtlRunEffectView? Errors) -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.InputBytes.get -> long
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.InputBytes.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Main.get -> Elsa.Etl.Runtime.Api.EtlRunEffectView?
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Main.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.OutputRetained.get -> bool
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.OutputRetained.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.RecordCount.get -> long
+Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.RecordCount.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView!
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.AcceptedErrorEffects.get -> long
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.AcceptedErrorEffects.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.AcceptedMainEffects.get -> long
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.AcceptedMainEffects.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.ClaimExpiresAt.get -> System.DateTimeOffset?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.ClaimExpiresAt.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.ClaimFence.get -> long?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.ClaimFence.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.Deconstruct(out int PartitionOrdinal, out Elsa.Etl.Runtime.Api.EtlRunFileProgressView? File, out Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? Http, out bool IsClaimed, out long? ClaimFence, out System.DateTimeOffset? ClaimExpiresAt, out System.DateTimeOffset? NotBefore, out Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? OwedBatch, out long AcceptedMainEffects, out long AcceptedErrorEffects) -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.Equals(Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.EtlRunConnectorPartitionView(int PartitionOrdinal, Elsa.Etl.Runtime.Api.EtlRunFileProgressView? File, Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? Http, bool IsClaimed, long? ClaimFence, System.DateTimeOffset? ClaimExpiresAt, System.DateTimeOffset? NotBefore, Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? OwedBatch, long AcceptedMainEffects, long AcceptedErrorEffects) -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.File.get -> Elsa.Etl.Runtime.Api.EtlRunFileProgressView?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.File.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.Http.get -> Elsa.Etl.Runtime.Api.EtlRunHttpProgressView?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.Http.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.IsClaimed.get -> bool
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.IsClaimed.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.NextPollAt.get -> System.DateTimeOffset?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.NextPollAt.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.NotBefore.get -> System.DateTimeOffset?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.NotBefore.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.OwedBatch.get -> Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView?
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.OwedBatch.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.PartitionOrdinal.get -> int
+Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.PartitionOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunConnectorView!
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.AcceptedErrorEffects.get -> long
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.AcceptedErrorEffects.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.AcceptedMainEffects.get -> long
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.AcceptedMainEffects.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.CompletionRequestedAt.get -> System.DateTimeOffset?
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.CompletionRequestedAt.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.Deconstruct(out string! SourceKind, out string! MainKind, out string! ErrorKind, out long AcceptedMainEffects, out long AcceptedErrorEffects) -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.Equals(Elsa.Etl.Runtime.Api.EtlRunConnectorView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.ErrorKind.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.ErrorKind.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.EtlRunConnectorView(string! SourceKind, string! MainKind, string! ErrorKind, long AcceptedMainEffects, long AcceptedErrorEffects) -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.MainKind.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.MainKind.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.Mode.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.Mode.init -> void
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.SourceKind.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunConnectorView.SourceKind.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView
+Elsa.Etl.Runtime.Api.EtlRunDetailView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunDetailView!
+Elsa.Etl.Runtime.Api.EtlRunDetailView.AcceptedRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunDetailView.AcceptedRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.BindingAliases.get -> Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.BindingAliases.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Connector.get -> Elsa.Etl.Runtime.Api.EtlRunConnectorView?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Connector.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Deconstruct(out string! RunId, out string! Selection, out string! Status, out long? SourceRecordCount, out long OutstandingRecords, out long OutstandingBytes, out long AcceptedRecords, out long RejectedRecords, out long FilteredRecords, out Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? BindingAliases, out Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? Diagnostic, out Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? TerminalResult) -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Diagnostic.get -> Elsa.Etl.Runtime.Api.EtlRunDiagnosticView?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Diagnostic.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Equals(Elsa.Etl.Runtime.Api.EtlRunDetailView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunDetailView.EtlRunDetailView(string! RunId, string! Selection, string! Status, long? SourceRecordCount, long OutstandingRecords, long OutstandingBytes, long AcceptedRecords, long RejectedRecords, long FilteredRecords, Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? BindingAliases, Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? Diagnostic, Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? TerminalResult) -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.FilteredRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunDetailView.FilteredRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.FormatVersion.get -> int
+Elsa.Etl.Runtime.Api.EtlRunDetailView.FormatVersion.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.LookupInput.get -> Elsa.Etl.Runtime.Api.EtlRunInputIdentityView?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.LookupInput.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.OutstandingBytes.get -> long
+Elsa.Etl.Runtime.Api.EtlRunDetailView.OutstandingBytes.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.OutstandingRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunDetailView.OutstandingRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.RejectedRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunDetailView.RejectedRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.RunId.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunDetailView.RunId.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Selection.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Selection.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.SourceInput.get -> Elsa.Etl.Runtime.Api.EtlRunInputIdentityView?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.SourceInput.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.SourceRecordCount.get -> long?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.SourceRecordCount.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Status.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunDetailView.Status.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDetailView.TerminalResult.get -> Elsa.Etl.Runtime.Api.EtlRunTerminalResultView?
+Elsa.Etl.Runtime.Api.EtlRunDetailView.TerminalResult.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunDiagnosticView!
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Code.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Code.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Deconstruct(out string! Code, out long? RecordOrdinal, out string? Field) -> void
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Equals(Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.EtlRunDiagnosticView(string! Code, long? RecordOrdinal, string? Field) -> void
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Field.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Field.init -> void
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.RecordOrdinal.get -> long?
+Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.RecordOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunEffectView
+Elsa.Etl.Runtime.Api.EtlRunEffectView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunEffectView!
+Elsa.Etl.Runtime.Api.EtlRunEffectView.Deconstruct(out string! Kind, out long RecordCount, out string! State, out Elsa.Etl.Runtime.Api.EtlRunRetryView? Retry) -> void
+Elsa.Etl.Runtime.Api.EtlRunEffectView.Equals(Elsa.Etl.Runtime.Api.EtlRunEffectView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunEffectView.EtlRunEffectView(string! Kind, long RecordCount, string! State, Elsa.Etl.Runtime.Api.EtlRunRetryView? Retry) -> void
+Elsa.Etl.Runtime.Api.EtlRunEffectView.Kind.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunEffectView.Kind.init -> void
+Elsa.Etl.Runtime.Api.EtlRunEffectView.RecordCount.get -> long
+Elsa.Etl.Runtime.Api.EtlRunEffectView.RecordCount.init -> void
+Elsa.Etl.Runtime.Api.EtlRunEffectView.Retry.get -> Elsa.Etl.Runtime.Api.EtlRunRetryView?
+Elsa.Etl.Runtime.Api.EtlRunEffectView.Retry.init -> void
+Elsa.Etl.Runtime.Api.EtlRunEffectView.State.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunEffectView.State.init -> void
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunFileProgressView!
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.Deconstruct(out long StartOrdinal, out long EndOrdinalExclusive, out long NextOrdinal) -> void
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.EndOrdinalExclusive.get -> long
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.EndOrdinalExclusive.init -> void
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.Equals(Elsa.Etl.Runtime.Api.EtlRunFileProgressView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.EtlRunFileProgressView(long StartOrdinal, long EndOrdinalExclusive, long NextOrdinal) -> void
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.NextOrdinal.get -> long
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.NextOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.StartOrdinal.get -> long
+Elsa.Etl.Runtime.Api.EtlRunFileProgressView.StartOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunHttpProgressView!
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Deconstruct(out long PageSequence, out int NextItem, out int? PageRecordCount, out bool Exhausted, out Elsa.Etl.Runtime.Api.EtlRunRetryView? Fetch) -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Equals(Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.EtlRunHttpProgressView(long PageSequence, int NextItem, int? PageRecordCount, bool Exhausted, Elsa.Etl.Runtime.Api.EtlRunRetryView? Fetch) -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Exhausted.get -> bool
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Exhausted.init -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Fetch.get -> Elsa.Etl.Runtime.Api.EtlRunRetryView?
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Fetch.init -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.NextItem.get -> int
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.NextItem.init -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.PageRecordCount.get -> int?
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.PageRecordCount.init -> void
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.PageSequence.get -> long
+Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.PageSequence.init -> void
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunInputIdentityView!
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.BindingRevision.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.BindingRevision.init -> void
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.Deconstruct(out string! BindingRevision, out string? ExpectedSha256, out string? SnapshotSha256, out long? SnapshotByteLength) -> void
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.Equals(Elsa.Etl.Runtime.Api.EtlRunInputIdentityView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.EtlRunInputIdentityView(string! BindingRevision, string? ExpectedSha256, string? SnapshotSha256, long? SnapshotByteLength) -> void
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.ExpectedSha256.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.ExpectedSha256.init -> void
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.SnapshotByteLength.get -> long?
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.SnapshotByteLength.init -> void
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.SnapshotSha256.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.SnapshotSha256.init -> void
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunOwedBatchView!
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.Deconstruct(out long StartOrdinal, out long EndOrdinalExclusive, out long InputBytes) -> void
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.EndOrdinalExclusive.get -> long
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.EndOrdinalExclusive.init -> void
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.Equals(Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.EtlRunOwedBatchView(long StartOrdinal, long EndOrdinalExclusive, long InputBytes) -> void
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.InputBytes.get -> long
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.InputBytes.init -> void
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.StartOrdinal.get -> long
+Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.StartOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPage<T>
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunPage<T>!
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out string? NextCursor) -> void
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.Equals(Elsa.Etl.Runtime.Api.EtlRunPage<T>? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.EtlRunPage(System.Collections.Generic.IReadOnlyList<T>! Items, string? NextCursor) -> void
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.Items.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.NextCursor.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunPage<T>.NextCursor.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPageRequest
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunPageRequest!
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.Cursor.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.Cursor.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.Deconstruct(out string? Cursor, out int Limit) -> void
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.Equals(Elsa.Etl.Runtime.Api.EtlRunPageRequest? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.EtlRunPageRequest(string? Cursor = null, int Limit = 50) -> void
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.Limit.get -> int
+Elsa.Etl.Runtime.Api.EtlRunPageRequest.Limit.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunPartitionView!
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.ClaimExpiresAt.get -> System.DateTimeOffset?
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.ClaimExpiresAt.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.ClaimFence.get -> long?
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.ClaimFence.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.Deconstruct(out int PartitionOrdinal, out long StartOrdinal, out long EndOrdinalExclusive, out long NextOrdinal, out bool IsClaimed, out long? ClaimFence, out System.DateTimeOffset? ClaimExpiresAt, out Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? OwedBatch) -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.EndOrdinalExclusive.get -> long
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.EndOrdinalExclusive.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.Equals(Elsa.Etl.Runtime.Api.EtlRunPartitionView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.EtlRunPartitionView(int PartitionOrdinal, long StartOrdinal, long EndOrdinalExclusive, long NextOrdinal, bool IsClaimed, long? ClaimFence, System.DateTimeOffset? ClaimExpiresAt, Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? OwedBatch) -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.IsClaimed.get -> bool
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.IsClaimed.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.NextOrdinal.get -> long
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.NextOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.OwedBatch.get -> Elsa.Etl.Runtime.Api.EtlRunOwedBatchView?
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.OwedBatch.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.PartitionOrdinal.get -> int
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.PartitionOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.StartOrdinal.get -> long
+Elsa.Etl.Runtime.Api.EtlRunPartitionView.StartOrdinal.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest!
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Cursor.get -> string?
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Cursor.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Deconstruct(out string! Id, out string? Cursor, out int Limit) -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Equals(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.EtlRunPartitionsRequest(string! Id, string? Cursor = null, int Limit = 50) -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Id.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Id.init -> void
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Limit.get -> int
+Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Limit.init -> void
+Elsa.Etl.Runtime.Api.EtlRunRequest
+Elsa.Etl.Runtime.Api.EtlRunRequest.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunRequest!
+Elsa.Etl.Runtime.Api.EtlRunRequest.Deconstruct(out string! Id) -> void
+Elsa.Etl.Runtime.Api.EtlRunRequest.Equals(Elsa.Etl.Runtime.Api.EtlRunRequest? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunRequest.EtlRunRequest(string! Id) -> void
+Elsa.Etl.Runtime.Api.EtlRunRequest.Id.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunRequest.Id.init -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView
+Elsa.Etl.Runtime.Api.EtlRunRetryView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunRetryView!
+Elsa.Etl.Runtime.Api.EtlRunRetryView.AttemptCount.get -> int
+Elsa.Etl.Runtime.Api.EtlRunRetryView.AttemptCount.init -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView.Deadline.get -> System.DateTimeOffset
+Elsa.Etl.Runtime.Api.EtlRunRetryView.Deadline.init -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView.Deconstruct(out string! Phase, out int AttemptCount, out System.DateTimeOffset Deadline, out System.DateTimeOffset? NotBefore, out int? LastStatusCode) -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView.Equals(Elsa.Etl.Runtime.Api.EtlRunRetryView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunRetryView.EtlRunRetryView(string! Phase, int AttemptCount, System.DateTimeOffset Deadline, System.DateTimeOffset? NotBefore, int? LastStatusCode) -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView.LastStatusCode.get -> int?
+Elsa.Etl.Runtime.Api.EtlRunRetryView.LastStatusCode.init -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView.NotBefore.get -> System.DateTimeOffset?
+Elsa.Etl.Runtime.Api.EtlRunRetryView.NotBefore.init -> void
+Elsa.Etl.Runtime.Api.EtlRunRetryView.Phase.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunRetryView.Phase.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunSummaryView!
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.AcceptedRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.AcceptedRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Deconstruct(out string! RunId, out string! Selection, out string! Status, out long? SourceRecordCount, out long OutstandingRecords, out long OutstandingBytes, out long AcceptedRecords, out long RejectedRecords, out long FilteredRecords, out Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? Diagnostic) -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Diagnostic.get -> Elsa.Etl.Runtime.Api.EtlRunDiagnosticView?
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Diagnostic.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Equals(Elsa.Etl.Runtime.Api.EtlRunSummaryView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.EtlRunSummaryView(string! RunId, string! Selection, string! Status, long? SourceRecordCount, long OutstandingRecords, long OutstandingBytes, long AcceptedRecords, long RejectedRecords, long FilteredRecords, Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? Diagnostic) -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.FilteredRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.FilteredRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.OutstandingBytes.get -> long
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.OutstandingBytes.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.OutstandingRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.OutstandingRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.RejectedRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.RejectedRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.RunId.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.RunId.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Selection.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Selection.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.SourceRecordCount.get -> long?
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.SourceRecordCount.init -> void
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Status.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunSummaryView.Status.init -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.<Clone>$() -> Elsa.Etl.Runtime.Api.EtlRunTerminalResultView!
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.AcceptedRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.AcceptedRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Deconstruct(out string! Outcome, out long AcceptedRecords, out long RejectedRecords, out long FilteredRecords, out Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? Diagnostic, out System.DateTimeOffset SettledAt) -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Diagnostic.get -> Elsa.Etl.Runtime.Api.EtlRunDiagnosticView?
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Diagnostic.init -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Equals(Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? other) -> bool
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.EtlRunTerminalResultView(string! Outcome, long AcceptedRecords, long RejectedRecords, long FilteredRecords, Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? Diagnostic, System.DateTimeOffset SettledAt) -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.FilteredRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.FilteredRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Outcome.get -> string!
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Outcome.init -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.RejectedRecords.get -> long
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.RejectedRecords.init -> void
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.SettledAt.get -> System.DateTimeOffset
+Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.SettledAt.init -> void
 Elsa.Etl.Runtime.Api.EtlRuntimeApi
 Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature
-virtual Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.CursorSigningKey.get -> string?
 Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.CursorSigningKey.set -> void
 Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.EtlRuntimeApiFeature() -> void
-virtual Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
 Elsa.Etl.Runtime.Api.EtlRuntimePermissions
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView!
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Errors.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Errors.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Lookup.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Output.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Output.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Source.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Source.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView!
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.CancellationAccepted.get -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.CancellationAccepted.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.Deconstruct(out bool CancellationAccepted, out Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView! TerminalResult) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.EtlRunCancellationView(bool CancellationAccepted, Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView! TerminalResult) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.TerminalResult.get -> Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView!
-Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.TerminalResult.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunDetailView!
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.AcceptedRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.AcceptedRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.BindingAliases.get -> Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.BindingAliases.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Deconstruct(out string! RunId, out string! Selection, out string! Status, out long? SourceRecordCount, out long OutstandingRecords, out long OutstandingBytes, out long AcceptedRecords, out long RejectedRecords, out long FilteredRecords, out Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? BindingAliases, out Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? Diagnostic, out Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? TerminalResult) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Diagnostic.get -> Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Diagnostic.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunDetailView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.EtlRunDetailView(string! RunId, string! Selection, string! Status, long? SourceRecordCount, long OutstandingRecords, long OutstandingBytes, long AcceptedRecords, long RejectedRecords, long FilteredRecords, Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? BindingAliases, Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? Diagnostic, Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? TerminalResult) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.FilteredRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.FilteredRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.LookupInput.get -> Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.LookupInput.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.OutstandingBytes.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.OutstandingBytes.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.OutstandingRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.OutstandingRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.RejectedRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.RejectedRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.RunId.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.RunId.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Selection.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Selection.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.SourceInput.get -> Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.SourceInput.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.SourceRecordCount.get -> long?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.SourceRecordCount.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Status.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Status.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.TerminalResult.get -> Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.TerminalResult.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView!
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Code.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Code.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Deconstruct(out string! Code, out long? RecordOrdinal, out string? Field) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.EtlRunDiagnosticView(string! Code, long? RecordOrdinal, string? Field) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Field.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Field.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.RecordOrdinal.get -> long?
-Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.RecordOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView!
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.BindingRevision.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.BindingRevision.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.Deconstruct(out string! BindingRevision, out string? ExpectedSha256, out string? SnapshotSha256, out long? SnapshotByteLength) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.EtlRunInputIdentityView(string! BindingRevision, string? ExpectedSha256, string? SnapshotSha256, long? SnapshotByteLength) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.ExpectedSha256.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.ExpectedSha256.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.SnapshotByteLength.get -> long?
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.SnapshotByteLength.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.SnapshotSha256.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.SnapshotSha256.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView!
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.Deconstruct(out long StartOrdinal, out long EndOrdinalExclusive, out long InputBytes) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.EndOrdinalExclusive.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.EndOrdinalExclusive.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.EtlRunOwedBatchView(long StartOrdinal, long EndOrdinalExclusive, long InputBytes) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.InputBytes.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.InputBytes.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.StartOrdinal.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.StartOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>!
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out string? NextCursor) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.EtlRunPage(System.Collections.Generic.IReadOnlyList<T>! Items, string? NextCursor) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.Items.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.NextCursor.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.NextCursor.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest!
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Cursor.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Cursor.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Deconstruct(out string? Cursor, out int Limit) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.EtlRunPageRequest(string? Cursor = null, int Limit = 50) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Limit.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Limit.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView!
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.ClaimExpiresAt.get -> System.DateTimeOffset?
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.ClaimExpiresAt.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.ClaimFence.get -> long?
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.ClaimFence.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.Deconstruct(out int PartitionOrdinal, out long StartOrdinal, out long EndOrdinalExclusive, out long NextOrdinal, out bool IsClaimed, out long? ClaimFence, out System.DateTimeOffset? ClaimExpiresAt, out Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? OwedBatch) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.EndOrdinalExclusive.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.EndOrdinalExclusive.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.EtlRunPartitionView(int PartitionOrdinal, long StartOrdinal, long EndOrdinalExclusive, long NextOrdinal, bool IsClaimed, long? ClaimFence, System.DateTimeOffset? ClaimExpiresAt, Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? OwedBatch) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.IsClaimed.get -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.IsClaimed.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.NextOrdinal.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.NextOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.OwedBatch.get -> Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView?
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.OwedBatch.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.PartitionOrdinal.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.PartitionOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.StartOrdinal.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.StartOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest!
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Cursor.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Cursor.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Deconstruct(out string! Id, out string? Cursor, out int Limit) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.EtlRunPartitionsRequest(string! Id, string? Cursor = null, int Limit = 50) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Id.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Id.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Limit.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Limit.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunRequest!
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest.Deconstruct(out string! Id) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunRequest? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest.EtlRunRequest(string! Id) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest.Id.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunRequest.Id.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView!
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.AcceptedRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.AcceptedRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Deconstruct(out string! RunId, out string! Selection, out string! Status, out long? SourceRecordCount, out long OutstandingRecords, out long OutstandingBytes, out long AcceptedRecords, out long RejectedRecords, out long FilteredRecords, out Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? Diagnostic) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Diagnostic.get -> Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView?
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Diagnostic.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.EtlRunSummaryView(string! RunId, string! Selection, string! Status, long? SourceRecordCount, long OutstandingRecords, long OutstandingBytes, long AcceptedRecords, long RejectedRecords, long FilteredRecords, Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? Diagnostic) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.FilteredRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.FilteredRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.OutstandingBytes.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.OutstandingBytes.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.OutstandingRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.OutstandingRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.RejectedRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.RejectedRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.RunId.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.RunId.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Selection.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Selection.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.SourceRecordCount.get -> long?
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.SourceRecordCount.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Status.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Status.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView!
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.AcceptedRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.AcceptedRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Deconstruct(out string! Outcome, out long AcceptedRecords, out long RejectedRecords, out long FilteredRecords, out Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? Diagnostic, out System.DateTimeOffset SettledAt) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Diagnostic.get -> Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView?
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Diagnostic.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.EtlRunTerminalResultView(string! Outcome, long AcceptedRecords, long RejectedRecords, long FilteredRecords, Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? Diagnostic, System.DateTimeOffset SettledAt) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.FilteredRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.FilteredRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Outcome.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Outcome.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.RejectedRecords.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.RejectedRecords.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.SettledAt.get -> System.DateTimeOffset
-Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.SettledAt.init -> void
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations.CancelAsync(Elsa.Etl.Runtime.Api.Models.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView!>!
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations.GetRunAsync(Elsa.Etl.Runtime.Api.Models.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunDetailView!>!
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations.ListPartitionsAsync(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunPage<Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView!>!>!
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations.ListRunsAsync(Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunPage<Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView!>!>!
+Elsa.Etl.Runtime.Api.GetRun.Endpoint
+Elsa.Etl.Runtime.Api.GetRun.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.IEtlRuntimeOperations! operations) -> void
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations.CancelAsync(Elsa.Etl.Runtime.Api.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunCancellationView!>!
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations.CompleteAsync(Elsa.Etl.Runtime.Api.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunCompletionView!>!
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations.GetRunAsync(Elsa.Etl.Runtime.Api.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunDetailView!>!
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations.ListConnectorPartitionsAsync(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunPage<Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView!>!>!
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations.ListPartitionsAsync(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunPage<Elsa.Etl.Runtime.Api.EtlRunPartitionView!>!>!
+Elsa.Etl.Runtime.Api.IEtlRuntimeOperations.ListRunsAsync(Elsa.Etl.Runtime.Api.EtlRunPageRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunPage<Elsa.Etl.Runtime.Api.EtlRunSummaryView!>!>!
+Elsa.Etl.Runtime.Api.ListConnectorPartitions.Endpoint
+Elsa.Etl.Runtime.Api.ListConnectorPartitions.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.IEtlRuntimeOperations! operations) -> void
+Elsa.Etl.Runtime.Api.ListPartitions.Endpoint
+Elsa.Etl.Runtime.Api.ListPartitions.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.IEtlRuntimeOperations! operations) -> void
+Elsa.Etl.Runtime.Api.ListRuns.Endpoint
+Elsa.Etl.Runtime.Api.ListRuns.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.IEtlRuntimeOperations! operations) -> void
 MinimalEndpoints.Generated.ElsaEtlRuntimeApiEndpoints
 const Elsa.Etl.Runtime.Api.EtlRuntimePermissions.CancelRuns = "etl/runs:cancel" -> string!
-const Elsa.Etl.Runtime.Api.EtlRuntimePermissions.ReadRuns = "etl/runs:read" -> string!
-override Elsa.Etl.Runtime.Api.Endpoints.CancelRun.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Etl.Runtime.Api.Endpoints.CancelRun.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.Models.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView!>!
-override Elsa.Etl.Runtime.Api.Endpoints.GetRun.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Etl.Runtime.Api.Endpoints.GetRun.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.Models.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunDetailView!>!
-override Elsa.Etl.Runtime.Api.Endpoints.ListPartitions.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Etl.Runtime.Api.Endpoints.ListPartitions.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunPage<Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView!>!>!
-override Elsa.Etl.Runtime.Api.Endpoints.ListRuns.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Etl.Runtime.Api.Endpoints.ListRuns.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunPage<Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView!>!>!
-override Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunRequest.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunRequest.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunRequest.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.ToString() -> string!
-static Elsa.Etl.Runtime.Api.EtlRuntimeApi.MapEtlRuntimeApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
-static Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? left, Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? left, Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView? left, Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView? left, Elsa.Etl.Runtime.Api.Models.EtlRunCancellationView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunDetailView? left, Elsa.Etl.Runtime.Api.Models.EtlRunDetailView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunDetailView? left, Elsa.Etl.Runtime.Api.Models.EtlRunDetailView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? left, Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? left, Elsa.Etl.Runtime.Api.Models.EtlRunDiagnosticView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView? left, Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView? left, Elsa.Etl.Runtime.Api.Models.EtlRunInputIdentityView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? left, Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? left, Elsa.Etl.Runtime.Api.Models.EtlRunOwedBatchView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>? left, Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>? left, Elsa.Etl.Runtime.Api.Models.EtlRunPage<T>? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest? left, Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest? left, Elsa.Etl.Runtime.Api.Models.EtlRunPageRequest? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView? left, Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView? left, Elsa.Etl.Runtime.Api.Models.EtlRunPartitionView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest? left, Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest? left, Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunRequest.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunRequest? left, Elsa.Etl.Runtime.Api.Models.EtlRunRequest? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunRequest.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunRequest? left, Elsa.Etl.Runtime.Api.Models.EtlRunRequest? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView? left, Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView? left, Elsa.Etl.Runtime.Api.Models.EtlRunSummaryView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? left, Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? left, Elsa.Etl.Runtime.Api.Models.EtlRunTerminalResultView? right) -> bool
-static MinimalEndpoints.Generated.ElsaEtlRuntimeApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
-Elsa.Etl.Runtime.Api.Endpoints.ListConnectorPartitions.Endpoint
-Elsa.Etl.Runtime.Api.Endpoints.ListConnectorPartitions.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations! operations) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Deconstruct(out string! Source, out string? Lookup, out string! Output, out string! Errors) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.EtlRunBindingAliasesView(string! Source, string? Lookup, string! Output, string! Errors) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunBindingAliasesView.Lookup.get -> string?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Deconstruct(out long RecordCount, out long InputBytes, out bool OutputRetained, out Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? Main, out Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? Errors) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Errors.get -> Elsa.Etl.Runtime.Api.Models.EtlRunEffectView?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Errors.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.EtlRunConnectorOwedView(long RecordCount, long InputBytes, bool OutputRetained, Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? Main, Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? Errors) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.InputBytes.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.InputBytes.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Main.get -> Elsa.Etl.Runtime.Api.Models.EtlRunEffectView?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Main.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.OutputRetained.get -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.OutputRetained.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.RecordCount.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.RecordCount.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.AcceptedErrorEffects.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.AcceptedErrorEffects.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.AcceptedMainEffects.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.AcceptedMainEffects.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.ClaimExpiresAt.get -> System.DateTimeOffset?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.ClaimExpiresAt.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.ClaimFence.get -> long?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.ClaimFence.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.Deconstruct(out int PartitionOrdinal, out Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? File, out Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? Http, out bool IsClaimed, out long? ClaimFence, out System.DateTimeOffset? ClaimExpiresAt, out System.DateTimeOffset? NotBefore, out Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? OwedBatch, out long AcceptedMainEffects, out long AcceptedErrorEffects) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.EtlRunConnectorPartitionView(int PartitionOrdinal, Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? File, Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? Http, bool IsClaimed, long? ClaimFence, System.DateTimeOffset? ClaimExpiresAt, System.DateTimeOffset? NotBefore, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? OwedBatch, long AcceptedMainEffects, long AcceptedErrorEffects) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.File.get -> Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.File.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.Http.get -> Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.Http.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.IsClaimed.get -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.IsClaimed.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.NotBefore.get -> System.DateTimeOffset?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.NotBefore.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.OwedBatch.get -> Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.OwedBatch.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.PartitionOrdinal.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.PartitionOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.AcceptedErrorEffects.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.AcceptedErrorEffects.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.AcceptedMainEffects.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.AcceptedMainEffects.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.Deconstruct(out string! SourceKind, out string! MainKind, out string! ErrorKind, out long AcceptedMainEffects, out long AcceptedErrorEffects) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.ErrorKind.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.ErrorKind.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.EtlRunConnectorView(string! SourceKind, string! MainKind, string! ErrorKind, long AcceptedMainEffects, long AcceptedErrorEffects) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.MainKind.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.MainKind.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.SourceKind.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.SourceKind.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Connector.get -> Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView?
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.Connector.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunEffectView!
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Deconstruct(out string! Kind, out long RecordCount, out string! State, out Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? Retry) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.EtlRunEffectView(string! Kind, long RecordCount, string! State, Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? Retry) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Kind.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Kind.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.RecordCount.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.RecordCount.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Retry.get -> Elsa.Etl.Runtime.Api.Models.EtlRunRetryView?
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Retry.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.State.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.State.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView!
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.Deconstruct(out long StartOrdinal, out long EndOrdinalExclusive, out long NextOrdinal) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.EndOrdinalExclusive.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.EndOrdinalExclusive.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.EtlRunFileProgressView(long StartOrdinal, long EndOrdinalExclusive, long NextOrdinal) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.NextOrdinal.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.NextOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.StartOrdinal.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.StartOrdinal.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView!
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Deconstruct(out long PageSequence, out int NextItem, out int? PageRecordCount, out bool Exhausted, out Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? Fetch) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.EtlRunHttpProgressView(long PageSequence, int NextItem, int? PageRecordCount, bool Exhausted, Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? Fetch) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Exhausted.get -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Exhausted.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Fetch.get -> Elsa.Etl.Runtime.Api.Models.EtlRunRetryView?
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Fetch.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.NextItem.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.NextItem.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.PageRecordCount.get -> int?
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.PageRecordCount.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.PageSequence.get -> long
-Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.PageSequence.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunRetryView!
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.AttemptCount.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.AttemptCount.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Deadline.get -> System.DateTimeOffset
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Deadline.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Deconstruct(out string! Phase, out int AttemptCount, out System.DateTimeOffset Deadline, out System.DateTimeOffset? NotBefore, out int? LastStatusCode) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.EtlRunRetryView(string! Phase, int AttemptCount, System.DateTimeOffset Deadline, System.DateTimeOffset? NotBefore, int? LastStatusCode) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.LastStatusCode.get -> int?
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.LastStatusCode.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.NotBefore.get -> System.DateTimeOffset?
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.NotBefore.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Phase.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Phase.init -> void
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations.ListConnectorPartitionsAsync(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunPage<Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView!>!>!
-override Elsa.Etl.Runtime.Api.Endpoints.ListConnectorPartitions.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Etl.Runtime.Api.Endpoints.ListConnectorPartitions.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.Models.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunPage<Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView!>!>!
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.ToString() -> string!
-override Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.ToString() -> string!
-static Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? left, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? left, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorOwedView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView? left, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView? left, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView? left, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView? left, Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? left, Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunEffectView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? left, Elsa.Etl.Runtime.Api.Models.EtlRunEffectView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? left, Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? left, Elsa.Etl.Runtime.Api.Models.EtlRunFileProgressView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? left, Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? left, Elsa.Etl.Runtime.Api.Models.EtlRunHttpProgressView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? left, Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunRetryView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? left, Elsa.Etl.Runtime.Api.Models.EtlRunRetryView? right) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.FormatVersion.get -> int
-Elsa.Etl.Runtime.Api.Models.EtlRunDetailView.FormatVersion.init -> void
-Elsa.Etl.Runtime.Api.Endpoints.CompleteRun.Endpoint
-Elsa.Etl.Runtime.Api.Endpoints.CompleteRun.Endpoint.Endpoint(Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations! operations) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.<Clone>$() -> Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView!
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.Deconstruct(out string! Result) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.Equals(Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView? other) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.EtlRunCompletionView(string! Result) -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.Result.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.Result.init -> void
-Elsa.Etl.Runtime.Api.Models.IEtlRuntimeOperations.CompleteAsync(Elsa.Etl.Runtime.Api.Models.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView!>!
 const Elsa.Etl.Runtime.Api.EtlRuntimePermissions.CompleteRuns = "etl/runs:complete" -> string!
-override Elsa.Etl.Runtime.Api.Endpoints.CompleteRun.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Etl.Runtime.Api.Endpoints.CompleteRun.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.Models.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView!>!
-override Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.Equals(object? obj) -> bool
-override Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.GetHashCode() -> int
-override Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.ToString() -> string!
-static Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.operator !=(Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView? left, Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView? right) -> bool
-static Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView.operator ==(Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView? left, Elsa.Etl.Runtime.Api.Models.EtlRunCompletionView? right) -> bool
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.NextPollAt.get -> System.DateTimeOffset?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorPartitionView.NextPollAt.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.CompletionRequestedAt.get -> System.DateTimeOffset?
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.CompletionRequestedAt.init -> void
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.Mode.get -> string!
-Elsa.Etl.Runtime.Api.Models.EtlRunConnectorView.Mode.init -> void
+const Elsa.Etl.Runtime.Api.EtlRuntimePermissions.ReadRuns = "etl/runs:read" -> string!
+override Elsa.Etl.Runtime.Api.CancelRun.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Etl.Runtime.Api.CancelRun.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunCancellationView!>!
+override Elsa.Etl.Runtime.Api.CompleteRun.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Etl.Runtime.Api.CompleteRun.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunCompletionView!>!
+override Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunCancellationView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunCancellationView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunCancellationView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunCompletionView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunCompletionView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunCompletionView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunConnectorView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunConnectorView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunConnectorView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunDetailView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunDetailView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunDetailView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunEffectView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunEffectView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunEffectView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunFileProgressView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunFileProgressView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunFileProgressView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunPage<T>.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunPage<T>.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunPage<T>.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunPageRequest.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunPageRequest.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunPageRequest.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunPartitionView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunPartitionView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunPartitionView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunRequest.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunRequest.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunRequest.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunRetryView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunRetryView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunRetryView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunSummaryView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunSummaryView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunSummaryView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.Equals(object? obj) -> bool
+override Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.GetHashCode() -> int
+override Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.ToString() -> string!
+override Elsa.Etl.Runtime.Api.GetRun.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Etl.Runtime.Api.GetRun.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.EtlRunRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunDetailView!>!
+override Elsa.Etl.Runtime.Api.ListConnectorPartitions.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Etl.Runtime.Api.ListConnectorPartitions.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunPage<Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView!>!>!
+override Elsa.Etl.Runtime.Api.ListPartitions.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Etl.Runtime.Api.ListPartitions.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunPage<Elsa.Etl.Runtime.Api.EtlRunPartitionView!>!>!
+override Elsa.Etl.Runtime.Api.ListRuns.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Etl.Runtime.Api.ListRuns.Endpoint.HandleAsync(Elsa.Etl.Runtime.Api.EtlRunPageRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Etl.Runtime.Api.EtlRunPage<Elsa.Etl.Runtime.Api.EtlRunSummaryView!>!>!
+static Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.operator !=(Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? left, Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView.operator ==(Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? left, Elsa.Etl.Runtime.Api.EtlRunBindingAliasesView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunCancellationView.operator !=(Elsa.Etl.Runtime.Api.EtlRunCancellationView? left, Elsa.Etl.Runtime.Api.EtlRunCancellationView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunCancellationView.operator ==(Elsa.Etl.Runtime.Api.EtlRunCancellationView? left, Elsa.Etl.Runtime.Api.EtlRunCancellationView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunCompletionView.operator !=(Elsa.Etl.Runtime.Api.EtlRunCompletionView? left, Elsa.Etl.Runtime.Api.EtlRunCompletionView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunCompletionView.operator ==(Elsa.Etl.Runtime.Api.EtlRunCompletionView? left, Elsa.Etl.Runtime.Api.EtlRunCompletionView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.operator !=(Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? left, Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView.operator ==(Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? left, Elsa.Etl.Runtime.Api.EtlRunConnectorOwedView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.operator !=(Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView? left, Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView.operator ==(Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView? left, Elsa.Etl.Runtime.Api.EtlRunConnectorPartitionView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunConnectorView.operator !=(Elsa.Etl.Runtime.Api.EtlRunConnectorView? left, Elsa.Etl.Runtime.Api.EtlRunConnectorView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunConnectorView.operator ==(Elsa.Etl.Runtime.Api.EtlRunConnectorView? left, Elsa.Etl.Runtime.Api.EtlRunConnectorView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunDetailView.operator !=(Elsa.Etl.Runtime.Api.EtlRunDetailView? left, Elsa.Etl.Runtime.Api.EtlRunDetailView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunDetailView.operator ==(Elsa.Etl.Runtime.Api.EtlRunDetailView? left, Elsa.Etl.Runtime.Api.EtlRunDetailView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.operator !=(Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? left, Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunDiagnosticView.operator ==(Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? left, Elsa.Etl.Runtime.Api.EtlRunDiagnosticView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunEffectView.operator !=(Elsa.Etl.Runtime.Api.EtlRunEffectView? left, Elsa.Etl.Runtime.Api.EtlRunEffectView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunEffectView.operator ==(Elsa.Etl.Runtime.Api.EtlRunEffectView? left, Elsa.Etl.Runtime.Api.EtlRunEffectView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunFileProgressView.operator !=(Elsa.Etl.Runtime.Api.EtlRunFileProgressView? left, Elsa.Etl.Runtime.Api.EtlRunFileProgressView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunFileProgressView.operator ==(Elsa.Etl.Runtime.Api.EtlRunFileProgressView? left, Elsa.Etl.Runtime.Api.EtlRunFileProgressView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.operator !=(Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? left, Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunHttpProgressView.operator ==(Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? left, Elsa.Etl.Runtime.Api.EtlRunHttpProgressView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.operator !=(Elsa.Etl.Runtime.Api.EtlRunInputIdentityView? left, Elsa.Etl.Runtime.Api.EtlRunInputIdentityView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunInputIdentityView.operator ==(Elsa.Etl.Runtime.Api.EtlRunInputIdentityView? left, Elsa.Etl.Runtime.Api.EtlRunInputIdentityView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.operator !=(Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? left, Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunOwedBatchView.operator ==(Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? left, Elsa.Etl.Runtime.Api.EtlRunOwedBatchView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPage<T>.operator !=(Elsa.Etl.Runtime.Api.EtlRunPage<T>? left, Elsa.Etl.Runtime.Api.EtlRunPage<T>? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPage<T>.operator ==(Elsa.Etl.Runtime.Api.EtlRunPage<T>? left, Elsa.Etl.Runtime.Api.EtlRunPage<T>? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPageRequest.operator !=(Elsa.Etl.Runtime.Api.EtlRunPageRequest? left, Elsa.Etl.Runtime.Api.EtlRunPageRequest? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPageRequest.operator ==(Elsa.Etl.Runtime.Api.EtlRunPageRequest? left, Elsa.Etl.Runtime.Api.EtlRunPageRequest? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPartitionView.operator !=(Elsa.Etl.Runtime.Api.EtlRunPartitionView? left, Elsa.Etl.Runtime.Api.EtlRunPartitionView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPartitionView.operator ==(Elsa.Etl.Runtime.Api.EtlRunPartitionView? left, Elsa.Etl.Runtime.Api.EtlRunPartitionView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.operator !=(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest? left, Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest.operator ==(Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest? left, Elsa.Etl.Runtime.Api.EtlRunPartitionsRequest? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunRequest.operator !=(Elsa.Etl.Runtime.Api.EtlRunRequest? left, Elsa.Etl.Runtime.Api.EtlRunRequest? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunRequest.operator ==(Elsa.Etl.Runtime.Api.EtlRunRequest? left, Elsa.Etl.Runtime.Api.EtlRunRequest? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunRetryView.operator !=(Elsa.Etl.Runtime.Api.EtlRunRetryView? left, Elsa.Etl.Runtime.Api.EtlRunRetryView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunRetryView.operator ==(Elsa.Etl.Runtime.Api.EtlRunRetryView? left, Elsa.Etl.Runtime.Api.EtlRunRetryView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunSummaryView.operator !=(Elsa.Etl.Runtime.Api.EtlRunSummaryView? left, Elsa.Etl.Runtime.Api.EtlRunSummaryView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunSummaryView.operator ==(Elsa.Etl.Runtime.Api.EtlRunSummaryView? left, Elsa.Etl.Runtime.Api.EtlRunSummaryView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.operator !=(Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? left, Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRunTerminalResultView.operator ==(Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? left, Elsa.Etl.Runtime.Api.EtlRunTerminalResultView? right) -> bool
+static Elsa.Etl.Runtime.Api.EtlRuntimeApi.MapEtlRuntimeApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static MinimalEndpoints.Generated.ElsaEtlRuntimeApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
+virtual Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

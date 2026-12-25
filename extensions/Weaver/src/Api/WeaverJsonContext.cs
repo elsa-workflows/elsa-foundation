@@ -1,7 +1,13 @@
-using Elsa.Weaver.Api.Models;
-using Elsa.Weaver.Core.Models;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Feedback;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
 
 namespace Elsa.Weaver.Api;
 

@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -213,7 +214,7 @@ public sealed partial class EfStore
     private static async Task<bool> EnqueueSqliteParkControlAsync(KernelDb db, WorkerRoot root, Message command,
         FoundationParkMark mark, long window, long delay, CancellationToken token)
     {
-        var (id, header) = PostgresRootAdmission.ClearControl(root.Reference, command.Id, command.Kind, mark, window, command.Operator!.RootThenDelete);
+        var (id, header) = OperatorEnvelope.ClearControl(root.Reference, command.Id, command.Kind, mark, window, command.Operator!.RootThenDelete);
         var at = await ReadSqliteParkClockAsync(db, token);
         var due = delay == 0 ? 0 : checked(at + delay);
         var until = checked(at + window);

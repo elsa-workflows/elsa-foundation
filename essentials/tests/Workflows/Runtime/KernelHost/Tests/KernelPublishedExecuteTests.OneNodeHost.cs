@@ -31,13 +31,16 @@ public sealed partial class KernelPublishedExecuteTests
         private readonly bool _atomicAdmission;
         private readonly int _owners;
         private readonly string _artifact;
+        private readonly Action<IServiceCollection>? _configureServices;
         private WebApplication _app;
         private AsyncServiceScope _stores;
         private HttpClient _http;
 
-        private OneNodeHost(PostgresTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact)
+        private OneNodeHost(PostgresTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
+            Action<IServiceCollection>? configureServices)
         {
-            (_database, _app, _stores, _atomicAdmission, _owners, _artifact) = (database, app, stores, atomicAdmission, owners, artifact);
+            (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices) =
+                (database, app, stores, atomicAdmission, owners, artifact, configureServices);
             _http = new HttpClient();
         }
 
@@ -48,13 +51,14 @@ public sealed partial class KernelPublishedExecuteTests
         internal IWorkflowEvents Events => Services.GetRequiredService<IWorkflowEvents>();
 
         internal static async Task<OneNodeHost> StartAsync(string name, bool atomicAdmission, WorkflowExecutable[] executables,
-            CancellationToken token, int owners = 1, Func<RuntimeDbContext, Task>? prepareStore = null)
+            CancellationToken token, int owners = 1, Func<RuntimeDbContext, Task>? prepareStore = null,
+            Action<IServiceCollection>? configureServices = null)
         {
             PostgresTestDatabase.RequireServer();
             var database = await PostgresTestDatabase.CreateAsync(name, token);
             try
             {
-                return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, token);
+                return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, configureServices, token);
             }
             catch
             {
@@ -64,9 +68,9 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         private static async Task<OneNodeHost> StartAsync(PostgresTestDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
-            int owners, Func<RuntimeDbContext, Task>? prepareStore, CancellationToken token)
+            int owners, Func<RuntimeDbContext, Task>? prepareStore, Action<IServiceCollection>? configureServices, CancellationToken token)
         {
-            var app = await BuildAsync(database, atomicAdmission, owners, null, token);
+            var app = await BuildAsync(database, atomicAdmission, owners, null, configureServices, token);
             await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
             var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             var services = stores.ServiceProvider;
@@ -85,25 +89,29 @@ public sealed partial class KernelPublishedExecuteTests
 
             if (prepareStore is not null) await prepareStore(services.GetRequiredService<RuntimeDbContext>());
 
-            var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId);
+            var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId, configureServices);
             await host.ServeAsync(token);
             return host;
         }
 
         /// <summary>Stops the node and starts another one, with the hosting settings that <paramref name="configure"/> gives it, on the same store.</summary>
-        internal async Task RestartAsync(Action<WorkflowsRuntimeKernelHostingFeature> configure, CancellationToken token)
+        internal async Task RestartAsync(Action<WorkflowsRuntimeKernelHostingFeature>? configure, CancellationToken token)
         {
             await StopAsync();
-            _app = await BuildAsync(_database, _atomicAdmission, _owners, configure, token);
+            _app = await BuildAsync(_database, _atomicAdmission, _owners, configure, _configureServices, token);
             _stores = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             _http = new HttpClient();
             await ServeAsync(token);
         }
 
         private static Task<WebApplication> BuildAsync(PostgresTestDatabase database, bool atomicAdmission, int owners,
-            Action<WorkflowsRuntimeKernelHostingFeature>? configure, CancellationToken token) =>
+            Action<WorkflowsRuntimeKernelHostingFeature>? configure, Action<IServiceCollection>? configureServices, CancellationToken token) =>
             BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, atomicAdmission: atomicAdmission,
-                firstTurn: owners > 1, owners: owners, configureServices: services => services.AddActivityKeys("event"), configureHosting: configure);
+                firstTurn: owners > 1, owners: owners, configureHosting: configure, configureServices: services =>
+                {
+                    services.AddActivityKeys("event");
+                    configureServices?.Invoke(services);
+                });
 
         private async Task ServeAsync(CancellationToken token)
         {
@@ -122,14 +130,28 @@ public sealed partial class KernelPublishedExecuteTests
             await _app.DisposeAsync();
         }
 
-        internal async Task<string> StartRunAsync(CancellationToken token) =>
-            Assert.IsType<string>((await ExecuteAsync(token)).WorkflowExecutionId);
+        internal async Task<string> StartRunAsync(CancellationToken token, Dictionary<string, string>? inputs = null) =>
+            Assert.IsType<string>((await ExecuteAsync(token, inputs)).WorkflowExecutionId);
 
-        internal async Task<WorkflowExecutionStartDispatchView> ExecuteAsync(CancellationToken token)
+        internal async Task<WorkflowExecutionStartDispatchView> ExecuteAsync(CancellationToken token, Dictionary<string, string>? inputs = null)
         {
-            using var response = await PostAsync($"/runtime/workflows/executables/{_artifact}/execute", token);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var response = await PostAsync($"/runtime/workflows/executables/{_artifact}/execute", token, inputs is null ? null : new { inputs });
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(token)}");
             return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+        }
+
+        /// <summary>The run's details, as a reader who may see values gets them.</summary>
+        internal async Task<WorkflowInstanceDetailsView> ReadDetailsAsync(string reference, CancellationToken token)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/{reference}");
+            request.Headers.Add("X-Fixture-Subject", FixtureReadAuthorizer.PayloadSubject);
+            request.Headers.Add("X-Fixture-Tenant", Scope.Value);
+            request.Headers.Add("X-Fixture-Read", "yes");
+            request.Headers.Add("X-Fixture-Inspect", "yes");
+            request.Headers.Add("X-Fixture-Inspect-Values", "yes");
+            using var response = await _http.SendAsync(request, token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return Assert.IsType<WorkflowInstanceDetailsView>(await response.Content.ReadFromJsonAsync<WorkflowInstanceDetailsView>(token));
         }
 
         internal async Task CancelAsync(string reference, CancellationToken token)
@@ -156,9 +178,9 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = {reference}) AS "Value"
             """).SingleAsync(token);
 
-        private async Task<HttpResponseMessage> PostAsync(string path, CancellationToken token)
+        private async Task<HttpResponseMessage> PostAsync(string path, CancellationToken token, object? body = null)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(new { }) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body ?? new { }) };
             request.Headers.Add("X-Fixture-Subject", "accepted");
             request.Headers.Add("X-Fixture-Tenant", Scope.Value);
             request.Headers.Add("X-Fixture-Manage", "yes");

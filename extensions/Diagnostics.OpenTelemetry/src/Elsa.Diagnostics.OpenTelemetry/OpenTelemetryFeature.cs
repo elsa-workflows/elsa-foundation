@@ -4,11 +4,9 @@ using Elsa.Api.Capabilities.Models;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
+using Elsa.Diagnostics.OpenTelemetry.Api;
 using Elsa.Diagnostics.OpenTelemetry.Authorization;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
-using Elsa.Diagnostics.OpenTelemetry.Endpoints;
-using Elsa.Diagnostics.OpenTelemetry.Extensions;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.AspNetCore.Routing;
@@ -90,7 +88,7 @@ public class OpenTelemetryFeature : IWebShellFeature
 
     public virtual void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment)
     {
-        Endpoints.OpenTelemetryApi.MapOpenTelemetryApi(endpoints);
+        Api.OpenTelemetryApi.MapOpenTelemetryApi(endpoints);
         endpoints.MapOpenTelemetryOtlpReceiver();
     }
 

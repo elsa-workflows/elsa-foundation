@@ -20,7 +20,7 @@ namespace Elsa.Studio.Tests;
 /// Exercises the real <see cref="StudioHostingExtensions.AddElsaStudio"/> wiring (backend-bearer introspection scheme + policy) end to end
 /// against a TestServer that maps probe endpoints behind <see cref="StudioBridgeAuthorization.PolicyName"/>. This is the single
 /// gate for every browser-facing Studio host-control endpoint after ADR 0037 removed the browser-held management key:
-/// module/feature/theme management, the console-stream hub, and the Studio management bridge all sit behind it.
+/// module/feature management, the console-stream hub, and the Studio management bridge all sit behind it.
 ///
 /// The scheme validates the browser bearer by forwarding it to the backend's <c>/_elsa/identity/session</c> endpoint;
 /// these tests route that named client through a stub backend so the assertions are about the gate's HTTP behaviour,

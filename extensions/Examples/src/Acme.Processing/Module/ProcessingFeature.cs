@@ -6,7 +6,7 @@ using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Studio.Dashboard.Core.Contracts;
+using Elsa.Studio.Dashboard.Core.Query;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

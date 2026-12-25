@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design.Api;
-using Elsa.Etl.Design.Api.Models;
 using Elsa.Etl.Design.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

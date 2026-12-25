@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design.Api;
-using Elsa.Etl.Design.Api.Models;
 using Elsa.Etl.Runtime;
 using Elsa.Etl.Runtime.Bindings;
 using Microsoft.Extensions.DependencyInjection;

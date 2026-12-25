@@ -1,8 +1,7 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Diagnostics.OpenTelemetry;
-using Elsa.Diagnostics.OpenTelemetry.Core.Contracts;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Extensions;
+using Elsa.Diagnostics.OpenTelemetry.Core.Ingestion;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
 using Elsa.Diagnostics.OpenTelemetry.Ingestion;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;

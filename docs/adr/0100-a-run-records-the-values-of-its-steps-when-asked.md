@@ -38,6 +38,8 @@ answered neither question about a step, its inputs and its outputs, and needed h
   activity marks its inputs. An author marks a workflow input, a step's input or a step's output, and an input that is edited in a
   password box counts as marked. The engine works out the rest from the data flow of the published version. A script or an
   expression may compute anything from what it reads, so a withheld value on one side withholds the other side.
+- **A value kept in memory or by a host's storage driver is withheld** in every step that reads or writes it, because a record would
+  copy it to the database. What a step makes from it, such as a copy in an ordinary variable, is recorded.
 - An activity answers for its own outputs. One that returns what it receives declares that the input is echoed
   (`EchoedToOutput`), and then its input and result are withheld together. For any other activity the author marks the output.
 - A workflow answers for its own inputs. A workflow that receives a secret from another workflow has to mark that input, because

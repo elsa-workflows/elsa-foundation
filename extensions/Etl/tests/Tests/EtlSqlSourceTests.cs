@@ -1,4 +1,3 @@
-using System.Text;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design;

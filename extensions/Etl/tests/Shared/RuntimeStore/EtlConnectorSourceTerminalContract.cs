@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;

@@ -138,9 +138,9 @@ internal static class TestCompiler
         var publications = activityPublications ?? new EmptyActivityPublicationStore();
         var templates = activityTemplates ?? new EmptyActivityTemplateReader();
         var references = sourceReferences ?? new EmptySourceReferenceReader();
-        var inputCompiler = new RuntimeInputBindingCompiler(wellKnownTypeRegistry);
-        var outputCompiler = new RuntimeOutputCaptureCompiler(storageDrivers ?? new RuntimeDurableValueStorageDriverRegistry(
-            [new JsonRuntimeDurableValueStorageDriver()]));
+        storageDrivers ??= new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]);
+        var inputCompiler = new RuntimeInputBindingCompiler(wellKnownTypeRegistry, storageDrivers: storageDrivers);
+        var outputCompiler = new RuntimeOutputCaptureCompiler(storageDrivers: storageDrivers);
         return new(
             dataSelectionAnalyzer ?? SourceAuthority(activityVersions, activityStructureService),
             workflowVersions,

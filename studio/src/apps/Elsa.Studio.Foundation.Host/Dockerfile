@@ -3,7 +3,7 @@
 # =============================================================================
 # Elsa.Studio.Foundation.Host production image (published as elsaworkflows/elsa-studio-foundation)
 #
-# The bare Studio shell: the Studio API, backend profiles, the Theme Store and module administration.
+# The bare Studio shell: the Studio API, backend profiles and module administration.
 # Every other module is a Nuplane add-on installed from the feed.
 #
 # Build context MUST be the Elsa Foundation repository root so the Studio host can
@@ -48,7 +48,6 @@ COPY studio/src/essentials/Elsa.Studio.Core/ ./studio/src/essentials/Elsa.Studio
 COPY studio/src/essentials/Elsa.Studio.Hosting/ ./studio/src/essentials/Elsa.Studio.Hosting/
 COPY studio/src/essentials/Elsa.Studio.Hosting.Distribution/ ./studio/src/essentials/Elsa.Studio.Hosting.Distribution/
 COPY studio/src/essentials/Elsa.Studio.Hosting.Nuplane/ ./studio/src/essentials/Elsa.Studio.Hosting.Nuplane/
-COPY studio/src/essentials/Elsa.Studio.Hosting.Themes/ ./studio/src/essentials/Elsa.Studio.Hosting.Themes/
 
 # Copy the one optional Studio module the app compiles in: the module admin UI that installs add-ons from the feed.
 COPY extensions/FeatureManagement/studio/ ./extensions/FeatureManagement/studio/

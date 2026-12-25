@@ -19,6 +19,20 @@ public sealed class HttpWorkflowResponseTests
     }
 
     [Theory]
+    [InlineData("application/json", """{\"a\":1}""", """{"a":1}""")]
+    [InlineData("application/xml", "<a b='1'/>", "<a b='1'/>")]
+    [InlineData("application/json; charset=utf-8", """caf\u00e9""", "café")]
+    public void Sends_a_text_body_as_is_whatever_its_content_type(string contentType, string jsonText, string sent)
+    {
+        using var document = JsonDocument.Parse($$"""{"statusCode":200,"headers":{},"body":"{{jsonText}}","contentType":"{{contentType}}"}""");
+
+        var response = HttpWorkflowResponse.Present(new EventReply(EventReplyStatus.Replied, document.RootElement));
+
+        Assert.Equal(contentType, response.ContentType);
+        Assert.Equal(sent, response.Body);
+    }
+
+    [Theory]
     [InlineData(EventRefusal.RateLimited, 429, "RateLimited")]
     [InlineData(EventRefusal.Busy, 503, "NodeBusy")]
     [InlineData(EventRefusal.InboxFull, 503, "InboxFull")]

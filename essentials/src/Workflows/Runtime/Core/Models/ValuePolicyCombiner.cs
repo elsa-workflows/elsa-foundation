@@ -11,18 +11,6 @@ public static class ValuePolicyCombiner
 {
     public const string StorageProfileMetadataKey = "storageProfile";
 
-    public static ActivityValuePolicy FromAuthoredStorage(
-        string? storageProfile,
-        bool isSensitive = false,
-        ActivityValueLifecycle lifecycle = ActivityValueLifecycle.Instance) =>
-        new(
-            IsPersistable: true,
-            IsSensitive: isSensitive,
-            RequiresEncryption: false,
-            Lifecycle: lifecycle,
-            Storage: string.IsNullOrWhiteSpace(storageProfile) ? ActivityValueStorage.Inline : ActivityValueStorage.External,
-            StorageProfile: NullIfWhiteSpace(storageProfile));
-
     /// <summary>
     /// Applies an activity input's sensitivity declaration to its owner policy: a sensitive
     /// declaration sets <see cref="ActivityValuePolicy.IsSensitive"/>, and a credential declaration sets it and
@@ -42,12 +30,10 @@ public static class ValuePolicyCombiner
     /// The effective policy of an authored input binding: the stricter of the input's owner policy and the author's
     /// per-binding choice. A null <paramref name="authoredIsSensitive"/> keeps the owner's sensitivity and true
     /// strengthens it. An explicit false on an input whose owner policy is sensitive is a downgrade and is refused with
-    /// <c>VF-ACT-005</c>, because <see cref="Combine(ActivityValuePolicy, ActivityValuePolicy, string)"/> would otherwise
-    /// ignore it silently.
+    /// <c>VF-ACT-005</c> rather than ignored.
     /// </summary>
     public static ActivityValuePolicy CombineAuthoredInput(
         ActivityValuePolicy owner,
-        string? authoredStorageProfile,
         bool? authoredIsSensitive,
         string valueRole)
     {
@@ -56,7 +42,7 @@ public static class ValuePolicyCombiner
         if (authoredIsSensitive == false && owner.IsSensitive)
             throw new InvalidOperationException($"VF-ACT-005: {valueRole} is declared sensitive, so its binding cannot mark it not sensitive.");
 
-        return Combine(owner, FromAuthoredStorage(authoredStorageProfile, authoredIsSensitive == true), valueRole);
+        return owner with { IsSensitive = owner.IsSensitive || authoredIsSensitive == true };
     }
 
     public static ActivityValuePolicy Combine(

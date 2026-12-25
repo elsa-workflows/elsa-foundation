@@ -55,12 +55,19 @@ internal sealed class NativeTurn : Models.ITurn
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
         var next = new NativeTurn(Instance, [.. Sent.Where(message => message.Target == Instance.Ref).Select(message => message.Message)],
-            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels, SupportsLabelPair = SupportsLabelPair };
+            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels, SupportsLabelPair = SupportsLabelPair, Memory = Memory };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
 
-    /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox, after a restart.</summary>
+    /// <summary>Loses what this process kept of the instance, as a restart or a move to another host does.</summary>
+    public NativeTurn LoseMemory()
+    {
+        Memory = null;
+        return this;
+    }
+
+    /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox.</summary>
     public Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages) =>
         DeliverAtAsync(model, Now, messages);
 
@@ -68,7 +75,7 @@ internal sealed class NativeTurn : Models.ITurn
     public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params Contract.Message[] messages)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
-        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair };
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair, Memory = Memory };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -85,6 +92,8 @@ internal sealed class NativeTurn : Models.ITurn
 
     public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
+    /// <summary>The part of the output that the run's terminal record may hold, when the model leaves some of it out.</summary>
+    public JsonNode? RecordedOutput { get; private set; }
     /// <summary>The status detail the model set: a fault's code when the instance faulted.</summary>
     public string? SubStatus { get; private set; }
     public Dictionary<string, string?> Labels { get; } = new(StringComparer.Ordinal);
@@ -99,6 +108,7 @@ internal sealed class NativeTurn : Models.ITurn
     public IReadOnlyList<Contract.Message> Inbox { get; }
     public object State { get; set; }
     public object? Ambient => null;
+    public object? Memory { get; set; }
 
     public void Emit(string channel, object? item) => Emitted.Add((channel, item as JsonNode));
 
@@ -206,6 +216,8 @@ internal sealed class NativeTurn : Models.ITurn
         if (StringComparer.Ordinal.Equals(RefusedLabel.Value, name))
             throw new ArgumentException($"Label '{name}' is over this turn's limit.");
     }
+
+    public void RecordOutput(object output) => RecordedOutput = (JsonNode)output;
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
     {

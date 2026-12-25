@@ -439,16 +439,6 @@
   border-radius: 0;
 }
 
-html[data-theme-material] .ad-filters,
-html[data-theme-material] .ad-overview-grid article,
-html[data-theme-material] .ad-relationship-entrypoints article,
-html[data-theme-material] .ad-child-list,
-html[data-theme-material] .ad-publication-review { background: var(--studio-material-panel-bg); background-size: var(--studio-material-panel-bg-size); }
-html[data-theme-material] .ad-child-list > button { background: var(--studio-material-row-bg); background-size: var(--studio-material-row-bg-size); }
-html[data-theme-material] .ad-filters input, html[data-theme-material] .ad-filters select, html[data-theme-material] .ad-input-shell { background: var(--studio-material-well-bg); background-size: var(--studio-material-well-bg-size); box-shadow: var(--studio-material-well-shadow); }
-html[data-theme-material] .ad-version-row > button { background: var(--studio-material-row-bg); background-size: var(--studio-material-row-bg-size); }
-html[data-theme-material] .ad-version-row > button:hover, html[data-theme-material] .ad-version-row > button.is-selected { background: var(--studio-accent-soft); }
-
 @media (max-width: 980px) {
   .ad-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ad-identity-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }

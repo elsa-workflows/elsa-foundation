@@ -4,7 +4,7 @@ This page is for **package consumers** who compose their own host from NuGet pac
 
 Use `Elsa.Studio.Hosting` for the common server pipeline and the prebuilt standard browser. Your application chooses its modules and configuration. It does not copy the private infrastructure from `Elsa.Studio.Workbench.Host` or build the standard frontend.
 
-To start from the composition the shipped Studio apps use (Hosting, backend profiles, Nuplane administration and the Theme Store in one call), reference `Elsa.Studio.Hosting.Distribution` and follow its [README](../src/essentials/Elsa.Studio.Hosting.Distribution/README.md). [`Elsa.Studio.Foundation.Host`](../src/apps/Elsa.Studio.Foundation.Host/README.md) is the smallest app built that way. The rest of this page composes the packages one by one.
+To start from the composition the shipped Studio apps use (Hosting, backend profiles and Nuplane administration in one call), reference `Elsa.Studio.Hosting.Distribution` and follow its [README](../src/essentials/Elsa.Studio.Hosting.Distribution/README.md). [`Elsa.Studio.Foundation.Host`](../src/apps/Elsa.Studio.Foundation.Host/README.md) is the smallest app built that way. The rest of this page composes the packages one by one.
 
 The [small runnable sample](../../tools/studio/PackageHost.Sample/) selects Dashboard. Its [Program.cs](../../tools/studio/PackageHost.Sample/Program.cs) is the complete composition root:
 
@@ -31,8 +31,7 @@ That C# is the whole composition root. The sample still needs the downloaded `Cu
 | --- | --- |
 | `Elsa.Studio.Hosting` | Common hosting, selected-shell activation, runtime configuration, authorization/bridge, discovery and standard browser assets. Api/Core arrive transitively. |
 | `Elsa.Studio.Dashboard` | The sample's example module: saved questions and dashboards. Home itself comes from `Elsa.Studio.Hosting`. Select other existing Studio module packages deliberately. |
-| `Elsa.Studio.Hosting.Themes` | Optional Theme Store, directory sources, picker and management capabilities. Independent of Nuplane. |
-| `Elsa.Studio.Hosting.Nuplane` | Optional package/feature administration using the shared CShells/Nuplane adapter and native store protection. Independent of themes. |
+| `Elsa.Studio.Hosting.Nuplane` | Optional package/feature administration using the shared CShells/Nuplane adapter and native store protection. |
 | `Elsa.Studio.FeatureManagement` | Optional in-box management UI for package/feature administration (shell feature ID `FeatureManagement`). Pair with the Nuplane server addon when you want that UI. |
 | `Elsa.Studio.ConsoleStream` | Optional console capture and streaming. Its host services and hub belong in the application root. |
 | `Elsa.Studio.Api` / `Elsa.Studio.Core` | Public policy and module-author contracts when writing a module. Core remains lightweight; it is not a host infrastructure bucket. |
@@ -107,22 +106,6 @@ Call `AddElsaStudio` once. Add optional capabilities and root customizations bef
 
 ## Add optional capabilities
 
-### Themes
-
-Reference `Elsa.Studio.Hosting.Themes` at the same candidate version and import `Elsa.Studio.Hosting.Themes`. In the sample, retain the registration result by changing `builder.AddElsaStudio()` to `var studio = builder.AddElsaStudio()`, leaving its `ConfigureShells` chain in place. Before `Build`, call:
-
-```csharp
-studio.AddElsaStudioThemes(options =>
-{
-    options.StoreFile = "state/themes.json";
-    options.AssetsDirectory = "state/materials";
-});
-```
-
-Enable `ThemeStoreCore`, `ThemePicker` and/or `ThemeManagement` in the selected shell. `MapElsaStudio` maps their selected endpoints; no separate theme mapping call is needed. Keep managed store/material paths writable and application-owned. Directory/collection sources are read-only inputs, distinct from the managed store.
-
-Use the typed `StudioThemeSourceMode` and existing `Themes` configuration described by the [Themes README](../src/essentials/Elsa.Studio.Hosting.Themes/README.md). Broken/cyclic or externally mutated source trees are not qualified by the normal-file/link profile; request-time link cycles can fail closed with 500. The program does not promise arbitrary-filesystem recovery or measured scaling behavior.
-
 ### Package and feature administration
 
 Reference `Elsa.Studio.Hosting.Nuplane` at the same candidate version and import `Elsa.Studio.Hosting.Nuplane`. Retain the `studio` registration result as described above, call `studio.AddElsaStudioNuplane()` before `Build`, and call `app.MapElsaStudioNuplane()` after `MapElsaStudio`. The server addon and optional management UI modules are separate package/feature choices. For the in-box management UI, reference `Elsa.Studio.FeatureManagement`, pass its public feature assembly (see the reference host's [StudioFeatureAssemblies.cs](../src/apps/Elsa.Studio.Workbench.Host/StudioFeatureAssemblies.cs)), and enable shell feature ID `FeatureManagement`; enable only the UI modules you actually want.
@@ -153,7 +136,7 @@ A module producer owns its feature/manifest and prebuilt browser assets; the app
 
 1. Choose Hosting, your module packages and optional addons; keep application-specific shell/configuration and module selection.
 2. Replace copied bootstrap, runtime/discovery, bridge/auth, activation and static-asset plumbing with `AddElsaStudio` / `UseElsaStudio` / `MapElsaStudio`. Remove the private infrastructure copies once your host uses those public calls.
-3. Compose optional themes/Nuplane and root Console Stream through their public entry points. Preserve your authentication and storage choices; do not copy internal handlers, stores, writers or reload coordinators.
+3. Compose optional Nuplane administration and root Console Stream through their public entry points. Preserve your authentication and storage choices; do not copy internal handlers, stores, writers or reload coordinators.
 4. Consume the prebuilt browser and module assets, or deliberately select the qualified custom-frontend shape. Producer frontend sources no longer belong in the consuming host.
 5. Restore/publish/run the standalone host and verify your selected features and backend/auth configuration. Use the program's actual candidate proof as a baseline, not a guarantee for an untested deployment or filesystem/provider shape.
 
@@ -161,14 +144,13 @@ A module producer owns its feature/manifest and prebuilt browser assets; the app
 | --- | --- |
 | Common registration, selected-shell activation, runtime config, bridge/auth and browser delivery | `Elsa.Studio.Hosting`, using existing CShells contracts |
 | Package/feature endpoints and safe configuration administration | `Elsa.Studio.Hosting.Nuplane`, using shared Nuplane store/lifetime protection |
-| Theme store, sources and material assets | `Elsa.Studio.Hosting.Themes` |
 | Console capture/server integration | Existing `Elsa.Studio.ConsoleStream` public helpers, composed at the application root |
 | Distribution module list, root composition and application settings | Your application; the reference Web retains only Program and its module-selection class |
 
-The [20-file disposition](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md#complete-web-file-disposition) is the detailed source-linked record. Shell middleware resolution caching remains disabled because its host/path/method key omits endpoint/generation identity; this is a correctness boundary, not a throughput claim. Public unsealed/virtual theme feature types are intentional extension surface; private atomic writers remain package-local rather than introducing a general public helper.
+The [20-file disposition](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md#complete-web-file-disposition) is the detailed source-linked record. Shell middleware resolution caching remains disabled because its host/path/method key omits endpoint/generation identity; this is a correctness boundary, not a throughput claim.
 
 ## Evidence and supported limits
 
-The [program ledger](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/studio-hosting-package-reuse.md) links M0–M3 accepted decisions, reviewed source delivery, actual candidates and resulting-main checks. The [qualification tools](../../tools/studio/README.md) describe the complete archive/consumer/security/theme/native/lifecycle controls and retained evidence. The [reports index](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/README.md) routes to the original hosting-reuse, browser-delivery, store and contract reports.
+The [program ledger](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/studio-hosting-package-reuse.md) links M0–M3 accepted decisions, reviewed source delivery, actual candidates and resulting-main checks. The [qualification tools](../../tools/studio/README.md) describe the complete archive/consumer/security/native/lifecycle controls and retained evidence. The [reports index](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/README.md) routes to the original hosting-reuse, browser-delivery, store and contract reports.
 
 A passing basic sample does not stand in for optional/native qualification. Failed controls stay failed with separate recognition; quarantined tests, explicit skips, superseded runs and unsupported source/store profiles remain visible in receipts. No remote release, deployed backend behavior, automatic enrollment/pruning, arbitrary-filesystem safety or performance measurement is inferred.

@@ -1,6 +1,5 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Integrations.Connectors.Slack.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
