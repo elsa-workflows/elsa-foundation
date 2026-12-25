@@ -11743,11 +11743,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Http.JavaScript",
-          "path": "extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Http",
           "path": "extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj"
         },
@@ -26503,13 +26498,7 @@
       "packable": true,
       "package_id": "Elsa.Http.Core",
       "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
-        }
-      ]
+      "edges": []
     },
     {
       "path": "extensions/Http/src/Elsa.Http/Elsa.Http.csproj",
@@ -26530,16 +26519,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Caching.Core",
-          "path": "essentials/src/Caching/Core/Elsa.Caching.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Primitives",
-          "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Serialization.Core",
           "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
@@ -26560,11 +26539,6 @@
         },
         {
           "type": "external",
-          "id": "Microsoft.Extensions.Http",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
           "id": "Microsoft.Extensions.Logging.Abstractions",
           "version": "10.0.12"
         },
@@ -26577,80 +26551,6 @@
           "type": "pinned-transitive",
           "id": "ValenceWorks.MinimalEndpoints",
           "version": "1.0.0"
-        }
-      ]
-    },
-    {
-      "path": "extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj",
-      "name": "Elsa.Http.JavaScript",
-      "kind": "source",
-      "domain": "Elsa.Http",
-      "sub_domain": "JavaScript",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Http.JavaScript",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "essentials/src/Events/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Expressions.JavaScript.Core",
-          "path": "essentials/src/Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Expressions.JavaScript.Rendering.Core",
-          "path": "essentials/src/Expressions/JavaScript/Rendering/Core/Elsa.Expressions.JavaScript.Rendering.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Http.Core",
-          "path": "extensions/Http/src/Core/Elsa.Http.Core.csproj"
-        },
-        {
-          "type": "external",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "Elsa.Specifications.PackageManifest.Generator",
-          "version": "0.0.2"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Caching.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Configuration.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
         }
       ]
     },
@@ -26847,11 +26747,6 @@
         {
           "type": "external",
           "id": "Microsoft.AspNetCore.TestHost",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Caching.Memory",
           "version": "10.0.10"
         },
         {
@@ -31329,11 +31224,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Http.JavaScript",
-          "path": "extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Http",
           "path": "extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj"
         },
@@ -31990,11 +31880,6 @@
           "type": "internal",
           "id": "Elsa.Http",
           "path": "extensions/Http/src/Elsa.Http/Elsa.Http.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Http.JavaScript",
-          "path": "extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj"
         },
         {
           "type": "internal",
