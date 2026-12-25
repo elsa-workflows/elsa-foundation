@@ -1,6 +1,5 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
 using Elsa.Testing;
+using Elsa.Weaver.Core.Turns;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Weaver.Tests;

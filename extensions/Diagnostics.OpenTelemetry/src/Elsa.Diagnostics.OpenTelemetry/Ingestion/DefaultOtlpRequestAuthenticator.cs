@@ -1,4 +1,4 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 

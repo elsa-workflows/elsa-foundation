@@ -1,8 +1,12 @@
 using System.Text.Json;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
 using Elsa.Weaver.Api;
-using Elsa.Weaver.Api.Models;
+using Elsa.Weaver.Context;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.Tools;
 
 namespace Elsa.Weaver.Tests;
 

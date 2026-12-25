@@ -1,17 +1,12 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
 using System.Text;
-using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
-using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Etl.Runtime;
 using Elsa.Etl.Runtime.Hosting;
-using Elsa.Etl.Runtime.Http;
 using Elsa.Etl.Tests.Support;
 using Elsa.Persistence.EntityFramework;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 

@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 
 namespace Elsa.Studio.Dashboard.Management.Query;
 

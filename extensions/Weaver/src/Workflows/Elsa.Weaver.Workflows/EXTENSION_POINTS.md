@@ -190,7 +190,7 @@ says so.
   its `slot`; the root's path is empty. The addresses are bounded to 24 KiB, and `addressesTruncated` says when some were
   left out.
 - **Size.** Two bounds apply: this module's 64 KiB on the content the editor sends, and the host's 32 KiB on each
-  attachment's serialized admitted projection (`WeaverContextServices`: `JsonSerializer.Serialize(content).Length`), which
+  attachment's serialized admitted projection (`DefaultWeaverContextCollector`: `JsonSerializer.Serialize(content).Length`), which
   is the effective one. Studio's single snapshot builder (`buildWorkflowSnapshotContent`) estimates the host's measure of
   the admitted projection (`admittedSnapshotLength`: admitted fields only, the default encoder's escapes, the stamped
   interpretation) and, while it exceeds 32 KiB less 256 characters, leaves out the property context, then the diagnostics

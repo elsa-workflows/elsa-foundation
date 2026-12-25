@@ -1,8 +1,6 @@
 using CShells.Features;
 using Elsa.Weaver.Anthropic;
-using Elsa.Weaver.Anthropic.Services;
 using Elsa.Weaver.GitHubCopilot;
-using Elsa.Weaver.GitHubCopilot.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

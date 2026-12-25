@@ -1,4 +1,4 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
+using Elsa.Diagnostics.OpenTelemetry.Core.Ingestion;
 using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Ingestion;

@@ -1,9 +1,7 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Exceptions;
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
-using Elsa.Diagnostics.StructuredLogs.Core.Options;
-using Elsa.Diagnostics.Persistence.Extensions;
+using Elsa.Diagnostics.Persistence;
 using Elsa.Diagnostics.Persistence.Observability;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Elsa.Diagnostics.StructuredLogs.Storage;
 using Elsa.Diagnostics.StructuredLogs;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities;

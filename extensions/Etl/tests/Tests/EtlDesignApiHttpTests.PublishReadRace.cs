@@ -1,7 +1,7 @@
 using System.Net;
 using Elsa.Etl.Core;
 using Elsa.Etl.Design;
-using Elsa.Etl.Design.Api.Models;
+using Elsa.Etl.Design.Api;
 using Elsa.Etl.Design.Stores;
 using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;

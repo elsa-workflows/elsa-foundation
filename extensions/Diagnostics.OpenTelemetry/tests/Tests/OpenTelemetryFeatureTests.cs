@@ -1,8 +1,9 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Contracts;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
-using Elsa.Diagnostics.OpenTelemetry.Endpoints;
-using Elsa.Diagnostics.OpenTelemetry.Extensions;
+using Elsa.Diagnostics.OpenTelemetry.Api;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Ingestion;
+using Elsa.Diagnostics.OpenTelemetry.Core.Live;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
+using Elsa.Diagnostics.OpenTelemetry.Core.Storage;
 using Elsa.Diagnostics.OpenTelemetry.Ingestion;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -96,16 +97,16 @@ public sealed class OpenTelemetryFeatureTests
     private sealed class FirstContributor : IOpenTelemetryIngestionContributor
     {
         public ValueTask ContributeAsync(
-            Core.Models.OpenTelemetryBatch redactedBatch,
-            Core.Models.OpenTelemetryIngestionContext ingestionContext,
+            OpenTelemetryBatch redactedBatch,
+            OpenTelemetryIngestionContext ingestionContext,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
     }
 
     private sealed class SecondContributor : IOpenTelemetryIngestionContributor
     {
         public ValueTask ContributeAsync(
-            Core.Models.OpenTelemetryBatch redactedBatch,
-            Core.Models.OpenTelemetryIngestionContext ingestionContext,
+            OpenTelemetryBatch redactedBatch,
+            OpenTelemetryIngestionContext ingestionContext,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
     }
 

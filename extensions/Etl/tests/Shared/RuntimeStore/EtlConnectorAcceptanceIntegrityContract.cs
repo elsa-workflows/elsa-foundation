@@ -1,5 +1,4 @@
 using Elsa.Etl.Core.Runtime;
-using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Etl.Tests;

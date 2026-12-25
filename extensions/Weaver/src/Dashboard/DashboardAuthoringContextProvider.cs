@@ -1,10 +1,8 @@
 using System.Text.Json;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Authoring;
-using Elsa.Studio.Dashboard.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Models;
 using Elsa.Studio.Dashboard.Core.Resources;
+using Elsa.Weaver.Core.Context;
 
 namespace Elsa.Weaver.Dashboard;
 
@@ -122,7 +120,7 @@ internal sealed class DashboardAuthoringContextProvider(IDashboardAuthoringServi
             return new(contexts, []);
         }
         catch (DashboardResourceException error) { return Refused("dashboards.disclosure." + error.Code, "Current Dashboard disclosure authority could not be established.", error.Code is "unavailable" or "schemaIncompatible"); }
-        catch (Elsa.Studio.Dashboard.Core.Exceptions.DashboardQueryException)
+        catch (Elsa.Studio.Dashboard.Core.Query.DashboardQueryException)
         { return Refused("dashboards.disclosure.source_unavailable", "Current dataset support could not be established.", true); }
         catch (JsonException) { return Refused("dashboards.disclosure.invalid", "The retained Dashboard proposal is malformed."); }
     }

@@ -1,6 +1,4 @@
-using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
-using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Etl.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -4,10 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Acme.Processing.Core;
-using Elsa.Studio.Dashboard.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Events;
-using Elsa.Studio.Dashboard.Core.Exceptions;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 
 namespace Acme.Processing;
 

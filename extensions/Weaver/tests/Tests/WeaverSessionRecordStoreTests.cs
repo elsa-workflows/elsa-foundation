@@ -1,6 +1,13 @@
 using System.Text.Json;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
+using Elsa.Weaver.Storage;
+using Elsa.Weaver.Tools;
 
 namespace Elsa.Weaver.Tests;
 
@@ -103,7 +110,7 @@ public sealed class WeaverSessionRecordStoreTests
         var session = Session("session-1");
         var fence = (await store.CreateAsync(new(session), Owner)).Fence!;
         var proposal = Proposal(session.Id, "proposal-1", WeaverActionProposalStatus.AwaitingApproval);
-        var paused = new Core.Contracts.WeaverPausedTurn(session.Id, "turn-1", proposal.Id, "call-1", "tool", [], 1);
+        var paused = new WeaverPausedTurn(session.Id, "turn-1", proposal.Id, "call-1", "tool", [], 1);
 
         Assert.True((await store.WriteAsync(new(session.Id, fence) { Proposals = [new(proposal)], PausedTurn = new(paused) })).Succeeded);
         Assert.Equal(session.Id, await store.FindProposalSessionAsync(proposal.Id));

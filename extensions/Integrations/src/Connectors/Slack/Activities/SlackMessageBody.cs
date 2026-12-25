@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Integrations.Connectors.Slack.Models;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
