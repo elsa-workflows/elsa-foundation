@@ -7,7 +7,7 @@ import type { PersistenceMode } from "../workflow-model/workflowTypes";
 
 const descriptions: Record<PersistenceMode, string> = {
   Durable: "Commits after every activity. After a crash the run resumes at the last completed activity.",
-  Balanced: "Commits on suspend, fault, completion, before an activity that is not safe to repeat, at the end of each pass and every N activities. After a crash, the activities since the last commit run again.",
+  Balanced: "Commits on suspend, fault, completion, at the end of each pass and every N activities. After a crash, the activities since the last commit run again.",
   Ephemeral: "Keeps the run in memory. A run that finishes there leaves no trace, and a crash loses it. A run that faults, runs an activity in the background, starts a child workflow, uses events or waits longer than a short time is saved, and its record stays. Not for workflows that start on a schedule or an event."
 };
 
