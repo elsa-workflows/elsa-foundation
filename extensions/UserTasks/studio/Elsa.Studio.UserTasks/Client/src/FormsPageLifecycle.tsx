@@ -166,7 +166,7 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
   openFromAddress.current = openDefinition;
   useStudioWorkspaceRetainedEffect(() => {
     if (formId && (identity?.canReadForms || identity?.canManageForms)) void openFromAddress.current(formId);
-  }, [formId, identity?.canReadForms, identity?.canManageForms]);
+  }, [formId, identity?.canReadForms, identity?.canManageForms], () => { if (formId && formError && !editing) void openFromAddress.current(formId); });
   const selectDefinition = (id: string) => { if (navigate) navigate(formsPath(id)); else void openDefinition(id); };
   const returningToCollection = useRef(false);
   const whenActive = useStudioWorkspaceWhenActive();

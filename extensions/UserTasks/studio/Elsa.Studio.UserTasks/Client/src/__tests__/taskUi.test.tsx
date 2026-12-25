@@ -408,14 +408,14 @@ describe("an open form in a workspace tab that goes to the background and return
   const definition = { tenantId: "tenant", id: form.id, latestPublished: { tenantId: "tenant", form, createdAt: "2026-11-20T00:00:00Z", createdBy: "alice" }, draft: null, revision: 1 };
   const name = () => [...container.querySelectorAll("label")].find(item => item.textContent?.startsWith("Name"))?.control as HTMLInputElement | undefined;
   const serve = async (path: string) => path.includes("identity") ? { ...identity, canManageForms: true, canReadForms: true } : path.includes("/purchase/definition") ? definition : { items: [definition] };
-  async function openForm(failure?: Error) {
+  async function openForm(fails?: (path: string) => boolean) {
     const get = vi.fn(serve);
-    if (failure) get.mockRejectedValue(failure);
+    if (fails) get.mockImplementation(async path => { if (fails(path)) throw new Error("Offline"); return serve(path); });
     const context = api(get), navigate = vi.fn();
     let visible = true;
     const show = (active: boolean) => act(() => { visible = active; root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "form", active, location: "/forms", isActive: () => visible, markPendingWork() {}, setTitle() {} }}><FormLifecyclePage api={context} formId="purchase" navigate={navigate} /></StudioWorkspaceTabProvider></Activity>); });
     await show(true);
-    if (failure) return { context, get, navigate, show };
+    if (fails) return { context, get, navigate, show };
     await vi.waitFor(() => expect(name()?.value).toBe(form.name));
     await input(name()!, "Purchase approval");
     return { context, get, navigate, show };
@@ -427,8 +427,8 @@ describe("an open form in a workspace tab that goes to the background and return
     expect(name()?.value).toBe("Purchase approval");
   });
 
-  it("tries again on return when the form could not be loaded", async () => {
-    const { get, show } = await openForm(new Error("Offline"));
+  it.each(["every request", "only the form"])("tries again on return when %s failed", async failing => {
+    const { get, show } = await openForm(path => failing === "every request" || path.includes("/purchase/definition"));
     await vi.waitFor(() => expect(container.textContent).toContain("Form unavailable"));
     await show(false); get.mockImplementation(serve); await show(true);
     await vi.waitFor(() => expect(name()?.value).toBe(form.name));
