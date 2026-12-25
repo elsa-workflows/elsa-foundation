@@ -66,7 +66,7 @@ export function StudioDetailPage({
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
       actions={status || actions ? <>{status}{actions}</> : undefined}
       refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh: reload, refreshing: loading, disabled: keepValues } : undefined} />
-    {notice ? <div ref={noticeRef} tabIndex={-1}>{notice}</div> : null}
+    {notice ? <div ref={noticeRef} className="studio-page-notice" tabIndex={-1}>{notice}</div> : null}
     {ready && error ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}
     {!ready && !error ? <SkeletonRows label={`Loading ${subject}`} /> : null}

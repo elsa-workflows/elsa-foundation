@@ -145,7 +145,7 @@ export function StudioCollectionPage<T>({
       {selection.actions(chosen)}
       <StudioButton variant="ghost" onClick={() => selection.onChange(new Set())}>Clear selection</StudioButton>
     </div> : null}
-    {notice ? <div ref={noticeRef} tabIndex={-1}>{notice}</div> : null}
+    {notice ? <div ref={noticeRef} className="studio-page-notice" tabIndex={-1}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div className="studio-collection-body" data-aside={aside ? "" : undefined}>
       {aside ? <CollectionAside {...aside} /> : null}
