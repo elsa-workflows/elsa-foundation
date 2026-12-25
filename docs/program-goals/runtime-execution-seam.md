@@ -7,7 +7,6 @@ Area: Workflows Runtime architecture.
 
 ## Open follow-up
 
-`Elsa.Workflows.Runtime.JavaScript` references `Elsa.Workflows.Design.Core`, the one allow-listed exception to the
-Design/Runtime seam ([constitution](../../.specify/memory/constitution.md), MD-2). Remove it when ownership of the
-JavaScript function declarations is settled; the guard entry is `DeferredRuntimeDesignReferences` in
-`ArchitectureGuardTests`.
+`Elsa.Workflows.Runtime.JavaScript` no longer references `Elsa.Workflows.Design.Core`, but the allow-list entry for that
+exception to the Design/Runtime seam remains. Remove the entry (`DeferredRuntimeDesignReferences` in
+`ArchitectureGuardTests`) and the exception in the [constitution](../../.specify/memory/constitution.md) (MD-2).

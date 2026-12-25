@@ -26,11 +26,11 @@ Choose **Persistence mode** in the workflow's settings in Studio, or set it in t
 }
 ```
 
-A workflow that sets no mode runs `Balanced`. The choice is part of the published workflow: changing it takes a new published version.
+A workflow that sets no mode uses the host's default, which is `Balanced` unless the host changes it in code. The choice is part of the published workflow: changing it takes a new published version.
 
 ## Where Ephemeral does not apply
 
-Runs started by an HTTP request, a schedule or a published event use `Balanced` when the workflow asks for `Ephemeral`.
+Runs started by an HTTP request or a schedule use `Balanced` when the workflow asks for `Ephemeral`. A workflow started by a published event must use `Balanced` or `Durable`: publishing it as `Ephemeral` fails.
 
 ---
 
