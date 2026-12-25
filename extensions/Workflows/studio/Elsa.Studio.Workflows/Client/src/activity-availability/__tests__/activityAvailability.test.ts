@@ -214,7 +214,10 @@ describe("catalog details", () => {
   });
 
   it("keeps the newest version of each activity", () => {
-    const newest = newestVersionByTypeKey(["1.2.0", "1.10.0", "1.10.0-rc.1", "1.9.0"].map(version => ({ ...writeLine, version })));
-    expect([...newest.values()].map(item => item.version)).toEqual(["1.10.0"]);
+    const versions = ["1.2.0", "1.10.0", "1.10.0-rc.1", "1.10.0-01", "1.9.0"];
+    for (const order of [versions, [...versions].reverse()]) {
+      const newest = newestVersionByTypeKey(order.map(version => ({ ...writeLine, version })));
+      expect([...newest.values()].map(item => item.version)).toEqual(["1.10.0"]);
+    }
   });
 });

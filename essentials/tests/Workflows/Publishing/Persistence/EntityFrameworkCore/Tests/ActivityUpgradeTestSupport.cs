@@ -149,7 +149,6 @@ internal sealed class ActivityUpgradeScope : IAsyncDisposable
         new ActivityTemplateDependencyDiscovererRegistry([new TestDependencyDiscoverer()]),
         new LeafStructureService(),
         PrivilegedDesign,
-        new UnreadableUsageOwners(),
         new SequentialIdentities("rebuild"),
         TimeProvider.System,
         NullLogger<EfActivityDependencyProjectionUpdater>.Instance);
@@ -207,8 +206,7 @@ internal static class ActivityUpgradeFixtures
         ActivityDefinitionVersionLifecycle lifecycle,
         string? tenantId = Tenant,
         string definitionId = DependencyDefinitionId,
-        string? sourceDraftId = null,
-        int directDependencyCount = 0) => new()
+        string? sourceDraftId = null) => new()
     {
         Id = versionId,
         TenantId = tenantId,
@@ -224,7 +222,7 @@ internal static class ActivityUpgradeFixtures
         TemplateHash = $"hash-{versionId}",
         SourceReferenceId = $"source-{versionId}",
         ProviderFingerprint = "provider",
-        DirectDependencyCount = directDependencyCount,
+        DirectDependencyCount = 0,
         ClosedTemplateCount = 1,
         RuntimeRequirements = [],
         ResumeTargetCount = 0,

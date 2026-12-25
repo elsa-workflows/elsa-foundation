@@ -87,7 +87,6 @@ public static class PublishingEntityFrameworkCoreRegistration
         services.AddScoped<IActivityUpgradeDiscoverySource>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
         services.AddScoped<IActivityUpgradePlanMutationStore>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
         services.AddScoped<IActivityUpgradePublishedDraftResolver>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
-        services.AddSingleton<UnreadableUsageOwners>();
         services.AddScoped(provider => new EfActivityDependencyProjectionUpdater(
             RequiredContext<ActivitiesDesignDbContext>(provider, "Activities Design"),
             RequiredContext<WorkflowsDesignDbContext>(provider, "Workflows Design"),
@@ -96,7 +95,6 @@ public static class PublishingEntityFrameworkCoreRegistration
             provider.GetRequiredService<IActivityTemplateDependencyDiscovererRegistry>(),
             provider.GetRequiredService<IActivityStructureService>(),
             provider.GetRequiredService<IActivityDependencyProjectionRebuilder>(),
-            provider.GetRequiredService<UnreadableUsageOwners>(),
             provider.GetRequiredService<IIdentityGenerator>(),
             provider.GetService<TimeProvider>() ?? TimeProvider.System,
             provider.GetRequiredService<ILogger<EfActivityDependencyProjectionUpdater>>()));

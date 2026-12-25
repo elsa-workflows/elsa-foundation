@@ -42,7 +42,6 @@ internal sealed class EfActivityDependencyProjectionUpdater(
     IActivityTemplateDependencyDiscovererRegistry discoverers,
     IActivityStructureService structureService,
     IActivityDependencyProjectionRebuilder rebuilder,
-    UnreadableUsageOwners unreadable,
     IIdentityGenerator identityGenerator,
     TimeProvider timeProvider,
     ILogger<EfActivityDependencyProjectionUpdater> logger)
@@ -70,15 +69,17 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         {
             var current = await activitiesDb.ActivityDependencyProjections.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Id == ActivityDependencyProjectionState.CurrentId, cancellationToken);
-            var failed = new HashSet<(string Kind, string Id, string? TenantId)>();
-            var next = await ReadAsync(current, everything || current is null, failed, cancellationToken);
+            var next = await ReadAsync(current, everything || current is null, cancellationToken);
+            if (next is null)
+                return;
             try
             {
-                if (next is not null)
-                    await rebuilder.RebuildAsync(next, cancellationToken);
-                // Not before the view is stored: what was read again is only in there from now on.
-                unreadable.Replace(failed);
-                return;
+                await rebuilder.RebuildAsync(next, cancellationToken);
+                if (current is not null)
+                    return;
+                // An activity that was published meanwhile found no view to add its rows to, so read everything once more.
+                everything = true;
+                attempt = 0;
             }
             // A publication, an upgrade or another host wrote the row after it was read here.
             catch (Exception exception) when (attempt < MaximumAttempts &&
@@ -101,20 +102,16 @@ internal sealed class EfActivityDependencyProjectionUpdater(
     private async Task<ActivityDependencyProjectionRebuild?> ReadAsync(
         ActivityDependencyProjectionState? current,
         bool everything,
-        HashSet<(string Kind, string Id, string? TenantId)> failed,
         CancellationToken cancellationToken)
     {
         var startedAt = timeProvider.GetUtcNow();
         var known = (current?.Items ?? []).ToLookup(x => OwnerKey(x.Owner));
-        var items = everything ? [] : current!.Items.Where(x => x.Owner.Kind == "ActivityVersion").ToList();
-        // A publication writes its own rows, unless the first view was still being made at that moment.
-        var published = everything
-            ? await activitiesDb.ActivityDependencyEdges.AsNoTracking().ToListAsync(cancellationToken)
-            : await ListEdgesWithoutRowsAsync(known, cancellationToken);
-        foreach (var edge in published)
-            items.Add(await ReadEdgeAsync(edge, cancellationToken));
+        // A publication writes its own rows, so only a full rebuild reads them again.
+        var items = everything
+            ? await ReadActivityVersionsAsync(cancellationToken)
+            : current!.Items.Where(x => x.Owner.Kind == "ActivityVersion").ToList();
         var owners = await ListOwnersAsync(cancellationToken);
-        var changed = everything || published.Count > 0 || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
+        var changed = everything || known.Any(x => x.Key.Kind != "ActivityVersion" && !owners.ContainsKey(x.Key));
 
         foreach (var (key, owner) in owners)
         {
@@ -122,7 +119,7 @@ internal sealed class EfActivityDependencyProjectionUpdater(
             // The view has no rows for an owner that used no activity, so only its time tells whether it changed.
             var isCurrent = before.Length > 0
                 ? before[0].Owner.Revision == owner.Reference.Revision
-                : owner.ModifiedAt < current?.AsOf - Overlap && !unreadable.Contains(key);
+                : owner.ModifiedAt < current?.AsOf - Overlap;
             if (!everything && isCurrent)
             {
                 items.AddRange(before);
@@ -131,8 +128,6 @@ internal sealed class EfActivityDependencyProjectionUpdater(
 
             var after = await ReadOwnerAsync(owner.Reference, cancellationToken);
             changed |= after is not null && before.Length + after.Count > 0;
-            if (after is null && before.Length == 0)
-                failed.Add(key);
             items.AddRange(after ?? before);
         }
 
@@ -161,38 +156,25 @@ internal sealed class EfActivityDependencyProjectionUpdater(
         return owners.ToDictionary(x => OwnerKey(x.Reference));
     }
 
-    private async Task<List<ActivityDependencyEdge>> ListEdgesWithoutRowsAsync(
-        ILookup<(string Kind, string Id, string? TenantId), ActivityDependencyItem> known,
-        CancellationToken cancellationToken)
+    private async Task<List<ActivityDependencyItem>> ReadActivityVersionsAsync(CancellationToken cancellationToken)
     {
-        var missing = (await activitiesDb.ActivityDefinitionVersionPublications.AsNoTracking()
-                .Where(x => x.DirectDependencyCount > 0)
-                .Select(x => new { x.DefinitionVersionId, x.TenantId })
-                .ToListAsync(cancellationToken))
-            .Where(x => !known.Contains(("ActivityVersion", x.DefinitionVersionId, x.TenantId)))
-            .ToArray();
-        var edges = new List<ActivityDependencyEdge>();
-        foreach (var version in missing)
-            edges.AddRange(await EfActivityUpgradeScope
-                .ByReference(activitiesDb.ActivityDependencyEdges.AsNoTracking(), nameof(ActivityDependencyEdge.OwnerVersionId), version.DefinitionVersionId)
-                .Where(x => x.TenantId == version.TenantId)
-                .ToListAsync(cancellationToken));
-        return edges;
-    }
+        var items = new List<ActivityDependencyItem>();
+        foreach (var edge in await activitiesDb.ActivityDependencyEdges.AsNoTracking().ToListAsync(cancellationToken))
+        {
+            var owner = await RequiredPublicationAsync(edge.TenantId, edge.OwnerVersionId, cancellationToken);
+            var dependency = await RequiredPublicationAsync(edge.TenantId, edge.DependencyVersionId, cancellationToken);
+            items.Add(new(
+                edge.Id,
+                owner,
+                dependency,
+                new(edge.OccurrenceId, edge.NodeOrigin.ToArray()),
+                true,
+                1,
+                [owner, dependency],
+                edge.MemberUsage.ToArray()));
+        }
 
-    private async Task<ActivityDependencyItem> ReadEdgeAsync(ActivityDependencyEdge edge, CancellationToken cancellationToken)
-    {
-        var owner = await RequiredPublicationAsync(edge.TenantId, edge.OwnerVersionId, cancellationToken);
-        var dependency = await RequiredPublicationAsync(edge.TenantId, edge.DependencyVersionId, cancellationToken);
-        return new(
-            edge.Id,
-            owner,
-            dependency,
-            new(edge.OccurrenceId, edge.NodeOrigin.ToArray()),
-            true,
-            1,
-            [owner, dependency],
-            edge.MemberUsage.ToArray());
+        return items;
     }
 
     /// <summary>
