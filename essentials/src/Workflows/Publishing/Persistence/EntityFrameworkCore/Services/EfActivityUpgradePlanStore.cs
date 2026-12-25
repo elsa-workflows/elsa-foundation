@@ -739,7 +739,11 @@ public sealed class EfActivityUpgradePlanStore(
             plan.PredecessorPlanId), cancellationToken);
         // An applied stage takes its owner out of discovery, and with it everything that reached a replaced version
         // only through that owner. The loop above has checked those, so only a reference that is new or that moved counts.
-        var hasAppliedStages = plan.AppliedDrafts is { Count: > 0 };
+        var appliedDrafts = plan.AppliedDrafts ?? [];
+        var hasAppliedStages = appliedDrafts.Count > 0;
+        // A published version still uses what its new draft no longer does, and the usage information has that again
+        // once it is read from the version itself. The plan is done with that version.
+        var upgradedVersions = appliedDrafts.Where(x => x.Created).Select(x => x.SourceVersionId).ToHashSet(StringComparer.Ordinal);
         if (discovery.Diagnostics.Any(x =>
                 x.Severity == ActivityDiagnosticSeverity.Error &&
                 !(hasAppliedStages && x.Code == "activity.upgrade.root-not-affected")))
@@ -747,6 +751,7 @@ public sealed class EfActivityUpgradePlanStore(
         var expectedClosure = plan.Binding.SelectedClosure.ToDictionary(ReferenceKey, StringComparer.Ordinal);
         var currentClosure = discovery.Owners
             .SelectMany(owner => owner.DependencyPaths.SelectMany(path => path.Append(owner.Owner)))
+            .Where(x => x.VersionId is null || !upgradedVersions.Contains(x.VersionId))
             .DistinctBy(ReferenceKey, StringComparer.Ordinal)
             .ToArray();
         if (!hasAppliedStages && currentClosure.Length != expectedClosure.Count ||

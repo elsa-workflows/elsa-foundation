@@ -424,6 +424,53 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         Assert.Equal("activity.upgrade.stale-plan", failure.ErrorCode);
     }
 
+    /// <summary>
+    /// The usage information can get back what a published version uses after a step made a draft of that version.
+    /// </summary>
+    [Theory]
+    [InlineData("ActivityVersion", true)]
+    [InlineData("WorkflowVersion", true)]
+    [InlineData("WorkflowVersion", false)]
+    public async Task The_next_step_still_applies_when_the_usage_information_was_read_again_in_between(string kind, bool everything)
+    {
+        await ActivityUpgradeSeed.PublishedChainAsync(database.Contexts);
+        await using (var activities = database.Activities())
+        {
+            foreach (var (owner, dependency) in new[] { ("b-v1", OldVersionId), ("a-v1", "b-v1") })
+                activities.ActivityDependencyEdges.Add(new() { Id = $"edge-{owner}", TenantId = Tenant, OwnerVersionId = owner, DependencyVersionId = dependency, OccurrenceId = "root", OwnerTemplateHash = "hash", DependencyTemplateHash = "hash" });
+            await activities.SaveChangesAsync();
+        }
+        await using (var workflows = database.Workflows())
+        {
+            workflows.Versions.Add(new(WorkflowDefinitionId, "1.0.0", payloads.Serialize(WorkflowState(OldVersionId)))
+            {
+                Id = "w-v1", TenantId = Tenant, CreatedAt = TimeProvider.System.GetUtcNow()
+            });
+            await workflows.SaveChangesAsync();
+        }
+        await using var scope = Scope();
+        await scope.Updater.RebuildAsync();
+        var published = kind == "ActivityVersion" ? "b-v1" : "w-v1";
+        var plan = await Planner(scope).PlanAsync(new(
+            [new(OldVersionId, NewVersionId)],
+            [new(kind, published), new("ActivityDraft", ActivityDraftId)],
+            true,
+            true,
+            Tenant,
+            "access"));
+        var first = plan.Steps.Single(x => x.Target.SourceVersionId == published).StageId!;
+        var second = plan.Steps.Single(x => x.Target.DraftId == ActivityDraftId).StageId!;
+        await scope.Applier(new FrozenTimeProvider(Now.AddMinutes(1))).ApplyAsync(new(plan.PlanId, first, "first"));
+        Assert.DoesNotContain((await ReadProjectionAsync()).Items, x => x.Owner.VersionId == published);
+
+        await using var next = Scope();
+        await (everything ? next.Updater.RebuildAsync() : next.Updater.RefreshAsync());
+        Assert.Contains((await ReadProjectionAsync()).Items, x => x.Owner.VersionId == published);
+        await next.Applier(new FrozenTimeProvider(Now.AddMinutes(2))).ApplyAsync(new(plan.PlanId, second, "second"));
+
+        Assert.Equal(3, (await ReadActivityDraftAsync()).Revision);
+    }
+
     [Fact]
     public async Task A_successor_plan_leaves_out_what_is_already_upgraded_and_keeps_replacing_the_original_version()
     {
