@@ -1,4 +1,4 @@
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 
@@ -13,12 +13,4 @@ internal sealed class ConnectionExpressionDescriptor : IExpressionDescriptor
     {
         ["UIHint"] = ConnectionInputUIHints.ConnectionPicker
     };
-}
-
-internal sealed class ConnectionExpressionDescriptorProvider : IExpressionDescriptorProvider
-{
-    public IEnumerable<IExpressionDescriptor> GetDescriptors()
-    {
-        yield return new ConnectionExpressionDescriptor();
-    }
 }

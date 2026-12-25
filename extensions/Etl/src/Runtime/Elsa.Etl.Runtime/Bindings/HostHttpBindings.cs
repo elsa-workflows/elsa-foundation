@@ -1,7 +1,10 @@
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime;

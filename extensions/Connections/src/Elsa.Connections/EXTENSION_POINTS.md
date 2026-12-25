@@ -54,7 +54,6 @@ Use `services.AddConnections()` to register defaults, then replace these service
   Metadata exposes both observations; legacy null incarnation/zero revision remains unknown, never
   a confirmed match.
 - `IConnectionGrantWriter` for compare-and-swap grant writes (expected secret version).
-- `IConnectionPublishTenantAccessor` — owned by `ConnectionsDesign` (principal tenant, then persistence scope).
 - `IAccessTokenSource` implementations, keyed by `Kind`, for named credentials
   (`Elsa:Credentials:<name>`). Cloud-vendor kinds belong in an extension package.
 
@@ -77,12 +76,37 @@ The built-in `http` connection type supports `api-key` (header or query), `basic
 `http` connection with that scheme requires the connector's `IAuthenticationSchemeProvider` and
 `IHttpRequestAuthenticator`. OAuth is not a second HTTP activity.
 
-## OAuth callback (phase 2 groundwork)
+## OAuth callback
 
-The API maps `GET /_elsa/connections/oauth/callback` and
-`POST /connections/{name}/oauth/authorize`. The redirect URI is
-`{PublicBaseUrl}/_elsa/connections/oauth/callback`. `PublicBaseUrl` is required; the API does not
+The redirect URI is `{PublicBaseUrl}/_elsa/connections/oauth/callback`. `PublicBaseUrl` is required; the API does not
 fall back to the request host. Token refresh writes the grant with compare-and-swap on the expected
 secret version (`IConnectionGrantWriter`). `HttpConnectionApplication`,
 `HttpConnectionRequestOptionKeys` and `HttpConnectionHostGuard` stay internal; authenticators use
 `HttpConnectionCredentials`.
+
+## REST API
+
+- `GET/POST /connections` list and create.
+- `GET /connections/descriptors` connection types and authentication schemes.
+- `POST /connections/picker` Studio picker.
+- `GET/PUT/DELETE /connections/{name}` metadata.
+- `POST /connections/{name}/revoke` and `/test`.
+- `GET /connections/{name}/oauth-redirect-uri` builds `{PublicBaseUrl}/_elsa/connections/oauth/callback`.
+- `POST /connections/{name}/oauth/authorize` starts an interactive authorization flow. Tenant-scoped
+  and guarded by `connections:manage`. Dispatches to `IOAuthAuthorizeBeginHandler`; unhandled when
+  no handler claims the request.
+- `GET /_elsa/connections/oauth/callback` (D2). Anonymous. Dispatches to `IOAuthCallbackHandler`;
+  unhandled when no handler claims the request.
+
+## API permissions
+
+`connections:manage`, `connections:bind-secret` and `connections:test`, contributed by `ConnectionsPermissionContributor`,
+guard administration: create, update, revoke, delete and the OAuth redirect URI need `connections:manage`, binding an
+existing secret or a named credential to a field also needs `connections:bind-secret`, and testing needs
+`connections:test`.
+
+The list, descriptors, picker and single-connection reads require `workflows/design:read`, which Workflow Design owns
+and contributes, or `connections:manage`, because whoever manages connections must see them. The Connections API does
+not reference the Workflow Design API, so it names that permission itself; an architecture test compares the name with
+the owner's declaration. Binding a connection in a workflow needs no Connections permission: it is authorized by
+`workflows/design:manage` on the Workflow Design routes that write drafts or versions, or promote drafts.
