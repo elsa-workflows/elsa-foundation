@@ -663,22 +663,23 @@ export function WorkflowPropertyRemoveCell({ label, disabled, onRemove }: { labe
 const EditorSection = WorkflowPropertySection;
 const RemoveCell = WorkflowPropertyRemoveCell;
 
-function RequiredCell({ checked, ariaLabel, onChange }: {
+function CheckboxCell({ checked, ariaLabel, title, onChange }: {
   checked: boolean;
   ariaLabel: string;
+  title?: string;
   onChange(value: boolean): void;
 }) {
   return (
-    <input type="checkbox" aria-label={ariaLabel} checked={checked} onChange={event => onChange(event.target.checked)} />
+    <input type="checkbox" aria-label={ariaLabel} title={title} checked={checked} onChange={event => onChange(event.target.checked)} />
   );
 }
 
 // Variables store defaults as ArgumentValue; workflow inputs store typed JSON literals. Outputs have
-// no default, and inputs alone carry the `isRequired` flag.
+// no default, and inputs alone carry the `isRequired` and `isSensitive` flags.
 interface ArgumentColumns {
   default: boolean;
   workflowInputDefault?: boolean;
-  required?: boolean;
+  inputFlags?: boolean;
 }
 
 // One row editor for all three collections. They share Name / Type / Collection-kind / Storage;
@@ -729,7 +730,7 @@ function ArgumentsEditor({
     patch
   });
 
-  const headers = ["Name", "Type", "Collection", ...(columns.default ? ["Default"] : []), "Storage", ...(columns.required ? ["Required"] : [])];
+  const headers = ["Name", "Type", "Collection", ...(columns.default ? ["Default"] : []), "Storage", ...(columns.inputFlags ? ["Required", "Sensitive"] : [])];
   const noun = namePrefix.toLowerCase();
 
   return (
@@ -837,15 +838,23 @@ function ArgumentsEditor({
               />
               {storageNote ? <span className="wf-properties-note" id={storageNoteId}>{storageNote}</span> : null}
             </td>
-            {columns.required ? (
+            {columns.inputFlags ? <>
               <td data-label="Required">
-                <RequiredCell
+                <CheckboxCell
                   ariaLabel={`${namePrefix} required`}
                   checked={item.isRequired === true}
                   onChange={value => update(index, { isRequired: value })}
                 />
               </td>
-            ) : null}
+              <td data-label="Sensitive">
+                <CheckboxCell
+                  ariaLabel={`${namePrefix} sensitive`}
+                  title="Runs never record this input, and run details hide it. A workflow output that you copy it to is still shown."
+                  checked={item.isSensitive === true}
+                  onChange={value => update(index, { isSensitive: value })}
+                />
+              </td>
+            </> : null}
             <RemoveCell label={`Remove ${noun} ${name || index + 1}`} onRemove={() => remove(index)} />
           </tr>
         );
@@ -915,7 +924,7 @@ function InputsEditor({ items, typeOptions, storageOptions, storageOptionsStatus
       emptyLabel="No inputs defined."
       create={(name, alias) => createInput({ name, alias })}
       patch={(existing, next) => updateInput(existing as WorkflowInput, next)}
-      columns={{ default: true, workflowInputDefault: true, required: true }}
+      columns={{ default: true, workflowInputDefault: true, inputFlags: true }}
       onChange={onChange}
     />
   );

@@ -6960,6 +6960,7 @@ html[data-theme-material] .availability-search .wf-search {
 }
 
 .wf-conversion-toggle,
+.wf-sensitive-toggle,
 .wf-input-bindings-toggle {
   display: inline-flex;
   align-items: center;
@@ -6976,6 +6977,8 @@ html[data-theme-material] .availability-search .wf-search {
 
 .wf-conversion-toggle:hover,
 .wf-conversion-toggle:focus-visible,
+.wf-sensitive-toggle:hover,
+.wf-sensitive-toggle:focus-visible,
 .wf-input-bindings-toggle:hover,
 .wf-input-bindings-toggle:focus-visible {
   border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
@@ -6985,6 +6988,7 @@ html[data-theme-material] .availability-search .wf-search {
 }
 
 .wf-conversion-toggle.authored,
+.wf-sensitive-toggle.authored,
 .wf-input-bindings-toggle.authored {
   border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
   background: var(--wf-accent-soft);
@@ -7026,12 +7030,13 @@ html[data-theme-material] .availability-search .wf-search {
   vertical-align: middle;
 }
 
-.wf-conversion-toggle {
+.wf-conversion-toggle,
+.wf-sensitive-toggle {
   border-radius: var(--studio-radius);
   color: var(--studio-text-muted);
 }
 
-.studio-field-caption-actions > :is(.wf-conversion-toggle, .wf-choose-data-trigger) {
+:is(.studio-field-caption-actions, .wf-output-row-header-meta) > :is(.wf-conversion-toggle, .wf-sensitive-toggle, .wf-choose-data-trigger) {
   flex: none;
   inline-size: 22px;
   block-size: 22px;
@@ -7040,7 +7045,7 @@ html[data-theme-material] .availability-search .wf-search {
   padding: 0;
 }
 
-.studio-field-caption-actions > :is(.wf-conversion-toggle, .wf-choose-data-trigger) > svg {
+:is(.studio-field-caption-actions, .wf-output-row-header-meta) > :is(.wf-conversion-toggle, .wf-sensitive-toggle, .wf-choose-data-trigger) > svg {
   flex: none;
 }
 
@@ -7051,7 +7056,10 @@ html[data-theme-material] .availability-search .wf-search {
 
 .wf-conversion-toggle:hover,
 .wf-conversion-toggle:focus-visible,
-.wf-conversion-toggle.authored {
+.wf-sensitive-toggle:hover,
+.wf-sensitive-toggle:focus-visible,
+.wf-conversion-toggle.authored,
+.wf-sensitive-toggle.authored {
   border-color: var(--studio-focus);
   background: var(--studio-surface-muted);
   color: var(--studio-text);

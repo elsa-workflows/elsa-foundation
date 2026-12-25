@@ -29,7 +29,6 @@ internal sealed class RecordableValuePlan
         TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.ActivityUnit)),
         TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Runtime.Core.Models.ActivityUnit))
     ];
-    private const string WorkflowInput = "input";
     private const string WorkflowOutput = "output";
     private const string CorrelationId = "@correlation-id";
     private const string InstanceName = "@instance-name";
@@ -64,17 +63,22 @@ internal sealed class RecordableValuePlan
             if (variable.Policy.HidesValue() || variable.InitialBinding is { } initial && NativeExecutableMapper.RequiresProtectedValue(initial))
                 plan.WithholdVariable("", variableName(variable.Name));
         foreach (var input in executable.InputContract?.Inputs.Where(input => input.IsSensitive) ?? [])
-            plan.WithholdVariable("", MemberOf(WorkflowInput, input.Name));
+            plan.WithholdVariable("", MemberOf(NativeExecutableMapper.InputVariable, input.Name));
         foreach (var node in workflow.Nodes.Values) plan.WithholdDeclared(node);
         plan.UntilSettled(plan.FollowBack);
         plan.UntilSettled(plan.FollowForward);
-        // Last, so that it does not spread along the data flow as a secret does.
+        var sensitiveVariables = executable.WorkflowVariables.Select(variable => variableName(variable.Name))
+            .Where(variable => plan.IsVariableWithheld("", variable)).ToHashSet(StringComparer.Ordinal);
+        var sensitiveInputs = (executable.InputContract?.Inputs ?? []).Select(input => input.Name)
+            .Where(input => plan.IsVariableWithheld("", MemberOf(NativeExecutableMapper.InputVariable, input))).ToHashSet(StringComparer.Ordinal);
+        // Last, because such a value is not a secret: it does not spread along the data flow.
         plan.WithholdKeptElsewhere();
 
         return new(
             workflow.Nodes.Values.ToDictionary(node => node.Id, plan.Step, StringComparer.Ordinal),
             executable.WorkflowVariables.ToDictionary(variable => variableName(variable.Name), variable =>
-                new Native.RecordableValue(variable.VariableKey, variableName(variable.Name), plan.IsVariableWithheld("", variableName(variable.Name))), StringComparer.Ordinal));
+                new Native.RecordableValue(variable.VariableKey, variableName(variable.Name), plan.IsVariableWithheld("", variableName(variable.Name))), StringComparer.Ordinal),
+            sensitiveVariables, sensitiveInputs);
     }
 
     private void UntilSettled(Action<Native.Node> follow)
@@ -157,7 +161,7 @@ internal sealed class RecordableValuePlan
     private void WithholdKeptElsewhere()
     {
         foreach (var variable in _workflow.VariableStorage.Keys) WithholdVariable("", variable);
-        foreach (var input in _workflow.StoredInputs.Keys) WithholdVariable("", MemberOf(WorkflowInput, input));
+        foreach (var input in _workflow.StoredInputs.Keys) WithholdVariable("", MemberOf(NativeExecutableMapper.InputVariable, input));
         foreach (var node in _workflow.Nodes.Values)
         {
             foreach (var path in node.ResultStorage.Keys) WithholdResult(node.Id, path);

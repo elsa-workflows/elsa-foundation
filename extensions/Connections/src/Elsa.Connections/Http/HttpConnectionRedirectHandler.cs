@@ -1,5 +1,4 @@
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
 
 namespace Elsa.Connections.Http;
 

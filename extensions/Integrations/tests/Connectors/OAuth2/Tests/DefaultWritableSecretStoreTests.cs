@@ -1,5 +1,6 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Stores;

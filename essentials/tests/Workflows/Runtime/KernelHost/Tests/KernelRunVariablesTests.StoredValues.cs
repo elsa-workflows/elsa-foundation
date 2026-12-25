@@ -23,6 +23,13 @@ public sealed partial class KernelRunVariablesTests
         var ended = await BurstRun.StartAsync(Modes.Balanced, new()
             {
                 Drivers = [driver],
+                Input = new() { ["Code"] = Canary, ["Contract"] = "a contract", ["Name"] = "Ada" },
+                Inputs =
+                [
+                    new("Code", new("String"), true) { StorageDriverKey = memory },
+                    new("Contract", new("String"), true) { StorageDriverKey = RememberingStorageDriver.Key },
+                    new("Name", new("String"), true)
+                ],
                 OutputDrivers = new() { ["Empty"] = RememberingStorageDriver.Key, ["Receipt"] = RememberingStorageDriver.Key, ["Secret"] = memory }
             },
             Sequence("root",
@@ -44,6 +51,8 @@ public sealed partial class KernelRunVariablesTests
 
         Assert.Equal(["Blob=" + (driverFails ? "redacted:Storage driver 'Acme.BlobStorageDriver' cannot read the value." : "\"in the blob store\""),
             "Card=redacted:Memory-only values are not saved."], Describe(view));
+        Assert.Equal(["Code=redacted:Memory-only values are not saved.", "Contract=" + (driverFails ? "redacted:Storage driver 'Acme.BlobStorageDriver' cannot read the value." : "\"a contract\""),
+            "Name=\"Ada\""], Describe(view.Inputs!));
         Assert.Equal(["Empty=null", "Plain=1", "Receipt=" + (driverFails ? "The retained workflow output is unavailable." : "\"in the blob store\""),
             "Secret=Memory-only values are not saved."], Outputs(view));
         Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
@@ -53,16 +62,21 @@ public sealed partial class KernelRunVariablesTests
     public async Task Details_fetch_no_stored_value_for_a_reader_who_may_not_see_it()
     {
         var driver = new RememberingStorageDriver();
-        var ended = await BurstRun.StartAsync(Modes.Balanced, new() { Drivers = [driver] }, Sequence("root"),
+        var ended = await BurstRun.StartAsync(Modes.Balanced, new()
+            {
+                Drivers = [driver], Input = new() { ["Contract"] = Canary },
+                Inputs = [new("Contract", new("String"), true) { StorageDriverKey = RememberingStorageDriver.Key }]
+            }, Sequence("root"),
             StoredVariable(RememberingStorageDriver.Key, "blob", "Blob", Canary, "String"));
         using var shell = await ShellAsync(new Reads((Run("ended", ActorStatus.Finished, ended.Executable.Identity.ArtifactId, endedAt: 2_000), ended.Checkpoints[^1])),
             ended.Executable, values: false, driver);
 
         var view = await DetailsAsync(shell, "ended");
 
-        Assert.Single(driver.Stored);
+        Assert.Equal(2, driver.Stored.Count);
         Assert.Equal(0, driver.Fetches);
         Assert.Equal(["Blob=redacted:Caller is not authorized to inspect sensitive values."], Describe(view));
+        Assert.Equal(["Contract=redacted:Caller is not authorized to inspect sensitive values."], Describe(view.Inputs!));
     }
 
     private static string[] Outputs(WorkflowInstanceDetailsView view) => view.Outputs.OrderBy(output => output.Key, StringComparer.Ordinal)

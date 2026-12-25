@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Expressions.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -11,14 +13,24 @@ using Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-/// <summary>Reads the effective mode, the workflow variables and whether the run can have an incident from the same committed Native checkpoint.</summary>
-internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueStorageDriverRegistry drivers)
+/// <summary>Reads the effective mode, the workflow variables and inputs, and whether the run can have an incident from the same committed Native checkpoint.</summary>
+/// <remarks>
+/// A variable or input is sensitive here when its own declaration says so or a protected value flows through it. Neither is
+/// shown when the host can no longer work that out, for example because the workflow uses an activity that is not installed.
+/// </remarks>
+internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueStorageDriverRegistry drivers,
+    IActivityRegistry? activities = null)
 {
+    private static readonly RecordableValues NothingToProtect = new(new Dictionary<string, RecordableStep>(), new Dictionary<string, RecordableValue>(),
+        new HashSet<string>(), new HashSet<string>());
+
     /// <param name="HasNoIncident">
     /// The checkpoint shows that no step of the run raised an incident, so its journal need not be read for one. False
     /// when it may have one, or when the checkpoint could not be read.
     /// </param>
-    internal readonly record struct Result(PersistenceMode? Mode, VariableFrameState? Variables, bool HasNoIncident);
+    /// <param name="Inputs">The declared inputs in the order of the contract, which is by name.</param>
+    internal readonly record struct Result(PersistenceMode? Mode, VariableFrameState? Variables, bool HasNoIncident,
+        IReadOnlyList<KeyValuePair<string, ValueEnvelope>>? Inputs = null);
 
     /// <summary>
     /// The workflow outputs that a storage driver keeps, by name, as the run's last commit found them. An output whose driver
@@ -54,7 +66,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         }
     }
 
-    /// <param name="fetchesStoredValues">Whether to fetch the variables that a storage driver keeps. Without it they are only referred to.</param>
+    /// <param name="fetchesStoredValues">Whether to fetch the variables and inputs that a storage driver keeps. Without it they are only referred to.</param>
     internal async ValueTask<Result> ReadAsync(KernelRunReader.Run run, bool fetchesStoredValues, CancellationToken cancellationToken)
     {
         if (run.Header.Model != NativeExecutionModel.ModelKey) return default;
@@ -64,10 +76,40 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         if (executable is null && run.Header.Ephemeral) return default;
         if (executable is null) return new(ReadMode((await ReadStateAsync<CommittedMode>(run, cancellationToken)).State?.Mode), null, HasNoIncident: false);
         if (await ReadStateAsync<CommittedInspection>(run, cancellationToken) is not ({ } retained, var status)) return default;
-        var variables = retained.Variables is { } committed
-            ? await ProjectVariablesAsync(committed, retained.StoredValues, fetchesStoredValues, executable, run.State.WorkflowExecutionId, cancellationToken)
-            : null;
-        return new(ReadMode(retained.Mode), variables, HasNoIncident(executable, status, retained));
+
+        var mode = ReadMode(retained.Mode);
+        var hasNoIncident = HasNoIncident(executable, status, retained);
+        if (retained.Variables is not { } committed || ReadProtection(executable) is not { } protection) return new(mode, null, hasNoIncident);
+
+        var variables = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
+        foreach (var declaration in executable.WorkflowVariables)
+        {
+            var name = NativeExecutableMapper.NativeVariableName(declaration.Name);
+            variables[declaration.VariableKey] = await ProjectAsync(committed, name, Burst.WorkflowLocation, declaration.Type, protection.SensitiveVariables.Contains(name));
+        }
+
+        List<KeyValuePair<string, ValueEnvelope>>? inputs = executable.InputContract is null ? null : [];
+        var started = committed.GetValueOrDefault(NativeExecutableMapper.InputVariable) as JsonObject;
+        foreach (var declaration in executable.InputContract?.Inputs ?? [])
+            inputs!.Add(new(declaration.Name, await ProjectAsync(started, declaration.Name, Burst.InputLocation,
+                new(declaration.Type.Alias, declaration.Type.CollectionKind), protection.SensitiveInputs.Contains(declaration.Name))));
+
+        var id = run.State.WorkflowExecutionId;
+        return new(mode, new($"{id}:{VariableReference.WorkflowScopeId}", VariableReference.WorkflowScopeId, id, parentFrameId: null, VariableFrameKind.Root, variables),
+            hasNoIncident, inputs);
+
+        async ValueTask<ValueEnvelope> ProjectAsync(IDictionary<string, JsonNode?>? values, string name, string at, ValueTypeDescriptor type, bool isSensitive)
+        {
+            var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive);
+            if (retained.StoredValues?.GetValueOrDefault(at + name) is { } stored)
+                return fetchesStoredValues && !isSensitive && await DecodeAsync(run.State.WorkflowExecutionId, at + name, stored, cancellationToken) is { } decoded
+                    ? ValueEnvelope.Inline(type, decoded, policy)
+                    : ValueEnvelope.External(type, new(stored.Driver, at + name, ReadOnlyDictionary<string, string>.Empty), policy);
+            JsonNode? value = null;
+            return values?.TryGetValue(name, out value) != true ? ValueEnvelope.Absent(type, policy)
+                : value is null || value.GetValueKind() == JsonValueKind.Null ? ValueEnvelope.Null(type, policy)
+                : ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(value), policy);
+        }
     }
 
     private async ValueTask<(T? State, ActorStatus Status)> ReadStateAsync<T>(KernelRunReader.Run run, CancellationToken cancellationToken) where T : class
@@ -87,6 +129,20 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         {
             cancellationToken.ThrowIfCancellationRequested();
             return default;
+        }
+    }
+
+    private RecordableValues? ReadProtection(WorkflowExecutable executable)
+    {
+        // Studio follows a run by reading it every few seconds, so map the workflow only when it has something to show.
+        if (executable.WorkflowVariables.Count == 0 && executable.InputContract is not { Inputs.Count: > 0 }) return NothingToProtect;
+        try
+        {
+            return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All with { StorageDrivers = drivers.DriverKeys.ToHashSet() }, definition: null, activities).Recordable?.Value;
+        }
+        catch (NativeMappingRefusedException)
+        {
+            return null;
         }
     }
 
@@ -110,32 +166,6 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         _ => null
     };
 
-    private async ValueTask<VariableFrameState> ProjectVariablesAsync(Dictionary<string, JsonNode?> variables,
-        Dictionary<string, NativeValueEncoding>? storedValues, bool fetchesStoredValues, WorkflowExecutable executable, string workflowExecutionId,
-        CancellationToken cancellationToken)
-    {
-        var values = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
-        foreach (var declaration in executable.WorkflowVariables)
-        {
-            var name = NativeExecutableMapper.NativeVariableName(declaration.Name);
-            var location = Burst.WorkflowLocation + name;
-            if (storedValues?.GetValueOrDefault(location) is { } stored)
-            {
-                values[declaration.VariableKey] = fetchesStoredValues && await DecodeAsync(workflowExecutionId, location, stored, cancellationToken) is { } decoded
-                    ? ValueEnvelope.Inline(declaration.Type, decoded, declaration.Policy)
-                    : ValueEnvelope.External(declaration.Type, new(stored.Driver, location, ReadOnlyDictionary<string, string>.Empty), declaration.Policy);
-                continue;
-            }
-            values[declaration.VariableKey] = !variables.TryGetValue(name, out var value)
-                ? ValueEnvelope.Absent(declaration.Type, declaration.Policy)
-                : value is null || value.GetValueKind() == JsonValueKind.Null
-                    ? ValueEnvelope.Null(declaration.Type, declaration.Policy)
-                    : ValueEnvelope.Inline(declaration.Type, JsonSerializer.SerializeToElement(value), declaration.Policy);
-        }
-
-        return new VariableFrameState($"{workflowExecutionId}:{VariableReference.WorkflowScopeId}", VariableReference.WorkflowScopeId,
-            workflowExecutionId, parentFrameId: null, VariableFrameKind.Root, values);
-    }
     // Decode only the named fields. Published activity Test Runs and unheld artifacts need no variable payload.
     private sealed record CommittedMode(JsonElement Mode);
     private sealed record CommittedInspection(JsonElement Mode, Dictionary<string, JsonNode?>? Variables,

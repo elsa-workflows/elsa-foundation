@@ -56,7 +56,8 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
             {
                 ActivitiesDeferred = supportsTimeline,
-                Variables = ProjectVariables(run, committed.Variables, canInspectSensitive)
+                Variables = ProjectVariables(run, committed.Variables, canInspectSensitive),
+                Inputs = ProjectInputs(run, committed.Inputs, canInspectSensitive)
             };
     }
 
@@ -73,16 +74,26 @@ internal sealed class KernelWorkflowInstanceDetailsService(
     private const string MemoryOnly = "Memory-only values are not saved.";
 
     // Spec 1266: each declared workflow variable, by name, under the reader's rule.
-    private static IReadOnlyList<WorkflowVariableView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
+    private static IReadOnlyList<WorkflowValueView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
         frame is null || run.Executable is not { } executable
             ? null
             : executable.WorkflowVariables
                 .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
-                .Select(declaration => declaration.StorageDriverKey == WellKnownRuntimeDurableValueStorageDrivers.Memory
-                    ? new WorkflowVariableView(declaration.VariableKey, declaration.Name, null, null, true, MemoryOnly)
-                    : WorkflowVariableView.From(declaration.VariableKey, declaration.Name, frame.Values[declaration.VariableKey], canInspectSensitive))
+                .Select(declaration => ProjectValue(declaration.VariableKey, declaration.Name, declaration.StorageDriverKey,
+                    frame.Values[declaration.VariableKey], canInspectSensitive))
                 .ToArray();
+
+    private static IReadOnlyList<WorkflowValueView>? ProjectInputs(KernelRunReader.Run run, IReadOnlyList<KeyValuePair<string, ValueEnvelope>>? inputs, bool canInspectSensitive)
+    {
+        var declared = run.Executable?.InputContract?.Inputs.ToDictionary(input => input.Name, input => input.StorageDriverKey, StringComparer.Ordinal);
+        return inputs?.Select(input => ProjectValue(input.Key, input.Key, declared![input.Key], input.Value, canInspectSensitive)).ToArray();
+    }
+
+    private static WorkflowValueView ProjectValue(string key, string name, string? storageDriver, ValueEnvelope value, bool canInspectSensitive) =>
+        storageDriver == WellKnownRuntimeDurableValueStorageDrivers.Memory
+            ? new(key, name, null, null, true, MemoryOnly)
+            : WorkflowValueView.From(key, name, value, canInspectSensitive);
 
     private async ValueTask<IReadOnlyDictionary<string, WorkflowOutputView>> ProjectOutputsAsync(KernelRunReader.Run run, bool canInspectSensitive,
         CancellationToken cancellationToken)

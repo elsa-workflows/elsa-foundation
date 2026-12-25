@@ -1,4 +1,6 @@
-using Elsa.Connections.Core.Contracts;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.OAuth;
 using Elsa.Integrations.Sdk.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

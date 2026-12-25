@@ -4,8 +4,10 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Core.Models;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.Extensions.AI;
 

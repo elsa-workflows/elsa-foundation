@@ -1,0 +1,38 @@
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
+
+namespace Elsa.Connections.Credentials;
+
+internal sealed class SecretConnectionCredentialSource(ISecretValueResolver secretValueResolver) : IConnectionCredentialSource
+{
+    public string Kind => ConnectionCredentialSourceKinds.Secret;
+
+    public async ValueTask<SensitiveValue> ResolveAsync(ConnectionCredentialRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.SecretName))
+        {
+            throw new ConnectionUnavailableException(
+                request.ConnectionName,
+                ConnectionFaultCodes.Unavailable,
+                $"Connection '{request.ConnectionName}' field '{request.FieldName}' has no secret reference.");
+        }
+
+        var resolved = await secretValueResolver.ResolveAsync(
+            request.TenantId,
+            new SecretReference(request.SecretName),
+            cancellationToken);
+
+        if (!resolved.Succeeded || resolved.Value is null)
+        {
+            throw new ConnectionUnavailableException(
+                request.ConnectionName,
+                ConnectionFaultCodes.Unavailable,
+                $"Connection '{request.ConnectionName}' could not resolve secret field '{request.FieldName}'.");
+        }
+
+        return new SensitiveValue(resolved.Value);
+    }
+}

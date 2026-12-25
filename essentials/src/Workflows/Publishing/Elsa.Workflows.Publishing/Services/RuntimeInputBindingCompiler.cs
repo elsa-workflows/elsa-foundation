@@ -235,10 +235,15 @@ public sealed class RuntimeInputBindingCompiler(
 
     /// <summary>
     /// Compiles one native intrinsic input. Workflow publication and reusable graph bodies share this rule: the input's
-    /// declared policy applies, and conversion intent is forwarded only for whole result, variable and request reads.
+    /// declared policy applies with the author's sensitive mark, and conversion intent is forwarded only for whole result,
+    /// variable and request reads.
     /// </summary>
-    internal RuntimeInputBinding CompileIntrinsicInput(string nodeId, InputDefinition inputDefinition, ArgumentState state) =>
-        Compile(nodeId, inputDefinition, state.Value, ForwardsIntrinsicConversion(state.Value) ? state.Conversion : null);
+    internal RuntimeInputBinding CompileIntrinsicInput(string nodeId, InputDefinition inputDefinition, ArgumentState state)
+    {
+        StorageDriverChoice.RefuseOnArgument(state.StorageDriverType, InputRole(nodeId, inputDefinition.ReferenceKey));
+        return CompileBound(nodeId, inputDefinition, state.Value, EffectivePolicy(nodeId, inputDefinition, state),
+            ForwardsIntrinsicConversion(state.Value) ? state.Conversion : null);
+    }
 
     private static bool ForwardsIntrinsicConversion(ArgumentValue value) =>
         string.Equals(value.ExpressionType, ActivityResultExpressionType, StringComparison.OrdinalIgnoreCase) ||
@@ -548,11 +553,6 @@ public sealed class RuntimeInputBindingCompiler(
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentValue value) =>
         CompileBound(nodeId, inputDefinition, value, DeclaredPolicy(inputDefinition), conversion: null);
-
-    // Intrinsic inputs retain their existing declared policy. Forward whole-variable/request conversion intent without
-    // applying unrelated authored binding policy or changing conversion handling for other intrinsic source roles.
-    internal RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentValue value, AuthoredValueConversionRequest? conversion) =>
-        CompileBound(nodeId, inputDefinition, value, DeclaredPolicy(inputDefinition), conversion);
 
     /// <summary>
     /// The effective policy of an activity input: the default with the activity's

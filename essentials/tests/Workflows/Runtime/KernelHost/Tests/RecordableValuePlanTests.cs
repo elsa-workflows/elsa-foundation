@@ -95,6 +95,15 @@ public sealed class RecordableValuePlanTests
     }
 
     [Fact]
+    public void A_sensitive_value_that_a_reusable_activity_sets_as_its_output_is_withheld_from_its_caller()
+    {
+        var values = Plan(MappingStructureTests.Graph("approve", out _, outputPolicy: Sensitive), Variable("v-out", "out"));
+
+        Assert.Contains("result", Withheld(values.Steps["approve"].Outputs));
+        Assert.Equal(["v-out"], Withheld(values.Variables.Values));
+    }
+
+    [Fact]
     public void A_reusable_activity_withholds_a_value_on_both_sides_of_its_boundary()
     {
         // The body copies its input "amount" to the variable "total", and "total" to the outputs "result" and "echo".

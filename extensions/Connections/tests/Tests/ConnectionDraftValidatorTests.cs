@@ -1,13 +1,14 @@
 using System.Security.Claims;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Connections.Api.Features;
-using Elsa.Connections.Core.Contracts;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Persistence;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Design;
+using Elsa.Connections.Persistence;
 using Elsa.Expressions.Core.Models;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Design.Features;
-using Elsa.Connections.Design.Validators;
-using Elsa.Connections.Services;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Primitives.Models;
@@ -88,7 +89,7 @@ public sealed class ConnectionDraftValidatorTests
             new EmptyStructureService(),
             catalog,
             manager,
-            new NullConnectionPublishTenantAccessor());
+            new FixedConnectionPublishTenantAccessor(null));
         var blank = (await blankTenant.Validate(new FakeDraft(Node("ready-http")), CancellationToken.None)).ToArray();
         Assert.Contains(blank, error => error.Type == ConnectionDraftValidator.MissingType);
         Assert.Contains(blank, error => error.Message.Contains("tenant", StringComparison.OrdinalIgnoreCase));

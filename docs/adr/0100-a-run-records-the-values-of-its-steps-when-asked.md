@@ -56,6 +56,8 @@ answered neither question about a step, its inputs and its outputs, and needed h
 ### Who can read it
 
 - The details of an activity execution list its values without content, under the permission to inspect the run.
+- The run's details show the inputs it was started with and the current value of each workflow variable under the
+  sensitive-inspect permission, and redact the ones that a recording would withhold.
 - Content is read one value at a time, under the permission to read payloads. Each read is recorded with the reader and the
   request, and a read that cannot be recorded returns nothing.
 - Erasing a value takes the permission to manage runs.
