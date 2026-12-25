@@ -8,8 +8,6 @@ export interface StudioRefreshContribution {
   label: string;
   onRefresh(): void | Promise<void>;
   refreshing?: boolean;
-  /** Keep keyboard focus and layout stable while refreshing an interactive collection. */
-  keepButtonStable?: boolean;
   disabled?: boolean;
   autoRefresh?: boolean;
   active?: boolean;
@@ -129,10 +127,11 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
           aria-label={refresh.label}
           aria-busy={busy}
           aria-describedby={[autoEnabled && interval > 0 ? intervalId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined}
-          disabled={refresh.disabled || (busy && !refresh.keepButtonStable)}
+          disabled={refresh.disabled}
+          aria-disabled={busy || undefined}
           onClick={() => void runRefresh(false)}
         >
-          {busy && !refresh.keepButtonStable ? "Refreshing…" : "Refresh"}
+          Refresh
         </StudioButton>
         {autoEnabled && (
           <StudioButton

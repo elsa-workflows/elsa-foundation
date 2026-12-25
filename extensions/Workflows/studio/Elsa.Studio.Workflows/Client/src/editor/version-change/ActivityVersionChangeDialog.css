@@ -1,5 +1,4 @@
 .studio-dialog.wf-version-change-dialog {
-  width: min(48.75rem, calc(100vw - 2rem));
   max-height: min(880px, calc(100vh - 40px));
   max-height: min(880px, calc(100dvh - 40px));
   overflow-y: auto;

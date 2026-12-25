@@ -62,7 +62,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
         if (_startType is not { } actorType)
             throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
-            (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller),
+            (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec), protect, token, caller),
             (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
@@ -159,20 +159,18 @@ public sealed class PostgresDirectRequests : IReplyTransport
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadReplyTimeAsync(token);
 
-        public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token) =>
-            (await admission.AdmitRootRequestAsync(request.Tenant, request.Caller.Id, spec, request.Node, request.Caller,
-                request.ReleaseBeforeCommit, token, request.KeepFor, protectRootStart))?.Reference;
+        public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
+        {
+            var start = RootStart.FromRequest(request, spec);
+            var admitted = protectRootStart is null
+                ? await admission.StartAsync(start, token)
+                : await admission.StartProtectedAsync(new(start.Tenant, start.Operation, spec, start.KeepFor, start.Reply), protectRootStart, token, token);
+            return admitted?.Actor?.Id;
+        }
 
         public async Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload,
-            CancellationToken token) =>
-            (await admission.AdmitDirectRequestAsync(request.Tenant, reference, kind, payload, request.Node, request.Caller,
-                request.ReleaseBeforeCommit, token, request.KeepFor)) switch
-            {
-                PostgresRootAdmission.DirectResult.Accepted => HeldRootAdmission.Accepted,
-                PostgresRootAdmission.DirectResult.Duplicate => HeldRootAdmission.Duplicate,
-                PostgresRootAdmission.DirectResult.Expired => HeldRootAdmission.Expired,
-                _ => HeldRootAdmission.Refused
-            };
+            CancellationToken token) => DirectMessage.FromRequest(request, reference, kind, payload) is { } message
+            ? (await admission.SendAsync(message, token)).ForCaller() : HeldRootAdmission.Refused;
 
         public async ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
             (Contract.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;

@@ -396,3 +396,22 @@ for (const controlled of [false, true]) {
     } finally { await hold?.release(); }
   });
 }
+
+test("Keep editing returns to the filled connection dialog, and a click beside the dialog closes it", async ({ page }) => {
+  await page.route("**/connections?*", route => route.fulfill({ json: { items: [connection] } }));
+  await page.route("**/connections/descriptors", route => route.fulfill({ json: descriptors }));
+  await page.goto("/?mode=connections");
+  await page.getByRole("button", { name: "New connection", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New connection", exact: true });
+  const name = dialog.getByLabel("Name", { exact: true });
+  await name.fill("billing-api");
+  await page.evaluate(() => void window.dispatchEvent(new CustomEvent("elsa:studio-navigation-requested", {
+    cancelable: true, detail: { fromPath: "/", toPath: "/runs", intent: "navigate", confirmWith: (review: () => Promise<boolean>) => void review() }
+  })));
+  await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("billing-api");
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+});

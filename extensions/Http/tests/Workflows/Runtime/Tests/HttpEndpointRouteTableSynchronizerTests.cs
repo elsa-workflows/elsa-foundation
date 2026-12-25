@@ -1,11 +1,8 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Http.Contracts;
-using Elsa.Workflows.Runtime.Http.Models;
 using Elsa.Workflows.Runtime.Http.Services;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Http.Tests;
@@ -20,20 +17,20 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
     private const string RouteCountTag = "elsa.route.count";
 
     [Fact]
-    public async Task StaticInstrumentPublicationFailureDoesNotFailSuccessfulRefresh()
+    public async Task StaticInstrumentPublicationFailureDoesNotFailTheReplacement()
     {
         var synchronizer = Build(new Resolver());
 
-        await synchronizer.RefreshAsync();
+        await synchronizer.ConvergeAsync();
 
         Assert.Equal(1, HttpRouteStaticTelemetryFailureProbe.FailureCount);
     }
 
     [Fact]
-    public async Task RefreshAsync_SerializesConcurrentRefreshes_SecondWaitsForTheFirst()
+    public async Task ConvergeAsync_SerializesConcurrentCalls_SecondWaitsForTheFirst()
     {
-        // A resolver that blocks inside its first ResolveRouteSetAsync until the test releases it, and signals when a
-        // SECOND call is entered. If the synchronizer serialized correctly, the second RefreshAsync cannot enter the
+        // A resolver that blocks inside its first ResolveAsync until the test releases it, and signals when a
+        // SECOND call is entered. If the synchronizer serialized correctly, the second ConvergeAsync cannot enter the
         // resolver while the first holds the lock — so entered2 must NOT complete until the first is released.
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -56,10 +53,10 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
 
         var synchronizer = Build(resolver);
 
-        var first = synchronizer.RefreshAsync().AsTask();
-        await firstEntered.Task; // The first refresh is now inside the resolver, holding the lock.
+        var first = synchronizer.ConvergeAsync().AsTask();
+        await firstEntered.Task; // The first call is now inside the resolver, holding the lock.
 
-        var second = synchronizer.RefreshAsync().AsTask();
+        var second = synchronizer.ConvergeAsync().AsTask();
 
         // The second must be blocked on the lock: give it a real chance to (wrongly) proceed, then assert it hasn't.
         var raced = await Task.WhenAny(secondEntered.Task, Task.Delay(200));
@@ -74,11 +71,11 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
     }
 
     [Fact]
-    public async Task RefreshAsync_PropagatesResolverFailure_AndReleasesTheLock()
+    public async Task ConvergeAsync_PropagatesResolverFailure_AndReleasesTheLock()
     {
         // The resolver throws on the FIRST resolve, then succeeds. The synchronizer must propagate the first failure
-        // AND release the lock in its finally — so the second refresh (on the same instance) runs rather than
-        // deadlocking on a lock the failed refresh never released.
+        // AND release the lock in its finally — so the second call (on the same instance) runs rather than
+        // deadlocking on a lock the failed call never released.
         var calls = 0;
         var synchronizer = Build(new Resolver(() =>
         {
@@ -87,54 +84,37 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
             return Task.CompletedTask;
         }));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await synchronizer.RefreshAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await synchronizer.ConvergeAsync());
 
         // Would hang here if the lock leaked; the test's own timeout would surface that.
-        await synchronizer.RefreshAsync();
+        await synchronizer.ConvergeAsync();
         Assert.Equal(2, calls);
     }
 
     [Fact]
-    public async Task RefreshAsync_Success_EmitsDurationOutcomeAndRouteCount()
+    public async Task ConvergeAsync_Success_EmitsDurationOutcomeAndRouteCount()
     {
         using var telemetry = new TelemetryCapture();
         var synchronizer = Build(new Resolver("one", "two"));
 
-        await synchronizer.RefreshAsync();
+        await synchronizer.ConvergeAsync();
 
         telemetry.AssertSingle("success", expectedRouteCount: 2);
     }
 
     [Fact]
-    public async Task RefreshAsync_Failure_EmitsFailedDurationWithoutRouteCount()
+    public async Task ConvergeAsync_RefusedRoutes_EmitsFailedDurationAndRouteCount()
     {
         using var telemetry = new TelemetryCapture();
-        var synchronizer = Build(new Resolver((CancellationToken _) => throw new InvalidOperationException("route lookup failed")));
+        var synchronizer = Build(new Resolver("one"), new FakeRouteTable { RefuseNext = true });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await synchronizer.RefreshAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await synchronizer.ConvergeAsync());
 
-        telemetry.AssertSingle("failed", expectedRouteCount: null);
+        telemetry.AssertSingle("failed", expectedRouteCount: 1);
     }
 
     [Fact]
-    public async Task RefreshAsync_Cancellation_EmitsCancelledDurationWithoutRouteCount()
-    {
-        using var cancellation = new CancellationTokenSource();
-        using var telemetry = new TelemetryCapture();
-        var synchronizer = Build(new Resolver(token =>
-        {
-            cancellation.Cancel();
-            token.ThrowIfCancellationRequested();
-            return Task.FromResult<HttpRouteData[]>([]);
-        }));
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await synchronizer.RefreshAsync(cancellation.Token));
-
-        telemetry.AssertSingle("cancelled", expectedRouteCount: null);
-    }
-
-    [Fact]
-    public async Task RefreshAsync_ThrowingActivityStoppedListenerDoesNotFailSuccessfulRefresh()
+    public async Task ConvergeAsync_ThrowingActivityStoppedListenerDoesNotFailTheReplacement()
     {
         using var listener = new ActivityListener
         {
@@ -149,7 +129,7 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
             new Resolver("one"),
             routeTable);
 
-        await synchronizer.RefreshAsync();
+        await synchronizer.ConvergeAsync();
 
         Assert.Equal(new[] { "one" }, routeTable.RouteTemplates);
         Assert.Same(ambientActivity, Activity.Current);
@@ -158,9 +138,9 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
     private static HttpEndpointRouteTableSynchronizer Build(IHttpEndpointRoutesResolver resolver, IRouteTable? routeTable = null) =>
         Synchronizers.Build(resolver, routeTable ?? new FakeRouteTable());
 
-    private sealed class Resolver(Func<CancellationToken, Task<HttpRouteData[]>> resolve) : IHttpEndpointRoutesResolver
+    private sealed class Resolver(Func<Task<HttpRoute[]>> resolve) : IHttpEndpointRoutesResolver
     {
-        public Resolver(Func<Task> onResolve) : this(async _ =>
+        public Resolver(Func<Task> onResolve) : this(async () =>
         {
             await onResolve();
             return [];
@@ -168,12 +148,11 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
         {
         }
 
-        public Resolver(params string[] routes) : this(_ => Task.FromResult(routes.Select(route => new HttpRouteData(route)).ToArray()))
+        public Resolver(params string[] templates) : this(() => Task.FromResult(templates.Select(template => new HttpRoute(template, "GET", "a trigger")).ToArray()))
         {
         }
 
-        public async ValueTask<HttpEndpointRouteSet> ResolveRouteSetAsync(CancellationToken cancellationToken = default) =>
-            new(await resolve(cancellationToken), "fingerprint");
+        public async ValueTask<IReadOnlyList<HttpRoute>> ResolveAsync(CancellationToken cancellationToken = default) => await resolve();
     }
 
     private sealed class TelemetryCapture : IDisposable
@@ -205,7 +184,7 @@ public sealed class HttpEndpointRouteTableSynchronizerTests
             _meterListener.Start();
         }
 
-        public void AssertSingle(string outcome, int? expectedRouteCount)
+        public void AssertSingle(string outcome, int expectedRouteCount)
         {
             var activity = Assert.Single(_activities, activity => activity.OperationName == ActivityName);
             Assert.Equal(outcome, activity.GetTagItem(OutcomeTag));

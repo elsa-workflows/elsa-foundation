@@ -400,7 +400,7 @@ public sealed partial class EfStore : IInlineRootStore
                 return false;
             var ids = park.Inputs.Select(input => input.Wire.InboxKey.Id).ToArray();
             var kept = await statements.ReadParkInputsAsync(db, Stage.Actor, Stage.Partition, at, ids, token);
-            return kept.Select(row => DecodeRootInput(db, row, Stage.Reference, park.Issuer, timed: false)).SequenceEqual(park.Inputs.Select(input => input.Input)) &&
+            return kept.Select(row => DecodeRootInput(db, row, Stage.Reference, park.Issuer)).SequenceEqual(park.Inputs.Select(input => input.Input)) &&
                 await VerifyRootParkProjectionAsync(db, Stage.Tenant, Stage.Reference, JournalRevision, First.Row.Fault!, token);
         }
     }

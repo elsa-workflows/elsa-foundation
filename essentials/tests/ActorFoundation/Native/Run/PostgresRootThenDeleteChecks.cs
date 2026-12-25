@@ -38,7 +38,7 @@ internal static class PostgresRootThenDeleteChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("wait", Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")))
-            .Add(Wf.Workflow("approve", Wf.Node<PostgresFlowchartPreview.Approval>("approve")));
+            .Add(Wf.Workflow("approve", Wf.Node<PurchaseFlowchart.Approval>("approve")));
         var actorType = new PublicActor([new SeededReceipt(new NativeExecutionModel(registry), reference => reference == protectedTarget)]);
 
         var remove = await Start("remove");

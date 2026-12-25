@@ -131,10 +131,7 @@ internal static class PostgresDiscoveryChecks
             if (other.Tenant == Secondary) await CallSecondaryAsync(stop, "missing", other.Reference.Id);
             else Check(await api.GetAsync(scope, other.Reference, stop) is null, "the other partition has no checkpoint");
             Check(await admission.ReadPendingCreatorAsync(other.Tenant, other.Reference.Id, stop) is not null, "other partition retains its unprocessed creator");
-            var outsideRefused = false;
-            try { await store.LoadAsync([other.Actor.Id], stop); }
-            catch (NotSupportedException) { outsideRefused = true; }
-            Check(outsideRefused, "the owner's scoped load refuses an actor on the other partition");
+            Check((await store.LoadAsync([other.Actor.Id], stop)).Count == 0, "the owner's scoped load does not see an actor on the other partition");
         }
         await using (var db = Open())
             Check(await db.Messages.AsNoTracking().AnyAsync(m => m.Id == "unrelated-input" && m.Partition == partition && m.Seen == 0 && !m.Done, stop),

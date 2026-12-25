@@ -91,7 +91,7 @@ export function ActivityVersionChangeDialog({
 
   return (<>
     <link rel="stylesheet" href={versionChangeStylesHref} />
-    <StudioDialog open className="wf-version-change-dialog" title="Review exact Activity Definition Version change"
+    <StudioDialog open size="wide" className="wf-version-change-dialog" title="Review exact Activity Definition Version change"
       description="Current workflow draft" onClose={onCancel} dismissDisabled={busy} dismissOnOutsideClick={false}
       footer={<StudioDialogFooter onCancel={onCancel} cancelDisabled={busy} confirmDisabled={busy || !canApply}
         confirmLabel={busy ? "Applying…" : `Apply to ${scope === "occurrence" ? "this occurrence" : `${impact?.occurrenceIds.length ?? 0} occurrences`}`} />}

@@ -42,7 +42,7 @@ internal static class WorkerReceiptCleanupChecks
             var eventHost = new RootPublicEventHost(Kind, true);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
-            IWorkerJobStore jobs = store;
+            IWorkerJobStore jobs = store.WorkerJobs;
 
             await using (var db = Open())
             {
@@ -110,7 +110,7 @@ internal static class WorkerReceiptCleanupChecks
             probe.Arm();
             var pickup = CheckJobWorkers.For(Tenant, actor, (route, _) => ValueTask.FromResult(route.Queued.Job == queued.Job),
                 TimeSpan.FromSeconds(8));
-            var loop = pickup.RunAsync(jobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
+            var loop = pickup.RunAsync(store.WorkerJobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
                 () => stop.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), stop.Token);
             try
             {
@@ -170,7 +170,7 @@ internal static class WorkerReceiptCleanupChecks
                 var job = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Single().Job;
                 Task RunAsync(CancellationToken until) =>
                     CheckJobWorkers.For(Tenant, actor, (route, _) => ValueTask.FromResult(route.Queued.Job == job))
-                        .RunAsync(jobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
+                        .RunAsync(store.WorkerJobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
                             () => until.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), until);
 
                 using var first = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -221,7 +221,7 @@ internal static class WorkerReceiptCleanupChecks
                 await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, caseToken)).Jobs
                     is [{ Job.Key: ReportJob }], caseToken);
                 var reportJob = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, caseToken)).Jobs.Single().Job;
-                var held = new HeldRenewal(jobs, reportJob);
+                var held = new HeldRenewal(store.WorkerJobs, reportJob);
                 using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(caseToken);
                 var pickup = CheckJobWorkers.For(Tenant, actor, (route, _) => ValueTask.FromResult(route.Queued.Job.Key is ReportJob or RefillJob));
                 var running = pickup.RunAsync(held, adapter, results.AcceptStagedAsync, 1, owner.Holds,
@@ -473,7 +473,6 @@ internal static class WorkerReceiptCleanupChecks
             return renewed;
         }
 
-        public bool SupportsWorkerScopeHints => inner.SupportsWorkerScopeHints;
         public FoundationSelfIssuer? WorkerIssuer => inner.WorkerIssuer;
         public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) =>
             inner.SweepWorkerReceiptsAsync(tenant, limit, token);

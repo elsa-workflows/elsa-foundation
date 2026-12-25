@@ -1,6 +1,7 @@
 import type { AuthSession } from "../auth/types";
 export * from "./backends";
 export * from "./backendConnection";
+export * from "./collections";
 export * from "./moduleHost";
 export * from "./notifications";
 export * from "./timeZone";
@@ -15,6 +16,7 @@ export * from "./hosts";
 export * from "./activityIcons";
 export * from "./useDialogFocus";
 export * from "./workspaceTabs";
+export * from "./unsavedChanges";
 import type { StudioRouteWorkspaceOptions } from "./workspaceTabs";
 
 export type StudioModuleStatus = "available" | "loaded" | "disabled" | "incompatible" | "failed";

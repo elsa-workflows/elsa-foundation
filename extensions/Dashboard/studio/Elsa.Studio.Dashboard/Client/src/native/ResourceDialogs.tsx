@@ -13,7 +13,7 @@ import { DashboardDependencyReview } from "./DashboardDependencyReview";
 export { DashboardDependencyReview } from "./DashboardDependencyReview";
 
 export function NativeDialog({ title, description, className, onClose, footer, children }: { title: string; description?: React.ReactNode; className?: string; onClose(): void; footer?: React.ReactNode; children: React.ReactNode }) {
-  return <StudioDialog open title={title} description={description} closeLabel={`Close ${title}`} className={className ? `named-dialog ${className}` : "named-dialog"} onClose={onClose} dismissOnOutsideClick={false} footer={footer}>
+  return <StudioDialog open size="wide" title={title} description={description} closeLabel={`Close ${title}`} className={className ? `named-dialog ${className}` : "named-dialog"} onClose={onClose} dismissOnOutsideClick={false} footer={footer}>
     {children}
   </StudioDialog>;
 }

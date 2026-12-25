@@ -31,7 +31,7 @@ internal sealed class PostgresRootListStatements : RootListStatements
 
     internal override async Task WriteAsync(KernelDb db, string actor, string? header, CancellationToken token)
     {
-        var listed = header is null ? null : ReadRootListHeader(header);
+        var listed = header is null ? null : ReadRootListHeader(header).ForJsonb();
         var rows = JsonSerializer.Serialize(new object?[] { new object?[] { actor, listed?.Type, listed?.Labels, listed?.DefinitionKey, listed?.CorrelationKey } });
         await db.Database.ExecuteSqlRawAsync(RootListRows("""
             (SELECT j.value ->> 0 AS "vId", j.value ->> 1 AS "vType", j.value ->> 2 AS "vLabels",

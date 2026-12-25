@@ -127,6 +127,9 @@ internal static class KeyedRootChecks
                     DELETE FROM "elsa_engine_child_cascade" WHERE "Reference" = {reference.Id}
                     """, token);
 
+                // The last rows of the retired life expire, and its key is still bound to it.
+                await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "elsa_engine_root" WHERE "Reference" = {reference.Id}""", token);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "elsa_engine_actor" WHERE "Reference" = {reference.Id}""", token);
                 var starts = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => SendAsync(scope, key, "after-delete",
                     Contract.Kinds.Start), token)));
                 var next = starts.Single(item => item.Outcome == Contract.AdmissionOutcome.Accepted).Actor!.Value;

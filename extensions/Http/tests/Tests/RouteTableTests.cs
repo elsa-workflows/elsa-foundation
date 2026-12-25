@@ -1,160 +1,182 @@
-using Elsa.Http.Core.Models;
-using Elsa.Http.Options;
-using Elsa.Http.Services;
-using Microsoft.AspNetCore.Routing.Template;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using CShells;
+using Elsa.Api.AspNetCore;
+using Elsa.Http.Core.Routing;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Primitives;
 using Xunit;
 
 namespace Elsa.Http.Tests;
 
-/// <summary>
-/// Unit coverage for the internal <see cref="RouteTable"/>. Covers the B6 atomic-swap regression (a reader must
-/// never observe an empty/partial table during a publish) plus the issue #592 follow-ups: specificity-ordered
-/// enumeration (item 1), precompiled matchers at refresh (item 6), and per-table isolation (item 5).
-/// </summary>
 public sealed class RouteTableTests
 {
-    private RouteTable CreateTable() => new(NullLogger<RouteTable>.Instance);
-
-    private RouteTable CreateTable(string shellDiscriminator) =>
-        new(NullLogger<RouteTable>.Instance, Microsoft.Extensions.Options.Options.Create(new RouteTableOptions { ShellDiscriminator = shellDiscriminator }));
-
     [Fact]
-    public async Task Refresh_ReplacesTheWholeTable()
+    public void Replacing_the_routes_removes_the_old_ones()
     {
         var table = CreateTable();
-        await table.Refresh(new[] { "orders/webhook", "invoices/{id}" });
+        table.Replace([Get("orders/webhook"), Get("invoices/{id}")]);
 
-        await table.Refresh(new[] { "payments/callback" });
+        table.Replace([Get("payments")]);
 
-        Assert.Equal(new[] { "payments/callback" }, Sorted(table));
+        Assert.Equal([Get("payments")], table.Routes);
+        Assert.Null(table.Match("GET", "orders/webhook"));
     }
 
     [Fact]
-    public async Task Refresh_WithDuplicateRoute_Throws_AndLeavesLiveTableIntact()
+    public async Task A_request_never_sees_a_half_replaced_table()
     {
         var table = CreateTable();
-        await table.Refresh(new[] { "orders/webhook" });
+        HttpRoute[] first = [Get("shared"), Get("a/1"), Get("a/2")];
+        HttpRoute[] second = [Get("b/1"), Get("b/2"), Get("b/3"), Get("shared")];
+        table.Replace(first);
 
-        // A build-time duplicate must still surface, but must NOT destroy the live table (the swap never happens).
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await table.Refresh(new[] { "invoices/a", "invoices/a" }));
-
-        Assert.Equal(new[] { "orders/webhook" }, Sorted(table));
-    }
-
-    [Fact]
-    public async Task Refresh_SwapsAtomically_OldEnumerableStillHoldsOldRoutes()
-    {
-        var table = CreateTable();
-        await table.Refresh(new[] { "orders/webhook", "invoices/{id}" });
-
-        // Snapshot the live table before the refresh. The swap replaces the container the cache holds, so this
-        // captured snapshot must still hold exactly the old routes — never the empty/partial intermediate a
-        // Clear()+Add loop would have exposed to a concurrent reader.
-        var beforeSnapshot = table.ToArray();
-
-        await table.Refresh(new[] { "payments/callback" });
-
-        Assert.Equal(new[] { "invoices/{id}", "orders/webhook" }, Sorted(beforeSnapshot.Select(r => r.Route)));
-        Assert.Equal(new[] { "payments/callback" }, Sorted(table));
-    }
-
-    [Fact]
-    public async Task ConcurrentEnumeration_NeverObservesAnEmptyTable_DuringRefresh()
-    {
-        var table = CreateTable();
-        var oldSet = new[] { "a/1", "a/2", "a/3" };
-        var newSet = new[] { "b/1", "b/2", "b/3", "b/4" };
-        await table.Refresh(oldSet);
-
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var observedEmpty = false;
-
-        // Reader: enumerate as fast as possible. Every snapshot must be a whole set (old or new), never empty.
+        using var stop = new CancellationTokenSource();
         var reader = Task.Run(() =>
         {
-            while (!cts.IsCancellationRequested)
-            {
-                if (table.Count() == 0)
-                {
-                    observedEmpty = true;
-                    return;
-                }
-            }
+            while (!stop.IsCancellationRequested)
+                Assert.NotNull(table.Match("GET", "shared"));
         });
+        for (var i = 0; i < 2000 && !reader.IsCompleted; i++)
+            table.Replace(i % 2 == 0 ? second : first);
 
-        // Writer: flip between the two non-empty sets many times.
-        for (var i = 0; i < 2000 && !observedEmpty; i++)
-            await table.Refresh(i % 2 == 0 ? newSet : oldSet);
-
-        cts.Cancel();
+        await stop.CancelAsync();
         await reader;
-
-        Assert.False(observedEmpty, "Refresh must swap the route table atomically; a reader observed an empty table mid-publish.");
     }
-
-    // ---- Issue #592 item 1: specificity-ordered enumeration ----
 
     [Theory]
-    [InlineData("orders/list", "orders/{id}")] // literal segment before parameter segment
-    [InlineData("orders/{id}", "{*catchall}")] // parameter segment before catch-all
-    public async Task Enumerates_MoreSpecific_First_RegardlessOfInsertionOrder(string moreSpecific, string lessSpecific)
+    [InlineData("orders/list", "orders/{id}")]
+    [InlineData("orders/{id}", "{*path}")]
+    [InlineData("orders/file.txt", "orders/file.{extension}")]
+    public void The_most_specific_route_serves_the_request(string specific, string general)
     {
-        // Whichever order they are refreshed in, the more specific template must enumerate first so the
-        // middleware's "first match wins" is deterministic.
-        var forward = CreateTable();
-        await forward.Refresh(new[] { moreSpecific, lessSpecific });
+        var path = specific.Replace("{id}", "42");
+        foreach (var routes in new HttpRoute[][] { [Get(specific), Get(general)], [Get(general), Get(specific)] })
+        {
+            var table = CreateTable();
+            table.Replace(routes);
 
-        var reverse = new RouteTable(NullLogger<RouteTable>.Instance);
-        await reverse.Refresh(new[] { lessSpecific, moreSpecific });
-
-        Assert.Equal(moreSpecific, forward.First().Route.Trim('/'));
-        Assert.Equal(moreSpecific, reverse.First().Route.Trim('/'));
+            Assert.Equal(specific, table.Match("GET", path)?.Route.Template);
+        }
     }
 
     [Fact]
-    public async Task Add_KeepsTheTable_SpecificityOrdered()
+    public void A_match_has_the_values_from_the_path_and_the_defaults()
     {
         var table = CreateTable();
-        await table.Refresh(new[] { "orders/{id}" });
+        table.Replace([Get("orders/{id}/{page=1}")]);
 
-        // Adding the more-specific literal after the parameter route must still place it first.
-        await table.Add("orders/list");
+        var match = table.Match("get", "orders/42");
 
-        Assert.Equal("orders/list", table.First().Route.Trim('/'));
+        Assert.NotNull(match);
+        Assert.Equal("42", match.RouteValues["ID"]);
+        Assert.Equal("1", match.RouteValues["page"]);
     }
 
-    // ---- Issue #592 item 6: precompiled matchers ----
-
+    // ASP.NET reads a leading ~/ as "from the application root" and drops it.
     [Fact]
-    public async Task Refresh_PrecompilesATemplateMatcher_PerRoute()
+    public void A_leading_tilde_is_part_of_the_address()
     {
         var table = CreateTable();
-        await table.Refresh(new[] { "orders/{id}" });
+        table.Replace([Get("~/orders"), Get("~/{*path}")]);
 
-        var route = Assert.Single(table);
-        Assert.IsType<TemplateMatcher>(route.CompiledMatcher);
+        Assert.Equal("~/orders", table.Match("GET", "~/orders")?.Route.Template);
+        Assert.Null(table.Match("GET", "orders"));
     }
-
-    // ---- Issue #592 item 5: route-state isolation ----
 
     [Fact]
-    public async Task DirectRouteTables_DoNotShareAuthority_EvenWithASharedCompatibilityCache()
+    public void Each_method_can_have_its_own_route_at_one_address()
     {
-        // The public compatibility constructor still accepts one shared cache, but each directly constructed table
-        // owns private state. Production shell scopes share their child-provider RouteTableState singleton instead.
-        var shellA = CreateTable("shell-a");
-        var shellB = CreateTable("shell-b");
+        var table = CreateTable();
+        var post = new HttpRoute("orders/{name}", "POST", "trigger 2");
+        table.Replace([Get("orders/{id}"), post]);
 
-        await shellA.Refresh(new[] { "a/route" });
-        await shellB.Refresh(new[] { "b/route" });
-
-        Assert.Equal(new[] { "a/route" }, shellA.Select(r => r.Route).ToArray());
-        Assert.Equal(new[] { "b/route" }, shellB.Select(r => r.Route).ToArray());
+        Assert.Equal(post, table.Match("POST", "orders/42")?.Route);
+        Assert.Null(table.Match("DELETE", "orders/42"));
     }
 
-    private static IEnumerable<string> Sorted(IEnumerable<HttpRouteData> routes) => Sorted(routes.Select(r => r.Route));
-    private static IEnumerable<string> Sorted(IEnumerable<string> routes) => routes.OrderBy(r => r, StringComparer.Ordinal);
+    [Theory]
+    [InlineData("GET")]
+    [InlineData(null)]
+    public void Two_routes_at_one_address_are_refused_and_the_old_routes_stay(string? method)
+    {
+        var table = CreateTable();
+        table.Replace([Get("safe")]);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
+            table.Replace([new("orders/{id}", "GET", "trigger 1"), new("orders/{name}", method, "trigger 2")]));
+
+        Assert.Contains("trigger 1", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("trigger 2", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal([Get("safe")], table.Routes);
+    }
+
+    [Theory]
+    [InlineData("/workflows/http")]
+    [InlineData("/hooks")]
+    public void A_route_at_the_address_of_a_host_endpoint_is_refused(string basePath)
+    {
+        var table = CreateTable(basePath, Endpoint($"{basePath}/orders/{{name}}", "POST", EndpointOwnershipMetadata.Module("Elsa.Orders")));
+        table.Replace([Get("orders/{id}")]);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => table.Replace([new("orders/{id}", "POST", "trigger 1")]));
+
+        Assert.Contains($"POST {basePath}/orders/{{id}}", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("trigger 1", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Elsa.Orders", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal([Get("orders/{id}")], table.Routes);
+    }
+
+    [Theory]
+    [InlineData("/workflows/http/catalog/v{version:int}/{page=1}/{slug?}")]
+    [InlineData("/workflows/http/catalog/v{version:int}/{**path}")]
+    public void A_host_endpoint_built_without_template_text_is_compared_as_well(string template)
+    {
+        var pattern = RoutePatternFactory.Pattern(RoutePatternFactory.Parse(template).PathSegments);
+        Assert.Null(pattern.RawText);
+        var table = CreateTable("/workflows/http", Endpoint(pattern, "GET"));
+
+        Assert.Throws<InvalidOperationException>(() => table.Replace([Get(template["/workflows/http".Length..])]));
+    }
+
+    [Fact]
+    public void Endpoints_elsewhere_and_those_of_another_shell_do_not_conflict()
+    {
+        var table = CreateTable("/workflows/http",
+            Endpoint("/orders/{id}", "GET"),
+            Endpoint("/workflows/http/orders/{id}", "GET", new ShellEndpointMetadata("another-shell")));
+
+        table.Replace([Get("orders/{id}")]);
+
+        Assert.NotNull(table.Match("GET", "orders/42"));
+    }
+
+    private static HttpRoute Get(string template) => new(template, "GET", "a trigger");
+
+    private static IRouteTable CreateTable(string basePath = "/workflows/http", params Endpoint[] endpoints)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(new ShellSettings { Id = new ShellId("orders-shell") });
+        services.AddSingleton<EndpointDataSource>(new HostEndpoints(endpoints));
+        services.Configure<HttpRoutePublicationOptions>(options => options.BasePath = basePath);
+        new HttpFeature().ConfigureServices(services);
+        return services.BuildServiceProvider().GetRequiredService<IRouteTable>();
+    }
+
+    private static Endpoint Endpoint(string template, string method, params object[] metadata) =>
+        Endpoint(RoutePatternFactory.Parse(template), method, metadata);
+
+    private static Endpoint Endpoint(RoutePattern pattern, string method, params object[] metadata) =>
+        new RouteEndpoint(_ => Task.CompletedTask, pattern, 0, new EndpointMetadataCollection([.. metadata, new HttpMethodMetadata([method])]), null);
+
+    private sealed class HostEndpoints(IReadOnlyList<Endpoint> endpoints) : EndpointDataSource
+    {
+        public override IReadOnlyList<Endpoint> Endpoints => endpoints;
+        public override IChangeToken GetChangeToken() => NullChangeToken.Singleton;
+    }
+
+    // CShells marks its endpoints with an internal type of this name.
+    private sealed record ShellEndpointMetadata(string ShellId);
 }

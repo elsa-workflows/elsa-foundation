@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StudioHttpError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { TasksPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TasksPage";
 import { TaskDetailPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskDetailPage";
@@ -79,7 +80,6 @@ const api = {
         return { items: publishedVersions, next: null };
       }
       if (path.includes("?")) {
-        if (params.has("cursor-error") && new URL(path, location.origin).searchParams.has("after")) throw new StudioHttpError(410, "The inbox cursor expired");
         const search = url.searchParams.get("search")?.toLowerCase() ?? "";
         const items = params.has("empty") ? [] : params.has("two") ? [task, { ...task, id: "travel", title: "Approve travel request" }] : [task];
         return { items: items.filter(item => item.title.toLowerCase().includes(search)) };
@@ -135,7 +135,7 @@ function Fixture() {
     const id = matched ? decodeURIComponent(matched[1]) : null;
     const query = new URLSearchParams(params);
     if (id) query.set("task", id); else query.delete("task");
-    for (const key of ["view", "search", "after", "focusTask", "backend"]) {
+    for (const key of ["view", "search", "focusTask", "backend"]) {
       if (destination.searchParams.has(key)) query.set(key, destination.searchParams.get(key)!); else query.delete(key);
     }
     window.history.replaceState(window.history.state, "", `${fixturePath}?${query}`);
@@ -143,4 +143,4 @@ function Fixture() {
   };
   return params.has("forms") ? <FormsPage api={api} /> : taskId ? <TaskDetailPage api={api} id={taskId} navigate={navigate} /> : <TasksPage api={api} navigate={navigate} />;
 }
-createRoot(document.getElementById("root")!).render(<main style={{ padding: 24, minWidth: 0 }}><Fixture /></main>);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><main style={{ padding: 24, minWidth: 0 }}><Fixture /></main></QueryClientProvider>);

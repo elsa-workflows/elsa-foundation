@@ -8,8 +8,8 @@ namespace Elsa.Workflows.Runtime.Http.Options;
 public sealed class HttpEndpointRouteTableConvergenceOptions
 {
     /// <summary>
-    /// Time between healthy checks for changes to the durable HTTP reservations. The route table is rebuilt when
-    /// their fingerprint changes.
+    /// Time between healthy checks for changes to the durable HTTP reservations. The route table is replaced
+    /// when the routes changed.
     /// </summary>
     public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(5);
 

@@ -1,5 +1,4 @@
 ﻿using Elsa.Http.Core.Contracts;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Elsa.Http.Services;

@@ -63,6 +63,10 @@ internal sealed class InstanceConfiguration : IEntityTypeConfiguration<InstanceE
         b.Property(x => x.Revision).IsConcurrencyToken();
         b.Property(x => x.Retired).HasDefaultValue(false).ValueGeneratedNever();
         b.Property(x => x.ParkGeneration).HasDefaultValue(0L).ValueGeneratedNever();
+        b.HasIndex(x => x.Parent, "IX_elsa_engine_actor_Parent")
+            .HasFilter("\"Parent\" IS NOT NULL");
+        b.HasIndex(x => x.KeepUntil, "IX_elsa_engine_actor_KeepUntil")
+            .HasFilter("\"KeepUntil\" IS NOT NULL");
     }
 }
 

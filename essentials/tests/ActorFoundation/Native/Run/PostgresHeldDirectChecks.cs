@@ -75,16 +75,16 @@ internal static class PostgresHeldDirectChecks
             answer = requests.CompletionOf(request);
             var expired = requests.OpenBound("expired", now - 1, Tenant, null);
             Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, signal, Receiver, expired, false, stop)
-                == PostgresRootAdmission.DirectResult.Expired, "The database must refuse an already-expired registration.");
+                == DirectResult.Expired, "The database must refuse an already-expired registration.");
             requests.Disconnect(expired);
             var other = requests.OpenBound(Operation, now + 30_000, "other", null);
             Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, signal, Receiver, other, false, stop)
-                == PostgresRootAdmission.DirectResult.Refused, "A registration can only be used in its own tenant.");
+                == DirectResult.Refused, "A registration can only be used in its own tenant.");
             Check(await admission.AdmitDirectRequestAsync("other", actor.Id, CompositeSignal.Kind, signal, Receiver, other, false, stop)
-                == PostgresRootAdmission.DirectResult.MissingTarget, "A different tenant cannot admit to this root.");
+                == DirectResult.MissingTarget, "A different tenant cannot admit to this root.");
             requests.Disconnect(other);
             Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, signal, Receiver, request, false, stop)
-                == PostgresRootAdmission.DirectResult.Accepted, "The bound request must be admitted to the exact root.");
+                == DirectResult.Accepted, "The bound request must be admitted to the exact root.");
             pending = (await admission.ReadPendingDirectAsync(Tenant, actor.Id, stop)).Single();
             Check(pending is { Id: Operation } && pending.ReplyTo == request.ReplyAddress(Receiver) && pending.Payload == signal &&
                 !answer.IsCompleted && (await api.TailAsync(scope, actor, bookmark, stop)).Items.Count == 0,
@@ -146,7 +146,7 @@ internal static class PostgresHeldDirectChecks
             "Settling the input must clear the reply route while retaining the receipt.");
         var replay = requests.OpenBound(Operation, await DatabaseNow() + 30_000, Tenant, null);
         Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, "changed", Receiver, replay, false, stop)
-            == PostgresRootAdmission.DirectResult.Duplicate, "A new registration cannot reopen a settled operation.");
+            == DirectResult.Duplicate, "A new registration cannot reopen a settled operation.");
         await Pass(successor);
         Check(transport.Attempts == 1 && transport.Carriers == committedCarriers &&
             transport.Accepted == (afterDeadline ? 0 : 1) && requests.IsOpen(replay) &&

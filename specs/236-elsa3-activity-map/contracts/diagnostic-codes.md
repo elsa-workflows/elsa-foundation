@@ -16,7 +16,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 |---|---|---|---|
 | `UnmappedType` | `ELS3-ACTIVITY-UNMAPPED-TYPE` | not in the map, not claimed by `ReplacesActivityType`, not a catalog key | FR-007 |
 | `AmbiguousAlias` | `ELS3-ACTIVITY-AMBIGUOUS-ALIAS` | two definitions' highest versions claim the same Elsa 3 type | FR-009 |
-| `NoCounterpart` | `ELS3-ACTIVITY-NO-COUNTERPART` | R6 activity (ParallelForEach, …; BulkDispatchWorkflows until spec 1242) or R6 use (mid-flow Timer/Cron, a SendHttpRequest port holding an activity) | FR-003 |
+| `NoCounterpart` | `ELS3-ACTIVITY-NO-COUNTERPART` | R6 activity (StateMachine, …; BulkDispatchWorkflows until spec 1242, ParallelForEach until #5832) or R6 use (mid-flow Timer/Cron, a SendHttpRequest port holding an activity) | FR-003 |
 | `VersionUnavailable` | `ELS3-ACTIVITY-VERSION-UNAVAILABLE` | the target key has no valid-SemVer version in the catalog | FR-008 |
 | `StructureUnreadable` | `ELS3-ACTIVITY-STRUCTURE-UNREADABLE` | the target version is in the catalog, but its structure facet cannot be read (added in review) | FR-008 |
 | `UnknownMember` | `ELS3-ACTIVITY-UNKNOWN-MEMBER` | a property neither in the map nor a declared Elsa 4 member | FR-010 |
@@ -50,7 +50,9 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `HttpContentTextOnly` | `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` | SendHttpRequest.Content computed by JavaScript with a text or XML content type: a string is sent as is, any other value faults the step at run time where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a) |
 | `WhilePersistedCondition` | `ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION` | **Retired** 2026-12-10 (Joey: a warning only where Elsa 4 can differ): never raised. Elsa 3 read the condition again after every pass too. Kept, never reused |
 | `ForZeroStepFaults` | `ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS` | For.Step that is literally 0 or given by an expression: Elsa 4 fails the For on 0, Elsa 3 repeated the first pass for ever. Not raised for a literal number other than 0 (2026-12-10) |
-| `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches: Elsa 4 ends that branch only; Elsa 3 ended the Fork and left the loop around it |
+| `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches: Elsa 4 ends that branch only; Elsa 3 ended the Fork and left the loop around it. Break inside a ParallelForEach body: Elsa 4 ends that pass only (#5832). Not raised when a loop inside the branch or pass takes the Break |
+| `ParallelForEachBounded` | `ELS3-BEHAVIOUR-PARALLEL-FOREACH-BOUNDED` | every ParallelForEach: more than 1,000 items fault, at most 16 passes run at once (#5832) |
+| `ParallelForEachNoBody` | `ELS3-BEHAVIOUR-PARALLEL-FOREACH-NO-BODY` | a ParallelForEach without a body: Elsa 3 never completed it, Elsa 4 completes it at once (#5832) |
 | `ForkWaitAnyCancellation` | `ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION` | Raised for a WaitAny Fork with a branch that may finish without waiting, beside another that does wait or is not one immediate activity. Elsa 3.6.3 cancelled only branches that were already waiting and still ran one whose turn had not come; Elsa 4 cancels both. Retired 2026-12-10, in use again since 2026-12-24 |
 | `RunAsynchronouslyNotCarried` | `ELS3-BEHAVIOUR-RUN-ASYNCHRONOUSLY-NOT-CARRIED` | An activity from another module (alias or catalog key) with `customProperties.runAsynchronously` on: its Elsa 4 class decides whether it runs in the background (#7173) |
 | `ExecuteWorkflowDurable` | `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` | ExecuteWorkflow |

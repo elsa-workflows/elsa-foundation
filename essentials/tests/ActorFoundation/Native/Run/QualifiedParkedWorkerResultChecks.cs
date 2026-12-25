@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -63,7 +64,7 @@ internal static class QualifiedParkedWorkerResultChecks
                   a.Origin == b.Origin && a.Slot != b.Slot, "two distinct committed grants enter on one actual root before either reports");
             var value = new JobFinished(B, Json.Write("timely-B"), null);
             if (scenario == "staged")
-                Check(await store.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
+                Check(await store.WorkerJobs.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
                     "B stages its result while Running before the owner can apply it");
             if (scenario == "broken-result") return await CheckBrokenResultAsync();
             var before = await SnapshotAsync(a, b);
@@ -82,9 +83,9 @@ internal static class QualifiedParkedWorkerResultChecks
             if (scenario == "renewal")
             {
                 Check(await ClockAsync() < a.LeaseUntil, "the first lease still holds");
-                var renewed = await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token);
+                var renewed = await store.WorkerJobs.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token);
                 Check(renewed?.LeaseUntil > a.LeaseUntil &&
-                    await store.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
+                    await store.WorkerJobs.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
                     "jobs that have started keep their grants and save their results while their workflow is parked");
                 var unchanged = await SnapshotAsync(a, b);
                 Check(SamePark(parked, unchanged) && unchanged.A == (parked.A with { LeaseUntil = renewed!.LeaseUntil }) && unchanged.B == parked.B &&
@@ -98,11 +99,11 @@ internal static class QualifiedParkedWorkerResultChecks
 
             if (scenario == "expiry")
             {
-                Check(await ClockAsync() < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token),
+                Check(await ClockAsync() < a.LeaseUntil && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token),
                     "the exact parked entry cannot expire early");
                 await PassTimeAsync(a.LeaseUntil);
                 var expiryAt = await ClockAsync();
-                var expired = await store.TryExpireWorkerGrantAsync(a, token);
+                var expired = await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token);
                 var expiry = await SnapshotAsync(a, b);
                 Console.WriteLine($"expiry at={expiryAt} leaseUntil={a.LeaseUntil} freed={expired} slots={expiry.A.Slot},{expiry.B.Slot}");
                 Check(expiryAt < b.Deadline && SamePark(parked, expiry) &&
@@ -110,7 +111,7 @@ internal static class QualifiedParkedWorkerResultChecks
                     expiry.B == parked.B && (expired ? expiry.A is { Slot: null, LeaseUntil: null, EnteredAt: null } : expiry.A == parked.A),
                     "expiration leaves the parked checkpoint, raw pairs and unrelated B unchanged");
                 await first.Node.StopAsync(token);
-                Check(expired && !await store.TryExpireWorkerGrantAsync(a, token) &&
+                Check(expired && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) &&
                     await store.TryGrantWorkerJobAsync(a.Job, "not-while-parked", 2, TimeSpan.FromSeconds(20), token) is null &&
                     await store.TryEnterWorkerJobAsync(a, token) is null,
                     "expired parked assignment releases its slot once while new grants and entry remain withheld");
@@ -129,7 +130,7 @@ internal static class QualifiedParkedWorkerResultChecks
             {
                 if (scenario == "staged")
                 {
-                    var page = await store.ReadStagedWorkerCompletionsAsync(Tenant, b.Job.Partition, null, 1, token);
+                    var page = await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, b.Job.Partition, null, 1, token);
                     Check(page.Grants.SequenceEqual([b]) && page.Next == b.Job, "the owner discovers B across Park");
                     Check(await firstBinding.AcceptStagedAsync(a, retention, token) == WorkerResultDisposition.Refused,
                         "the unstaged sibling cannot exchange its protected pair");
@@ -170,13 +171,13 @@ internal static class QualifiedParkedWorkerResultChecks
             Check(after.Clock < b.Deadline, "the actual timely disposition is observed before the original cutoff");
             if (scenario == "staged")
                 Check(await firstBinding.AcceptStagedAsync(b, retention, token) == WorkerResultDisposition.AlreadyAccepted &&
-                    (await store.ReadStagedWorkerCompletionsAsync(Tenant, b.Job.Partition, null, 1, token)) is { Grants.Length: 0, Next: null },
+                    (await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, b.Job.Partition, null, 1, token)) is { Grants.Length: 0, Next: null },
                     "repeating the reference observes the receipt and discovery is empty");
             if (scenario == "receipt-expiry")
             {
                 await PassTimeAsync(after.B.ReceiptUntil!.Value);
                 Check(await firstBinding.SubmitAsync(b, value, retention, token) == WorkerResultDisposition.Refused &&
-                    await store.ForgetExpiredWorkerResultAsync(b.Job, token) && !await store.ForgetExpiredWorkerResultAsync(b.Job, token),
+                    await store.SweepWorkerReceiptAsync(b.Job.Tenant, token) && !await store.SweepWorkerReceiptAsync(b.Job.Tenant, token),
                     "the expired receipt refuses before cleanup and can be removed exactly once");
                 var cleaned = await SnapshotAsync(a, b);
                 Check(SamePark(after, cleaned) && cleaned.Rows.SequenceEqual(after.Rows) && cleaned.Protected.SequenceEqual(after.Protected) &&
@@ -266,7 +267,7 @@ internal static class QualifiedParkedWorkerResultChecks
                 Describe("broken", broken);
                 Check(broken.Rows is [{ Generation: 0 }, { Generation: 0 }] && ProtectedExactly(broken) && broken.A.Slot == a.Slot,
                     "the Park protects the ticket and deadline of the job that still runs");
-                Check(await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromSeconds(45), token) is not null &&
+                Check(await store.WorkerJobs.TryRenewWorkerGrantAsync(a, TimeSpan.FromSeconds(45), token) is not null &&
                     await firstBinding.SubmitAsync(a, new(A, Json.Write("value-A"), null), TimeSpan.FromSeconds(45), token) == WorkerResultDisposition.Accepted,
                     "the running job keeps its grant and saves its result in the Park");
                 var saved = await SnapshotAsync(a, b);
@@ -385,7 +386,7 @@ internal static class QualifiedParkedWorkerResultChecks
         private readonly bool _afterCommit;
         private readonly IDisposable _all;
         private readonly List<IDisposable> _listeners = [];
-        private Guid? _transaction;
+        private DbTransaction? _transaction;
         private int _reached;
 
         internal CommitCut(bool afterCommit)
@@ -406,14 +407,12 @@ internal static class QualifiedParkedWorkerResultChecks
 
         public void OnNext(KeyValuePair<string, object?> entry)
         {
-            if (entry.Value is CommandEventData { Context: KernelDb { HoldsRoots: true } db } command &&
-                command.Command.CommandText.Contains("""UPDATE "elsa_engine_worker_assignment" SET "Slot" = NULL""", StringComparison.Ordinal) &&
-                command.Command.CommandText.Contains("ReceiptResult", StringComparison.Ordinal))
-                _transaction = db.Database.CurrentTransaction?.TransactionId;
+            if (entry.Value is CommandEventData { Command: var command } && command.UpdatesWorkerJob("ReceiptResult"))
+                _transaction = command.Transaction;
 
             var boundary = _afterCommit ? RelationalEventId.TransactionCommitted : RelationalEventId.TransactionCommitting;
             if (entry.Key == boundary.Name && entry.Value is TransactionEventData transaction &&
-                transaction.TransactionId == _transaction && Interlocked.Exchange(ref _reached, 1) == 0)
+                transaction.Transaction == _transaction && Interlocked.Exchange(ref _reached, 1) == 0)
                 throw new StoreException(Failure.Unknown, Injected);
         }
 

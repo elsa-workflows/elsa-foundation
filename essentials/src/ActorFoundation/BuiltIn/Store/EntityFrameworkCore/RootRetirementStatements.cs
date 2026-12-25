@@ -44,6 +44,25 @@ internal abstract class RootRetirementStatements
             """, [JsonSerializer.Serialize(roots.Select(root => new object[] { root.Tenant, root.Reference, root.Actor, root.Partition }))], token);
     }
 
+    /// <summary>
+    /// Deletes up to <paramref name="count"/> retired runs whose <c>KeepUntil</c> has passed, with their birth, stored response and
+    /// deletion marker. A run that still has to delete its children, or that a child still names as its parent, is kept for another
+    /// <see cref="NeededRunDelay"/>, so that such runs don't slow every sweep. Several nodes may run it at once.
+    /// </summary>
+    internal abstract string DeleteExpiredRuns(int count);
+
+    private protected static readonly TimeSpan NeededRunDelay = TimeSpan.FromDays(1);
+
+    private protected static string Expired(string clock, int count) => $"""
+        FROM "elsa_engine_actor" i WHERE i."KeepUntil" < (SELECT {clock}) ORDER BY i."KeepUntil" LIMIT {count}
+        """;
+
+    /// <summary>Whether something still needs the last rows of a run <c>i</c>.</summary>
+    private protected const string Needed = """
+        EXISTS (SELECT 1 FROM "elsa_engine_child_cascade" c WHERE c."Reference" = i."Reference")
+            OR EXISTS (SELECT 1 FROM "elsa_engine_actor" child WHERE child."Parent" = i."Id")
+        """;
+
     /// <summary>The clause that holds the live compound root's row until the transaction ends, on engines that lock rows.</summary>
     internal abstract string LiveRootLock { get; }
 }
@@ -105,7 +124,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             WHERE i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
             RETURNING terminal."At" AS "Value"
             """;
-        var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*retired*/", RetiredColumns).Replace("/*park*/", retirement.Park is null ? "" : """
+        var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*retired*/", RetiredColumns(db)).Replace("/*park*/", retirement.Park is null ? "" : """
             "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL,
             "ParkClearingKind" = NULL, "ParkCleared" = NULL,
             """, StringComparison.Ordinal), retire.GetArguments())).ToListAsync(token);
@@ -183,6 +202,23 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         }
     }
 
+    internal override string DeleteExpiredRuns(int count) => $"""
+        WITH expired AS (
+            SELECT i."Id", {Needed} AS "Needed" {Expired(EfStore.PostgresJournalClock, count)} FOR UPDATE SKIP LOCKED
+        ), kept AS (
+            UPDATE "elsa_engine_actor" SET "KeepUntil" = {EfStore.PostgresJournalClock} + {(long)NeededRunDelay.TotalMilliseconds}
+            WHERE "Id" = ANY(ARRAY(SELECT "Id" FROM expired WHERE "Needed"))
+        ), gone AS (
+            DELETE FROM "elsa_engine_actor" WHERE "Id" = ANY(ARRAY(SELECT "Id" FROM expired WHERE NOT "Needed"))
+            RETURNING "Id", "Partition", "Reference"
+        ), marker AS (
+            DELETE FROM "elsa_engine_journal" j USING gone WHERE j."Partition" = gone."Partition" AND j."Actor" = gone."Id"
+        ), response AS (
+            DELETE FROM "elsa_engine_root_response" r USING gone WHERE r."Reference" = gone."Reference"
+        )
+        DELETE FROM "elsa_engine_root" b USING gone WHERE b."Reference" = gone."Reference"
+        """;
+
     internal override string LiveRootLock => " FOR UPDATE OF i";
 }
 
@@ -195,6 +231,24 @@ internal sealed class SqliteRootRetirementStatements : RootRetirementStatements
 
     internal override Task<bool> BindRetirementAsync(KernelDb db, EfStore.RootRetirement retirement, CancellationToken token) =>
         BindSqliteRootRetirementAsync(db, retirement, token);
+
+    // Each statement commits alone and reads the clock again, so an actor row goes only once its other rows are gone.
+    internal override string DeleteExpiredRuns(int count)
+    {
+        const string clock = SqliteCommitDialect.MillisecondClock;
+        var gone = $"""FROM (SELECT * {Expired(clock, count)}) i WHERE NOT ({Needed})""";
+        return $"""
+            UPDATE "elsa_engine_actor" SET "KeepUntil" = {clock} + {(long)NeededRunDelay.TotalMilliseconds}
+                WHERE "Id" IN (SELECT i."Id" FROM (SELECT * {Expired(clock, count)}) i WHERE {Needed});
+            DELETE FROM "elsa_engine_journal" WHERE ("Partition", "Actor") IN (SELECT i."Partition", i."Id" {gone});
+            DELETE FROM "elsa_engine_root_response" WHERE "Reference" IN (SELECT i."Reference" {gone});
+            DELETE FROM "elsa_engine_root" WHERE "Reference" IN (SELECT i."Reference" {gone});
+            DELETE FROM "elsa_engine_actor" AS a WHERE a."Id" IN (SELECT i."Id" {gone})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Reference" = a."Reference")
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root_response" r WHERE r."Reference" = a."Reference")
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" j WHERE j."Partition" = a."Partition" AND j."Actor" = a."Id")
+            """;
+    }
 
     internal override string LiveRootLock => "";
 }

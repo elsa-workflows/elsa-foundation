@@ -9,7 +9,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Http.Core;
 using Elsa.Http.Core.Contracts;
 using Elsa.Http.Core.Exceptions;
-using Elsa.Http.Core.Models;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -28,7 +28,6 @@ internal sealed class HttpTestRunIngressMiddleware(
     ITestRunTargetStore targetStore,
     IWorkflowTestScopeStore scopeStore,
     ITestRunTargetDispatcher dispatcher,
-    IRouteMatcher routeMatcher,
     IWorkflowExecutionPartitionAccessor partitionAccessor,
     IOptions<HttpEndpointOptions> endpointOptions,
     TimeProvider timeProvider) : IMiddleware
@@ -190,7 +189,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             return;
         }
 
-        var routeValues = routeMatcher.Match(template, "/" + endpointPath);
+        var routeValues = new RouteTemplateMatcher(template).Match(endpointPath);
         if (routeValues is null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -210,7 +209,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         var read = await HttpEndpointRequestModelReader.ReadAsync(
             context,
             endpointPath,
-            routeValues.ToDictionary(item => item.Key, item => item.Value?.ToString() ?? string.Empty, StringComparer.OrdinalIgnoreCase),
+            routeValues,
             maximumBodyBytes,
             ManagementCredentialHeaders);
         if (read.Model is not { } requestModel)

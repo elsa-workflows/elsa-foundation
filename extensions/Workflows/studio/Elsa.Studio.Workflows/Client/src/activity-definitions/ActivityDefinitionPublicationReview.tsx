@@ -419,7 +419,7 @@ export function ActivityDefinitionPublicationReview({
       <div><strong>{attentionTitle}{diagnosticCounts ? ` · ${diagnosticCounts}` : ""}</strong>{failure ? <p>{failure}</p> : null}</div>
       <StudioButton variant="ghost" size="sm" className="ad-draft-diagnostics-link" onClick={() => setDialogOpen(true)} aria-haspopup="dialog">{diagnosticSource.length ? "View issues" : "View details"}</StudioButton>
     </div> : <span className="ad-publication-toolbar-status" role="status">{publicationStatusLabel(phase, preflight?.isPublishable)}</span> : null}
-    {dialogOpen ? <StudioDialog open title="Review & publish" className="ad-publication-dialog"
+    {dialogOpen ? <StudioDialog open title="Review & publish" size="wide" className="ad-publication-dialog"
       description="Studio saves the current draft, then checks its impact and readiness before publication."
       closeLabel="Close publication review" dismissDisabled={!closeAllowed} onClose={() => setDialogOpen(false)}
       onCloseAutoFocus={event => {

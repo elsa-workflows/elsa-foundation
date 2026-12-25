@@ -5,8 +5,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string TimedJobPublicationClockQuery = "root-timed-job-publication-clock";
-
     internal async ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token)
     {
         await using var db = create();
@@ -27,9 +25,9 @@ public sealed partial class EfStore
             key.Id == DurableTurn.FoundationJobDeadlineId(actor, 1, generation) ? actor : null;
     }
 
-    private static Message DecodeRootTimedRow(MessageEntity row)
+    internal static Message DecodeRootTimedRow(MessageEntity row)
     {
-        if (row.Kind == Kinds.Job) return DecodeRootJob(row, timed: true);
+        if (row.Kind == Kinds.Job) return DecodeRootJob(row);
         if (row.Payload is null || row.EventMatch is not null || row.Start is not null || row.Sender != row.Target ||
             row.KeepUntil is not null || row.ReplyTo is not null || row.JobGeneration is < 0 or long.MaxValue) throw RootShape();
         var message = row.Kind switch
@@ -68,7 +66,6 @@ public sealed partial class EfStore
         if (!SameInputs(inputs, turn.Consumed)) return null;
 
         var completion = turn.FoundationRootJobCompletion;
-        string[]? settledJobs = null;
         if (inputs is [var recorded])
         {
             if (!recorded.FoundationJobResult || recorded.Read<JobFinished>() is not { } result || completion is not null ||
@@ -87,7 +84,7 @@ public sealed partial class EfStore
             {
                 // A result frees only the registration it names. Survivors keep their original tickets.
                 RequireRootTimedIssuance(turn, row);
-                ValidateRootJobChange(current with { Jobs = survivors }, row, [], turn.Sent, null);
+                ValidateRootJobChange(current with { Jobs = survivors }, row, turn.Sent, null);
             }
             else if (row.Jobs != survivors || wires.Length != 0 || row.NextJobGeneration != current.NextJobGeneration ||
                 survivors is not null && row.Status != InstanceStatus.Running)
@@ -116,21 +113,8 @@ public sealed partial class EfStore
         var header = row.FoundationDispatchHeader!.Header;
         var prepared = PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state, row.StateVersion,
             header.TypeData, header.Labels, turn.Journal, recalls: turn.FoundationSelfRecalls?.Select(key => key.Id).ToArray(),
-            jobState: new(row.Jobs, row.NextJobGeneration), jobCompletion: completion, timedJob: true, settledJobs: settledJobs);
+            jobState: new(row.Jobs, row.NextJobGeneration), jobCompletion: completion, timedJob: true);
         return prepared with { JournalTurn = prepared.JournalTurn! with { Sent = wires } };
-    }
-
-    internal static async Task<bool> ConsumeRootTimedInputsAsync(KernelDb db, CreationAddress actor, Message[] expected,
-        RootJobCompletion? completion, CancellationToken token)
-    {
-        var ids = expected.Select(message => StoredJobId(message.InboxKey)).ToArray();
-        var statements = RootSelfStatements.For(db);
-        var rows = await statements.ReadTimedInputsAsync(db, actor, ids, token);
-        if (!rows.Select(DecodeRootTimedRow).SequenceEqual(expected)) return false;
-        if (expected is [{ Due: { } deadline }, _] && completion is null &&
-            !await statements.IsDueAsync(db, deadline, token))
-            return false;
-        return await DeleteRootTimedRowsAsync(db, actor, ids, token);
     }
 
     internal static async Task<bool> DeleteRootTimedRowsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)

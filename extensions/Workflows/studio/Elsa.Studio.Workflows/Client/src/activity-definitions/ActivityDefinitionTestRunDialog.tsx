@@ -330,7 +330,7 @@ export function ActivityDefinitionTestRunDialog({
       : undefined;
 
   return (
-    <StudioDialog open className="ad-test-run-dialog wf-tokens" title={`Test run: ${definitionLabel}`} onClose={onClose}
+    <StudioDialog open size="wide" className="ad-test-run-dialog wf-tokens" title={`Test run: ${definitionLabel}`} onClose={onClose}
       closeLabel="Close Test Run" dismissDisabled={busy}
       onCloseAutoFocus={restoreFocus ? event => { event.preventDefault(); restoreFocus(); } : undefined}
       description={sourceVersion ? `Runs published version ${sourceVersion.version}. It does not use or change any draft.` : `Runs draft revision ${prepared?.revision ?? draft.revision} without publishing.`}>

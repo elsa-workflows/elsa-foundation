@@ -208,6 +208,18 @@ internal static class StructuredMigrationChecks
                 == StructuredMigrationFinding.AuthoredNode, "a saved result keeps the completed node's bindings live");
         }
 
+        Workflow Loop(string first) => Definition("loop-result",
+            TestWf.ForEach("loop", Binding.Literal(new[] { 1 }), TestWf.Sequence("body", TestWf.Event("first", first), Wait())));
+        await using (var actor = await WaitingActor.StartAsync(Loop("prelude"), mode))
+        {
+            await actor.PublishAsync("prelude");
+            var state = Json.Read<NativeState>(actor.Checkpoint());
+            check(state.Results.Count == 0 && state.Frames.Values.Single(frame => frame.Node == "body").Results!.ContainsKey("first"),
+                "a result in a loop pass is stored with that pass");
+            check(StructuredMigration.Validate(Loop("prelude"), Loop("changed"), state) == StructuredMigrationFinding.AuthoredNode,
+                "a result saved in an open loop pass keeps the completed node's bindings live");
+        }
+
         var trigger = Definition("trigger-source", Wait(), TestWf.Event("future-trigger", "future"));
         await using (var actor = await WaitingActor.StartAsync(trigger, mode, trigger: "future-trigger"))
         {

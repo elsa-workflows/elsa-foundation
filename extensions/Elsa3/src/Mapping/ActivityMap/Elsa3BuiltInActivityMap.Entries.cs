@@ -13,6 +13,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
     private const string Switch = "Elsa.Switch";
     private const string For = "Elsa.For";
     private const string ForEach = "Elsa.ForEach";
+    private const string ParallelForEach = "Elsa.ParallelForEach";
     private const string While = "Elsa.While";
     private const string Parallel = "Elsa.Parallel";
     private const string Sequence = "Elsa.Sequence";
@@ -50,8 +51,9 @@ internal sealed partial class Elsa3BuiltInActivityMap
         Catalog("ForEach", ForEach,
             [Narrow("Items", "Collection", Elsa3ValueContract.ForEachCollection) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the collection to loop over is null.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
-        NoCounterpart("ParallelForEach", "Elsa 4 has no parallel for-each. Its For Each handles the items one after another.",
-            Removed("Items"), Removed("Body", kind: Elsa3MemberKind.Port)),
+        Catalog("ParallelForEach", ParallelForEach,
+            [Narrow("Items", "Collection", Elsa3ValueContract.ParallelForEachCollection) with { OnNull = NullUnbound }, Slot("Body", "ParallelForEach.Body")],
+            warnings: [ParallelForEachBounded, ParallelForEachNoBody]),
         Catalog("Sequence", Sequence,
             [Slot("Activities", "Sequence.Activities"), Structure("Variables")]),
         Catalog("Parallel", Parallel,

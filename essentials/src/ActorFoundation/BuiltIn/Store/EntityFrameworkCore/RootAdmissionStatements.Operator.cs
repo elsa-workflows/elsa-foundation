@@ -26,16 +26,14 @@ internal abstract partial class RootAdmissionStatements
     /// </summary>
     internal abstract Task<long?> ClaimOperatorReceiptAsync(KernelDb db, string tenant, string digest, string reference, long windowMs, CancellationToken token);
 
-    /// <summary>
-    /// Inserts the command's occurrence row. Returns the number of rows inserted.
-    /// </summary>
-    internal abstract Task<int> EnqueueOperatorAsync(KernelDb db, OperatorRow row, CancellationToken token);
+    /// <summary>Inserts a message in an existing root's inbox.</summary>
+    internal abstract Task EnqueueAsync(KernelDb db, InboxRow row, CancellationToken token);
 
     /// <summary>
-    /// What the root's checkpoint says about the commands that fit it, locked shared until the transaction ends, or null when it has no
+    /// What the root's checkpoint says about the messages that fit it, locked shared until the transaction ends, or null when it has no
     /// checkpoint or is retired.
     /// </summary>
-    internal abstract Task<OperatorTargetRow?> LockOperatorTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
+    internal abstract Task<RootTargetRow?> LockTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken token);
 
     /// <summary>The root's first pending operator command that has fallen due, or null.</summary>

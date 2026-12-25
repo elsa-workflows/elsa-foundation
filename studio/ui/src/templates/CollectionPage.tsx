@@ -9,6 +9,7 @@ import { StudioButton } from "../forms/Button";
 import { StudioField } from "../forms/Field";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioCollectionEmptyState, StudioCollectionFooter, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioTableContainer } from "../layout/Page";
+import { useFocusAfterLoad } from "./useFocusAfterLoad";
 import "./CollectionPage.css";
 
 export interface StudioCollectionPageColumn<T> {
@@ -95,7 +96,8 @@ export function StudioCollectionPage<T>({
     for (const filter of filters) filter.onChange("");
   };
   const summary = truncated ? `First ${items.length} ${plural}.${search ? " Search to find others." : ""}`
-    : paging?.onLoadMore ? paging.totalCount === undefined ? `${count(items.length)} loaded` : `${items.length.toLocaleString()} of ${count(paging.totalCount)}`
+    : paging?.totalCount !== undefined && paging.totalCount > items.length ? `${items.length.toLocaleString()} of ${count(paging.totalCount)}`
+    : paging?.onLoadMore ? `${count(items.length)} loaded`
     : count(items.length);
 
   return <StudioPage aria-labelledby={titleId}>
@@ -115,7 +117,7 @@ export function StudioCollectionPage<T>({
       </StudioField>)}
     </StudioCollectionToolbar> : null}
     {notice ? <div ref={noticeRef}>{notice}</div> : null}
-    {error && hasItems ? <StudioAlert tone="danger"><div className="studio-collection-failure"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
+    {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1}>
       {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions }} loadingLabel={`Loading ${plural}`} />
         : error ? <StudioTableContainer>
@@ -130,24 +132,6 @@ export function StudioCollectionPage<T>({
     {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}
       loadMore={paging?.onLoadMore ? { hasMore: !loading, busy: paging.loadingMore, onLoadMore: () => { keepFocus(items.length); paging.onLoadMore?.(); } } : undefined} /> : null}
   </StudioPage>;
-}
-
-/** "Try again" and "Load more" can disappear once their load ends. Focus then goes to the first new row if rows take focus, the next retry, the button that is still there or the results. */
-function useFocusAfterLoad(busy: boolean, itemCount: number) {
-  const retryRef = useRef<HTMLButtonElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
-  const requested = useRef<{ row: number; button: HTMLElement | null } | null>(null);
-  useEffect(() => {
-    if (busy || !requested.current) return;
-    const { row, button } = requested.current;
-    requested.current = null;
-    // The user moved on. A quick load can end before the browser takes the focus from its disabled button.
-    if (!([null, document.body, button] as (Element | null)[]).includes(document.activeElement)) return;
-    const added = row > 0 ? resultsRef.current?.querySelector<HTMLElement>(`tbody tr[tabindex]:nth-child(${row + 1})`) : null;
-    (added ?? retryRef.current ?? (button?.isConnected ? button : resultsRef.current))?.focus();
-    // A page that already has the next items adds them without becoming busy.
-  }, [busy, itemCount]);
-  return { retryRef, resultsRef, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement as HTMLElement | null }; } };
 }
 
 /** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */

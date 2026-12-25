@@ -14,6 +14,8 @@ export interface StudioDialogProps {
   description?: React.ReactNode;
   children?: React.ReactNode;
   footer?: React.ReactNode;
+  /** `wide` fits a form in columns, a table or a review. The default fits a question or a short form. */
+  size?: "default" | "wide";
   className?: string;
   onSubmit?: React.FormEventHandler<HTMLFormElement>;
   initialFocusRef?: React.RefObject<HTMLElement | null>;
@@ -38,6 +40,7 @@ export function StudioDialog({
   description,
   children,
   footer,
+  size = "default",
   className,
   onSubmit,
   initialFocusRef,
@@ -49,6 +52,7 @@ export function StudioDialog({
   onCloseAutoFocus
 }: StudioDialogProps) {
   const opener = useRef<HTMLElement | null>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const hasDescription = description != null && description !== false;
   const content = <>
     <Dialog.Title className={hideTitle ? "studio-dialog-sr-only" : "studio-dialog-title"}>{title}</Dialog.Title>
@@ -67,17 +71,21 @@ export function StudioDialog({
   return (
     <Dialog.Root open={open} onOpenChange={next => { if (!next && !dismissDisabled) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="studio-dialog-overlay" />
+        <Dialog.Overlay ref={overlay} className="studio-dialog-overlay" />
         <Dialog.Content
           asChild
           {...(id ? { id } : {})}
           className={className ? `studio-dialog ${className}` : "studio-dialog"}
+          data-size={size}
           role={role}
           aria-modal="true"
           data-has-close={!hideCloseButton || undefined}
           {...(!hasDescription ? { "aria-describedby": undefined } : {})}
           onEscapeKeyDown={event => { if (dismissDisabled) event.preventDefault(); else onEscapeKeyDown?.(event); }}
-          onPointerDownOutside={event => { if (dismissDisabled || !dismissOnOutsideClick) event.preventDefault(); }}
+          onPointerDownOutside={event => {
+            // A click in a question above this dialog arrives here after the question closed, as a click outside.
+            if (dismissDisabled || !dismissOnOutsideClick || event.detail.originalEvent.target !== overlay.current) event.preventDefault();
+          }}
           onOpenAutoFocus={event => {
             opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
             const initial = initialFocusRef?.current;

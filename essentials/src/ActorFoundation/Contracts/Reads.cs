@@ -126,10 +126,13 @@ public interface IActorCommittedStateReads
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Optional positive proof that the exact actor incarnation was durably retired in the bound scope.</summary>
+/// <summary>Optional proof that an actor that once existed in the bound scope was deleted.</summary>
 public interface IActorCommittedRetirementReads
 {
-    /// <summary>Returns false when a matching committed retirement cannot be established.</summary>
+    /// <summary>
+    /// True once the actor's deletion is committed, also after its last rows are gone. An actor that never existed reads the same,
+    /// so ask only about one that did.
+    /// </summary>
     ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
 }
 

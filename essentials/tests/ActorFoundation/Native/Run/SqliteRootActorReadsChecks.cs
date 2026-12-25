@@ -40,9 +40,8 @@ internal static partial class SqliteHostLifetimeChecks
             var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, fenceInBatch, token);
             Require((await reader.LoadAsync([pending, pending], token)).Count == 0,
                 "the batched SQLite load recognizes an admitted birth before its first checkpoint");
-            await ExpectFoundationFailureAsync<NotSupportedException>(
-                () => reader.LoadAsync([pending, InstanceRef.In(0, "unadmitted").Id], token).AsTask(),
-                "the batched SQLite load refuses a requested actor without an admitted birth");
+            Require((await reader.LoadAsync([pending, InstanceRef.In(0, "unadmitted").Id], token)).Count == 0,
+                "the batched SQLite load reads an actor without a birth as absent");
             await using var host = SqliteEmbeddedHostedService.ForFoundation(file, ActorReadsKind, new ActorReadsProbe(),
                 reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
             await host.StartAsync(token);

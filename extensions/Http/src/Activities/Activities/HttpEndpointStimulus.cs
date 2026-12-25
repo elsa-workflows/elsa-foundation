@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Http.Activities;

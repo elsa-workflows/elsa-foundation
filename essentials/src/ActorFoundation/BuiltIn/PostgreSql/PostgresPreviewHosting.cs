@@ -284,7 +284,7 @@ public static partial class PostgresPreviewHosting
             {
                 List<Task> loops =
                 [
-                    watchdog.RunAsync(stop),
+                    watchdog.RunAsync(RecordLoopError, stop),
                     ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
                     RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
                 ];
@@ -295,7 +295,7 @@ public static partial class PostgresPreviewHosting
             {
                 if (wake is not null) requestEdge!.Wake!.Detach(wake);
                 StopRelay();
-                // A node that stops closes its wake sessions before the stop returns. A watchdog that ended on its own
+                // A node that stops closes its wake sessions before the stop returns. A loop that failed on its own
                 // is not held up by them.
                 if (stop.IsCancellationRequested) await waking;
             }
@@ -304,7 +304,7 @@ public static partial class PostgresPreviewHosting
         async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
         {
             await workersReady!.Task.WaitAsync(stop);
-            await workers.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
+            await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                 RecordLoopError, options.PollInterval, stop);
         }

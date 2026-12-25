@@ -22,7 +22,8 @@ internal static class PostgresHttpOwnerLoss
 {
     private const string Tenant = "approval";
     private const string Receiver = "http-owner-loss-receiver";
-    private static readonly TimeSpan Lease = TimeSpan.FromSeconds(6);
+    // The first owner renews nothing, so its lease has to outlast the start of the standby process on a busy machine.
+    private static readonly TimeSpan Lease = TimeSpan.FromSeconds(12);
     private sealed record LeaseImage(string Owner, long Epoch, long Position, long Until, long Now);
 
     internal static async Task<int> RunAsync(string fence, string loss, bool heldEvent = false)
@@ -51,7 +52,7 @@ internal static class PostgresHttpOwnerLoss
 
         var timely = loss == "before";
         var after = loss == "after";
-        var wait = timely ? 15_000 : 4_000;
+        var wait = timely ? 20_000 : 4_000;
         var (databaseTime, observedAt) = await PostgresHttpPreview.SampleClockAsync(admission, false, stop);
         await using var original = OwnerProcess.Start(fence, after ? "after" : "before", actor, heldEvent);
         var firstEpoch = await original.ReadEpochAsync(stop);

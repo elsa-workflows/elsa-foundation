@@ -155,7 +155,7 @@ internal sealed partial class PostgresParkCheckpointStatements
                 UPDATE "elsa_engine_message" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
                     AND "EventMatch" IS NULL AND NOT "Done"
-                    AND ("InboxScope" IN ({RootSelfScope}, {RootJobScope}, {RootTimedJobScope})
+                    AND ("InboxScope" IN ({RootSelfScope}, {RootTimedJobScope})
                         OR "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0'))
                 """, token);
         if (!terminate.Ends)

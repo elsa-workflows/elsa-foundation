@@ -150,7 +150,6 @@
 .ad-authoring-advanced-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ad-authoring-advanced-actions > button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.4rem; padding: .45rem .75rem; border: 1px solid var(--studio-border); border-radius: var(--studio-radius); color: var(--studio-text); background: var(--studio-surface); cursor: pointer; }
 
-.studio-dialog.ad-publication-dialog { width: min(58rem, calc(100vw - 32px)); }
 .ad-publication-dialog .ad-publication-review { display: grid; gap: 1rem; }
 
 .ad-publication-prepare-row { display: flex; justify-content: flex-start; }
@@ -289,7 +288,6 @@
 .studio-dialog.ad-test-run-dialog {
   /* Title, description, scrolling body and footer; only the body scrolls so actions stay reachable. */
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  width: min(52rem, calc(100vw - 32px));
   overflow: hidden;
 }
 

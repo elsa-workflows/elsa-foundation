@@ -345,7 +345,7 @@ internal static class PostgresRootTerminateChecks
                 throw new InvalidOperationException("The provider accepted the oversized terminal write.");
             }
             catch (StoreException error) when (error is
-                { Failure: Failure.Definite, Message: "The encoded PostgreSQL checkpoint exceeds its storage budget." })
+                { Failure: Failure.Definite, Message: "The workflow's state exceeds its storage budget." })
             {
                 Console.WriteLine("ok PostgreSQL definitely refuses the expanded terminal write");
             }
