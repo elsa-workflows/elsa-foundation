@@ -7559,8 +7559,6 @@ Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.UpdatedBy.get -> string!
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.UpdatedBy.init -> void
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.UserTaskFormDraft(string! TenantId, string! Id, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskForm? Form, long Revision, System.DateTimeOffset UpdatedAt, string! UpdatedBy) -> void
 const Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal.Code = "VF-BG-001" -> string!
-const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.BackgroundInputRefresh = "runtime.backgroundInputRefresh" -> string!
-const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.BackgroundInputRefreshOff = "off" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode = "runtime.lostUpdateMode" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault = "fault" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteEveryVisibleVariable = "runtime.mayWriteEveryVisibleVariable" -> string!

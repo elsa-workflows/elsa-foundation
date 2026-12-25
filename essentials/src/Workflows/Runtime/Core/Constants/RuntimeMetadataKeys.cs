@@ -24,13 +24,6 @@ public static class RuntimeMetadataKeys
     /// </summary>
     public const string MayWriteEveryVisibleVariable = "runtime.mayWriteEveryVisibleVariable";
     /// <summary>
-    /// Whether a background node's inputs are refreshed at admission when a variable they read changed since Start
-    /// (spec 1221 FR-018, FR-019), pinned by the publish compiler from the node's setting: <see cref="BackgroundInputRefreshOff"/>
-    /// turns the refresh off, so a stale base meets the commit rule instead. Absent means on.
-    /// </summary>
-    public const string BackgroundInputRefresh = "runtime.backgroundInputRefresh";
-    public const string BackgroundInputRefreshOff = "off";
-    /// <summary>
     /// The script body read plan of a script activity node (spec 1222 FR-004, FR-033): the variables its script names
     /// literally, pinned at publish, and its fallback marker, as <see cref="Models.ScriptBodyReadPlan"/> JSON. Kept apart
     /// from the input snapshot: body reads go through the body's variable session, never into the snapshot. Absent when
