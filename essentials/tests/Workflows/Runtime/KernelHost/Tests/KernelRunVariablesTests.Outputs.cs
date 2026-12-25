@@ -4,7 +4,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Foundation.Contracts;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 

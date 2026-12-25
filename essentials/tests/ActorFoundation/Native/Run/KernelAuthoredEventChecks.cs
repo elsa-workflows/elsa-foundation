@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using PublicWorkflow = Kernel.WorkflowActor.WorkflowActor;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Kernel.Native.Run;
 
@@ -42,8 +42,8 @@ internal static partial class KernelAuthoredEventChecks
             }), slots: [Slot("Flowchart.Activities",
                 Node("wait", Types.Event, [Literal("EventName", "Order", "String"), Literal("CanStartWorkflow", false, "Boolean")]),
                 SetOutput("seen", "seen", Result("value", "wait", "Payload")))]));
-        registry.Add(MapPrototype(chart));
-        var model = new PublicWorkflow([new NativeExecutionModel(registry)]);
+        registry.Add(MapShipped(chart));
+        var model = new PublicWorkflow([new NativeExecutionModel(registry, new FixtureNativeOptions())]);
 
         var directory = Directory.CreateTempSubdirectory("authored-events");
         try

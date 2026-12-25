@@ -105,7 +105,7 @@ public sealed class KernelShellHttpConnectionTests
             services.AddSecrets(config);
             services.AddConnections(config);
             new ActorHttpConnectionsFeature().ConfigureServices(services);
-            new KernelActivitiesHttpFeature().ConfigureServices(services);
+            ShellHttp.Add(services, TimeSpan.FromSeconds(10));
             var runtime = new SqliteConnectionStringBuilder
             {
                 DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false
@@ -114,7 +114,7 @@ public sealed class KernelShellHttpConnectionTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = "Sqlite", SqlitePath = Path.Combine(directory.FullName, "foundation.db") }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
+            Compiled.InstallActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             await using var host = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             await using (var setup = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant))
@@ -153,7 +153,6 @@ public sealed class KernelShellHttpConnectionTests
             await shell.StartAsync(token);
             try
             {
-                var serving = host.GetRequiredService<KernelServing>();
                 var address = receiver.Urls.Single() + "/original";
                 var inputs = new List<Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding>
                 {
@@ -162,34 +161,28 @@ public sealed class KernelShellHttpConnectionTests
                 };
                 if (selectsKey)
                     inputs.Add(Compiled.Literal("RequestHeaders", new Dictionary<string, string> { ["Idempotency-Key"] = authoredKey }));
-                var send = Compiled.MapRegisteredHttp(Compiled.Executable(Compiled.SendHttp("send", [.. inputs]))).Root;
-                await serving.ServeHostWorkflowAsync(Wf.Workflow("bound-send", TestWf.Flowchart("steps",
-                    [PrototypeHttp.HttpEndpoint("start", workflowPath), send,
-                        PrototypeHttp.Respond("answer", Binding.Result("send"), contentType: "application/json")],
-                    [new Connection("start", "send", "Done"), new Connection("send", "answer", HttpActivityOutcomes.Failed)])), token);
-                var handler = new KernelHttpRequestHandler(serving, shell.IngressAsync,
-                    host.GetRequiredService<KernelShellStorage>().ReadClockAsync, scope, "/workflows/http",
-                    TimeSpan.FromSeconds(10), maxRequestBodyBytes: 4096, enforceRequestTimeout: true);
+                await using var publishing = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant);
+                await ShellHttp.PublishAsync(publishing.ServiceProvider, Compiled.ExecutableOf("bound-send@1", "bound-send", Compiled.Flowchart("steps",
+                    [
+                        Compiled.Node("start", Compiled.Types.HttpEndpoint, [Compiled.Literal("Path", workflowPath), Compiled.Literal("SupportedMethods", new[] { "POST" }),
+                            Compiled.Literal("CanStartWorkflow", true, "Boolean")]),
+                        Compiled.SendHttp("send", [.. inputs]),
+                        Compiled.Node("answer", Compiled.Types.WriteHttpResponse, [Compiled.Result("Body", "send", "$result"), Compiled.Literal("ContentType", "application/json")])
+                    ],
+                    ("start", "Done", "send"), ("send", HttpActivityOutcomes.Failed, "answer"))), token);
 
                 for (var run = 0; run < 2; run++)
                 {
-                    await using var response = new MemoryStream();
-                    var context = new DefaultHttpContext { RequestAborted = token };
-                    var path = "/workflows/http/" + workflowPath;
-                    context.Request.Path = path;
-                    context.Request.Method = "POST";
-                    context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = path;
-                    context.Response.Body = response;
-                    await handler.HandleAsync(context);
+                    var response = await ShellHttp.PostAsync(host, workflowPath, token);
                     if (replaceIdempotencyKey)
                     {
-                        Assert.Equal(500, context.Response.StatusCode);
+                        Assert.Equal(500, response.StatusCode);
                         Assert.Empty(calls);
                         return;
                     }
 
-                    Assert.Equal(200, context.Response.StatusCode);
-                    using var result = JsonDocument.Parse(response.ToArray());
+                    Assert.Equal(200, response.StatusCode);
+                    using var result = JsonDocument.Parse(response.Body);
                     var data = result.RootElement;
                     Assert.Equal(302, data.GetProperty("statusCode").GetInt32());
                     var raw = data.GetProperty("responseBody").GetString();
@@ -209,7 +202,7 @@ public sealed class KernelShellHttpConnectionTests
                     Assert.False(headers.ContainsKey("set-cookie"));
                     Assert.DoesNotContain(echoed, raw!);
 
-                    var actor = new Kernel.Foundation.Contracts.ActorRef(Assert.Single(context.Response.Headers[KernelHttpEdge.WorkflowInstanceIdHeader])!);
+                    var actor = new Kernel.Foundation.Contracts.ActorRef(Assert.Single(response.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
                     var reads = await shell.ReadAsync(token);
                     var journal = await reads.TailAsync(scope, actor, cancellationToken: token);
                     var persisted = JsonSerializer.Serialize(journal);

@@ -65,13 +65,13 @@ internal sealed class ScriptStepState : INativeStepState
     {
         ArgumentNullException.ThrowIfNull(name);
         if (!_variables.TryGetValue(name, out var candidate))
-            throw new NativeScriptCompletionException(INativeStepState.RefusedCode,
+            throw new NativeStepStateRefusedException(
                 $"The script wrote variable '{name}', which is not a variable this step can see. Declare the variable, or write another one.");
         if (candidate.Variable is not { } variable)
-            throw new NativeScriptCompletionException(INativeStepState.RefusedCode,
+            throw new NativeStepStateRefusedException(
                 $"The script wrote variable '{name}', which this host refuses. {candidate.Refusal ?? "This host does not map the variable."}");
         if (IsReadOnly(name))
-            throw new NativeScriptCompletionException(INativeStepState.RefusedCode, $"The script wrote variable '{name}', which is read-only to it.");
+            throw new NativeStepStateRefusedException($"The script wrote variable '{name}', which is read-only to it.");
         _writes[name] = (variable, value?.DeepClone());
     }
 
@@ -126,7 +126,7 @@ internal sealed class ScriptStepState : INativeStepState
     private void RequireWorkflowState()
     {
         if (!_access.WorkflowState)
-            throw new NativeScriptCompletionException(INativeStepState.RefusedCode, "This script's node does not declare workflow state access.");
+            throw new NativeStepStateRefusedException("This script's node does not declare workflow state access.");
     }
 }
 

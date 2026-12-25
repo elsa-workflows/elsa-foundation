@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Kernel.Native.Run;
 
@@ -93,7 +93,7 @@ internal static class ShippedDelayRecoveryChecks
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
                 TestWf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
-            var flowchart = MapPrototype(ExecutableOf(FlowDefinition, FlowDefinition,
+            var flowchart = MapShipped(ExecutableOf(FlowDefinition, FlowDefinition,
                 Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
                 {
                     startNodeId = "wait",
@@ -255,7 +255,7 @@ internal static class ShippedDelayRecoveryChecks
             {
                 open ??= Open;
                 with ??= loop;
-                var model = new NativeExecutionModel(serving.Registry, new() { SelfSends = serving.Capabilities.SelfSends });
+                var model = new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { SelfSends = serving.Capabilities.SelfSends });
                 var actor = new ParkProbe(new PublicActor([model]), timers);
                 void Faulted(Exception error) => failures.Enqueue(error.Message);
                 return postgres
@@ -477,7 +477,7 @@ internal static class ShippedDelayRecoveryChecks
                             (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), 0, 0, 0, 0, 0)
                         """, token);
 
-                var actor = new PublicActor([new NativeExecutionModel(serving.Registry)]);
+                var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions())]);
                 var roots = postgres ? keeper.BindWorkerNode(actor.Withholds) : keeper.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
                     rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);

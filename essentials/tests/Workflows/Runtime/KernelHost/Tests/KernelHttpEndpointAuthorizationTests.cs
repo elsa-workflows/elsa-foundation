@@ -18,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -126,8 +126,7 @@ public sealed class KernelHttpEndpointAuthorizationTests
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             var http = new KernelActivitiesHttpFeature();
             http.ConfigureServices(services);
-            RegisterFixtureActivities(services, projectPrototypeRequests: false);
-            UseRegisteredHttpActivities(services);
+            InstallActivities(services);
             services.AddSingleton<IWorkflowExecutableStartPolicy>(new AllowWorkflowExecutableStartPolicy());
             kernel.PostConfigureServices(services);
             _app = builder.Build();

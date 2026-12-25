@@ -32,7 +32,7 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Elsa.ActorFoundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -193,7 +193,6 @@ public sealed partial class KernelStandalonePreparedStartTests
         services.AddAuthorization();
         services.AddSingleton(clock);
         new EventsFeature().ConfigureServices(services);
-        new ActivitiesPrimitivesFeature().ConfigureServices(services);
         WorkflowPublicationDefaults.Add(services);
         new RuntimeArtifactsEntityFrameworkCoreFeature
         {
@@ -213,7 +212,7 @@ public sealed partial class KernelStandalonePreparedStartTests
         hosting.PostConfigureServices(services);
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(services);
-        Compiled.RegisterFixtureActivities(services);
+        Compiled.InstallActivities(services);
         kernel.PostConfigureServices(services);
         var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
         retainedApi.ConfigureServices(services);

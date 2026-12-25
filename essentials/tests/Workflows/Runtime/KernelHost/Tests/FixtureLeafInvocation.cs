@@ -5,13 +5,10 @@ using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-// Simulator fixtures name an activity class by its key. Give their calls a factory before invoking the installed runner.
+// These tests name an activity class by its key. Give their calls a registration before invoking the installed runner.
 internal sealed class FixtureLeafInvocation(IWellKnownTypeRegistry types)
 {
     private readonly RegisteredLeafInvocation _runner = new();
-
-    internal string? Refusal(string key) => types.TryGetTypeOrDefault(key, out _) ? null
-        : $"{key} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.";
 
     internal ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call,
         CancellationToken cancellationToken, bool appliesConnections = true, string? secretTenant = null) =>
@@ -22,7 +19,12 @@ internal sealed class FixtureLeafInvocation(IWellKnownTypeRegistry types)
         _runner.RunInScopeAsync(scope, Bind(call), cancellationToken, appliesConnections, secretTenant);
 
     private Native.NativeHostedCall Bind(Native.NativeHostedCall call) =>
-        call.ActivationRegistration is null && call.CreateActivity is null && call.PinnedVersion is null && types.TryGetTypeOrDefault(call.Activity, out var type)
-            ? call with { CreateActivity = services => (Declared.IActivityImplementation)ActivatorUtilities.CreateInstance(services, type) }
+        call.ActivationRegistration is null && types.TryGetTypeOrDefault(call.Activity, out var type)
+            ? call with { ActivationRegistration = Registration(call.Activity, type, services => (Declared.IActivityImplementation)ActivatorUtilities.CreateInstance(services, type)) }
             : call;
+
+    /// <summary>A registration of a leaf for a call that no mapped workflow made, so its descriptor declares nothing.</summary>
+    internal static Declared.ActivityRegistration Registration(string key, Type type, Func<IServiceProvider, Declared.IActivityImplementation> create) =>
+        new(type, new(key, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
+            Declared.SideEffectProfile.External, false, false, null, new(key)), create);
 }

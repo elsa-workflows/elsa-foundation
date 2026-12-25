@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -84,7 +84,7 @@ public sealed partial class KernelPublishedExecuteTests
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
         await using var host = await OneNodeHost.StartAsync("wake_" + stimulus.ToString().ToLowerInvariant(), atomicAdmission: true,
-            [ExecutableOf("wake", "wake", Sequence("sequence", Node("wait", Types.Event, [Literal("EventName", "Changed", "String")])))], token, owners: 4);
+            [ExecutableOf("wake", "wake", Sequence("sequence", Node("wait", Types.Event, [Literal("EventName", "Changed", "String"), Literal("CanStartWorkflow", false, "Boolean")])))], token, owners: 4);
         for (var warm = 0; warm < 2; warm++) await EndAsync();
 
         List<TimeSpan> ended = [];

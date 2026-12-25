@@ -5,30 +5,11 @@ using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
-namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+namespace Elsa.Workflows.Runtime.KernelHost.TestSupport;
 
-internal static partial class Compiled
+public static partial class Compiled
 {
-    internal static void UseRegisteredHttpActivities(IServiceCollection services) =>
-        UseRegisteredActivities(services, Types.HttpEndpoint, Types.WriteHttpResponse);
-
-    /// <summary>Runs these activities as their modules register them, instead of the prototypes of <see cref="RegisterFixtureActivities"/>.</summary>
-    internal static void UseRegisteredActivities(IServiceCollection services, params string[] types)
-    {
-        var fixtureRegistry = services.Last(service => service.ServiceType == typeof(Elsa.Activities.IActivityRegistry));
-        services.Remove(fixtureRegistry);
-        services.AddSingleton<Elsa.Activities.IActivityRegistry>(provider =>
-        {
-            using var scope = provider.CreateScope();
-            var prototypes = (Elsa.Activities.IActivityRegistry)fixtureRegistry.ImplementationFactory!(provider);
-            var registered = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
-                .Where(activity => types.Contains(activity.Descriptor.Type)).ToArray();
-            if (registered.Length != types.Length) throw new InvalidOperationException("The installed modules must register each of these activities.");
-            return new KernelActivityRegistry(prototypes.All.Where(activity => !types.Contains(activity.Descriptor.Type)).Concat(registered), [], provider);
-        });
-    }
-
-    internal static Native.Workflow MapRegisteredHttp(WorkflowExecutable executable)
+    public static Native.Workflow MapRegisteredHttp(WorkflowExecutable executable)
     {
         var collection = new ServiceCollection();
         new KernelActivitiesHttpFeature().ConfigureServices(collection);
@@ -37,7 +18,7 @@ internal static partial class Compiled
             activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, additional: [SendHttpRegistration(services)]));
     }
 
-    internal static Native.NativeExecutionModel HttpModel(Native.Workflow workflow, IServiceProvider services)
+    public static Native.NativeExecutionModel HttpModel(Native.Workflow workflow, IServiceProvider services)
     {
         var runner = new RegisteredLeafInvocation();
         return new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -46,7 +27,7 @@ internal static partial class Compiled
         });
     }
 
-    internal static ServiceProvider HttpServices(HttpMessageHandler handler)
+    public static ServiceProvider HttpServices(HttpMessageHandler handler)
     {
         var services = new ServiceCollection();
         new KernelActivitiesHttpFeature().ConfigureServices(services);
@@ -54,10 +35,10 @@ internal static partial class Compiled
         return services.BuildServiceProvider();
     }
 
-    internal static Elsa.Activities.ActivityRegistration SendHttpRegistration(IServiceProvider services) =>
+    public static Elsa.Activities.ActivityRegistration SendHttpRegistration(IServiceProvider services) =>
         services.GetServices<Elsa.Activities.ActivityRegistration>().Single(registration => registration.Descriptor.Type == Types.SendHttpRequest);
 
-    internal static ExecutableNode SendHttp(string id, RuntimeInputBinding[]? inputs = null, RuntimeOutputCapture[]? captures = null,
+    public static ExecutableNode SendHttp(string id, RuntimeInputBinding[]? inputs = null, RuntimeOutputCapture[]? captures = null,
         bool requireResponseMembers = false)
     {
         const string key = Types.SendHttpRequest;

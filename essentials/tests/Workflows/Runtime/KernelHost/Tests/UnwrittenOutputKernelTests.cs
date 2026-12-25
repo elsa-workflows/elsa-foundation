@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -41,7 +41,7 @@ public sealed class UnwrittenOutputKernelTests
     }
 
     private static Task<NativeTurn> RunAsync(ExecutableNode producer, ExecutableNode reader) =>
-        NativeTurn.StartAsync(MapPrototype(Executable(Sequence("root", producer, reader))),
+        NativeTurn.StartAsync(MapShipped(Executable(Sequence("root", producer, reader))),
             new FixtureNativeOptions { ValidateGraphOutput = MappedRunTests.GraphOutputOptions().ValidateGraphOutput });
 
     /// <summary>A placed reusable activity with one optional output <c>extra</c>, mapped to a value when one is given.</summary>

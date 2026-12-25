@@ -52,7 +52,7 @@ internal sealed class VariableActivation(Native.INativeStepState state) : IActiv
                 if (value.ValueKind == JsonValueKind.Undefined) throw Refuse(invalid);
                 current.WriteVariable(name, JsonNode.Parse(value.GetRawText()));
             }
-            catch (Native.NativeScriptCompletionException refusal) { throw Refuse(refusal.Message); }
+            catch (Native.NativeStepStateRefusedException refusal) { throw Refuse(refusal.Message); }
             catch (Exception error) when (error is JsonException or ObjectDisposedException) { throw Refuse(invalid); }
         }
     }

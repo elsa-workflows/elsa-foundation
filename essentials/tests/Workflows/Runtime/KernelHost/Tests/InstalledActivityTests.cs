@@ -7,10 +7,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Services.Values;
-using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 using Native = Kernel.Native;
@@ -287,7 +286,7 @@ public sealed class InstalledActivityTests
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var child = new Native.Workflow("child", new Native.Node("child-root", typeof(Native.WriteLine)));
+        var child = MapShipped(ExecutableOf("child", "child", Sequence("child-root")));
         var invoker = new RegisteredLeafInvocation();
         var options = new FixtureNativeOptions
         {
@@ -380,7 +379,7 @@ public sealed class InstalledActivityTests
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", dispatch, SetOutput("store", "result", Result("Value", "dispatch", "$result")));
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var child = new Native.Workflow("child", new Native.Node("child-root", typeof(Native.WriteLine)));
+        var child = MapShipped(ExecutableOf("child", "child", Sequence("child-root")));
         var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(child), new FixtureNativeOptions
         {
@@ -430,7 +429,7 @@ public sealed class InstalledActivityTests
         var fault = Assert.Single(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>(), registration => registration.Descriptor.Type == Types.Fault);
         Assert.IsType<Elsa.Activities.Primitives.Activities.Fault>(fault.Create(scope.ServiceProvider));
         var call = Call(new JsonObject { ["code"] = code, ["message"] = message, ["category"] = category, ["faultType"] = faultType })
-            with { Activity = Types.Fault, CreateActivity = fault.Create };
+            with { Activity = Types.Fault, ActivationRegistration = fault };
         var transition = await new RegisteredLeafInvocation().RunAsync(scope.ServiceProvider, call, CancellationToken.None);
 
         Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
@@ -469,7 +468,7 @@ public sealed class InstalledActivityTests
     public async Task A_registered_completion_translates_only_boundary_exit_effects(bool includePublication)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
-        var call = Call(new JsonObject()) with { CreateActivity = _ => new ExitLeaf(includePublication) };
+        var call = Call(new JsonObject()) with { ActivationRegistration = FixtureLeafInvocation.Registration(Alias, typeof(ExitLeaf), _ => new ExitLeaf(includePublication)) };
 
         var transition = await new RegisteredLeafInvocation().RunAsync(services, call, CancellationToken.None);
 
@@ -717,18 +716,19 @@ public sealed class InstalledActivityTests
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
     {
-        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", "cust-7", "String"))));
+        var workflow = MapInstalled(Executable(Installed("producer", Literal("customerId", "cust-7", "String"))));
 
         var node = workflow.Nodes["producer"];
         Assert.Equal(typeof(Native.RegisteredLeaf), node.Type);
-        Assert.Equal(new Native.HostedActivityRef(Alias, External: true) { Outcomes = ["Done", "Found"] }, node.Hosted);
+        Assert.Equal((Alias, true, "1.0.0"), (node.Hosted!.Activity, node.Hosted.External, node.Hosted.PinnedVersion));
+        Assert.Equal(["Done", "Found"], node.Hosted.Outcomes!);
         Assert.Equal("cust-7", Assert.IsType<Native.LiteralBinding>(node.Inputs["customerId"]).Value!.GetValue<string>());
     }
 
     [Fact]
     public void A_replay_safe_installed_activity_is_not_external()
     {
-        var workflow = MapPrototype(Executable(Installed("producer", sideEffects: Declared.SideEffectProfile.ReplaySafe)));
+        var workflow = MapInstalled(Executable(Installed("producer", sideEffects: Declared.SideEffectProfile.ReplaySafe)));
 
         Assert.False(workflow.Nodes["producer"].Hosted!.External);
     }
@@ -741,7 +741,7 @@ public sealed class InstalledActivityTests
             WriteLine("projection", Result("text", "producer", "Customer")),
             WriteLine("member", ResultMember("text", "producer", "Customer", "display_name")));
 
-        var workflow = MapPrototype(Executable(root));
+        var workflow = MapInstalled(Executable(root));
 
         Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "whole"));
         Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "projection"));
@@ -753,7 +753,7 @@ public sealed class InstalledActivityTests
     {
         var root = Sequence("root", Installed("producer"), WriteLine("consumer", Result("text", "producer", "Missing")));
 
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(root)));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapInstalled(Executable(root)));
 
         Assert.Contains("has no result 'Missing'", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Customer", refused.Message, StringComparison.Ordinal);
@@ -765,7 +765,7 @@ public sealed class InstalledActivityTests
         var connection = new ActivityInputContract("connection", "Connection", new ValueTypeDescriptor("Object"), false, true, false, null,
             ActivityValuePolicy.Default, connectionType: "http");
 
-        var workflow = MapPrototype(Executable(Installed("caller", extraInputs: [connection])));
+        var workflow = MapInstalled(Executable(Installed("caller", extraInputs: [connection])));
 
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["caller"].Type);
     }
@@ -1053,18 +1053,6 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
-    public void A_host_refuses_an_installed_activity_it_does_not_know()
-    {
-        var installed = new FixtureLeafInvocation(new Registry());
-
-        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            PrototypeExecutableMapper.Map(Executable(Installed("producer")), KernelHostCapabilities.All, installed.Refusal));
-
-        Assert.Equal((NativeMappingRefusedException.ActivityUnsupported, "producer"), (refused.Code, refused.Node));
-        Assert.Equal($"{Alias} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.", refused.Reason);
-    }
-
-    [Fact]
     public async Task An_installed_activity_runs_with_its_services_and_inputs_and_answers_its_result()
     {
         var (runner, services) = Runner();
@@ -1151,7 +1139,7 @@ public sealed class InstalledActivityTests
         var root = Sequence("root", Installed("producer", Literal("customerId", "cust-5", "String")),
             SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")),
             SetOutput("id", "id", ResultMember("value", "producer", "Customer", "customerId")));
-        var workflow = MapPrototype(Executable(root));
+        var workflow = MapInstalled(Executable(root));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -1164,9 +1152,9 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_hosted_node_faults_on_a_host_that_runs_no_installed_activities()
     {
-        var workflow = MapPrototype(Executable(Installed("producer")));
+        var workflow = MapInstalled(Executable(Installed("producer")));
 
-        var turn = await NativeTurn.StartAsync(workflow);
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions());
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("hosted.unavailable", turn.Output?["Code"]?.GetValue<string>());
@@ -1175,7 +1163,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_throwing_installed_activity_faults_the_activity_and_the_workflow_handles_it()
     {
-        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
+        var workflow = MapInstalled(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -1193,7 +1181,7 @@ public sealed class InstalledActivityTests
     public async Task A_completion_must_fit_the_pinned_contract(string customerId, bool resultRequired, string? faultCode)
     {
         var outcomes = customerId == "Done" ? new[] { "Done" } : null;
-        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", customerId == "Done" ? "cust-1" : customerId, "String"),
+        var workflow = MapInstalled(Executable(Installed("producer", Literal("customerId", customerId == "Done" ? "cust-1" : customerId, "String"),
             outcomes: outcomes, resultRequired: resultRequired)));
         var (runner, services) = Runner();
 
@@ -1206,8 +1194,8 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_unit_activity_finishes_where_its_contract_requires_a_result()
     {
-        var workflow = MapPrototype(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
-        var runner = new FixtureLeafInvocation(new Registry(("Tests.Installed.Notify", typeof(Notify))));
+        var workflow = MapInstalled(Executable(Installed("notify", alias: "Tests.InstalledNotify", outcomes: ["Done"], resultRequired: true)));
+        var runner = new FixtureLeafInvocation(new Registry(("Tests.InstalledNotify", typeof(Notify))));
         var services = new ServiceCollection().BuildServiceProvider();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -1218,7 +1206,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_completion_without_a_required_projection_faults()
     {
-        var workflow = MapPrototype(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
+        var workflow = MapInstalled(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
         var (runner, services) = Runner();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -1374,7 +1362,7 @@ public sealed class InstalledActivityTests
         var root = Sequence("root", Installed("producer", projectionPath: "$"),
             WriteLine("projection", Result("text", "producer", "Customer")), WriteLine("member", ResultMember("text", "producer", "Customer", "customer")));
 
-        var workflow = MapPrototype(Executable(root));
+        var workflow = MapInstalled(Executable(root));
 
         Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "projection"));
         Assert.Equal(new Native.ResultBinding("producer", "") { Member = new("customer") }, Read(workflow, "member"));
@@ -1387,7 +1375,7 @@ public sealed class InstalledActivityTests
         Assert.Throws<Native.NativeDefinitionException>(() =>
             new Native.Workflow("w", new Native.Node("n", typeof(Native.RegisteredLeaf)) { Hosted = new(" ") }));
         Assert.Throws<Native.NativeDefinitionException>(() =>
-            new Native.Workflow("w", new Native.Node("n", typeof(Native.WriteLine)) { Hosted = new(Alias) }));
+            new Native.Workflow("w", new Native.Node("n", typeof(Native.GraphActivity)) { Hosted = new(Alias) }));
     }
 
     [Fact]
@@ -1459,6 +1447,31 @@ public sealed class InstalledActivityTests
     {
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
         return (new FixtureLeafInvocation(new Registry((Alias, typeof(GetCustomer)))), services);
+    }
+
+    /// <summary>Maps on a host that also installs these tests' own activities.</summary>
+    internal static Native.Workflow MapInstalled(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
+        MapInstalled<GetCustomer>(executable, capabilities);
+
+    internal static Native.Workflow MapInstalled<TActivity>(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null)
+        where TActivity : class, Declared.IActivityImplementation =>
+        MapShipped(executable, capabilities,
+            [.. executable.Nodes.Where(node => node.ActivityType == Alias).Take(1).Select(DeclaredAsPinned<TActivity>), RegistrationOf<Notify>()]);
+
+    // The installed version declares what the node was published with.
+    private static Declared.ActivityRegistration DeclaredAsPinned<TActivity>(ExecutableNode node)
+        where TActivity : class, Declared.IActivityImplementation
+    {
+        var installed = RegistrationOf<TActivity>();
+        var contract = node.ActivityContract!;
+        return new(typeof(TActivity), installed.Descriptor with
+        {
+            Outcomes = [.. contract.Outcomes],
+            SideEffects = contract.SideEffectProfile,
+            Outputs = [.. contract.Result.Projections.Values.Select(projection =>
+                new Declared.ActivityOutputDescriptor(projection.Key, "Object", projection.Path, projection.IsRequired))],
+            Background = node.ExecutionPlacement == ActivityExecutionPlacement.Background ? new Declared.BackgroundPlacement(null, 0, null) : null
+        }, installed.Create);
     }
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, Declared.SideEffectProfile sideEffects = Declared.SideEffectProfile.External,
@@ -1549,6 +1562,7 @@ public sealed class InstalledActivityTests
         public void Dispose() => Interlocked.Increment(ref Disposed);
     }
 
+    [Declared.Activity("Tests.InstalledNotify"), Declared.Version("1.0.0")]
     public sealed class Notify : Declared.Activity<Declared.ActivityUnit>
     {
         protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>

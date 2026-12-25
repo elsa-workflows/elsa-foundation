@@ -49,7 +49,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using Xunit.Abstractions;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -235,18 +235,14 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         retainedApi.ConfigureServices(builder.Services);
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
-        // The imported compatibility fixture still reads a historical Event wait. Its module owns the old key.
-        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
         var verifiesRecovery = !ephemeralTests && !attachedTests && !directTests && !inline;
         var usesHttp = heldEphemeralTests || verifiesRecovery;
-        Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
+        Compiled.InstallActivities(builder.Services);
         var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         if (usesHttp)
         {
-            new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
             new Elsa.Http.HttpFeature().ConfigureServices(builder.Services);
             httpActivities.ConfigureServices(builder.Services);
-            Compiled.UseRegisteredHttpActivities(builder.Services);
         }
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {

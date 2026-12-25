@@ -19,12 +19,10 @@ public static class NativeKinds
     public const string Timer = "native.timer";         // a Delay is due
     public const string Resume = "native.resume";       // an outsider resumes a wait by its stimulus, without the event tables
     public const string Cancel = "native.cancel";
-    public const string LocalKey = "native.local-key";
-    public const string LocalEvent = "native.local-event"; // a local Publish Event: only this instance's waits hear it (spec 1259)
+    public const string LocalKey = "native.local-key";   // a local Publish Event: only this instance's waits hear it (spec 1259)
 }
 
 /// <summary>A local Publish Event, delivered to the publishing instance after its turn commits (spec 1259).</summary>
-internal sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
 internal sealed record LocalKeyPublished(string Key, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation.</summary>
@@ -49,8 +47,7 @@ public enum NativeFlaw
     NodelessEffectKey = 1 << 10,
     PathlessEffectKey = 1 << 11,
     TurnLocalJoinOrdinal = 1 << 12, // a Flowchart join's firing ordinal counted per turn in memory instead of from the committed firings
-    FlatRetryGeneration = 1 << 13,  // every retry successor is generation 1, so the second retry of one activation shares its key with the first
-    FreshTurnSwapsLoopKeys = 1 << 14, // a turn that is not a redelivery swaps a While's first two iterations in the key, so a lost first attempt sends another activation's valid key
+    FreshTurnSwapsLoopKeys = 1 << 13, // a turn that is not a redelivery swaps a While's first two iterations in the key, so a lost first attempt sends another activation's valid key
 }
 
 /// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the kernel's Ambient: never stored).</summary>
@@ -99,10 +96,6 @@ public class NativeExecutionOptions
     /// <summary>What the host lets runs record, or null when it lets them record nothing.</summary>
     public ValueRecordingLimits? ValueRecording { get; init; }
 
-    /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
-    public bool AuthoredEventStarts { get; init; }
-
-
     /// <summary>
     /// Whether the host's foundation takes the model's self-sends. With them, a Balanced or Ephemeral burst that reaches
     /// <see cref="MaxActivitiesPerTurn"/> continues in the next turn. Without them a burst runs on to its next wait or end in
@@ -134,8 +127,6 @@ public class NativeExecutionOptions
     internal object? PrototypeBackgroundServices { get; set; }
     /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
     public TextWriter? ConsoleOutput { get; init; }
-    /// <summary>The host's script engine for RunJavaScript; without it a script faults.</summary>
-    public INativeScripts? Scripts { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
     /// <summary>The host's storage drivers; a workflow that names one does not run without it.</summary>
@@ -289,10 +280,6 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? OpeningWaitPrefix { get; init; }
 
-    /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? CorrelationKey { get; init; }
-
     /// <summary>An Event wait's match deadline in Unix ms (spec 1259): an event at or after it does not resume the wait.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Expires { get; init; }
@@ -356,8 +343,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         LexicalScopes.Validate(_s);
         NativeInterventions.Validate(_s);
         // A saved instance its workflow can no longer run ends faulted before anything runs (SavedStateMismatch). The turn's
-        // other messages still get their answers: a retry is answered (nothing is left to retry), and the rest find the run
-        // ended.
+        // other messages still get their answers: a retry is recorded as not eligible, and the rest find the run ended.
         var mismatchEnded = false;
         if (_s.Started && SavedStateMismatch() is { } mismatched)
         {
@@ -407,7 +393,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             {
                 _s.Started = true;
                 if (turn.IsAttachedChild) _s.ChildIncidents = new ChildTerminalReceipt();
-                InitializeIntervention();
                 var start = System.Text.Json.JsonSerializer.Deserialize<NativeStart>(m.Payload ?? "{}")!;
                 foreach (var (name, value) in _wf.Variables) _s.Variables[name] = value?.DeepClone();
                 if (start.Input is { } input) _s.Variables["input"] = input.DeepClone();
@@ -421,8 +406,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 }
                 // The caller selected the start node even when the stimulus is JSON null.
                 _s.EmptyEventStartPending = _s.Trigger is null && start.TriggerNode is { } selected &&
-                    (_wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true } ||
-                     options.AuthoredEventStarts && NativeStartTriggers.DeliversLegacyEmptyStart(_wf, selected));
+                    _wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true };
                 _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
                 break;
             }
@@ -446,20 +430,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 if (turn.EventWait(m) is { } eventWait && !Expired(eventWait))
                     Resume(eventWait, Values.Parse(m.Payload), m.Event?.Id);
                 break;
-            case NativeKinds.LocalEvent:
-            {
-                var old = Read<LocalEventPublished>(m);
-                var key = old.CorrelationId is { } correlation ? EventCorrelation.Key(old.Event, correlation) : EventCorrelation.Key(old.Event);
-                ReceiveLocalKey(new(key, old.Payload));
-                break;
-            }
             case NativeKinds.LocalKey:
                 ReceiveLocalKey(Read<LocalKeyPublished>(m));
                 break;
             case NativeKinds.Resume:
             {
                 var stimulus = Read<ResumeStimulus>(m);
-                if (_s.Waits.FirstOrDefault(w => w.Value.Key == EventCorrelation.Key(stimulus.Event) && !Expired(w.Value)).Key is { } wait)
+                if (_s.Waits.FirstOrDefault(w => w.Value.Key == EventKey.Of(stimulus.Event) && !Expired(w.Value)).Key is { } wait)
                     Resume(wait, stimulus.Payload);
                 break;
             }
@@ -497,7 +474,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private void ReceiveLocalKey(LocalKeyPublished published)
     {
         foreach (var (id, wait) in _s.Waits)
-            if (wait.Kind == "event" && (wait.Key == published.Key || wait.CorrelationKey == published.Key) && !Expired(wait))
+            if (wait.Kind == "event" && wait.Key == published.Key && !Expired(wait))
                 Resume(id, published.Payload?.DeepClone());
     }
 
@@ -596,7 +573,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
             retrySource = source;
-            frame.RecoveryStateful = source.RecoveryStateful;
             // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
             // A frame's own variables are keyed by its id, so those entries move to the successor's.
             if (work.RecoveryInputs is not null || source.InputEvaluation?.Composite is not null)
@@ -612,7 +588,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 EndOnChangedMaterial("Scheduled retry", frame);
                 return;
             }
-            if (!InterventionBoundary(frame, retryAlreadyPrepared: true)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
+            if (!InterventionParent(frame, retryAlreadyPrepared: true)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
             if (frame.InputEvaluation is { Completed: false } && !CanRetryInputEvaluation(frame, node))
                 throw new InvalidOperationException("Scheduled input evaluation boundary is unsupported.");
         }
@@ -670,7 +646,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 waitCallback = new(null, delivered ? _s.Trigger : null, IsTriggerDelivery: delivered);
                 if (delivered) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
             }
-            var transition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback));
+            var transition = await RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback);
             if (waitCallback is not null && transition.Kind == TransitionKind.Suspend)
             {
                 frame.RegisteredWaitIterationPath = context.IterationPath;
@@ -681,8 +657,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         if (RecordsValues)
             pinned ??= Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
-        var activity = CreateActivity(frame, node, pinned, scope);
-        if (activity is null) return;
+        var activity = pinned is null
+            ? Hydrator.Create(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)))
+            : Hydrator.Create(node, pinned);
         if (activity is not CompositeActivity)
         {
             turn.RecordFrameStart(frame);
@@ -723,13 +700,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 var trigger = delivery ? _s.Trigger : null;
                 if (delivery) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
                 var context = Context(frame);
-                await ApplyAsync(frame, await InvokeAuthored(frame, () => stateful.StartAsync(context, delivery, trigger)));
+                await ApplyAsync(frame, await stateful.StartAsync(context, delivery, trigger));
                 break;
             }
             case ILeaf leaf:
                 RecordExternalAttempt(node, frame);
                 var leafContext = Context(frame);
-                await ApplyAsync(frame, await InvokeAuthored(frame, () => leaf.ExecuteAsync(leafContext)));
+                await ApplyAsync(frame, await leaf.ExecuteAsync(leafContext));
                 break;
         }
     }
@@ -840,18 +817,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private async ValueTask ResumeAsync(Work work)
     {
         if (!_s.Waits.TryGetValue(work.Wait!, out var wait) || !_s.Frames.TryGetValue(wait.Frame, out var frame)) return;
-        if (frame.RecoveryStateful && frame.Id != work.Frame) throw new InvalidOperationException("Invalid native qualified resume ownership.");
-        // The node exists and still resumes (SavedStateMismatch, at the start of the turn). A step saved with recovery
-        // material that no longer matches, or whose kind no longer recovers, cannot run again: the run ends faulted, once.
-        // The delivered wait goes first, as delivered.
-        var node = _wf.Nodes[frame.Node];
-        if (frame.RecoveryStateful && (!RecoverableKind(node) || !JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))))
-        {
-            _s.Waits.Remove(work.Wait!);
-            Unregister(work.Wait!, wait, cancel: false);
-            EndOnChangedMaterial("Suspended recovery", frame);
-            return;
-        }
+        var node = _wf.Nodes[frame.Node];     // still there, and still resumes (SavedStateMismatch)
         _s.Waits.Remove(work.Wait!);
         KeepWaitReceipt(frame, work.Wait!, wait, work.EventDeliveryId);
         if (wait.OpeningWaitPrefix is { } openingPrefix)
@@ -862,8 +828,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             _s.Waits.Remove(id);
             Unregister(id, other, cancel: true);
         }
-        // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
-        if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         if (wait.Kind == "child") turn.Record($"r:{work.Wait}:{wait.Key}:{work.Payload?["Child"]}");
         _s.Frames.Remove(frame.Id);
         if (node.PreExecutionRefusal is { } refused)
@@ -922,24 +886,22 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             var callback = new RegisteredWaitCallback(frame.State, payload);
             var resumeContext = Context(frame);
-            var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, resumeContext, callback));
+            var registeredTransition = await RegisteredLeaf.ExecuteAsync(registration, inputs, resumeContext, callback);
             if (registeredTransition.Kind is TransitionKind.Complete or TransitionKind.Suspend)
                 frame.RegisteredWaitIterationPath ??= resumeContext.IterationPath;
             await ApplyAsync(frame, registeredTransition);
             return;
         }
         // The wait and the frame are gone by now, so a host expression that fails here faults the frame directly.
-        IStateful? activity;
+        IStateful activity;
         try
         {
-            activity = (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null,
-                new FrameScope(this, frame, resuming: true));
+            activity = (IStateful)Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame, resuming: true)), _wf.DefaultOnNull,
+                target => Warn(frame, NullDefaulted(target)));
         }
         catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
-        if (activity is null) return;
         var context = Context(frame);
-        var state = frame.RecoveryStateful ? frame.State?.DeepClone() : frame.State;
-        var transition = await InvokeAuthored(frame, () => activity.ResumeAsync(context, state, work.Payload));
+        var transition = await activity.ResumeAsync(context, frame.State, work.Payload);
         await ApplyAsync(frame, transition);
     }
 
@@ -950,7 +912,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var state = StepStateFor(frame);
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
-            Scripts = options.Scripts,
             StepState = state,
             HasPublishedVariableAccess = state is not null && node.Script is not null,
             HasPublishedWorkflowStateAccess = state?.HasWorkflowStateAccess == true,
@@ -1004,11 +965,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// <summary>
     /// How many retries lie between the original activation and this successor frame, from the committed lineage: the
     /// receipt that made this frame the successor of its source, then the receipt that made that source a successor, and
-    /// so on (receipts are only ever added). The MUTATION gives every successor generation 1.
+    /// so on (receipts are only ever added).
     /// </summary>
     private int RetryGeneration(Frame frame)
     {
-        if (Has(NativeFlaw.FlatRetryGeneration)) return 1;
         var generation = 0;
         for (var current = frame.Id; _s.Retries is { } retries && retries.Values.FirstOrDefault(r => r.Successor == current) is { } receipt; current = receipt.Source.Id) generation++;
         return generation;
@@ -1166,13 +1126,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     AllowsTestDelivery = registeredKey.AllowsTestDelivery,
                     TracksResumption = registeredKey.TracksResumption,
                     PublicWaitId = publicWaitId,
-                    CorrelationKey = registeredKey.CompatibilityKey,
                     Expires = registeredKey.MatchDeadline is { } deadline
                         ? deadline.ToUnixTimeMilliseconds() + (deadline.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1)
                         : null
                 };
                 turn.Subscribe(registeredKey.Key, id);
-                if (registeredKey.CompatibilityKey is { } alias) turn.Subscribe(alias, id);
                 break;
             case RegisteredWorkTrigger work:
                 RegisterWork(frame, id, work);
@@ -1246,7 +1204,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             case "event":
                 turn.Unsubscribe(wait.Key, id);
-                if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
                 break;
             case "job" or RegisteredWork.Kind when cancel:
                 turn.CancelJob(wait.Key);

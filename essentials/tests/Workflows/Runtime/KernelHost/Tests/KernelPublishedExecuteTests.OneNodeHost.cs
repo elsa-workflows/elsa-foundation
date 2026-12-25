@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -119,11 +119,7 @@ public sealed partial class KernelPublishedExecuteTests
         private static Task<WebApplication> BuildAsync(PostgresTestDatabase database, bool atomicAdmission, int owners,
             Action<WorkflowsRuntimeKernelHostingFeature>? configure, Action<IServiceCollection>? configureServices, CancellationToken token) =>
             BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, atomicAdmission: atomicAdmission,
-                firstTurn: owners > 1, owners: owners, configureHosting: configure, configureServices: services =>
-                {
-                    services.AddActivityKeys("event");
-                    configureServices?.Invoke(services);
-                });
+                firstTurn: owners > 1, owners: owners, configureHosting: configure, configureServices: configureServices);
 
         private async Task ServeAsync(CancellationToken token)
         {

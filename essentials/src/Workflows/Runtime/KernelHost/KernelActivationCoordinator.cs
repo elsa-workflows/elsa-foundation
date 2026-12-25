@@ -446,7 +446,7 @@ public sealed class KernelActivationCoordinator(
         if (!strategy.RequiresCorrelationId) return null;
         var (node, start) = FindSchedule(plan) is { } scheduled ? (scheduled.Node, "a schedule") :
             plan.State.Slots[plan.SlotId].RequestStarts?.Keys.Order(StringComparer.Ordinal).FirstOrDefault() is { } requested ? (requested, "an HTTP request") :
-            (publishStarts.Where(item => !EventCorrelation.IsEventKey(item.Value.Key)).Select(item => item.Key).Order(StringComparer.Ordinal).FirstOrDefault(), "a trigger");
+            (publishStarts.Where(item => !EventKey.Is(item.Value.Key)).Select(item => item.Key).Order(StringComparer.Ordinal).FirstOrDefault(), "a trigger");
         return node is null ? null : Refuse(node,
             $"It starts the workflow on {start}, which has no correlation id. Activation strategy '{strategy.DisplayName}' needs one. Choose another strategy.");
 

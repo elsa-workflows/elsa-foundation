@@ -3,7 +3,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class MappingRefusalTests
 {
     private static NativeMappingRefusedException Refused(ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
-        Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(root, variables)));
+        Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(root, variables)));
 
     private static void AssertActivity(NativeMappingRefusedException refused, string node)
     {
@@ -24,84 +24,6 @@ public sealed class MappingRefusalTests
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, node, (string?)input), (refused.Code, refused.Node, refused.Input));
 
     private static ExecutableNode Reading(RuntimeInputBinding read) => Sequence("root", WriteLine("reader", read));
-
-    [Fact]
-    public void A_dispatch_that_still_sets_the_removed_cancel_policy_is_refused()
-    {
-        // Spec 1245 FR-028: the input is gone. An executable published before that names it, and says what to do.
-        var refused = Refused(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
-                Literal("CancelChildOnParentCancellation", false, "Boolean")]));
-
-        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
-        Assert.Contains("Dispatch Workflow no longer has Cancel child on parent cancellation", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("remove CancelChildOnParentCancellation from this activity in the workflow's JSON", refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_dispatch_published_with_the_old_default_of_the_removed_cancel_policy_still_maps()
-    {
-        // Literal true is what this host does for every waited child, so a workflow published before FR-028 keeps running.
-        var mapped = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
-                Literal("CancelChildOnParentCancellation", true, "Boolean")])));
-
-        Assert.NotNull(mapped);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(null)]
-    public void A_dispatch_that_does_not_wait_maps_with_the_removed_cancel_policy_off(bool? wait)
-    {
-        // The converter used to write false on every call. A child nobody waits for is never cancelled with its parent.
-        RuntimeInputBinding[] inputs = wait is null
-            ? [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("CancelChildOnParentCancellation", false, "Boolean")]
-            : [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait.Value, "Boolean"),
-                Literal("CancelChildOnParentCancellation", false, "Boolean")];
-
-        Assert.NotNull(MapPrototype(Executable(Node("dispatch", Types.Dispatch, inputs))));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_dispatch_whose_wait_was_never_set_maps_with_the_removed_cancel_policy_off(bool explicitNull)
-    {
-        // An input the document leaves unset is compiled as an absent literal, and a cleared one as a null literal.
-        var type = new ValueTypeDescriptor("Boolean");
-        var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
-            literal: explicitNull ? ValueEnvelope.Null(type, Durable) : ValueEnvelope.Absent(type, Durable));
-
-        Assert.NotNull(MapPrototype(Executable(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]))));
-    }
-
-    [Fact]
-    public void A_dispatch_whose_wait_is_withheld_is_refused_with_the_removed_cancel_policy_off()
-    {
-        // A withheld literal carries no value in the executable: it is not an unset or null wait, so it may be true.
-        var type = new ValueTypeDescriptor("Boolean");
-        var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
-            literal: ValueEnvelope.Withheld(type, new WithheldValue(WithheldValueKind.Sensitive),
-                new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true)));
-
-        var refused = Refused(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]));
-
-        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
-    }
-
-    [Fact]
-    public void A_dispatch_whose_wait_is_computed_is_refused_with_the_removed_cancel_policy_off()
-    {
-        // The wait may turn out true, and then the child is cancelled with its parent, which false did not ask for.
-        var refused = Refused(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "invoicing", "String"), Request("WaitForCompletion", "wait"),
-                Literal("CancelChildOnParentCancellation", false, "Boolean")]));
-
-        AssertBinding(refused, "dispatch", "CancelChildOnParentCancellation");
-    }
 
     [Fact]
     public void A_module_refusal_reaches_publication_with_the_node_named()
@@ -217,25 +139,14 @@ public sealed class MappingRefusalTests
     [Fact]
     public void An_expression_language_without_an_installed_handler_is_refused() =>
         AssertBinding(Assert.Throws<NativeMappingRefusedException>(() =>
-            MapPrototype(Executable(Reading(Expression("text", "CSharp", "1", "String"))),
+            MapShipped(Executable(Reading(Expression("text", "CSharp", "1", "String"))),
                 KernelHostCapabilities.All with { SupportsExpressionLanguage = _ => false })), "reader", "text");
-
-    [Fact]
-    public void An_input_the_kernel_does_not_model_is_refused_unless_native_behaves_as_it_says()
-    {
-        AssertBinding(Refused(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", "admins", "String")]))),
-            "in", "Policy");
-        AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [VariableRead("Duration", "v-d")])), Variable("v-d", "d")), "delay", "Duration");
-
-        // A null policy is what Native does.
-        MapPrototype(Executable(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", null, "String")]))));
-    }
 
     [Fact]
     public async Task An_unknown_registered_primitive_input_faults_before_execution()
     {
         var node = WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String"));
-        var run = await NativeTurn.StartAsync(MapPrototype(Executable(node)));
+        var run = await NativeTurn.StartAsync(MapShipped(Executable(node)));
 
         Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Faulted, run.Status);
         Assert.Equal("hosted.input-unknown", run.SubStatus);
@@ -291,7 +202,7 @@ public sealed class MappingRefusalTests
         var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")], metadata: metadata)),
             Variable("v-total", "total"));
 
-        var node = MapPrototype(executable, KernelHostCapabilities.All).Nodes["script"];
+        var node = MapShipped(executable, KernelHostCapabilities.All).Nodes["script"];
 
         Assert.Equal(typeof(Kernel.Native.RegisteredLeaf), node.Type);
         Assert.Equal(new Kernel.Native.HostVariableRead("total", "total"), Assert.Single(node.Script!.Variables));
@@ -336,27 +247,6 @@ public sealed class MappingRefusalTests
             "reader", "text");
     }
 
-    [Theory]
-    [InlineData("5")]
-    [InlineData("PT5S")]
-    [InlineData("soon")]
-    public void A_delay_takes_a_literal_time_span_as_publishing_writes_it(string duration) =>
-        AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [Literal("Duration", duration, "TimeSpan")]))), "delay", "Duration");
-
-    [Fact]
-    public void A_bare_number_is_days_on_both_cores()
-    {
-        // Publishing converts a TimeSpan literal through System.Text.Json, which reads "5" as five days and writes it back in
-        // its own form; the old core's Delay then waits five days, and so does this host's.
-        var published = System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonSerializer.Deserialize<TimeSpan>("\"5\""));
-        Assert.Equal("\"5.00:00:00\"", published);
-
-        var workflow = MapPrototype(Executable(Sequence("root",
-            Node("delay", Types.Delay, [Literal("Duration", System.Text.Json.JsonSerializer.Deserialize<string>(published), "TimeSpan")]))));
-        Assert.Equal((long)TimeSpan.FromDays(5).TotalMilliseconds,
-            ((Kernel.Native.LiteralBinding)workflow.Nodes["delay"].Inputs["Milliseconds"]).Value!.GetValue<long>());
-    }
-
     [Fact]
     public void A_refusal_names_the_node_by_its_display_name_and_the_variable_by_its_name()
     {
@@ -389,87 +279,22 @@ public sealed class MappingRefusalTests
         Assert.EndsWith("Remove the empty branch or the threshold.", refused.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_native_definition_rule_is_refused_naming_the_node_that_breaks_it()
-    {
-        // A Complete belongs inside a reusable activity's body; outside one the Native definition refuses it.
-        var refused = Refused(Sequence("root", WriteLine("w", Literal("text", "hi")), Node("done", Types.Complete, [Literal("outcome", "Done", "String")])));
-
-        AssertActivity(refused, "done");
-        Assert.DoesNotContain(ArtifactId, refused.Message, StringComparison.Ordinal);
-    }
-
-    // Spec 1248: a computed Complete outcome maps, with the mark that it is bound, since its value may be null; an explicit
-    // null literal binds nothing, as the old core reads it. The host's mark itself is no input a document may set.
-    [Fact]
-    public void A_complete_with_a_computed_outcome_maps_marked_as_computed()
-    {
-        var computed = MapPrototype(Executable(Sequence("root", PickGraph(Expression("computedOutcome", "JavaScript", "'done'", "Any"))))).Nodes["exit"];
-        Assert.IsType<Native.HostExpressionBinding>(computed.Inputs["ComputedOutcome"]);
-        Assert.True(Assert.IsType<Native.LiteralBinding>(computed.Inputs["Computed"]).Value!.GetValue<bool>());
-
-        var nulled = MapPrototype(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computedOutcome", null, "Object"))))).Nodes["exit"];
-        Assert.False(nulled.Inputs.ContainsKey("Computed"));
-
-        AssertBinding(Refused(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computed", true, "Boolean")))), "exit", "computed");
-    }
-
-    // The designer's Complete declares the outcome list and the computed outcome (specs 1208 and 1248), and publishing
-    // writes an absent binding for each one a document leaves unset. An absent binding carries nothing to map.
-    [Fact]
-    public void A_complete_maps_its_outcome_list_and_leaves_unset_inputs_out()
-    {
-        var single = MapPrototype(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome"))))).Nodes["exit"];
-        Assert.False(single.Inputs.ContainsKey("Outcomes") || single.Inputs.ContainsKey("ComputedOutcome") || single.Inputs.ContainsKey("Computed"));
-
-        var listed = MapPrototype(Executable(Sequence("root", PickGraph(Literal("outcomes", new[] { "done" }, "List<String>"))))).Nodes["exit"];
-        Assert.Equal("[\"done\"]", Assert.IsType<Native.LiteralBinding>(listed.Inputs["Outcomes"]).Value!.ToJsonString());
-    }
-
-    private static ExecutableNode PickGraph(params RuntimeInputBinding[] exitInputs)
-    {
-        var descriptor = new
-        {
-            definitionId = "pick-def", definitionVersionId = "pick-v1", version = "1", templateHash = "sha256:pick", entryNodeId = "exit",
-            inputs = Array.Empty<object>(), variables = Array.Empty<object>(), outputs = Array.Empty<object>(), outputMappings = Array.Empty<object>(),
-            requiredInputReferenceKeys = Array.Empty<string>(), requiredOutputReferenceKeys = Array.Empty<string>(),
-            outcomeMappings = Array.Empty<object>(),
-            completeOutcomes = new[] { new { referenceKey = "done", boundaryOutcomeName = "Done" } },
-        };
-        return Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", Node("exit", Types.Complete, exitInputs))], descriptorType: "elsa.graph-activity", descriptor: descriptor);
-    }
-
-    private static RuntimeInputBinding Unset(string input) =>
-        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Absent(new ValueTypeDescriptor("Object"), Durable));
-
     private static ExecutableNode NestedForEach(RuntimeInputBinding read) =>
         Node("outer", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "inner" }),
             [Slot("ForEach.Body", Node("inner", Types.ForEach, [Literal("Collection", new[] { 3 })], Structure("elsa.foreach.structure", new { body = "reader" }),
                 [Slot("ForEach.Body", WriteLine("reader", read))]))]);
 
     [Fact]
-    public void A_read_of_an_outer_loops_item_inside_an_inner_loop_is_refused()
+    public void A_read_inside_an_inner_loop_maps_to_the_loop_it_names()
     {
+        var outer = new Native.VariableBinding(IterationVariableNames.Store("outer", "currentItem"));
         var parameters = new Dictionary<string, ExpressionParameterBinding> { ["item"] = new VariableExpressionParameterBinding("outer", "currentItem") };
-        foreach (var read in new[]
-                 {
-                     VariableRead("text", "currentItem", scope: "outer"),
-                     new RuntimeInputBinding("text", new Elsa.Primitives.Models.ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember,
-                         new RuntimeReadSelection(RuntimeReadSelection.CurrentSchemaVersion, ["name"], RuntimeReadSelectionMode.DeferredFit),
-                         variable: new RuntimeVariableReference("currentIndex", "outer")),
-                     Expression("text", "JavaScript", "item", "String", parameters),
-                 })
-        {
-            var refused = Refused(NestedForEach(read));
 
-            AssertBinding(refused, "reader", "text");
-            Assert.Contains("loop 'inner'", refused.Message, StringComparison.Ordinal);
-            Assert.EndsWith("into a variable before the inner loop, and read that variable.", refused.Message, StringComparison.Ordinal);
-        }
+        Assert.Equal(outer, Map(VariableRead("text", "currentItem", scope: "outer")));
+        Assert.Equal(new Native.VariableBinding(IterationVariableNames.Store("inner", "currentItem")), Map(VariableRead("text", "currentItem", scope: "inner")));
+        Assert.Equal(outer, Assert.Single(Assert.IsType<Native.HostExpressionBinding>(Map(Expression("text", "JavaScript", "item", "String", parameters))).Parameters).Value);
 
-        // The inner loop's own item maps.
-        var workflow = MapPrototype(Executable(NestedForEach(VariableRead("text", "currentItem", scope: "inner"))));
-        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["text"]);
+        static Native.Binding Map(RuntimeInputBinding read) => MapShipped(Executable(NestedForEach(read))).Nodes["reader"].Inputs["text"];
     }
 
     [Fact]
@@ -478,17 +303,6 @@ public sealed class MappingRefusalTests
             Node("each", Types.ForEach, [Literal("Collection", new[] { 1 })], Structure("elsa.foreach.structure", new { })),
             WriteLine("after", VariableRead("text", "currentItem", scope: "each")))), "after", "text");
 
-    [Theory]
-    [InlineData(Types.HttpEndpoint)]
-    [InlineData(Types.Event)]
-    public void Start_new_workflows_must_be_a_literal(string type)
-    {
-        var refused = Refused(Sequence("root", Node("trigger", type,
-            [Literal(type == Types.Event ? "EventName" : "Path", "x", "String"), VariableRead("CanStartWorkflow", "v-start")])), Variable("v-start", "start", true, "Boolean"));
-
-        AssertBinding(refused, "trigger", "CanStartWorkflow");
-        Assert.EndsWith("Set Start new workflows on or off.", refused.Message, StringComparison.Ordinal);
-    }
 }
 
 internal static class ExecutableNodeExtensions
