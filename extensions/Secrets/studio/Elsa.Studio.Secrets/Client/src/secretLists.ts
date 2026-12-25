@@ -20,6 +20,7 @@ export function useSecretLists(context: StudioEndpointContext) {
   return {
     replace: (secret: SecretMetadata) => change(page => ({ ...page, items: page.items.map(item => item.name === secret.name ? secret : item) })),
     remove: (name: string) => change((page, list) => ({
+      ...page,
       items: page.items.filter(item => item.name !== name),
       // Two pages can hold the same secret after another change shifted their boundaries; it still counts once.
       totalCount: page.totalCount - (list.some(item => item.name === name) ? 1 : 0)

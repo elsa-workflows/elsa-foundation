@@ -424,6 +424,18 @@ describe("secrets page", () => {
     await waitForText(container, "100 secrets");
   });
 
+  it("still offers the rest of a long list after a delete whose refresh fails", async () => {
+    let deleted = false;
+    const { container } = render({ totalCount: 201, deleteJson: vi.fn(async () => { deleted = true; }), getItems: () => {
+      if (deleted) throw new Error("temporary network failure");
+      return inventoryPage();
+    } });
+    await waitForText(container, "100 of 201 secrets");
+    await clickSecretAction(container, (inventoryPage()[0] as { name: string }).name, "Delete");
+    await waitForText(container, "99 of 200 secrets");
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === "Load more")).toBe(true);
+  });
+
   it("offers the scopes of the kept list when its refresh fails", async () => {
     let lists = 0;
     const { container } = render({ getItems: () => {
