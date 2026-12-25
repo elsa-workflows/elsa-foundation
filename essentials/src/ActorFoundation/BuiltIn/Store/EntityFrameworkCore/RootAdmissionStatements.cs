@@ -29,9 +29,6 @@ internal abstract partial class RootAdmissionStatements
     /// </summary>
     internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
 
-    /// <summary>Whether <paramref name="deadline"/>, in Unix milliseconds, is still ahead of the database clock.</summary>
-    internal abstract Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token);
-
     /// <summary>
     /// Writes a start in one statement: the receipt, and when the receipt is this attempt's, the birth and the creator message.
     /// The receipt refers to the birth, so neither can be written ahead of the other in a statement of its own.

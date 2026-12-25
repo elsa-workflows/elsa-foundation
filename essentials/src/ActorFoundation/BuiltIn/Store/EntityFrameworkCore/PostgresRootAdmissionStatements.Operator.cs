@@ -45,16 +45,16 @@ internal sealed partial class PostgresRootAdmissionStatements
         return receipt.Count == 0 ? null : receipt.Single();
     }
 
-    internal override Task<int> EnqueueOperatorAsync(KernelDb db, OperatorRow row, CancellationToken token) =>
+    internal override Task EnqueueAsync(KernelDb db, InboxRow row, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial", "ReplyTo")
-            SELECT {InboxKey.FoundationOccurrenceScope}, {row.Id}, {row.Partition}, {row.Target}, {row.Kind}, {row.Header}, {row.Due}, {row.KeepUntil}, false, 0, 0, 0, {row.ReplyTo}
+            INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial", "ReplyTo")
+            SELECT {InboxKey.FoundationOccurrenceScope}, {row.Id}, {row.Partition}, {row.Target}, {row.Kind}, {row.Header}, {row.Payload}, {row.Due}, {row.KeepUntil}, false, 0, 0, 0, {row.ReplyTo}
             """, token);
 
     // The checkpoint stays shared-locked until the receipt and occurrence commit, so its status and marks cannot move underneath them.
-    internal override Task<OperatorTargetRow?> LockOperatorTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
+    internal override Task<RootTargetRow?> LockTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         bool withHeader, CancellationToken token) =>
-        db.Database.SqlQuery<OperatorTargetRow>($"""
+        db.Database.SqlQuery<RootTargetRow>($"""
             SELECT i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
                 i."ParkRevision", i."ParkAt",
                 i."ParkClearing" IS NOT NULL AS "Clearing", CASE WHEN {withHeader} THEN i."Header" END AS "Header"

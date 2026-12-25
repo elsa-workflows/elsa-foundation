@@ -72,36 +72,35 @@ internal static class PostgresRootStateFamilyChecks
         Check(await store.ReadRootActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running }, > 0),
             $"the timed-job root lists as running");
 
-        // Cancelled and Faulted roots are terminal for the worker lock and for admission. Park opening
-        // ends every Faulted root at admission, so only Cancelled reaches the state prefix there.
+        // Cancelled and Faulted roots are terminal for the worker lock and for admission.
         foreach (var status in new[] { InstanceStatus.Cancelled, InstanceStatus.Faulted })
         {
             var name = status.ToString().ToLowerInvariant();
             var root = await Seed(db, name, RootState.Prefix, """{"step":"ending"}""", null, null, ct);
-            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
+            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == DirectResult.Accepted,
                 $"the running {name} root admits a direct input and keeps its receipt");
             await End(db, root.Actor, status, ct);
             Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root at revision 2");
-            var path = status == InstanceStatus.Faulted ? "through Park opening" : "by the state prefix";
-            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Duplicate,
-                $"admission treats the {name} root as terminal {path} and answers its receipt as a duplicate");
-            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "late-" + name, "signal") == PostgresRootAdmission.DirectResult.Refused,
+            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == DirectResult.Duplicate,
+                $"admission treats the {name} root as terminal and answers its receipt as a duplicate");
+            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "late-" + name, "signal") == DirectResult.Refused,
                 $"a new input to the {name} root is refused");
             Check(await store.ReadFirstRootAsync(Tenant, root.Reference, ct) is { TerminalRevision: 2, TerminalAt: > 0 } ended && ended.Status == status,
                 $"the {name} root reads back with its terminal mark");
         }
 
-        // A row under another prefix is not of this encoding: it is neither terminal nor readable, and admission does not
-        // answer its receipts as duplicates.
+        // A row under another prefix is not of this encoding: it is neither terminal nor readable, and admission
+        // gives it no new input.
         const string otherPrefix = "!kernel-state/another-encoding:";
         var foreign = await Seed(db, "foreign", otherPrefix, """{"step":"foreign"}""", null, null, ct);
-        Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == PostgresRootAdmission.DirectResult.Accepted,
+        Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == DirectResult.Accepted,
             "the running root of another encoding admits a direct input");
         await End(db, foreign.Actor, InstanceStatus.Cancelled, ct);
         Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, foreign, ct) is [], "the worker's terminal lock does not end a root of another encoding");
         Refused(() => store.ReadFirstRootAsync(Tenant, foreign.Reference, ct).GetAwaiter().GetResult(), "the point read refuses a root of another encoding");
-        Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == PostgresRootAdmission.DirectResult.Refused,
-            "admission refuses the receipt of a root of another encoding and does not answer it as a duplicate");
+        Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == DirectResult.Duplicate &&
+            await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "late-foreign", "signal") == DirectResult.Refused,
+            "a root of another encoding takes no new input, and its receipt still answers a repeat");
 
         // A direct held reply and a held operator reply wait on the same running root.
         var held = await Seed(db, "held", RootState.Prefix, """{"step":"held"}""", null, null, ct);
@@ -109,7 +108,7 @@ internal static class PostgresRootStateFamilyChecks
         var requests = new Requests();
         var request = requests.OpenBound("approve", now + 60_000, Tenant, null);
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
-            == PostgresRootAdmission.DirectResult.Accepted, $"the store admits a direct held request");
+            == DirectResult.Accepted, $"the store admits a direct held request");
         var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
         var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new Contract.ActorRef(held.Reference), ct))?.Selection;
         var deadline = now + 60_000;
@@ -117,7 +116,7 @@ internal static class PostgresRootStateFamilyChecks
         Check(await admission.AdmitRootOperatorAsync(Tenant, held.Reference, "stop", Kinds.Terminate, null, null, ct, selection,
             reply: new(route, deadline)) is { Duplicate: false }, $"the store admits a held Terminate on the same root");
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
-            == PostgresRootAdmission.DirectResult.Duplicate, $"the held request stays deduplicated beside the held operator");
+            == DirectResult.Duplicate, $"the held request stays deduplicated beside the held operator");
         var rows = await db.Messages.AsNoTracking().Where(m => m.Target == held.Actor && m.InboxScope == InboxKey.FoundationOccurrenceScope)
             .OrderBy(m => m.Seq).ToListAsync(ct);
         Check(rows is [{ ReplyTo: not null }, { ReplyTo: not null }], $"both occurrences carry their reply routes");
@@ -203,7 +202,7 @@ internal static class PostgresRootStateFamilyChecks
             var state = (await store.ReadFirstRootAsync(Tenant, reference, ct))!.State!;
             var frame = Json.Read<NativeState>(state).Frames.Values.Single(f => f.Node == "approve").Id;
             Check(await admission.AdmitDirectResultAsync(Tenant, reference, "approve", CompositeSignal.Kind,
-                    Json.Write(new CompositeSignal(frame, "approve", "Ada"))) == PostgresRootAdmission.DirectResult.Accepted,
+                    Json.Write(new CompositeSignal(frame, "approve", "Ada"))) == DirectResult.Accepted,
                 $"the store admits the approval of {TurnJob}");
             return reference;
         }

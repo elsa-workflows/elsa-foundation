@@ -5,9 +5,6 @@ using Kinds = Kernel.Durable.Kinds;
 
 namespace Kernel.Foundation.Hosting;
 
-/// <summary>Where a caller waits for the result of its command, and until when.</summary>
-internal sealed record HeldReply(string Address, long Deadline);
-
 /// <summary>A command for one workflow.</summary>
 /// <param name="Operation">The caller's id for this command. The retention worker has none.</param>
 /// <param name="Selection">What the operator saw when choosing the command, as the store's reads sealed it. Suspend and Resume take none.</param>
@@ -127,7 +124,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
 
         var (id, header) = OperatorEnvelope.Encode(command, operation, digest, root.Creation, ended, parked,
             parked is null ? null : windows.ParkMs, failedDelivery);
-        await transaction.EnqueueAsync(new(id, partition, root.Id, command.Kind, header, command.Due ?? 0, until, command.Reply?.Address), token);
+        await transaction.EnqueueAsync(new(id, partition, root.Id, command.Kind, header, Payload: null, command.Due ?? 0, until, command.Reply?.Address), token);
         return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(command.Reference));
 
         Contract.Admission Repeat(string reference) =>
@@ -176,7 +173,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
     }
 
     /// <summary>Whether the workflow still is what the operator selected and the command applies to it.</summary>
-    private static bool Fits(OperatorCommandRequest command, OperatorTarget target, FoundationTerminalStamp? ended, FoundationParkMark? parked,
+    private static bool Fits(OperatorCommandRequest command, RootTarget target, FoundationTerminalStamp? ended, FoundationParkMark? parked,
         IRetentionDecision? retention)
     {
         if (ended is not null)

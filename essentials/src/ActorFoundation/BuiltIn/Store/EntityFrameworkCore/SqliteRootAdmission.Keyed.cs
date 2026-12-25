@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
@@ -32,9 +33,10 @@ internal sealed partial class SqliteRootAdmission
             return await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.PartitionCount, caller,
                 async (life, readToken) =>
                 {
-                    var selected = await ReadTargetAsync(db, tenant, life.Reference, readToken);
-                    return selected is not null && selected.Actor == life.Address.Id && selected.Partition == life.Address.Partition &&
-                        AcceptsDirectInput(selected, caller is not null);
+                    var receiver = new MessageTransaction(db, await ReadClockAsync(db, readToken));
+                    var address = await receiver.FindRootAsync(tenant, life.Reference, exclusive: false, readToken);
+                    return address is not null && address.Id == life.Address.Id &&
+                        (await MessageAdmission.FindReceiverAsync(receiver, address, tenant, life.Reference, caller is not null, readToken)).Receives;
                 }, attempt, ct);
         }, token, attempt);
     }

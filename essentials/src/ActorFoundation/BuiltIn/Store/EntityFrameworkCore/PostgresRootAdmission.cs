@@ -20,11 +20,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
 
     internal bool UsesDatabaseFactory(Func<KernelDb> factory) => create == factory;
 
-    internal sealed record Receipt(string Reference, bool Duplicate);
-    // A repeated start with more input than this is recognized before its creator is encoded and sent, also when the encoded
-    // creator would be too large to store.
-    private const int BatchedStartInputCodeUnits = 8 * 1024;
-
     internal static void RequireActorType(string actorType)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(actorType);
@@ -63,33 +58,13 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         return count;
     }
 
-    internal async Task<Receipt> AdmitAsync(string tenant, string operation, StartSpec spec, long? due = null,
-        TimeSpan? keepFor = null, CancellationToken cancellationToken = default) =>
-        (await AdmitCoreAsync(tenant, operation, spec, due, keepFor, null, cancellationToken))!;
+    /// <summary>Admits a start, or returns null when its caller stopped waiting first.</summary>
+    internal Task<Contract.Admission?> StartAsync(RootStart start, CancellationToken token) =>
+        new RootStartAdmission(new RootStartStore(create, wake), deduplicationWindow, pressure).AdmitAsync(start, token);
 
-    /// <summary>
-    /// A root start that holds its caller: the
-    /// creator carries the request's reply route, and the owner answers the caller on the start as it answers one on a direct
-    /// input. A repeat of the operation returns the root that operation started, as a start does, and attaches this caller
-    /// to nothing. Null when the request's deadline has passed by database time: nothing is admitted.
-    /// </summary>
-    internal Task<Receipt?> AdmitRootRequestAsync(string tenant, string operation, StartSpec spec, string node, Request request,
-        bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null, ProtectRootStartAsync? protectRootStart = null)
-    {
-        if (request.Tenant != tenant || request.Done || !IsValidReplyNode(node))
-            throw new ArgumentException("A held root start needs an open request of its tenant and an issued reply node.", nameof(request));
-        var address = request.ReplyAddress(node, early);
-        if (protectRootStart is null)
-            return AdmitCoreAsync(tenant, operation, spec, null, keepFor, new(address, request.Deadline), cancellationToken);
-        return AdmitProtectedAsync();
-
-        async Task<Receipt?> AdmitProtectedAsync()
-        {
-            var start = new ProtectedStart(tenant, operation, spec, keepFor, new(address, request.Deadline));
-            return await ProtectedStarts.AdmitAsync(start, protectRootStart, cancellationToken, cancellationToken, WakeOwner) is { } admission
-                ? new(admission.Actor!.Value.Id, admission.Outcome == Contract.AdmissionOutcome.Duplicate) : null;
-        }
-    }
+    /// <summary>Admits a start whose executable the host protects first.</summary>
+    internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
+        CancellationToken caller) => ProtectedStarts.AdmitAsync(start, protect, token, caller, WakeOwner);
 
     private async Task CommitAsync(KernelDb db, IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
@@ -97,65 +72,37 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         wake?.Send(db.InboxWrites);
     }
 
-    private async Task<Receipt?> AdmitCoreAsync(string tenant, string operation, StartSpec spec, long? due,
-        TimeSpan? keepFor, DirectReply? reply, CancellationToken cancellationToken)
+    private sealed class RootStartStore(Func<KernelDb> create, OwnerWake? wake) : IRootStartStore
     {
-        FoundationRootCreator.RequireCreator(operation, spec);
-        var window = ReceiptWindow(deduplicationWindow, keepFor);
+        public Task<T> RunAsync<T>(Func<IRootStartTransaction, CancellationToken, Task<T>> work, bool readOnly, CancellationToken token) =>
+            PostgresRootAdmission.RunAsync(create, wake, async (db, ct) =>
+                await work(new RootStartTransaction(db, await RootAdmissionStatements.For(db).LockFormatAndReadIssuerAsync(db, ct)), ct), token);
+    }
 
-        var digest = FoundationRootCreator.OperationDigest(operation);
-        var name = tenant + "_" + Guid.NewGuid().ToString("N");
-        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
-        await using var db = create();
-        var statements = RootAdmissionStatements.For(db);
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        var issuer = await statements.LockFormatAndReadIssuerAsync(db, cancellationToken);
-        if (reply is not null && !await statements.IsBeforeDeadlineAsync(db, reply.Deadline, cancellationToken))
+    private sealed class RootStartTransaction(KernelDb db, RootIssuer issuer) : IRootStartTransaction
+    {
+        private readonly RootAdmissionStatements _statements = RootAdmissionStatements.For(db);
+
+        public Task<RootIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(issuer);
+
+        public Task<long> ReadClockAsync(CancellationToken token) => _statements.ReadClockAsync(db, token);
+
+        public Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token) =>
+            _statements.ReadStartReceiptAsync(db, tenant, operationDigest, liveOnly: true, token);
+
+        // One statement claims the receipt and writes the birth and the first message.
+        public async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
+            CancellationToken token)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            var (header, payload) = root.Encode();
+            var write = await _statements.WriteStartAsync(db, new(tenant, operationDigest, root.Reference,
+                (long)keepFor.TotalMilliseconds, root.Creator, root.Fingerprint, header, payload, root.Creator.ReplyTo), token);
+            if (!write.Claimed)
+                return await _statements.ReadStartReceiptAsync(db, tenant, operationDigest, liveOnly: false, token)
+                    ?? throw new InvalidOperationException("The conflicting root receipt no longer exists.");
+            if (!write.Enqueued) throw new InvalidOperationException("A root start must commit its first message with the receipt.");
+            db.InboxWrites.Add(root.Creator.Target.Partition);
             return null;
-        }
-        var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
-        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
-        try { attempt?.Require(actor.Partition); }
-        catch (RootAdmissionRefused)
-        {
-            // Preserve the one-round-trip claim/write on the accepted small-start path. A refused attempt
-            // only reads the already installed receipt and has made no change to the store.
-            var existing = await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: true, cancellationToken);
-            if (existing is null) throw;
-            return new(existing, true);
-        }
-        var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
-        var windowMs = (long)window.TotalMilliseconds;
-        if (spec.Input is { Length: > BatchedStartInputCodeUnits } &&
-            await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: true, cancellationToken) is { } live)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return new(live, true);
-        }
-
-        var creator = FoundationRootCreator.Create(actor, operation, digest, spec, due, reply?.Address);
-        var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
-        var (header, payload) = EncodeCreator(creator);
-        if (!FitsEnvelope(header, payload, reply?.Address)) throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
-
-        var write = await statements.WriteStartAsync(db, new(tenant, digest, reference, windowMs,
-            creator, fingerprint, header, payload, reply?.Address), cancellationToken);
-        if (!write.Claimed) return await Replay();
-        if (!write.Enqueued)
-            throw new InvalidOperationException("A generated root start must commit its creator with the receipt.");
-        db.InboxWrites.Add(actor.Partition);
-        await CommitAsync(db, transaction, cancellationToken);
-        attempt?.Committed();
-        return new(reference, false);
-
-        async Task<Receipt> Replay()
-        {
-            var existing = await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: false, cancellationToken)
-                ?? throw new InvalidOperationException("The conflicting root receipt no longer exists.");
-            await transaction.CommitAsync(cancellationToken);
-            return new(existing, true);
         }
     }
 

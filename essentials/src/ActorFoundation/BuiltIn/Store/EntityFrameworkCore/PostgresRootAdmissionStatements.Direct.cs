@@ -10,18 +10,10 @@ internal sealed partial class PostgresRootAdmissionStatements
         SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
         """).SingleAsync(token);
 
-    internal override Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference,
-        CancellationToken token) =>
+    internal override Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         db.Database.SqlQuery<CreationAddress>($"""
-            SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
-            """).SingleOrDefaultAsync(token);
-
-    internal override Task<InstanceStatus?> LockRootStatusAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        CancellationToken token) =>
-        db.Database.SqlQuery<InstanceStatus?>($"""
-            SELECT "Status" AS "Value" FROM "elsa_engine_actor"
-            WHERE "Id" = {address.Id} AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-            FOR SHARE
+            SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root"
+            WHERE "Tenant" = {tenant} AND "Reference" = {reference}
             """).SingleOrDefaultAsync(token);
 
     internal override async Task<bool> LockPendingCreatorAsync(KernelDb db, string reference, CancellationToken token)
@@ -35,25 +27,6 @@ internal sealed partial class PostgresRootAdmissionStatements
             """).ToListAsync(token);
         return pending.Count != 0;
     }
-
-    internal override Task<bool> IsParkedAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        CancellationToken token) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                AND "ParkAt" IS NOT NULL) AS "Value"
-            """).SingleAsync(token);
-
-    // The admission's status read already holds a share lock on this exact checkpoint until the receipt lookup ends.
-    internal override Task<bool> IsQualifiedTerminalAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        InstanceStatus status, string stateFamily, CancellationToken token) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor"
-                WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                    AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                    AND "Status" = {(int)status} AND starts_with("State", {stateFamily})
-                    AND "TerminalAt" IS NOT NULL AND "TerminalRevision" = "Revision") AS "Value"
-            """).SingleAsync(token);
 
     internal override Task<bool> HasDirectReceiptAsync(KernelDb db, string reference, string digest, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""

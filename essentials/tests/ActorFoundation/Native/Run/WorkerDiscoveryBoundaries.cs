@@ -195,7 +195,7 @@ internal static class WorkerDiscoveryBoundaries
                 .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1), nodes: 1);
             var ingress = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(10), pressure);
             var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
-            var started = await ingress.AdmitProtectedRootStartAsync(Tenant, data, spec, Protect, token, token);
+            var started = await ingress.StartProtectedAsync(new(Tenant, data, spec), Protect, token, token);
             if (started is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } ||
                 await ingress.ResolveAsync(Tenant, started.Actor.Value.Id, token) is not { } birth || new InstanceRef(birth.Id).Partition != target)
                 throw new InvalidOperationException($"Protected fixture placement failed for scope {target}.");

@@ -295,14 +295,6 @@ public sealed partial class EfStore
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
 
-    private async ValueTask<Committed> CommitPreparedRootAsync(PreparedRoot prepared, CancellationToken token)
-    {
-        var sentAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        await using var db = create();
-        await RequireStoreVersionsAsync(db, token);
-        throw new NotSupportedException("The PostgreSQL job profile requires the qualified Worker checkpoint writer.");
-    }
-
     private sealed record RootCheckpoints(IReadOnlyList<QualifiedRootCheckpoint> Commands, IReadOnlyDictionary<string, long> Revisions,
         IReadOnlySet<string> DeferredJournal,
         bool SqliteRuntime)

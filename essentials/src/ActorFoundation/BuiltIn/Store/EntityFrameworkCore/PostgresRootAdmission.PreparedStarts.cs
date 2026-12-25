@@ -2,17 +2,12 @@ using System.Data;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmission
 {
     private ProtectedRootAdmission ProtectedStarts => new(new StartStore(create), deduplicationWindow, pressure);
-
-    internal Task<Contract.Admission?> AdmitProtectedRootStartAsync(string tenant, string operation, StartSpec spec,
-        ProtectRootStartAsync protectRootStart, CancellationToken token, CancellationToken caller) =>
-        ProtectedStarts.AdmitAsync(new(tenant, operation, spec), protectRootStart, token, caller, WakeOwner);
 
     private void WakeOwner(InstanceRef created) => wake?.Send([created.Partition]);
 
@@ -41,35 +36,12 @@ internal sealed partial class PostgresRootAdmission
             await using var db = create();
             await using var transaction = await db.Database.BeginTransactionAsync(isolation, token);
             var issuer = await RootAdmissionStatements.For(db).LockFormatAndReadIssuerAsync(db, token);
-            var result = await work(new StartTransaction(db, issuer), token);
+            var result = await work(new StartTransaction(db, new RootStartTransaction(db, issuer)), token);
             token.ThrowIfCancellationRequested();
             await transaction.CommitAsync(caller);
             return result;
         }
     }
 
-    private sealed class StartTransaction(KernelDb db, RootIssuer issuer) : EfProtectedStartTransaction(db)
-    {
-        private readonly RootAdmissionStatements _admission = RootAdmissionStatements.For(db);
-
-        public override Task<RootIssuer> ReadIssuerAsync(CancellationToken token) => Task.FromResult(issuer);
-
-        public override Task<long> ReadClockAsync(CancellationToken token) => _admission.ReadClockAsync(Database, token);
-
-        public override Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token) =>
-            _admission.ReadStartReceiptAsync(Database, tenant, operationDigest, liveOnly: true, token);
-
-        public override async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
-            CancellationToken token)
-        {
-            var (header, payload) = root.Encode();
-            var write = await _admission.WriteStartAsync(Database, new(tenant, operationDigest, root.Reference,
-                (long)keepFor.TotalMilliseconds, root.Creator, root.Fingerprint, header, payload, root.Creator.ReplyTo), token);
-            if (!write.Claimed)
-                return await _admission.ReadStartReceiptAsync(Database, tenant, operationDigest, liveOnly: false, token)
-                    ?? throw new InvalidOperationException("The conflicting root receipt no longer exists.");
-            if (!write.Enqueued) throw new InvalidOperationException("A protected root start must commit its creator with the receipt.");
-            return null;
-        }
-    }
+    private sealed class StartTransaction(KernelDb db, IRootStartTransaction births) : EfProtectedStartTransaction(db, births);
 }

@@ -39,6 +39,10 @@ public static class ReplyTo
 {
     private const string Early = "|early";
 
+    /// <summary>Whether <paramref name="node"/> can stand in an address.</summary>
+    internal static bool IsNode(string node) => !string.IsNullOrWhiteSpace(node) && node.Length <= 256 &&
+        !node.Contains('|') && !node.Contains('\0') && !DurableKeyJson.HasUnpairedSurrogate(node);
+
     public static string Of(string node, string request, long deadline, bool beforeCommit = false) => $"{node}|{deadline}|{request}{(beforeCommit ? Early : "")}";
 
     public static (string Node, string Request, long Deadline, bool BeforeCommit) Parse(string address)

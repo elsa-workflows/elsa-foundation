@@ -730,14 +730,14 @@ delivery and checks model protection against the committed checkpoint before
 it retires an eligible root. Build Native.Run in Release with a locked restore
 and run `pg-root-retention owned checked` against an empty PostgreSQL database.
 
-The `pg-root-plan-selection owned checked` fixture uses the separate PostgreSQL
-generated-root timer profile. The real migration operator selects from projected
-workflow headers while the owner body and header are unavailable, and admits a
+The `pg-root-plan-selection owned checked` fixture uses the PostgreSQL store that
+hosts run on. The real migration operator selects from projected
+workflow headers while the stored workflow state is unavailable, and admits a
 signed control. The plan actor validates the control and the PostgreSQL worker
 commits the selected references and cursor to its Full journal. A second plan
 records an empty page and an opaque continuation. A fresh operator and public
 PostgreSQL reader recover the cursor and report the exact eligible reference as
-pending. The timer profile refuses ephemeral starts and excludes roots awaiting
+pending. The store refuses ephemeral starts and excludes roots awaiting
 their first turn. Separate header guard controls cover missing versions, ephemeral
 workflows and other actor types. The fixture covers selection for FC-C4. Production
 host composition, PostgreSQL `Migrate` dispatch and target application retain

@@ -159,9 +159,11 @@ public static partial class SqliteEmbeddedHosting
                 if (!StartLabels.TryEncode(spec.Labels, out var sqliteLabels)) return new(Contract.AdmissionOutcome.Refused);
                 try
                 {
-                    return await admission.StartAsync(scope.Tenant, id, new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History,
-                            Labels: sqliteLabels),
-                        options?.DueAt, options?.KeepFor, cancellationToken);
+                    return (await admission.StartAsync(new(scope.Tenant, id,
+                        new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: sqliteLabels))
+                    {
+                        Due = options?.DueAt, KeepFor = options?.KeepFor
+                    }, cancellationToken))!;
                 }
                 catch (MetadataLimitExceeded)
                 {
@@ -174,7 +176,10 @@ public static partial class SqliteEmbeddedHosting
                     actorType, cancellationToken);
             if (target is not Contract.Target.Ref direct || FoundationMetadataLimits.IsReservedKind(kind))
                 throw new NotSupportedException("SQLite supports ordinary input addressed to a root reference.");
-            return await admission.SendAsync(scope.Tenant, direct.Actor, id, kind, payload, options?.DueAt, options?.KeepFor, cancellationToken);
+            return (await admission.SendAsync(new(scope.Tenant, direct.Actor.Id, id, kind, payload)
+            {
+                Due = options?.DueAt, KeepFor = options?.KeepFor
+            }, cancellationToken))!;
         }
 
         public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind, string? payload,

@@ -313,7 +313,7 @@ internal static class PostgresPreviewLifetimeChecks
         PostgresPreviewHostedService InMemoryService(string name, RecordingLogger log,
             Func<Kernel.Durable.InMemoryStore, Action<Exception>, (RuntimeNode Node, Kernel.Runtime.IScopeHost Host)> build,
             Func<Kernel.Durable.InMemoryStore, RuntimeNode, Task> started) =>
-            new(Open, name, new WaitingActor(false), _ => { }, InMemoryLoop, log)
+            new(Open, name, new WaitingActor(false), _ => { }, InMemoryLoop, log, requests: Requests(name))
             {
                 StartNode = async (report, cancellationToken) =>
                 {
