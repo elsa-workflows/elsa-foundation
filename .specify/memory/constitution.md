@@ -1,6 +1,10 @@
 <!--
 SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
 PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
+
+SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
+MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
+Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 -->
 # Elsa Workflow Engine Constitution
 
