@@ -297,12 +297,6 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string ComputedOutcomeUndeclared = "ELS3-BEHAVIOUR-COMPUTED-OUTCOME-UNDECLARED";
 
     /// <summary>
-    /// A loop stores its current value in a workflow variable. Elsa 3 left the last pass's value there; Elsa 4 keeps the value
-    /// in the loop, so the variable is not written (#6932).
-    /// </summary>
-    public const string LoopValueNotKept = "ELS3-BEHAVIOUR-LOOP-VALUE-NOT-KEPT";
-
-    /// <summary>
     /// The workflow, or an activity, names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
     /// mode decides (#6068, #6690).
     /// </summary>

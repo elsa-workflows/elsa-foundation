@@ -109,8 +109,6 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
         // #6290: the author makes the script return a declared outcome.
         [Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared] = Patch,
-        // #6932: only an author who looks at the variable after the loop has something to change.
-        [Elsa3ActivityDiagnosticCodes.LoopValueNotKept] = Patch,
         [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,
         // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
         // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.

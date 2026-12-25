@@ -493,31 +493,18 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         if (workflowMatches.Length == 1)
         {
             var producers = outputs.Where(output => StringComparer.Ordinal.Equals(output.MemoryReferenceId, id)).ToArray();
-            var loop = producers.FirstOrDefault(IsLoopVariable);
             var hasExplicitWrite = plan?.Nodes.Values.Any(node => node.Intrinsic?.Variable is { IsWorkflowScope: true } reference &&
                 StringComparer.Ordinal.Equals(reference.ReferenceKey, id)) == true;
-            if (loop is not null && (producers.Length > 1 || hasExplicitWrite || hasScriptWrites))
-            {
-                Refuse(Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"Property '{property.PropertyName}' reads the variable with id '{id}'. A loop fills that variable with its current value, and something else in the workflow may write it too (another activity's output, a Set Variable or a script). Elsa 4 keeps a loop's current value in the loop itself and not in a workflow variable, so the converter cannot tell which value this read has to get.",
-                    "In Elsa 3, give the loop a variable that nothing else writes, and use another variable for the other writes. Where a later step needs the loop's value, copy it into that other variable with a Set Variable inside the loop's body. Then run the migration again.", id);
-                return;
-            }
-            if (property.InputContract is not null && (loop is null || IsCarriedValue(loop, property)) &&
+            if (property.InputContract is not null &&
                 CapturedResultRefusal(properties, inventory, workflowMatches[0], producers, property) is { } captured)
             {
                 Refuse(Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput, captured.Message, captured.Guidance, id);
                 return;
             }
-            if (loop is not null)
-                LowerLoopVariableRead(input, property with { MemoryReferenceId = id }, loop, diagnostics, path);
-            else
-            {
-                if (plan?.WorkflowVariableTypes.GetValueOrDefault(workflowMatches[0]) is { } variableType &&
-                    !CheckVariableType(variableType, !hasExplicitWrite && !hasScriptWrites && CapturedKindsFit(producers)))
-                    return;
-                Bind(VariableReference.WorkflowScopeId, id);
-            }
+            if (plan?.WorkflowVariableTypes.GetValueOrDefault(workflowMatches[0]) is { } variableType &&
+                !CheckVariableType(variableType, !hasExplicitWrite && !hasScriptWrites && CapturedKindsFit(producers)))
+                return;
+            Bind(VariableReference.WorkflowScopeId, id);
             return;
         }
 
@@ -548,7 +535,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             if (producers.Count == 0 || property.InputContract?.Type is not { } target)
                 return false;
             // A compatible future or conditional capture says nothing about the value this read will see.
-            return producers.Any(IsPriorSequenceCapture) && producers.All(producer =>
+            return producers.Any(producer => IsPriorSequenceCapture(producer) || IsCarriedValue(producer, property)) && producers.All(producer =>
             {
                 var contract = inventory.PropertyContracts.FirstOrDefault(contract =>
                     contract.Direction == Elsa3PropertyDirection.Output &&
@@ -702,26 +689,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
         if (rewrite.HasComputedVariableRead)
         {
-            // A loop's current value lives in an Elsa 3 variable that Elsa 4 never writes (its loops expose currentItem
-            // and index instead), so a computed name reaching that variable would read null where Elsa 3 read the value.
-            var loopHeld = definition.Variables
-                .Where(variable => outputs.Any(output => IsLoopVariable(output) &&
-                                                         output.MemoryReferenceId.Equals(variable.Id, StringComparison.Ordinal)))
-                .Select(variable => variable.Name)
-                .Order(StringComparer.Ordinal)
-                .ToArray();
-            if (loopHeld.Length > 0)
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.ResolutionDiffers,
-                    $"JavaScript reads variables by a computed name, and {string.Join(", ", loopHeld.Select(name => $"'{name}'"))} holds a loop's current value, which Elsa 4 does not write into that variable.",
-                    "Read the loop's current value by its literal name (getVariable('name')) in the Elsa 3 workflow, so it converts to the loop's own value, before import.",
-                    $"{property.JsonPath}.expression.value"));
-                return;
-            }
-
             if (RefusedComputedPassRead(input, property, accessors, diagnostics))
                 return;
 
@@ -816,8 +783,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// <summary>
     /// An output captured into a variable (plan D-17). Elsa 3 output targets are variables; Elsa 4 captures a leaf
     /// result into a workflow-scope variable through a <c>Variable</c> output binding. A capture into a container-scope
-    /// variable cannot be expressed; a loop's current value has no Elsa 4 output (its readers bind to the loop
-    /// variable, and a warning says that the captured variable keeps no last value, #6932); a memory slot that is no declared variable is read by nothing.
+    /// variable cannot be expressed; a loop's current value has no Elsa 4 output, so a step in the loop's body writes the
+    /// variable (<see cref="Elsa3LoopCaptures"/>, #6932); a memory slot that is no declared variable is read by nothing.
     /// </summary>
     private static void LowerOutputCapture(
         DiagnosticScope input,
@@ -828,8 +795,15 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         Elsa3ConversionPlan? plan)
     {
         var memoryId = property.MemoryReferenceId!;
-        var isLoopVariable = property.Occurrences.Any(IsLoopVariable);
-        if (!isLoopVariable && variablesById.ContainsKey(memoryId))
+        if (property.Occurrences.Any(IsLoopVariable))
+        {
+            // Each pass writes the variable in a step of its own, which is added once every read is lowered.
+            property.Activity.AdditionalProperties.Remove(property.PropertyName);
+            plan?.LoopCaptures.Add((property.Activity, memoryId));
+            return;
+        }
+
+        if (variablesById.ContainsKey(memoryId))
         {
             if (CaptureIntoAnotherType(plan, property, variablesById[memoryId][0]) is { } refusal)
             {
@@ -850,7 +824,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             return;
         }
 
-        if (!isLoopVariable && containerVariableIds.Contains(memoryId))
+        if (containerVariableIds.Contains(memoryId))
         {
             diagnostics.Add(CreateDiagnostic(
                 input,
@@ -862,18 +836,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 memoryId));
             return;
         }
-
-        if (isLoopVariable && variablesById.TryGetValue(memoryId, out var held))
-            diagnostics.Add(CreateDiagnostic(
-                input,
-                property,
-                Elsa3ActivityDiagnosticCodes.LoopValueNotKept,
-                $"This loop stores its current value in variable '{held[0].Name}'. In Elsa 3 the variable kept the last pass's value after the loop. Elsa 4 keeps the value in the loop itself: steps inside the loop read it, and the variable stays as it was.",
-                "No action is needed when nothing looks at the variable after the loop: the conversion refuses a step that does. " +
-                "To see the last value in the finished run, add a second variable in Elsa 3, copy the loop's value into it with a Set Variable inside the loop's body, and run the migration again.",
-                $"{property.JsonPath}.memoryReference",
-                memoryId,
-                Elsa3MigrationDiagnosticSeverity.Warning));
 
         property.Activity.AdditionalProperties.Remove(property.PropertyName);
     }
@@ -930,40 +892,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 _ => $"List<{name}>"
             };
         }
-    }
-
-    /// <summary>
-    /// A read of a workflow variable a loop captures its current value into (plan D-17): inside the loop body it is
-    /// the loop's scoped variable; outside, nothing writes it in Elsa 4.
-    /// </summary>
-    private static void LowerLoopVariableRead(
-        DiagnosticScope input,
-        ActivityProperty property,
-        Elsa3MemoryOccurrence loop,
-        List<Elsa3MigrationDiagnostic> diagnostics,
-        string diagnosticPath)
-    {
-        if (IsCarriedValue(loop, property))
-        {
-            property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
-                property.Value,
-                "Variable",
-                JsonSerializer.SerializeToElement(new
-                {
-                    declaringScopeId = loop.ActivityNodeId,
-                    referenceKey = loop.StablePropertyKey,
-                }, JsonBaseline.Options));
-            return;
-        }
-
-        diagnostics.Add(CreateDiagnostic(
-            input,
-            property,
-            Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
-            $"Variable '{property.MemoryReferenceId}' holds loop '{loop.ActivityNodeId}''s current value, which Elsa 4 keeps only inside the loop body. This activity reads it outside that loop.",
-            "In Elsa 3, read the value inside the loop's body. When a step outside the loop needs it, add a second variable, copy the loop's value into it with a Set Variable inside the loop's body, and read that second variable here. Then run the migration again.",
-            diagnosticPath,
-            property.MemoryReferenceId));
     }
 
     /// <summary>
@@ -1617,39 +1545,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             .Where(value => value.Name.Equals(ambient.Name, StringComparison.OrdinalIgnoreCase) ||
                             value.Id.Equals(ambient.Name, StringComparison.Ordinal))
             .ToArray();
-        // #6418: before the loop branch, which would bind a read in the loop's body to the loop's current value.
         if (matches.Length == 1 && accessors.DroppedCaptures.TryGetValue(matches[0].Id, out var droppedBy))
             return Elsa3ExpressionParameterResolution.Failure(Elsa3DroppedCaptureReads.Use($"variable '{matches[0].Name}'", droppedBy, accessors.DroppedOtherWriters.GetValueOrDefault(droppedBy)));
-
-        if (matches.Length == 1 &&
-            outputs.FirstOrDefault(output => IsLoopVariable(output) &&
-                                             output.MemoryReferenceId.Equals(matches[0].Id, StringComparison.Ordinal)) is { } loop)
-        {
-            if (!IsCarriedValue(loop, consumer))
-                return Elsa3ExpressionParameterResolution.Failure(new Elsa3ExpressionRewriteIssue(
-                    Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
-                    $"Variable '{ambient.Name}' holds loop '{loop.ActivityNodeId}''s current value, which Elsa 4 keeps only inside the loop body. This expression reads it outside that loop.",
-                    "In Elsa 3, read the value inside the loop's body. When a step outside the loop needs it, add a second variable, copy the loop's value into it with a Set Variable inside the loop's body, and read that second variable here. Then run the migration again."));
-
-            var binding = new VariableExpressionParameterBinding(loop.ActivityNodeId, loop.StablePropertyKey);
-            // The Elsa 3 variable the loop wrote declares what the current value was in a script (FR-016, FR-032).
-            var loopKind = Elsa3ScriptValueKinds.Classify(matches[0].TypeName, matches[0].IsArray);
-            if (!Elsa3LoopVariableReferencesRewrite.LoopVariableKeys.Contains(loop.StablePropertyKey))
-                return Elsa3ExpressionParameterResolution.Success(binding, loopKind);
-
-            // An Elsa 4 script reads a loop's current value as the loop's iteration value, by name, nearest scope
-            // first (spec 1222 FR-004a). Inside a nested loop of the same kind the name reaches the inner loop's
-            // value, not this one: refuse rather than read another value (FR-031).
-            var nearest = accessors.AncestorScopeNames(consumer.Activity)
-                .FirstOrDefault(scope => StringComparer.Ordinal.Equals(scope.Name, loop.StablePropertyKey));
-            if (nearest.Name is not null && !StringComparer.Ordinal.Equals(nearest.ScopeNodeId, loop.ActivityNodeId))
-                return Elsa3ExpressionParameterResolution.Failure(new Elsa3ExpressionRewriteIssue(
-                    Elsa3ImportDiagnosticCodes.ResolutionDiffers,
-                    $"Variable '{ambient.Name}' holds loop '{loop.ActivityNodeId}''s current value, but the script runs inside the nested loop '{nearest.ScopeNodeId}', whose own '{loop.StablePropertyKey}' Elsa 4 would read instead.",
-                    "Copy the outer loop's current value into another variable inside the outer loop's body, and read that variable, before import."));
-
-            return Elsa3ExpressionParameterResolution.SuccessVariable(binding, loop.StablePropertyKey, loopKind);
-        }
 
         // Spec 1222 FR-031: Elsa 4 resolves the name nearest scope first, so an enclosing container's variable of
         // the same name would be read instead of the workflow variable this conversion binds. Refuse rather than
@@ -2195,8 +2092,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// loop, whose index is an Int32 in Elsa 4). Only a producer whose own output is untyped (or
     /// a For loop's index) is checked: a typed output keeps its kind through the variable. The first refused producer
     /// refuses the read. A variable only Set Variable writes is not an untyped result. A typed variable is not checked
-    /// either (Elsa 3 converted the value when it wrote it), except for a loop's value: Elsa 4 reads the loop's own
-    /// variable there, not the typed one, so the conversion Elsa 3 made on capture does not happen.
+    /// either: the value is converted when it is written.
     /// </summary>
     private static (string Message, string Guidance)? CapturedResultRefusal(
         IReadOnlyList<ActivityProperty> properties,
@@ -2205,12 +2101,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         IEnumerable<Elsa3MemoryOccurrence> producers,
         ActivityProperty consumer)
     {
-        if (variable.IsArray)
-            return null;
         // Elsa 3 declares a variable with no type as Object; an assembly-qualified name is read by its type part.
-        var typed = !string.IsNullOrWhiteSpace(variable.TypeName) && !IsUntypedName(SimpleName(variable.TypeName.Split(',')[0]));
+        if (variable.IsArray || !string.IsNullOrWhiteSpace(variable.TypeName) && !IsUntypedName(SimpleName(variable.TypeName.Split(',')[0])))
+            return null;
         return producers
-            .Where(producer => !typed || IsLoopVariable(producer))
             .Where(producer => IsForLoop(properties, producer) || inventory.PropertyContracts.FirstOrDefault(contract =>
                 contract.Direction == Elsa3PropertyDirection.Output &&
                 contract.ActivityNodeId.Equals(producer.ActivityNodeId, StringComparison.Ordinal) &&

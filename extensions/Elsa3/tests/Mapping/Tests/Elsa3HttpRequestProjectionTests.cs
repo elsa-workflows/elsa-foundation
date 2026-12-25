@@ -190,7 +190,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     }
 
     [Fact]
-    public async Task A_loop_value_captured_into_a_variable_is_the_loop_variable_inside_the_body()
+    public async Task A_loop_value_captured_into_a_variable_is_read_from_the_variable()
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
         // A dynamic input: a loop item into a typed one is refused (#4898).
@@ -201,19 +201,8 @@ public sealed class Elsa3HttpRequestProjectionTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var text = Input(Node(result.Value!.State, "inside"), "Payload");
         var reference = (JsonElement)text.Value.Value!;
-        Assert.Equal("loop", reference.GetProperty("declaringScopeId").GetString());
-        Assert.Equal("currentItem", reference.GetProperty("referenceKey").GetString());
-    }
-
-    [Fact]
-    public async Task A_loop_value_read_outside_its_loop_is_not_representable()
-    {
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
-        var after = Activity("after", "Elsa.WriteLine", ("text", VariableRead("item")));
-
-        var result = await ConvertAsync(Sequence("root", loop, after), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
-
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("workflow", reference.GetProperty("declaringScopeId").GetString());
+        Assert.Equal("item", reference.GetProperty("referenceKey").GetString());
     }
 
     [Fact]

@@ -150,7 +150,7 @@ public sealed class Elsa3MemoryReferenceImportTests
 
         // A dynamic input: a loop item into a typed one is refused (#4898).
         return Case(definition, [ActivityShape.Create("Elsa.Consumer", inputs: ["Value"], inputType: "Object")], [],
-            version => AssertVariable(version, "loop-body", "loop", "currentItem"));
+            version => AssertVariable(version, "loop-body", "workflow", "item"));
     }
 
     private static void AssertVariable(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion version, string nodeId, string scopeId, string variableKey)
