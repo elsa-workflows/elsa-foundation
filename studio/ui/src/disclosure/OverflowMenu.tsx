@@ -226,7 +226,7 @@ function ActionMenu({
           primaryAction.onSelect();
         }}>{primaryAction.label}</StudioButton>}
       <StudioButton ref={triggerRef} size="sm" variant={primaryAction ? splitVariant : "default"}
-        className={primaryAction ? "studio-split-button-trigger" : triggerClassName ?? "studio-overflow-menu-trigger"}
+        className={primaryAction ? "studio-split-button-trigger" : triggerClassName ?? (triggerText ? undefined : "studio-overflow-menu-trigger")}
         disabled={disabled} aria-disabled={busy || undefined} aria-label={ariaLabel} title={triggerTitle} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => {

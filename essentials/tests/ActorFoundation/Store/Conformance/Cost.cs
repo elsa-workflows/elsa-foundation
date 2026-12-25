@@ -3,7 +3,7 @@ using Kernel.Sim;
 namespace Kernel.Store.Conformance;
 
 /// <summary>
-/// The reference runs of FINDINGS section 5, on any provider that counts its round trips. Polls are not counted for
+/// The reference runs, on any provider that counts its round trips. Polls are not counted for
 /// runs started on the owner: a host polls on its own schedule whatever the load. The owner polls once before the
 /// runs, so it is caught up and hands over in memory.
 /// </summary>

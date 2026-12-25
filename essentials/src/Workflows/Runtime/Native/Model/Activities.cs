@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Kernel.Native;
 
-// The ported activities. Semantics follow the Elsa 4 sources the activity map names; what differs is in NATIVE.md.
+// The ported activities. Semantics follow the Elsa 4 sources the activity map names.
 
 // ---- composites ------------------------------------------------------------------------------------------------------
 

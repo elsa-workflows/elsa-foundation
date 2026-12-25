@@ -22,7 +22,7 @@ public sealed record StressOptions
 /// <summary>
 /// Several workers that each believe they own the same partitions, each on its own loop, with stalls longer than the
 /// lease, releases, injected connection failures and the provider's own connection killer; an outside producer that
-/// retries its adds until they answer. Then calm, settle, and check the end state of FINDINGS section 4, reading
+/// retries its adds until they answer. Then calm, settle, and check the end state, reading
 /// only through <see cref="IKernelStore"/>.
 /// </summary>
 public static class Stress

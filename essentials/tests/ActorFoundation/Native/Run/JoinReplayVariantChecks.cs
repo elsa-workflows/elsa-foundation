@@ -5,7 +5,7 @@ using static Kernel.Native.TestWf;
 
 namespace Kernel.Native.Run;
 
-/// <summary>Round 5 C, the third review round's variants (set two): attacks on the join ordinal, a join inside a loop, two joins in series, an outside inbound arriving last.</summary>
+/// <summary>The third review round's variants (set two): attacks on the join ordinal, a join inside a loop, two joins in series, an outside inbound arriving last.</summary>
 public static class JoinReplayVariantChecks
 {
     private static int _failed;

@@ -14,10 +14,10 @@ using Npgsql;
 //   dotnet ... postgres "Host=localhost;Port=<port>;Username=postgres;Password=kernel" [--fence-in-batch|--checked-fence] [--m5] semantic|stress|cost ...
 //   dotnet ... sqlserver "Server=localhost,<port>;User Id=sa;Password=...;TrustServerCertificate=True" [--fence-in-batch|--checked-fence] [--rcsi-off] semantic ...
 //   dotnet ... mysql "server=localhost;port=<port>;uid=root;pwd=kernel" [--fence-in-batch|--checked-fence] [--rc] semantic ...
-// Without a fence flag the engine's default: the fence in the batch on every engine (SQL Server since 16 November, for the owned commit; with --ef-commit it keeps the checked fence, ENGINES.md E9).
-// --ef-commit | --owned-commit: who writes the commit, EF's SaveChanges or the store's own SQL (COMMIT-SQL.md); no flag: the engine's default.
-// --m5: the mutation that lets a definite error beat a fence that did not match (ENGINES.md E1, MONGO.md M5).
-// --fence-ignores-count: the mutation that lets the owned fence pass whatever it matched (COMMIT-SQL.md); semantic-broken must fail with it.
+// Without a fence flag the engine's default: the fence in the batch on every engine (with --ef-commit SQL Server keeps the checked fence).
+// --ef-commit | --owned-commit: who writes the commit, EF's SaveChanges or the store's own SQL; no flag: the engine's default.
+// --m5: the mutation that lets a definite error beat a fence that did not match.
+// --fence-ignores-count: the mutation that lets the owned fence pass whatever it matched; semantic-broken must fail with it.
 
 string[] flags = ["--fence-in-batch", "--checked-fence", "--m5", "--rcsi-off", "--rc", "--ef-commit", "--owned-commit", "--fence-ignores-count"];
 switch (args)
@@ -186,7 +186,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         _ = engine switch
         {
             "postgres" => builder.UseNpgsql(connection),
-            "sqlserver" => builder.UseSqlServer(connection, o => o.MaxBatchSize(1000)),     // ENGINES.md E7
+            "sqlserver" => builder.UseSqlServer(connection, o => o.MaxBatchSize(1000)),
             "mysql" => builder.UseMySQL(connection, o => o.MaxBatchSize(1000)),
             _ => builder.UseSqlite(connection),
         };
@@ -352,7 +352,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             _ => new SqliteConnection(admin),
         };
 
-        /// <summary>K1b: a partition row whose owner has no node record, for the missing-record case.</summary>
+        /// <summary>A partition row whose owner has no node record, for the missing-record case.</summary>
         public override Func<string, Task>? DeleteNodeRecord => async node =>
         {
             await using var connection = Connect();
@@ -466,7 +466,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
 }
 
 /// <summary>
-/// What Entity Framework sends, as FINDINGS section 5 counts it. PostgreSQL: a command or a COMMIT is a round trip;
+/// What Entity Framework sends. PostgreSQL: a command or a COMMIT is a round trip;
 /// BEGIN rides with the first command. SQLite: BEGIN, each command and COMMIT are each one call into the engine.
 /// </summary>
 internal sealed class Counting(bool pg) : DbCommandInterceptor, ICostCounter

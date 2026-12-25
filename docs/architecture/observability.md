@@ -28,10 +28,10 @@ work extends the owner's 13 November Park decision; the owner adopted the extens
   headers; the sketch's `message` table lists `headers`, and its contract says the kernel owns trace headers on
   messages.
 - **No metric instruments.** The harnesses count commands, round trips, takes, resets and deadlocks
-  ([COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md), [ENGINES.md](../../prototypes/kernel-model/ENGINES.md)),
+  ([COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md), [ENGINES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md)),
   which shows where each number comes from.
 - **Park**, in `WorkflowInstance.Park` ([WorkflowInstance.cs](../../essentials/tests/ActorFoundation/Legacy/Workflows/WorkflowInstance.cs);
-  [DESIGN.md](../../prototypes/kernel-model/DESIGN.md), "Park"). Unrelated jobs already entered keep their tickets and
+  [DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md), "Park"). Unrelated jobs already entered keep their tickets and
   completion path (`RemainingJobs`). A timer not yet due stays a row; when it comes due it is a message to a faulted
   instance and is dropped.
 - **Control kinds** `kernel.suspend`, `kernel.resume`, `kernel.terminate`, `kernel.delete` (`Kinds` in Messages.cs). The
@@ -79,7 +79,7 @@ trace id, span id, flags) plus a one-byte length header on PostgreSQL, 55 bytes 
 Application headers stay in the sketch's `headers` column, set through the turn contract's send options; this page does
 not change them. PostgreSQL writes a row's bytes again at every tuple rewrite, so the trace column is paid at the insert
 and at each seen or done mark. Against WRITES.md's rows
-([cost run](../../prototypes/kernel-model/WRITES.md#the-cost-run-bytes-per-commit-without-chaos)): a message to self
+([cost run](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md#the-cost-run-bytes-per-commit-without-chaos)): a message to self
 (insert and delete, about 365 B) gains about 27 B, 7 %; an outside message kept until its window (about 1.56 kB with
 its marks) gains about 81 B, 5 %. These are estimates; release 1's cost run measures them with the same harness.
 
@@ -312,7 +312,7 @@ public sealed record ParkSelection(string Tenant, string Instance, long Creation
   above.
   - **The subtree still ends.** Park leaves an instance's children and jobs alone, and discard, expiry and delete
     never terminate them, so a refusal that dropped the terminate would leave a live subtree under a terminated root,
-    against invariant 17 ([FINDINGS.md](../../prototypes/kernel-model/FINDINGS.md), section 13, guarded by the
+    against invariant 17 ([FINDINGS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md), section 13, guarded by the
     `TerminateRootOnly` mutation) and large fan-out's FailFast. So the refusing commit does the subtree part of the
     built terminate of an ended row (`WorkflowInstance.cs` 63–64, then `Terminate` at 158 and 179–198): it sends
     terminate to every child in the instance's registry, cancels its jobs and clears both from the row. Holding the
@@ -1096,7 +1096,7 @@ Park decision.
   key admission maps each creation of a key to a generated run id, `g{n}/key/{serial}`, so the caller's units reach
   no projected field (existing prototype behaviour, `KeyAdmission.cs` 65–66); release 1 replaces it. The wide-key
   sample in
-  [WRITES.md](../../prototypes/kernel-model/WRITES.md#15-november-card4-physical-identity-experiment-on-landed-park)
+  [WRITES.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md#15-november-card4-physical-identity-experiment-on-landed-park)
   measured 11,008 encoded octets for a 4,096-unit key: one measured row, no maximum, and a key above `N`. The third
   review's SQLite probe stored a 5,242,882-byte key; under these limits such a key never reaches the store. So no row
   a page can meet exceeds `M`, and a page always has room for its first row. **Measured at K4:** each provider's
@@ -1242,7 +1242,7 @@ Park decision.
     - **Today's encoding** (existing prototype behaviour): `Match` is `EventMatch.Encode`, the JSON of four names and
       the creation through `DurableKeyJson` (`Store.cs` 230–239), and the delivery id is
       `evq:{length}:{event id}:{origin}:{wait}` (`Store.cs` 247–250). Executed in this repair, the size probe
-      ([experiments/Astra4.Sizes](../../prototypes/kernel-model/experiments/Astra4.Sizes/README.md)) measured the real
+      ([experiments/Astra4.Sizes](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/experiments/Astra4.Sizes/README.md)) measured the real
       encoder: four names of 1,024 bytes of U+0001, or of `<`, give a `Match` of 24,787 bytes, above `M`, because the
       JSON escape writes each such byte as six, and a delivery id of 3,179 bytes, above 2`N` + 160. The review's
       800-byte wait gave 4,868 bytes with the probe's short names (4,877 with the review's). Cases EM-1 to EM-3.
@@ -1260,7 +1260,7 @@ Park decision.
   metadata is at most `B` by construction: a plain row limit that every provider supports, with no byte count in the
   query. An explicit selection keeps its own bound of `P` handles (above). A page is one turn's share of the partition's flush, far inside MongoDB's 16 MiB
   document and 48 MiB message limits and short against its transaction lifetime
-  ([MONGO.md](../../prototypes/kernel-model/MONGO.md), M10). Pages are ordinary turns under the turn budget per pass,
+  ([MONGO.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/MONGO.md), M10). Pages are ordinary turns under the turn budget per pass,
   so other instances of the partition keep their share.
 - **The progress gate** (revised, fifth review R5-M3). Restored rows become due depth and owner memory, so a drain
   must not restore faster than the instance's model takes them. A poll's `Seen` mark alone no longer admits a page;
@@ -1939,7 +1939,7 @@ calls one new model hook.
       takeover, removal before matching and exhausted steps. The exhausted registrar retains its exact subscription
       identity and entitlement in the dead letter while releasing coverage. Operator replay is assigned to K11.
     - **Against invariant 13 and the owner's card.** Invariant 13
-      ([DESIGN.md](../../prototypes/kernel-model/DESIGN.md), "Invariants") says that for waits that ask for kept
+      ([DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md), "Invariants") says that for waits that ask for kept
       events, an event and a wait both committed within the window are delivered once, and for the others an event
       published after the wait committed is delivered once. The second half holds by the match step, with no clock.
       For the first: if E's match step reads the wait's row it delivers E; otherwise the step finished before the
@@ -2873,7 +2873,7 @@ qualify them at their milestones.
 
 For the size and identity entries (R4-M1, R4-M2, R4-M3, R4-m1 and R4-m2 below; R4-M6 is on the [tenancy
 page](tenancy.md#fourth-review-counterexamples-and-answers)), "executed in this repair" means the size probe in
-[experiments/Astra4.Sizes](../../prototypes/kernel-model/experiments/Astra4.Sizes/README.md), which drives the
+[experiments/Astra4.Sizes](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/experiments/Astra4.Sizes/README.md), which drives the
 unchanged prototype code and executes no proposed transition.
 
 **R4-B1: a final restored input could lose to a late arrival.**

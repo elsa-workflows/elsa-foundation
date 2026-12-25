@@ -34,7 +34,7 @@ function render(list: (query: URLSearchParams) => TaskPart | Promise<TaskPart>, 
   return queries;
 }
 const shows = (text: string) => vi.waitFor(() => expect(host.textContent).toContain(text));
-const click = (name: string) => flushSync(() => [...host.querySelectorAll("button")].find(button => button.textContent === name)!.click());
+const click = (name: string) => flushSync(() => [...host.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") ?? button.textContent) === name)!.click());
 const cells = (column: number) => [...host.querySelectorAll(`tbody tr td:nth-child(${column})`)].map(cell => cell.textContent);
 
 it("loads further tasks with the server's cursor and starts over in another view", async () => {
@@ -128,7 +128,7 @@ it("hides the tasks once the server denies them", async () => {
   render(() => { if (denied) throw new StudioHttpError(403, "Forbidden"); return { items: [task()] }; });
   await shows("Purchase");
   denied = true;
-  click("Refresh");
+  click("Refresh tasks");
   await shows("You don't have permission to view this list.");
   expect(host.textContent).not.toContain("Purchase");
 });
@@ -145,10 +145,10 @@ it("doesn't bring back denied tasks when the user returns while the server fails
   click("Group queue");
   await shows("Group work");
   failure = new StudioHttpError(403, "Forbidden");
-  click("Refresh");
+  click("Refresh tasks");
   await shows("You don't have permission to view this list.");
   failure = new Error("Temporarily offline");
-  click("Refresh");
+  click("Refresh tasks");
   await shows("Temporarily offline");
   expect(host.textContent).not.toContain("Group work");
   click("My tasks");

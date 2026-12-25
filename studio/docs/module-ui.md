@@ -84,7 +84,9 @@ painting an opaque patch behind the label.
 
 The shared `StudioPageHeader` owns the `studio.page-header.refresh` Slot. Supply a
 `StudioRefreshContribution` through its `refresh` prop; omit it on views that cannot
-refresh. Do not add a separate refresh button or reload the workspace.
+refresh. The header shows it as an icon button before the page's other actions. A page
+with its own toolbar instead of the header renders `StudioRefreshControl` first in it.
+Do not add a separate refresh button or reload the workspace.
 
 ```tsx
 <StudioPageHeader title="Orders" refresh={{
@@ -99,7 +101,8 @@ refresh. Do not add a separate refresh button or reload the workspace.
 ```
 
 The Contribution's `id` identifies the view/backend: changing it resets the control
-to Manual. `label` names the refresh target accessibly. Return the complete request
+to Manual. `label` is the button's accessible name and tooltip, so name
+the target: "Refresh orders". Return the complete request
 promise from `onRefresh`, or report its lifetime through `refreshing` for effect-driven
 requests. Preserve local filters, paging, selection and edits in that callback, and
 retain existing results during refresh where safe. Authorization failures must still

@@ -5,7 +5,7 @@ using static Kernel.Native.TestWf;
 
 namespace Kernel.Native.Run;
 
-/// <summary>Round 5 C, the second review round's variants (set two): the alias case against the iteration-path key; a key seen twice within one run is two activations sharing one.</summary>
+/// <summary>The second review round's variants (set two): the alias case against the iteration-path key; a key seen twice within one run is two activations sharing one.</summary>
 public static class ReplayVariantChecks
 {
     private static int _failed;

@@ -5,7 +5,7 @@ namespace Kernel.Workflows;
 
 /// <summary>
 /// The stable key of one attempt of one activity's external effect: what an activity hands the outside world so that
-/// the outside world can recognise a repeat (round 5 C). Its shape is the owner's decision of 16 November:
+/// the outside world can recognise a repeat. Its shape is the owner's decision of 16 November:
 /// <c>{instance origin}/{node}/{iteration path}/{attempt}</c>, from committed facts only.
 ///
 /// - The instance origin is the instance's id with its creation (a recreation under the same id shares nothing with

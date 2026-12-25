@@ -34,6 +34,7 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
   read(scope: ExecutionObservationReadScope<T>): Promise<ReadResult<T>>;
 }) {
   const [refreshRevision, setRefreshRevision] = useState(0);
+  const [settledRefresh, setSettledRefresh] = useState(0);
   const [session, setSession] = useState({ authorized: true, revision: 0 });
   const [visible, setVisible] = useState(() => !document.hidden);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -46,9 +47,7 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
   const currentKey = useRef(key); currentKey.current = key;
   const active = useRef(false); active.current = allowed && visible && online;
   const request = useRef<AbortController | null>(null);
-  const forcedRefresh = useRef(0);
-  const consumedRefresh = useRef(0);
-  const refresh = useCallback(() => { forcedRefresh.current++; setRefreshRevision(value => value + 1); }, []);
+  const refresh = useCallback(() => setRefreshRevision(value => value + 1), []);
   const isCurrent = useCallback(() => active.current && currentKey.current === key, [key]);
   const updateValue = useCallback((recipe: (value: T) => T) => {
     if (!isCurrent()) return;
@@ -81,8 +80,7 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
   }, []);
 
   useEffect(() => {
-    if (!allowed || !visible || !online || !following && forcedRefresh.current === consumedRefresh.current) return;
-    consumedRefresh.current = forcedRefresh.current;
+    if (!allowed || !visible || !online || !following && settledRefresh === refreshRevision) return;
     let disposed = false;
     let timer: number | undefined;
     let failures = 0;
@@ -105,10 +103,12 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
         if (!current()) return;
         terminal = result.terminal || !!result.expired;
         failures = 0;
+        setSettledRefresh(refreshRevision);
         setState(value => ({ key, value: result.expired ? null : result.reconcile ? result.reconcile(value?.key === key ? value.value : null) : result.value, status: result.expired ? "expired" : "connected",
           error: result.expired ? "This Test Run has expired." : "", revision: (value?.key === key ? value.revision : 0) + (published ? 0 : 1) }));
       } catch (error) {
         if (!current()) return;
+        setSettledRefresh(refreshRevision);
         const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
         const unavailable = error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError
           || error instanceof ExecutionObservationIdentityError || status === 401 || status === 403;
@@ -126,7 +126,8 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
       : { key, value: null, status: "loading", error: "", revision: value?.key === key ? value.revision : 0 });
     void poll();
     return () => { disposed = true; request.current?.abort(); if (timer !== undefined) window.clearTimeout(timer); };
-  }, [allowed, context, following, key, online, refreshRevision, visible]);
+  // settledRefresh is left out: a finished refresh must not restart the poll loop.
+  }, [allowed, context, following, key, online, refreshRevision, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = allowed && state?.key === key ? state : null;
   const failed = current?.status === "disconnected" || current?.status === "unavailable" || current?.status === "expired";
@@ -136,6 +137,8 @@ export function useExecutionObservation<T>({ context, identity, enabled = true, 
     identity: key, status, value: status === "connected" || status === "paused" ? current?.value ?? null : null,
     error: !session.authorized ? "Sign in again to observe this execution." : !online ? "Execution observation disconnected. Reconnect to refresh." : current?.error ?? "",
     revision: current?.revision ?? 0, following,
+    /** A refresh the user asked for is running; the regular polls don't count. */
+    refreshing: allowed && visible && online && settledRefresh !== refreshRevision,
     canInteract: allowed && visible && online && current?.status === "connected",
     setFollowing: (value: boolean) => setFollowChoice({ key, following: value }), refresh, isCurrent, updateValue
   };

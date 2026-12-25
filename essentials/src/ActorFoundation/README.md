@@ -25,4 +25,4 @@ their tables in code.
 [ADR 0102](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) describes the move.
 
 See the [foundation contract](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/architecture/foundation-contract.md) for the complete behavior and
-[the prototype](https://github.com/elsa-workflows/elsa-foundation/blob/main/prototypes/kernel-model/README.md) for the PostgreSQL Core Preview and conformance commands.
+the [engine checks](https://github.com/elsa-workflows/elsa-foundation/blob/main/essentials/tests/ActorFoundation/README.md) for the conformance commands.

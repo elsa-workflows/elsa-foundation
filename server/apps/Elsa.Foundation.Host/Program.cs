@@ -85,6 +85,10 @@ builder.Services.AddConfiguredDataProtection(configuration);
 // A shell runs the ValidateOnStart checks of its own container as it activates, and a failing one refuses the
 // activation: the generic host runs them for the host container alone, and CShells runs none (#2331).
 builder.Services.AddShellStartupValidation();
+
+// Lets features take their database from a named Elsa:Persistence resource. It has to be registered before Foundation's
+// shell hosting, which wraps the settings preparer this adds.
+builder.Services.AddEfPersistenceResources(configuration, typeof(FoundationEfToolingShellDefaults).Assembly);
 if (configuration.GetValue<bool>("Elsa:Persistence:EntityFramework:Migrate:GuardFeatureActivation"))
     builder.Services.AddEfPendingMigrationActivationGuard();
 

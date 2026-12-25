@@ -3,7 +3,7 @@ using Kernel.Native;
 namespace Kernel.Sim;
 
 // Native and NativeFlaws: native workflow instances in the mix (sim/NativeSim.cs), and the model broken on purpose.
-// K1 slice 7: Count is the store's virtual partitions, a fence row and a journal each (0: Partitions); the world places
+// Count is the store's virtual partitions, a fence row and a journal each (0: Partitions); the world places
 // and addresses the first Partitions of them. Set: each node runs one worker for its owned set (DurableHost.ForNode);
 // otherwise a worker per partition, as on a store without owned sets.
 public sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempts = 3, int Group = 1, bool Upgrade = false, bool Native = false, NativeFlaw NativeFlaws = NativeFlaw.None, AdmissionFlaw AdmissionFlaws = AdmissionFlaw.None, int Count = 0, bool Set = false)
@@ -90,12 +90,12 @@ public sealed class Actor(int id, int node, int partition)
     public bool Set => partition < 0;
     public Worker Worker = null!;
     public IKernelStore Wire = null!;      // the worker's store: the shared store behind this actor's wire
-    public bool Passing;                    // K1b: a whole pass is in flight
+    public bool Passing;                    // A whole pass is in flight
     public CancellationTokenSource? PassCancel;     // cancelled when the process dies: no turn after that, and no flush
     public DurableHost? Host;           // a set world's node host (ForNode), whose worker this is
     public SerialHost? Serial;          // a set world: that host as its layer 1 sees it, one operation at a time
-    public DurableHost NodeHost = null!;    // K1b: its incarnation's host, which keeps the node's heartbeat
-    public GiveUps GiveUps = null!;     // K1b: what its runtime gave up, so a partition is adopted only when the runtime did not
+    public DurableHost NodeHost = null!;    // Its incarnation's host, which keeps the node's heartbeat
+    public GiveUps GiveUps = null!;     // What its runtime gave up, so a partition is adopted only when the runtime did not
     public Projector Projector = null!;
     public Projector[] Projectors = [];     // a set world: a projector per partition of the world, on every node
     public Projector ProjectorOf(int partition) => Set ? Projectors[partition] : Projector;
@@ -107,7 +107,7 @@ public sealed class Actor(int id, int node, int partition)
     public readonly Dictionary<string, TaskCompletionSource<object?>> Jobs = new(StringComparer.Ordinal);
     public readonly Dictionary<string, bool> ObservedHistory = new(StringComparer.Ordinal);
     public readonly Dictionary<string, bool> TurnHistoryHint = new(StringComparer.Ordinal);
-    /// <summary>Round 5 C (N7): the outbound effects this actor's turns sent since its last commit call; they ride on the next one.</summary>
+    /// <summary>The outbound effects this actor's turns sent since its last commit call; they ride on the next one.</summary>
     public readonly List<(string Instance, string Key)> PendingSendings = [];
     /// <summary>Bumped by every take of a partition: a commit call from before it belongs to memory the take discarded there, and gives nothing of that partition back to the pending list.</summary>
     public readonly Dictionary<int, int> TakeGenerations = [];
@@ -184,7 +184,7 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
 
     public async ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
-        // Round 5 C (N7): the outbound effects of the turns this batch writes ride on it (a turn kept in memory folds into
+        // The outbound effects of the turns this batch writes ride on it (a turn kept in memory folds into
         // the commit that writes its instance later; an instance that ends without a write never lands here). The store
         // records them the moment the commit lands (Commit below), whatever becomes of the answer: their turns are committed
         // truth, and a key that leaves in two such turns is two activations, not a redelivery. A refused fence resets the
@@ -221,7 +221,7 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
             World.Count(fenced ? "commit over several partitions, fenced" : current > 0 ? "commit over several partitions, part of its fences stale" : "commit over several partitions, every fence stale");
         var before = batch.Fenced.Select(f => world.Store.Partitions[f.Partition].Position).ToList();
         var landed = world.Store.CommitAsync(batch);
-        // W1 (K1, the decisive witness in the random sim): a flush with one stale fence of its set does not land. This
+        // W1 (the decisive witness in the random sim): a flush with one stale fence of its set does not land. This
         // checks the landed flag and the fenced partitions' positions only. The store conformance case "the K1 witness" is
         // the full witness: rows, journal rows, positions, marks, the retake, the read-back and the continuation.
         if (!fenced && current > 0 && (landed.Result.Landed || batch.Fenced.Where((f, i) => world.Store.Partitions[f.Partition].Position != before[i]).Any()))
@@ -438,7 +438,7 @@ public sealed partial class World
         Processes[first.Worker.Node] = new Requests($"node{node}.{Incarnation[node]}", Config.Flaws);
         IMembership membership = Config.Rows > Config.Partitions ? new Placed(Store, Config.Partitions) : Store;
         var runtime = Runtimes[node] = new PartitionRuntime(first.Worker.Node, membership, Config.Partitions, TimeSpan.FromSeconds(25), flaws: Config.Flaws);
-        // K1b: the host keeps the node's heartbeat and pass gate over the Workers of this incarnation, on its first actor's
+        // The host keeps the node's heartbeat and pass gate over the Workers of this incarnation, on its first actor's
         // wire. CR-2: one per incarnation, so a zombie that lives on keeps renewing its own record.
         var durable = first.Set ? first.Host! : new DurableHost(Enumerable.Range(0, Config.Partitions).Select(p => Of(node, p).Worker));
         IScopeHost inner = first.Set ? first.Serial = new SerialHost(durable) : durable;
@@ -448,7 +448,7 @@ public sealed partial class World
             (Of(node, partition).Runtime, Of(node, partition).GiveUps, Of(node, partition).NodeHost) = (runtime, host, durable);
     }
 
-    /// <summary>K1b: the runtimes of the processes still running, one per incarnation, zombies included; each sends its node's heartbeat.</summary>
+    /// <summary>The runtimes of the processes still running, one per incarnation, zombies included; each sends its node's heartbeat.</summary>
     public IEnumerable<PartitionRuntime> LiveRuntimes => Actors.Where(a => !a.Dead).Select(a => a.Runtime).Distinct();
 
     /// <summary>A process is alive while any of its workers is.</summary>
@@ -554,7 +554,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// K1b: a pass, then the runtime's node pass, as the built-in runtime's pass loop runs it after its scopes' passes: the
+    /// A pass, then the runtime's node pass, as the built-in runtime's pass loop runs it after its scopes' passes: the
     /// passes no active scope gives, and the adoption of what the Workers took back by themselves (a pending retake).
     /// </summary>
     public async Task Adopting(Actor actor, Task pass)
@@ -573,7 +573,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// K1b: the retake of a partition the guard stood down (pending), watched as a take is: it counts a death for the rows on
+    /// The retake of a partition the guard stood down (pending), watched as a take is: it counts a death for the rows on
     /// trial at the epoch it was held, as a take from an expired owner does.
     /// </summary>
     public ValueTask<Lease?> RetakeCounting(int partition, string node, long epoch, TimeSpan lease)
@@ -891,7 +891,7 @@ public sealed class Generator(int seed, World world)
                 var pick = ready[r.Next(ready.Count)];
                 return new Act("turn", pick.Id, S: pick.id);
             }
-            // K1b: under the node lease the beat is the node's heartbeat, and whole passes feed its pass gate.
+            // Under the node lease the beat is the node's heartbeat, and whole passes feed its pass gate.
             case < 40: return new Act("flush", actor.Id);
             case < 44: return new Act("pass", actor.Id);
             case < 46: return new Act("heartbeat", actor.Id);

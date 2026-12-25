@@ -6,7 +6,7 @@ using static Kernel.Native.TestWf;
 namespace Kernel.Native.Run;
 
 /// <summary>
-/// Round 5 C, from reviewer FIRST's alias demonstration against PR #4676: in Balanced and Ephemeral mode a replay of
+/// From reviewer FIRST's alias demonstration against PR #4676: in Balanced and Ephemeral mode a replay of
 /// the same committed state over a longer inbox mints the frame numbers in another order, so a key that named the frame
 /// could give two different activations of one node the same key, and the same activation two keys. Instance A takes
 /// e1 alone and e2 later (what a lost turn and its successor send); instance B, the same definition and the same

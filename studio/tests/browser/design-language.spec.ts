@@ -143,7 +143,7 @@ for (const width of [320, 1440]) {
     const header = page.locator(".home-page > .studio-page-header");
     for (const editing of [false, true]) {
       if (editing) await header.getByRole("button", { name: "Edit home" }).click();
-      const refresh = header.getByRole("button", { name: "Refresh all" });
+      const refresh = header.getByRole("button", { name: "Refresh Home" });
       const next = header.getByRole("button", { name: editing ? "Add widget" : "Edit home", exact: true });
       const a = (await refresh.boundingBox())!;
       const b = (await next.boundingBox())!;

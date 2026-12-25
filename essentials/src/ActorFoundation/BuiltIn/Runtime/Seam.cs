@@ -69,7 +69,7 @@ public interface IScopeSetRelease
 }
 
 /// <summary>
-/// K1 slice 7: a host that checks, when the runtime starts it, that the runtime's scopes, its workers' placement count
+/// A host that checks, when the runtime starts it, that the runtime's scopes, its workers' placement count
 /// and its store's partitions agree. The count is fixed when the database is created; a runtime or a worker at another
 /// count would place work on partitions with no row, or leave some unserved. A mismatch refuses the start.
 /// </summary>
@@ -114,7 +114,7 @@ public interface IScopeActivation : IAsyncDisposable
 public readonly record struct ScopePass(TimeSpan? Delay, TimeSpan? OldestWaitingAge = null);
 
 /// <summary>
-/// K1b: a host whose node keeps one lease for every scope it holds (ownership-and-fencing, "The node's heartbeat" and
+/// A host whose node keeps one lease for every scope it holds (ownership-and-fencing, "The node's heartbeat" and
 /// "Liveness follows the Worker's passes"). The runtime's node sends the heartbeat on a cadence of its own, at least three
 /// times per lease and at most half the membership window apart, apart from its balancing rounds; the host's pass gate
 /// decides whether it renews. The runtime also runs the passes no active scope gives, and adopts what they take back.

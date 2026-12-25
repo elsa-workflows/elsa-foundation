@@ -15,15 +15,11 @@ public sealed class NuGetLockFileTests
 {
     private const string LockFileName = "packages.lock.json";
 
-    /// <summary>Prototype trees with their own build and package files.</summary>
-    private const string PrototypesDirectory = "prototypes/";
-
     /// <summary>
     /// CI restores in locked mode, which fails when a committed lock file no longer matches its project, but not when
     /// there is none: NuGet then writes one and carries on. A project added without its lock file would restore in CI
     /// resolved afresh while every restore step reads as locked, so its absence fails here instead. Two projects in one
-    /// directory would share one lock file, and a lock file with no project beside it pins nothing. Under
-    /// <c>prototypes/</c>, a standalone project can also commit a lock file beside its committed project file.
+    /// directory would share one lock file, and a lock file with no project beside it pins nothing.
     /// </summary>
     [Fact]
     public void Every_solution_project_has_a_committed_lock_file_and_every_lock_file_a_solution_project()
@@ -31,48 +27,12 @@ public sealed class NuGetLockFileTests
         var serverProjects = SolutionProjects("Elsa.Server.slnx");
         var studioProjects = SolutionProjects("studio/Elsa.Studio.slnx");
         var committedProjects = CommittedFiles("*.csproj");
-        var violations = LockFileViolations(serverProjects, CommittedFiles($"*{LockFileName}"), committedProjects,
+        var violations = LockFileViolations(serverProjects, CommittedFiles($"*{LockFileName}"),
             studioProjects.Intersect(committedProjects, StringComparer.Ordinal));
 
         Assert.NotEmpty(serverProjects);
         Assert.NotEmpty(studioProjects);
         Assert.True(violations.Length == 0, string.Join(Environment.NewLine, violations));
-    }
-
-    /// <summary>
-    /// A prototype restores against its own lock files from its own <c>Directory.Packages.props</c>, so its locked
-    /// restores stay reproducible; the lock file passes while a project file sits beside it.
-    /// </summary>
-    [Fact]
-    public void A_prototype_lock_file_beside_a_project_file_passes()
-    {
-        var violations = LockFileViolations(
-            ["src/A/A.csproj"],
-            ["src/A/packages.lock.json", "prototypes/model/sim/packages.lock.json"],
-            ["prototypes/model/sim/Model.Sim.csproj"]);
-
-        Assert.True(violations.Length == 0, string.Join(Environment.NewLine, violations));
-    }
-
-    /// <summary>
-    /// The prototype scope excuses only a lock file under <c>prototypes/</c> with a project file in the same directory:
-    /// one whose project file sits elsewhere pins nothing. Outside <c>prototypes/</c>, a committed lock requires
-    /// membership in a solution.
-    /// </summary>
-    [Fact]
-    public void A_prototype_lock_file_with_no_project_file_beside_it_fails()
-    {
-        var violations = LockFileViolations(
-            ["src/A/A.csproj"],
-            ["src/A/packages.lock.json", "prototypes/model/old/packages.lock.json", "docs/repro/packages.lock.json"],
-            ["prototypes/model/sim/Model.Sim.csproj", "docs/repro/Repro.csproj"]);
-
-        Assert.Equal(
-            [
-                $"docs/repro/{LockFileName} sits beside no project in either solution",
-                $"prototypes/model/old/{LockFileName} sits beside no project file",
-            ],
-            violations.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -82,7 +42,6 @@ public sealed class NuGetLockFileTests
             ["src/A/A.csproj"],
             ["src/A/packages.lock.json", "extensions/A/packages.lock.json", "extensions/A/backup-packages.lock.json",
                 "extensions/orphan/packages.lock.json"],
-            [],
             ["extensions/A/Studio.csproj", "studio/B/Studio.csproj"]);
 
         Assert.Equal(
@@ -104,15 +63,14 @@ public sealed class NuGetLockFileTests
     }
 
     /// <summary>
-    /// Require a lock file for each server project. A committed lock may also belong to a Studio solution project
-    /// or to a standalone prototype. Reject locks with no owner and projects sharing a lock path.
+    /// Require a lock file for each server project. A committed lock may also belong to a Studio solution project.
+    /// Reject locks with no owner and projects sharing a lock path.
     /// </summary>
     private static string[] LockFileViolations(IReadOnlyCollection<string> serverProjects, IEnumerable<string> committedLockFiles,
-        IEnumerable<string> committedProjectFiles, IEnumerable<string>? studioProjects = null)
+        IEnumerable<string> studioProjects)
     {
         var committed = committedLockFiles.ToHashSet(StringComparer.Ordinal);
-        var projectDirectories = serverProjects.Concat(studioProjects ?? [])
-            .Concat(committedProjectFiles.Where(project => project.StartsWith(PrototypesDirectory, StringComparison.Ordinal)))
+        var projectDirectories = serverProjects.Concat(studioProjects)
             .Distinct(StringComparer.Ordinal)
             .ToLookup(DirectoryOf, StringComparer.Ordinal);
         var expectedLockFiles = projectDirectories.Select(directory => directory.Key + LockFileName).ToHashSet(StringComparer.Ordinal);
@@ -122,9 +80,7 @@ public sealed class NuGetLockFileTests
             .Concat(serverProjects.Where(project => !committed.Contains(DirectoryOf(project) + LockFileName))
                 .Select(project => $"{project} has no committed {DirectoryOf(project)}{LockFileName}; restore, then commit it"))
             .Concat(committed.Where(lockFile => !expectedLockFiles.Contains(lockFile))
-                .Select(lockFile => lockFile.StartsWith(PrototypesDirectory, StringComparison.Ordinal)
-                    ? $"{lockFile} sits beside no project file"
-                    : $"{lockFile} sits beside no project in either solution"))
+                .Select(lockFile => $"{lockFile} sits beside no project in either solution"))
             .ToArray();
     }
 

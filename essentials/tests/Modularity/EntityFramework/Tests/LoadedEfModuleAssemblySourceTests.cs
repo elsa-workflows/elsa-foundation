@@ -1,10 +1,17 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.Loader;
+using System.Text.Json;
 using CShells;
+using CShells.Configuration;
+using CShells.Features;
 using CShells.Lifecycle;
+using Elsa.Modularity.Core.Exceptions;
+using Elsa.Modularity.Core.Models;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.Tooling;
 using Elsa.Persistence.Schema;
+using Elsa.Testing;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -86,6 +93,27 @@ public sealed class LoadedEfModuleAssemblySourceTests : IDisposable
         Assert.Empty(patch.ConfigurationData);
     }
 
+    /// <summary>The feature editor's preparer reads the same generations, so it still accepts changes after an in-place upgrade.</summary>
+    [Fact]
+    public async Task The_feature_editor_reads_only_the_current_generation_so_an_apply_after_an_upgrade_is_accepted()
+    {
+        const string feature = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
+        _ = typeof(RuntimeDbContext).Assembly;
+        var replaced = Load(Image("Workflows.Runtime"));
+        var catalog = new FakeRuntimeFeatureCatalog(
+            new ShellFeatureDescriptor(feature) { StartupType = typeof(RuntimeArtifactsEntityFrameworkCoreFeature) });
+        var settings = JsonSerializer.SerializeToElement(new { });
+        var context = new FeatureActivationContext(
+            new ShellFeatureConfigurationSnapshot("default", "revision", new Dictionary<string, JsonElement>(), settings),
+            new FeatureApplyRequest("revision", [new FeatureApplyItem(feature, true, settings)]));
+
+        await Assert.ThrowsAsync<FeatureActivationRefusedException>(() =>
+            new EfPersistenceActivationContextPreparer(EmptyConfiguration, catalog, new NoShellDefaults()).PrepareAsync(context));
+
+        Assert.Same(context, await new EfPersistenceActivationContextPreparer(
+            EmptyConfiguration, catalog, new NoShellDefaults(), new Replaced(replaced)).PrepareAsync(context));
+    }
+
     private static readonly IConfiguration EmptyConfiguration = new ConfigurationBuilder().Build();
 
     public void Dispose() => _contexts.ForEach(context => context.Unload());
@@ -118,6 +146,11 @@ public sealed class LoadedEfModuleAssemblySourceTests : IDisposable
         using var image = new MemoryStream();
         builder.Save(image);
         return image.ToArray();
+    }
+
+    private sealed class NoShellDefaults : IEfToolingShellDefaults
+    {
+        public void Configure(ShellBuilder builder, IConfiguration configuration) { }
     }
 
     /// <summary>A host whose package runtime replaced exactly <paramref name="assembly"/>.</summary>

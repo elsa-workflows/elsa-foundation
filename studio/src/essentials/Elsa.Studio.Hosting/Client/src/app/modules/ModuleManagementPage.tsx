@@ -1,8 +1,8 @@
 import { useStudioTimeZone } from "../../sdk/timeZone";
 import { formatStudioDate } from "../../sdk/timeZone";
-import { EmptyState, SkeletonRows, StatusChip, StudioAlert, StudioButton, StudioDataGrid, StudioIconButton, StudioPageHeader, StudioTabPanel, StudioTabs, StudioToolbar, StudioToolbarGroup } from "@elsa-workflows/studio-ui";
+import { EmptyState, SkeletonRows, StatusChip, StudioAlert, StudioButton, StudioDataGrid, StudioIconButton, StudioPageHeader, StudioTabPanel, StudioTabs } from "@elsa-workflows/studio-ui";
 import React, { useMemo, useRef, useState, useId } from "react";
-import { Boxes, CloudUpload, RefreshCcw, Trash2 } from "lucide-react";
+import { Boxes, CloudUpload, Trash2 } from "lucide-react";
 import { defaultStudioHostId, type ElsaStudioModuleApi } from "../../sdk";
 import {
   deleteDropFolderPackage,
@@ -144,14 +144,8 @@ export function ModuleManagementPage({ api }: { api: ElsaStudioModuleApi }) {
 
   return (
     <section className="studio-page modules-page">
-      <StudioPageHeader headingLevel={2} title={<>Modules</>} description={<>{activeHost.label}: {summary.loaded} loaded, {summary.available} available, {summary.failed} failed, {summary.packages} package(s)</>} actions={<><StudioToolbar>
-          <StudioToolbarGroup>
-            <StudioButton type="button" className="studio-button" onClick={() => void activeQuery.refetch()} disabled={isLoading}>
-              <RefreshCcw size={15} />
-              {isLoading ? "Refreshing" : "Refresh"}
-            </StudioButton>
-          </StudioToolbarGroup>
-        </StudioToolbar></>} />
+      <StudioPageHeader headingLevel={2} title={<>Modules</>} description={<>{activeHost.label}: {summary.loaded} loaded, {summary.available} available, {summary.failed} failed, {summary.packages} package(s)</>}
+        refresh={{ id: activeHost.id, label: "Refresh modules", onRefresh: async () => { await activeQuery.refetch(); }, refreshing: isLoading }} />
 
       <StudioTabs tabs={hostTabs} activeTab={activeHostId} onSelect={tabId => setActiveHostId(tabId as HostId)} baseId={hostTabsBaseId} ariaLabel="Hosts" />
       {hostTabs.map((item, index) => item.id !== activeHostId ? (
