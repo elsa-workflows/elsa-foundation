@@ -133,6 +133,19 @@ describe("standalone secret editor lifetime and navigation", () => {
     expect(blocked()).toBe(false);
   });
 
+  it("shows a new value after a refresh in a field that was changed and changed back", async () => {
+    let secret = { id: "1", name: "DbConnectionString", displayName: "Database", description: "", typeName: "text", storeName: "encrypted", status: "Active", tags: [], createdAt: "2026-01-01T00:00:00Z" };
+    const context = { baseUrl: "https://fixture.example", http: { getJson: vi.fn(async (url: string) => url.includes("descriptors") ? descriptors : secret) } } as unknown as StudioEndpointContext;
+    const { host } = renderEditor({ context, name: secret.name });
+    const displayName = () => host.querySelector<HTMLInputElement>("form input")!;
+    await vi.waitFor(() => expect(displayName()?.value).toBe("Database"));
+    change(displayName(), "Archive");
+    change(displayName(), "Database");
+    secret = { ...secret, displayName: "Orders" };
+    flushSync(() => host.querySelector<HTMLButtonElement>("button[aria-label='Refresh secret']")!.click());
+    await vi.waitFor(() => expect(displayName().value).toBe("Orders"));
+  });
+
   it("does not navigate after an outstanding discard confirmation outlives the page", async () => {
     const answer = deferred<boolean>(); const confirm = vi.fn(() => answer.promise);
     const { host, navigate, unmount } = renderEditor({ confirm }); await ready(host); fill(host); click(host, "Cancel");

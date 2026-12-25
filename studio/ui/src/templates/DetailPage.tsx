@@ -27,7 +27,7 @@ export interface StudioDetailPageProps {
     /** Why the last save failed, in words for the user. */
     error?: string | null;
     onSave(): void | Promise<void>;
-    /** Puts the last saved values back. */
+    /** Puts the last saved values back. Also called before a refresh, which only a page without unsaved changes offers. */
     onDiscard(): void;
   };
   /** Feedback about the last action, such as a failed test. */
@@ -52,7 +52,9 @@ export function StudioDetailPage({
   const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading);
   // A load during a save could answer later with the values from before it.
   const keepValues = save?.dirty || save?.saving;
-  const retryButton = onRefresh ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); void onRefresh(); }} disabled={loading || keepValues}>
+  // A field that was changed and changed back isn't dirty, but the page may still hold its value and show that over the new one.
+  const reload = () => { save?.onDiscard(); return onRefresh?.(); };
+  const retryButton = onRefresh ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); void reload(); }} disabled={loading || keepValues}>
     <RefreshCw size={16} aria-hidden="true" />Try again
   </StudioButton> : null;
   const sections = <div ref={resultsRef} className="studio-detail-sections" tabIndex={-1}>{children}</div>;
@@ -60,7 +62,7 @@ export function StudioDetailPage({
   return <StudioPage ref={pageRef} tabIndex={-1} className="studio-detail-page" aria-labelledby={titleId}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
       actions={status || actions ? <>{status}{actions}</> : undefined}
-      refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh, refreshing: loading, disabled: keepValues } : undefined} />
+      refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh: reload, refreshing: loading, disabled: keepValues } : undefined} />
     {notice}
     {ready && error ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}
