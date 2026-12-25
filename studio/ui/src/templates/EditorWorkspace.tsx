@@ -53,7 +53,7 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     inspectorCollapsed: `elsa-studio-${storageId}-inspector-collapsed`,
     maximized: `elsa-studio-${storageId}-side-panel-maximized`
   }, { palettePresent: Boolean(palette) });
-  const { containerRef, phoneWidth, maximizedSidePanel, setInspectorCollapsed, toggleSidePanelMaximized } = layout;
+  const { containerRef, phoneWidth, maximizedSidePanel, setInspectorCollapsed, restoreSidePanel } = layout;
   const [sheet, setSheet] = useState<StudioSidePanel | null>(null);
   // The item can become read-only while the user adds to it.
   if (sheet === "palette" && !palette) setSheet(null);
@@ -88,9 +88,9 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     },
     showCanvas: () => {
       setSheet(null);
-      if (maximizedSidePanel && !phoneWidth) toggleSidePanelMaximized(maximizedSidePanel);
+      restoreSidePanel();
     }
-  }), [maximizedSidePanel, phoneWidth, setInspectorCollapsed, toggleSidePanelMaximized]);
+  }), [restoreSidePanel, setInspectorCollapsed]);
 
   // A window that becomes narrow keeps the panel open in which the user is working.
   useLayoutEffect(() => {

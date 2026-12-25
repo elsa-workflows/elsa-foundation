@@ -85,7 +85,6 @@ function ActionMenu({
 }: OverflowMenuProps & { primaryAction?: SplitAction; disabled?: boolean }) {
   const menuId = useId();
   const splitVariant = primaryAction?.variant ?? "primary";
-  const busy = primaryAction?.busy;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const previousDisabled = useRef(disabled);
@@ -93,6 +92,8 @@ function ActionMenu({
   const focusedItem = useRef<{ id: string; index: number } | null>(null);
   const previousItems = useRef<OverflowMenuItem[]>([]);
   const [open, setOpen] = useState(defaultOpen);
+  const busy = primaryAction?.busy;
+  if (busy && open) setOpen(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const ordered = useMemo(() => orderOverflowMenuItems(items), [items]);
   const actionIndexes = enabledMenuIndexes(ordered.map(item => !isAction(item) || Boolean(item.disabled)));
@@ -177,7 +178,7 @@ function ActionMenu({
   }
 
   function activate(item: OverflowMenuAction, button: HTMLButtonElement) {
-    if (item.disabled || disabled || busy) return;
+    if (item.disabled || disabled) return;
     if (item.selection?.type !== "checkbox") {
       returnFocus.current = document.activeElement === button ? triggerRef.current : null;
       close();

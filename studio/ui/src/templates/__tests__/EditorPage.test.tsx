@@ -151,7 +151,7 @@ describe("StudioEditorPage", () => {
 describe("StudioEditorWorkspace (#6383)", () => {
   function Workspace({ readOnly = false }: { readOnly?: boolean }) {
     const workspace = useRef<StudioEditorWorkspaceHandle>(null);
-    return <StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={readOnly ? undefined : { title: "Controls", content: <button onClick={() => workspace.current!.showCanvas()}>Add field</button> }}
+    return <StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={readOnly ? undefined : { title: "Controls", content: <button onClick={() => { workspace.current!.focusInspector(); workspace.current!.showCanvas(); }}>Add field</button> }}
       inspector={{ title: "Properties", content: <input aria-label="Label" /> }}>
       <button onClick={() => workspace.current!.revealInspector()}>Field</button>
     </StudioEditorWorkspace>;
