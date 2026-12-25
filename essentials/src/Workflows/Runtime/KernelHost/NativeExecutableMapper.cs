@@ -1,7 +1,6 @@
 extern alias PublicationValues;
 
 using System.Collections.ObjectModel;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -26,18 +25,6 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// </summary>
 public static partial class NativeExecutableMapper
 {
-    private static readonly ConditionalWeakTable<Registration, IPrototypeExecutableShape> PrototypeRegistrations = new();
-
-    // Non-packable kernel fixtures can select a prototype shape through their registry without a legacy CLR declaration.
-    internal static Registration RegisterPrototype(Registration registration, IPrototypeExecutableShape shape)
-    {
-        PrototypeRegistrations.Add(registration, shape);
-        return registration;
-    }
-
-    internal static IPrototypeExecutableShape? FindPrototype(Registration registration) =>
-        PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
-
     private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
         policy.IsSensitive || NeedsMoreThanWithholding(policy);
 
@@ -113,15 +100,8 @@ public static partial class NativeExecutableMapper
         Elsa.Activities.IActivityRegistry? activityRegistry) =>
         MapCore(executable, capabilities, definition, activityRegistry, registrationCapabilities: capabilities);
 
-    // Only the standalone simulator supplies test activities and validation.
-    internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, IPrototypeExecutableShape?> prototypeShapes,
-        KernelHostCapabilities? capabilities = null, Func<string, string?>? prototypeRefusal = null) =>
-        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, null, prototypeActivities, prototypeShapes, prototypeRefusal);
-
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        Elsa.Activities.IActivityRegistry? activityRegistry,
-        Func<string, Type?>? prototypeActivities = null, Func<Type, IPrototypeExecutableShape?>? prototypeShapes = null,
-        Func<string, string?>? prototypeRefusal = null, KernelHostCapabilities? registrationCapabilities = null)
+        Elsa.Activities.IActivityRegistry? activityRegistry, KernelHostCapabilities? registrationCapabilities = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -132,8 +112,7 @@ public static partial class NativeExecutableMapper
                 return RefusedInstalledActivityTest(executable, definition, unavailable);
 
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
-            var mapping = new Mapping(executable, capabilities, registrations,
-                activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
+            var mapping = new Mapping(executable, capabilities, registrations, activityRegistry as KernelActivityRegistry);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -163,13 +142,6 @@ public static partial class NativeExecutableMapper
                 var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
-            if (prototypeRefusal is not null || mapping.HasPrototypeShapes)
-                foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
-                {
-                    var reason = node.Hosted is { PinnedVersion: null } hosted ? prototypeRefusal?.Invoke(hosted.Activity) : null;
-                    if ((reason ?? mapping.RefuseFixture(capabilities, workflow, node)) is { } refusal)
-                        throw NativeMappingRefusedException.Activity(node.Id, refusal);
-                }
             workflow.Recordable = new(() => mapping.RecordableValues(workflow));
             return workflow;
         }
@@ -330,16 +302,16 @@ public static partial class NativeExecutableMapper
     /// Where a node is mapped: in the workflow, or inside a GraphActivity's body, which sees only its boundary; and inside
     /// which loops, innermost first, whose iteration variables it sees.
     /// </summary>
-    private sealed record Scope(GraphScope? Graph, IReadOnlyList<(string Node, Type Type)> Loops)
+    private sealed record Scope(GraphScope? Graph, IReadOnlyList<string> Loops)
     {
         public static readonly Scope Workflow = new(null, []);
 
         public IReadOnlyList<ContainerScope> Containers { get; init; } = [];
         public IReadOnlyList<string> ScopeOrder { get; init; } = [];
 
-        public Scope InLoop(string node, Type type) => this with
+        public Scope InLoop(string node) => this with
         {
-            Loops = [(node, type), .. Loops],
+            Loops = [node, .. Loops],
             ScopeOrder = [node, .. ScopeOrder]
         };
 
@@ -359,9 +331,8 @@ public static partial class NativeExecutableMapper
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables,
         IReadOnlyDictionary<string, Native.NativeValueStorage?> VariableStorage);
 
-    private sealed partial class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities,
-        IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
-        Func<string, Type?>? prototypeActivities, Func<Type, IPrototypeExecutableShape?>? prototypeShapes)
+    private sealed class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities,
+        IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -369,14 +340,6 @@ public static partial class NativeExecutableMapper
         private const string GraphVariableValueIdPrefix = "graph-variable:";
         private const string WholeResult = "$result";
         private const string OutputVariable = "output";
-
-        private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
-            registrations?.GetValueOrDefault(node) is { } registration ? FindPrototype(registration) : prototypeShapes?.Invoke(type);
-
-        public bool HasPrototypeShapes { get; private set; }
-
-        public string? RefuseFixture(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
-            PrototypeShape(node.Type, node.Id)?.Refuse(capabilities, workflow, node);
 
         // Names Native uses itself: the run's input, the workflow's outputs (Set Output), and the loops' iteration
         // variables, which a loop body's scope declares.
@@ -400,7 +363,7 @@ public static partial class NativeExecutableMapper
 
         // Every node's Native type, resolved up front so a result read can find its producer's shape wherever it sits, and
         // so the first node in document order that the kernel does not run is the one refused.
-        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations, prototypeActivities), StringComparer.Ordinal);
+        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations), StringComparer.Ordinal);
         private readonly ILookup<string, WorkflowExecutableDependency> _dependencies = executable.Dependencies
             .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
@@ -418,7 +381,7 @@ public static partial class NativeExecutableMapper
 
         public Native.RecordableValues RecordableValues(Native.Workflow workflow) =>
             RecordableValuePlan.Create(executable, workflow, registrations, NativeName,
-                node => IterationNames(node, typeof(Native.HostedComposite)).Select(name => IterationVariableNames.Store(node, name)));
+                node => ReadIterationValues(node).Select(name => IterationVariableNames.Store(node, name)));
 
         public IReadOnlyDictionary<string, JsonNode?> WorkflowVariables()
         {
@@ -505,8 +468,7 @@ public static partial class NativeExecutableMapper
             _ => kind.ToString(),
         };
 
-        private static Type TypeOf(ExecutableNode node, IReadOnlyDictionary<string, Registration>? registrations,
-            Func<string, Type?>? prototypeActivities)
+        private static Type TypeOf(ExecutableNode node, IReadOnlyDictionary<string, Registration>? registrations)
         {
             var id = node.ExecutableNodeId;
             if (node.IntrinsicKind is { } kind)
@@ -524,8 +486,6 @@ public static partial class NativeExecutableMapper
             if (registrations is not null)
             {
                 var registration = registrations[id];
-                if (FindPrototype(registration) is { } fixtureShape)
-                    return fixtureShape.ActivityType;
                 if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
                     return typeof(Native.HostedComposite);
                 if (registration.Descriptor.Kind is Elsa.Activities.ActivityKind.Leaf or Elsa.Activities.ActivityKind.Waiting)
@@ -533,35 +493,12 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Registration(id,
                     $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
             }
-            if (prototypeActivities?.Invoke(node.ActivityType) is { } prototype)
-                return prototype;
             if (node.Structure is not null || node.ChildSlots.Count != 0)
                 throw NativeMappingRefusedException.Registration(id,
                     $"Install a compatible registration for composite {node.ActivityType} {node.ActivityTypeVersion} in this host's activity registry.");
-            if (prototypeActivities is null)
-                throw NativeMappingRefusedException.Registration(id,
-                    $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
-            if (HostedRef(node) is not null)
-                return typeof(Native.RegisteredLeaf);
-
-            throw NativeMappingRefusedException.Activity(id,
-                $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
+            throw NativeMappingRefusedException.Registration(id,
+                $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
         }
-
-        // The leaf a simulator fixture runs with the callback it supplies: its shape comes from the pinned contract alone.
-        private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
-            node is { DescriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer, ActivityContract: { } contract }
-                ? new(node.ActivityType, External: contract.SideEffectProfile != Elsa.Activities.SideEffectProfile.ReplaySafe)
-                {
-                    Outcomes = [.. contract.Outcomes],
-                    ResultRequired = contract.Result.IsRequired,
-                    RequiredResultPaths = [.. contract.Result.Projections.Values.Where(projection => projection.IsRequired)
-                        .OrderBy(projection => projection.Key, StringComparer.Ordinal)
-                        .Select(projection => new Native.RequiredResultPath(projection.Path == "$" ? "" : projection.Path, IsNullable: false))],
-                    ProtectedInputs = node.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
-                        .Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } protectedInputs ? protectedInputs : null
-                }
-                : null;
 
         // ---- nodes -----------------------------------------------------------------------------------------------
 
@@ -569,15 +506,13 @@ public static partial class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
-            var prototype = PrototypeShape(type, id);
-            HasPrototypeShapes |= prototype is not null;
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
             if (registration is not null) kernelRegistry?.ValidateInputs(source);
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
-                ? LeafRef(source, registration, executable.ValuePolicies.DefaultOnNull) with { UsesInvocationIdentity = registration?.UsesInvocationIdentity == true }
+                ? LeafRef(source, registration!, executable.ValuePolicies.DefaultOnNull) with { UsesInvocationIdentity = registration!.UsesInvocationIdentity }
                 : null;
             var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
                 source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
@@ -612,11 +547,11 @@ public static partial class NativeExecutableMapper
             else
             {
                 var children = new Children(source);
-                var consumed = MapStructure(source, node, children, scope);
+                MapStructure(source, node, children, scope);
                 children.RequireAllPlaced();
                 if (composite is not null && kernelRegistry is not null)
                     PrepareComposite(source, node, registration!);
-                if (type != typeof(Native.GraphActivity)) MapInputs(source, node, consumed, scope);
+                if (type != typeof(Native.GraphActivity)) MapInputs(source, node, scope);
             }
             MapCaptures(source, node, scope);
             node.Script = ScriptAccess(source, node, scope);
@@ -705,12 +640,7 @@ public static partial class NativeExecutableMapper
                 foreach (var read in VariableReads(fallback, scope)!) Add(read);
             foreach (var read in VariableReads(EveryVisibleVariable, scope)!) Add(read);
 
-            var readOnly = new List<string>();
-            foreach (var (loop, type) in scope.Loops)
-                if (IterationNames(loop, type) is { Count: > 0 } iteration)
-                    foreach (var name in iteration.Where(name => Declares(loop, type, name) && !readOnly.Contains(name, StringComparer.Ordinal)))
-                        readOnly.Add(name);
-
+            string[] readOnly = [.. scope.Loops.SelectMany(ReadIterationValues).Distinct(StringComparer.Ordinal)];
             return new Native.ScriptAccess(variables, readOnly, workflowState)
             {
                 WriteTargets = PublishedWriteTargets(source, scope, plan)
@@ -747,10 +677,10 @@ public static partial class NativeExecutableMapper
             return targets;
         }
 
-        private Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
+        private Native.HostedActivityRef LeafRef(ExecutableNode source, Registration registration, bool defaultOnNull)
         {
-            var descriptor = registration?.Descriptor;
-            if (descriptor is not null && source.Structure is not null)
+            var descriptor = registration.Descriptor;
+            if (source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
             Type? nullPolicyClass = null;
             if (registration is { ImplementationType: { } implementation } && !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
@@ -761,58 +691,51 @@ public static partial class NativeExecutableMapper
                     nullPolicyClass = implementation;
             }
 
-            var leaf = descriptor is not null
-                ? new Native.HostedActivityRef(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
-                {
-                    Outcomes = [.. ResolveOutcomes(source, registration!).Order(StringComparer.Ordinal)],
-                    ResultRequired = source.ActivityContract?.Result.IsRequired == true,
-                    RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
-                        .OrderBy(output => output.Key, StringComparer.Ordinal)
-                        .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
-                    RequiredNullRefusals = nullPolicyClass is null ? Native.HostedActivityRef.NoRequiredNullRefusals
-                        : RegisteredLeafInvocation.RequiredNullRefusals(nullPolicyClass, descriptor, defaultOnNull),
-                    ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
-                        .Order(StringComparer.Ordinal).ToArray()
-                }
-                : HostedRef(source)!;
-
-            return leaf with
+            return new(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             {
-                PreserveAbsentCaptures = registration?.PreservingResultPaths,
-                PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
+                Outcomes = [.. ResolveOutcomes(source, registration).Order(StringComparer.Ordinal)],
+                ResultRequired = source.ActivityContract?.Result.IsRequired == true,
+                RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
+                    .OrderBy(output => output.Key, StringComparer.Ordinal)
+                    .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
+                RequiredNullRefusals = nullPolicyClass is null ? Native.HostedActivityRef.NoRequiredNullRefusals
+                    : RegisteredLeafInvocation.RequiredNullRefusals(nullPolicyClass, descriptor, defaultOnNull),
+                ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
+                    .Order(StringComparer.Ordinal).ToArray(),
+                PreserveAbsentCaptures = registration.PreservingResultPaths,
+                PinnedVersion = source.ActivityTypeVersion,
                 ActivationRegistration = registration,
-                Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
-                KeyPrefix = registration?.KeyPrefix,
-                WorkflowReferenceInputs = registration?.Descriptor.Inputs.Where(input => input.WorkflowReference)
-                    .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray() ?? [],
+                Waiting = descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
+                KeyPrefix = registration.KeyPrefix,
+                WorkflowReferenceInputs = descriptor.Inputs.Where(input => input.WorkflowReference)
+                    .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray(),
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey),
                 Secrets = CredentialSecrets(source, descriptor),
-                Background = BackgroundPlacement(source, registration),
-                UsesInvocationVariables = registration is { Descriptor: { ScriptInput: not null, Kind: Elsa.Activities.ActivityKind.Leaf } }
+                Background = BackgroundPlacement(source, descriptor),
+                UsesInvocationVariables = descriptor is { ScriptInput: not null, Kind: Elsa.Activities.ActivityKind.Leaf }
             };
         }
 
         // Spec 1263: a secret bound to a credential input of an installed activity stays a reference on the node, and the host
         // resolves it each time the activity runs. Null when no credential input is bound to a secret. A secret bound to any
         // other input reaches MapSource, which refuses it.
-        private static IReadOnlyDictionary<string, Native.NativeSecretReference>? CredentialSecrets(ExecutableNode source, Elsa.Activities.ActivityDescriptor? descriptor)
+        private static IReadOnlyDictionary<string, Native.NativeSecretReference>? CredentialSecrets(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
         {
             var secrets = source.InputBindings
                 .Where(pair => pair.Value is { Source: RuntimeInputBindingSource.SecretRead, Secret: not null } &&
-                    (descriptor?.Inputs.FirstOrDefault(input => input.Key == pair.Key)?.IsCredential ??
+                    (descriptor.Inputs.FirstOrDefault(input => input.Key == pair.Key)?.IsCredential ??
                      (source.ActivityContract?.Inputs.GetValueOrDefault(pair.Key)?.IsCredential == true)))
                 .ToDictionary(pair => pair.Key, pair => new Native.NativeSecretReference(pair.Value.Secret!.Name, pair.Value.Secret.TypeName, pair.Value.Secret.Scope),
                     StringComparer.Ordinal);
             return secrets.Count == 0 ? null : secrets;
         }
 
-        private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Registration? registration)
+        private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
         {
-            if (registration?.Descriptor.Background is { } declared)
+            if (descriptor.Background is { } declared)
                 return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome);
             if (source.ExecutionPlacement != ActivityExecutionPlacement.Background)
                 return null;
-            if (registration is null) return new();
             throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,
                 "The installed activity does not declare background placement. Register an activity that declares [Background].");
         }
@@ -889,25 +812,20 @@ public static partial class NativeExecutableMapper
         }
 
         /// <summary>Maps child slots and the remaining engine-owned boundaries.</summary>
-        private IReadOnlySet<string> MapStructure(ExecutableNode source, Native.Node node, Children children, Scope scope)
+        private void MapStructure(ExecutableNode source, Native.Node node, Children children, Scope scope)
         {
-            var type = node.Type;
-            if (type == typeof(Native.HostedComposite))
+            if (node.Type == typeof(Native.HostedComposite))
             {
                 var childScope = WithCompositeVariables(source, node, scope);
-                if (IterationNames(node.Id, type).Count != 0) childScope = childScope.InLoop(node.Id, type);
+                if (ReadIterationValues(node.Id).Count != 0) childScope = childScope.InLoop(node.Id);
                 foreach (var slot in source.ChildSlots)
                     foreach (var child in slot.Activities)
                         node.Children.Add(Slotted(MapNode(children.Take(child.ExecutableNodeId), childScope), slot.Name));
             }
-            else if (type == typeof(Native.GraphActivity))
+            else if (node.Type == typeof(Native.GraphActivity))
                 MapGraph(source, node, children, scope);
-            else
-                return MapStandaloneComposite(source, node, children, scope);
-            return NoConsumedInputs;
         }
 
-        private static readonly IReadOnlySet<string> NoConsumedInputs = new HashSet<string>(StringComparer.Ordinal);
         private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
 
         private static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(ExecutableNode source, Registration registration)
@@ -1169,32 +1087,21 @@ public static partial class NativeExecutableMapper
 
         // ---- inputs, captures ------------------------------------------------------------------------------------
 
-        private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
+        private void MapInputs(ExecutableNode source, Native.Node node, Scope scope)
         {
             if (node.PreExecutionRefusal is not null) return;
             var id = source.ExecutableNodeId;
-            if (node.Hosted is not null)
+            // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
+            var inputs = registrations![id].Descriptor.Inputs;
+            foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
-                var bindings = source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal);
-                var inputs = registrations?.GetValueOrDefault(id)?.Descriptor.Inputs;
-                foreach (var (key, binding) in bindings)
-                {
-                    // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
-                    if (node.Hosted.Secrets?.ContainsKey(key) == true) continue;
-                    if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
-                    if (mapped is Native.LiteralBinding { Value: null } &&
-                        inputs?.Any(input => input.Key == key && input.OmitNullLiteral) == true)
-                        continue;
-                    if (!node.Inputs.TryAdd(key, mapped))
-                        throw NativeMappingRefusedException.Binding(id, key,
-                            $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
-                }
-                return;
+                // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
+                if (node.Hosted!.Secrets?.ContainsKey(key) == true || MapBinding(binding, id, key, scope) is not { } mapped) continue;
+                if (mapped is Native.LiteralBinding { Value: null } && inputs.Any(input => input.Key == key && input.OmitNullLiteral)) continue;
+                if (!node.Inputs.TryAdd(key, mapped))
+                    throw NativeMappingRefusedException.Binding(id, key,
+                        $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
             }
-            var prototype = PrototypeShape(node.Type, id)
-                ?? throw new InvalidOperationException($"No activity shape for {node.Type.Name}.");
-            prototype.MapInputs(source, node, consumed, (binding, key) => MapBinding(binding, id, key, scope));
         }
 
         private void MapCaptures(ExecutableNode source, Native.Node node, Scope scope)
@@ -1383,29 +1290,19 @@ public static partial class NativeExecutableMapper
             refusal = null;
             if (ContainerDeclaration(key, declaringScope, scope) is not null)
                 return ContainerName(declaringScope, key);
-            // A loop body reads its loop's item or index as a variable the loop declares, and Native's loops declare them under
-            // the same names. Native resolves a name innermost first, so the read maps only when its loop is the nearest
-            // enclosing one that declares the name.
-            var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
-            if (_types.TryGetValue(declaringScope, out var loop) &&
-                (inside || IterationNames(declaringScope, loop).Contains(key, StringComparer.Ordinal)))
+            // A loop keeps its item and index under its own node's name, so a loop inside it does not hide them.
+            var inside = scope.Loops.Contains(declaringScope, StringComparer.Ordinal);
+            if (inside || _types.GetValueOrDefault(declaringScope) == typeof(Native.HostedComposite))
             {
-                // While and Do declare no iteration variables, so a read looks through them.
-                var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
-                if (nearest.Node == declaringScope) return IterationVariable(loop, declaringScope, key);
-                // An installed loop keeps its values under its own node's name, so a loop inside it does not hide them.
-                if (inside && loop == typeof(Native.HostedComposite) && Declares(declaringScope, loop, key)) return IterationVariable(loop, declaringScope, key);
-                if (inside && !Declares(declaringScope, loop, key))
+                var declared = Declares(declaringScope, key);
+                if (inside && declared) return IterationVariableNames.Store(declaringScope, key);
+                if (inside || declared)
                 {
-                    refusal = key == "currentIndex"
-                        ? $"Variable '{key}' of loop '{declaringScope}' is read, but that loop hides its index. Turn on its Expose index, or do not read '{key}'."
+                    refusal = !inside ? $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop."
+                        : key == "currentIndex" ? $"Variable '{key}' of loop '{declaringScope}' is read, but that loop hides its index. Turn on its Expose index, or do not read '{key}'."
                         : $"Variable '{key}' is not a variable of loop '{declaringScope}'. Read one that the loop declares.";
                     return null;
                 }
-                refusal = !inside
-                    ? $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop."
-                    : $"Variable '{key}' of loop '{declaringScope}' is read inside loop '{nearest.Node}', which declares '{key}' too, and this host reads the inner one. Copy the outer {key} into a variable before the inner loop, and read that variable.";
-                return null;
             }
             if (scope.Graph is { } graph)
             {
@@ -1433,24 +1330,11 @@ public static partial class NativeExecutableMapper
             return null;
         }
 
-        private static string IterationVariable(Type loop, string owner, string key) =>
-            loop == typeof(Native.HostedComposite) ? IterationVariableNames.Store(owner, key) : key;
-
         /// <summary>The nearest loop around a node that declares <paramref name="name"/> as an iteration variable on this host, if any.</summary>
-        private string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, name)).Node;
+        private string? HidingLoop(string name, Scope scope) => scope.Loops.FirstOrDefault(loop => Declares(loop, name));
 
         /// <summary>Whether a loop declares <paramref name="name"/> for its body: a ForEach that hides its index declares no currentIndex (spec 1256).</summary>
-        private bool Declares(string loop, Type type, string name)
-        {
-            if (type != typeof(Native.HostedComposite))
-                return Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Any(value => value.Name == name &&
-                    (value.HideWhenFalse is not { } input || !HasFalseLiteral(loop, input))) == true;
-            return ReadIterationValues(loop).Contains(name, StringComparer.Ordinal);
-        }
-
-        private IReadOnlyList<string> IterationNames(string node, Type type) => type == typeof(Native.HostedComposite)
-            ? ReadIterationValues(node)
-            : Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Select(value => value.Name).ToArray() ?? [];
+        private bool Declares(string loop, string name) => ReadIterationValues(loop).Contains(name, StringComparer.Ordinal);
 
         private IReadOnlyList<string> ReadIterationValues(string node)
         {
@@ -1502,9 +1386,8 @@ public static partial class NativeExecutableMapper
             // A loop that hides its index contributes none, so a name further out is read in its place, as Native reads it.
             foreach (var owner in scope.ScopeOrder)
             {
-                if (scope.Loops.FirstOrDefault(loop => loop.Node == owner).Type is { } type)
-                    foreach (var name in IterationNames(owner, type).Where(name => Declares(owner, type, name)))
-                        Add(name, IterationVariable(type, owner, name), null);
+                if (scope.Loops.Contains(owner, StringComparer.Ordinal))
+                    foreach (var name in ReadIterationValues(owner)) Add(name, IterationVariableNames.Store(owner, name), null);
                 if (scope.Containers.FirstOrDefault(container => container.Node == owner) is { } container)
                     foreach (var declaration in container.Variables.Values.OrderBy(variable => variable.Name, StringComparer.Ordinal))
                         Add(declaration.Name, ContainerName(owner, declaration.VariableKey), null);
@@ -1517,12 +1400,6 @@ public static partial class NativeExecutableMapper
                     Add(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
             return reads;
         }
-
-        internal bool HasFalseLiteral(string node, string key) =>
-            executable.NodesById.GetValueOrDefault(node)?.InputBindings.GetValueOrDefault(key) is
-                { Source: RuntimeInputBindingSource.Literal, Literal: { Presence: ValuePresence.Present, InlineValue: { } value } } &&
-            (value.ValueKind == JsonValueKind.False ||
-             value.ValueKind == JsonValueKind.String && bool.TryParse(value.GetString()?.Trim(), out var exposed) && !exposed);
 
         /// <summary>A variable's name from its declaration, where the mapper knows it, else its reference key.</summary>
         private string VariableLabel(string key, string declaringScope) =>
@@ -1592,19 +1469,13 @@ public static partial class NativeExecutableMapper
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
                 return (path, segments);
             }
+            if (type != typeof(Native.GraphActivity))
+                throw NativeMappingRefusedException.Binding(node, input, $"{type.Name} '{producer}' has no result '{projection}' on this host. Read another of its results, or remove this read.");
             // The graph boundary exposes its own outputs by reference key.
-            if (type == typeof(Native.GraphActivity))
-            {
-                if (projection == WholeResult)
-                    return ("", segments is { Count: > 0 } ? segments : null);
-                RequireSegment(projection, node, input);
-                return (projection, segments);
-            }
-            var prototype = PrototypeShape(type, producer)
-                ?? throw new InvalidOperationException($"No activity shape for {type.Name}.");
-            if (prototype.MapResult(producer, projection, segments, node, input) is { } mapped)
-                return mapped;
-            throw NativeMappingRefusedException.Binding(node, input, $"{type.Name} '{producer}' has no result '{projection}' on this host. Read another of its results, or remove this read.");
+            if (projection == WholeResult)
+                return ("", segments is { Count: > 0 } ? segments : null);
+            RequireSegment(projection, node, input);
+            return (projection, segments);
         }
 
         /// <summary>

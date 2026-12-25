@@ -4,7 +4,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
@@ -224,11 +224,9 @@ public sealed class InstalledCompositeTests
             structure: Structure("tests.pick.structure", new { choose = "entry" }));
         var (model, workflow, _) = Model(Executable(root));
 
-        Assert.Equal("entry", Assert.Single(Native.NativeStartTriggers.StartEvents(workflow)).Id);
-
         var turn = await NativeTurn.StartAsync(model, workflow, triggerNode: "entry", trigger: JsonValue.Create("delivered"));
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        Assert.Equal("delivered", turn.Native.Results["entry"]!["Payload"]!.GetValue<string>());
+        Assert.Equal("delivered", turn.Native.Results["entry"]!["payload"]!.GetValue<string>());
         Assert.DoesNotContain("ordinary", turn.Native.Results.Keys);
     }
 
@@ -528,7 +526,7 @@ public sealed class InstalledCompositeTests
     {
         var workflow = Map(Executable(Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("first", Literal("text", "first")))])));
 
-        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions());
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions());
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("hosted.unavailable", turn.SubStatus);
@@ -695,8 +693,7 @@ public sealed class InstalledCompositeTests
     }
 
     private static Activities.IActivityRegistry Registry() =>
-        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf], [],
-            PrimitiveServices);
+        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf], [], InstalledServices());
 
     private static readonly Activities.ActivityRegistration InstalledLeaf = RegistrationOf<InstalledActivityTests.GetCustomer>();
 

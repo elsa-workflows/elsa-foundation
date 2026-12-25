@@ -17,7 +17,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -250,12 +250,10 @@ public sealed class KernelShellManagedScheduleTests
                 if (provider == "Sqlite") services.ConfigureDbContext<RuntimeSqliteDbContext>(options => options.AddInterceptors(rollback));
                 else services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(rollback));
             }
-            new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
-            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
             var kernel = new WorkflowsRuntimeKernelFeature();
             kernel.ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
+            Compiled.InstallActivities(services);
             kernel.PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

@@ -21,42 +21,20 @@ public sealed record EventResult(string EventName, JsonNode? Payload);
 
 public sealed record EventWaitState(string EventName);
 
-public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>, IPrototypePublishStart
+public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>
 {
     [Input] public string EventName { get; set; } = "";
-    /// <summary>Whether a published event starts a run where one begins; false, it only waits (NativeStartTriggers).</summary>
+    /// <summary>Whether a published event starts a run where one begins; false, it only waits (StartOption).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
-    /// <summary>When set, the wait resumes only on a publish with this correlation id, or on one with none. Blank is none.</summary>
-    [Input] public string? CorrelationId { get; set; }
-    /// <summary>
-    /// A date and time: an event that arrives at or after it does not resume the wait. Expiry does not wake or end it.
-    /// Read here, so that a value that is not a date and time faults the activity.
-    /// </summary>
-    [Input] public JsonNode? ExpiresAt { get; set; }
-
-    public const string InvalidDeadlineFaultCode = "event.deadline-invalid";
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context)
     {
         if (CanStartWorkflow && context.TryGetTrigger(out var payload)) return new(Complete(new EventResult(EventName, payload)));
-        if (!TryReadDeadline(ExpiresAt, out var deadline))
-            return new(Fault(InvalidDeadlineFaultCode, $"The match deadline '{ExpiresAt?.ToJsonString()}' is not a date and time."));
-        return new(Suspend(new EventWaitState(EventName), TestWf.EventWait(EventName, Normalize(CorrelationId), deadline)));
+        return new(Suspend(new EventWaitState(EventName), TestWf.EventWait(EventName)));
     }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
-
-    internal static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
-
-    private static bool TryReadDeadline(JsonNode? value, out DateTimeOffset? deadline)
-    {
-        deadline = null;
-        if (value is null) return true;
-        try { deadline = Values.To<DateTimeOffset>(value); }
-        catch (System.Text.Json.JsonException) { return false; }
-        return true;
-    }
 }
 
 /// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the kernel's publish, ticketed in the commit.</summary>
@@ -64,15 +42,10 @@ public sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
-    /// <summary>When set, only waits with this correlation id resume. Blank is none: every wait of the name hears it.</summary>
-    [Input] public string? CorrelationId { get; set; }
-    /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
-    [Input] public bool IsLocalEvent { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
-        var key = Event.Normalize(CorrelationId) is { } correlation ? EventCorrelation.Key(EventName, correlation) : EventCorrelation.Key(EventName);
-        return new(Complete().With(new PublishKeyEffect(key, Payload, IsLocalEvent)));
+        return new(Complete().With(new PublishKeyEffect(EventKey.Of(EventName), Payload)));
     }
 }
 

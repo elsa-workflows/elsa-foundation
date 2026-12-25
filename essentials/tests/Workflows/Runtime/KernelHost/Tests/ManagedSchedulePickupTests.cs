@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Kernel.Foundation.Contracts;
 using Kernel.WorkflowActor;
 using Xunit;
@@ -33,9 +32,12 @@ public sealed class ManagedSchedulePickupTests
         });
         var job = Assert.Single(actor.RestoreWaits(header, state).Jobs);
         Assert.Equal(offer.OfferUntilUnixMilliseconds, job.Deadline);
-        Assert.Equal(eligible ? offer : null, PrototypeScheduleServing.ReadPendingOffer(actor, header, job, state));
-        Assert.Null(PrototypeScheduleServing.ReadPendingOffer(actor, header, job with { Deadline = job.Deadline + 1 }, state));
-        Assert.Null(PrototypeScheduleServing.ReadPendingOffer(actor, header, job with { Arguments = job.Arguments + " " }, state));
+        Assert.Equal(eligible ? offer : null, Read(job));
+        Assert.Null(Read(job with { Deadline = job.Deadline + 1 }));
+        Assert.Null(Read(job with { Arguments = job.Arguments + " " }));
+
+        ScheduleOccurrence? Read(JobSpec candidate) => actor.ReadPickupOccurrence(
+            header.Tenant, header.Ref, candidate.Key, candidate.Arguments, candidate.Deadline!.Value, state);
     }
 
     private sealed class NoAcceptance : IScheduleOccurrenceAcceptor

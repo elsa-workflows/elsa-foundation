@@ -44,7 +44,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.KernelPublishedExecuteTests;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -1398,8 +1398,6 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();
                 var api = new WorkflowsRuntimeKernelRetainedApiFeature();
                 api.ConfigureServices(services);
-                new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
-                new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
                 var hosting = new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation };
                 // A host without stored Event starts refuses them and registers no Event publications.
                 if (priorCapabilities) services.AddSingleton(new RuntimeTriggerCapabilities(false));
@@ -1422,14 +1420,17 @@ public sealed class KernelInstalledEventStartsTests
                             orderedScan: true);
                     }));
                 }
-                new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
+                var kernel = new WorkflowsRuntimeKernelFeature();
+                kernel.ConfigureServices(services);
+                InstallActivities(services);
                 if (moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, "qa-module");
                     services.RemoveAll<Elsa.Activities.ITriggerIndex>();
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
+                    Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ModuleKeyProducer>(
+                        services, options => options.UsesKeys("qa-module"));
                 }
-                RegisterFixtureActivities(services);
                 if (decisionRefusal is not null)
                     new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
                 if (permission is not null)
@@ -1438,42 +1439,10 @@ public sealed class KernelInstalledEventStartsTests
                     services.ReplaceCurrentSubjectPermissionAuthorizer<DecisionPermission>();
                     services.AddScoped<IDecisionEvaluator, UnreachableDecisionEvaluator>();
                 }
-                if (!moduleKey)
-                {
-                    new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
-                    services.Replace(ServiceDescriptor.Singleton<Elsa.Activities.IActivityRegistry>(sp =>
-                    {
-                        using var scope = sp.CreateScope();
-                        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
-                            .Where(registration => registration.Descriptor.Type is Types.Event or Types.PublishEvent or Types.Flowchart)
-                            .ToArray();
-                        Assert.Equal(3, installed.Length);
-                        var decisions = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
-                            .Where(registration => registration.Descriptor.Type == EvaluateDecision.ActivityType);
-                        return new KernelActivityRegistry(
-                            FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All
-                                .Where(registration => registration.Descriptor.Type is not (Types.Event or Types.PublishEvent or Types.Flowchart))
-                                .Concat(installed).Concat(decisions), [], sp);
-                    }));
-                }
-                else
-                {
-                    new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
-                    Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ModuleKeyProducer>(
-                        services, options => options.UsesKeys("qa-module"));
-                    services.Replace(ServiceDescriptor.Singleton<Elsa.Activities.IActivityRegistry>(sp =>
-                    {
-                        using var scope = sp.CreateScope();
-                        var registrations = FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities,
-                            additional: scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>());
-                        return new KernelActivityRegistry(registrations.All, [], sp);
-                    }));
-                }
                 if (removedActivity is not null)
-                    services.AddSingleton<Elsa.Activities.IActivityRegistry>(sp => new Elsa.Activities.ActivityRegistry(
-                        FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All
-                            .Where(registration => registration.Descriptor.Type != removedActivity)));
-                new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
+                    services.Replace(ServiceDescriptor.Scoped<Elsa.Activities.IActivityRegistry>(sp => new KernelActivityRegistry(
+                        sp.GetServices<Elsa.Activities.ActivityRegistration>().Where(registration => registration.Descriptor.Type != removedActivity), [], sp)));
+                kernel.PostConfigureServices(services);
                 api.PostConfigureServices(services);
                 var app = builder.Build();
                 app.UseAuthentication();

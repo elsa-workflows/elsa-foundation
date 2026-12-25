@@ -19,12 +19,10 @@ public static class NativeKinds
     public const string Timer = "native.timer";         // a Delay is due
     public const string Resume = "native.resume";       // an outsider resumes a wait by its stimulus, without the event tables
     public const string Cancel = "native.cancel";
-    public const string LocalKey = "native.local-key";
-    public const string LocalEvent = "native.local-event"; // a local Publish Event: only this instance's waits hear it (spec 1259)
+    public const string LocalKey = "native.local-key";   // a local Publish Event: only this instance's waits hear it (spec 1259)
 }
 
 /// <summary>A local Publish Event, delivered to the publishing instance after its turn commits (spec 1259).</summary>
-internal sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
 internal sealed record LocalKeyPublished(string Key, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation.</summary>
@@ -99,10 +97,6 @@ public class NativeExecutionOptions
     /// <summary>What the host lets runs record, or null when it lets them record nothing.</summary>
     public ValueRecordingLimits? ValueRecording { get; init; }
 
-    /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
-    public bool AuthoredEventStarts { get; init; }
-
-
     /// <summary>
     /// Whether the host's foundation takes the model's self-sends. With them, a Balanced or Ephemeral burst that reaches
     /// <see cref="MaxActivitiesPerTurn"/> continues in the next turn. Without them a burst runs on to its next wait or end in
@@ -134,8 +128,6 @@ public class NativeExecutionOptions
     internal object? PrototypeBackgroundServices { get; set; }
     /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
     public TextWriter? ConsoleOutput { get; init; }
-    /// <summary>The host's script engine for RunJavaScript; without it a script faults.</summary>
-    public INativeScripts? Scripts { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
     /// <summary>The host's storage drivers; a workflow that names one does not run without it.</summary>
@@ -289,10 +281,6 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? OpeningWaitPrefix { get; init; }
 
-    /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? CorrelationKey { get; init; }
-
     /// <summary>An Event wait's match deadline in Unix ms (spec 1259): an event at or after it does not resume the wait.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Expires { get; init; }
@@ -421,8 +409,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 }
                 // The caller selected the start node even when the stimulus is JSON null.
                 _s.EmptyEventStartPending = _s.Trigger is null && start.TriggerNode is { } selected &&
-                    (_wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true } ||
-                     options.AuthoredEventStarts && NativeStartTriggers.DeliversLegacyEmptyStart(_wf, selected));
+                    _wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true };
                 _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
                 break;
             }
@@ -446,20 +433,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 if (turn.EventWait(m) is { } eventWait && !Expired(eventWait))
                     Resume(eventWait, Values.Parse(m.Payload), m.Event?.Id);
                 break;
-            case NativeKinds.LocalEvent:
-            {
-                var old = Read<LocalEventPublished>(m);
-                var key = old.CorrelationId is { } correlation ? EventCorrelation.Key(old.Event, correlation) : EventCorrelation.Key(old.Event);
-                ReceiveLocalKey(new(key, old.Payload));
-                break;
-            }
             case NativeKinds.LocalKey:
                 ReceiveLocalKey(Read<LocalKeyPublished>(m));
                 break;
             case NativeKinds.Resume:
             {
                 var stimulus = Read<ResumeStimulus>(m);
-                if (_s.Waits.FirstOrDefault(w => w.Value.Key == EventCorrelation.Key(stimulus.Event) && !Expired(w.Value)).Key is { } wait)
+                if (_s.Waits.FirstOrDefault(w => w.Value.Key == EventKey.Of(stimulus.Event) && !Expired(w.Value)).Key is { } wait)
                     Resume(wait, stimulus.Payload);
                 break;
             }
@@ -497,7 +477,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private void ReceiveLocalKey(LocalKeyPublished published)
     {
         foreach (var (id, wait) in _s.Waits)
-            if (wait.Kind == "event" && (wait.Key == published.Key || wait.CorrelationKey == published.Key) && !Expired(wait))
+            if (wait.Kind == "event" && wait.Key == published.Key && !Expired(wait))
                 Resume(id, published.Payload?.DeepClone());
     }
 
@@ -950,7 +930,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var state = StepStateFor(frame);
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
-            Scripts = options.Scripts,
             StepState = state,
             HasPublishedVariableAccess = state is not null && node.Script is not null,
             HasPublishedWorkflowStateAccess = state?.HasWorkflowStateAccess == true,
@@ -1166,13 +1145,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     AllowsTestDelivery = registeredKey.AllowsTestDelivery,
                     TracksResumption = registeredKey.TracksResumption,
                     PublicWaitId = publicWaitId,
-                    CorrelationKey = registeredKey.CompatibilityKey,
                     Expires = registeredKey.MatchDeadline is { } deadline
                         ? deadline.ToUnixTimeMilliseconds() + (deadline.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1)
                         : null
                 };
                 turn.Subscribe(registeredKey.Key, id);
-                if (registeredKey.CompatibilityKey is { } alias) turn.Subscribe(alias, id);
                 break;
             case RegisteredWorkTrigger work:
                 RegisterWork(frame, id, work);
@@ -1246,7 +1223,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             case "event":
                 turn.Unsubscribe(wait.Key, id);
-                if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
                 break;
             case "job" or RegisteredWork.Kind when cancel:
                 turn.CancelJob(wait.Key);

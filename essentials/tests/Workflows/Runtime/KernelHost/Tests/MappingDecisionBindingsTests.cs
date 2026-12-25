@@ -10,7 +10,7 @@ using Xunit;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using Models = Kernel.Model.Contracts;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 

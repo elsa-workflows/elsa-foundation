@@ -41,7 +41,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -501,30 +501,31 @@ public sealed class KernelRunListTests
     public async Task Standard_history_pages_committed_structure_and_catches_up_without_reopening_the_snapshot()
     {
         const string node = "branch:leaf";
-        var root = new Native.Node("parent", typeof(Native.Sequence));
-        root.Children.Add(new Native.Node(node, typeof(HistoryDiagnostic)));
-        var workflow = new Native.Workflow("structural-history", root);
-        var typed = await NativeTurn.StartAsync(workflow, new() { UseStructuralJournal = true });
-        var legacy = await NativeTurn.StartAsync(workflow);
+        var workflow = MapShipped(Executable(Sequence("parent", WriteLine(node, Literal("text", "line")))));
+        var typed = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { UseStructuralJournal = true });
+        var legacy = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions());
         Assert.All(legacy.Recorded, entry => Assert.Equal(JsonValueKind.String, entry.ValueKind));
         var legacyStart = Assert.Single(legacy.Recorded, entry => entry.GetString() == "b:f2:branch:leaf:f1");
         var genuine = typed.Recorded.Where(entry => entry.ValueKind == JsonValueKind.Object &&
             entry.TryGetProperty("Node", out var path) && path.GetString() == node).ToArray();
         Assert.Equal(2, genuine.Length);
-        var diagnostic = typed.Recorded.Where(entry => entry.ValueKind == JsonValueKind.String &&
-            entry.GetString()!.Contains("private-diagnostic", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(2, diagnostic.Length);
+        // Other text in the journal is not history, even when it looks like a structural entry.
+        string[] diagnostic =
+        [
+            JsonSerializer.Serialize("f:f2:private-diagnostic"),
+            JsonSerializer.Serialize("""{"NativeStructure":1,"Kind":4,"At":1000,"Frame":"f2","Node":"private-diagnostic","Parent":"f1"}""")
+        ];
         var reads = new SequencedReads(Views)
         {
             Journal = new Dictionary<string, JournalEntry[]>
             {
-                ["run-1"] = typed.Recorded.Select(entry => new JournalEntry(1, entry.GetRawText())).ToArray()
+                ["run-1"] = [.. typed.Recorded.Select(entry => entry.GetRawText()).Concat(diagnostic).Select(entry => new JournalEntry(1, entry))]
             },
             Sequence =
             [
                 new(1, 1, 0, "\"start\"", 1_200),
-                new(2, 1, 1, diagnostic[0].GetRawText(), 1_200),
-                new(3, 1, 2, diagnostic[1].GetRawText(), 1_200),
+                new(2, 1, 1, diagnostic[0], 1_200),
+                new(3, 1, 2, diagnostic[1], 1_200),
                 new(4, 1, 3, legacyStart.GetRawText(), 1_200),
                 new(5, 1, 4, genuine[0].GetRawText(), 1_200),
                 new(6, 1, 5, "{\"value\":\"private\"}", 1_200)
@@ -581,15 +582,15 @@ public sealed class KernelRunListTests
     [InlineData(ActorStatus.Cancelled)]
     public async Task Selected_outcomes_follow_exact_frames_and_survive_a_sibling_termination(ActorStatus termination)
     {
-        var choice = Native.TestWf.Switch("choice", null,
-            (Native.TestWf.Case("Approved", Native.Binding.Expr("index < 1")), null),
-            (Native.TestWf.Case("Audit", Native.Binding.Expr("index >= 1")), null));
-        var loop = Native.TestWf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2), choice);
+        ExecutableActivityStructure Cases(params string[] matches) => Structure("elsa.switch.structure",
+            new { cases = matches.Select(match => new { match, activity = (string?)null }), @default = (string?)null }, "2.0.0");
+        var loop = Node("loop", Types.ForEach, [Literal("Collection", new[] { "Approved", "Audit" })], Structure("elsa.foreach.structure", new { body = "choice" }),
+            [Slot("ForEach.Body", Node("choice", Types.Switch, [VariableRead("Value", "currentItem", scope: "loop")], Cases("Approved", "Audit")))]);
         var interrupted = termination == ActorStatus.Cancelled
-            ? Native.TestWf.Delay("interrupted", Native.Binding.Literal(1_000))
-            : Native.TestWf.Switch("interrupted", null, (Native.TestWf.Case("Unreachable", Native.Binding.Literal(123)), null));
-        var workflow = new Native.Workflow("frame-outcomes", Native.TestWf.Sequence("root", loop, interrupted));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new() { UseStructuralJournal = true });
+            ? Node("interrupted", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")])
+            : Node("interrupted", Types.Fault, [Literal("Message", "Stopped", "String")]);
+        var workflow = MapShipped(Executable(Sequence("root", loop, interrupted)));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions { UseStructuralJournal = true });
         var first = await NativeTurn.StartAsync(model, workflow);
         var terminal = first;
         if (termination == ActorStatus.Cancelled)
@@ -648,14 +649,16 @@ public sealed class KernelRunListTests
     [Fact]
     public async Task Workflow_state_receipts_follow_each_loop_occurrence_and_exclude_graph_local_and_legacy_rows()
     {
-        var graph = Native.Wf.GraphActivity("graph", new()
-        {
-            Outputs = [new("local", Required: true)]
-        }, Native.Wf.SetOutput("graph-write", "local", Native.Binding.Literal(21)));
-        var loop = Native.TestWf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2),
-            Native.Wf.SetOutput("workflow-write", "workflow", Native.Binding.Literal(42)));
-        var workflow = new Native.Workflow("receipt-occurrences", Native.TestWf.Sequence("root", graph, loop));
-        var typed = await NativeTurn.StartAsync(workflow, new() { UseStructuralJournal = true });
+        var graph = Node("graph", "Acme.Graph", slots: [Slot("activity-graph", SetOutput("graph-write", "local", Literal("value", 21, "Int32")))],
+            descriptorType: "elsa.graph-activity", descriptor: new
+            {
+                entryNodeId = "graph-write",
+                outputs = new[] { new { referenceKey = "local", type = new { alias = "Int32" } } },
+                requiredOutputReferenceKeys = new[] { "local" }
+            });
+        var loop = Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "workflow-write" }),
+            [Slot("For.Body", SetOutput("workflow-write", "workflow", Literal("value", 42, "Int32")))]);
+        var typed = await NativeTurn.StartAsync(MapShipped(Executable(Sequence("root", graph, loop))), new FixtureNativeOptions { UseStructuralJournal = true });
         Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Finished, typed.Status);
         Assert.Equal(21, (int?)typed.Native.Results["graph"]?["local"]);
         Assert.Equal(42, (int?)typed.Output?["workflow"]);
@@ -908,22 +911,6 @@ public sealed class KernelRunListTests
     private sealed class JournalDbException(bool transient) : DbException
     {
         public override bool IsTransient => transient;
-    }
-
-    public sealed class HistoryDiagnostic : Native.CompositeActivity
-    {
-        protected internal override void Execute(Native.CompositeContext context)
-        {
-            context.Record($"f:{context.FrameId}:private-diagnostic");
-            context.Record(JsonSerializer.Serialize(new
-            {
-                NativeStructure = 1, Kind = 4, At = 1000, Frame = context.FrameId, Node = "private-diagnostic", Parent = "f1"
-            }));
-            context.Complete();
-        }
-
-        protected internal override void OnChildCompleted(Native.CompositeContext context, Native.ChildCompleted child) =>
-            throw new InvalidOperationException("The diagnostic fixture has no children.");
     }
 
     [Fact]

@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 using Contract = Kernel.Foundation.Contracts;
@@ -239,8 +239,7 @@ public sealed class RegisteredParallelTests
             services.AddSingleton<Activities.IActivityRegistry>(provider =>
             {
                 var installed = provider.GetServices<Activities.ActivityRegistration>().ToArray();
-                // The prototype supplies only activities missing from the installed fixture. A synthetic
-                // entry must not make an older version selectable for a real installed activity.
+                // The shipped modules supply only what this fixture does not register itself, so that no activity has two versions.
                 var keys = installed.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
                 return new KernelActivityRegistry([.. others, .. installed], [], provider);

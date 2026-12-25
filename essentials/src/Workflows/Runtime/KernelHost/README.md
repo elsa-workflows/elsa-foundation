@@ -15,7 +15,7 @@ the Native model's definitions.
 - `KernelServing` is the host singleton that holds what serves:
   - the Native `WorkflowRegistry`;
   - the serving set (slot to workflow);
-  - the `HttpRoutes` and `NativeSchedules` built over the serving set;
+  - each slot's request starts, from the installed trigger indexes, and the `NativeSchedules` over the serving set;
   - `ServedWorkflow`, which a host passes as `NativeExecutionOptions.ServedWorkflow` so that a Dispatch reaches the
     version its definition serves.
 - `KernelRuns` is the host-shared run reads: the foundation's reads and the tenant the host binds them to. The
@@ -51,11 +51,6 @@ the Native model's definitions.
     same however loaded the host is). `MaxBurstDuration` (30 s) is a backstop that keeps one turn from holding its node,
     not a correctness bound. Past either the workflow faults with `native.burst.limit`, saying what it ran and what to
     change. The 1,000-item ForEach cap stands. The built-in PostgreSQL and SQLite stores take self-sends.
-- `KernelHttpEdge` matches a request's method and edge-relative path against the published routes before reading its body.
-  `Start` makes a workflow start with the request and its decoded route values as the trigger. With `HttpWaits` enabled,
-  `Wait` makes an event request on the resolved key of the published template. A mid-flow HTTP Endpoint declares a literal
-  path and binds the template parameters in `RouteValues`. Its `RouteData` output contains the decoded values. `Answer`
-  maps the held reply to the authored HTTP response or the corresponding status. A request with no waiter returns 404.
 - `KernelServing.ServeHostWorkflowAsync` serves a workflow the host defines itself beside the publications, its routes
   checked against the serving set (the Workbench's opt-in HTTP probe is one).
 - `KernelActivitiesHttp` hosts the standalone HTTP trigger and isolated TestRun middleware. Standalone requests are
@@ -79,8 +74,7 @@ Each is refused with the node and input named, and the refusal says what to chan
 - HttpEndpoint takes one HTTP method.
 - HttpEndpoint and Event take `CanStartWorkflow` (Start new workflows) as a literal: false makes them waits, also where
   a run begins. Unbound, an HttpEndpoint only waits and an Event may start a run, as on the old core.
-- A loop body reads its own loop's item or index, or an outer loop's when no loop between declares the same name. A read
-  of an outer loop's item from inside an inner ForEach is refused.
+- A loop body reads its own loop's item or index, or an outer loop's.
 - The Flowchart module supplies the compiled graph and trigger entry paths. It refuses an explicit start with an
   inbound connection when another child has none.
 - A completed registered leaf can return ordered `Effect.Exit` selections. The kernel applies them together to the

@@ -2,13 +2,8 @@ namespace Kernel.Native;
 
 public static partial class TestWf
 {
-    public static Trigger EventWait(string name) => EventWait(name, null, null);
-
-    internal static Trigger EventWait(string name, string? correlation, DateTimeOffset? deadline) =>
-        new KeyTrigger(EventCorrelation.Key(name), MatchStamp: null, AllowsTestDelivery: true, TracksResumption: false, MatchDeadline: deadline)
-        {
-            CompatibilityKey = correlation is null ? null : EventCorrelation.Key(name, correlation)
-        };
+    public static Trigger EventWait(string name) =>
+        new KeyTrigger(EventKey.Of(name), MatchStamp: null, AllowsTestDelivery: true, TracksResumption: false);
 
     public static Node Delay(string id, Binding milliseconds) => Wf.Node<Delay>(id, ("Milliseconds", milliseconds));
     public static Node Event(string id, Binding name) => Wf.Node<Event>(id, ("EventName", name));

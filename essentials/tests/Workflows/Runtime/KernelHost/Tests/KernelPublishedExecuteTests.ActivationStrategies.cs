@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Elsa.Workflows.Runtime.Api.Models;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 

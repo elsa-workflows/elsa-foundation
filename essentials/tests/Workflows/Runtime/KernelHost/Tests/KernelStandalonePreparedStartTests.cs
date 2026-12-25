@@ -22,7 +22,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -170,7 +170,7 @@ public sealed partial class KernelStandalonePreparedStartTests
             }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
+            Compiled.InstallActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             services.AddScoped<IRuntimePreparedStartAttemptProof>(sp => new KernelStandalonePreparedStartProof(Persistence, ownerScope,
                 () => sp.GetRequiredService<KernelShellStorage>().BindPreparedStartQualification(ownerScope)));

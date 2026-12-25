@@ -10,14 +10,6 @@ namespace Kernel.Native;
 [EffectFree]
 public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototypeStartChildren, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
-    {
-        var structure = context.StructureVersion is null ? null : context.ReadStructure<PublishedSequence>("Sequence", "elsa.sequence.structure", "1.0.0");
-        foreach (var child in structure?.Activities ?? context.Children("Sequence.Activities")) context.Place(child);
-    }
-
-    private sealed record PublishedSequence(IReadOnlyList<string>? Activities);
-
     IEnumerable<Node> IPrototypeStartChildren.StartChildren(Node node) => node.Children.Take(1);
 
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
@@ -63,15 +55,6 @@ public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototyp
 /// <summary>Then and Else are the children tagged by the builder; the outcome is True or False either way, so a flowchart can route on it.</summary>
 public sealed class If : CompositeActivity, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
-    {
-        var structure = context.ReadStructure<PublishedBranches>("If", "elsa.if.structure", "1.0.0");
-        if (structure.Then is { } then) context.Place(then, "Then");
-        if (structure.Else is { } otherwise) context.Place(otherwise, "Else");
-    }
-
-    private sealed record PublishedBranches(string? Then, string? Else);
-
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
         IReadOnlyList<string[]> selections, bool scheduledOnly)
     {
@@ -116,34 +99,6 @@ public sealed class If : CompositeActivity, IPrototypeStructureMigration, IProto
 /// </summary>
 public sealed class Switch : CompositeActivity, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
-    {
-        var structure = context.ReadStructure<PublishedSwitch>("Switch", "elsa.switch.structure", "2.0.0");
-        switch (structure.Mode)
-        {
-            case null or MatchFirst: break;
-            case MatchAny: context.Node.Inputs[ModeInput] = Binding.Literal(MatchAny); break;
-            case var mode:
-                throw context.Refuse($"Switch mode '{mode}' does not run on this host, which runs {MatchFirst} and {MatchAny}. Choose one of them.");
-        }
-        foreach (var item in structure.Cases ?? [])
-        {
-            Binding? condition = null;
-            if (item.ConditionInputKey is { } key)
-            {
-                if (!context.TryReadInput(key, out condition))
-                    throw context.Refuse($"Case '{item.Match}' names condition input '{key}', which the node does not bind. Give the case a condition, or publish again.");
-                condition ??= Binding.Literal(false);
-            }
-            context.Node.Cases.Add(new(item.Match, condition));
-            if (item.Activity is { } branch) context.Place(branch, CaseSlot(item.Match));
-        }
-        if (structure.Default is { } otherwise) context.Place(otherwise, DefaultSlot);
-    }
-
-    private sealed record PublishedSwitch(IReadOnlyList<PublishedCase>? Cases, string? Default, string? Mode = null);
-    private sealed record PublishedCase(string Match, string? Activity, string? ConditionInputKey);
-
     public const string DefaultSlot = "Default";
     public const string DefaultOutcome = "Default";
     public const string MatchFirst = "MatchFirst";
@@ -266,11 +221,6 @@ public sealed record ForState
 /// </summary>
 public sealed class For : CompositeActivity, IPrototypeEntryOnlyInputs, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
-        PrototypeCompositeShape.PlaceLoopBody(context, "For", "elsa.for.structure");
-
-    IReadOnlyList<PrototypeIterationValue> IPrototypeCompositeDefinition.IterationValues => [new(IndexVariable)];
-
     /// <summary>The variable each pass declares: the old core's <c>index</c>, named as on the old core, as the Native ForEach names its own (currentItem, currentIndex).</summary>
     public const string IndexVariable = "index";
 
@@ -313,9 +263,6 @@ public sealed class For : CompositeActivity, IPrototypeEntryOnlyInputs, IPrototy
 /// </summary>
 public sealed class Do : CompositeActivity, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
-        PrototypeCompositeShape.PlaceLoopBody(context, "Do", "elsa.do.structure");
-
     [Input] public bool Condition { get; set; }
 
     /// <summary>The body's iteration is this loop's committed pass count (round 5 C), as While's.</summary>
@@ -352,23 +299,6 @@ public sealed record ParallelState
 [EffectFree]
 public sealed class Parallel : CompositeActivity, IInterventionParent, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
-    {
-        var published = context.ReadStructure<PublishedParallel>("Parallel", "elsa.parallel.structure", "1.0.0");
-        var branches = published.Branches ?? [];
-        if (published.Threshold is { } threshold && threshold >= 1 && threshold <= branches.Count)
-        {
-            if (branches.Any(branch => branch.Activity is null))
-                throw context.Refuse("A Parallel with a threshold and an empty branch does not run on this host in release 1. Remove the empty branch or the threshold.");
-            context.Node.Inputs["Threshold"] = Binding.Literal(threshold);
-        }
-        foreach (var branch in branches)
-            if (branch.Activity is { } activity) context.Place(activity);
-    }
-
-    private sealed record PublishedParallel(IReadOnlyList<PublishedBranch>? Branches, int? Threshold);
-    private sealed record PublishedBranch(string Name, string? Activity);
-
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
         IReadOnlyList<string[]> selections, bool scheduledOnly) =>
         PrototypeCompositeShape.SameChildren(before.Children.OrderBy(child => child.Id, StringComparer.Ordinal),
@@ -448,16 +378,6 @@ public sealed record ForEachState
 /// </summary>
 public sealed class ForEach : CompositeActivity, IInterventionParent, IPrototypeEntryOnlyInputs, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
-        PrototypeCompositeShape.PlaceLoopBody(context, "ForEach", "elsa.foreach.structure");
-
-    IReadOnlyList<PrototypeIterationValue> IPrototypeCompositeDefinition.IterationValues =>
-        [new(ItemVariable), new(IndexVariable, nameof(ExposeIndex))];
-
-    IReadOnlyDictionary<string, string> IPrototypeCompositeDefinition.InputAliases => CollectionAlias;
-
-    private static readonly Dictionary<string, string> CollectionAlias = new(StringComparer.OrdinalIgnoreCase) { ["Collection"] = nameof(Items) };
-
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
         IReadOnlyList<string[]> selections, bool scheduledOnly) => PrototypeCompositeShape.KeepSingleBody(before, after);
 
@@ -559,9 +479,6 @@ public sealed record WhileState
 /// <summary>Composite inputs are evaluated at every activation, so the condition is read again after each pass without a marker.</summary>
 public sealed class While : CompositeActivity, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) =>
-        PrototypeCompositeShape.PlaceLoopBody(context, "While", "elsa.while.structure");
-
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
         IReadOnlyList<string[]> selections, bool scheduledOnly) => PrototypeCompositeShape.KeepSingleBody(before, after);
 

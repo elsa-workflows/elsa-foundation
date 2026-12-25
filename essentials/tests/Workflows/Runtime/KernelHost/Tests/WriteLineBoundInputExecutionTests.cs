@@ -11,7 +11,7 @@ using Xunit;
 using InstalledWriteLine = Elsa.Activities.Primitives.Activities.WriteLine;
 using InstalledWriteLines = Elsa.Activities.Primitives.Activities.WriteLines;
 
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 

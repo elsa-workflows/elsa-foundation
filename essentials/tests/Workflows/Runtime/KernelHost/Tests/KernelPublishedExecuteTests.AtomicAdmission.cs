@@ -45,7 +45,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -244,7 +244,7 @@ public sealed partial class KernelPublishedExecuteTests
         retainedApi.ConfigureServices(builder.Services);
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
-        Compiled.RegisterFixtureActivities(builder.Services);
+        Compiled.InstallActivities(builder.Services);
         configureServices?.Invoke(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {

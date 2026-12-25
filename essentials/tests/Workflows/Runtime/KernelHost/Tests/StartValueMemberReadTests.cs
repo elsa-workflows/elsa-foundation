@@ -6,7 +6,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -33,7 +33,7 @@ public sealed class StartValueMemberReadTests
         var input = new JsonObject();
         foreach (var (name, value) in admitted.NormalizedInputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
 
-        var workflow = MapPrototype(Executable(Sequence("root",
+        var workflow = MapShipped(Executable(Sequence("root",
             SetOutput("id", "id", RequestMember("value", "Order", "customer", "customerId")),
             SetOutput("name", "name", RequestMember("value", "Order", "customer", "display_name")))));
         var turn = await NativeTurn.StartAsync(workflow, input: input);

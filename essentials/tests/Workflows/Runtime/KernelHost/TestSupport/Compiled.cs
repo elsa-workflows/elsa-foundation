@@ -1,16 +1,17 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 
-namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+namespace Elsa.Workflows.Runtime.KernelHost.TestSupport;
 
 /// <summary>
 /// Compiled executables, as <c>WorkflowExecutableCompiler</c> writes them: CLR activities by their catalog type keys,
 /// intrinsics by their kind, structures and descriptors in the activity modules' payload shapes, and bindings by source.
 /// </summary>
-internal static partial class Compiled
+public static partial class Compiled
 {
     public const string ArtifactId = "artifact-7";
     public const string DefinitionId = "orders";
@@ -87,8 +88,10 @@ internal static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, mode ?? model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording, strategy);
 
-    public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
-        TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
+    public static Kernel.Native.Workflow MapShipped(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null,
+        params Elsa.Activities.ActivityRegistration[] additional) =>
+        NativeExecutableMapper.Map(executable, capabilities ?? KernelHostCapabilities.All, null,
+            activityRegistry: FixtureActivityRegistry(capabilities ?? KernelHostCapabilities.All, additional: additional));
 
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
@@ -107,9 +110,16 @@ internal static partial class Compiled
     public static readonly string BuiltInVersion =
         typeof(ActivityContract).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> InstalledVersions = new(() =>
+        InstalledServices().GetServices<Elsa.Activities.ActivityRegistration>()
+            .GroupBy(registration => registration.Descriptor.Type, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Last().Descriptor.Version, StringComparer.Ordinal));
+
+    public static bool IsInstalled(string type) => InstalledVersions.Value.ContainsKey(type);
+
     /// <summary>The version an executable pins for <paramref name="type"/>. The tests' own activities are 1.0.0.</summary>
-    public static string VersionOf(string type) =>
-        type.StartsWith("Elsa.", StringComparison.Ordinal) && type is not (Types.HttpEndpoint or Types.WriteHttpResponse) ? BuiltInVersion : "1.0.0";
+    public static string VersionOf(string type) => InstalledVersions.Value.GetValueOrDefault(type,
+        type.StartsWith("Elsa.", StringComparison.Ordinal) ? BuiltInVersion : "1.0.0");
 
     // ---- nodes ---------------------------------------------------------------------------------------------------------
 
@@ -118,6 +128,7 @@ internal static partial class Compiled
         object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string? version = null)
     {
         version ??= VersionOf(type);
+        structure = WithIterationValues(type, structure, inputs ?? []);
         metadata ??= displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName };
         if (type == Types.RunJavaScript && descriptor is null && descriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer)
             return ScriptNode(id, version, inputs ?? [], captures ?? [], metadata);
@@ -129,6 +140,24 @@ internal static partial class Compiled
         return new(id, id, type, version, descriptorType, JsonSerializer.SerializeToElement(descriptor ?? new { }),
             (inputs ?? []).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
             metadata, slots, structure, outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
+    }
+
+    // The publish compiler pins the names a loop declares for its passes.
+    private static ExecutableActivityStructure? WithIterationValues(string type, ExecutableActivityStructure? structure, RuntimeInputBinding[] inputs)
+    {
+        string[] names = type switch
+        {
+            Types.For => ["index"],
+            Types.ForEach or "Elsa.ParallelForEach" => ["currentItem", "currentIndex"],
+            _ => []
+        };
+        if (structure is null || names.Length == 0 || structure.Payload.TryGetProperty(ExecutableActivityStructure.PublishedIterationValuesProperty, out _))
+            return structure;
+        if (inputs.Any(input => input is { InputKey: "ExposeIndex", LiteralValue: { } value } &&
+                bool.TryParse(value.ToString(), out var exposed) && !exposed)) names = ["currentItem"];
+        var payload = System.Text.Json.Nodes.JsonObject.Create(structure.Payload)!;
+        payload[ExecutableActivityStructure.PublishedIterationValuesProperty] = JsonSerializer.SerializeToNode(names);
+        return new(structure.Kind, structure.SchemaVersion, JsonSerializer.SerializeToElement(payload));
     }
 
     private static ValueTypeDescriptor ResultType(Type type) =>
@@ -195,6 +224,14 @@ internal static partial class Compiled
 
     public static ExecutableNode SetOutput(string id, string name, RuntimeInputBinding value) =>
         Intrinsic(id, WorkflowIntrinsicKind.SetOutput, null, Literal(WorkflowIntrinsicInputKeys.Name, name, "String"), Rekey(value, WorkflowIntrinsicInputKeys.Value));
+
+    /// <summary>A flowchart that starts at its first activity.</summary>
+    public static ExecutableNode Flowchart(string id, ExecutableNode[] activities, params (string From, string Port, string To)[] connections) =>
+        Node(id, Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = activities[0].ExecutableNodeId,
+            connections = connections.Select(connection => new { source = new { nodeId = connection.From, port = connection.Port }, target = new { nodeId = connection.To } }).ToArray()
+        }), slots: [Slot("Flowchart.Activities", activities)]);
 
     public static ExecutableNode Sequence(string id, params ExecutableNode[] children) =>
         Node(id, Types.Sequence, structure: Structure("elsa.sequence.structure", new { activities = children.Select(c => c.ExecutableNodeId) }),
@@ -290,5 +327,5 @@ internal static partial class Compiled
         new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("Int64"),
             ValueConversionMode.Auto, ValueConversionOperation.NumericWidening, null, null, null);
 
-    internal static RuntimeReadSelection Selection(string[] segments) => new(RuntimeReadSelection.CurrentSchemaVersion, segments, RuntimeReadSelectionMode.DeferredFit);
+    public static RuntimeReadSelection Selection(string[] segments) => new(RuntimeReadSelection.CurrentSchemaVersion, segments, RuntimeReadSelectionMode.DeferredFit);
 }

@@ -173,16 +173,10 @@ internal sealed class RegisteredLeafInvocation
                                call.UsesScripts || call.UsesInvocationIdentity
             ? new RegisteredActivationServices(services, state, variables, call)
             : null;
-        var registration = call.ActivationRegistration as Contracts.ActivityRegistration;
-        // Only standalone, unpinned fixtures supply their own factory. A mapped call keeps the registration used at admission.
-        var fixtureFactory = call.CreateActivity;
-        if (registration is null && (call.PinnedVersion is not null || fixtureFactory is null))
-            return Fault("hosted.unavailable", call.PinnedVersion is { } pin
-                ? $"Install a compatible registration for {call.Activity} at pinned version {pin}."
-                : $"{call.Activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
+        if (call.ActivationRegistration is not Contracts.ActivityRegistration registration)
+            return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {call.PinnedVersion}.");
 
-        var provider = activation ?? services;
-        var activity = registration is null ? fixtureFactory!(provider) : registration.Create(provider);
+        var activity = registration.Create(activation ?? services);
         var type = activity.GetType();
         try
         {

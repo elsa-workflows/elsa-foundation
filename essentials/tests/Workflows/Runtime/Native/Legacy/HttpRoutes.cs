@@ -8,7 +8,7 @@ namespace Kernel.Native;
 /// parameter names in lower case, as the old core canonicalizes a template.
 /// <list type="bullet">
 /// <item>A start route is an HttpEndpoint with a literal path where a run begins (<see cref="StartsOf"/>) that may start one
-/// (<see cref="NativeStartTriggers"/>). A wait route is
+/// (<see cref="StartOption"/>). A wait route is
 /// any other HttpEndpoint with a literal path; it subscribes on its template resolved with its route values, so a
 /// request on <c>orders/42/cancel</c> resumes only the instance that waits for order 42.</item>
 /// <item>One route shape starts one workflow at one endpoint: a second start with the same method and shape
@@ -83,8 +83,8 @@ public sealed class HttpRoutes
         var definitions = registry.All.ToDictionary(workflow => workflow.Id, workflow => workflow.Definition, StringComparer.Ordinal);
         foreach (var workflow in registry.All)
         {
-            // An endpoint that may not start a run is a wait wherever it is (NativeStartTriggers).
-            var starts = NativeStartTriggers.StartsOf(workflow.Root).Where(NativeStartTriggers.CanStart).ToHashSet();
+            // An endpoint that may not start a run is a wait wherever it is (StartOption).
+            var starts = NativeStartTriggers.StartsOf(workflow.Root).Where(StartOption.CanStart).ToHashSet();
             foreach (var node in workflow.Nodes.Values.Where(n => n.Type == typeof(HttpEndpoint)))
             {
                 if (node.Inputs.GetValueOrDefault("Path") is not LiteralBinding { Value: { } literal })

@@ -116,40 +116,24 @@ public sealed class KernelShellInstalledConnectionTests
             await shell.StartAsync(token);
             try
             {
-                var serving = host.GetRequiredService<KernelServing>();
-                var registration = Compiled.RegistrationOf<ConnectorPing>();
-                var ping = new Node("ping", typeof(RegisteredLeaf))
-                {
-                    Hosted = new HostedActivityRef(Alias, External: true)
-                    {
-                        Outcomes = ["Done"],
-                        PinnedVersion = registration.Descriptor.Version,
-                        ActivationRegistration = registration
-                    }
-                };
-                ping.Inputs["connection"] = Binding.Literal(new JsonObject { ["connection"] = "partner", ["type"] = "http" });
-                ping.Inputs["url"] = Binding.Literal(receiver.Urls.First() + "/ping");
-                await serving.ServeHostWorkflowAsync(Wf.Workflow("installed-connector", TestWf.Flowchart("steps",
-                    [PrototypeHttp.HttpEndpoint("start", workflowPath), ping, PrototypeHttp.Respond("answer", Binding.Result("ping"), contentType: "application/json")],
-                    [new Connection("start", "ping", "Done"), new Connection("ping", "answer", "Done")])), token);
-                var handler = new KernelHttpRequestHandler(serving, shell.IngressAsync,
-                    host.GetRequiredService<KernelShellStorage>().ReadClockAsync, scope, "/workflows/http",
-                    TimeSpan.FromSeconds(10), maxRequestBodyBytes: 4096, enforceRequestTimeout: true);
+                await using var publishing = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant);
+                await ShellHttp.PublishAsync(publishing.ServiceProvider, Compiled.ExecutableOf("installed-connector@1", "installed-connector", Compiled.Flowchart("steps",
+                    [
+                        Compiled.Node("start", Compiled.Types.HttpEndpoint, [Compiled.Literal("Path", workflowPath), Compiled.Literal("SupportedMethods", new[] { "POST" }),
+                            Compiled.Literal("CanStartWorkflow", true, "Boolean")]),
+                        Compiled.Node("ping", Alias, [Compiled.Literal("connection", new { connection = "partner", type = "http" }),
+                            Compiled.Literal("url", receiver.Urls.First() + "/ping", "String")], descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer),
+                        Compiled.Node("answer", Compiled.Types.WriteHttpResponse, [Compiled.Result("Body", "ping", "$result"), Compiled.Literal("ContentType", "application/json")])
+                    ],
+                    ("start", "Done", "ping"), ("ping", "Done", "answer"))), token);
 
-                await using var response = new MemoryStream();
-                var context = new DefaultHttpContext { RequestAborted = token };
-                var path = "/workflows/http/" + workflowPath;
-                context.Request.Path = path;
-                context.Request.Method = "POST";
-                context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = path;
-                context.Response.Body = response;
-                await handler.HandleAsync(context);
+                var response = await ShellHttp.PostAsync(host, workflowPath, token);
 
                 Assert.Equal(redirects ? Token : "Bearer " + Token, Assert.Single(calls));
                 if (redirects) Assert.Equal("", Assert.Single(landed));
-                if (rejects) Assert.Equal(500, context.Response.StatusCode);
-                else Assert.Equal(204, JsonSerializer.Deserialize<int>(response.ToArray()));
-                var actor = new Kernel.Foundation.Contracts.ActorRef(Assert.Single(context.Response.Headers[KernelHttpEdge.WorkflowInstanceIdHeader])!);
+                if (rejects) Assert.Equal(500, response.StatusCode);
+                else Assert.Equal(204, JsonSerializer.Deserialize<int>(response.Body));
+                var actor = new Kernel.Foundation.Contracts.ActorRef(Assert.Single(response.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
                 var reads = await shell.ReadAsync(token);
                 var view = await reads.GetAsync(scope, actor, token);
                 Assert.Equal(rejects ? Kernel.Foundation.Contracts.ActorStatus.Faulted : Kernel.Foundation.Contracts.ActorStatus.Finished, view!.Header.Status);
@@ -242,7 +226,7 @@ public sealed class KernelShellInstalledConnectionTests
     private static NativeHostedCall ProbeCall(string iterationPath) =>
         new(Alias, [], "instance", "frame", "ping", 0, "effect", iterationPath)
         {
-            CreateActivity = services => ActivatorUtilities.CreateInstance<InvocationProbeActivity>(services)
+            ActivationRegistration = FixtureLeafInvocation.Registration(Alias, typeof(InvocationProbeActivity), services => ActivatorUtilities.CreateInstance<InvocationProbeActivity>(services))
         };
 
     private static ServiceProvider BuildHost(DirectoryInfo directory, Action<IServiceCollection>? configure = null)
@@ -256,7 +240,7 @@ public sealed class KernelShellInstalledConnectionTests
         services.AddLogging();
         services.AddSecrets(config);
         services.AddConnections(config);
-        new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
+        ShellHttp.Add(services, TimeSpan.FromSeconds(10));
         new ActorHttpConnectionsFeature().ConfigureServices(services);
         var runtime = new SqliteConnectionStringBuilder
         {
@@ -269,7 +253,8 @@ public sealed class KernelShellInstalledConnectionTests
         };
         hosting.ConfigureServices(services);
         new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-        Compiled.RegisterFixtureActivities(services);
+        Compiled.InstallActivities(services);
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ConnectorPing>(services);
         new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
         hosting.PostConfigureServices(services);
         configure?.Invoke(services);
