@@ -8,15 +8,16 @@ let root: Root | undefined;
 const unmount = () => { flushSync(() => root?.unmount()); root = undefined; };
 afterEach(unmount);
 
+interface ScreenProps { dirty: boolean; saving?: boolean; save?(): Promise<boolean> }
 function render(answer: () => Promise<boolean> = async () => true) {
   const confirm = vi.fn(answer);
   let endProtection!: () => void;
-  function Screen(props: { dirty: boolean; saving?: boolean }) {
+  function Screen(props: ScreenProps) {
     endProtection = useStudioUnsavedChanges({ ...props, dialogs: { confirm }, subject: "secret" });
     return null;
   }
   root = createRoot(document.createElement("div"));
-  const update = (props: { dirty: boolean; saving?: boolean }, visible = true) =>
+  const update = (props: ScreenProps, visible = true) =>
     flushSync(() => root!.render(<Activity mode={visible ? "visible" : "hidden"}><Screen {...props} /></Activity>));
   return { confirm, update, endProtection: () => endProtection() };
 }
@@ -49,6 +50,16 @@ describe("useStudioUnsavedChanges", () => {
     update({ dirty: true, saving: true });
     expect(leave()).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("saves what is left on a screen that saves by itself, and asks only when that fails", async () => {
+    const { confirm, update } = render(async () => false);
+    const save = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    update({ dirty: true, saving: true, save });
+    expect(await leave()).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await leave()).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
   });
 
   it("ignores an answer that arrives after the screen is gone", async () => {

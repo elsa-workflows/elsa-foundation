@@ -1,4 +1,4 @@
-import { confirmNewResource } from "../newResourceDialog";
+import { createForm, showFormCanvas, showFormControls } from "../taskFormEditor";
 import { expect, test } from "@playwright/test";
 
 const scalarSelector = 'input[type="text"], textarea, input[type="number"], input[type="date"]';
@@ -31,15 +31,14 @@ test("built-in and contributed scalar controls use one full-width outline in can
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme });
       await page.goto("/form-designer.html?custom-control");
-      await page.getByRole("button", { name: "New form", exact: true }).click();
-      await confirmNewResource(page, "form", "New form");
+      await createForm(page, "Contact");
 
-      if (size === "narrow") await page.getByRole("button", { name: "Expand controls panel" }).click();
-      const palette = page.getByRole("complementary", { name: "Field palette", exact: true });
+      if (size === "narrow") await showFormControls(page);
+      const palette = page.getByRole("complementary", { name: "Controls", exact: true });
       for (const name of ["Text input", "Long text", "Number", "Date", "Rating"]) {
         await palette.getByRole("button", { name, exact: true }).click();
       }
-      if (size === "narrow") await page.getByRole("button", { name: "Collapse controls panel" }).click();
+      if (size === "narrow") await showFormCanvas(page);
 
       const canvas = page.getByRole("region", { name: "Form canvas", exact: true });
       await expectSharedOutline(canvas);

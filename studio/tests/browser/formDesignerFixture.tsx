@@ -1,5 +1,7 @@
-import React, { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { FormEditorPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormEditorPage";
 import { FormsPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormsPage";
 import { basicProvider, type FormDefinition, type FormVersion, type TaskActor, type TaskField, type TaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/taskApi";
 import { builtInTaskFieldControls } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/fieldControls";
@@ -28,12 +30,15 @@ const existingForm: TaskForm = {
     ? [{ key: "rating", label: "Rating", kind: "number", required: true, readOnly: false, controlId: "example.rating/1", configuration: { max: 5 } }]
     : [{ key: "email", label: "Email address", kind: "text", required: true, readOnly: false }]
 };
-const versions: FormVersion[] = [{ tenantId: "fixture", form: existingForm, createdAt: "2026-11-20T00:00:00Z", createdBy: "fixture-author" }];
-const definitions: FormDefinition[] = [{ tenantId: "fixture", id: existingForm.id, latestPublished: versions[0], draft: null, revision: 0 }];
+const versionOf = (form: TaskForm): FormVersion => ({ tenantId: "fixture", form, createdAt: "2026-11-20T00:00:00Z", createdBy: "fixture-author" });
+/** Newest first. */
+const versions: FormVersion[] = [versionOf(existingForm)];
+if (fixtureSearch.has("history")) versions.unshift(versionOf({ ...existingForm, version: "2", fields: [{ ...existingForm.fields[0], label: "Work email" }] }));
+const definitions: FormDefinition[] = fixtureSearch.has("empty") ? [] : [{ tenantId: "fixture", id: existingForm.id, latestPublished: versions[0], draft: null, revision: 0 }];
 const formRequests: { path: string; body: unknown }[] = [];
 Object.assign(window, { formRequests });
 
-function createFixtureApi(onPublish: (form: TaskForm) => void, legacy: boolean) {
+function createFixtureApi() {
   const search = new URLSearchParams(window.location.search);
   const identity: TaskActor = { userId: "fixture-author", canRead: true, canAct: true, canManage: true, canManageForms: !search.has("read-only"), canReadForms: true };
   const links = [
@@ -47,7 +52,7 @@ function createFixtureApi(onPublish: (form: TaskForm) => void, legacy: boolean) 
     { rel: "publish-form", href: "user-tasks/forms/{id}/publish" },
     { rel: "delete-form", href: "user-tasks/forms/{id}/delete" }
   ];
-  const capability = { id: "elsa.api.user-tasks", contractVersion: "1", status: "available", links: legacy ? links.filter(({ rel }) => rel === "identity" || rel === "forms") : search.has("delete-unavailable") ? links.filter(({ rel }) => rel !== "delete-form") : links };
+  const capability = { id: "elsa.api.user-tasks", contractVersion: "1", status: "available", links };
   const userTaskFieldControls = createContributionRegistry<StudioUserTaskFieldControlContribution>({ slot: studioSlots.userTaskFieldControls });
   for (const control of builtInTaskFieldControls) userTaskFieldControls.add(control);
   const http = {
@@ -55,26 +60,18 @@ function createFixtureApi(onPublish: (form: TaskForm) => void, legacy: boolean) 
       if (path.includes("/identity")) return identity as T;
       if (path.includes("/definitions")) return { items: definitions, next: null } as T;
       const historyMatch = path.match(/\/forms\/([^/]+)\/versions/);
-      if (historyMatch) return { items: versions.filter(item => item.form.id === decodeURIComponent(historyMatch[1])), next: null } as T;
+      if (historyMatch) {
+        const after = new URL(path, location.origin).searchParams.get("after");
+        if (after && search.has("history-fails")) throw new Error("Older versions failed in fixture.");
+        const own = versions.filter(item => item.form.id === decodeURIComponent(historyMatch[1]));
+        return { items: after ? own.slice(1) : own.slice(0, 1), next: !after && own.length > 1 ? own[0].form.version : null } as T;
+      }
       const definitionMatch = path.match(/\/forms\/([^/]+)\/definition/);
       if (definitionMatch) return definitions.find(item => item.id === decodeURIComponent(definitionMatch[1])) as T;
-      if (path.includes("/forms?")) return { items: versions, next: null } as T;
       throw new Error(`Unexpected fixture request: ${path}`);
     },
     async postJson<T>(path: string, value: unknown): Promise<T> {
       formRequests.push({ path, body: structuredClone(value) });
-      if (path.endsWith("/forms")) {
-        const request = structuredClone(value as TaskForm);
-        const latestVersion = Math.max(0, ...versions.filter(item => item.form.id === request.id).map(item => Number(item.form.version)));
-        const form = { ...request, version: String(latestVersion + 1) };
-        const published: FormVersion = { tenantId: "fixture", form, createdAt: "2026-11-20T00:00:00Z", createdBy: identity.userId };
-        versions.push(published);
-        const definition: FormDefinition = { tenantId: "fixture", id: form.id, latestPublished: published, draft: null, revision: latestVersion + 1 };
-        const current = definitions.find(item => item.id === form.id);
-        if (current) definitions[definitions.indexOf(current)] = definition; else definitions.push(definition);
-        onPublish(published.form);
-        return published as T;
-      }
       const id = decodeURIComponent(path.split("/").at(-2)!);
       const current = definitions.find(item => item.id === id);
       if (path.endsWith("/draft")) {
@@ -105,11 +102,10 @@ function createFixtureApi(onPublish: (form: TaskForm) => void, legacy: boolean) 
       const request = value as { form: TaskForm; revision: number };
       const latestVersion = Number(current?.latestPublished?.form.version ?? 0);
       const form = { ...structuredClone(request.form), version: String(latestVersion + 1) };
-      const published: FormVersion = { tenantId: "fixture", form, createdAt: "2026-11-20T00:00:00Z", createdBy: identity.userId };
-      versions.push(published);
+      const published = versionOf(form);
+      versions.unshift(published);
       const definition: FormDefinition = { tenantId: "fixture", id, latestPublished: published, draft: null, revision: request.revision + 1 };
       if (current) definitions[definitions.indexOf(current)] = definition; else definitions.push(definition);
-      onPublish(published.form);
       return published as T;
     }
   };
@@ -117,6 +113,7 @@ function createFixtureApi(onPublish: (form: TaskForm) => void, legacy: boolean) 
     backendSession: { capabilities: { capabilities: [capability] } },
     backend: { http },
     userTaskFieldControls,
+    notifications: { notify: ({ title }: { title: string }) => { document.querySelector("[data-testid=notice]")!.textContent = title; } },
     dialogs: { confirm: async ({ message }: { message: string }) => window.confirm(message) }
   } as unknown as ElsaStudioModuleApi;
   if (search.has("custom-control")) registerExampleRatingModule(api);
@@ -149,15 +146,19 @@ function registerExampleRatingModule(api: ElsaStudioModuleApi) {
   api.userTaskFieldControls?.add(exampleRatingControl);
 }
 
+const api = createFixtureApi();
+
+// The fixture only supplies routing; the composed suite tests the real Studio router.
 function Fixture() {
-  const [published, setPublished] = useState<TaskForm | null>(null);
-  const onPublish = useCallback((form: TaskForm) => setPublished(form), []);
-  const legacy = new URLSearchParams(window.location.search).has("legacy");
-  const api = useMemo(() => createFixtureApi(onPublish, legacy), [onPublish, legacy]);
+  const [formId, setFormId] = useState<string>();
+  const navigate = (path: string) => {
+    const id = new URL(path, location.origin).pathname.match(/\/user-tasks\/forms\/([^/]+)$/)?.[1];
+    setFormId(id && decodeURIComponent(id));
+  };
   return <main className="browser-form-designer">
-    <FormsPage api={api} />
-    <output data-testid="published-form">{published ? JSON.stringify(published) : ""}</output>
+    {formId ? <FormEditorPage key={formId} api={api} id={formId} navigate={navigate} /> : <FormsPage api={api} navigate={navigate} />}
+    <output data-testid="notice" />
   </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>);

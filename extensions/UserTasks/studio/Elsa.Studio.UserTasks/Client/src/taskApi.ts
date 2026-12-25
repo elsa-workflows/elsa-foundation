@@ -14,11 +14,8 @@ export interface TaskTargets { users: { id: string; name: string }[]; groups: { 
 export const basicProvider = "elsa.basic-forms/1";
 export const taskCapability = [{ id: "elsa.api.user-tasks", contractVersion: "1" }];
 export const taskInboxCapability = [{ ...taskCapability[0], relations: ["identity", "tasks", "task"] }];
-export const taskFormsCapability = [{ ...taskCapability[0], relations: ["identity", "forms"] }];
+export const taskFormsCapability = [{ ...taskCapability[0], relations: ["identity", "forms", "form-definitions", "form-definition", "form-history", "save-form-draft", "discard-form-draft", "publish-form", "delete-form"] }];
 export const taskAuthoringCapability = [{ ...taskCapability[0], relations: ["complete", "targets"] }];
-const draftFormRelations = ["identity", "form-definitions", "form-definition", "form-history", "save-form-draft", "discard-form-draft", "publish-form"];
-const legacyFormRelations = ["identity", "forms"];
-export type FormsPageMode = "lifecycle" | "legacy" | "unavailable";
 type TaskCapabilityDocument = NonNullable<NonNullable<ElsaStudioModuleApi["backendSession"]>["capabilities"]>;
 function userTaskCapability(document: TaskCapabilityDocument) {
   return document.capabilities.find(item => item.id === "elsa.api.user-tasks" && item.contractVersion === "1" && item.status !== "dormant");
@@ -26,29 +23,6 @@ function userTaskCapability(document: TaskCapabilityDocument) {
 export function hasTaskOperation(api: ElsaStudioModuleApi, relation: string) {
   const document = api.backendSession?.capabilities;
   return document ? userTaskCapability(document)?.links.some(link => link.rel === relation) === true : false;
-}
-export function formsPageModeFromCapabilities(document: TaskCapabilityDocument): FormsPageMode {
-  const capability = userTaskCapability(document);
-  const relations = new Set(capability?.links.map(item => item.rel) ?? []);
-  if (draftFormRelations.every(relation => relations.has(relation))) return "lifecycle";
-  if (legacyFormRelations.every(relation => relations.has(relation))) return "legacy";
-  return "unavailable";
-}
-export function formsPageModeFromSession(api: ElsaStudioModuleApi): FormsPageMode | null {
-  const document = api.backendSession?.capabilities;
-  return document ? formsPageModeFromCapabilities(document) : null;
-}
-export async function formsPageMode(api: ElsaStudioModuleApi): Promise<FormsPageMode> {
-  const document = api.backendSession?.capabilities ?? await getBackendCapabilities(api.backend);
-  return formsPageModeFromCapabilities(document);
-}
-export async function supportsFormDeletion(api: ElsaStudioModuleApi) {
-  try {
-    const document = api.backendSession?.capabilities ?? await getBackendCapabilities(api.backend);
-    return userTaskCapability(document)?.links.some(item => item.rel === "delete-form") ?? false;
-  } catch {
-    return false;
-  }
 }
 async function route(api: ElsaStudioModuleApi, relation: string, variables: Record<string, string> = {}) {
   const document = api.backendSession?.capabilities ?? await getBackendCapabilities(api.backend);
@@ -73,7 +47,6 @@ export async function mutate(api: ElsaStudioModuleApi, task: TaskItem, operation
 }
 export interface FormPage { items: FormVersion[]; next?: string | null }
 export async function forms(api: ElsaStudioModuleApi, after?: string | null) { return api.backend.http.getJson<FormPage>(`${await route(api, "forms")}?limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`); }
-export async function createForm(api: ElsaStudioModuleApi, form: TaskForm) { return api.backend.http.postJson<FormVersion>(await route(api, "forms"), form); }
 export async function formDefinitions(api: ElsaStudioModuleApi, after?: string | null) { return api.backend.http.getJson<{ items: FormDefinition[]; next?: string | null }>(`${await route(api, "form-definitions")}?limit=25${after ? `&after=${encodeURIComponent(after)}` : ""}`); }
 export async function formDefinition(api: ElsaStudioModuleApi, id: string) { return api.backend.http.getJson<FormDefinition>(await route(api, "form-definition", { id })); }
 export async function formVersions(api: ElsaStudioModuleApi, id: string, after?: string | null) { return api.backend.http.getJson<FormPage>(`${await route(api, "form-history", { id })}?limit=25${after ? `&after=${encodeURIComponent(after)}` : ""}`); }

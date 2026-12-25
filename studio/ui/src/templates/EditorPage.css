@@ -1,0 +1,104 @@
+.studio-editor-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  /* A short window scrolls the page instead of squeezing the view. */
+  overflow-y: auto;
+}
+.studio-editor-page > * { flex: 0 0 auto; }
+.studio-editor-page > .studio-editor-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.studio-editor-body > * { flex: 0 0 auto; }
+/* They take the focus only so that the keyboard continues inside them. */
+:is(.studio-editor-page, .studio-editor-body):focus { outline: none; }
+.studio-editor-body > .studio-alert { margin: var(--studio-space-2) var(--studio-space-4); }
+
+.studio-editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2) var(--studio-space-3);
+  padding: var(--studio-space-2) var(--studio-space-4);
+  background: var(--studio-surface);
+}
+.studio-editor-header > h2 {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--studio-section-title-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-editor-header > .studio-page-actions { margin-inline-start: auto; }
+.studio-editor-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-1) var(--studio-space-3);
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+.studio-editor-state > [data-state="unsaved"] { color: var(--studio-warning-fg); }
+.studio-editor-state > :is([data-state="failed"], [data-state="conflict"]) { color: var(--studio-danger-fg); }
+/* The state gets its own row, so that a longer save status doesn't move the page. */
+@media (width <= 600px) {
+  .studio-editor-header > h2 { flex: 1 1 0; }
+  .studio-editor-state { order: 1; flex: 1 0 100%; }
+}
+
+.studio-editor-body > .studio-tabs {
+  padding-inline: var(--studio-space-4);
+  border-block-end: 1px solid var(--studio-border);
+  background: var(--studio-surface);
+}
+.studio-editor-view:not([hidden]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 16rem;
+  overflow: auto;
+}
+
+.studio-editor-status-bar {
+  border-block-start: 1px solid var(--studio-border);
+  background: var(--studio-surface);
+  font-size: var(--studio-label-size);
+}
+.studio-editor-status-bar > :is(button, span) {
+  display: flex;
+  align-items: center;
+  gap: var(--studio-space-1);
+  width: 100%;
+  min-height: var(--studio-control-height);
+  padding: 0 var(--studio-space-4);
+}
+.studio-editor-status-bar button {
+  border: 0;
+  background: transparent;
+  color: var(--studio-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.studio-editor-status-bar button:hover { background: var(--studio-row-hover); }
+.studio-editor-status-bar button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
+.studio-editor-status-bar > [data-tone="success"] { color: var(--studio-success-fg); }
+.studio-editor-status-bar > [data-tone="danger"] { color: var(--studio-danger-fg); }
+.studio-editor-status-bar > ul {
+  max-height: 12rem;
+  margin: 0;
+  padding: 0;
+  border-block-end: 1px solid var(--studio-border);
+  overflow-y: auto;
+  list-style: none;
+}
+.studio-editor-status-bar li > button {
+  width: 100%;
+  min-height: var(--studio-control-height);
+  padding: var(--studio-space-1) var(--studio-space-4);
+}

@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { discardFormDraft, message, publishForm, saveFormDraft, statusOf, type FormDefinition, type TaskForm } from "./taskApi";
+
+const autosaveDelayMs = 1200;
+const same = (left: TaskForm, right: TaskForm) => JSON.stringify(left) === JSON.stringify(right);
+
+export const currentForm = (definition: FormDefinition) => (definition.draft?.form ?? definition.latestPublished?.form)!;
+
+/**
+ * Holds the edits to an opened form and writes them to the server. Every write names the revision that the one before
+ * it returned, so they run one after the other.
+ */
+export function useFormDraft(api: ElsaStudioModuleApi, opened: FormDefinition, autosave: boolean) {
+  const id = opened.id;
+  const [definition, setDefinition] = useState(opened);
+  const [form, setForm] = useState(() => currentForm(opened));
+  const [saved, setSaved] = useState(form);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
+  const latest = useRef({ form, saved, revision: opened.revision });
+  const lastWrite = useRef<Promise<unknown>>(Promise.resolve());
+
+  const change = useCallback((update: Partial<TaskForm>) => {
+    latest.current.form = { ...latest.current.form, ...update };
+    setForm(latest.current.form);
+  }, []);
+
+  const write = useCallback(<T>(operation: () => Promise<T>) => {
+    const result = lastWrite.current.then(operation);
+    lastWrite.current = result.catch(() => undefined);
+    return result;
+  }, []);
+  const accept = useCallback((next: FormDefinition, sent: TaskForm) => {
+    latest.current.saved = sent;
+    latest.current.revision = next.revision;
+    setSaved(sent);
+    setDefinition(next);
+    setFailure(null);
+  }, []);
+
+  /** Returns whether the server now holds every edit. */
+  const save = useCallback((): Promise<boolean> => write(async () => {
+    while (!same(latest.current.form, latest.current.saved)) {
+      const sent = latest.current.form;
+      setSaving(true);
+      try {
+        accept(await saveFormDraft(api, id, sent, latest.current.revision), sent);
+      } catch (cause) {
+        setFailure({ message: message(cause), conflict: statusOf(cause) === 409 });
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    }
+    return true;
+  }), [accept, api, id, write]);
+
+  const publish = () => write(async () => {
+    const { form: sent, revision } = latest.current;
+    const latestPublished = await publishForm(api, id, sent, revision);
+    // Brings in the version number that the server gave it.
+    change(latestPublished.form);
+    accept({ tenantId: latestPublished.tenantId, id, latestPublished, draft: null, revision: revision + 1 }, latest.current.form);
+  });
+  const discard = () => write(() => discardFormDraft(api, id, latest.current.revision));
+
+  const dirty = !same(form, saved);
+  const saveSoon = autosave && dirty && !failure;
+  useEffect(() => {
+    if (!saveSoon) return;
+    const timer = window.setTimeout(() => void save(), autosaveDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [form, save, saveSoon]);
+
+  return { definition, form, change, dirty, saving: saving || saveSoon, failure, save, publish, discard };
+}

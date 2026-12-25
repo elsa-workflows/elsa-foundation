@@ -1,0 +1,79 @@
+.studio-editor-workspace {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: var(--palette-width) 10px minmax(0, 1fr) 10px var(--inspector-width);
+  min-width: 0;
+  min-height: 0;
+}
+.studio-editor-workspace > :is(aside, section) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.studio-editor-workspace > aside { background: var(--studio-surface); }
+.studio-editor-workspace > aside:first-child { border-inline-end: 1px solid var(--studio-border); }
+.studio-editor-workspace > aside:last-child { border-inline-start: 1px solid var(--studio-border); }
+.studio-editor-workspace > section { background: var(--studio-bg); }
+
+.studio-editor-workspace > aside > header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-2);
+  min-height: 2.75rem;
+  padding: var(--studio-space-2) var(--studio-space-3);
+}
+.studio-editor-workspace > aside > header > h3 {
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--studio-label-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-editor-panel-content {
+  display: grid;
+  align-content: start;
+  gap: var(--studio-space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--studio-space-3) var(--studio-space-3);
+  overflow: auto;
+}
+
+/* A collapsed panel is a rail that holds only the button to open it. */
+.studio-editor-workspace[data-palette="collapsed"] > aside:first-child > header,
+.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header { justify-content: center; padding-inline: 0; }
+.studio-editor-workspace[data-palette="collapsed"] > aside:first-child > header > h3,
+.studio-editor-workspace[data-palette="collapsed"] > aside:first-child > .studio-editor-panel-content,
+.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header > h3,
+.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > .studio-editor-panel-content { display: none; }
+
+/* A maximized panel fills the workspace. */
+.studio-editor-workspace[data-maximized] { grid-template-columns: minmax(0, 1fr); }
+.studio-editor-workspace[data-maximized="palette"] > :not(aside:first-child),
+.studio-editor-workspace[data-maximized="inspector"] > :not(aside:last-child) { display: none; }
+
+/* A phone: the canvas above the buttons, or above the open sheet, so that the sheet never covers the selection. */
+.studio-editor-workspace[data-phone] { grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+.studio-editor-workspace[data-phone][data-sheet] { grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
+.studio-editor-workspace[data-phone] > aside {
+  order: 1;
+  border-block-start: 1px solid var(--studio-border);
+  border-inline: 0;
+}
+.studio-editor-workspace[data-phone]:not([data-sheet="palette"]) > aside:first-child,
+.studio-editor-workspace[data-phone]:not([data-sheet="inspector"]) > aside:last-child,
+.studio-editor-workspace[data-phone][data-sheet] > .studio-editor-panel-bar { display: none; }
+.studio-editor-panel-bar {
+  display: flex;
+  justify-content: space-around;
+  padding: var(--studio-space-1) var(--studio-space-2);
+  border-block-start: 1px solid var(--studio-border);
+  background: var(--studio-surface);
+}

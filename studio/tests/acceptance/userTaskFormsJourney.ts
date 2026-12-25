@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { confirmNewResource } from "../newResourceDialog";
+import { createForm, showFormControls, showFormProperties } from "../taskFormEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -16,22 +16,13 @@ export async function userTaskFormsJourney(page: Page, info: TestInfo, capture: 
 
   await operate.getByRole("link", { name: "Task forms", exact: true }).click();
   await expect(page).toHaveURL(/\/user-tasks\/forms(?:\?|$)/);
-  await page.getByRole("button", { name: "New form", exact: true }).first().click();
   const formId = `approval-${info.project.name}-${Date.now()}`;
   const title = `Approval form ${info.project.name}`;
-  await confirmNewResource(page, "form", title);
-  const showPanel = async (label: string) => {
-    // At phone width an open panel is a sheet over the designer (#6383) and hides the other panels' toggles: leave it first.
-    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-    if (await back.isVisible()) await back.click();
-    const expand = page.getByRole("button", { name: `Expand ${label} panel`, exact: true });
-    if (await expand.isVisible()) await expand.click();
-  };
-  await showPanel("properties");
-  await page.getByLabel("Form ID", { exact: true }).fill(formId);
-  await showPanel("controls");
+  await createForm(page, title, formId);
+  await expect(page).toHaveURL(new RegExp(`/user-tasks/forms/${formId}(?:\\?|$)`));
+  await showFormControls(page);
   await page.getByRole("button", { name: "Text input", exact: true }).click();
-  await showPanel("properties");
+  await showFormProperties(page);
   await page.getByLabel("Key", { exact: true }).fill("Note");
   await page.getByLabel("Label", { exact: true }).fill("Review note");
   await page.getByLabel("Required", { exact: true }).check();
@@ -39,7 +30,6 @@ export async function userTaskFormsJourney(page: Page, info: TestInfo, capture: 
 
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.locator(".studio-toast").filter({ hasText: "Form published" })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/user-tasks/forms/${formId}(?:\\?|$)`));
   await page.reload();
   await page.getByRole("tab", { name: "Versions", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Published version 1", exact: true })).toBeVisible();

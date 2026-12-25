@@ -1,0 +1,104 @@
+import { useEffect, useRef } from "react";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { StudioButton } from "@elsa-workflows/studio-ui";
+import { Copy, GripVertical, MoveDown, MoveUp, Trash2 } from "lucide-react";
+import { ContributedTaskForm } from "./TaskForm";
+import { maximumFields } from "./formDesignerModel";
+import { resolveTaskFieldControl, type TaskFieldControlSource } from "./fieldControls";
+import type { TaskField } from "./taskApi";
+
+/** A field with an identity that survives a change of its key. */
+export interface FieldRow {
+  id: string;
+  field: TaskField;
+}
+
+/** The fields of the form, in the order in which recipients see them. */
+export function FormCanvas({ rows, selectedId, disabled, fieldControls, onSelect, onMove, onDuplicate, onRemove }: {
+  rows: FieldRow[];
+  selectedId?: string;
+  disabled: boolean;
+  fieldControls: TaskFieldControlSource;
+  onSelect(id: string): void;
+  onMove(from: number, to: number): void;
+  onDuplicate(index: number): void;
+  onRemove(index: number): void;
+}) {
+  const lastDragOverId = useRef<string | null>(null);
+  const keyboardDrag = useRef(false);
+  const keyboardOffset = useRef(0);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  const resetDrag = () => {
+    lastDragOverId.current = null;
+    keyboardDrag.current = false;
+    keyboardOffset.current = 0;
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    // Keep the last neighboring row for keyboard drops when the final collision reports the active row.
+    const overId = over?.id === active.id && keyboardDrag.current ? lastDragOverId.current : over?.id;
+    const from = rows.findIndex(row => row.id === active.id);
+    let to = overId == null ? -1 : rows.findIndex(row => row.id === overId);
+    if ((to < 0 || to === from) && keyboardDrag.current && keyboardOffset.current) {
+      to = Math.max(0, Math.min(rows.length - 1, from + keyboardOffset.current));
+    }
+    resetDrag();
+    if (from >= 0 && to >= 0 && to < rows.length && from !== to) onMove(from, to);
+  };
+
+  if (!rows.length) return <div className="user-task-designer__form-surface user-task-designer__empty"><p>Your form is empty.</p><p>Add a control to start building.</p></div>;
+  return <DndContext sensors={sensors} collisionDetection={closestCenter}
+    onDragStart={({ activatorEvent }) => { resetDrag(); keyboardDrag.current = activatorEvent.type === "keydown"; }}
+    onDragOver={({ active, over }) => { lastDragOverId.current = over && over.id !== active.id ? String(over.id) : null; }}
+    onDragEnd={onDragEnd} onDragCancel={resetDrag}>
+    <SortableContext items={rows.map(row => row.id)} strategy={verticalListSortingStrategy}>
+      <div className="user-task-designer__form-surface user-task-designer__field-list" aria-label="Form fields" role="group" onKeyDownCapture={event => {
+        if (!keyboardDrag.current) return;
+        if (event.key === "ArrowUp") keyboardOffset.current--;
+        if (event.key === "ArrowDown") keyboardOffset.current++;
+      }}>
+        {rows.map((row, index) => <FieldCard key={row.id} row={row} index={index} count={rows.length} selected={row.id === selectedId} disabled={disabled} fieldControls={fieldControls}
+          onSelect={() => onSelect(row.id)} onMove={offset => onMove(index, index + offset)} onDuplicate={() => onDuplicate(index)} onRemove={() => onRemove(index)} />)}
+      </div>
+    </SortableContext>
+  </DndContext>;
+}
+
+function FieldCard({ row, index, count, selected, disabled, fieldControls, onSelect, onMove, onDuplicate, onRemove }: {
+  row: FieldRow;
+  index: number;
+  count: number;
+  selected: boolean;
+  disabled: boolean;
+  fieldControls: TaskFieldControlSource;
+  onSelect: () => void;
+  onMove: (offset: number) => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled });
+  // The selection can come from the palette or the list of issues, while the field is out of view.
+  useEffect(() => { if (selected) node.current?.scrollIntoView?.({ block: "nearest" }); }, [node, selected]);
+  const label = row.field.label.trim() || `Field ${index + 1}`;
+  return <article ref={setNodeRef} className={`user-task-designer__field${selected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }}>
+    <div className="user-task-designer__field-heading">
+      <button type="button" className="user-task-designer__drag-handle" aria-label={`Reorder ${label}`} disabled={disabled} {...attributes} {...listeners}><GripVertical aria-hidden="true" /></button>
+      <button type="button" className="user-task-designer__select-field" aria-label={`Select ${label}`} aria-pressed={selected} onClick={onSelect}>
+        <span>{label}</span><small>{resolveTaskFieldControl(row.field, fieldControls).control?.label ?? row.field.controlId ?? row.field.kind}</small>
+      </button>
+      <div className="user-task-designer__field-actions" aria-label={`${label} actions`}>
+        <StudioButton variant="ghost" title="Move up" aria-label={`Move ${label} up`} disabled={disabled || index === 0} onClick={() => onMove(-1)}><MoveUp aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Move down" aria-label={`Move ${label} down`} disabled={disabled || index === count - 1} onClick={() => onMove(1)}><MoveDown aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Duplicate field" aria-label={`Duplicate ${label}`} disabled={disabled || count >= maximumFields} onClick={onDuplicate}><Copy aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Remove field" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove}><Trash2 aria-hidden="true" /></StudioButton>
+      </div>
+    </div>
+    <div className="user-task-designer__field-preview" aria-label={`${label} recipient preview`}>
+      <ContributedTaskForm form={{ fields: [row.field] }} value={{}} onChange={() => {}} readOnly errors={{}} controls={fieldControls} />
+    </div>
+  </article>;
+}
