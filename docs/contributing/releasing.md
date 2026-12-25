@@ -84,6 +84,7 @@ The environment `release` must require the owner's approval, because nothing els
     Workbench server, and follow the quickstart on a clean machine. The Essentials image has no Elsa 3 import screen:
     rewrite `website/docs/essentials/import-elsa-3.md` for the published conversion tool and
     [converted workflows](../../docker/profiles/essentials/converted-workflows.md), and delete
-    `docker/compose/docker-compose.elsa3-import.yml`.
+    `docker/compose/docker-compose.elsa3-import.yml`. Drop `--prerelease` and the Feedz source from the tool's install
+    commands.
 15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
 16. Resume previews. Main's next preview follows the released versions.

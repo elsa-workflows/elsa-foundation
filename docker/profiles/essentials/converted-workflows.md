@@ -24,9 +24,9 @@ ready.
 
 ## Load
 
-The settings are in [`converted-workflows.env`](converted-workflows.env). With [`docker-compose.yml`](docker-compose.yml),
-download that file next to it, copy the converted folder there and add an override. `files` is the address from
-[Try a preview](../../../docs/try-a-preview.md#install):
+The settings are in [`converted-workflows.env`](converted-workflows.env). With
+[`docker-compose.yml`](docker-compose.yml), download that file next to it, copy the converted folder there and add an
+override. `files` is the address from [Try a preview](../../../docs/try-a-preview.md#install):
 
 ```sh
 curl -fsSLO "$files/converted-workflows.env"
@@ -44,8 +44,8 @@ services:
 ```
 
 Then run `docker compose up --detach --wait`. The server reads the files when it starts, so after converting again,
-replace `migrated/` and run `docker compose restart server`. Without Compose, pass the same file with `--env-file` and mount the folder
-at `/app/migrated`.
+replace `migrated/` and run `docker compose restart server`. Without Compose, pass the same file with `--env-file` and
+mount the folder at `/app/migrated`.
 
 To check the deployment before you load your own workflows, mount the [sample folder](example-migrated). It publishes the
 workflow `wfdef-migrated-files-example`, which writes `Hello from the mounted Elsa 4 catalog`.

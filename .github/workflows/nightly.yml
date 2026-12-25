@@ -714,7 +714,8 @@ jobs:
         run: |
           source "$RUNNER_TEMP"/profile/*/demo.env
           python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials --timeout 300 \
-            --migration-tool "$RUNNER_TEMP/elsa-cli" --converted "$RUNNER_TEMP/converted/migrated"
+            --migration-tool "$RUNNER_TEMP/elsa-cli" --converted "$RUNNER_TEMP/converted/migrated" \
+            --converted-output "discount v1"
 
   published-image-pair:
     if: github.event_name == 'schedule' || inputs.suite == 'published-images'

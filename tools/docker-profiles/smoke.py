@@ -473,6 +473,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                     unauthenticated_status, login_status = authenticate(container, args)
                     results.update({"unauthenticatedStatus": unauthenticated_status, "loginStatus": login_status})
                     results["convertedWorkflows"] = verify_converted_workflows(request_json, migrated_directory)
+                    if args.converted_output not in docker("logs", container):
+                        raise RuntimeError(f"The converted workflows did not write '{args.converted_output}'")
                 else:
                     results.update(run_workflow(container, args))
                     results.update(verify_variant(args.variant, request_json))
@@ -823,6 +825,8 @@ def main():
                         "with it and start under the default Validate policy")
     parser.add_argument("--converted", type=Path, default=ESSENTIALS_PRESETS.parent / "example-migrated",
                         help="migrated/ folder of the Elsa 3 conversion tool to run on the PostgreSQL preset")
+    parser.add_argument("--converted-output", default="Hello from the mounted Elsa 4 catalog",
+                        help="text the --converted workflows write")
     parser.add_argument("--verify-core-resume", action="store_true", help="Verify a suspended Core workflow resumes after a SQLite restart")
     parser.add_argument("--ready-only", action="store_true", help="measure readiness without running the workflow")
     parser.add_argument("--timeout", type=int, default=120, help="maximum startup wait in seconds")
