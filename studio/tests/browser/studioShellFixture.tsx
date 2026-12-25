@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
+import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
 import { AppearancePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/AppearancePage";
 import { ActivityDuplicateEditorFixture } from "./activityDuplicateEditorFixture";
 import { ActivityAvailabilityFixture } from "./activityAvailabilityFixture";
@@ -9,7 +10,6 @@ import { WorkflowDefinitionBrowseFixture } from "./workflowDefinitionBrowseFixtu
 import { WorkflowPublishChoiceFixture } from "./workflowPublishChoiceFixture";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/settings.css";
 import "./studioShellFixture.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
@@ -39,7 +39,7 @@ function Fixture() {
     : new URLSearchParams(location.search).get("host") === "instance" ? "/workflows/instances/editor-execution" : "/workflows/definitions";
   return <ShellFrame navigation={navigation} panels={panels} path={path} title={view === "appearance" ? "Appearance" : "Workflows"}
     onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : "list")}>
-    {view === "availability" ? <ActivityAvailabilityFixture /> : view === "appearance" ? <AppearancePage /> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "publication" ? <WorkflowPublishChoiceFixture /> : view === "dialogs" ? <>
+    {view === "availability" ? <SettingsRoute path={path} navigation={[{ id: "activity-availability", label: "Activity availability", path, placement: "authoring" }]} renderSection={() => <ActivityAvailabilityFixture />} /> : view === "appearance" ? <AppearancePage /> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "publication" ? <WorkflowPublishChoiceFixture /> : view === "dialogs" ? <>
       <button onClick={() => void dialogs.confirm({ title: "Delete workflow", message: "Delete this workflow?", tone: "danger" })}>Delete workflow</button>
       <button onClick={() => void dialogs.confirm({ title: "Publish workflow", message: "Publish this workflow?" })}>Publish workflow</button>
       <button onClick={() => void dialogs.confirm({

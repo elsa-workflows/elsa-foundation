@@ -1,3 +1,13 @@
+/* A page such as Activity availability fills the window and scrolls inside itself. On a phone every page scrolls as a whole. */
+@media (min-width: 641px) {
+  .settings-pane {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    min-height: 100%;
+  }
+}
+
 .settings-mode-list { display: grid; gap: var(--studio-space-2); }
 
 .settings-mode {
