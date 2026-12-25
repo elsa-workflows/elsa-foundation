@@ -41,7 +41,7 @@ The pinned root-level domains (D1): `Elsa.Activities`, `Elsa.Agent`, `Elsa.Api`,
 
 **framework §2.18 — Elsa specialization.** `Elsa.Workflows.*` splits into two co-equal sub-domains with separate persistence: `.Design.*` designs and persists workflow definitions; `.Runtime.*` executes workflows and persists runtime state. Their packages (§E2.2.1 Design, §E2.2.2 Runtime): [elsa-worked-examples](../../docs/reference/elsa-worked-examples.md#design-and-runtime-packages).
 
-**Hard rule.** No `Elsa.Workflows.Runtime.*` project depends on `Elsa.Workflows.Design.*`. **One allow-listed exception:** `Elsa.Workflows.Runtime.JavaScript → Elsa.Workflows.Design.Core` (MD-2, 2026-07-02), held in `ArchitectureGuardTests.DeferredRuntimeDesignReferences` while JavaScript function-declaration ownership is unstable, with its follow-up in the [runtime-execution-seam program goal](../../docs/program-goals/runtime-execution-seam.md). A new exception needs the same: a guard allow-list entry plus program-goal tracking. The Design → Runtime seam itself is deferred (framework Deferred).
+**Hard rule.** No `Elsa.Workflows.Runtime.*` project depends on `Elsa.Workflows.Design.*`. An exception needs a guard allow-list entry plus program-goal tracking. The Design → Runtime seam itself is deferred (framework Deferred).
 
 **§E2.2.3 Deployment-shape gate.** The split exists so Elsa supports Design-only, Runtime-only and combined deployments. A change to it MUST preserve those shapes or amend this section.
 

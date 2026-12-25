@@ -359,13 +359,3 @@ export async function getActivityExecutionLayout(
     ? context.http.getJson<ActivityExecutionLayout>(path, { signal })
     : context.http.getJson<ActivityExecutionLayout>(path);
 }
-
-export async function listWorkflowIncidents(context: StudioEndpointContext, workflowExecutionId: string) {
-  const path = await resolveCapabilityLink(
-    context,
-    capabilityIds.runtime,
-    "workflow-incidents",
-    { workflowExecutionId });
-  const response = await context.http.getJson<{ items?: unknown[] }>(path);
-  return response.items ?? [];
-}
