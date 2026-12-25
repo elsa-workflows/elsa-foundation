@@ -34,7 +34,9 @@ internal sealed class WorkflowDesignExceptionTranslator : IEndpointExceptionTran
             WorkflowPromotionOperationConflictException or
             WorkflowDraftChangedException or
             WorkflowTemplateConflictException or
-            WorkflowDefinitionNotSoftDeletedException or WorkflowLibraryConflictException =>
+            WorkflowDefinitionNotSoftDeletedException or
+            WorkflowDefinitionStillPublishedException or
+            WorkflowLibraryConflictException =>
             EndpointProblem.General(StatusCodes.Status409Conflict, exception.Message),
         Templates.WorkflowTemplatesUnavailableException => EndpointProblem.General(StatusCodes.Status501NotImplemented, exception.Message),
         PermanentDeletionUnavailableException => EndpointProblem.General(StatusCodes.Status501NotImplemented, exception.Message),
