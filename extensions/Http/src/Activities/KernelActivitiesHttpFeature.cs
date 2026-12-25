@@ -175,8 +175,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 context.RequestServices.GetRequiredService<HttpWorkflowRequestHandler>().HandleAsync(context, requestBasePath))
             .WithOwner(FeatureName)
             .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
-            // Holds for standalone triggers and Test Runs too: their middleware runs after routing, with this endpoint selected.
-            .DisableCookieRedirect()
             .AllowPublic("workflow HTTP endpoints", "Starts or resumes a published workflow on its configured HTTP route and returns its response.");
     }
 

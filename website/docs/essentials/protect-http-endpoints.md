@@ -38,7 +38,7 @@ curl -X POST https://elsa.example.com/workflows/http/orders \
 
 A refused request starts nothing, resumes nothing, and its body is not read.
 
-A browser that signed in with a cookie gets the same answers. ASP.NET Core does not redirect it to a sign-in or access-denied page.
+A browser that signs in with a cookie gets the same answers and no redirect to a page. The exception is a host of your own that challenges callers with OpenID Connect: that sends a caller who is not signed in to the identity provider.
 
 Send the token in the `Authorization` header. Elsa leaves that header out of the request that the workflow receives and the run history shows. It does not do that for a token in the query string.
 

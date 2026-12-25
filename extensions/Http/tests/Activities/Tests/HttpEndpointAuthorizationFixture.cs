@@ -15,6 +15,8 @@ internal static class HttpEndpointAuthorizationFixture
     internal const string RoleHeader = "X-Test-Role";
     internal const string ClerksPolicy = "clerks";
     internal const string UnknownSchemePolicy = "unknown-scheme";
+    internal const string CookieClerksPolicy = "cookie-clerks";
+    internal const string CookieScheme = "cookie";
 
     internal static HttpEndpointAuthorization Create() => Services().BuildServiceProvider().GetRequiredService<HttpEndpointAuthorization>();
 
@@ -26,14 +28,18 @@ internal static class HttpEndpointAuthorizationFixture
         {
             options.AddPolicy(ClerksPolicy, policy => policy.RequireRole("clerk"));
             options.AddPolicy(UnknownSchemePolicy, policy => policy.AddAuthenticationSchemes("unknown").RequireAuthenticatedUser());
+            options.AddPolicy(CookieClerksPolicy, policy => policy.AddAuthenticationSchemes(CookieScheme).RequireRole("clerk"));
             // A policy without RequireAuthenticatedUser lets an anonymous caller in, unless the endpoint itself asks for one.
             options.AddPolicy("anyone", policy => policy.RequireAssertion(_ => true));
         });
-        var authentication = services.AddAuthentication();
-        if (canSignIn) authentication.AddScheme<AuthenticationSchemeOptions, RoleHeaderHandler>("role-header", null);
+        if (canSignIn)
+            services.AddAuthentication("role-header").AddScheme<AuthenticationSchemeOptions, RoleHeaderHandler>("role-header", null).AddCookie(CookieScheme);
+        else services.AddAuthentication();
         services.AddSingleton<HttpEndpointAuthorization>();
         return services;
     }
+
+    internal static ClaimsPrincipal Caller(string role, string scheme) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], scheme));
 
     private sealed class RoleHeaderHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
@@ -41,8 +47,7 @@ internal static class HttpEndpointAuthorizationFixture
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             if (Request.Headers[RoleHeader].ToString() is not { Length: > 0 } role) return Task.FromResult(AuthenticateResult.NoResult());
-            var caller = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], Scheme.Name));
-            return Task.FromResult(AuthenticateResult.Success(new(caller, Scheme.Name)));
+            return Task.FromResult(AuthenticateResult.Success(new(Caller(role, Scheme.Name), Scheme.Name)));
         }
     }
 }

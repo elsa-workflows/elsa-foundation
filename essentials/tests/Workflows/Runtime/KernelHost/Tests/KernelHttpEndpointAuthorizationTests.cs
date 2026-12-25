@@ -11,10 +11,8 @@ using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -95,20 +93,6 @@ public sealed class KernelHttpEndpointAuthorizationTests
         Assert.Equal(HttpStatusCode.Accepted, await restarted.PostAsync("status", role: null));
     }
 
-    [Fact]
-    public async Task A_browser_that_signed_in_with_a_cookie_gets_an_answer_and_not_a_redirect()
-    {
-        await using var stores = await KernelTestStores.CreateAsync(postgres: false, CancellationToken.None);
-        await using var host = await Host.StartAsync(stores, Clerks, CookieAuthenticationDefaults.AuthenticationScheme);
-        await host.PublishAsync(Workflow("order", "order", Endpoint("start", "orders", starts: true, Literal("Policy", Clerks, "String"))));
-
-        Assert.Equal(HttpStatusCode.Unauthorized, await host.PostAsync("orders", role: null));
-        await host.SignInAsync("guest");
-        Assert.Equal(HttpStatusCode.Forbidden, await host.PostAsync("orders", role: null));
-        await host.SignInAsync("clerk");
-        Assert.Equal(HttpStatusCode.Accepted, await host.PostAsync("orders", role: null));
-    }
-
     private static WorkflowExecutable Workflow(string artifact, string definition, params ExecutableNode[] activities) =>
         ExecutableOf(artifact, definition, Sequence("sequence", activities));
 
@@ -123,16 +107,15 @@ public sealed class KernelHttpEndpointAuthorizationTests
         private const string BasePath = "/workflows/http/";
         private readonly CancellationTokenSource _deadline = new(TimeSpan.FromSeconds(60));
         private readonly WebApplication _app;
-        private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false });
+        private readonly HttpClient _client = new();
 
-        private Host(KernelTestStores stores, string policy, string scheme)
+        private Host(KernelTestStores stores, string policy)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
             var services = builder.Services;
-            services.AddAuthentication(scheme).AddCookie()
-                .AddScheme<AuthenticationSchemeOptions, RoleHeaderAuthentication>(nameof(RoleHeaderAuthentication), null);
+            services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, RoleHeaderAuthentication>(nameof(RoleHeaderAuthentication), null);
             services.AddAuthorization(options => options.AddPolicy(policy, rule => rule.RequireRole("clerk")));
             services.AddSingleton(new ShellSettings { Id = new ShellId("test") });
             KernelRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
@@ -149,15 +132,14 @@ public sealed class KernelHttpEndpointAuthorizationTests
             kernel.PostConfigureServices(services);
             _app = builder.Build();
             _app.UseAuthentication();
-            _app.MapPost("/sign-in/{role}", (string role) => Results.SignIn(Caller(role, scheme), authenticationScheme: scheme));
             http.MapEndpoints(_app, _app.Environment);
         }
 
         private KernelShellRuntime Shell => _app.Services.GetRequiredService<KernelShellRuntime>();
 
-        internal static async Task<Host> StartAsync(KernelTestStores stores, string policy, string scheme = nameof(RoleHeaderAuthentication))
+        internal static async Task<Host> StartAsync(KernelTestStores stores, string policy)
         {
-            var host = new Host(stores, policy, scheme);
+            var host = new Host(stores, policy);
             await using (var scope = await host.OpenScopeAsync())
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host._deadline.Token);
             await host.Shell.PreparePublicationsAsync(host._deadline.Token);
@@ -185,12 +167,6 @@ public sealed class KernelHttpEndpointAuthorizationTests
                 .FindAsync(id.DefinitionId, KernelServing.DefaultSlotName, _deadline.Token);
             return await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(workflow, source,
                 KernelServing.DefaultSlotName, "publish-" + id.ArtifactId, WorkflowActivationSource.Publishing, slot?.Revision ?? 0), _deadline.Token);
-        }
-
-        internal async Task SignInAsync(string role)
-        {
-            using var response = await _client.PostAsync("/sign-in/" + role, content: null, _deadline.Token);
-            response.EnsureSuccessStatusCode();
         }
 
         internal async Task<HttpStatusCode> PostAsync(string path, string? role)
@@ -240,9 +216,8 @@ public sealed class KernelHttpEndpointAuthorizationTests
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             if (Request.Headers[Header].ToString() is not { Length: > 0 } role) return Task.FromResult(AuthenticateResult.NoResult());
-            return Task.FromResult(AuthenticateResult.Success(new(Caller(role, Scheme.Name), Scheme.Name)));
+            var caller = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], Scheme.Name));
+            return Task.FromResult(AuthenticateResult.Success(new(caller, Scheme.Name)));
         }
     }
-
-    private static ClaimsPrincipal Caller(string role, string scheme) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], scheme));
 }
