@@ -46,6 +46,7 @@ class UnusedTypeTests(unittest.TestCase):
         head = tree(**{
             "SampleFeature": "public sealed class SampleFeature : FeatureBase;\n",
             "GetOrderHandler": "internal sealed class GetOrderHandler : IRequestHandler<GetOrder, Order>;\n",
+            "PlaceOrderHandler": "internal sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder>;\n",
             "Orders": "[Table]\ninternal sealed class Orders;\n",
             "IHook": "public interface IHook\n{\n}\n",
             f"{ROOT}EXTENSION_POINTS.md": "Implement `IHook`.\n"})
