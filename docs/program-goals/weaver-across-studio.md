@@ -161,9 +161,9 @@ External effects retain their declared idempotency limits.
 
 Run alongside active programs, displace none and reactivate no parked backlog. Coordinate shared
 Studio paths with [Expressions #2310](studio-expression-developer-experience.md),
-[Compensation #3035](native-compensation.md) and [Unified Execution #2892](unified-execution.md).
-Consume delivered [Hosting #3340](studio-hosting-package-reuse.md) and
-[Unified Workspace #3392](unified-workflow-workspace.md) seams. Runtime agent composition and its
+[Compensation #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) and [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md).
+Consume delivered [Hosting #3340](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/studio-hosting-package-reuse.md) and
+[Unified Workspace #3392](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-workflow-workspace.md) seams. Runtime agent composition and its
 recovery semantics remain owned by #2892; this Program owns the Studio-wide assistant integration.
 Releases, deployments, provider purchases and publisher activation are outside scope.
 

@@ -13,10 +13,6 @@ for provider selection, registration conflicts and how to check the running shel
 A later unkeyed `ISecretRepository` registration can override it without warning. Once all services
 are registered, verify that `ISecretRepository` resolves to `EfSecretRepository` in a shell scope.
 
-Inject `ISecretRepository` and call `ListPageAsync` through the inherited `IPagedSecretRepository`
-contract. Use the same EF instance as `IRevisionAwareSecretRepository` for revision checks.
-EF registers neither interface separately.
-
 ## Shell feature
 
 - **`SecretsEntityFrameworkCoreFeature`**: host-selected provider (`Sqlite` / `SqlServer` / `PostgreSql` / `MySql`), connection string or named connection, schema and pooling. The host must reference the matching EF provider engine; this package does not. The migrate policy is **not** a setting here: it is the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`. The former Secrets-only `MigratePolicy` setting is gone (ADR 0076 D8, ADR 0080 D4); a shell that still sets it has the value ignored.

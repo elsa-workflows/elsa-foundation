@@ -98,7 +98,7 @@ public sealed class ReconcilerBatchEquivalenceTests
         var ex = await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(
             () => InMemoryReconcilerHarness.BuildReconciler(
                     store,
-                    Source(Model("first", "Acme.Greet"), Model("second", "Acme.Greet")))
+                    Source(Model("same", "Acme.Greet"), Model("same", "Acme.Greet", descriptorAlias: "String")))
                 .Reconcile(CancellationToken.None));
 
         Assert.Equal("1.0.0", ex.PersistedVersion);
@@ -206,7 +206,7 @@ public sealed class ReconcilerBatchEquivalenceTests
     private static IActivityReconciliationSource Source(params ActivityVersionReconciliationModel[] models) =>
         new InMemoryReconcilerHarness.InMemorySource("stub", "CLR", models);
 
-    private static ActivityVersionReconciliationModel Model(string description, string activityTypeKey, string version = "1.0.0") =>
+    private static ActivityVersionReconciliationModel Model(string description, string activityTypeKey, string version = "1.0.0", string descriptorAlias = "Object") =>
         new(
             Id: null,
             Version: version,
@@ -218,7 +218,7 @@ public sealed class ReconcilerBatchEquivalenceTests
             ProviderSchemaVersion: "1",
             ConsumerKey: "elsa.clr-activity",
             ConsumerSchemaVersion: "1",
-            Descriptor: new ClrActivityDescriptor("Object"),
+            Descriptor: new ClrActivityDescriptor(descriptorAlias),
             Inputs: [],
             Outputs: [],
             DesignFacets: []);

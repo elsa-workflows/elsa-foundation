@@ -28,7 +28,9 @@ public sealed class PublishRefusals
         _versionIds.Clear();
     }
 
-    public bool Refuses(string versionId) => _all || _versionIds.ContainsKey(versionId);
+    // A publish names its version id only as the end of its idempotency key.
+    public bool Refuses(ReusableActivityImportPublishRequest request) =>
+        _all || _versionIds.Keys.Any(id => request.IdempotencyKey.EndsWith(":" + id, StringComparison.Ordinal));
 
     /// <summary>The idempotency key of every publish request the seam saw, in order (spec 235 research R-4).</summary>
     public ConcurrentQueue<string> IdempotencyKeys { get; } = new();
@@ -58,7 +60,7 @@ public sealed class Elsa3ImportPublishSeamFeature : IShellFeature
         }
 
         private ValueTask<ReusableActivityImportPublishOutcome> Decide(ReusableActivityImportPublishRequest request, CancellationToken cancellationToken) =>
-            refusals.Refuses(request.RequestedVersionId)
+            refusals.Refuses(request)
                 ? ValueTask.FromResult(ReusableActivityImportPublishOutcome.Refused(PublishRefusals.Code,
                 [
                     new(PublishRefusals.Code, ActivityDiagnosticSeverity.Error, "The test seam refuses this version.",

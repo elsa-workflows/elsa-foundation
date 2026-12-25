@@ -211,10 +211,13 @@ public sealed class Elsa3LiteralConversionTests
     }
 
     [Fact]
-    public async Task The_input_of_a_registered_activity_converts_by_its_own_JSON_contract()
+    public async Task The_input_of_a_registered_activity_converts_by_the_JSON_contract_of_the_chosen_version()
     {
-        static void Register(IServiceCollection services) =>
+        static void Register(IServiceCollection services)
+        {
+            Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<EarlierJsonOrderActivity>(services);
             Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<RegisteredJsonOrderActivity>(services);
+        }
         var typed = Parse("{\"typeName\":\"" + typeof(JsonImportOrder).FullName + "\",\"expression\":{\"type\":\"Object\",\"value\":{\"ORDER_ID\":\"one\"}}}");
         await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(Register), configure: Register);
         provider.GetRequiredService<IWellKnownTypeRegistry>().RegisterType(typeof(JsonImportOrder), TypeAliasConvention.CanonicalAlias(typeof(JsonImportOrder)));
@@ -417,6 +420,16 @@ public sealed class JsonOrderImportActivity : ReplacingTestActivity
 }
 
 [Elsa.Activities.Activity("Acme.RegisteredJsonOrder"), Elsa.Activities.Version("1.0.0")]
+public sealed class EarlierJsonOrderActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+{
+    [Elsa.Activities.ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["earlier_id=Id"])]
+    public JsonImportOrder? Payload { get; set; }
+
+    protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+        throw new NotSupportedException();
+}
+
+[Elsa.Activities.Activity("Acme.RegisteredJsonOrder"), Elsa.Activities.Version("2.0.0")]
 public sealed class RegisteredJsonOrderActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
 {
     [Elsa.Activities.ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["order_id=Id"])]

@@ -1,14 +1,7 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.While.Activities;
 
@@ -47,44 +40,33 @@ namespace Elsa.Activities.While.Activities;
 /// immediately.
 /// </para>
 /// </remarks>
-[Contracts.RepeatableCompositeInputs(onBodyCompleted: true)]
-[Activity(TypeKey, Icon = Icon)]
+[RepeatableCompositeInputs(onBodyCompleted: true)]
+[Activity("Elsa.While", Icon = "Repeat")]
 [ActivityStructure("elsa.while.structure", "1.0.0")]
 [ActivityChildSlot("While.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class While : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class While : CompositeActivity, ICompositePublicationValidation
 {
-    private const string TypeKey = "Elsa.While";
-    private const string Icon = "Repeat";
-
     public const string BodySlotName = "While.Body";
     public const string StructureKind = "elsa.while.structure";
     public const string StructureSchemaVersion = "1.0.0";
 
     /// <summary>The boolean condition evaluated before each pass; the body runs while it holds.</summary>
-    [ActivityInput(Key = nameof(Condition))]
+    [ActivityInput]
     public bool Condition { get; set; }
 
-    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<While>(
-        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
-        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
-        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
+    public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
 
-    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
-        throw new InvalidOperationException("While must be invoked through its structural callbacks.");
-
-    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
-
-    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+    void ICompositePublicationValidation.ValidatePublication(CompositePublication publication) =>
         RegisteredLoop.ValidateBody(publication, nameof(While), BodySlotName);
 
-    public override void Execute(Contracts.CompositeContext context)
+    public override void Execute(CompositeContext context)
     {
         if (!RegisteredLoop.Read(context, nameof(Condition), false)) context.Complete();
         else RegisteredLoop.ScheduleConditional(context, null, BodySlotName);
     }
 
-    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var pass = context.GetState<RegisteredLoop.LoopPass>();
         if (pass?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(pass.Iteration) || RegisteredLoop.Stop(context, child)) return;
@@ -92,9 +74,9 @@ public sealed class While : Contracts.CompositeActivity, Contracts.ICompositePub
         else context.Complete();
     }
 
-    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child) =>
+    public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child) =>
         RegisteredLoop.PrepareConditionalRetry(state, child);
 
-    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move) =>
+    public override StructureMigration MigrateStructure(StructureMove move) =>
         RegisteredLoop.KeepBody(move) ?? base.MigrateStructure(move);
 }

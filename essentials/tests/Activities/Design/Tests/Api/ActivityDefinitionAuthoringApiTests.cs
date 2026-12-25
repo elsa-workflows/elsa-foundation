@@ -50,6 +50,7 @@ public sealed class ActivityDefinitionAuthoringApiTests
         { "Drafts.Diff", "POST", "design/activities/drafts/{draftId}/diff" },
         { "Versions.Diff", "GET", "design/activities/versions/{fromVersionId}/diff/{toVersionId}" },
         { "Versions.Dependencies", "GET", "design/activities/versions/{versionId}/dependencies" },
+        { "Versions.Export", "GET", "design/activities/versions/{versionId}/export" },
         { "Versions.Get", "GET", "design/activities/versions/{versionId}" },
         { "Versions.Retire", "POST", "design/activities/versions/{versionId}/retire" },
         { "Versions.Restore", "POST", "design/activities/versions/{versionId}/restore" },

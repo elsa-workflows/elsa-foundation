@@ -139,16 +139,15 @@ public sealed class SecretsPersistenceHostJourneyTests
     private static async Task AssertRevisionConflictAsync(IServiceProvider services)
     {
         var repository = services.GetRequiredService<ISecretRepository>();
-        var revisions = Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
-        var current = await revisions.FindWithRevisionAsync(SecretsHostCatalog.TenantId, SecretName);
+        var current = await repository.FindWithRevisionAsync(SecretsHostCatalog.TenantId, SecretName);
         Assert.NotNull(current);
 
         current.Secret.Description = "OCC winner";
-        var saved = await revisions.SaveWithRevisionAsync(current.Secret, current.Revision);
+        var saved = await repository.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
 
         current.Secret.Description = "stale overwrite";
-        var stale = await revisions.SaveWithRevisionAsync(current.Secret, current.Revision);
+        var stale = await repository.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
 
         var persisted = await repository.FindAsync(SecretsHostCatalog.TenantId, SecretName.ToLowerInvariant());
@@ -160,7 +159,7 @@ public sealed class SecretsPersistenceHostJourneyTests
     {
         var repository = services.GetRequiredService<ISecretRepository>();
         var identity = LongNonAsciiIdentity();
-        await repository.SaveAsync(new Secret
+        await repository.TryAddAsync(new Secret
         {
             TenantId = SecretsHostCatalog.TenantId,
             Name = IdentitySecretName,

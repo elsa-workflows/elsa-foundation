@@ -828,7 +828,7 @@ FC-C4 retain their separate acceptance cases.
 - **The Worker refactor** (PARTITIONS.md, decision 5): range ownership of the 1,024 virtual partitions, with a journal
   per virtual partition, is release 1's first milestone (K1), right after design approval and before product wiring.
   It is kernel behaviour, so two reviews.
-- **Unified Execution** [#2892](unified-execution.md) was closed on 14 November, superseded by the kernel; no
+- **Unified Execution** [#2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md) was closed on 14 November, superseded by the kernel; no
   decision was needed.
 
 ## Retirement (proposed)

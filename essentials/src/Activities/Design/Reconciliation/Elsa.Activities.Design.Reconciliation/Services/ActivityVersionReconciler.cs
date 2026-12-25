@@ -28,6 +28,7 @@ namespace Elsa.Activities.Design.Reconciliation.Services;
 /// 2. If no parent exists, persist a fresh Definition + Version with immutable provenance.
 ///    The version carries an immutable <see cref="ActivityDefinitionVersion.ReconcilliationHash"/>
 ///    computed from its content.
+///    A parent that is edited in Studio on this host takes no version from a source: the candidate is refused and recorded.
 /// 3. If the parent exists but the specific Version number does not, append the Version
 ///    with immutable provenance (including ProvisioningHash).
 /// 4. If <c>(DefinitionId, Version)</c> is already persisted, compute the incoming hash
@@ -61,6 +62,7 @@ public sealed class ActivityVersionReconciler(
     IOptions<ActivityVersionReconcilerOptions> options,
     IActivityDefinitionStore definitionStore,
     IActivityDefinitionVersionStore versionStore,
+    IActivityDefinitionAuthoringStore authoringStore,
     IAddActivityDefinitionCommand addNewDefinitionCommand,
     IAddActivityDefinitionVersionCommand addVersionCommand,
     IRefreshActivityDefinitionVersionCommand refreshVersionCommand,
@@ -81,7 +83,7 @@ public sealed class ActivityVersionReconciler(
 
         var (definitionIndex, versionIndex) = await Prefetch(@event.Versions, cancellationToken);
 
-        var pass = new SourcePublicationPass();
+        var pass = new SourcePublicationPass(await FindStudioOwnedDefinitionsAsync(definitionIndex.Ids, cancellationToken));
         try
         {
             foreach (var version in @event.Versions)
@@ -164,6 +166,15 @@ public sealed class ActivityVersionReconciler(
         return (definitionIndex, versionIndex);
     }
 
+    private async Task<HashSet<string>> FindStudioOwnedDefinitionsAsync(IEnumerable<string> definitionIds, CancellationToken cancellationToken)
+    {
+        var ids = definitionIds.ToArray();
+        if (ids.Length == 0)
+            return [];
+        var states = await authoringStore.ListAsync(ids, cancellationToken);
+        return states.Where(state => state.ContentAuthority.Kind == ActivityContentAuthorityKind.Design).Select(state => state.DefinitionId).ToHashSet(StringComparer.Ordinal);
+    }
+
     private async Task ReconcileVersion(
         IActivityDefinitionVersion incomingVersion,
         DefinitionIndex definitionIndex,
@@ -201,6 +212,17 @@ public sealed class ActivityVersionReconciler(
             // observes it exactly as a per-candidate re-read would (the same-new-definition-twice case).
             definitionIndex.Add(newDefinition);
             versionIndex.Add(newVersion);
+            return;
+        }
+
+        if (pass.StudioOwnedDefinitions.Contains(definition.Id))
+        {
+            pass.Refusals[incomingVersion.Id] = new(definition, ActivityDefinitionVersion.From(incomingVersion, definition.Id), [new(
+                "activity.source.owned-by-studio",
+                ActivityDiagnosticSeverity.Error,
+                $"'{definition.ActivityTypeKey}' is edited in Studio on this host, so version {incomingVersion.Version} from source '{incomingVersion.SourceId}' is not imported. The host keeps its own versions.",
+                new("ActivitySourceVersion", incomingVersion.Id, definition.Id, Revision: 0),
+                Remediation: "Change and publish the activity in Studio, or remove it from the source.")]);
             return;
         }
 
@@ -385,8 +407,9 @@ public sealed class ActivityVersionReconciler(
     }
 
     /// <summary>The source-owned publications of one pass: those refused so far, to retry, and each refused version's latest refusal.</summary>
-    private sealed class SourcePublicationPass
+    private sealed class SourcePublicationPass(IReadOnlySet<string> studioOwnedDefinitions)
     {
+        public IReadOnlySet<string> StudioOwnedDefinitions { get; } = studioOwnedDefinitions;
         public List<PendingSourcePublication> Retries { get; } = [];
         public Dictionary<string, SourceRefusal> Refusals { get; } = new(StringComparer.Ordinal);
     }

@@ -15,7 +15,7 @@ out-of-process worker, the `[EfModule]` descriptor, and the two-gate activation 
 implemented in slices 1 to 10 of issue #1861, merged 2026-09-20 and 2026-09-21; the optional slice 11
 stays open.
 
-The original decision belonged to none/free-flow. [EF Core Persistence](../program-goals/ef-core-persistence.md)
+The original decision belonged to none/free-flow. [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md)
 was complete as of 2026-09-16 and is not reopened here. The 2026-09-23 resource-verification extension
 belongs to [Runtime Composition & Configuration](../program-goals/feature-composition-readiness.md),
 the program that subsequently expanded the former Feature Composition Readiness bucket, through

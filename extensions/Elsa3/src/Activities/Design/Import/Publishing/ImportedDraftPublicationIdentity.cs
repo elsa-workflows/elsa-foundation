@@ -7,10 +7,10 @@ namespace Elsa3.Activities.Design.Import.Publishing;
 
 internal sealed class ImportedDraftPublicationIdentity(IReusableActivityImportOperationStore store, IActivityDefinitionDraftStore drafts) : IActivityDraftPublicationIdentity
 {
-    public ValueTask<(string VersionId, string Version)?> FindReservationAsync(string draftId, CancellationToken cancellationToken) =>
+    public ValueTask<string?> FindReservedVersionAsync(string draftId, CancellationToken cancellationToken) =>
         draftId.StartsWith("elsa3-activity-draft-", StringComparison.Ordinal) && store is IImportedActivityDraftReservations reservations
-            ? reservations.FindReservationAsync(draftId, cancellationToken)
-            : ValueTask.FromResult<(string, string)?>(null);
+            ? reservations.FindReservedVersionAsync(draftId, cancellationToken)
+            : ValueTask.FromResult<string?>(null);
 
     public async ValueTask<(string DraftId, string Version)?> FindPrecedingReservationAsync(
         ActivityDefinitionDraft draft, string version, string? publishedHeadVersion, CancellationToken cancellationToken)

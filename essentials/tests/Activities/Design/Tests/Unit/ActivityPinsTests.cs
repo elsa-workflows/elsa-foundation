@@ -76,6 +76,17 @@ public sealed class ActivityPinsTests
     }
 
     /// <summary>The catalog holds no row for such an activity, so a pin must not move to it.</summary>
+    [Theory]
+    [InlineData("Acme.B@4.2.0", true)]
+    [InlineData("Acme.B@4.3.0", false)]
+    public void Pins_are_compared_by_their_place_and_not_by_the_order_of_the_members(string pinned, bool met)
+    {
+        var json = JsonElement.Parse("""{"else":{"activityVersionId":"PINNED"},"then":{"activityVersionId":"Acme.A@4.0.0"}}""".Replace("PINNED", pinned));
+        var stored = JsonElement.Parse("""{"then":{"activityVersionId":"Acme.A@4.0.0"},"else":{"activityVersionId":"Acme.B@4.2.0"}}""");
+
+        Assert.Equal(met, ActivityPins.AreMetBy(json, stored));
+    }
+
     [Fact]
     public void An_activity_the_catalog_leaves_out_is_not_used()
     {

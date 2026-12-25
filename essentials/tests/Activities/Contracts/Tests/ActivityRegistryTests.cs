@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -51,6 +52,42 @@ public sealed class ActivityRegistryTests
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Activities.Invoice", "1.0.0")]));
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0")]));
         Assert.Throws<ArgumentException>(() => new ActivityRegistry([Register("Acme.Invoice", "1.0.0"), Register("Acme.Invoice", "1.0.0+build")]));
+    }
+
+    [Theory]
+    [InlineData(true, true, null)]
+    [InlineData(true, false, "No timers.")]
+    [InlineData(false, true, "Invoice sequence is missing.")]
+    public void A_host_refusal_and_a_missing_capability_both_refuse_the_activity(bool sequence, bool timers, string? expected)
+    {
+        var services = new ServiceCollection();
+        services.AddActivity<Invoice>(activity =>
+        {
+            activity.UnavailableWhen(_ => sequence ? null : "Invoice sequence is missing.");
+            activity.UnavailableWithout(host => host.Timers, "No timers.");
+        });
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All);
+
+        Assert.Equal(expected, registration.UnavailableFor(new(Timers: timers)));
+    }
+
+    [Fact]
+    public void A_composite_declares_its_result_like_any_activity()
+    {
+        var services = new ServiceCollection();
+        services.AddActivity<Invoice>();
+        services.AddActivity<InvoiceBatch>();
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
+
+        var batch = registry.Find("Acme.InvoiceBatch", "1.0.0")!.Descriptor;
+
+        Assert.Equal(registry.Find("Acme.Invoice", "1.2.0")!.Descriptor.Result, batch.Result);
+        Assert.Equal("number", Assert.Single(batch.Outputs).Key);
     }
 
     [Fact]
@@ -164,6 +201,13 @@ public sealed class ActivityRegistryTests
     }
 
     private sealed class UndeclaredInvoice(InvoiceSequence sequence) : Invoice(sequence);
+
+    [Activity("Acme.InvoiceBatch"), Version("1.0.0")]
+    private sealed class InvoiceBatch : CompositeActivity<InvoiceResult>
+    {
+        public override void Execute(CompositeContext context) => context.Complete(result: JsonSerializer.SerializeToElement(new InvoiceResult(1)));
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) { }
+    }
 
     private sealed record InvoiceResult([property: Output(Key = "number")] int Number);
 }

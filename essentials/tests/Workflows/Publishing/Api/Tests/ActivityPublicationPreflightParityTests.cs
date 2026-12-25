@@ -39,6 +39,7 @@ public sealed class ActivityPublicationPreflightParityTests
         VersionTaken,
         VersionBelowRequiredBump,
         FirstVersionBelowOne,
+        VersionIdTooLong,
         ValidationErrors,
         ValidationRefusedWithoutErrors,
         CompilationFailed,
@@ -51,6 +52,7 @@ public sealed class ActivityPublicationPreflightParityTests
     [InlineData(Candidate.VersionTaken, ActivityErrorCodes.VersionConflict)]
     [InlineData(Candidate.VersionBelowRequiredBump, ActivityErrorCodes.PublicationInvalid)]
     [InlineData(Candidate.FirstVersionBelowOne, ActivityErrorCodes.PublicationInvalid)]
+    [InlineData(Candidate.VersionIdTooLong, ActivityErrorCodes.PublicationInvalid)]
     [InlineData(Candidate.ValidationErrors, ActivityErrorCodes.PublicationInvalid)]
     [InlineData(Candidate.ValidationRefusedWithoutErrors, ActivityErrorCodes.PublicationInvalid)]
     [InlineData(Candidate.CompilationFailed, ActivityErrorCodes.PublicationInvalid)]
@@ -124,6 +126,7 @@ public sealed class ActivityPublicationPreflightParityTests
                 Candidate.VersionTaken => "1.0.1",
                 Candidate.VersionBelowRequiredBump => "1.1.0",
                 Candidate.FirstVersionBelowOne => "0.9.0",
+                Candidate.VersionIdTooLong => $"1.0.0-{new string('a', 128)}",
                 _ => "1.0.0"
             };
 
@@ -228,12 +231,12 @@ public sealed class ActivityPublicationPreflightParityTests
             }
         }
 
-        /// <summary>Preflights, then publishes with the issued token, naming the version id the commit must use.</summary>
-        public async Task<ActivityPublicationReceipt> PublishReviewedAsync(string? requestedVersionId, string idempotencyKey)
+        /// <summary>Preflights, then publishes with the issued token.</summary>
+        public async Task<ActivityPublicationReceipt> PublishReviewedAsync(string idempotencyKey)
         {
             var reviewToken = (await _publisher.PreflightAsync(new(DraftId, Revision, _headVersionId) { Version = _version })).ReviewToken;
             return await _publisher.PublishReviewedAsync(
-                new(DraftId, Revision, _headVersionId, _version, reviewToken, idempotencyKey, requestedVersionId));
+                new(DraftId, Revision, _headVersionId, _version, reviewToken, idempotencyKey));
         }
 
         private static ActivityProviderManifest Provider() => new("test.provider", "1", JsonSerializer.SerializeToElement(new { }));

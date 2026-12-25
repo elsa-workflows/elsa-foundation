@@ -250,7 +250,7 @@ public sealed class MemberReadPublicationTests
             if (externalResult)
                 producerVersion.Outputs = [new("Address", "Address", new TypeReference("Object"), ExternalStorageProfile, "Address", null, IsNullable: false)];
             var catalog = new Catalog([
-                Version(typeof(SequenceActivity), "sequence-version"),
+                RegisteredSequence(),
                 Version(typeof(FlowchartActivity), "flowchart-version"),
                 producerVersion,
                 Version(typeof(MemberReader), "reader-version",
@@ -272,7 +272,7 @@ public sealed class MemberReadPublicationTests
             _scope = _provider.CreateScope();
             var structures = _scope.ServiceProvider.GetRequiredService<IActivityStructureService>();
             var analyzer = _scope.ServiceProvider.GetRequiredService<IActivityDataSelectionAnalyzer>();
-            var registry = ClrConstruction.RegistryFor([typeof(SequenceActivity), typeof(FlowchartActivity), typeof(AddressProducer), typeof(MemberReader), .. extraVersions.Select(extra => extra.Type)]);
+            var registry = ClrConstruction.RegistryFor([typeof(FlowchartActivity), typeof(AddressProducer), typeof(MemberReader), .. extraVersions.Select(extra => extra.Type)]);
             // A host seeds these aliases at startup (SeedWellKnownTypesStartupTask); an alias the registry does not know
             // resolves to object, so a declared String[] would compile as object[].
             registry.RegisterType(typeof(string), "String");
@@ -285,9 +285,23 @@ public sealed class MemberReadPublicationTests
             _compiler = new(analyzer, unused, catalog, unused, unused, unused,
                 new ActivityTemplatePlacer(unused, unused, unused, new Sha256ActivityPlacementHasher(), structures, inputs, outputs),
                 inputs, outputs, new WorkflowExecutableHasher(), new ActivityTreeProjector(structures),
-                new ExecutableNodeCompiler(structures, registry, inputs, outputs, null, null,
+                new ExecutableNodeCompiler(structures, registry, inputs, outputs, null,
                     _scope.ServiceProvider.GetRequiredService<Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver>(),
                     _scope.ServiceProvider.GetRequiredService<Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer>()));
+        }
+
+        private static ActivityDefinitionVersion RegisteredSequence()
+        {
+            using var module = new ServiceCollection().AddActivity<SequenceActivity>().BuildServiceProvider();
+            var descriptor = module.GetRequiredService<Elsa.Activities.ActivityRegistration>().Descriptor;
+            return new(descriptor.Version, "definition:sequence-version")
+            {
+                Id = "sequence-version",
+                Definition = new ActivityDefinition { Id = "definition:sequence-version", ActivityTypeKey = descriptor.Type, Category = "Test" },
+                ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer, ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+                ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer, ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+                DescriptorPayload = JsonSerializer.SerializeToElement(descriptor, Web), Inputs = []
+            };
         }
 
         public ValueTask<WorkflowExecutable> Compile(ActivityNode root, VariableDefinition[]? variables = null, InputDefinition[]? inputs = null, WorkflowStrategyOptions? strategies = null) => _compiler.CompileAsync(
