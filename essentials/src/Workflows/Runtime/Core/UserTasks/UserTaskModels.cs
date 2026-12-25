@@ -2,7 +2,6 @@ using Elsa.Activities;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.UserTasks;
 
@@ -62,7 +61,7 @@ public sealed record UserTaskRecord(string Id, string TenantId, string WorkflowE
     string ExecutableNodeId, string OperationKey, string Title, string? Description, string? AssigneeId, string? GroupId,
     string? ClaimantId, IReadOnlyList<string> Actions, IReadOnlyList<string> OptionalFormActions,
     UserTaskForm? Form, JsonElement Prefill, UserTaskStatus Status, long Revision, DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt, IReadOnlyList<UserTaskHistory> History, StimulusResumeRecipient? Recipient = null,
+    DateTimeOffset UpdatedAt, IReadOnlyList<UserTaskHistory> History,
     UserTaskDecision? Decision = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

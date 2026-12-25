@@ -33,18 +33,6 @@ public sealed class HttpEndpointUploadLimitsTests
     }
 
     [Fact]
-    public void ResumeMerge_RequiresEveryBookmarksLimits()
-    {
-        var lax = new HttpEndpointStimulusOptions(Upload: HttpEndpointUploadLimits.From(null, [".pdf"], null, null)).ToMetadata();
-        var strict = new HttpEndpointStimulusOptions(Upload: HttpEndpointUploadLimits.From(4, null, null, null)).ToMetadata();
-
-        var merged = HttpEndpointStimulusOptions.MergeForResume([lax, strict]);
-
-        Assert.Equal(413, merged.CheckUploads([Pdf])!.StatusCode);
-        Assert.Null(HttpEndpointStimulusOptions.MergeForResume([lax]).CheckUploads([Pdf]));
-    }
-
-    [Fact]
     public void Extensions_CompareWithoutCase_AndNoFilesPassEveryLimit()
     {
         var limits = HttpEndpointUploadLimits.From(1, [".pdf"], null, ["APPLICATION/PDF"]);

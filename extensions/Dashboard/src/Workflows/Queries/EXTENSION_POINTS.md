@@ -8,7 +8,7 @@
 
 ## Consumed replacements
 
-The source consumes Runtime Core's `IWorkflowExecutionStateStore` and [Inspection Core's `IActivityInspectionContextAsync`](../../../../../essentials/src/Workflows/Runtime/Inspection/Core/EXTENSION_POINTS.md) for current per-run authorization. The feature declares `WorkflowsRuntimeApi` to compose the existing policy implementation, but its package references only contracts. Optional Design `IWorkflowDefinitionAuthorizer` / `IWorkflowLibraryStore` supply current authorized organization; their absence withholds folder fields. `IDashboardActorContext` and `IPermissionAuthorizationService` bind the trusted current request.
+The source consumes Inspection Core's `IWorkflowRetainedRunSource` and [`IActivityInspectionContextAsync`](../../../../../essentials/src/Workflows/Runtime/Inspection/Core/EXTENSION_POINTS.md) for current per-run authorization. The feature declares `WorkflowsRuntimeApi` to compose the existing policy implementation, but its package references only contracts. Optional Design `IWorkflowDefinitionAuthorizer` / `IWorkflowLibraryStore` supply current authorized organization; their absence withholds folder fields. `IDashboardActorContext` and `IPermissionAuthorizationService` bind the trusted current request.
 
 ## Owned replacement contracts and events
 

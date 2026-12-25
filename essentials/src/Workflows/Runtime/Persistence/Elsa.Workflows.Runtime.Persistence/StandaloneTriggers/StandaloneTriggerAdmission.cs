@@ -79,7 +79,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
         var source = new RuntimeStandaloneIngressSource(1, now, context.Scope.Persistence,
             context.Scope.TenantId, context.Partition, trigger.Id, trigger.Revision, trigger.AssociationRevision,
             producer.SourceFamily, signal.SourceKey, requestFingerprint, signal.PayloadSchema, envelope, policy, context.Actor);
-        if (context.WaitCandidate is { } wait && (!recipients.SelectsDetachedWaits(source) || !wait.HasNoObservedWaits))
+        if (context.WaitCandidate is not null && !recipients.SelectsDetachedWaits(source))
             throw new NotSupportedException("This source cannot resume waiting workflows together with the ones it starts.");
         var accepted = new List<RuntimeSubscriptionRecipient>();
         var refused = new List<RuntimeSubscriptionRefusal>();

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Persistence.Core.Models;
 
@@ -154,9 +153,6 @@ public sealed class RuntimeSubscriptionDelivery
             throw new ArgumentException("Progress must contain exactly the accepted recipients.", nameof(progress));
         Version = version; SourceOutboxItemId = sourceOutboxItemId; SourceFingerprint = sourceFingerprint; Scope = scope;
         Recipients = Array.AsReadOnly(accepted); Refusals = Array.AsReadOnly(refused); Progress = Array.AsReadOnly(states);
-        // A workflow that waits for the request gets it apart from this delivery, so none may have been registered here.
-        if (waitCandidate is not null && !waitCandidate.HasNoObservedWaits)
-            throw new ArgumentException("A delivery that starts workflows cannot also resume waiting ones.", nameof(waitCandidate));
         WaitCandidate = waitCandidate;
         SelectionFingerprint = RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-selection.v1",
             new { version, sourceOutboxItemId, sourceFingerprint, scope, recipients = Recipients, refusals = Refusals, waitCandidate });

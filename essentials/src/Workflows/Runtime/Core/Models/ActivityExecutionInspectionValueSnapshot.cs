@@ -5,6 +5,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <summary>One recorded value of an activity execution, without the value itself.</summary>
 /// <param name="HasPayload">Whether the value is stored and can be read apart from this record.</param>
 public sealed record ActivityExecutionInspectionValueSnapshot(
+    string EvidenceId,
     string Name,
     ActivityExecutionInspectionValueSubject Subject,
     RuntimePayloadCaptureMode CaptureMode,
@@ -18,8 +19,7 @@ public sealed record ActivityExecutionInspectionValueSnapshot(
     string? EvaluationId = null,
     string? Phase = null,
     long? Sequence = null,
-    RuntimeInputEvaluationFailure? Failure = null,
-    string? EvidenceId = null)
+    RuntimeInputEvaluationFailure? Failure = null)
 {
     /// <summary>
     /// Adds the withheld marker to a snapshot's metadata: the <see cref="WithheldValueKind"/> and, for a secret

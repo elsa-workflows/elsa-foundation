@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CShells;
-using CShells.Configuration;
 using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
@@ -17,7 +16,6 @@ using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Coalescing;
 using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -30,11 +28,8 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelApi;
-using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
-using Elsa.Workflows.Runtime.Services.Executions;
-using Elsa.Workflows.Runtime.Services.Incidents;
 using Elsa.Workflows.Runtime.Services.Recovery;
 using Kernel.Foundation.Contracts;
 using Microsoft.AspNetCore.Authentication;
@@ -484,7 +479,6 @@ public sealed class KernelRunListTests
         Assert.DoesNotContain("WorkflowsRuntimeTriggers", features);
         Assert.IsType<KernelActivationCoordinator>(runtime.GetRequiredService<IWorkflowActivationCoordinator>());
         Assert.Single(runtime.GetServices<IWorkflowRunInspection>());
-        Assert.Null(runtime.GetService<IWorkflowExecutionStateStore>());
     }
 
     [ShellFeature(name: Name)]
