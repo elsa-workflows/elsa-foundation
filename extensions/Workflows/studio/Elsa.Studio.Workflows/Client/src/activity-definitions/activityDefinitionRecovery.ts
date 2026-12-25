@@ -45,8 +45,8 @@ export function createActivityDefinitionRecoveryStore(
       try {
         const raw = storage.getItem(key);
         if (!raw) return null;
-        const snapshot = JSON.parse(raw) as ActivityDefinitionRecoverySnapshot;
-        if (!isSnapshotFor(snapshot, draft) || Date.parse(snapshot.expiresAt) <= Date.now()) {
+        const snapshot = parseCurrentSnapshot(raw);
+        if (!snapshot || !isSnapshotFor(snapshot, draft)) {
           removeSafely(storage, key);
           return null;
         }
@@ -107,14 +107,36 @@ export function clearActivityDefinitionRecoveryForIdentity(
   }
 }
 
+/** Deletes the drafts that expired, also those of other users: nobody may open them again to delete them. */
+export function deleteExpiredActivityDefinitionRecovery(storage: Storage | undefined = safeLocalStorage()) {
+  if (!storage) return;
+  try {
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index)!).filter(key => key.startsWith(`${recoveryPrefix}:`));
+    for (const key of keys) {
+      if (!parseCurrentSnapshot(storage.getItem(key)!)) storage.removeItem(key);
+    }
+  } catch {
+    // Studio starts even when browser storage is unavailable.
+  }
+}
+
+/** Null when the record is unreadable or has expired. */
+function parseCurrentSnapshot(raw: string) {
+  try {
+    const snapshot = JSON.parse(raw) as ActivityDefinitionRecoverySnapshot;
+    return Date.parse(snapshot.expiresAt) > Date.now() ? snapshot : null;
+  } catch {
+    return null;
+  }
+}
+
 function isSnapshotFor(snapshot: ActivityDefinitionRecoverySnapshot, draft: ActivityDefinitionDraftView) {
-  return snapshot?.definitionId === draft.definitionId &&
+  return snapshot.definitionId === draft.definitionId &&
     snapshot.draftId === draft.draftId &&
     snapshot.providerKey === draft.provider.providerKey &&
     snapshot.providerSchemaVersion === draft.provider.schemaVersion &&
     Number.isFinite(snapshot.baseRevision) &&
-    Number.isFinite(Date.parse(snapshot.capturedAt)) &&
-    Number.isFinite(Date.parse(snapshot.expiresAt));
+    Number.isFinite(Date.parse(snapshot.capturedAt));
 }
 
 function encode(value: string) {

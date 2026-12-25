@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { WorkflowDraft } from "../../workflow-model/workflowTypes";
+import { setDialogs } from "../../shared/dialogs";
 import { WorkflowCodeView } from "../WorkflowCodeView";
 
 const editor = vi.hoisted(() => ({
@@ -12,6 +13,21 @@ vi.mock("@elsa-workflows/studio-code-editor", () => ({ jsonLanguageAdapter: edit
   editor.props = props;
   return <textarea aria-label="Workflow JSON" readOnly={props.readOnly} value={props.document.value} onChange={event => props.onChange({ value: event.currentTarget.value })} />;
 } }));
+
+it("protects JSON that isn't applied yet when the page closes", () => {
+  setDialogs({ confirm: vi.fn(), prompt: vi.fn(), alert: vi.fn() });
+  const draft = { id: "draft", definitionId: "definition", state: { rootActivity: null }, layout: [], validationErrors: [] } as WorkflowDraft;
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  const mayClose = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  try {
+    flushSync(() => root.render(<WorkflowCodeView draft={draft} onApply={() => null} />));
+    expect(mayClose()).toBe(true);
+    flushSync(() => editor.props.onChange({ value: "unapplied authoring JSON" }));
+    expect(mayClose()).toBe(false);
+    flushSync(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Reset")!.click());
+    expect(mayClose()).toBe(true);
+  } finally { flushSync(() => root.unmount()); container.remove(); }
+});
 
 it("keeps unapplied authoring JSON while displaying an immutable captured snapshot", () => {
   const draft = { id: "draft", definitionId: "definition", state: { rootActivity: null }, layout: [], validationErrors: [] } as WorkflowDraft;

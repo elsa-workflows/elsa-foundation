@@ -171,6 +171,25 @@ describe("workflows module", () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it("deletes expired recovery drafts of every user when Studio starts, and keeps the others", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-17T10:00:00Z"));
+    const { store: expired } = apiWithRecoveryDraft({ tenantId: "tenant-1", subject: "author-1" });
+    vi.setSystemTime(new Date("2026-07-18T09:00:00Z"));
+    const { api, store: current } = apiWithRecoveryDraft({ tenantId: "tenant-1", subject: "author-2" });
+    window.localStorage.setItem("unrelated", "kept");
+    window.localStorage.setItem("elsa.activity-definitions.recovery.v1:unreadable", "{");
+    expect(expired.read(activityDefinitionRecoveryDraft())).not.toBeNull();
+    vi.setSystemTime(new Date("2026-07-18T10:00:01Z"));
+
+    register(api);
+
+    expect(window.localStorage.length).toBe(2);
+    expect(current.read(activityDefinitionRecoveryDraft())).not.toBeNull();
+    expect(window.localStorage.getItem("unrelated")).toBe("kept");
+    vi.useRealTimers();
+  });
+
   it("reacts on behalf of only the latest registration when register() runs more than once, instead of stacking a listener per call", () => {
     const { api: firstApi, store: firstStore } = apiWithRecoveryDraft({ tenantId: "tenant-1", subject: "author-1" });
     const { api: secondApi, store: secondStore } = apiWithRecoveryDraft({ tenantId: "tenant-2", subject: "author-2" });

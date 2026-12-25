@@ -378,7 +378,9 @@ describe("Activity Definition authoring", () => {
     active = true;
     rendered.rerender();
     await waitFor(() => expect(getJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1"));
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await waitFor(() => expect(rendered.queryClient.isFetching()).toBe(0));
+    // The query client reports a finished read to the screen in the next task.
+    await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
   });

@@ -164,7 +164,7 @@ import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expressions/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
-import type { ActivityClipboardScope } from "./clipboard/activityClipboardOrigin";
+import type { BrowserStorageScope } from "../shared/browserStorageScope";
 
 const SaveWorkflowTemplateDialog = React.lazy(() => import("../templates/SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
 
@@ -188,7 +188,7 @@ export function WorkflowEditor({
   expressionEditors,
   expressionTooling,
   expressionToolingIdentity,
-  clipboardScope = expressionToolingIdentity,
+  storageScope = expressionToolingIdentity,
   runInputEditors,
   testStimulusEditors,
   workflowDesignerPanels,
@@ -207,8 +207,8 @@ export function WorkflowEditor({
   expressionEditors: StudioExpressionEditorContribution[];
   expressionTooling?: StudioExpressionToolingClient;
   expressionToolingIdentity?: ExpressionToolingCacheIdentity;
-  /** The backend and principal whose activity copy record this editor uses; defaults to the expression tooling identity. */
-  clipboardScope?: ActivityClipboardScope;
+  /** The backend and principal whose records in the browser this editor uses; defaults to the expression tooling identity. */
+  storageScope?: BrowserStorageScope;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   testStimulusEditors: StudioTestStimulusEditorContribution[];
   workflowDesignerPanels: StudioWorkflowDesignerPanelContribution[];
@@ -258,7 +258,7 @@ export function WorkflowEditor({
   const editableDoc = useWorkflowDocument();
   const { draft: editableDraft, testRun, publishedArtifactId } = editableDoc.state;
   const observation = useTestRunObservation({ context, testRun, onRunViewUpdated: editableDoc.updateTestRunView });
-  const restoration = useTestRunRestoration({ context, definitionId, draft: editableDraft, testRun, onRestore: editableDoc.startTestRun });
+  const restoration = useTestRunRestoration({ context, storageScope, definitionId, draft: editableDraft, testRun, onRestore: editableDoc.startTestRun });
   const testRunExpired = useTestRunExpired(testRun?.view, observation.status);
   const [error, setErrorState] = useState<WorkflowEditorError | null>(null);
   const setError = useCallback((value: WorkflowErrorInput) => setErrorState(normalizeWorkflowError(value)), []);
@@ -682,7 +682,7 @@ export function WorkflowEditor({
       if (nodeId) queueCanvasNodeFocus(nodeId);
     },
     setStatus,
-    storageScope: clipboardScope
+    storageScope
   });
 
   const onNodesDelete = useCallback((deletedNodes: Parameters<typeof deleteNodes>[0]) => {

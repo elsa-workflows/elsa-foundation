@@ -1,4 +1,5 @@
 import { authSessionEndedEvent } from "@elsa-workflows/studio-sdk";
+import type { BrowserStorageScope } from "../../shared/browserStorageScope";
 import type { ActivityReferenceResourceKind } from "./activityReferenceRemapping";
 import { currentActivityClipboardTabId, onActivityClipboardTabIdChange, randomClipboardId, startActivityClipboardTabs } from "./activityClipboardTab";
 
@@ -10,15 +11,8 @@ export { currentActivityClipboardTabId };
 // until a newer copy replaces it: its message stays true however old it is, and an expiry would bring the silent paste
 // back. The latest copy wins: an editor whose own copy is older than the record does not paste it (#6404). The tab ID
 // and its claim live in activityClipboardTab.ts. Like Studio's other stored records, the record belongs to one backend
-// and one signed-in principal, so another user never reads it, and the end of a session removes every record once the
+// and one signed-in principal, so another user never reads it, and signing out removes every record once the
 // editor's code has loaded in that page.
-
-/** The backend and principal a record belongs to. */
-export interface ActivityClipboardScope {
-  backend: string;
-  subject: string;
-  tenantId: string;
-}
 
 export interface ActivityCopyOrigin {
   resourceKind: ActivityReferenceResourceKind;
@@ -34,7 +28,7 @@ const recordPrefix = "elsa.studio.activityClipboard.copyOrigin:";
 // This page's last copy, and whether it reached the shared record.
 let lastInMemory: { key: string; origin: ActivityCopyOrigin; stored: boolean } | null = null;
 
-export function activityCopyOriginKey(scope?: ActivityClipboardScope) {
+export function activityCopyOriginKey(scope?: BrowserStorageScope) {
   return `${recordPrefix}${JSON.stringify([scope?.backend ?? "", scope?.subject || "anonymous", scope?.tenantId || "default"])}`;
 }
 
@@ -82,7 +76,7 @@ export function readActivityCopyOrigin(key: string): ActivityCopyOrigin | null {
   return own && !own.stored ? own.origin : null;
 }
 
-/** Removes every copy-origin record, for every backend and principal. Studio calls it when a session ends. */
+/** Removes every copy-origin record, for every backend and principal. Studio calls it when the user signs out. */
 export function clearActivityCopyOrigins() {
   lastInMemory = null;
   try {

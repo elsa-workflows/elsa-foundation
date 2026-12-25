@@ -55,7 +55,7 @@ describe("auth React SDK", () => {
     await unmount();
   });
 
-  it("doesn't announce a sign-out when a refresh finds the session ended, so unsaved work survives", async () => {
+  it("doesn't announce a sign-out when a refresh finds the session ended, so recovery drafts survive", async () => {
     const manager = stubManager(authenticatedSession());
     manager.refresh = vi.fn(async (): Promise<AuthSession> => ({ status: "anonymous", roles: [], permissions: [] }));
     const listener = vi.fn();
