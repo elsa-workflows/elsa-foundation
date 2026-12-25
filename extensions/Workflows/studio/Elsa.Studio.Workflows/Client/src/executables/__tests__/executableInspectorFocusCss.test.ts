@@ -19,7 +19,7 @@ describe("Executable Inspector keyboard focus", () => {
   });
 
   it("does not let shared toolbar chrome flatten StudioButton, including the primary Run", () => {
-    expect(styles).toMatch(/\.wf-toolbar button:where\(:not\(\.studio-button\)\)/);
+    expect(styles).toMatch(/\.wf-toolbar button:where\(:not\(\.studio-button, \.studio-icon-button\)\)/);
     expect(focusRing.test(styles)).toBe(true);
   });
 });

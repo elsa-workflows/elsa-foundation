@@ -74,15 +74,16 @@ export function useTriggerScope(api: ElsaStudioModuleApi) {
 export type LoadState<T> = { state: "loading" } | { state: "error"; error: unknown } | { state: "loaded"; value: T };
 export function useTriggerLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string) {
   const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState<{ key: string; result: LoadState<T> }>();
+  const [loaded, setLoaded] = useState<{ key: string; result: LoadState<T>; latest?: T }>();
   const loader = useRef(load); loader.current = load;
   useEffect(() => {
     const controller = new AbortController();
-    setLoaded({ key, result: { state: "loading" } });
-    void loader.current(controller.signal).then(value => { if (!controller.signal.aborted) setLoaded({ key, result: { state: "loaded", value } }); }, error => { if (!controller.signal.aborted) setLoaded({ key, result: { state: "error", error } }); });
+    setLoaded(current => ({ key, result: { state: "loading" }, latest: current?.key === key ? current.latest : undefined }));
+    void loader.current(controller.signal).then(value => { if (!controller.signal.aborted) setLoaded({ key, result: { state: "loaded", value }, latest: value }); }, error => { if (!controller.signal.aborted) setLoaded({ key, result: { state: "error", error } }); });
     return () => controller.abort();
   }, [key, attempt]);
-  return { result: loaded?.key === key ? loaded.result : { state: "loading" } as LoadState<T>, reload: () => setAttempt(value => value + 1) };
+  const current = loaded?.key === key ? loaded : undefined;
+  return { result: current?.result ?? { state: "loading" } as LoadState<T>, /** Still there while a reload runs. */ latest: current?.latest, reload: () => setAttempt(value => value + 1) };
 }
 export function Loading({ label: text = "Loading triggers" }: { label?: string }) { return <SkeletonRows label={text} />; }
 export function useTriggerCompletion() {

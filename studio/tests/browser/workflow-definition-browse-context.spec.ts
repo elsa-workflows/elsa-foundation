@@ -361,7 +361,6 @@ test("definition header actions use the shared button recipe in the custom mater
   await expect(activityRefresh).toHaveAttribute("aria-busy", "true");
   await expect(activityRefresh).toBeFocused();
   await expect(activityRefresh).toBeDisabled();
-  await expect(activityRefresh).toHaveText("Refresh");
   expect(await activityRefresh.boundingBox()).toEqual(restingBounds);
   await activityRefresh.press("Enter");
   releaseActivityRefresh?.();
@@ -382,8 +381,8 @@ test("definition header actions use the shared button recipe in the custom mater
   await expect.poll(async () => (await recordedPageRequests(page)).length).toBe(requestsBeforeRefresh + 1);
   await expect(workflowRefresh).toHaveAttribute("aria-busy", "true");
   await expect(workflowRefresh).toBeDisabled();
-  await expect(workflowRefresh).toHaveCSS("cursor", "not-allowed");
-  await expect.poll(async () => Number(await workflowRefresh.evaluate(element => getComputedStyle(element).opacity))).toBeLessThanOrEqual(0.55);
+  await expect(workflowRefresh).toHaveCSS("cursor", "progress");
+  await expect(workflowRefresh.locator("svg")).toHaveCSS("animation-name", "studio-refresh-spin");
   await page.evaluate(() => (window as BrowseWindow).workflowBrowseTestControl!.resolvePending("renewal"));
   await expect(workflowRefresh).toHaveAttribute("aria-busy", "false");
   await expect(workflowRefresh).toBeEnabled();

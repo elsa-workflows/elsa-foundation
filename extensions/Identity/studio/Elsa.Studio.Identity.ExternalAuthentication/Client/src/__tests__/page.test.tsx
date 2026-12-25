@@ -54,9 +54,10 @@ function harness(initial = fixtureCatalog) {
   cleanup.add(dispose); render();
   return { container, context, dialogs, render, dispose, getJson, postJson, confirm, observed, preview, setCatalog: (next: ConnectionCatalog) => { catalog = next; } };
 }
-async function button(container: HTMLElement, text: string) {
-  await vi.waitFor(() => expect(Array.from(container.querySelectorAll("button")).some(item => item.textContent?.trim() === text)).toBe(true));
-  return Array.from(container.querySelectorAll("button")).find(item => item.textContent?.trim() === text)!;
+async function button(container: HTMLElement, name: string) {
+  const find = () => Array.from(container.querySelectorAll("button")).find(item => (item.getAttribute("aria-label") ?? item.textContent?.trim()) === name);
+  await vi.waitFor(() => expect(find()).toBeDefined());
+  return find()!;
 }
 function click(element: HTMLElement) { flushSync(() => element.click()); }
 function field(container: HTMLElement, text: string) {
@@ -140,7 +141,7 @@ describe("connection administration page", () => {
     let release!: (value: ConnectionCatalog) => void;
     host.getJson.mockImplementation((path: string) => path.endsWith("/external-connections")
       ? new Promise<ConnectionCatalog>(resolve => { release = resolve; }) : original(path));
-    click(await button(host.container, "Refresh"));
+    click(await button(host.container, "Refresh external connections"));
     await vi.waitFor(() => expect(release).toBeTypeOf("function"));
     const locked = field(host.container, "Display name").matches(":disabled");
     host.setCatalog(next); release(next);
@@ -177,7 +178,7 @@ describe("connection administration page", () => {
     const original = host.getJson.getMockImplementation()!;
     host.getJson.mockImplementation((path: string) => path.endsWith("/external-connections")
       ? Promise.reject({ status: 503 }) : original(path));
-    click(await button(host.container, "Refresh"));
+    click(await button(host.container, "Refresh external connections"));
     await vi.waitFor(() => expect(host.container.querySelector("[role=alert]")).not.toBeNull());
     expect(field(host.container, "Display name").value).toBe("Keep this draft");
     expect(host.container.textContent).toContain("Unsaved changes");
@@ -202,7 +203,7 @@ describe("connection administration page", () => {
     expect((await button(host.container, "Test configuration")).disabled).toBe(true);
     expect((await button(host.container, "Add connection")).disabled).toBe(true);
     host.getJson.mockImplementation(original);
-    click(await button(host.container, "Refresh"));
+    click(await button(host.container, "Refresh external connections"));
     await vi.waitFor(() => expect(field(host.container, "Display name").matches(":disabled")).toBe(false));
     expect(field(host.container, "Display name").value).toBe("Saved company");
     expect(host.container.textContent).not.toContain("current configuration could not be read");
@@ -223,11 +224,11 @@ describe("connection administration page", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(host.container.querySelector("[role=alert]")));
     expect(field(host.container, "Display name").value).toBe("Preserved draft");
     expect((await button(host.container, "Save")).disabled).toBe(true);
-    expect((await button(host.container, "Refresh")).disabled).toBe(false);
+    expect((await button(host.container, "Refresh external connections")).disabled).toBe(false);
     const attempts = host.postJson.mock.calls.filter(([path]) => path.endsWith("/commands")).length;
     click(await button(host.container, "Save"));
     expect(host.postJson.mock.calls.filter(([path]) => path.endsWith("/commands")).length).toBe(attempts);
-    click(await button(host.container, "Refresh"));
+    click(await button(host.container, "Refresh external connections"));
     await vi.waitFor(() => expect(field(host.container, "Display name").matches(":disabled")).toBe(false));
     expect(field(host.container, "Display name").value).toBe(connectionDocument.displayName);
     expect((await button(host.container, "Test configuration")).disabled).toBe(false);
@@ -248,7 +249,7 @@ describe("connection administration page", () => {
     const otherTask = document.createElement("input"); document.body.appendChild(otherTask); cleanup.add(() => otherTask.remove());
     otherTask.focus(); reject({ status: 503 });
     await vi.waitFor(() => expect(host.container.querySelector("[role=alert]")).not.toBeNull());
-    await vi.waitFor(async () => expect((await button(host.container, "Refresh")).disabled).toBe(false));
+    await vi.waitFor(async () => expect((await button(host.container, "Refresh external connections")).disabled).toBe(false));
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     expect(document.activeElement).toBe(otherTask);
   });
@@ -294,7 +295,7 @@ describe("connection administration page", () => {
       if (path.endsWith("/external-connections")) throw { status };
       return original(path);
     });
-    click(await button(host.container, "Refresh"));
+    click(await button(host.container, "Refresh external connections"));
     await vi.waitFor(() => expect(host.container.querySelector("[role=alert]")).not.toBeNull());
     expect(host.container.querySelector(".external-auth-row")).toBeNull();
     expect(host.container.querySelector(".external-auth-editor")).toBeNull();
@@ -417,7 +418,7 @@ describe("connection administration page", () => {
     await vi.waitFor(() => expect(host.container.querySelector(".external-auth-row")).not.toBeNull());
     let resolve!: (value: ConnectionCatalog) => void;
     host.getJson.mockImplementationOnce(() => new Promise<ConnectionCatalog>(done => { resolve = done; }));
-    click(await button(host.container, "Refresh"));
+    click(await button(host.container, "Refresh external connections"));
     await vi.waitFor(() => expect(typeof resolve).toBe("function"));
     const next = { baseUrl: "https://different.example/shell", http: { getJson: vi.fn().mockResolvedValue({ ...fixtureCatalog, connections: [] }), postJson: vi.fn() } } as unknown as StudioEndpointContext;
     host.render(next);

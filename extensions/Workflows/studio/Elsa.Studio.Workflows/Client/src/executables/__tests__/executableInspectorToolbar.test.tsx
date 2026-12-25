@@ -17,10 +17,10 @@ describe("Executable Inspector toolbar", () => {
     }));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1");
     // The registered inspector route is lazy; wait for its toolbar before judging request ordering.
-    await vi.waitFor(() => expect(toolbarButton(container, "Refresh")).not.toBeNull(), { timeout: 5_000 });
+    await vi.waitFor(() => expect(refreshButton(container)).not.toBeNull(), { timeout: 5_000 });
     // The first read waits for the route's whole initial load, which a busy machine stretches past the default second.
     await vi.waitFor(() => expect(requests).toBe(1), { timeout: 5_000 });
-    toolbarButton(container, "Refresh")!.click();
+    refreshButton(container)!.click();
     await vi.waitFor(() => expect(container.textContent).toContain("sha256:current"));
     finishFirst(response(executableDetail(), status));
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -75,7 +75,7 @@ describe("Executable Inspector toolbar", () => {
     expect(returnLink?.textContent).toBe("Executables");
     expect(returnLink?.getAttribute("href")).toBe("/workflows/executables");
 
-    const labels = ["Refresh", "Run", "Explain", "Open source definition"];
+    const labels = ["Run", "Explain", "Open source definition"];
     for (const label of labels) {
       const button = toolbarButton(container, label);
       expect(button, label).toBeTruthy();
@@ -83,12 +83,10 @@ describe("Executable Inspector toolbar", () => {
     }
 
     expect(toolbarButton(container, "Run")?.getAttribute("data-variant")).toBe("primary");
-    for (const label of ["Refresh", "Explain", "Open source definition"]) {
+    for (const label of ["Explain", "Open source definition"]) {
       expect(toolbarButton(container, label)?.getAttribute("data-variant")).toBe("default");
     }
-    for (const label of ["Refresh"]) {
-      expect(toolbarButton(container, label)?.getAttribute("data-size")).toBe("sm");
-    }
+    expect(refreshButton(container)).not.toBeNull();
 
     expect(container.querySelectorAll(".wf-instance-inspector .wf-panel-tab-list button")).toHaveLength(3);
     expect(container.querySelector(".wf-instance-inspector .wf-panel-action-button")).toBeTruthy();
@@ -97,6 +95,10 @@ describe("Executable Inspector toolbar", () => {
     await unmount();
   });
 });
+
+function refreshButton(container: HTMLElement) {
+  return container.querySelector<HTMLButtonElement>('.wf-executable-toolbar button[aria-label="Refresh executable"]');
+}
 
 function toolbarButton(container: HTMLElement, text: string) {
   return [...container.querySelectorAll<HTMLButtonElement>(".wf-executable-toolbar button")]

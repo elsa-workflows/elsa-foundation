@@ -593,9 +593,9 @@ function ResourceEditor({ api, native, initial, newMetadata, review, datasets, s
   if (!accessUnavailable && review.state !== "available") return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title={review.state === "checking" ? "Checking current access" : "Current access unavailable"} /><p role="status">{review.message || (dashboardViewer ? "Revalidating this dashboard. Protected results remain withheld." : "Revalidating this retained editor. Its unsaved working state is preserved; protected previews remain withheld.")}</p>{review.state === "unavailable" ? <StudioButton onClick={onRetryAccess}>Retry current access</StudioButton> : null}</StudioPage>;
   if (accessUnavailable) return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title="Definition unavailable" /><StudioResultState tone="danger" title="Current access could not authorize this definition" description={error || "Protected definition and result content has been cleared. Reload to check your current access."} actions={<><StudioButton onClick={onReload}>Reload current access</StudioButton><StudioButton onClick={() => navigate(resourcePath(kind))}>Back to collection</StudioButton></>} /></StudioPage>;
   if (dashboardViewer) return <StudioPage className="named-workspace"><div className="named-editor-content" ref={pageRef}>
-    <StudioPageHeader headingLevel={2} title={saved.name} description={saved.description || undefined} actions={<>
+    <StudioPageHeader headingLevel={2} title={saved.name} description={saved.description || undefined}
+      refresh={{ id: "dashboard", label: "Refresh all", onRefresh: () => setRefresh(value => value + 1), disabled: busy }} actions={<>
       {canEdit ? <StudioButton variant="primary" onClick={() => navigate(`${resourcePath("dashboard", saved.id)}/edit`)}>Edit dashboard</StudioButton> : null}
-      <StudioButton disabled={busy} onClick={() => setRefresh(value => value + 1)}>Refresh all</StudioButton>
       <OverflowMenu ariaLabel="Dashboard actions" items={[
         ...(saved.capabilities.canShare ? [{ id: "share", label: "Share", disabled: busy, onSelect: () => setDialog("share") }] : []),
         ...(saved.id ? [{ id: "history", label: "History", disabled: busy, onSelect: () => setDialog("history") }] : []),

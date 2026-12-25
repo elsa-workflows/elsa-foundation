@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "../disclosure/menuNavigation";
-import { StudioButton } from "../forms/Button";
+import { StudioButton, StudioIconButton } from "../forms/Button";
 import { AnchoredPopover } from "../overlay/AnchoredPopover";
 
 export interface StudioRefreshContribution {
@@ -121,7 +122,7 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
   return (
     <div className="studio-refresh-control" data-studio-slot="studio.page-header.refresh">
       <div className="studio-refresh-buttons" data-split={autoEnabled ? "true" : undefined}>
-        <StudioButton
+        <StudioIconButton
           ref={refresh.buttonRef}
           className="studio-refresh-main"
           aria-label={refresh.label}
@@ -131,8 +132,8 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
           aria-disabled={busy || undefined}
           onClick={() => void runRefresh(false)}
         >
-          Refresh
-        </StudioButton>
+          <RefreshCw size={16} aria-hidden="true" />
+        </StudioIconButton>
         {autoEnabled && (
           <StudioButton
             ref={triggerRef}

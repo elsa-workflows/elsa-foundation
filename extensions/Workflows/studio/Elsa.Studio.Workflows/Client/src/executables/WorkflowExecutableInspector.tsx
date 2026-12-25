@@ -2,9 +2,9 @@ import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, Background, type Edge, type Node } from "@xyflow/react";
-import { AlertCircle, Fingerprint, ListTree, RotateCcw, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
+import { AlertCircle, Fingerprint, ListTree, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioWeaverRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import { StudioResultState, CopyableIdentifier, StudioShellBreadcrumbs, StudioButton, StudioTimestamp, TechnicalDetails } from "@elsa-workflows/studio-ui";
+import { StudioResultState, CopyableIdentifier, StudioShellBreadcrumbs, StudioButton, StudioRefreshControl, StudioTimestamp, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { getDefinition } from "../workflow-model/workflowDesignApi";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { getExecutable, getExecutableInputSources } from "../runs/runtimeApi";
@@ -301,7 +301,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
           <h2 className="wf-editor-title"><strong title={pageTitle}>{pageTitle}</strong></h2></>}
         metadata={chosenReference ? <span className="wf-executable-header-meta">{formatExecutableSourceKind(chosenReference.sourceKind)} · {formatReferenceScope(chosenReference.scope)}</span> : null}
         actions={<>
-          <StudioButton type="button" size="sm" aria-label="Refresh executable" title="Refresh executable" onClick={() => void load()}><RotateCcw size={14} /> Refresh</StudioButton>
+          <StudioRefreshControl refresh={{ id: "executable", label: "Refresh executable", onRefresh: load }} />
           {currentData ? (
             <ExecutableRunButton
               target={publishedRunTarget}

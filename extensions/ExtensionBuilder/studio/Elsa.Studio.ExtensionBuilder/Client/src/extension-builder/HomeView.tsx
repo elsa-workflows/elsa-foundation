@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Boxes, FolderGit2, FolderPlus, Package, RefreshCcw } from "lucide-react";
+import { Boxes, FolderGit2, FolderPlus, Package } from "lucide-react";
 import { StatusChip, StudioPageHeader, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type {
   ExtensionBuilderCapabilities,
@@ -86,16 +86,12 @@ export function HomeView({
 
   return (
     <section className="extension-builder-home">
-      <StudioPageHeader headingLevel={2} title={<>Extension Builder</>} description={<>Create custom NuGet packages online, compile them in the cloud, and load them straight into Elsa &mdash; like Visual Studio, simplified.</>} actions={<><div className="studio-page-actions">
-          <label className="extension-builder-advanced-toggle">
+      <StudioPageHeader headingLevel={2} title={<>Extension Builder</>} description={<>Create custom NuGet packages online, compile them in the cloud, and load them straight into Elsa &mdash; like Visual Studio, simplified.</>}
+        refresh={{ id: "extension-builder", label: "Refresh projects", onRefresh, refreshing: busy }}
+        actions={<label className="extension-builder-advanced-toggle">
             <input type="checkbox" aria-label="Advanced mode" checked={advanced} disabled={busy} onChange={event => onToggleAdvanced(event.target.checked)} />
             <span>Advanced</span>
-          </label>
-          <StudioButton type="button" className="studio-button" disabled={busy} onClick={onRefresh}>
-            <RefreshCcw size={15} />
-            Refresh
-          </StudioButton>
-        </div></>} />
+          </label>} />
 
       <div className="extension-builder-stats">
         {stats.map(stat => (
