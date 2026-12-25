@@ -55,7 +55,7 @@ import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
 import { WorkflowCodeView } from "./WorkflowCodeView";
 import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing";
 import { getWorkflowStartEnabled } from "../workflow-model/workflowStart";
-import { WorkflowDataView, WorkflowPropertiesView } from "./WorkflowPropertiesView";
+import { useDescriptorOptions, WorkflowDataView, WorkflowPropertiesView } from "./WorkflowPropertiesView";
 import { loadActivityIconRegistry } from "../activities/activityIconView";
 import { weaverUnavailableTitle } from "./constants";
 
@@ -375,6 +375,7 @@ export function WorkflowEditor({
   const availableDesignerPanels = filterGraphAuthoringContributions(workflowDesignerPanels, "workflow-definition");
   const pageRef = useRef<StudioEditorPageHandle>(null);
   const workspaceRef = useRef<StudioEditorWorkspaceHandle>(null);
+  const dataDescriptors = useDescriptorOptions(context);
   const showPanel = useCallback((id: string) => {
     setCanvasView("designer");
     setActiveRightPanelId(id);
@@ -1606,7 +1607,7 @@ export function WorkflowEditor({
   const dataViews = ([["variables", "Variables"], ["inputs", "Inputs"], ["outputs", "Outputs"]] as const).map(([id, label]) => ({
     id, label, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
       <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
-        <WorkflowDataView section={id} draft={draft} context={context} onStateChange={updateDraftState} />
+        <WorkflowDataView section={id} draft={draft} descriptors={dataDescriptors} onStateChange={updateDraftState} />
       </VariableRenameContext.Provider>
     </fieldset>
   }));

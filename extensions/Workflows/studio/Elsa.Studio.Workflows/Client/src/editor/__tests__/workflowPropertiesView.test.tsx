@@ -2,7 +2,8 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScopedVariablesEditor, VariablesEditor, WorkflowDataView, WorkflowPropertiesView } from "../WorkflowPropertiesView";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { ScopedVariablesEditor, useDescriptorOptions, VariablesEditor, WorkflowDataView, WorkflowPropertiesView } from "../WorkflowPropertiesView";
 import { WorkflowRunInputDialog } from "../../run-workflow/WorkflowRunInputDialog";
 import type { WorkflowDefinitionDetails, WorkflowDraft, WorkflowInput } from "../../workflow-model/workflowTypes";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
@@ -75,6 +76,10 @@ const editorForAlias = (alias: string) => (alias === "Boolean" ? "checkbox" : al
 
 function variable(alias: string, collectionKind = "Single") {
   return { referenceKey: "v1", name: "V", type: { alias, collectionKind }, storageDriverType: null, default: null };
+}
+
+function DataView({ context, ...props }: Omit<React.ComponentProps<typeof WorkflowDataView>, "descriptors"> & { context: StudioEndpointContext }) {
+  return <WorkflowDataView {...props} descriptors={useDescriptorOptions(context)} />;
 }
 
 describe("argument row editor", () => {
@@ -252,13 +257,13 @@ describe("properties view", () => {
   ] as const)("says what memory-only storage does to %s", (section, note) => {
     const state = draft();
     state.state[section] = [{ referenceKey: "scratch", name: "Scratch", type: { alias: "String", collectionKind: "Single" }, storageDriverType: "elsa.memory" }] as never[];
-    const container = render(<WorkflowDataView section={section} draft={state} context={rejectingContext} onStateChange={vi.fn()} />);
+    const container = render(<DataView section={section} draft={state} context={rejectingContext} onStateChange={vi.fn()} />);
     const storage = container.querySelector(`[aria-label='${section === "outputs" ? "Output" : "Variable"} storage driver']`)!;
     expect(container.querySelector(`[id="${storage.getAttribute("aria-describedby")}"]`)?.textContent).toBe(note);
   });
 
   it.each(["inputs", "outputs"] as const)("shows collection kinds and storage in the %s tab", section => {
-    const container = render(<WorkflowDataView section={section} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} />);
+    const container = render(<DataView section={section} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} />);
     const name = section === "inputs" ? "Input" : "Output";
     expect(container.querySelector(`select[aria-label='${name} collection kind']`)).not.toBeNull();
     expect(container.querySelector(`select[aria-label='${name} storage driver']`)).not.toBeNull();
@@ -293,7 +298,7 @@ describe("properties view", () => {
         })
       }
     } as never;
-    const container = render(<WorkflowDataView section="inputs" draft={workflow} context={context} onStateChange={onStateChange} />);
+    const container = render(<DataView section="inputs" draft={workflow} context={context} onStateChange={onStateChange} />);
 
     const enabled = container.querySelector<HTMLInputElement>("input[aria-label='Default for Greeting']")!;
     expect(enabled.checked).toBe(false);
@@ -303,7 +308,7 @@ describe("properties view", () => {
     const updatedState = producer(workflow.state);
     expect(updatedState.inputs![0]).toMatchObject({ defaultValue: "", defaultSyntax: "Literal" });
 
-    flushSync(() => active!.root.render(<WorkflowDataView section="inputs" draft={{ ...workflow, state: updatedState }} context={context} onStateChange={onStateChange} />));
+    flushSync(() => active!.root.render(<DataView section="inputs" draft={{ ...workflow, state: updatedState }} context={context} onStateChange={onStateChange} />));
     const clear = container.querySelector<HTMLInputElement>("input[aria-label='Default for Greeting']")!;
     expect(clear.checked).toBe(true);
     click(clear);
@@ -338,7 +343,7 @@ describe("properties view", () => {
       if (url === "/expressions/variable-types") return { items: [{ alias: "Int32", defaultEditor: "number" }] };
       return { items: [] };
     });
-    const container = render(<WorkflowDataView section="inputs" draft={workflow} context={{ baseUrl: "test://workflow-input-numeric-default", http: { getJson } } as never} onStateChange={onStateChange} />);
+    const container = render(<DataView section="inputs" draft={workflow} context={{ baseUrl: "test://workflow-input-numeric-default", http: { getJson } } as never} onStateChange={onStateChange} />);
     await vi.waitFor(() => expect(getJson).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(container.querySelector("select[aria-label='Input type']")).not.toBeNull());
     click(container.querySelector<HTMLInputElement>("input[aria-label='Default for Max']")!);
@@ -375,7 +380,7 @@ describe("properties view", () => {
       return { items: [] };
     });
     const context = { baseUrl: "test://workflow-input-json-default", http: { getJson } } as never;
-    const container = render(<WorkflowDataView section="inputs" draft={workflow} context={context} onStateChange={onStateChange} />);
+    const container = render(<DataView section="inputs" draft={workflow} context={context} onStateChange={onStateChange} />);
     await vi.waitFor(() => expect(getJson).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(container.querySelector("select[aria-label='Input type']")).not.toBeNull());
 
@@ -424,7 +429,7 @@ describe("properties view", () => {
     function Host() {
       const [current, setCurrent] = React.useState(workflow);
       latest = current;
-      return <WorkflowDataView section="inputs" draft={current} context={context}
+      return <DataView section="inputs" draft={current} context={context}
         onStateChange={producer => setCurrent(value => ({ ...value, state: producer(value.state) }))} />;
     }
     const container = render(<Host />);
@@ -450,7 +455,7 @@ describe("properties view", () => {
     workflow.state.inputs = [createInput({ name: "Pin" })];
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowDataView section="inputs" draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <DataView section="inputs" draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
     );
 
     flushSync(() => container.querySelector<HTMLInputElement>("input[aria-label='Input sensitive']")!.click());
@@ -475,7 +480,7 @@ describe("properties view", () => {
     } as WorkflowInput];
     const onStateChange = vi.fn();
     const container = render(
-      <WorkflowDataView section="inputs" draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+      <DataView section="inputs" draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
     );
 
     setInputValue(container.querySelector<HTMLInputElement>("input[aria-label='Input name']")!, "Max");
@@ -506,7 +511,7 @@ describe("properties view", () => {
     const context = { baseUrl: "test://properties", http: { getJson } } as never;
 
     render(
-      <WorkflowDataView section="variables" draft={draft()} context={context} onStateChange={vi.fn()} />
+      <DataView section="variables" draft={draft()} context={context} onStateChange={vi.fn()} />
     );
 
     await vi.waitFor(() => expect(getJson).toHaveBeenCalledTimes(2));

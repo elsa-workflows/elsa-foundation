@@ -1105,13 +1105,14 @@ export function WorkflowPropertiesView({ details, draft, context, organization, 
 export type WorkflowDataSection = "variables" | "inputs" | "outputs";
 
 /** Workflow declarations share the scoped editors and the draft's existing save and undo path. */
-export function WorkflowDataView({ section, draft, context, onStateChange }: {
+export function WorkflowDataView({ section, draft, descriptors, onStateChange }: {
   section: WorkflowDataSection;
   draft: WorkflowDraft;
-  context: StudioEndpointContext;
+  /** Loaded once for all sections: until the types are known, every default is edited as text. */
+  descriptors: DescriptorOptions;
   onStateChange(producer: StateProducer): void;
 }) {
-  const { typeOptions, storageOptions, storageOptionsStatus, editorForAlias } = useDescriptorOptions(context);
+  const { typeOptions, storageOptions, storageOptionsStatus, editorForAlias } = descriptors;
   const renameScope = useVariableRenameScope();
   const workflowRenameScope = useMemo(
     () => renameScope ? { ...renameScope, scopeId: workflowVariableScopeId } : null,
