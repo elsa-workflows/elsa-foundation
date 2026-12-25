@@ -40,11 +40,14 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
     private const string ModuleManageBearer = "user-module-manage";
     private const string ToolReadBearer = "user-tool-read";
     private const string ToolManageBearer = "user-tool-manage";
+    private const string SuperuserBearer = "user-superuser";
+    private const string AllReadBearer = "user-all-read";
+    private const string OtherResourceBearer = "user-other-resource";
 
-    // A Studio module's own permission family (e.g. the optional Extension Builder module's extension-builder:read/
-    // .manage), declared inline through RequireStudioBridgePermission rather than as a host-named policy.
-    private const string ToolReadPermission = "tool.read";
-    private const string ToolManagePermission = "tool.manage";
+    // A Studio module's own permission family (e.g. the optional Extension Builder module's extension-builder:read
+    // and :manage), declared inline through RequireStudioBridgePermission rather than as a host-named policy.
+    private const string ToolReadPermission = "tool:read";
+    private const string ToolManagePermission = "tool:manage";
 
     // A path under the query-token prefix (a browser WebSocket/SSE handshake) stands in for the console-stream hub,
     // and a plain REST probe that is not under it.
@@ -63,7 +66,10 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
         [ModuleReadBearer] = [StudioBridgeAuthorization.ModuleManagementReadPermission],
         [ModuleManageBearer] = [StudioBridgeAuthorization.ModuleManagementManagePermission],
         [ToolReadBearer] = [ToolReadPermission],
-        [ToolManageBearer] = [ToolManagePermission]
+        [ToolManageBearer] = [ToolManagePermission],
+        [SuperuserBearer] = ["*"],
+        [AllReadBearer] = ["*:read"],
+        [OtherResourceBearer] = ["workflows/*:*"]
     };
 
     private WebApplication? _app;
@@ -177,7 +183,14 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
         { "GET", ToolReadRoute, ToolManageBearer, HttpStatusCode.OK },
         { "POST", ToolManageRoute, null, HttpStatusCode.Unauthorized },
         { "POST", ToolManageRoute, ToolReadBearer, HttpStatusCode.Forbidden },
-        { "POST", ToolManageRoute, ToolManageBearer, HttpStatusCode.OK }
+        { "POST", ToolManageRoute, ToolManageBearer, HttpStatusCode.OK },
+        // A wildcard counts as it does on the backend, and only for what it covers.
+        { "GET", ReadRoute, SuperuserBearer, HttpStatusCode.OK },
+        { "POST", ManageRoute, SuperuserBearer, HttpStatusCode.OK },
+        { "GET", ReadRoute, AllReadBearer, HttpStatusCode.OK },
+        { "POST", ManageRoute, AllReadBearer, HttpStatusCode.Forbidden },
+        { "GET", ReadRoute, OtherResourceBearer, HttpStatusCode.Forbidden },
+        { "POST", ManageRoute, OtherResourceBearer, HttpStatusCode.Forbidden }
     };
 
     [Theory]
@@ -462,7 +475,7 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
         app.MapPost(ManageRoute, () => Results.Ok())
             .RequireAuthorization(StudioBridgeAuthorization.ModuleManagementManagePolicyName);
         app.MapGet(ToolReadRoute, () => Results.Ok())
-            .RequireStudioBridgePermission(ToolReadPermission, ToolManagePermission);
+            .RequireStudioBridgePermission(ToolReadPermission);
         app.MapPost(ToolManageRoute, () => Results.Ok())
             .RequireStudioBridgePermission(ToolManagePermission);
 

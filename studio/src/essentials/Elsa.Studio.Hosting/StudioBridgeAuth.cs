@@ -5,6 +5,7 @@ using System.Text;
 using static Elsa.Studio.Api.Authorization.StudioBridgeAuthorization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Studio.Api.Authorization;
 using Elsa.Studio.Api.Options;
 using Microsoft.AspNetCore.Authentication;
@@ -140,7 +141,7 @@ internal static class StudioBridgeAuth
                 policy.RequireAuthenticatedUser();
             })
             // Each host-control policy requires the base authenticated session PLUS the surface's permission.
-            .AddPolicy(ModuleManagementReadPolicyName, StudioBridgeAuthorization.BuildPermissionPolicy(ModuleManagementReadPermission, ModuleManagementManagePermission))
+            .AddPolicy(ModuleManagementReadPolicyName, StudioBridgeAuthorization.BuildPermissionPolicy(ModuleManagementReadPermission))
             .AddPolicy(ModuleManagementManagePolicyName, StudioBridgeAuthorization.BuildPermissionPolicy(ModuleManagementManagePermission));
 
         return services;
@@ -150,15 +151,15 @@ internal static class StudioBridgeAuth
 /// <summary>
 /// Decides every <see cref="StudioBridgePermissionRequirement"/> (#249, ADR 0037). When Studio auth is disabled the
 /// requirement passes unconditionally — the base gate already issued an anonymous ticket, so the surface stays fully
-/// open, matching the base policy's demo posture. When enabled, the user must hold at least one of the requirement's
-/// permission keys as an <c>elsa.identity.permission</c> claim; a signed-in user missing every key leaves the
-/// requirement unmet while remaining authenticated, so ASP.NET returns 403 (not 401).
+/// open, matching the base policy's demo posture. When enabled, one of the user's
+/// <c>elsa.identity.permission</c> claims must grant the permission by the backend's own rules, wildcards included;
+/// otherwise the requirement stays unmet while the user remains authenticated, so ASP.NET returns 403 (not 401).
 /// </summary>
 internal sealed class StudioBridgePermissionHandler(bool authEnabled) : AuthorizationHandler<StudioBridgePermissionRequirement>
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, StudioBridgePermissionRequirement requirement)
     {
-        if (!authEnabled || requirement.SatisfyingPermissions.Any(permission => context.User.HasClaim(StudioBridgeAuthorization.PermissionClaimType, permission)))
+        if (!authEnabled || PermissionKey.Grants(context.User.FindAll(PermissionClaimType).Select(claim => claim.Value), requirement.Permission))
             context.Succeed(requirement);
 
         return Task.CompletedTask;

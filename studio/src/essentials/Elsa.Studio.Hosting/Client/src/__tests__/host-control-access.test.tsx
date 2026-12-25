@@ -54,7 +54,7 @@ describe("useHostControlAccess", () => {
 
   it("holds an authenticated user to the host-control permission family only", () => {
     // A permission from another feature's family (e.g. an optional module's own keys) grants nothing here.
-    const otherFamily = readAccess(session("authenticated", ["other-feature.read", "other-feature.manage"]));
+    const otherFamily = readAccess(session("authenticated", ["other-feature:read", "other-feature:manage"]));
 
     expect(otherFamily.canReadModuleManagement).toBe(false);
     expect(otherFamily.canManageModuleManagement).toBe(false);

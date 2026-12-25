@@ -72,10 +72,10 @@ describe("auth React SDK", () => {
     const manager = stubManager(authenticatedSession());
     const { container, unmount } = renderWithAuth(manager, (
       <>
-        <AuthGuard requires="workflows.read" fallback={<span>hidden-read</span>}>
+        <AuthGuard requires="workflows:read" fallback={<span>hidden-read</span>}>
           <span>shown-read</span>
         </AuthGuard>
-        <AuthGuard requires="workflows.write" fallback={<span>hidden-write</span>}>
+        <AuthGuard requires="workflows:write" fallback={<span>hidden-write</span>}>
           <span>shown-write</span>
         </AuthGuard>
       </>
@@ -337,7 +337,7 @@ function AuthProbe() {
   return (
     <span>
       {session.displayName}
-      {permissions.has("workflows.read") ? " can-read" : " cannot-read"}
+      {permissions.has("workflows:read") ? " can-read" : " cannot-read"}
       {capabilities?.ownershipMode}
     </span>
   );
@@ -418,7 +418,7 @@ function authenticatedSession(): AuthSession {
     subject: "alice",
     displayName: "Alice",
     roles: ["operator"],
-    permissions: ["workflows.read"],
+    permissions: ["workflows:read"],
     provider: { id: "entra", kind: "external-oidc" }
   };
 }
