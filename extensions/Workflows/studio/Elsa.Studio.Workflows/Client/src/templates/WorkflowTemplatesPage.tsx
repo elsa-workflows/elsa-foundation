@@ -37,8 +37,7 @@ export function WorkflowTemplatesPage(props: Props) {
   const [dialog, setDialog] = useState<{ kind: "template" | "workflow"; draft: CreateWorkflowDraft } | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
-  // Another visit, perhaps by another user, must not see what this one loaded.
-  const [queryKey] = useState(() => ["workflow-templates", crypto.randomUUID()]);
+  const queryKey = ["workflow-templates", context.baseUrl];
   const library = useQuery({
     queryKey, enabled: !templateId, staleTime: 0, retry: false,
     queryFn: async () => {
@@ -47,7 +46,7 @@ export function WorkflowTemplatesPage(props: Props) {
       return { templates, catalog: activities.activities ?? [] };
     }
   });
-  const { denied, message: loadError } = useStudioListError(library);
+  const { denied, message: loadError } = useStudioListError(queryKey, library.error);
   const loaded = denied ? undefined : library.data;
   const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();

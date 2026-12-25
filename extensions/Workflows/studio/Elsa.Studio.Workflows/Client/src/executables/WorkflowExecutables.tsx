@@ -43,11 +43,12 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
   const [status, setStatus] = useState("");
   const [lastRun, setLastRun] = useState<ExecutableRunState | null>(null);
   const [unpublishTarget, setUnpublishTarget] = useState<{ artifactId: string; definitionIds: string[] } | null>(null);
+  const queryKey = ["workflow-executables", context.baseUrl, browse.view];
   const list = useQuery({
-    queryKey: ["workflow-executables", context.baseUrl, browse.view], staleTime: 0, retry: false,
+    queryKey, staleTime: 0, retry: false,
     queryFn: () => listExecutables(context, { scope: browse.view, includeRetired: browse.view === "all" })
   });
-  const { denied, message: loadError } = useStudioListError(list);
+  const { denied, message: loadError } = useStudioListError(queryKey, list.error);
   const executables = useMemo(() => denied ? [] : list.data ?? [], [denied, list.data]);
   const definitionIds = useMemo(() => [...new Set(executables.flatMap(getExecutableDefinitionIds))].sort(), [executables]);
   const definitionNames = useQuery({

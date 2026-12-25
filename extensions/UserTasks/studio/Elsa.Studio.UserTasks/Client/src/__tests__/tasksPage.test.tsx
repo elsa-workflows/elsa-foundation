@@ -131,6 +131,33 @@ it("hides the tasks once the server denies them", async () => {
   expect(host.textContent).not.toContain("Purchase");
 });
 
+it("doesn't bring back denied tasks when the user returns while the server fails", async () => {
+  const client = new QueryClient();
+  let failure: Error | undefined;
+  const list = (query: URLSearchParams) => {
+    if (failure) throw failure;
+    return { items: [task({ title: query.get("view") === "queue" ? "Group work" : "Purchase" })] };
+  };
+  render(list, alice, client);
+  await shows("Purchase");
+  click("Group queue");
+  await shows("Group work");
+  failure = new StudioHttpError(403, "Forbidden");
+  click("Refresh");
+  await shows("You don't have permission to view this list.");
+  failure = new Error("Temporarily offline");
+  click("Refresh");
+  await shows("Temporarily offline");
+  expect(host.textContent).not.toContain("Group work");
+  click("My tasks");
+  expect(host.textContent).not.toContain("Purchase");
+  flushSync(() => root.render(null));
+  render(list, alice, client);
+  expect(host.textContent).not.toContain("Purchase");
+  await shows("Temporarily offline");
+  expect(host.textContent).not.toContain("Purchase");
+});
+
 it("keeps the selected backend in the addresses of tasks and the inbox", () => {
   window.history.replaceState(null, "", "/user-tasks?backend=production&view=queue&search=Purchase");
   const browse = readTaskBrowseLocation(location.search);

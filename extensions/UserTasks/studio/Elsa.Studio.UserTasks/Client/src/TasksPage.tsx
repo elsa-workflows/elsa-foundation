@@ -23,16 +23,18 @@ const columns = (identity?: TaskActor, renderTitle = (task: TaskItem): React.Rea
 
 /** Shows the inbox. A user who may only work with forms gets those instead. */
 export function TasksPage({ api, navigate }: Props) {
-  const identity = useQuery({ queryKey: ["user-task-identity", api.backend.baseUrl], queryFn: () => actor(api), staleTime: 0, retry: false });
-  const { message } = useStudioListError(identity);
+  const queryKey = ["user-task-identity", api.backend.baseUrl];
+  const identity = useQuery({ queryKey, queryFn: () => actor(api), staleTime: 0, retry: false });
+  const { message } = useStudioListError(queryKey, identity.error);
+  const refreshIdentity = async () => { await identity.refetch(); };
   const user = identity.data;
-  if (user?.canRead || user?.canManage) return <TaskInbox api={api} navigate={navigate} identity={user} />;
+  if (user?.canRead || user?.canManage) return <TaskInbox api={api} navigate={navigate} identity={user} refreshIdentity={refreshIdentity} />;
   if (user?.canReadForms || user?.canManageForms) return <FormsPage api={api} />;
   return <StudioCollectionPage {...inbox} columns={columns()} items={[]} loading={identity.isFetching}
-    error={user ? "You don't have permission to view tasks." : message} onRefresh={async () => { await identity.refetch(); }} />;
+    error={user ? "You don't have permission to view tasks." : message} onRefresh={refreshIdentity} />;
 }
 
-function TaskInbox({ api, navigate, identity }: Props & { identity: TaskActor }) {
+function TaskInbox({ api, navigate, identity, refreshIdentity }: Props & { identity: TaskActor; refreshIdentity(): Promise<void> }) {
   const location = useStudioRouteLocation();
   const [browse, setBrowse] = useState(() => readTaskBrowseLocation(location.search));
   useEffect(() => {
@@ -59,6 +61,7 @@ function TaskInbox({ api, navigate, identity }: Props & { identity: TaskActor })
   const readOnly = !["claim", "release", "reassign", "complete"].some(operation => hasTaskOperation(api, operation));
   const open = (task: TaskItem) => { replaceTaskBrowseLocation(browse, task.id); navigate(taskDetailPath(task.id, browse)); };
   return <StudioCollectionPage {...inbox} {...tasks} onOpen={open}
+    onRefresh={async () => { await Promise.all([refreshIdentity(), tasks.onRefresh()]); }}
     description={readOnly ? "Work for you and your groups. This backend shows tasks, but takes no responses." : "Work for you and your groups."}
     views={{ value: view, onChange: id => changeBrowse({ view: id }), options: [
       { id: "mine", label: "My tasks" }, { id: "queue", label: "Group queue" }, { id: "history", label: "History" },

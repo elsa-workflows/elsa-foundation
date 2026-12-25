@@ -185,7 +185,7 @@ another way passes the same props.
 | `search.inputRef` | Moving the focus to the search, for example after a dialog closes. |
 
 Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
-Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result.
+Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
 Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Omit `create` when the user may not create.
 The [Weather sample](../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
 is the smallest complete module, and Connections adds search, creation and details.

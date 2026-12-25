@@ -1,16 +1,20 @@
-import { useState } from "react";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { keepPreviousData, useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { StudioHttpError } from "./index";
 
 /**
- * Puts a failed list query in words. Once the server denies the list, `denied` stays true until a later load succeeds:
- * another failure must not bring back what the page loaded before.
+ * Puts a failed list query in words. Once the server denies the list, everything it returned before is forgotten,
+ * also what other views and pages keep: another failure or a return to the page must not bring it back.
  */
-export function useStudioListError({ error, errorUpdatedAt, dataUpdatedAt }: { error: Error | null; errorUpdatedAt: number; dataUpdatedAt: number }) {
-  const [deniedAt, setDeniedAt] = useState(0);
-  const refused = error instanceof StudioHttpError && (error.status === 401 || error.status === 403);
-  if (refused && deniedAt !== errorUpdatedAt) setDeniedAt(errorUpdatedAt);
-  return { denied: refused || deniedAt > dataUpdatedAt, message: refused ? "You don't have permission to view this list." : error?.message };
+export function useStudioListError(queryKey: QueryKey, error: Error | null) {
+  const client = useQueryClient();
+  const denied = error instanceof StudioHttpError && (error.status === 401 || error.status === 403);
+  useEffect(() => {
+    if (!denied) return;
+    client.removeQueries({ type: "inactive" });
+    client.getQueryCache().find({ queryKey })?.setState({ data: undefined, dataUpdatedAt: 0 });
+  }, [error]);
+  return { denied, message: denied ? "You don't have permission to view this list." : error?.message };
 }
 
 /**
@@ -33,7 +37,7 @@ export function useStudioPagedCollection<Page extends { items: { id: string }[];
     staleTime: 0,
     retry: false
   });
-  const { denied, message } = useStudioListError(query);
+  const { denied, message } = useStudioListError(key, query.error);
   const pages = denied ? [] : query.data?.pages ?? [];
   return {
     pages,
