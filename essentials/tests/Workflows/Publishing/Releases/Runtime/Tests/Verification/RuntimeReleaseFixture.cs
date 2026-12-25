@@ -42,17 +42,17 @@ internal sealed class RuntimeReleaseFixture : IReleaseContentReader
         root ??= Node(); var contract = new WorkflowExecutableInputContract(1, []); var edges = dependencies ?? [];
         var hasher = new WorkflowExecutableHasher(); var hash = hasher.ComputeHash(root, contract, edges);
         return new(identity ?? new(hasher.CreateArtifactId("workflow", hash), "producer-definition", "producer-version", "1.0.0", hash), root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), contract, edges, IncidentStrategyBuiltIns.FaultReference);
+            DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), contract, edges, IncidentStrategyBuiltIns.FaultReference);
     }
     public static ExecutableActivityTemplate Template(ExecutableNode? root = null, IReadOnlyCollection<ExecutableActivityTemplateDependency>? dependencies = null,
         IReadOnlyCollection<ExecutableActivityTemplateIdentity>? closed = null)
     {
-        root ??= Node(); var resume = new Dictionary<string, WorkflowExecutableResumeTarget>();
+        root ??= Node();
         var requirements = root.DescendantsAndSelf().Select(x => new Elsa.Workflows.Runtime.Core.Models.RuntimeRequirement(x.Descriptor.ConsumerKey, x.Descriptor.SchemaVersion)).Distinct().ToArray();
         if (root.DescendantsAndSelf().Any(x => x.InputBindings.Values.Any(binding => binding.Selection is not null)))
             requirements = requirements.Append(new(RuntimeReadSelection.RequirementKey, RuntimeReadSelection.CurrentSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
-        var hash = ActivityTemplateHasher.Compute(root, resume, dependencies ?? [], closed ?? [], requirements, [], "fixture-provider/compiler/1", new Dictionary<string, string>());
-        return new("activity-template-" + hash[7..], hash, root, resume, dependencies ?? [], closed ?? [], requirements, "fixture-provider/compiler/1", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
+        var hash = ActivityTemplateHasher.Compute(root, dependencies ?? [], closed ?? [], requirements, [], "fixture-provider/compiler/1", new Dictionary<string, string>());
+        return new("activity-template-" + hash[7..], hash, root, dependencies ?? [], closed ?? [], requirements, "fixture-provider/compiler/1", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
     }
     public static RuntimeModelMaterial Model(string protocol = "fixture.protocol", int version = 1)
     {

@@ -828,7 +828,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>())])],
             activityContract: BoundaryRuntimeContract(hasValueInput: true, outputProjectionKey: "result"));
         var template = new ExecutableActivityTemplate(
-            "template-reusable", "hash-reusable", root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+            "template-reusable", "hash-reusable", root,
             [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var publication = new ActivityDefinitionVersionPublication
         {
@@ -1138,7 +1138,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                     defaultValue: null,
                     policy: ActivityValuePolicy.Default)).ToArray()));
         var template = new ExecutableActivityTemplate(
-            "template-greet", "hash-greet", root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+            "template-greet", "hash-greet", root,
             [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var publication = new ActivityDefinitionVersionPublication
         {
@@ -1205,7 +1205,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>())])],
             activityContract: BoundaryRuntimeContract(hasValueInput: false));
         var template = new ExecutableActivityTemplate(
-            "template-nested", "hash-nested", boundaryRoot, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+            "template-nested", "hash-nested", boundaryRoot,
             [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var publication = new ActivityDefinitionVersionPublication
         {

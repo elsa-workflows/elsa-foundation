@@ -78,7 +78,7 @@ internal sealed class AgentActivityProvider(
     {
         var prepared = await PrepareAsync(request.Provider, request.Contract, new(request.SubjectKind, request.DraftId, request.DefinitionId, Revision: request.Revision), cancellationToken);
         if (prepared.Descriptor is null)
-            return new(null, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], new(0, 0, 0, 0, 0, 0, 0), request.ProviderFingerprint, [], prepared.Diagnostics);
+            return new(null, [], [], [], new(0, 0, 0, 0, 0, 0, 0), request.ProviderFingerprint, [], prepared.Diagnostics);
 
         var payload = JsonSerializer.SerializeToElement(prepared.Descriptor, options: AgentJson.Options);
         var descriptorSchema = prepared.Descriptor.InvocationControlsProfile is null ? AgentRuntimeIds.DescriptorSchema : AgentRuntimeIds.ContinuityDescriptorSchema;
@@ -95,7 +95,7 @@ internal sealed class AgentActivityProvider(
             new RuntimeActivityDescriptor(AgentRuntimeIds.ConsumerKey, descriptorSchema, payload),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(),
             [new ExecutableChildSlot("model-turn", [worker])], activityContract: contract);
-        return new(root, new Dictionary<string, WorkflowExecutableResumeTarget>(), [],
+        return new(root, [],
             [new(AgentRuntimeIds.ConsumerKey, descriptorSchema)],
             request.Contract.Inputs.Select(x => x.StorageDriverKey).Concat(request.Contract.Outputs.Select(x => x.StorageDriverKey))
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(x => new RuntimeStorageDriverRequirement(x)).ToArray(),

@@ -15,7 +15,6 @@ public sealed class ExecutableActivityTemplate
         string templateId,
         string templateHash,
         ExecutableNode root,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         IReadOnlyCollection<ExecutableActivityTemplateDependency> directDependencies,
         IReadOnlyCollection<ExecutableActivityTemplateIdentity> closedTemplates,
         IReadOnlyCollection<RuntimeRequirement> runtimeRequirements,
@@ -27,7 +26,6 @@ public sealed class ExecutableActivityTemplate
         ArgumentException.ThrowIfNullOrWhiteSpace(templateId);
         ArgumentException.ThrowIfNullOrWhiteSpace(templateHash);
         ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(resumeTargets);
         ArgumentNullException.ThrowIfNull(directDependencies);
         ArgumentNullException.ThrowIfNull(closedTemplates);
         ArgumentNullException.ThrowIfNull(runtimeRequirements);
@@ -39,7 +37,6 @@ public sealed class ExecutableActivityTemplate
         TemplateHash = templateHash;
         Root = root;
         NodesById = new ReadOnlyDictionary<string, ExecutableNode>(nodes.ToDictionary(node => node.ExecutableNodeId, StringComparer.Ordinal));
-        ResumeTargets = new ReadOnlyDictionary<string, WorkflowExecutableResumeTarget>(resumeTargets.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal));
         DirectDependencies = Array.AsReadOnly(directDependencies.ToArray());
         ClosedTemplates = Array.AsReadOnly(closedTemplates.ToArray());
         RuntimeRequirements = Array.AsReadOnly(runtimeRequirements
@@ -65,7 +62,6 @@ public sealed class ExecutableActivityTemplate
     public string TemplateHash { get; }
     public ExecutableNode Root { get; }
     public IReadOnlyDictionary<string, ExecutableNode> NodesById { get; }
-    public IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets { get; }
     public IReadOnlyCollection<ExecutableActivityTemplateDependency> DirectDependencies { get; }
     public IReadOnlyCollection<ExecutableActivityTemplateIdentity> ClosedTemplates { get; }
     public IReadOnlyCollection<RuntimeRequirement> RuntimeRequirements { get; }

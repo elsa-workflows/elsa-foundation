@@ -376,7 +376,6 @@ public sealed record ActivityVersionDiff(
 public sealed record ActivityVersionImplementationFacts(
     string? ProviderFingerprint = null,
     long? NodeCount = null,
-    long? ResumeTargetCount = null,
     string? LayoutHash = null,
     int? LayoutCount = null,
     IReadOnlyList<ActivityRuntimeRequirementDeclaration>? RuntimeRequirements = null)
@@ -400,7 +399,6 @@ public sealed record ActivityDraftDiffCandidate(
     string? TemplateHash,
     string? ProviderFingerprint,
     long? NodeCount,
-    long? ResumeTargetCount,
     IReadOnlyList<ActivityRuntimeRequirementDeclaration> RuntimeRequirements,
     IReadOnlyList<ActivityDependencyItem> Dependencies,
     IReadOnlyList<ActivityVersionChange> ProviderCompatibilityChanges,

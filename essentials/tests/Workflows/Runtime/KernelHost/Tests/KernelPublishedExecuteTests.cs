@@ -176,7 +176,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             Variable("seed-key", "seed", "authored-variable"));
         var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
             [new("message", new TypeReference("String"), isRequired: false, JsonSerializer.SerializeToElement("authored-input"))]);
-        canonical = new(canonical.Identity, canonical.RootActivity, canonical.ResumeTargets, canonical.CreatedAt,
+        canonical = new(canonical.Identity, canonical.RootActivity, canonical.CreatedAt,
             canonical.CompatibilityMetadata, contract, canonical.Dependencies, canonical.RuntimeRequirements, canonical.StorageDriverRequirements,
             canonical.IncidentStrategy, workflowVariables: canonical.WorkflowVariables);
         var alias = PublishedAs(canonical, "native-blue", "2");
@@ -2021,7 +2021,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     }
 
     private static WorkflowExecutable Ephemeral(WorkflowExecutable executable) => new(executable.Identity, executable.RootActivity,
-        executable.ResumeTargets, executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
+        executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
         executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
         persistenceMode: PersistenceMode.Ephemeral, workflowVariables: executable.WorkflowVariables);
 
@@ -2039,7 +2039,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         [Literal("StatusCode", 201, "Int32"), Literal("ContentType", "text/plain", "String"), Literal("Body", "held-ephemeral-owner", "String")]);
 
     private static WorkflowExecutable WithInputContract(WorkflowExecutable executable, WorkflowExecutableInputContract? contract = null) =>
-        new(executable.Identity, executable.RootActivity, executable.ResumeTargets, executable.CreatedAt,
+        new(executable.Identity, executable.RootActivity, executable.CreatedAt,
             executable.CompatibilityMetadata, contract ?? new(WorkflowExecutableInputContract.CurrentVersion, []), executable.Dependencies,
             executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy, workflowVariables: executable.WorkflowVariables);
 
@@ -2064,14 +2064,14 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         var root = waitFirst ? Sequence("root", Node("gate", Types.Event,
             [Literal("EventName", "continue", "String"), Literal("CanStartWorkflow", false, "Boolean")]), start) : Sequence("root", start);
         var executable = ExecutableOf(id, id, root);
-        return new(executable.Identity, root, executable.ResumeTargets, executable.CreatedAt, executable.CompatibilityMetadata,
+        return new(executable.Identity, root, executable.CreatedAt, executable.CompatibilityMetadata,
             executable.InputContract, computed ? [] : [new(identity.ArtifactId, identity.ArtifactHash, [dispatch])], executable.RuntimeRequirements,
             executable.StorageDriverRequirements, executable.IncidentStrategy, persistenceMode: PersistenceMode.Ephemeral);
     }
 
     private static WorkflowExecutable PublishedAs(WorkflowExecutable canonical, string definition, string version) =>
         new(canonical.Identity with { DefinitionId = definition, DefinitionVersionId = definition + "-v" + version, ArtifactVersion = version },
-            canonical.RootActivity, canonical.ResumeTargets, canonical.CreatedAt, canonical.CompatibilityMetadata,
+            canonical.RootActivity, canonical.CreatedAt, canonical.CompatibilityMetadata,
             canonical.InputContract, canonical.Dependencies, canonical.RuntimeRequirements, canonical.StorageDriverRequirements, canonical.IncidentStrategy,
             workflowVariables: canonical.WorkflowVariables);
 

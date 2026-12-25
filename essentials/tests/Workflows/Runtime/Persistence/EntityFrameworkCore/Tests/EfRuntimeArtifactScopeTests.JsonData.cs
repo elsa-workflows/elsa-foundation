@@ -32,7 +32,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
             var node = new ExecutableNode("node", "node", "test", "1", "consumer", data.RootElement,
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
             var template = new ExecutableActivityTemplate("raw-template", "raw-hash", node,
-                new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UtcNow);
+                [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UtcNow);
             await owner.Template.SaveAsync(template);
             await owner.Store.SaveAsync(Reference("raw-source", template.TemplateId) with
             {

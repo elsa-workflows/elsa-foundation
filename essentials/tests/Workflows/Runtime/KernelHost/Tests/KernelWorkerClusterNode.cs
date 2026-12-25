@@ -212,7 +212,7 @@ internal static class KernelWorkerClusterNode
     {
         ExecutableNode Call(string branch) => SendHttp(branch, [Literal("Url", $"{receiver}/job/{id}/{branch}", "Uri"), Literal("Timeout", "00:00:45", "TimeSpan")]);
         var workflow = ExecutableOf(id, id, Sequence("sequence", work(Call), Call("downstream")));
-        return new(workflow.Identity, workflow.RootActivity, workflow.ResumeTargets, workflow.CreatedAt, workflow.CompatibilityMetadata,
+        return new(workflow.Identity, workflow.RootActivity, workflow.CreatedAt, workflow.CompatibilityMetadata,
             workflow.InputContract, workflow.Dependencies, workflow.RuntimeRequirements, workflow.StorageDriverRequirements,
             workflow.IncidentStrategy, persistenceMode: mode);
     }

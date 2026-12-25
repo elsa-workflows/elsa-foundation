@@ -89,7 +89,6 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
                 ArtifactId = legacyHasher.CreateArtifactId("artifact-", legacyHash)
             },
             compiled.RootActivity,
-            compiled.ResumeTargets,
             compiled.CreatedAt,
             compiled.CompatibilityMetadata,
             compiled.IncidentStrategy);
@@ -279,16 +278,6 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
                     artifactId = dependency.ArtifactId,
                     artifactHash = dependency.ArtifactHash,
                     dispatchNodeIds = dependency.DispatchNodeIds.Order(StringComparer.Ordinal)
-                }),
-            resumeTargets = executable.ResumeTargets
-                .OrderBy(t => t.Key, StringComparer.Ordinal)
-                .Select(t => new
-                {
-                    key = t.Key,
-                    resumeTargetId = t.Value.ResumeTargetId,
-                    executableNodeId = t.Value.ExecutableNodeId,
-                    handlerKey = t.Value.HandlerKey,
-                    metadata = Ordered(t.Value.Metadata)
                 }),
             rootActivity = Node(executable.RootActivity)
         };

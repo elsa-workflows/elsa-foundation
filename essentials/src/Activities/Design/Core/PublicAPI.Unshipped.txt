@@ -714,8 +714,8 @@ Elsa.Activities.Design.Core.Models.ActivityDiagnosticSubject.VersionId.get -> st
 Elsa.Activities.Design.Core.Models.ActivityDiagnosticSubject.VersionId.init -> void
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.<Clone>$() -> Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate!
-Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ActivityDraftDiffCandidate(string? TemplateHash, string? ProviderFingerprint, long? NodeCount, long? ResumeTargetCount, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>! RuntimeRequirements, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDependencyItem!>! Dependencies, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>! ProviderCompatibilityChanges, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
-Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.Deconstruct(out string? TemplateHash, out string? ProviderFingerprint, out long? NodeCount, out long? ResumeTargetCount, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>! RuntimeRequirements, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDependencyItem!>! Dependencies, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>! ProviderCompatibilityChanges, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
+Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ActivityDraftDiffCandidate(string? TemplateHash, string? ProviderFingerprint, long? NodeCount, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>! RuntimeRequirements, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDependencyItem!>! Dependencies, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>! ProviderCompatibilityChanges, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
+Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.Deconstruct(out string? TemplateHash, out string? ProviderFingerprint, out long? NodeCount, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>! RuntimeRequirements, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDependencyItem!>! Dependencies, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityVersionChange!>! ProviderCompatibilityChanges, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDependencyItem!>!
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.Dependencies.init -> void
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
@@ -727,8 +727,6 @@ Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ProviderCompatibil
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ProviderCompatibilityChanges.init -> void
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ProviderFingerprint.get -> string?
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ProviderFingerprint.init -> void
-Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ResumeTargetCount.get -> long?
-Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.ResumeTargetCount.init -> void
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.RuntimeRequirements.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>!
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.RuntimeRequirements.init -> void
 Elsa.Activities.Design.Core.Models.ActivityDraftDiffCandidate.TemplateHash.get -> string?
@@ -1700,8 +1698,8 @@ Elsa.Activities.Design.Core.Models.ActivityVersionIdentity.VersionId.get -> stri
 Elsa.Activities.Design.Core.Models.ActivityVersionIdentity.VersionId.init -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.<Clone>$() -> Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts!
-Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.ActivityVersionImplementationFacts(string? ProviderFingerprint = null, long? NodeCount = null, long? ResumeTargetCount = null, string? LayoutHash = null, int? LayoutCount = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>? RuntimeRequirements = null) -> void
-Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.Deconstruct(out string? ProviderFingerprint, out long? NodeCount, out long? ResumeTargetCount, out string? LayoutHash, out int? LayoutCount, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>? RuntimeRequirements) -> void
+Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.ActivityVersionImplementationFacts(string? ProviderFingerprint = null, long? NodeCount = null, string? LayoutHash = null, int? LayoutCount = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>? RuntimeRequirements = null) -> void
+Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.Deconstruct(out string? ProviderFingerprint, out long? NodeCount, out string? LayoutHash, out int? LayoutCount, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>? RuntimeRequirements) -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.Equals(Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts? other) -> bool
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.LayoutCount.get -> int?
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.LayoutCount.init -> void
@@ -1715,8 +1713,6 @@ Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.Presentati
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.PresentationHash.init -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.ProviderFingerprint.get -> string?
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.ProviderFingerprint.init -> void
-Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.ResumeTargetCount.get -> long?
-Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.ResumeTargetCount.init -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.RuntimeRequirements.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>?
 Elsa.Activities.Design.Core.Models.ActivityVersionImplementationFacts.RuntimeRequirements.init -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionProviderDiff

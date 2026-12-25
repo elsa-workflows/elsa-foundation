@@ -327,7 +327,7 @@ public sealed class PublicationMaterialActivationTests
         new("native-" + name, "native-producer", "native-material-version", "1", "native-hash-" + name),
         new ExecutableNode("root", "root", "test/activity", "1", "test", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UtcNow, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+        DateTimeOffset.UtcNow, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
 
     private static PublicationMaterialActivationRequest MaterialRequest(RuntimeExecutionMaterial material, string publication, string version,
         long revision = 0, string definition = "logical-definition")

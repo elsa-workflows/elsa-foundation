@@ -293,7 +293,7 @@ public sealed partial class KernelPublishedExecuteTests
         var edges = dependencies ?? model.Dependencies;
         var hash = new Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher().ComputeHash(
             model.RootActivity, contract, edges, mode, model.WorkflowVariables, model.IncidentStrategy, model.ValuePolicies);
-        return new(model.Identity with { ArtifactHash = hash }, model.RootActivity, model.ResumeTargets, model.CreatedAt,
+        return new(model.Identity with { ArtifactHash = hash }, model.RootActivity, model.CreatedAt,
             model.CompatibilityMetadata, contract, edges, model.RuntimeRequirements, model.StorageDriverRequirements,
             model.IncidentStrategy, mode, model.WorkflowVariables, model.ValuePolicies);
     }

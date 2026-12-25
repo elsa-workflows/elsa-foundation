@@ -86,7 +86,7 @@ public sealed class WorkflowPublicationPreflightPlanTests
             new RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         var executable = new WorkflowExecutable(new("artifact", DefinitionId, "version-1", "1", "hash"), node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(), new("default", "1"));
+            Now, new Dictionary<string, string>(), new("default", "1"));
         await bindings.PrepareActivationAsync(activationId,
             [new("schedule-claim", "artifact", DefinitionId, "1", "hash", "node", "kernel-schedule-publication-v1", "schedule-key", null,
                 new Dictionary<string, string>(), Now, activationId, slot.SlotId, TriggerCardinality.ReservationOnly)]);

@@ -111,7 +111,6 @@ function executableDetail() {
     rootActivityType: "Elsa.WriteLine",
     rootActivityVersion: "1.0.0",
     nodeCount: 1,
-    resumeTargetCount: 0,
     rootActivity: {
       executableNodeId: "exec-write-line-1",
       authoredActivityId: "write-line-1",

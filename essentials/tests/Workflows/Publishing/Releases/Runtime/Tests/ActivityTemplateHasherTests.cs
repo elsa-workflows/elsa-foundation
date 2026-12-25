@@ -50,7 +50,6 @@ public sealed class ActivityTemplateHasherTests
     [Theory]
     [InlineData("literal")]
     [InlineData("alias")]
-    [InlineData("resume")]
     [InlineData("direct-version")]
     [InlineData("origin")]
     [InlineData("overlay")]
@@ -66,7 +65,6 @@ public sealed class ActivityTemplateHasherTests
         {
             "literal" => Rich(literalValue: "changed"),
             "alias" => Rich(typeAlias: "sample.OtherMoney"),
-            "resume" => original with { Resume = new Dictionary<string, WorkflowExecutableResumeTarget>() },
             "direct-version" => original with { Direct = original.Direct.Select(x => x with { DefinitionVersionId = "another-version" }).ToArray() },
             "origin" => original with { Direct = original.Direct.Select(x => x with { NodeOrigin = ActivityInvocationOrigin.Empty }).ToArray() },
             "overlay" => original with { Direct = original.Direct.Select(x => x with { OccurrenceOverlay = null }).ToArray() },
@@ -85,7 +83,6 @@ public sealed class ActivityTemplateHasherTests
         var original = Rich();
         var reordered = original with
         {
-            Resume = original.Resume.Reverse().ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal),
             Direct = original.Direct.Reverse().ToArray(),
             Closed = original.Closed.Reverse().ToArray(),
             Requirements = original.Requirements.Reverse().ToArray(),
@@ -105,12 +102,12 @@ public sealed class ActivityTemplateHasherTests
     }
 
     private static string Hash(Input value) => ActivityTemplateHasher.Compute(value.Root,
-        value.Resume, value.Direct, value.Closed, value.Requirements, value.Storage, value.Provider, value.Compatibility);
+        value.Direct, value.Closed, value.Requirements, value.Storage, value.Provider, value.Compatibility);
 
     private static string Legacy(Input value) => ExecutableActivityTemplateBehaviorHasher.Compute(value.Root,
-        value.Resume, value.Direct, value.Closed, value.Requirements, value.Storage, value.Provider, value.Compatibility);
+        value.Direct, value.Closed, value.Requirements, value.Storage, value.Provider, value.Compatibility);
 
-    private static Input Minimal() => new(Node("root"), new Dictionary<string, WorkflowExecutableResumeTarget>(),
+    private static Input Minimal() => new(Node("root"),
         [], [], [], [], "provider/1", new Dictionary<string, string>());
 
     private static Input Rich(string literalValue = "original", string typeAlias = "sample.Money")
@@ -159,11 +156,7 @@ public sealed class ActivityTemplateHasherTests
             new(ActivityInvocationOriginSegmentKind.AuthoredNode, "call")]);
         var overlay = new ExecutableActivityTemplateOccurrenceOverlay("1", Json("[{\"key\":\"amount\",\"value\":1}]"),
             new("sample.overlay", "1", Json("{\"node\":\"child\"}")), Json("[{\"key\":\"Result\"}]"));
-        return new(root, new Dictionary<string, WorkflowExecutableResumeTarget>
-            {
-                ["z"] = new("root:later", "root", "later", new Dictionary<string, string> { ["mode"] = "resume" }, "later"),
-                ["a"] = new("child:done", "child", "done", new Dictionary<string, string>())
-            },
+        return new(root,
             [new("activity-def", "activity-version-2", "2.0.0", "child-template-b", "sha256:bbb", "occurrence-b", origin,
                 ChildSlotName: "body", ChildIndex: 1, OccurrenceOverlay: overlay),
              new("activity-def", "activity-version-1", "1.0.0", "child-template-a", "sha256:aaa", "occurrence-a", origin)],
@@ -181,8 +174,7 @@ public sealed class ActivityTemplateHasherTests
         return document.RootElement.Clone();
     }
 
-    private sealed record Input(ExecutableNode Root, IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> Resume,
-        IReadOnlyCollection<ExecutableActivityTemplateDependency> Direct, IReadOnlyCollection<ExecutableActivityTemplateIdentity> Closed,
+    private sealed record Input(ExecutableNode Root, IReadOnlyCollection<ExecutableActivityTemplateDependency> Direct, IReadOnlyCollection<ExecutableActivityTemplateIdentity> Closed,
         IReadOnlyCollection<RuntimeRequirement> Requirements, IReadOnlyCollection<RuntimeStorageDriverRequirement> Storage,
         string Provider, IReadOnlyDictionary<string, string> Compatibility);
 }

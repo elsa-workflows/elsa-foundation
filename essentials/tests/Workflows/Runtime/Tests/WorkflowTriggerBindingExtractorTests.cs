@@ -382,7 +382,6 @@ public sealed class WorkflowTriggerBindingExtractorTests
         new(
             identity: _identity,
             rootActivity: root,
-            resumeTargets: new Dictionary<string, WorkflowExecutableResumeTarget>(),
             createdAt: DateTimeOffset.UnixEpoch,
             compatibilityMetadata: new Dictionary<string, string>(),
             incidentStrategy: IncidentStrategyBuiltIns.FaultReference);

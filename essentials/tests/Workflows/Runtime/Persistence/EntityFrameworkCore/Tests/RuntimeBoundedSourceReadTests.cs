@@ -172,10 +172,10 @@ public sealed class RuntimeBoundedSourceReadTests
         await using var owner = await Owner.Create();
         if (template)
         {
-            var root = Workflow().RootActivity; var resume = new Dictionary<string, WorkflowExecutableResumeTarget>();
+            var root = Workflow().RootActivity;
             var requirements = new[] { new RuntimeRequirement(root.Descriptor.ConsumerKey, root.Descriptor.SchemaVersion) };
-            var hash = ActivityTemplateHasher.Compute(root, resume, [], [], requirements, [], "fixture-provider", new Dictionary<string, string>());
-            var value = new ExecutableActivityTemplate("activity-template-" + hash[7..], hash, root, resume, [], [], requirements,
+            var hash = ActivityTemplateHasher.Compute(root, [], [], requirements, [], "fixture-provider", new Dictionary<string, string>());
+            var value = new ExecutableActivityTemplate("activity-template-" + hash[7..], hash, root, [], [], requirements,
                 "fixture-provider", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
             await owner.Templates.SaveAsync(value);
             var row = await owner.Context.ExecutableActivityTemplates.SingleAsync(); var json = System.Text.Json.Nodes.JsonNode.Parse(row.ContentJson)!.AsObject();
@@ -200,7 +200,7 @@ public sealed class RuntimeBoundedSourceReadTests
         var node = new ExecutableNode("node", "node", "fixture.Module", "1.0.0", "fixture.consumer", JsonSerializer.SerializeToElement(new { z = "a" }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         var input = new WorkflowExecutableInputContract(1, []); var edges = dependencies ?? []; var hasher = new WorkflowExecutableHasher(); var hash = hasher.ComputeHash(node, input, edges);
-        return new(new(id + "-" + hash[7..], "producer", "producer-version", "1.0.0", hash), node, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        return new(new(id + "-" + hash[7..], "producer", "producer-version", "1.0.0", hash), node,
             DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), input, edges, IncidentStrategyBuiltIns.FaultReference);
     }
     private static RuntimeModelMaterial Model(WorkflowExecutableIdentity child)

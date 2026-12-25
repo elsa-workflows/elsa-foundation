@@ -98,7 +98,7 @@ public sealed class InstalledActivityTestRunTests
                 : new Dictionary<string, RuntimeInputBinding> { ["Json"] = Literal("Json", result, "String") },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);
         var material = Executable(root);
-        return new(material.Identity, root, material.ResumeTargets, material.CreatedAt,
+        return new(material.Identity, root, material.CreatedAt,
             new Dictionary<string, string> { ["runtime.scope"] = IPublishedActivityTestRunReader.ExecutableScope },
             material.IncidentStrategy);
     }

@@ -109,7 +109,6 @@ public sealed class ReusableActivityRuntimeStoreTests
         id,
         hash,
         root,
-        new Dictionary<string, WorkflowExecutableResumeTarget>(),
         [],
         [],
         [new RuntimeRequirement("test.consumer", "1")],

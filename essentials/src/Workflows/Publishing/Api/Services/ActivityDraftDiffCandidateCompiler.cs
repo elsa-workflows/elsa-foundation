@@ -71,7 +71,6 @@ public sealed class ActivityDraftDiffCandidateCompiler(
             result.Template?.TemplateHash,
             result.Template?.ProviderFingerprint ?? baseline?.ProviderFingerprint ?? string.Empty,
             result.Template is null ? null : result.Measurements.ClosedNodeCount,
-            result.Template?.ResumeTargets.Count,
             result.Template?.RuntimeRequirements
                 .Select(x => new ActivityRuntimeRequirementDeclaration(x.ConsumerKey, x.SchemaVersion))
                 .ToArray() ?? [],
