@@ -319,7 +319,7 @@ from their own credential check (an endpoint filter or the handler) instead.
 **There is no auth off-switch for API routes.** The `ApiSecurity.AllowAnonymous` kill-switch was removed with the
 FastEndpoints surface ([#1405](https://github.com/elsa-workflows/elsa-foundation/pull/1405)), and no setting
 replaces it. An `ApiSecurity` entry left in a shell's feature list names a feature that no longer exists; CShells
-logs a warning and activates the shell without it. 
+logs a warning and activates the shell without it.
 **Workflow HTTP routes.** The route that serves HTTP Endpoints is public, because each endpoint decides who may call it.
 An endpoint with `Authorize` or a `Policy` uses the shell's default scheme and policies, as `RequireAuthorization` does.
 See [protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md). Standalone HTTP resources have their own
