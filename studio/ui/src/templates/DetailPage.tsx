@@ -50,7 +50,9 @@ export function StudioDetailPage({
   const ready = React.Children.count(children) > 0;
   const failure = `The ${subject} could not be loaded`;
   const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading);
-  const retryButton = onRefresh ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); void onRefresh(); }} disabled={loading}>
+  // A load during a save could answer later with the values from before it.
+  const keepValues = save?.dirty || save?.saving;
+  const retryButton = onRefresh ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); void onRefresh(); }} disabled={loading || keepValues}>
     <RefreshCw size={16} aria-hidden="true" />Try again
   </StudioButton> : null;
   const sections = <div ref={resultsRef} className="studio-detail-sections" tabIndex={-1}>{children}</div>;
@@ -58,7 +60,7 @@ export function StudioDetailPage({
   return <StudioPage ref={pageRef} tabIndex={-1} className="studio-detail-page" aria-labelledby={titleId}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
       actions={status || actions ? <>{status}{actions}</> : undefined}
-      refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh, refreshing: loading, disabled: save?.dirty || save?.saving } : undefined} />
+      refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh, refreshing: loading, disabled: keepValues } : undefined} />
     {notice}
     {ready && error ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}

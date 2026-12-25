@@ -78,6 +78,18 @@ describe("StudioDetailPage", () => {
     expect(save.onSave).toHaveBeenCalledOnce();
   });
 
+  it("does not load again over unsaved changes or during a save", () => {
+    const onRefresh = vi.fn();
+    const save = { dirty: true, saving: false, onSave() {}, onDiscard() {} };
+    const page = { error: "The server is not reachable.", onRefresh, children: section };
+    const { host, update } = render({ ...page, save });
+    const reload = () => { button(host, "Try again").click(); host.querySelector<HTMLButtonElement>("button[aria-label='Refresh secret']")!.click(); };
+    reload();
+    update({ ...page, save: { ...save, dirty: false, saving: true } });
+    reload();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
   it("puts the focus back into the field that started the save", () => {
     const save = { dirty: true, saving: false, onSave() {}, onDiscard() {} };
     const { host, update } = render({ save, children: section });
