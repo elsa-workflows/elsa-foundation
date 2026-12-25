@@ -413,7 +413,7 @@ internal static class ShippedDelayRecoveryChecks
                     is { Outcome: Contract.AdmissionOutcome.Accepted }, "the shipped provider admits Terminate of a running Delay");
                 var ended = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, plain.Id, token)
                     is { Status: InstanceStatus.Cancelled, TerminalRevision: not null } row ? row : null);
-                Check(ended.AsOf < plainTimer.Due && await FindTimerAsync(plainTimer.Actor, plainTimer.PhysicalKey) is null,
+                Check(HostClock.Now < plainTimer.Due && await FindTimerAsync(plainTimer.Actor, plainTimer.PhysicalKey) is null,
                     "Terminate clears the authentic far-future private timer in the terminal checkpoint");
 
                 var terminal = (await reads.GetAsync(scope, plain, token))!.Selection;
@@ -527,7 +527,7 @@ internal static class ShippedDelayRecoveryChecks
                         return null;
                     var physical = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
                     var timer = await FindTimerAsync(image.Actor.Id, physical);
-                    Check(timer is { Done: false } && timer.Due == wait.Due && wait.Due - image.AsOf > 0 && wait.Due - image.AsOf <= duration,
+                    Check(timer is { Done: false } && timer.Due == wait.Due && wait.Due - HostClock.Now > 0 && wait.Due - HostClock.Now <= duration,
                         "the authored Delay checkpoint and its private timer agree on the absolute deadline");
                     return new DelayWait(image.Actor.Id, physical, wait.Key, timer!.Due, timer.Sequence);
                 });

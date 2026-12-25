@@ -143,7 +143,7 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task<string> InsertLaterOperatorAsync(KernelDb db, string reference, string actor, CancellationToken token,
         string? replyTo = null)
     {
-        var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
+        var deadline = HostClock.Now + 60_000;
         var (id, header) = OperatorCalls.Encode(reference, "later-park-terminate", Kinds.Terminate,
             park: new(1, deadline - 60_000), window: 60_000, replyAddress: replyTo);
         var home = new InstanceRef(actor).Partition;

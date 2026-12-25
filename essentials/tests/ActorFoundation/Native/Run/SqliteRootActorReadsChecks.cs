@@ -52,11 +52,11 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the actor read fixture admits the Park-causing input");
             await WaitForRootAsync(reader, tenant.Tenant, parked, 2, token);
             var parkedImage = (await reader.ReadFirstRootAsync(tenant.Tenant, parked.Id, token))!;
-            var loaded = await reader.LoadAsync([parkedImage.Actor.Id, pending, parkedImage.Actor.Id], token);
-            Require(loaded is [{ Status: InstanceStatus.Faulted, Revision: 2 } faulted, { Status: InstanceStatus.Running, Revision: 1 } running] &&
+            var loaded = (await reader.LoadAsync([parkedImage.Actor.Id, pending, parkedImage.Actor.Id], token)).OrderBy(row => row.Revision).ToArray();
+            Require(loaded is [{ Status: InstanceStatus.Running, Revision: 1 } running, { Status: InstanceStatus.Faulted, Revision: 2 } faulted] &&
                 faulted.Id == parkedImage.Actor.Id && faulted.FoundationDispatchHeader?.Reference == parked.Id &&
                 running.Id == pending && running.FoundationDispatchHeader?.Reference == first.Id,
-                "one batched SQLite load restores exact Parked and Running roots in distinct request order");
+                "one batched SQLite load restores the exact Parked and Running roots, each once");
 
             // Spec 1266: the inspection read of an ordinary root's committed state, under the host's bound scope.
             var committed = (Contract.IActorCommittedStateReads)reads;

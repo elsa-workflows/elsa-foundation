@@ -13,19 +13,11 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal static class PostgresFormatHold
 {
-    // A statement that takes its rows as an array parameter and seeks each by key has one good plan, whatever the array
-    // holds. PostgreSQL still costs a plan by the array it is given: a short array always beats the generic plan, so a
-    // prepared statement of this kind is planned again on every call. A transaction whose work is such statements asks
-    // for generic plans. The setting ends with the transaction. It is not for transactions in general: a generic plan
-    // cannot use a partial index whose predicate names a constant that the statement passes as a parameter.
-    internal const string GenericPlans = "pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)";
-
     /// <summary>
     /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.
     /// </summary>
-    /// <param name="keepPlans">Whether the statements of the transaction keep one plan, whatever their parameters are.</param>
-    internal static Task<StoreHead> HoldAsync(KernelDb db, bool keepPlans, CancellationToken token) =>
-        HoldAsync(db, keepPlans ? [new("SELECT " + GenericPlans)] : [], static (_, head, _) => Task.FromResult(head), token);
+    internal static Task<StoreHead> HoldAsync(KernelDb db, CancellationToken token) =>
+        HoldAsync(db, [], static (_, head, _) => Task.FromResult(head), token);
 
     /// <summary>
     /// Holds the store's format and reads the first-generation bindings of <paramref name="actors"/> and <paramref name="references"/> in

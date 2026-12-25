@@ -426,7 +426,7 @@ internal static class Cost
         await other.StartAsync();
         var failures = 0;
         var n = 0;
-        var keep = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_600_000;
+        var keep = HostClock.Now + 3_600_000;
 
         Console.WriteLine($"\n{(postgres ? "PostgreSQL" : "SQLite")}, fence {(fenceInBatch ? "in the SaveChanges batch" : "as its own checked statement")}");
         Console.WriteLine("| Run | Mode | Commands | Commits | Round trips | State bytes per commit (max) | Check |");

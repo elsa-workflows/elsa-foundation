@@ -1270,20 +1270,19 @@ public sealed partial class KernelPublishedExecuteTests
             var bound = EmbeddedTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
-            // Warm up, one run at a time, so every pooled connection has prepared what it sends. One run at a time is
-            // also the case that showed the cost: a batch of one start carries arrays of one element.
+            // Warm up, one run at a time, so every pooled connection has prepared what it sends.
             for (var warm = 0; warm < 60; warm++) await RunAsync();
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
             for (var measured = 0; measured < 100; measured++) await RunAsync();
 
-            // The three statements of the first turn's shared commit, the continuation's load, its lock, its messages
-            // and its update.
+            // The rows of the first turn's shared commit, the continuation's load, its lock, its messages and its update.
             string[] hot =
             [
-                "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::text[]%",
-                "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
-                "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
-                "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%",
+                "INSERT INTO elsa_engine_start_receipt %",
+                "INSERT INTO elsa_engine_root %",
+                "INSERT INTO elsa_engine_actor %",
+                "INSERT INTO elsa_engine_actor_list %",
+                "SELECT e.\"Reference\", e.\"Actor\", e.\"Creation\", e.\"Creator\"%",
                 "SELECT e.\"Id\", e.\"Partition\", e.\"Tenant\", %FOR UPDATE OF \"elsa_engine_actor\"%",
                 "SELECT e.\"Id\", e.\"InboxScope\", %FROM elsa_engine_message AS e%ORDER BY e.\"Seq\"%",
                 "UPDATE elsa_engine_actor SET \"Revision\"%"

@@ -23,7 +23,7 @@ internal static class FirstTurnWriter
         // A failed start stays, so that a recovery can run it again.
         if (first.Parks) WorkflowInbox.Keep(start, ParkKeepReason.Consumed);
         else engine.Remove(start);
-        AddWorkflow(db, engine, first, db.FencedAt);
+        AddWorkflow(db, engine, first);
         try { await engine.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { return false; }
         return await ChildWriter.TrySaveAsync(db, engine, first.Tenant, first.ChildEffects, token);
@@ -42,8 +42,8 @@ internal static class FirstTurnWriter
             .SingleOrDefaultAsync(token);
     }
 
-    /// <summary>Adds the workflow and its row in the list, as they are after the first turn at <paramref name="now"/>.</summary>
-    internal static void AddWorkflow(KernelDb db, ActorFoundationDbContext engine, FirstRootCheckpoint first, long now)
+    /// <summary>Adds the workflow and its row in the list, as they are after the first turn.</summary>
+    internal static void AddWorkflow(KernelDb db, ActorFoundationDbContext engine, FirstRootCheckpoint first)
     {
         var row = first.Row;
         var ended = !first.Parks && RootState.Ends(row.Status);
@@ -54,9 +54,9 @@ internal static class FirstTurnWriter
             Header = first.Header, Revision = row.Revision, WriteRevision = row.Revision, History = (int)row.History, Jobs = row.Jobs,
             NextJobGeneration = row.NextJobGeneration, Parent = row.Parent, Children = row.Children, Fault = row.Fault
         };
-        if (ended) (stored.TerminalAt, stored.TerminalRevision) = (now, row.Revision);
-        if (first.Parks) (stored.ParkAt, stored.ParkRevision) = (now, row.Revision);
+        if (ended) (stored.TerminalAt, stored.TerminalRevision) = (db.FencedAt, row.Revision);
+        if (first.Parks) (stored.ParkAt, stored.ParkRevision) = (db.FencedAt, row.Revision);
         engine.Add(stored);
-        engine.Add(HeldWorkflow.ListItem(EngineDialect.For(db), stored, listedAt: now));
+        engine.Add(HeldWorkflow.ListItem(EngineDialect.For(db), stored, listedAt: db.FencedAt));
     }
 }

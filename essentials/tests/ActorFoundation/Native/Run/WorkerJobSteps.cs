@@ -38,6 +38,10 @@ internal static class WorkerJobSteps
     internal static async Task<bool> SweepWorkerReceiptAsync(this EfStore store, string tenant, CancellationToken token) =>
         await store.WorkerJobs.SweepWorkerReceiptsAsync(tenant, 1, token) == 1;
 
+    /// <summary>Whether the command stores a new job.</summary>
+    internal static bool AddsWorkerJob(this DbCommand command) =>
+        command.CommandText.Replace("\"", "").Contains("INSERT INTO elsa_engine_worker_assignment ", StringComparison.Ordinal);
+
     /// <summary>Whether the command changes <paramref name="column"/> of a stored job.</summary>
     internal static bool UpdatesWorkerJob(this DbCommand command, string column)
     {

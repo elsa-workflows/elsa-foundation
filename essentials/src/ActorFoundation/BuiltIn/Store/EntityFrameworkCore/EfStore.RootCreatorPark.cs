@@ -31,9 +31,8 @@ public sealed partial class EfStore
             effects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends) ?? throw RootShape();
         }
         else if (turn.FoundationRootChildSends is not null) throw RootShape();
-        var jobs = postgres ? new RootJobState(null, 0) : null;
         var prepared = PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, null, row.StateVersion, header.TypeData,
-            header.Labels, turn.Journal, jobState: jobs, status: row.Status, creatorFault: fault);
+            header.Labels, turn.Journal, new(null, 0), status: row.Status, creatorFault: fault);
         return WithRootChildEffects(prepared, effects, row.Parent);
     }
 

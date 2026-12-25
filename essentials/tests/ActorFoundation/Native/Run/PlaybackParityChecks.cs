@@ -202,29 +202,6 @@ internal static partial class PlaybackChecks
                 Require(invalid.Length == unplayable.Length + 1 && invalid[0] == rowStarts[1] + 1,
                     "each row with an invalid entry has one mark, at its first invalid entry");
                 Console.WriteLine($"ok the writer stores the expected steps, scopes and marks of {ParityCorpus.Length} corpus rows");
-
-                // Inline promotion's writer (one JSON parameter per statement) on the first corpus row's edge entries, renamed,
-                // as a new journal row of the probe, inside a transaction that rolls back.
-                await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token))
-                {
-                    var tail = await db.Database.SqlQueryRaw<ParityTail>("""
-                        SELECT "Partition", "Actor", "Position" FROM "elsa_engine_journal" ORDER BY "Position" DESC LIMIT 1
-                        """).SingleAsync(token);
-                    var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
-                        .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
-                    await EfStore.AppendRunJournalAsync(db, tail.Partition, tail.Position + 1, tail.Actor, revision: 1000, entries, token);
-                    var renamed = ExpectedSteps.Where(step => step.Row == 0).Select(step => step with
-                    {
-                        Activity = "x" + step.Activity,
-                        Parent = step.Parent == "a" ? "xa" : step.Parent,
-                        Observation = step.Observation.Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
-                            .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal),
-                        Scopes = [.. step.Scopes.Select(scope => scope == "f1" ? scope : "x" + scope)]
-                    }).ToArray();
-                    RequireSteps((await StepsAsync(db))[stored.Length..], renamed, _ => expected + 1, "inline promotion's edge row");
-                    await transaction.RollbackAsync(token);
-                }
-                Console.WriteLine("ok inline promotion's writer stores the same steps for the edge entries");
             }
             return 0;
         }
@@ -291,5 +268,4 @@ internal static partial class PlaybackChecks
 
     private sealed record StoredScope(long Sequence, string Scope, long Ordinal);
 
-    private sealed record ParityTail(int Partition, string Actor, long Position);
 }

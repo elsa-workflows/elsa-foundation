@@ -2680,15 +2680,18 @@ internal static class WorkerAssignmentAdmissionChecks
         internal void Reset() => (GrantWritten, ReleaseGrant) = (NewSignal(), NewSignal());
         private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!AbortAdmission || !command.AddsWorkerJob()) return ValueTask.FromResult(result);
+            Check(command.Transaction is not null, "the queued record is written inside the real checkpoint transaction");
+            AbortAdmission = false;
+            throw new InvalidOperationException(Injected);
+        }
+
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (AbortAdmission && command.CommandText.StartsWith("INSERT INTO \"elsa_engine_worker_assignment\"", StringComparison.Ordinal))
-            {
-                Check(command.Transaction is not null && result == 1, "the queued record is written inside the real checkpoint transaction");
-                AbortAdmission = false;
-                throw new InvalidOperationException(Injected);
-            }
             if (AbortRemoval && command.CommandText.StartsWith("DELETE FROM", StringComparison.Ordinal) &&
                 command.CommandText.Contains("elsa_engine_worker_assignment", StringComparison.Ordinal))
             {

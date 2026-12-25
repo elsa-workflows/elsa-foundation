@@ -79,7 +79,7 @@ internal static class PostgresDelayPreview
                 await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop))?.Revision > image.Revision);
                 var won = (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop))!;
                 var waiting = Json.Read<NativeState>(won.State!);
-                Check(won.AsOf < due && won.Status == InstanceStatus.Running && waiting.Waits.Count == 0 &&
+                Check(HostClock.Now < due && won.Status == InstanceStatus.Running && waiting.Waits.Count == 0 &&
                     waiting.Frames.Values.Any(f => f.Node == "finish") && !waiting.Variables.ContainsKey("result"),
                     "approval must win the race while the original Delay is pending");
                 Check((await admission.ReadPendingDirectAsync(scope.Tenant, reference.Id, stop)).Single() == pending &&
@@ -117,7 +117,7 @@ internal static class PostgresDelayPreview
             var final = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
             var tail = await api.TailAsync(scope, actor, bookmark, stop);
             await Pass();
-            Check(ordinary.Count == 1 && applications.Count == 0 && final.AsOf >= restart.Due && !Json.Read<NativeState>(final.State!).Variables.ContainsKey("result") &&
+            Check(ordinary.Count == 1 && applications.Count == 0 && HostClock.Now >= restart.Due && !Json.Read<NativeState>(final.State!).Variables.ContainsKey("result") &&
                 tail.Items.Any(j => j.Entry == "\"end\"") && !tail.Items.Any(j => j.Entry.Contains("finished-delay", StringComparison.Ordinal)) &&
                 (await api.TailAsync(scope, actor, bookmark, stop)).Items.SequenceEqual(tail.Items), "the recalled timer must never resume its frame");
             Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} ordinary {ordinary.Count} timer {applications.Count}");
@@ -139,7 +139,7 @@ internal static class PostgresDelayPreview
             Check(app.Outcome == Contract.AdmissionOutcome.Accepted && app.Actor == actor, "an ordinary application message can use the same kind");
             await DriveUntil(() => Task.FromResult(ordinary.Count == 1 || applications.Count != 0));
             var early = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
-            if (early.AsOf < restart.Due)
+            if (HostClock.Now < restart.Due)
             {
                 var earlyState = Json.Read<NativeState>(early.State!);
                 Check(applications.Count == 0 && ordinary.Single().Input.Sender is null && ordinary.Single().Input.Id != restart.Handle &&

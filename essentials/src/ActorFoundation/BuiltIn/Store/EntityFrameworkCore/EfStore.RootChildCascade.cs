@@ -56,8 +56,7 @@ public sealed partial class EfStore
         var ids = consumed.Where(key => IsChildOccurrence(root, key)).Select(key => key.Id).Distinct().ToArray();
         await using var owned = pinnedScope is null ? create() : null;
         var db = pinnedScope ?? owned!;
-        var messages = RootSelfIssuer is not null ? RootWorkerStatements.For(db).TurnInputs(db) : db.Messages;
-        var rows = await messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
+        var rows = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             m.InboxScope == InboxKey.FoundationOccurrenceScope && m.EventMatch == null && ids.Contains(m.Id) && !m.Done)
             .OrderBy(m => m.Seq).ToListAsync(token);
         return rows.Count == ids.Length

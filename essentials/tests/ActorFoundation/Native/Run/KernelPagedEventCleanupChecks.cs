@@ -23,7 +23,7 @@ internal static partial class KernelAuthoredEventChecks
                 Path.Combine(directory.FullName, "store.db"), inBatch: false, token);
             await owner.DisposeAsync();
 
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var now = HostClock.Now;
             const string eventId = "expired-publication";
             var occurrence = FoundationRootCreator.OperationDigest(eventId);
             var until = now - 10_000;

@@ -1,33 +1,33 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record RetainedRootResponseCheckpoint(WorkerRoot Root, long Revision, RetainedRootResponse Response, bool Retired = false)
-        : QualifiedRootCheckpoint(0)
+    /// <summary>Keeps the response of a workflow with the checkpoint before this one. A workflow keeps its first response.</summary>
+    private sealed record RetainedRootResponseCheckpoint(string Reference, RetainedRootResponse Response) : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            // The same fenced transaction must have already written this actor checkpoint.
-            if (!await RootCheckpointStatements.For(db).HasCheckpointedBirthAsync(db, Root, Revision, Retired, token))
-                return false;
-
-            var inserted = await RootCheckpointStatements.For(db).InsertRetainedResponseAsync(db, Root.Reference, Response, token);
-            return inserted == 1 || await RootCheckpointStatements.For(db).HasRetainedResponseAsync(db, Root.Reference, Response.Key, token);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var kept = await engine.Set<RootResponseEntity>().Where(row => row.Reference == Reference).Select(row => row.ResponseKey).SingleOrDefaultAsync(token);
+            if (kept is not null) return kept == Response.Key;
+            engine.Add(new RootResponseEntity
+            {
+                Reference = Reference, ResponseKey = Response.Key, CapturedAt = Response.CapturedAt, Present = Response.Present, Payload = Response.Payload
+            });
+            await engine.SaveChangesAsync(token);
+            return true;
         }
     }
 
-    internal static async Task<Response?> ReadRetainedRootResponseAsync(KernelDb db, PreparedRootStart birth, string responseKey,
-        CancellationToken token)
-    {
-        if (db.Database.CurrentTransaction is null)
-            return null;
-        await using var engine = EngineDialect.For(db).Open(db);
-        if (!await PreparedStarts.IsBornAsync(engine, birth, token)) return null;
-        return await RootCheckpointStatements.For(db).ReadRetainedResponseAsync(db, birth.Reference, responseKey, token);
-    }
+    internal static async Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(ActorFoundationDbContext engine, PreparedRootStart birth, string responseKey,
+        CancellationToken token) =>
+        await PreparedStarts.IsBornAsync(engine, birth, token)
+            ? await engine.Set<RootResponseEntity>().Where(row => row.Reference == birth.Reference && row.ResponseKey == responseKey)
+                .Select(row => new PreparedRootResponse(row.CapturedAt, row.Present, row.Payload)).SingleOrDefaultAsync(token)
+            : null;
 }
