@@ -12,7 +12,7 @@ namespace Elsa.Activities.Switch.Internal;
 /// does not block saving the Draft; the promotion gate (<c>PromoteDraftToVersion</c>) refuses to publish
 /// a Draft that carries any validation error, so a duplicate-case <c>Switch</c> can be authored and saved
 /// but never compiled into an executable artefact. The compile-time guard in
-/// <see cref="SwitchStructureHandler"/> and the runtime guard in <see cref="SwitchNavigator"/> remain as
+/// <see cref="SwitchStructureHandler"/> and the check in <see cref="SwitchActivity.StartChildren"/> remain as
 /// backstops for paths that bypass Draft validation.
 /// </summary>
 public sealed class SwitchDuplicateCaseValidator(IActivityStructureService activityStructureService) : IDraftValidator

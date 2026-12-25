@@ -12,7 +12,7 @@ namespace Elsa3.Activities.Design.Import.Publishing.Services;
 
 /// <summary>
 /// Publishes an imported reusable version the way Studio does: preflight for a review token, then the reviewed
-/// publish, naming the plan's version id so callers keep resolving to it (spec 246 R-1, R-2).
+/// publish (spec 246 R-1). The publisher gives the version the id the plan already used for its callers.
 /// </summary>
 internal sealed class PublisherReusableActivityImportPublisher(
     IActivityDefinitionPublisher publisher,
@@ -44,7 +44,7 @@ internal sealed class PublisherReusableActivityImportPublisher(
 
             var receipt = await publisher.PublishReviewedAsync(
                 new(request.DraftId, request.DraftRevision, request.ExpectedDefinitionHeadVersionId, request.Version,
-                    preflight.ReviewToken, request.IdempotencyKey, request.RequestedVersionId),
+                    preflight.ReviewToken, request.IdempotencyKey),
                 cancellationToken);
             return receipt.Status == ActivityPublicationReceiptStatus.Applied
                 ? ReusableActivityImportPublishOutcome.Applied

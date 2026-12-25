@@ -30,7 +30,7 @@ public sealed class ReusableSupersedesWorkflowTests : IDisposable
 
         Assert.Null(await host.ActivePublicationAsync("script-done"));
         var activityVersion = await host.ReadAsync(services => services.GetRequiredService<IActivityDefinitionLookup>()
-            .FindVersion(ReusableActivityImportIdentity.ActivityVersion("script-done-v2", Revision)));
+            .FindVersion(ReusableActivityImportIdentity.ActivityVersion("script-done", 2, Revision)));
         Assert.NotNull(activityVersion);
         Assert.Contains(host.Warnings.Entries, entry =>
             entry.Contains("1 reusable activities and 0 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));

@@ -60,6 +60,7 @@ public static class ActivityPins
     private static IEnumerable<string> Pins(JsonElement json) => json.ValueKind switch
     {
         JsonValueKind.Object => json.EnumerateObject().Where(member => !DataMembers.Contains(member.Name))
+            .OrderBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
             .SelectMany(member => IsPin(member) ? [member.Value.GetString()!] : Pins(member.Value)),
         JsonValueKind.Array => json.EnumerateArray().SelectMany(Pins),
         _ => []

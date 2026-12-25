@@ -198,6 +198,7 @@ public sealed class ActivityDefinitionVersionRefreshTests
             stores,
             stores,
             stores,
+            stores,
             stores).Reconcile(CancellationToken.None);
     }
 

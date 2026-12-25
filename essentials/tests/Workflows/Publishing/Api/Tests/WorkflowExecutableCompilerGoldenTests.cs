@@ -24,6 +24,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;
+using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using WorkflowArgumentState = Elsa.Workflows.Design.Core.Models.ArgumentState;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
@@ -383,7 +384,7 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
     private static IReadOnlyDictionary<string, CorpusEntry> BuildCorpus()
     {
         var writeLine = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
-        var sequence = ActivityVersion("activity-sequence", typeof(SequenceActivity).FullName!);
+        var sequence = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(PinnedSequence), "activity-sequence");
         var probe = ActivityVersion("activity-probe", typeof(ResumeProbeActivity).FullName!);
         var standardActivities = new[] { writeLine, sequence };
 
@@ -480,10 +481,7 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
         {
             var registry = TestWellKnownTypeRegistry.Create();
             if (RegisterResumeTypes)
-            {
                 registry.RegisterType(typeof(ResumeProbeActivity), typeof(ResumeProbeActivity).FullName!);
-                registry.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
-            }
 
             return TestCompiler.Create(
                 new FakeVersionStore(Version),
@@ -610,6 +608,17 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
         new ActivitiesSequenceFeature().ConfigureServices(services);
 
         return services.BuildServiceProvider().GetRequiredService<IActivityStructureService>();
+    }
+
+    /// <summary>A registered sequence with a fixed version; a shipped activity takes its version from the build, which no golden can pin.</summary>
+    [Activities.Activity("Sample.Sequence")]
+    [Activities.Version("1.0.0")]
+    [Activities.ActivityStructure(SequenceActivity.StructureKind, SequenceActivity.StructureSchemaVersion, Mode = "sequence", SupportsScopedVariables = true)]
+    [Activities.ActivityChildSlot(SequenceActivity.ActivitiesSlotName, "activities", "Activities", Activities.ActivityChildSlotCardinalities.Many)]
+    private sealed class PinnedSequence : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => throw new NotSupportedException();
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => throw new NotSupportedException();
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ namespace Elsa.Activities.Switch.Internal;
 
 /// <summary>
 /// Shared <c>Switch</c> case rules so the design-time validator, the compile-time structure handler, and
-/// the runtime navigator agree on ordinal label uniqueness. Schema-specific checks also preserve
+/// the activity agree on ordinal label uniqueness. Schema-specific checks also preserve
 /// predicate identity and refuse activation-only bindings before compilation.
 /// </summary>
 internal static class SwitchCaseRules

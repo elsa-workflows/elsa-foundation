@@ -20,7 +20,6 @@ public sealed record ReusableActivityImportPublishRequest(
     int DraftRevision,
     string? ExpectedDefinitionHeadVersionId,
     string Version,                 // "{n}.0.0"
-    string RequestedVersionId,      // the plan's deterministic id
     string IdempotencyKey,          // "import:{receiptId}:{versionId}"
     string? TenantId);              // the import's tenant; must equal the publisher's
 
@@ -38,7 +37,7 @@ public sealed record ReusableActivityImportPublishOutcome(
    { Version = Version })`.
    - Not publishable → `Published = false` with the preflight diagnostics and their first error code.
 3. Call `PublishReviewedAsync(new(DraftId, DraftRevision, ExpectedDefinitionHeadVersionId, Version, preflight.ReviewToken,
-   IdempotencyKey, RequestedVersionId))`.
+   IdempotencyKey))`.
    - Receipt `Applied` → `Published = true`.
    - `ActivityPublicationRejectedException` or a non-`Applied` receipt → `Published = false` with its code and
      diagnostics.
@@ -52,23 +51,3 @@ public sealed record ReusableActivityImportPublishOutcome(
 - Not called for a version that is already published or whose dependency is not published.
 - If no implementation is registered, the apply refuses before commit with `ELS3-REUSABLE-PUBLISHING-UNAVAILABLE`
   whenever the selection contains a reusable version.
-
-## `PublishActivityDefinitionRequest` change (Elsa.Workflows.Publishing.Api)
-
-```csharp
-public sealed record PublishActivityDefinitionRequest(
-    string DraftId,
-    int ExpectedDraftRevision,
-    string? ExpectedDefinitionHeadVersionId,
-    string Version,
-    string ReviewToken,
-    string IdempotencyKey,
-    string? RequestedVersionId = null);   // new
-```
-
-- Absent: unchanged behaviour (SC-006).
-- Present: blank → `RequestInvalid`. In use by another version, or already published → `PublicationConflict`
-  (existing).
-- Part of `ActivityPublicationRequestFingerprint`. A replay under the same idempotency key with a different value →
-  `activity.publication.idempotency-conflict`.
-- Not exposed on the REST publish endpoint's body. Studio and REST keep choosing ids as today (spec Out of Scope).

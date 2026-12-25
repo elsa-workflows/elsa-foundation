@@ -341,14 +341,14 @@ Rules:
 - The API always creates `ContentAuthority.Kind = Design`; source-owned definitions enter through trusted reconciliation commands, not this endpoint.
 - The definition and initial draft are created atomically.
 - `activityTypeKey` is optional. When omitted, the authoritative key policy generates it from the
-  display name and new definition identity.
-- Clients offer the advanced pre-creation override only when
+  display name alone, so every host gives the same key and a workflow file finds the activity on each of them.
+- Clients show the generated key at creation. They let the author change it only when
   `activityTypeKeyRules.allowsPreCreationOverride` is `true`. A supplied value when the active
   policy disallows overrides returns `400 activity.request.invalid` and writes nothing.
 - A supplied override is trimmed, Unicode Form C normalized, invariant-lowercased, and then
   validated by the authoritative key policy against its advertised prefix, pattern, and maximum
   length. Invalid values return `400 activity.definition.key-invalid` and write nothing.
-- The normalized key is unique within the advertised `tenantId + activityTypeKey` collision scope.
+- The normalized key is unique within the advertised `tenantId + activityTypeKey` collision scope, global activities included.
   A collision returns `409 activity.definition.key-conflict`; the server never appends a suffix.
 - The persisted `activityTypeKey` is immutable. No update route accepts it after creation.
 - The initial draft has no required author-supplied name. Its optional presentation label may be
@@ -602,7 +602,7 @@ opaque provider manifest.
 
 `activityTypeKeyRules` advertises `serverGenerated`, `allowsPreCreationOverride`, `immutable`,
 `prefix`, `pattern`, `maximumLength`, and `collisionScope`. Clients use
-`allowsPreCreationOverride` to gate the create-only advanced control and never probe by submitting
+`allowsPreCreationOverride` to gate the create-only key field and never probe by submitting
 an override when it is false.
 
 Compatible storage-driver keys are intersected with Runtime's actually activated driver registry
@@ -807,6 +807,22 @@ GET /design/activities/versions/{versionId}
 ```
 
 Provider payload is omitted or redacted when the caller can read the catalog contract but cannot author the provider.
+
+### Take a version to another host
+
+```http
+GET /design/activities/versions/{versionId}/export
+```
+
+Response: a JSON activity catalog, the array that a host's `JsonActivityReconciliation` feature reads from a file. It holds
+the version and every reusable activity version it uses, each after the ones it uses. Save the response unchanged as
+`activities.json`, or name it as one more entry of that feature's `Files`.
+
+The entries carry the published content, so the caller needs permission to read each provider's payload (`403` otherwise).
+Like a workflow file, an entry has no canvas layout and none of the names and notes an author gave to nodes. It also leaves
+out the descriptions of outcomes, and outcomes that the activity never emits.
+Activities that come from a package are left out, because the other host installs the package. A version from a package is
+refused with `409 activity.version.export-packaged`, and a revoked one with `409 activity.version.export-revoked`.
 
 ## 11. Provider-manifest migration
 

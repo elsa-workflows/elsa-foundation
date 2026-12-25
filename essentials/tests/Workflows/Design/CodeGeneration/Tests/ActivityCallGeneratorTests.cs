@@ -369,6 +369,21 @@ public sealed class ActivityCallGeneratorTests
 
                 [Elsa.Activities.Activity("Acme.Hidden", IsDiscoverable = false)]
                 public sealed class Hidden : ModernBase;
+
+                [Elsa.Activities.Activity("Acme.Group")]
+                public sealed class Group : Elsa.Activities.CompositeActivity
+                {
+                    [Elsa.Activities.ActivityInput] public bool Quiet { get; set; }
+                    public override void Execute(Elsa.Activities.CompositeContext context) => context.Complete();
+                    public override void OnChildCompleted(Elsa.Activities.CompositeContext context, Elsa.Activities.ChildCompleted child) => context.Complete();
+                }
+
+                [Elsa.Activities.Activity("Acme.Summarize")]
+                public sealed class Summarize : Elsa.Activities.CompositeActivity<Reply>
+                {
+                    public override void Execute(Elsa.Activities.CompositeContext context) => context.Complete();
+                    public override void OnChildCompleted(Elsa.Activities.CompositeContext context, Elsa.Activities.ChildCompleted child) => context.Complete();
+                }
             }
             """);
 
@@ -378,10 +393,12 @@ public sealed class ActivityCallGeneratorTests
         Assert.Contains("public static ModernCall Modern(", generated, StringComparison.Ordinal);
         Assert.Equal(withLegacy, generated.Contains("public static ClassicCall Classic(", StringComparison.Ordinal));
         Assert.DoesNotContain("HiddenCall", generated, StringComparison.Ordinal);
+        Assert.Contains("public static GroupCall Group(", generated, StringComparison.Ordinal);
         Assert.Contains(CanonicalVersionId("Acme.Note", "5.1.0"), generated, StringComparison.Ordinal);
         Assert.Contains("ActivityArgument<string> text,", generated, StringComparison.Ordinal);
         Assert.Contains("inputs.Set(\"note-text\", text)", generated, StringComparison.Ordinal);
-        Assert.Contains("_call.Output<string>(\"reply-text\")", generated, StringComparison.Ordinal);
+        // Note, and the composite that declares the same result.
+        Assert.Equal(3, generated.Split("_call.Output<string>(\"reply-text\")").Length);
 
         if (!withLegacy)
         {

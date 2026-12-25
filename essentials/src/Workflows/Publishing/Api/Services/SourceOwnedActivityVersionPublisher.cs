@@ -201,6 +201,16 @@ public sealed class SourceOwnedActivityVersionPublisher(
                 throw;
         }
 
+        catch (ActivityTypeKeyTakenException taken)
+        {
+            return ActivitySourceVersionPublicationResult.Refused([new(
+                "activity.source.type-key-taken",
+                ActivityDiagnosticSeverity.Error,
+                $"Another activity on this host already has the type key '{taken.ActivityTypeKey}', so version {version.Version} from source '{version.SourceId}' is not imported.",
+                new(SubjectKind, version.Id, definition.Id, version.Id),
+                Remediation: "Give the activity in the source another type key, or remove it from the source.")]);
+        }
+
         return ActivitySourceVersionPublicationResult.Published;
     }
 
@@ -408,7 +418,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
             input.IsRequired,
             input.IsNullable,
             input.DefaultValue is { } value ? new(input.DefaultSyntax ?? "Literal", value) : null,
-            WellKnownRuntimeDurableValueStorageDrivers.Json,
+            input.StorageDriverType ?? WellKnownRuntimeDurableValueStorageDrivers.Json,
             DisplayName: input.DisplayName,
             Description: input.Description,
             Category: input.Category,
@@ -421,7 +431,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
             output.Type,
             output.IsRequired,
             output.IsNullable,
-            WellKnownRuntimeDurableValueStorageDrivers.Json,
+            output.StorageDriverType ?? WellKnownRuntimeDurableValueStorageDrivers.Json,
             DisplayName: output.DisplayName,
             Description: output.Description,
             Category: output.Category,

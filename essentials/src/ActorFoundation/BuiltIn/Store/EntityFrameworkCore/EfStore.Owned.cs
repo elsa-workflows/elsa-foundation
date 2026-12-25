@@ -133,8 +133,7 @@ public sealed partial class EfStore
         var rows = new RowGroups(dialect, db.Model, exact)
         {
             KeepsTenantRuns = KeepsTenantRuns(db),
-            SequencedJournal = db.HoldsRoots ? WorkflowHistoryStatements.For(db) : null,
-            Playback = db.HoldsRoots ? 2 : 0
+            SequencedJournal = db.HoldsRoots ? WorkflowHistoryStatements.For(db) : null
         };
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
@@ -520,11 +519,8 @@ public sealed partial class EfStore
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
-    /// <summary>The engine's history statements on a Root store whose profile carries the sequenced journal: its journal rows get their ranges (EfStore.RootSequencedJournal.cs); null otherwise.</summary>
+    /// <summary>The engine's history statements for a store that holds runs, whose journal rows get their ranges (EfStore.RootSequencedJournal.cs) and Playback rows (EfStore.RootHistoryWriter.cs); null otherwise.</summary>
     public WorkflowHistoryStatements? SequencedJournal { get; init; }
-
-    /// <summary>Whether the journal rows' Playback rows are written too (EfStore.RootHistoryWriter.cs): 0 no, 1 Playback, 2 Playback with descendant scopes.</summary>
-    public int Playback { get; init; }
 
     /// <summary>Whether the store holds tenants' runs, which only their checkpoint writer changes (EfStore.KeepsTenantRuns).</summary>
     public bool KeepsTenantRuns { get; init; }
@@ -624,7 +620,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     {
                         SetColumn[] ranges = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Revision", "Count")];
                         dialect.Free(c, statements.JournalRanges(dialect.Set(c, "r", ranges, [.. rows.Select(row => new[] { row[0], row[1], row[5] })])));
-                        if (Playback > 0) WritePlayback(c, rows, statements);
+                        WritePlayback(c, rows);
                     }
                     break;
                 }
@@ -757,9 +753,9 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     }
 
     /// <summary>The Playback rows of the journal rows just appended, classified in the host (EfStore.RootHistoryWriter.cs).</summary>
-    private void WritePlayback(OwnedCommand c, List<object?[]> journal, WorkflowHistoryStatements statements)
+    private void WritePlayback(OwnedCommand c, List<object?[]> journal)
     {
-        var classified = journal.Select(row => statements.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!)).ToArray();
+        var classified = journal.Select(row => EfStore.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!)).ToArray();
         var candidates = classified.SelectMany(row => row.Candidates).ToArray();
         if (candidates.Length != 0)
         {
@@ -767,8 +763,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 C<JournalEntity>("Instance", "Activity"), C<JournalEntity>("Entries", "Observation"), C<JournalEntity>("Instance", "Parent")];
             object?[][] values = [.. candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent })];
             var source = dialect.Set(c, "f", columns, values);
-            dialect.Free(c, EfStore.PlaybackRows(source, bounded: Playback == 2));
-            if (Playback == 2) dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(source));
+            dialect.Free(c, EfStore.PlaybackRows(source));
+            dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(source));
         }
         var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
         if (invalid.Length != 0)

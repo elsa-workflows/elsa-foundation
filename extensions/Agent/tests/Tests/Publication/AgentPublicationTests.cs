@@ -54,7 +54,7 @@ public sealed partial class AgentPublicationTests
     {
         await using var fixture = await Fixture.CreateAsync(outputName, outputType, outputNullable, optionalBrief, allowContinuity, invocationControls, limits);
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, (await fixture.PublishAsync()).Status);
-        var publication = (await fixture.Publications.FindAsync("copywriter-v1"))!;
+        var publication = (await fixture.Publications.FindAsync("acme.copywriter@1.0.0"))!;
         var template = (await fixture.Templates.FindAsync(publication.TemplateId))!;
         var source = (await fixture.Sources.FindAsync(publication.SourceReferenceId))!;
         var types = fixture.Services.GetRequiredService<IWellKnownTypeRegistry>();
@@ -81,7 +81,7 @@ public sealed partial class AgentPublicationTests
     {
         await using var fixture = await Fixture.CreateAsync(spec: spec, limits: spec.Limits);
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, (await fixture.PublishAsync()).Status);
-        var publication = (await fixture.Publications.FindAsync($"{spec.DefinitionId}-v1"))!;
+        var publication = (await fixture.Publications.FindAsync($"{spec.TypeKey}@1.0.0"))!;
         var template = (await fixture.Templates.FindAsync(publication.TemplateId))!;
         var source = (await fixture.Sources.FindAsync(publication.SourceReferenceId))!;
         var types = fixture.Services.GetRequiredService<IWellKnownTypeRegistry>();
@@ -100,7 +100,7 @@ public sealed partial class AgentPublicationTests
         await using var fixture = await Fixture.CreateAsync();
         var receipt = await fixture.PublishAsync();
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, receipt.Status);
-        var publication = await fixture.Publications.FindAsync("copywriter-v1");
+        var publication = await fixture.Publications.FindAsync("acme.copywriter@1.0.0");
         Assert.NotNull(publication);
         var template = await fixture.Templates.FindAsync(publication.TemplateId);
         Assert.NotNull(template);
@@ -140,14 +140,14 @@ public sealed partial class AgentPublicationTests
         await using var fixture = await Fixture.CreateAsync();
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, (await fixture.PublishAsync()).Status);
         var changed = fixture.Manifest with { ResultConstraints = new Dictionary<string, JsonElement> { ["article-key"] = Json("{\"maxLength\":10}") } };
-        await fixture.CreateDraftAsync("second", changed, "copywriter-v1");
-        var review = await fixture.Publisher.PreflightAsync(new("second", 1, "copywriter-v1"));
+        await fixture.CreateDraftAsync("second", changed, "acme.copywriter@1.0.0");
+        var review = await fixture.Publisher.PreflightAsync(new("second", 1, "acme.copywriter@1.0.0"));
         Assert.True(review.HasBaseline);
         Assert.True(review.IsPublishable, JsonSerializer.Serialize(review.Diagnostics));
         Assert.Equal("2.0.0", review.MinimumVersion);
         Assert.Equal(ActivityVersionBump.Major, review.Diff!.RequiredBump);
         Assert.Contains(review.ImpactFirstChanges, x => x.Kind == "AgentJsonConstraintsChanged" && x.RequiredBump == ActivityVersionBump.Major);
-        var insufficient = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Publisher.PreflightAsync(new("second", 1, "copywriter-v1") { Version = "1.1.0" }));
+        var insufficient = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Publisher.PreflightAsync(new("second", 1, "acme.copywriter@1.0.0") { Version = "1.1.0" }));
         Assert.Contains(insufficient.Diagnostics, x => x.Code == "activity.version.bump-insufficient");
         Assert.Single(await fixture.Design.ActivityDefinitionVersionPublications.ToListAsync());
     }
@@ -157,8 +157,8 @@ public sealed partial class AgentPublicationTests
     {
         await using var fixture = await Fixture.CreateAsync(allowContinuity: true, invocationControls: true);
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, (await fixture.PublishAsync()).Status);
-        await fixture.CreateDraftAsync("second", fixture.Manifest with { AllowContinuity = false }, "copywriter-v1");
-        var review = await fixture.Publisher.PreflightAsync(new("second", 1, "copywriter-v1"));
+        await fixture.CreateDraftAsync("second", fixture.Manifest with { AllowContinuity = false }, "acme.copywriter@1.0.0");
+        var review = await fixture.Publisher.PreflightAsync(new("second", 1, "acme.copywriter@1.0.0"));
         Assert.True(review.IsPublishable, JsonSerializer.Serialize(review.Diagnostics));
         Assert.Equal("2.0.0", review.MinimumVersion);
         Assert.Contains(review.ImpactFirstChanges, x => x.Kind == "AgentInvocationContractChanged" && x.RequiredBump == ActivityVersionBump.Major);
@@ -169,16 +169,16 @@ public sealed partial class AgentPublicationTests
     {
         await using var fixture = await Fixture.CreateAsync();
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, (await fixture.PublishAsync()).Status);
-        var publication = (await fixture.Publications.FindAsync("copywriter-v1"))!;
+        var publication = (await fixture.Publications.FindAsync("acme.copywriter@1.0.0"))!;
         var original = (await fixture.Templates.FindAsync(publication.TemplateId))!;
         var changed = fixture.Manifest with { Instructions = "A changed private instruction." };
-        await fixture.CreateDraftAsync("second", changed, "copywriter-v1");
+        await fixture.CreateDraftAsync("second", changed, "acme.copywriter@1.0.0");
         var secondDraft = (await ((IActivityDefinitionDraftStore)fixture.Stores).FindAsync("second"))!;
-        var compiled = await fixture.Compiler.CompileAsync(new(await ((IActivityDefinitionStore)fixture.Stores).GetAsync("copywriter"), secondDraft, "copywriter-v1", "1.0.0", 0));
+        var compiled = await fixture.Compiler.CompileAsync(new(await ((IActivityDefinitionStore)fixture.Stores).GetAsync("copywriter"), secondDraft, "acme.copywriter@1.0.0", "1.0.0", 0));
         Assert.True(compiled.IsSuccessful, JsonSerializer.Serialize(compiled.Diagnostics));
         Assert.NotEqual(original.TemplateHash, compiled.Template!.TemplateHash);
         Assert.Empty(compiled.ProviderCompatibilityChanges);
-        var review = await fixture.Publisher.PreflightAsync(new("second", 1, "copywriter-v1") { Version = "1.1.0" });
+        var review = await fixture.Publisher.PreflightAsync(new("second", 1, "acme.copywriter@1.0.0") { Version = "1.1.0" });
         Assert.True(review.IsPublishable, JsonSerializer.Serialize(review.Diagnostics));
         Assert.Equal(ActivityVersionBump.Minor, review.Diff!.RequiredBump);
         Assert.Equal("Write the supplied brief.", (await fixture.Templates.FindAsync(publication.TemplateId))!.Root.DescriptorPayload.GetProperty("instructions").GetString());
@@ -191,20 +191,20 @@ public sealed partial class AgentPublicationTests
     {
         await using var fixture = await Fixture.CreateAsync();
         Assert.Equal(ActivityPublicationReceiptStatus.Applied, (await fixture.PublishAsync()).Status);
-        var publication = (await fixture.Publications.FindAsync("copywriter-v1"))!;
+        var publication = (await fixture.Publications.FindAsync("acme.copywriter@1.0.0"))!;
         var original = (await fixture.Templates.FindAsync(publication.TemplateId))!;
-        await fixture.CreateDraftAsync("unchanged", fixture.Manifest, "copywriter-v1");
+        await fixture.CreateDraftAsync("unchanged", fixture.Manifest, "acme.copywriter@1.0.0");
         var baselineDraft = (await ((IActivityDefinitionDraftStore)fixture.Stores).FindAsync("unchanged"))!;
         var definition = await ((IActivityDefinitionStore)fixture.Stores).GetAsync("copywriter");
-        var baseline = await fixture.Compiler.CompileAsync(new(definition, baselineDraft, "copywriter-v1", "1.0.0", 0));
+        var baseline = await fixture.Compiler.CompileAsync(new(definition, baselineDraft, "acme.copywriter@1.0.0", "1.0.0", 0));
         Assert.True(baseline.IsSuccessful, JsonSerializer.Serialize(baseline.Diagnostics));
         Assert.Equal(original.TemplateHash, baseline.Template!.TemplateHash);
         var changed = axis == "model"
             ? fixture.Manifest with { Model = fixture.Manifest.Model with { ModelId = "another-model" } }
             : fixture.Manifest with { ResultConstraints = new Dictionary<string, JsonElement> { ["article-key"] = Json("{\"minLength\":1}") } };
-        await fixture.CreateDraftAsync("changed", changed, "copywriter-v1");
+        await fixture.CreateDraftAsync("changed", changed, "acme.copywriter@1.0.0");
         var changedDraft = (await ((IActivityDefinitionDraftStore)fixture.Stores).FindAsync("changed"))!;
-        var compiled = await fixture.Compiler.CompileAsync(new(definition, changedDraft, "copywriter-v1", "1.0.0", 0));
+        var compiled = await fixture.Compiler.CompileAsync(new(definition, changedDraft, "acme.copywriter@1.0.0", "1.0.0", 0));
         Assert.True(compiled.IsSuccessful, JsonSerializer.Serialize(compiled.Diagnostics));
         Assert.NotEqual(baseline.Template.TemplateHash, compiled.Template!.TemplateHash);
         var retained = (await fixture.Templates.FindAsync(publication.TemplateId))!;
@@ -219,7 +219,7 @@ public sealed partial class AgentPublicationTests
         var review = await fixture.Publisher.PreflightAsync(new("draft", 1, null) { Version = "1.0.0" });
         Assert.True(review.IsPublishable, JsonSerializer.Serialize(review.Diagnostics));
         await fixture.Stores.ExecuteAsync(new ReplaceActivityDraftRequest("draft", 1, await fixture.StateAsync(fixture.Manifest with { Instructions = "Changed after review." }), []));
-        var stale = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Publisher.PublishReviewedAsync(new("draft", 1, null, "1.0.0", review.ReviewToken, "stale-publish", "copywriter-v1")));
+        var stale = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Publisher.PublishReviewedAsync(new("draft", 1, null, "1.0.0", review.ReviewToken, "stale-publish")));
         Assert.Equal("activity.draft.stale-revision", stale.ErrorCode);
         Assert.False(await fixture.Design.ActivityDefinitionVersionPublications.AnyAsync());
         Assert.False(await fixture.Runtime.ExecutableActivityTemplates.AnyAsync());
@@ -292,7 +292,7 @@ public sealed partial class AgentPublicationTests
             var publisher = Publisher;
             var review = await publisher.PreflightAsync(new("draft", 1, null) { Version = "1.0.0" });
             Assert.True(review.IsPublishable, JsonSerializer.Serialize(review.Diagnostics));
-            LastPublish = new("draft", 1, null, "1.0.0", review.ReviewToken, $"publish-{DefinitionId}", $"{DefinitionId}-v1");
+            LastPublish = new("draft", 1, null, "1.0.0", review.ReviewToken, $"publish-{DefinitionId}");
             return await publisher.PublishReviewedAsync(LastPublish);
         }
 

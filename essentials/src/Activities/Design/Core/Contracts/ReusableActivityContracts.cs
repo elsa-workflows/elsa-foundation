@@ -44,7 +44,8 @@ public interface IActivityTypeKeyPolicy
 {
     ActivityTypeKeyRules Rules { get; }
 
-    string Generate(string displayName, string definitionId);
+    /// <summary>The key a display name gives. Every host gives the same one, so a workflow file finds the activity on each of them.</summary>
+    string Generate(string displayName);
 
     string NormalizeAndValidateOverride(string activityTypeKey);
 }

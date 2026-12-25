@@ -117,11 +117,12 @@ public sealed class ActivityIoTypeRegistrationTests
         var registry = SeedPrimitives(SerializationServices.TypeRegistry());
         await CreateTask(registry, baseAssemblies: () => [], shellServices: shell.ServiceProvider).ExecuteAsync(CancellationToken.None);
 
-        foreach (var type in new[] { typeof(Parcel), typeof(ParcelPriority), typeof(ParcelRoute), typeof(Depot) })
+        foreach (var type in new[] { typeof(Parcel), typeof(ParcelPriority), typeof(ParcelRoute), typeof(Depot), typeof(Crate) })
             Assert.Equal(type, registry.GetTypeOrDefault(TypeAliasConvention.CanonicalAlias(type)));
     }
 
     private sealed record Parcel(string Id);
+    private sealed record Crate(string Id);
     private enum ParcelPriority { Normal, Express }
     private sealed record Depot(string Name);
     private sealed record ParcelRoute([property: Output] IReadOnlyList<Depot> Stops);
@@ -130,6 +131,7 @@ public sealed class ActivityIoTypeRegistrationTests
     private sealed class RouteParcel : Activity<ParcelRoute>
     {
         [ActivityInput] public IReadOnlyList<Parcel> Parcels { get; set; } = [];
+        [ActivityInput] public List<List<Crate>> Crates { get; set; } = [];
         [ActivityInput] public ParcelPriority? Priority { get; set; }
 
         protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>

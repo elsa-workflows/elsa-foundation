@@ -1,7 +1,10 @@
 using System.Text.Json;
+using Elsa.Activities.Design.Api.Commands;
+using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa3.Migration.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -163,6 +166,25 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
     }
 
     [Fact]
+    public async Task A_host_exports_a_loaded_reusable_as_the_same_entries_it_read()
+    {
+        await using var host = await MigratedHostRun.StartAsync(Path.Combine(runs.First, "migrated"));
+        await using var scope = host.Shell.BeginScope();
+        var read = Activities(runs.First).ToDictionary(CatalogVersionId, StringComparer.Ordinal);
+        var exported = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        await scope.ServiceProvider.GetRequiredService<IPersistenceScopeRunner>().RunAsync(async (_, operation, token) =>
+        {
+            var exporter = ActivatorUtilities.CreateInstance<ActivityCatalogExporter>(operation.ServiceProvider, new Reader());
+            foreach (var id in read.Keys)
+                foreach (var entry in (await exporter.ExportAsync(new(id), token)).EnumerateArray())
+                    exported[CatalogVersionId(entry)] = entry;
+        });
+
+        Assert.Equal(read.Keys.Order(StringComparer.Ordinal), exported.Keys.Order(StringComparer.Ordinal));
+        Assert.All(read, entry => Assert.True(JsonCanonicalForm.Equals(entry.Value, exported[entry.Key]), $"{entry.Value} was exported as {exported[entry.Key]}"));
+    }
+
+    [Fact]
     public async Task The_migration_host_loads_an_empty_migrated_folder()
     {
         await using var host = await MigratedHostRun.StartAsync(Path.Combine(runs.Empty, "migrated"));
@@ -227,5 +249,15 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
             _host.Dispose();
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class Reader : IActivityAuthoringContextAsync
+    {
+        public string? TenantId => null;
+        public string ActorId => "reader";
+        public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult("profile");
+        public ValueTask<bool> CanAuthorProviderAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+        public ValueTask<bool> CanReadProviderPayloadAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
+        public ValueTask<bool> CanManageActivityDefinitionsAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
     }
 }

@@ -133,7 +133,6 @@ const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.Ex
 const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.InputMetadata = "runtime.input-metadata" -> string!
 const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.Metadata = "runtime.node-metadata" -> string!
 const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.ModelProtocol = "runtime.model-protocol" -> string!
-const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.Operator = "runtime.operator-policy" -> string!
 const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.Placement = "runtime.placement" -> string!
 const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.Provider = "runtime.activity-provider" -> string!
 const Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeSiteKinds.PublicContract = "runtime.activity-contract" -> string!

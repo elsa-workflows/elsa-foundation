@@ -578,7 +578,7 @@ public sealed class WorkflowsVersionReconcilerTests
     [Fact]
     public async Task A_refused_item_names_the_activity_version_the_host_lacks()
     {
-        const string message = "Activity 'greet' references activity version 'Acme.Greet@1.2.0', which does not exist in the activity catalog.";
+        const string message = "Activity 'greet' uses 'Acme.Greet@1.2.0', which this host does not have.";
         var sender = new CapturingSender
         {
             ToContribute = [BuildIncomingVersion("wf-new", "1.0.0")],

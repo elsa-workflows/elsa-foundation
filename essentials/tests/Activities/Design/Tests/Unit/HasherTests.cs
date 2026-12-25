@@ -42,13 +42,13 @@ public sealed class HasherTests
     }
 
     [Fact]
-    public void Hash_Changes_WhenContentChanges()
+    public void A_renamed_activity_keeps_the_hash_of_its_published_versions()
     {
         var hasher = new DefaultActivityDefinitionHasher();
-        var (def1, ver) = MakeFixture(displayName: "Original");
-        var (def2, _) = MakeFixture(displayName: "Changed");
+        var (original, ver) = MakeFixture(displayName: "Original");
+        var (renamed, _) = MakeFixture(displayName: "Changed");
 
-        Assert.NotEqual(hasher.Hash(def1, ver), hasher.Hash(def2, ver));
+        Assert.Equal(hasher.Hash(original, ver), hasher.Hash(renamed, ver));
     }
 
     [Fact]

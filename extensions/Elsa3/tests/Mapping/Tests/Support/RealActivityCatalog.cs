@@ -10,8 +10,10 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Scheduling;
+using Elsa.Activities.Sequence;
 using Elsa.Primitives.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -39,7 +41,11 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
 {
     private static readonly Lazy<IReadOnlyList<ActivityVersionReconciliationModel>> Shipped = new(() => [.. Scan(ShippedAssemblies!), .. ReadRegistered(services =>
     {
-        IShellFeature[] modules = [new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature()];
+        IShellFeature[] modules =
+        [
+            new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature(), new ActivitiesControlFlowFeature(),
+            new ActivitiesSequenceFeature()
+        ];
         foreach (var module in modules)
             module.ConfigureServices(services);
     })]);

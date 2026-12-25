@@ -88,20 +88,19 @@ public sealed class PostgreSqlSecretsShellJourneyTests(PostgresContainerFixture 
         Assert.True(resolved.Succeeded);
         Assert.Equal(SecretValue, resolved.Value);
 
-        var revisions = Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
-        var current = await revisions.FindWithRevisionAsync(TenantId, SecretName);
+        var current = await repository.FindWithRevisionAsync(TenantId, SecretName);
         Assert.NotNull(current);
         current.Secret.Description = "OCC winner";
         Assert.Equal(
             SecretRevisionSaveStatus.Saved,
-            (await revisions.SaveWithRevisionAsync(current.Secret, current.Revision)).Status);
+            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
         current.Secret.Description = "stale overwrite";
         Assert.Equal(
             SecretRevisionSaveStatus.Conflict,
-            (await revisions.SaveWithRevisionAsync(current.Secret, current.Revision)).Status);
+            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
 
         var identity = LongNonAsciiIdentity();
-        await repository.SaveAsync(Secret(identity));
+        await repository.TryAddAsync(Secret(identity));
         var page = await repository.ListPageAsync(
             TenantId,
             new SecretRepositoryListRequest(

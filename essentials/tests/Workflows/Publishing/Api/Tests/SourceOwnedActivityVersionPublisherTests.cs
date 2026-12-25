@@ -154,6 +154,21 @@ public sealed class SourceOwnedActivityVersionPublisherTests
     }
 
     [Fact]
+    public async Task Keeps_the_storage_driver_each_input_and_output_names()
+    {
+        var command = new RecordingCommand();
+        var version = Version("version-1", "1.0.0");
+        version.Inputs = version.Inputs.Select(input => input with { StorageDriverType = "acme.driver" }).ToArray();
+        version.Outputs = [new("result", "Result", new("String"), "acme.driver", "Result", null, false)];
+
+        await CreatePublisher(command).PublishAsync(Definition(), version);
+
+        var contract = Assert.Single(command.Commits).Publication.Contract;
+        Assert.Equal("acme.driver", Assert.Single(contract.Inputs).StorageDriverKey);
+        Assert.Equal("acme.driver", Assert.Single(contract.Outputs).StorageDriverKey);
+    }
+
+    [Fact]
     public async Task Rejects_design_owned_content()
     {
         var publisher = CreatePublisher(new RecordingCommand());

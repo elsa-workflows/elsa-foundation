@@ -10,13 +10,10 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
 
 ## Consumed runtime extension points
 
-- The registered `CompositeActivity` callbacks schedule the branches and track which ones may still
+- The `CompositeActivity` callbacks schedule the branches and track which ones may still
   contribute to the join. A join that meets the threshold completes once and cancels the remaining
   work. If the join wins synchronously, a later scheduled branch may never start.
-- The legacy `IRuntimeActivityChildFaultHandler` remains the publication signal for child-fault handling.
-  Its callback reads durable branch states through the activity-execution store.
-- `IRuntimeAcceptsRescheduledFaultedChild` keeps the published rescheduling metadata (#3135).
-  The registered retry callback preserves the pending branch obligation when the engine replaces its frame.
+- `PrepareRetry` keeps the pending branch when the engine replaces a faulted branch's activation.
 
 ## Cross-domain contributions
 

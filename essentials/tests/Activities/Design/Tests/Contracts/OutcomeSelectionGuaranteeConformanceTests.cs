@@ -46,8 +46,6 @@ public sealed class OutcomeSelectionGuaranteeConformanceTests
             .Select(type => type.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        Assert.Contains("If", guaranteed);
-        Assert.Contains("Switch", guaranteed);
         Assert.Contains("DispatchWorkflow", guaranteed);
     }
 

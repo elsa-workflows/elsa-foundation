@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Reconciliation.Clr;
@@ -15,7 +14,6 @@ using Elsa.Primitives.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
-using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 
 namespace Elsa.Activities.Design.Tests.Integration;
 
@@ -75,27 +73,6 @@ public sealed class ClrReconciliationTests
         var versioned = store.Definitions.Single(d => d.ActivityTypeKey == typeof(VersionedFixtureActivity).FullName);
         var versionsForVersioned = store.Versions.Where(v => v.DefinitionId == versioned.Id).Select(v => v.Version).OrderBy(v => v).ToList();
         Assert.Equal(new List<string> { "3.0.0", "4.0.0" }, versionsForVersioned);
-    }
-
-    [Fact]
-    public async Task Switch_case_outcomes_append_a_version_beside_the_old_catalog_row()
-    {
-        using var folder = TempAssemblyFolder.WithCopyOf(typeof(SwitchActivity).Assembly);
-        var source = FolderSource(folder.Path);
-        var current = Assert.Single(await source.Read(CancellationToken.None), model => model.ActivityTypeKey == "Elsa.Switch");
-        var outcomes = Assert.Single(current.DesignFacets, facet => facet.Kind == "elsa.outcomes");
-        var oldPayload = Assert.IsType<JsonObject>(JsonNode.Parse(outcomes.Payload.GetRawText()));
-        Assert.True(oldPayload.Remove("dynamicOutcomes"));
-
-        var historical = current with
-        {
-            Version = "4.1.0",
-            DesignFacets = current.DesignFacets.Select(facet => facet == outcomes
-                ? new ActivityDesignFacet(facet.Kind, facet.SchemaVersion, JsonSerializer.SerializeToElement(oldPayload))
-                : facet).ToArray()
-        };
-
-        await AssertRetainsHistoricalVersion(source, historical, current, "4.2.0");
     }
 
     [Fact]
