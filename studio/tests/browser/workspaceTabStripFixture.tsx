@@ -39,7 +39,7 @@ function WorkspaceTabStripFixture() {
         baseId="ws"
         tabs={tabs}
         activeId={activeId}
-        notice={null}
+        notice={query.has("notice") ? `"${longWorkspaceTabTitle}" has unsaved changes or a save in progress. Save or discard them before closing its tab.` : null}
         onDismissNotice={() => undefined}
         onActivate={setActiveId}
         onClose={id => {

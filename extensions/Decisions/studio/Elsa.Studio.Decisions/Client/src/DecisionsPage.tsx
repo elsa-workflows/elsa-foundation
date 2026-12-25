@@ -2,7 +2,7 @@ import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, CheckCircle2, Download, LoaderCircle, MoreHorizontal, Plus, RotateCcw, Save, Send, Upload } from "lucide-react";
-import { notifyStudioNavigationGuardReleased, qualifyStudioBackendPath, studioNavigationRequestedEvent, useStudioWorkspaceTitle, type ElsaStudioModuleApi, type StudioNavigationRequest } from "@elsa-workflows/studio-sdk";
+import { notifyStudioNavigationGuardReleased, qualifyStudioBackendPath, studioNavigationRequestedEvent, useStudioWorkspaceRetainedEffect, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi, type StudioNavigationRequest } from "@elsa-workflows/studio-sdk";
 import { StudioNewResourceDialog, StatusChip, PeerViewSwitch, studioRowInteraction, SkeletonRows, StudioAlert, StudioButton, StudioCollectionEmptyState, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioSearchInput, StudioTableContainer, StudioField, OverflowMenu, StudioTabs, StudioTabPanel, StudioTimestamp, StudioShellBreadcrumbs, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { can, cloneVersion, createDecision, exportDecision, failureMessage, getDecision, isConflict, listDecisions, listRecycleBin, publishDecision, purgeDecision, recycleDecision, restoreDecision, saveDecision, unpublishDecision, validateDecision, version, versions, type DecisionAsset, type DecisionVersion, type Diagnostic } from "./decisionsApi";
 import { decodeDecisionXml, newDecisionXml, parseTable } from "./decisionXml";
@@ -150,15 +150,15 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
       }
     }
   }, [api, assetId, versionId, isNew, apply, cancelAutosaveTimer, editor, recycleBin, route]);
-  const invalidate = useCallback(() => { generation.current += 1; cancelAutosaveTimer(); }, [cancelAutosaveTimer]);
-  // Retire old completions before the host hands notifications to the next visit.
-  useLayoutEffect(() => invalidate, [load, invalidate]);
-  useEffect(() => {
-    if (adoptsCreated) { createdId.current = null; return; }
-    setEditorView("rules"); void load();
-  }, [load]);
+  useStudioWorkspaceRetainedEffect(() => {
+    if (adoptsCreated) createdId.current = null;
+    else { setEditorView("rules"); void load(); }
+    // Retire old completions before the host hands notifications to the next screen.
+    return () => { generation.current += 1; cancelAutosaveTimer(); };
+  }, [load], () => { if (!editor) void load(); });
+  const whenActive = useStudioWorkspaceWhenActive();
   const path = useCallback((id?: string, selectedVersion?: string) => qualifyStudioBackendPath(`/decisions${id ? `?decision=${encodeURIComponent(id)}${selectedVersion ? `&version=${encodeURIComponent(selectedVersion)}` : ""}` : ""}`), []);
-  const savedNavigation = useCallback((target: string) => { cancelAutosaveTimer(); writing.current = false; dirtyRef.current = false; notifyStudioNavigationGuardReleased(); navigate(target); }, [cancelAutosaveTimer, navigate]);
+  const savedNavigation = useCallback((target: string) => { cancelAutosaveTimer(); whenActive(() => { writing.current = false; dirtyRef.current = false; notifyStudioNavigationGuardReleased(); navigate(target); }); }, [cancelAutosaveTimer, navigate, whenActive]);
   const leave = useCallback(async (target: string, onLeaving?: () => void) => {
     if (writing.current || queuedSavesRef.current > 0 || casePending.current) return false;
     if (dirtyRef.current && !await api.dialogs.confirm({ title: "Unsaved decision", message: "Discard your unsaved changes and leave this decision?", confirmLabel: "Discard changes" })) return false;
@@ -207,7 +207,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
         }
         setAutosaveState("saving");
         const next = current ? await saveDecision(api, current, input) : await createDecision(api, input);
-        // The decision exists once the create returns, even if this tab was hidden meanwhile (which invalidates the ticket).
+        // The decision exists once the create returns, even if this screen moved on meanwhile (which invalidates the ticket).
         if (!current && isNew && handoff) completeNewDecisionHandoff(handoff, { id: next.id, name: next.name });
         if (ticket !== generation.current) return null;
         assetRef.current = next;
@@ -532,7 +532,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
       </>} /> : null}
     <input ref={importFile} hidden type="file" accept=".dmn,.xml,application/xml,text/xml" aria-label="Import DMN file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importDocument(file); }} />
     {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
-    {conflict ? <div className="decision-conflict"><p>Your unsaved work is still here. Reload the current server draft or save your work as a separate decision.</p><div className="decision-actions"><StudioButton onClick={() => void api.dialogs.confirm({ title: "Reload decision", message: "Discard your unsaved changes and load the server draft?", confirmLabel: "Reload" }).then(confirmed => { if (confirmed) void load(); })}>Reload server draft</StudioButton><StudioButton disabled={busy} onClick={() => void work(async ticket => { const copy = await createDecision(api, { name: `${name.trim()} copy`, description, xml, isSensitive: sensitive }); if (ticket === generation.current) savedNavigation(path(copy.id)); })}>Save as a copy</StudioButton></div></div> : null}
+    {conflict ? <div className="decision-conflict"><p>Your unsaved work is still here. Reload the current server draft or save your work as a separate decision.</p><div className="decision-actions"><StudioButton onClick={() => void api.dialogs.confirm({ title: "Reload decision", message: "Discard your unsaved changes and load the server draft?", confirmLabel: "Reload" }).then(confirmed => { if (!confirmed) return; if (isNew && asset) savedNavigation(path(asset.id)); else void load(); })}>Reload server draft</StudioButton><StudioButton disabled={busy} onClick={() => void work(async ticket => { const copy = await createDecision(api, { name: `${name.trim()} copy`, description, xml, isSensitive: sensitive }); if (ticket === generation.current) savedNavigation(path(copy.id)); })}>Save as a copy</StudioButton></div></div> : null}
     {!editor ? <>
       <div className="decision-collection-toolbar">
         <StudioCollectionToolbar><StudioSearchInput aria-label="Search decisions" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search decisions" /></StudioCollectionToolbar>
