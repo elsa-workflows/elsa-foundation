@@ -15,7 +15,7 @@ public sealed class SetVariable : ActivityBase, IIntrinsic
 /// What a correlated publish sends to the workflows that start on the event. They listen on this second key beside the
 /// event's own, because a publish on the event's own key would also resume its uncorrelated waits (spec 1259).
 /// </summary>
-public sealed record CorrelatedEventStart(string CorrelationId, JsonNode? Payload)
+internal sealed record CorrelatedEventStart(string CorrelationId, JsonNode? Payload)
 {
     private const string Prefix = "event-start:";
 
@@ -29,8 +29,12 @@ public sealed record CorrelatedEventStart(string CorrelationId, JsonNode? Payloa
 /// <summary>How an event's correlation id becomes a kernel key (spec 1259).</summary>
 internal static class EventCorrelation
 {
+    private const string Prefix = "event:";
+
     /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
-    public static string Key(string name) => "event:" + name;
+    public static string Key(string name) => Prefix + name;
+
+    public static bool IsEventKey(string key) => key.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>
     /// The key of a correlated publish and of the waits that hold its correlation id. Name and id are hashed together,

@@ -285,6 +285,7 @@ public sealed class KernelInstalledEventStartsTests
                     [Literal("EventName", "Changed", "String"), Literal("CanStartWorkflow", false, "Boolean"),
                         Literal("ExpiresAt", "invalid", "String")]));
                 var correlated = ExecutableOf("correlated", "correlated", Send("send", "blue", "exact"));
+                var correlatedWithoutPayload = ExecutableOf("correlated-without-payload", "correlated-without-payload", Send("send", "red", null));
                 var tooLong = ExecutableOf("too-long", "too-long", Send("send", new string('x', 1_025), null));
                 var broadcast = ExecutableOf("broadcast", "broadcast", Send("send", null, null));
                 static WorkflowExecutable Local(string id, string? correlation) =>
@@ -324,7 +325,7 @@ public sealed class KernelInstalledEventStartsTests
                     try
                     {
                         await app.StartAsync(token);
-                        foreach (var executable in new[] { first, matching, other, unscoped, expired, invalidDeadline, tooLong, correlated, broadcast, local, localBroadcast })
+                        foreach (var executable in new[] { first, matching, other, unscoped, expired, invalidDeadline, tooLong, correlated, correlatedWithoutPayload, broadcast, local, localBroadcast })
                         {
                             var activated = await PublishAsync(services, executable, 0, null);
                             Assert.True(activated.Succeeded, activated.Failure?.Message);
@@ -419,6 +420,13 @@ public sealed class KernelInstalledEventStartsTests
                     await AssertFinished(unscoped, null);
                     await UntilAsync(async () => (await ReadCorrelations(first)).Length == 2);
                     Assert.Equal([null, "blue"], await ReadCorrelations(first));
+
+                    // Publishing a new version replaces both keys of the old one.
+                    var replaced = await PublishAsync(reopened.Services.GetRequiredService<IServiceScopeFactory>(), replacement, 1, null);
+                    Assert.True(replaced.Succeeded, replaced.Failure?.Message);
+                    await ExecuteAsync(reopened, correlatedWithoutPayload);
+                    await UntilAsync(async () => (await ReadCorrelations(first)).Length > 2);
+                    Assert.Equal([null, "blue", "red"], await ReadCorrelations(first));
                     Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
                 }
                 finally { await reopenedShell.StopAsync(CancellationToken.None); }

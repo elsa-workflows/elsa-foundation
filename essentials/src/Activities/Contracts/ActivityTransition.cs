@@ -173,10 +173,10 @@ public abstract record Effect
         /// <summary>Also starts the workflows that listen on another key. It resumes none of the waits on that key.</summary>
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public CorrelatedStart? Starts { get; internal init; }
-    }
 
-    /// <summary>Starts the workflows that listen on <paramref name="Key"/>. Each new run gets the correlation id.</summary>
-    public sealed record CorrelatedStart(string Key, string CorrelationId);
+        /// <summary>Starts the workflows that listen on <paramref name="Key"/>. Each new run gets the correlation id.</summary>
+        public sealed record CorrelatedStart(string Key, string CorrelationId);
+    }
 
     public sealed record DetachedRun(RunRequest Request) : Effect
     {

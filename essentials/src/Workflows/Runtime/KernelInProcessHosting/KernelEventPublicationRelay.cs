@@ -348,7 +348,9 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
                     _ => throw new InvalidDataException("The selected Event publication does not have a durable persistence mode.")
                 }
             };
-            return new[] { registration, registration with { Key = CorrelatedEventStart.Key(entry.Key) } };
+            return EventCorrelation.IsEventKey(entry.Key)
+                ? new[] { registration, registration with { Key = CorrelatedEventStart.Key(entry.Key) } }
+                : [registration];
         }).ToArray();
     }
 

@@ -100,7 +100,7 @@ public sealed class PrimitiveLeafConformanceTests
             else
                 Assert.StartsWith(keyPrefix, publication.Key);
             Assert.Equal(local, publication.LocalOnly);
-            Assert.Equal(correlation is null || local ? null : new Contract.Effect.CorrelatedStart("event:Signed", "order-7"), publication.Starts);
+            Assert.Equal(correlation is null || local ? null : new Contract.Effect.Publication.CorrelatedStart("event:Signed", "order-7"), publication.Starts);
             Assert.True(JsonElement.DeepEquals(payload, publication.Payload!.Value));
         });
     }
