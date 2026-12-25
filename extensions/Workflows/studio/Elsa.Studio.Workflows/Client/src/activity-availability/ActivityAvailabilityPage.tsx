@@ -30,7 +30,7 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   const captureNotificationGuard = useNotificationGuard(context);
   const settingsQuery = useActivityAvailabilitySettings(context);
   const diagnosticsQuery = useActivityAvailabilityDiagnostics(context);
-  const catalogQuery = useWorkflowActivities(context);
+  const catalogQuery = useWorkflowActivities(context, { availability: "All" });
   const saveMutation = useSaveActivityAvailabilitySettings(context);
   const [edited, setEdited] = useState<AvailabilityDraft | null>(null);
 

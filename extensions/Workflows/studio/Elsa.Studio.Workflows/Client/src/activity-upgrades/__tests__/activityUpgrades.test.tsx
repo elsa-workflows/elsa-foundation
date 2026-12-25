@@ -15,6 +15,7 @@ afterEach(() => {
   document.body.replaceChildren();
   window.history.replaceState({}, "", "/");
   window.sessionStorage.clear();
+  vi.restoreAllMocks();
   clearApiCapabilityCache();
 });
 
@@ -180,7 +181,8 @@ describe("Activity upgrade plan", () => {
     expect(posts).toHaveLength(1);
   });
 
-  it("sends a step again with the same key once the server says that it never received it", async () => {
+  it.each(["keeps", "refuses"])("sends a step again with the same key once the server says that it never received it, when the browser %s storage", async storage => {
+    if (storage === "refuses") vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("denied", "SecurityError"); });
     let applied = false;
     const { container, posts } = open(`${upgrades}?plan=plan-2`, {
       "GET /upgrade-plans/plan-2": () => planTwo(applied),

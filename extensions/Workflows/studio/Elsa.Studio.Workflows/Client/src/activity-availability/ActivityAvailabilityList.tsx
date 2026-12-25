@@ -22,7 +22,7 @@ import "./activityAvailability.css";
 
 export function ActivityAvailabilityList({ diagnostics, catalog, draft, onChange }: {
   diagnostics: ActivityAvailabilityDiagnostics;
-  /** Adds icons and versions. It lacks the activities that the saved settings hide, and may fail to load. */
+  /** Adds icons, descriptions and versions, and may fail to load. */
   catalog: ActivityCatalogItem[] | undefined;
   draft: AvailabilityDraft;
   onChange(draft: AvailabilityDraft): void;
@@ -36,7 +36,7 @@ export function ActivityAvailabilityList({ diagnostics, catalog, draft, onChange
 
   const term = search.trim().toLowerCase();
   const shown = entries.filter(entry => (!offOnly || !effective(entry).enabled)
-    && [getAvailabilityActivityName(entry), entry.description, entry.activityTypeKey, entry.category].some(value => value?.toLowerCase().includes(term)));
+    && [getAvailabilityActivityName(entry), catalogByKey.get(entry.activityTypeKey ?? "")?.description, entry.activityTypeKey, entry.category].some(value => value?.toLowerCase().includes(term)));
   const available = entries.filter(entry => effective(entry).enabled).length;
   const setEnabled = (targets: ActivityAvailabilityDiagnosticEntry[], enabled: boolean) =>
     onChange(targets.reduce((next, entry) => setRuleTargetEnabled(next, "activityTypes", getAvailabilityRuleKey(entry), enabled), draft));
@@ -84,7 +84,7 @@ function ActivityRow({ entry, availability, catalogItem, onChange }: {
     {availability.lockedBy === "set-rule" ? <StatusChip>{`Set: ${availability.governingSet}`}</StatusChip> : null}
     <StudioIconButton aria-label={`Details of ${name}`} aria-expanded={open} aria-controls={open ? detailsId : undefined}
       onClick={() => setOpen(!open)}>{open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}</StudioIconButton>
-    <p>{availability.lockedBy === "host-baseline" ? entry.reason : entry.description}</p>
+    <p>{availability.lockedBy === "host-baseline" ? entry.reason : catalogItem?.description}</p>
     {open ? <div id={detailsId} className="activity-availability-details">
       <StudioFactList>
         <div><dt>Type</dt><dd>{entry.activityTypeKey}</dd></div>

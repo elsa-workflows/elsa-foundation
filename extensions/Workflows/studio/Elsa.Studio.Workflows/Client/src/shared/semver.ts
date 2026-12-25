@@ -37,3 +37,9 @@ export function compareSemVer(left: ParsedSemVer, right: ParsedSemVer) {
   }
   return 0;
 }
+
+/** An installed activity can have a version that isn't semantic. */
+export function compareVersions(left: string, right: string) {
+  const [first, second] = [parseSemVer(left), parseSemVer(right)];
+  return first && second ? compareSemVer(first, second) : left.localeCompare(right, undefined, { numeric: true });
+}

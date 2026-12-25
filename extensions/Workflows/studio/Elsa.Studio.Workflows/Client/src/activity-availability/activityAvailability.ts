@@ -8,6 +8,7 @@ import type {
   ActivityCatalogItem
 } from "../workflow-model/workflowTypes";
 import { groupByCategory } from "../activities/categoryGrouping";
+import { compareVersions } from "../shared/semver";
 import { argumentNameKeys, isPlainRecord, readStringField } from "../workflow-model/workflowProperties";
 
 const diagnosticStateNames: ActivityAvailabilityDiagnosticState[] = [
@@ -122,7 +123,6 @@ function normalizeDiagnosticEntry(entry: Record<string, unknown>): ActivityAvail
     activityDefinitionId: normalizeOptionalString(read("activityDefinitionId")),
     activityTypeKey: normalizeOptionalString(read("activityTypeKey")),
     displayName: normalizeOptionalString(read("displayName")),
-    description: normalizeOptionalString(read("description")),
     category: normalizeOptionalString(read("category")),
     state: getAvailabilityStateName(read("state")),
     layer: normalizeEnumName(read("layer"), policyLayerNames, "Catalog"),
@@ -295,7 +295,7 @@ export function newestVersionByTypeKey(items: ActivityCatalogItem[]): Map<string
   const newest = new Map<string, ActivityCatalogItem>();
   for (const item of items) {
     const current = newest.get(item.activityTypeKey);
-    if (!current || item.version.localeCompare(current.version, undefined, { numeric: true }) > 0) newest.set(item.activityTypeKey, item);
+    if (!current || compareVersions(item.version, current.version) > 0) newest.set(item.activityTypeKey, item);
   }
   return newest;
 }

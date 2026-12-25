@@ -308,6 +308,24 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_plan_includes_what_an_author_added_after_the_usage_index_was_built()
+    {
+        await using (var workflows = database.Workflows())
+        {
+            var draft = await workflows.Drafts.SingleAsync(x => x.Id == WorkflowDraftId);
+            draft.StateSource = payloads.Serialize(WorkflowState(OldVersionId) with { RootActivity = new("added-later", OldVersionId, [], []) });
+            draft.LastModifiedAt = Now.AddMinutes(1);
+            await workflows.SaveChangesAsync();
+        }
+
+        await using var scope = Scope();
+        var plan = await Planner(scope).PlanAsync(new(
+            [new(OldVersionId, NewVersionId)], [new("WorkflowDraft", WorkflowDraftId)], false, false, Tenant, "access"));
+
+        Assert.Equal("added-later", Assert.Single(Assert.Single(plan.Steps).Replacements).OccurrenceId);
+    }
+
+    [Fact]
     public async Task A_published_dependent_is_staged_behind_its_publication_handoff()
     {
         // The shape the reusable-activity upgrade journey asserts: the nearer published dependent is

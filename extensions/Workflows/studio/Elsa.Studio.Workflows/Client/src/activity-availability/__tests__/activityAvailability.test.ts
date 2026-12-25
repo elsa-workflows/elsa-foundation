@@ -214,7 +214,7 @@ describe("catalog details", () => {
   });
 
   it("keeps the newest version of each activity", () => {
-    const newest = newestVersionByTypeKey(["1.2.0", "1.10.0", "1.9.0"].map(version => ({ ...writeLine, version })));
+    const newest = newestVersionByTypeKey(["1.2.0", "1.10.0", "1.10.0-rc.1", "1.9.0"].map(version => ({ ...writeLine, version })));
     expect([...newest.values()].map(item => item.version)).toEqual(["1.10.0"]);
   });
 });

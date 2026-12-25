@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authSessionStartedEvent, formatStudioDate, StudioHttpError, type StudioActivityDefinitionImplementationEditorContribution, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityDefinitionsPage } from "../ActivityDefinitionsPage";
-import { activityDesignKeys } from "../activityDesignApi";
+import { activityDesignKeys, redactActivityDefinitionManagementCache } from "../activityDesignApi";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 import { setDialogs } from "../../shared/dialogs";
 import { activityDefinitionsObservationEvent, observeActivityDefinitions } from "../activityDefinitionObservability";
@@ -1917,6 +1917,16 @@ describe("Activity Definitions experience", () => {
       return page?.items?.length === 0 && page.totalCount === 0;
     })).toBe(true);
     await rendered.unmount();
+  });
+
+  it("empties the upgrade page's cached list without changing its shape", async () => {
+    const queryClient = new QueryClient();
+    const upgradeable = [...activityDesignKeys.definitionCollections, "upgradeable"];
+    queryClient.setQueryData(upgradeable, [definition()]);
+
+    await redactActivityDefinitionManagementCache(queryClient);
+
+    expect(queryClient.getQueryData(upgradeable)).toEqual([]);
   });
 
   it("shows an authorized collection after a scope change clears a prior denial", async () => {
