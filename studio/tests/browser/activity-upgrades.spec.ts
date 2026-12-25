@@ -95,6 +95,7 @@ async function mockServer(page: Page) {
     "GET /design/activities/definitions/dependency/versions": () => items(version("dependency", 1, "2026-07-01T00:00:00Z"), version("dependency", 2, "2026-07-02T00:00:00Z")),
     "GET /design/activities/definitions/activity-child/versions": () => items(version("activity-child", 1, "2026-07-01T00:00:00Z"),
       ...state.childPublished ? [version("activity-child", 2, "2026-07-19T04:15:00Z")] : []),
+    "GET /design/activities/versions/activity-child-v2": () => ({ versionId: "activity-child-v2", version: "2.0.0", sourceDraftId: "activity-child-draft" }),
     "GET /design/activities/versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
       { owner: child, path: [] }, { owner: { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft" }, path: [child] }
     ] }),
