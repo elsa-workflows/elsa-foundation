@@ -50,6 +50,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         foreach (var history in new[]
                  {
                      "__EFMigrationsHistory_ElsaActivitiesDesign",
+                     "__EFMigrationsHistory_ElsaDecisions",
                      "__EFMigrationsHistory_ElsaWorkflowsDesign",
                      "__EFMigrationsHistory_ElsaPublishingSnapshotReview",
                      "__EFMigrationsHistory_ElsaRuntime"
@@ -62,8 +63,8 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
 
         var listed = await host.RunToolingAsync("list");
         AssertTooling(listed, 0, targets);
-        Assert.Contains("4 module(s).", listed.Output, StringComparison.Ordinal);
-        foreach (var module in new[] { "Activities.Design", "Workflows.Design", "Workflows.Publishing", "Workflows.Runtime" })
+        Assert.Contains("5 module(s).", listed.Output, StringComparison.Ordinal);
+        foreach (var module in new[] { "Activities.Design", "Decisions", "Workflows.Design", "Workflows.Publishing", "Workflows.Runtime" })
             Assert.Contains(module, listed.Output, StringComparison.Ordinal);
 
         var unscoped = await host.RunToolingAsync("list", selectResource: false);
