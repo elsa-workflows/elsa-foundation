@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { StudioDialog, StudioField } from "@elsa-workflows/studio-ui";
-import type { StudioDialogRequest } from "../../sdk";
+import type { StudioDialogRequest } from "@elsa-workflows/studio-sdk";
 import { dialogController } from "../dialogs";
 
 /**

@@ -1,4 +1,4 @@
-import type { ElsaStudioModuleApi, StudioWeaverClientAcknowledgement, StudioWeaverPreparedInvocation } from "../../sdk";
+import type { ElsaStudioModuleApi, StudioWeaverClientAcknowledgement, StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
 
 /** In-memory delivery guard; it never turns a missing acknowledgement into a retry of the mutation. */
 export function createClientInvocationRunner(api: ElsaStudioModuleApi) {

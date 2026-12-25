@@ -1,4 +1,4 @@
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 
 const settingsPathPrefix = "/settings";
 

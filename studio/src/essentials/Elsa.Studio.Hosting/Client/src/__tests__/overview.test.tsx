@@ -214,7 +214,7 @@ describe("diagnostics", () => {
   });
 
   it("puts the modules that did not load first", async () => {
-    const { container, unmount } = await renderComponent(<ModuleLoadStatusPage api={stubApi({ diagnostics: [
+    const { container, unmount } = await renderComponent(<ModuleLoadStatusPage navigate={() => {}} api={stubApi({ diagnostics: [
       { moduleId: "Elsa.Fine", status: "available", reason: "Accepted." }, { moduleId: "Elsa.Fine", status: "loaded", reason: "Loaded." }, { moduleId: "Acme.Old", status: "incompatible", reason: "Needs another version." }
     ] })} />);
     expect(Array.from(container.querySelectorAll("tbody tr"), row => row.textContent)).toEqual(["Acme.OldIncompatibleNeeds another version.", "Elsa.FineLoaded—"]);

@@ -8,6 +8,8 @@ const tones: Record<string, "success" | "warning" | "danger"> = {
 };
 
 /** A status as the host reports it, in lower case. */
-export function ModuleStatusChip({ status }: { status: string }) {
-  return <StatusChip tone={tones[status] ?? "neutral"}>{status.charAt(0).toUpperCase() + status.slice(1)}</StatusChip>;
+export function ModuleStatusChip({ status, problems }: { status: string; problems?: boolean }) {
+  const text = status.charAt(0).toUpperCase() + status.slice(1);
+  if (problems && tones[status] === "success") return <StatusChip tone="warning">{text}, with problems</StatusChip>;
+  return <StatusChip tone={tones[status] ?? "neutral"}>{text}</StatusChip>;
 }

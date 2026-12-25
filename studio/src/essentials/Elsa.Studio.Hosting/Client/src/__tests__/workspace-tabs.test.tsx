@@ -157,6 +157,19 @@ describe("workspace tabs", () => {
     } finally { window.removeEventListener(studioNavigationRequestedEvent, guard); }
   });
 
+  it("asks before Back shows another query of a page with unsaved changes", async () => {
+    await mount("/settings?host=server");
+    await act(async () => settingsProbe.setDirty(false));
+    await act(async () => controller.navigate("/settings?host=studio"));
+    await act(async () => settingsProbe.setDirty(true));
+    await act(async () => {
+      window.history.back();
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+    // The user of this test keeps editing.
+    expect(currentLocation()).toBe("/settings?host=studio");
+  });
+
   it("keeps a background editor's unsaved edits while tearing down its effects", async () => {
     await mount("/editor?definition=a");
     await act(async () => click("Edit"));

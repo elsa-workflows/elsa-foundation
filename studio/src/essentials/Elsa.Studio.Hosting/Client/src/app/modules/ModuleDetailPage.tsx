@@ -1,14 +1,16 @@
 import React from "react";
-import type { StudioHostId } from "../../sdk";
-import { StudioDetailPage, StudioFactList, StudioPageSection, StudioShellBreadcrumbs, TechnicalDetails } from "@elsa-workflows/studio-ui";
+import type { StudioHostId } from "@elsa-workflows/studio-sdk";
+import { StudioDetailPage, StudioFactList, StudioPageSection, StudioResultState, StudioShellBreadcrumbs, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { NavigationLink } from "../navigation/NavigationLink";
 import { FactTable } from "../FactTable";
-import { hostLabels, hostNames, type InstalledModule } from "./moduleManagementApi";
+import { hostLabels, hostNames, problemsOf, type InstalledModule } from "./moduleManagementApi";
 import { ModuleStatusChip } from "../ModuleStatusChip";
 
-export function ModuleDetailPage({ hostId, module, loading, error, onRefresh, listPath, navigate }: {
+export function ModuleDetailPage({ hostId, module, missing, loading, error, onRefresh, listPath, navigate }: {
   hostId: StudioHostId;
   module?: InstalledModule;
+  /** Why there is no module, once that is known. */
+  missing?: { title: string; description: string };
   loading: boolean;
   error: string | null;
   onRefresh(): Promise<void>;
@@ -16,17 +18,17 @@ export function ModuleDetailPage({ hostId, module, loading, error, onRefresh, li
   navigate(path: string): void;
 }) {
   const name = module?.name ?? "Module";
-  return <StudioDetailPage title={name} subject="module" status={module ? <ModuleStatusChip status={module.status} /> : undefined}
+  return <StudioDetailPage title={name} subject="module" status={module ? <ModuleStatusChip status={module.status} problems={problemsOf(module).length > 0} /> : undefined}
     loading={loading} error={error} onRefresh={onRefresh}
     breadcrumbs={<StudioShellBreadcrumbs items={[{ href: listPath, label: "Modules" }]} current={name}
       renderLink={item => <NavigationLink path={item.href} onNavigate={navigate}>{item.label}</NavigationLink>} />}>
-    {module ? <ModuleSections hostId={hostId} module={module} /> : null}
+    {module ? <ModuleSections hostId={hostId} module={module} /> : missing ? <StudioResultState headingLevel={3} {...missing} /> : null}
   </StudioDetailPage>;
 }
 
 function ModuleSections({ hostId, module }: { hostId: StudioHostId; module: InstalledModule }) {
-  // Studio also reports that it accepted a module, which the status already says.
-  const problems = module.diagnostics.filter(item => item.status !== "available");
+  const problems = problemsOf(module);
+  const disabled = module.diagnostics.find(item => item.status === "disabled");
   return <>
     {problems.length ? <StudioPageSection title="Problems">
       <FactTable label="Problems" headers={["Problem", "Severity", "Reported by"]}
@@ -38,6 +40,7 @@ function ModuleSections({ hostId, module }: { hostId: StudioHostId; module: Inst
         <Fact label="Version" value={module.version} />
         <Fact label="Installed on" value={hostLabels[hostId]} />
         <Fact label="Source" value={module.source ?? "Built in"} />
+        <Fact label="Why it is disabled" value={disabled?.reason} />
         <Fact label="Folder" value={module.folder} />
         {module.compatibility === "incompatible" ? <Fact label="Compatibility" value={`Made for another version of ${hostNames[hostId]}`} /> : null}
       </StudioFactList>

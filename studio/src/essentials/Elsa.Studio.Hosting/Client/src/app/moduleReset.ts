@@ -1,4 +1,4 @@
-import {requestStudioNavigation,studioNavigationGuardReleasedEvent} from "../sdk";
+import {requestStudioNavigation,studioNavigationGuardReleasedEvent} from "@elsa-workflows/studio-sdk";
 
 export const studioModulesChangedEvent = "elsa-studio:modules-changed";
 

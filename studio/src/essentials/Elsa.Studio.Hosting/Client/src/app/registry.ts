@@ -26,7 +26,7 @@ import {
   type CreateStudioContributionRegistryOptions,
   type StudioRuntimeSettings,
   type StudioRouteContribution
-} from "../sdk";
+} from "@elsa-workflows/studio-sdk";
 import { dialogController } from "./dialogs";
 import { notificationController } from "./notifications";
 

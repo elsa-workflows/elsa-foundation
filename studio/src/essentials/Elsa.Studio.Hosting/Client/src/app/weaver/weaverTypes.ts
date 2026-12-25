@@ -11,7 +11,7 @@ import type {
   StudioWeaverToolResult,
   StudioWeaverPromptRequest,
   StudioWeaverToolInvocationMode
-} from "../../sdk";
+} from "@elsa-workflows/studio-sdk";
 
 export type WeaverProviderStatus = "available" | "unavailable" | "disabled" | "degraded";
 export type WeaverAutonomyMode = "manual" | "auto-read-only" | "full-auto";

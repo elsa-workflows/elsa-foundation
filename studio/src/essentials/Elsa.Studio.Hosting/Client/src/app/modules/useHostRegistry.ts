@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ElsaStudioModuleApi, StudioHostId } from "../../sdk";
+import type { ElsaStudioModuleApi, StudioHostId } from "@elsa-workflows/studio-sdk";
 import { readRegistry, RegistryError } from "./moduleManagementApi";
 
 export const registryKey = (hostId: StudioHostId) => ["module-management", hostId];

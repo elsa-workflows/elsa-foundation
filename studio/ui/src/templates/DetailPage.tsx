@@ -3,8 +3,11 @@ import { RefreshCw } from "lucide-react";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
 import { StudioPage, StudioPageHeader, StudioResultState } from "../layout/Page";
+import type { StudioCollectionPageProps } from "./CollectionPage";
+import { CollectionTable } from "./CollectionTable";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
 import { useFocusOnOpen } from "./useFocusOnOpen";
+import { useNoticeInView } from "./useNoticeInView";
 import "./DetailPage.css";
 
 export interface StudioDetailPageProps {
@@ -31,7 +34,7 @@ export interface StudioDetailPageProps {
     /** Puts the last saved values back. Also called before a refresh, which only a page without unsaved changes offers. */
     onDiscard(): void;
   };
-  /** Feedback about the last action, such as a failed test. */
+  /** Feedback about the last action, such as a failed test. Leave it out while there is none: the page scrolls to it when it appears. */
   notice?: React.ReactNode;
   /** The page's sections. Leave them out until there is something to show. */
   children?: React.ReactNode;
@@ -48,7 +51,8 @@ export function StudioDetailPage({
   const pageRef = useFocusOnOpen();
   const ready = React.Children.count(children) > 0;
   const failure = `The ${subject} could not be loaded`;
-  const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading);
+  const noticeRef = useNoticeInView(notice);
+  const { retryRef, resultsRef, keepFocus, onFocus } = useFocusAfterLoad(loading);
   // A load during a save could answer later with the values from before it.
   const keepValues = save?.dirty || save?.saving;
   // A field that was changed and changed back isn't dirty, but the page may still hold its value and show that over the new one.
@@ -58,11 +62,11 @@ export function StudioDetailPage({
   </StudioButton> : null;
   const sections = <div ref={resultsRef} className="studio-detail-sections" tabIndex={-1}>{children}</div>;
 
-  return <StudioPage ref={pageRef} tabIndex={-1} className="studio-detail-page" aria-labelledby={titleId}>
+  return <StudioPage ref={pageRef} tabIndex={-1} className="studio-detail-page" aria-labelledby={titleId} onFocus={onFocus}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
       actions={status || actions ? <>{status}{actions}</> : undefined}
       refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh: reload, refreshing: loading, disabled: keepValues } : undefined} />
-    {notice}
+    {notice ? <div ref={noticeRef}>{notice}</div> : null}
     {ready && error ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}
     {!ready && !error ? <SkeletonRows label={`Loading ${subject}`} /> : null}
@@ -145,4 +149,9 @@ export function StudioPageSection({ title, description, actions, children }: Stu
     </header>
     {children}
   </section>;
+}
+
+/** The entries of a section, such as the feeds that packages come from. Rows stack on a phone, as on a collection page. Leave the table out while there are no entries. */
+export function StudioSectionTable<T>(props: Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "rowActions">) {
+  return <CollectionTable {...props} />;
 }

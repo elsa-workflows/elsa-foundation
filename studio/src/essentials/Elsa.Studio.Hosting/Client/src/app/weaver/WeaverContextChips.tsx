@@ -1,5 +1,5 @@
 import React from "react";
-import type { StudioWeaverContextAttachment } from "../../sdk";
+import type { StudioWeaverContextAttachment } from "@elsa-workflows/studio-sdk";
 
 export function WeaverContextChips({ attachments }: { attachments: StudioWeaverContextAttachment[] }) {
   if (attachments.length === 0) {

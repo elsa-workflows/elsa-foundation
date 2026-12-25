@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { CloudUpload } from "lucide-react";
-import { OverflowMenu, StudioButton, StudioPageSection, StudioTableContainer, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioPageSection, StudioSectionTable, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { deleteUpload, describeFailure, uploadPackage, type UploadedPackage } from "./moduleManagementApi";
 import type { PackageActions } from "./PackageFeedsPage";
 
@@ -8,28 +8,28 @@ import type { PackageActions } from "./PackageFeedsPage";
 export function UploadedPackagesSection({ uploads, actions }: { uploads: UploadedPackage[]; actions?: PackageActions }) {
   const canUpload = actions?.canManage && actions.registry.capabilities.canUploadPackages;
 
-  const remove = ({ api, run, confirm }: PackageActions, fileName: string) => run(`“${fileName}” could not be deleted.`, async () => {
+  const remove = ({ api, run, update, confirm }: PackageActions, fileName: string) => run(`“${fileName}” could not be deleted.`, async () => {
     const confirmed = await confirm({
       title: "Delete uploaded package?", message: `Studio deletes “${fileName}” and stops using the modules in it.`, confirmLabel: "Delete", tone: "danger"
     });
     if (!confirmed) return;
     await deleteUpload(api.host.http, fileName);
+    update({ uploads: uploads.filter(file => file.fileName !== fileName) });
     api.notifications?.notify({ level: "success", title: `“${fileName}” deleted.` });
   });
 
-  return <StudioPageSection title="Uploaded packages" description={canUpload ? "Studio installs a package shortly after you upload it." : undefined}>
+  return <StudioPageSection title="Uploaded packages" description={canUpload ? "Studio installs a package shortly after you upload it. Reload Studio to see its modules." : undefined}>
     {canUpload ? <PackageDropZone actions={actions!} /> : null}
-    {uploads.length ? <StudioTableContainer role="region" aria-label="Uploaded packages table" tabIndex={0}>
-      <table className="studio-table">
-        <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Uploaded</th>{canUpload ? <th scope="col">Actions</th> : null}</tr></thead>
-        <tbody>{uploads.map(file => <tr key={file.fileName}>
-          <td>{file.fileName}</td>
-          <td>{formatSize(file.size)}</td>
-          <td><StudioTimestamp value={file.lastWriteTimeUtc} /></td>
-          {canUpload ? <td><OverflowMenu ariaLabel={`Actions for ${file.fileName}`} items={[{ id: "delete", label: "Delete", destructive: true, onSelect: () => void remove(actions!, file.fileName) }]} /></td> : null}
-        </tr>)}</tbody>
-      </table>
-    </StudioTableContainer> : <p className="package-note">No uploaded packages.</p>}
+    {uploads.length ? <StudioSectionTable title="Uploaded packages" items={uploads} getKey={file => file.fileName}
+      columns={[
+        { id: "file", header: "File", render: file => file.fileName },
+        { id: "size", header: "Size", render: file => formatSize(file.size) },
+        { id: "uploaded", header: "Uploaded", render: file => <StudioTimestamp value={file.lastWriteTimeUtc} /> }
+      ]}
+      rowActions={canUpload ? {
+        getLabel: file => file.fileName,
+        getItems: file => [{ id: "delete", label: "Delete", destructive: true, onSelect: () => void remove(actions!, file.fileName) }]
+      } : undefined} /> : <p className="package-note">No uploaded packages.</p>}
   </StudioPageSection>;
 }
 

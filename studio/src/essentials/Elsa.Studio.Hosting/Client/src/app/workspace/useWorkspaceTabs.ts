@@ -331,7 +331,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       }
       const nextPath = locationPathname(location);
       const origin = acceptedLocationRef.current;
-      if (nextPath !== locationPathname(unqualifyLocation(origin))) {
+      // A screen can keep its choices in the query, such as whose settings it shows. Those of its filters change without an event.
+      if (defaultLocationKey(location) !== defaultLocationKey(locationBeforePushRef.current ?? activeLocationRef.current)) {
         const destination = currentRelativeLocation();
         const decision = reviewStudioNavigation(origin, destination);
         if (decision !== true) {

@@ -1,7 +1,7 @@
 import { StudioIconButton, StudioShellBreadcrumbTarget } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { CircleHelp, ExternalLink, Github, PanelLeftClose, PanelLeftOpen, Shield } from "lucide-react";
-import type { StudioNavigationContribution, StudioPanelContribution } from "../../sdk";
+import type { StudioNavigationContribution, StudioPanelContribution } from "@elsa-workflows/studio-sdk";
 import { findNavigationLocation, getNavigationAreas, hasPageList } from "../navigation/areas";
 import { filterAccessibleNavigation } from "../navigation/placement";
 import { useShellNavigationAccess } from "../navigation/useShellNavigationAccess";

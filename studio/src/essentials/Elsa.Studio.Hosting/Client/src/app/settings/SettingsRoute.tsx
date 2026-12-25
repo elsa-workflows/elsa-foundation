@@ -1,5 +1,5 @@
 import React from "react";
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { useShellNavigationAccess } from "../navigation/useShellNavigationAccess";
 import { AppearancePage } from "./AppearancePage";
 import { observeFocusedContent } from "../focusedContentVisibility";

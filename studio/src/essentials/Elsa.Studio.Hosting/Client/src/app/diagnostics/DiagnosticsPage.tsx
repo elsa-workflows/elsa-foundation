@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { StudioAlert, StudioPage, StudioPageHeader, StudioPageSection } from "@elsa-workflows/studio-ui";
-import type { ElsaStudioModuleApi, StudioDiagnosticsWidgetContribution, StudioDiagnosticsWidgetState, StudioNavigationContribution } from "../../sdk";
+import type { ElsaStudioModuleApi, StudioDiagnosticsWidgetContribution, StudioDiagnosticsWidgetState, StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { getHealthErrorMessage } from "../hooks/useHostHealth";
 import { NavigationLink } from "../navigation/NavigationLink";
 import { getDiagnosticDestinations } from "../navigation/studioNavigation";

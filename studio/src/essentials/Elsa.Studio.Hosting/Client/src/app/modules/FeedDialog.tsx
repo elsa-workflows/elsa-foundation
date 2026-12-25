@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { StudioAlert, StudioCheckboxField, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
-import { useStudioUnsavedChanges, type ElsaStudioModuleApi } from "../../sdk";
+import { useStudioUnsavedChanges, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { addFeed, describeFailure, updateFeed, type PackageFeed } from "./moduleManagementApi";
 
 /** Creates a feed, or edits the given one. */
@@ -16,12 +16,14 @@ export function FeedDialog({ api, feed, onSaved, onClose }: { api: ElsaStudioMod
 
   const patterns = values.patterns.split("\n").map(line => line.trim()).filter(Boolean);
   const missing = { name: !values.name.trim(), address: !values.address.trim(), patterns: !values.all && patterns.length === 0 };
+  // Without this check it would be taken for a folder.
+  const incomplete = /^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(values.address.trim());
   const required = (isMissing: boolean, text: string) => ({ errorRole: "alert" as const, error: showInvalid && isMissing ? text : undefined });
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    if (missing.name || missing.address || missing.patterns) { setShowInvalid(true); return; }
+    if (missing.name || missing.address || incomplete || missing.patterns) { setShowInvalid(true); return; }
     setSaving(true);
     setError(null);
     const address = values.address.trim();
@@ -48,7 +50,7 @@ export function FeedDialog({ api, feed, onSaved, onClose }: { api: ElsaStudioMod
     {feed ? null : <StudioField label="Name (required)" {...required(missing.name, "Enter a name.")}>
       <input ref={firstRef} required value={values.name} onChange={event => change({ name: event.target.value })} />
     </StudioField>}
-    <StudioField label="Address (required)" description="The address of a NuGet feed, or the path of a folder on the Studio host." {...required(missing.address, "Enter an address or a folder.")}>
+    <StudioField label="Address (required)" description="The address of a NuGet feed, or the path of a folder on the Studio host." {...required(missing.address || incomplete, missing.address ? "Enter an address or a folder." : "Start an online address with https:// and a folder with its full path.")}>
       {/* Trust belongs to the address it was given for. */}
       <input ref={feed ? firstRef : undefined} required value={values.address} onChange={event => change({ address: event.target.value, trusted: false })} />
     </StudioField>

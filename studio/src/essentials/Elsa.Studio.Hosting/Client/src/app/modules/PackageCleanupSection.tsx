@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { StatusChip, StudioAlert, StudioButton, StudioField, StudioPageSection, TechnicalDetails } from "@elsa-workflows/studio-ui";
-import { FactTable } from "../FactTable";
+import { StatusChip, StudioAlert, StudioButton, StudioField, StudioPageSection, StudioSectionTable, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { cleanUp, type CleanupReport, type RetentionPolicy } from "./moduleManagementApi";
 import type { PackageActions } from "./PackageFeedsPage";
 
@@ -22,10 +21,17 @@ export function PackageCleanupSection({ actions: { api, registry, canManage, run
   /** Left out for a user who can't change the number. */
   onCountChange?(count: string): void;
 }) {
-  const [report, setReport] = useState<CleanupReport | null>(null);
+  const [result, setResult] = useState<{ report: CleanupReport; count: string } | null>(null);
+  // It holds only for the number that it was made with.
+  const report = result?.count === count ? result.report : null;
+  const setReport = (next: CleanupReport | null) => setResult(next && { report: next, count });
   const resultRef = useRef<HTMLDivElement>(null);
-  // The result appears below the button, often outside the visible part of the page.
-  useEffect(() => { if (report) resultRef.current?.scrollIntoView?.({ block: "nearest" }); }, [report]);
+  // The result appears below the button, often outside the visible part of the page. The button that ran the cleanup is gone by then.
+  useEffect(() => {
+    if (!report) return;
+    if (report.mode === "Execute") resultRef.current?.focus();
+    resultRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [report]);
   const keepsAll = count === "";
   const blocked = busy || dirty || keepsAll;
   const deletable = report?.mode === "Preview" ? report.candidates.filter(item => item.classification === "Eligible") : [];
@@ -54,10 +60,14 @@ export function PackageCleanupSection({ actions: { api, registry, canManage, run
     <StudioField label="Old versions to keep of each package" description={onCountChange ? "Leave this empty to keep them all. Save a change before you preview the cleanup." : undefined}>
       <input inputMode="numeric" value={count} readOnly={!onCountChange} placeholder="All" onChange={event => onCountChange?.(event.target.value.trim())} />
     </StudioField>
-    {report && !dirty ? <div ref={resultRef} className="package-cleanup-report" role="region" aria-label="Cleanup result">
+    {report && !dirty ? <div ref={resultRef} tabIndex={-1} className="package-cleanup-report" role="region" aria-label="Cleanup result">
       <StudioAlert tone={report.mode === "Preview" ? ready ? "info" : "warning" : report.status === "Completed" ? "success" : "warning"}>{summaryOf(report, deletable.length)}</StudioAlert>
-      {report.candidates.length ? <FactTable label="Cleanup result" headers={["Package", "Version", "Result"]}
-        rows={report.candidates.map(item => [item.install.packageId, item.install.version, <Outcome report={report} item={item} />])} /> : null}
+      {report.candidates.length ? <StudioSectionTable title="Cleanup result" items={report.candidates} getKey={item => `${item.install.packageId}@${item.install.version}`}
+        columns={[
+          { id: "package", header: "Package", render: item => item.install.packageId },
+          { id: "version", header: "Version", render: item => item.install.version },
+          { id: "result", header: "Result", render: item => <Outcome report={report} item={item} /> }
+        ]} /> : null}
       {ready && deletable.length ? <StudioButton variant="danger" aria-disabled={busy} onClick={() => { if (!busy) void execute(report); }}>Delete {versions(deletable.length)}</StudioButton> : null}
       <CleanupDetails report={report} />
     </div> : null}

@@ -148,7 +148,7 @@ public sealed class StudioModuleManifestProvider(
                 diagnostics.Add(new StudioModuleDiagnostic(
                     manifest.Id,
                     StudioModuleDiagnosticStatuses.Disabled,
-                    "Module disabled by host configuration."));
+                    "Studio's configuration disables it."));
                 continue;
             }
 
@@ -157,7 +157,7 @@ public sealed class StudioModuleManifestProvider(
                 diagnostics.Add(new StudioModuleDiagnostic(
                     manifest.Id,
                     StudioModuleDiagnosticStatuses.Disabled,
-                    $"Module owner feature '{manifest.ShellFeatureName}' is not enabled in the active shell."));
+                    $"Its feature '{manifest.ShellFeatureName}' is not enabled."));
                 continue;
             }
 

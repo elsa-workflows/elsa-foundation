@@ -1,6 +1,6 @@
 // The transport uses the public SDK bundle; its error class must have the same runtime identity.
 import { StudioHttpError } from "@elsa-workflows/studio-sdk";
-import type { StudioWeaverPreparedInvocation, StudioWeaverToolResult, StudioEndpointContext } from "../../sdk";
+import type { StudioWeaverPreparedInvocation, StudioWeaverToolResult, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   WeaverClientAcknowledgement,
   WeaverAcceptedPolicy,

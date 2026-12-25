@@ -1,17 +1,17 @@
-import React, { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import React, { useId, useImperativeHandle, useRef, useState } from "react";
 import { CircleX, Plus, RefreshCw, Search } from "lucide-react";
 import { AdvancedSection } from "../disclosure/AdvancedSection";
-import { OverflowMenu } from "../disclosure/OverflowMenu";
 import { PeerViewSwitch } from "../disclosure/PeerViewSwitch";
 import type { OverflowMenuItem } from "../disclosure/types";
-import { studioRowInteraction } from "../data-grid/rowInteraction";
 import { StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
 import { StudioField } from "../forms/Field";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioCollectionEmptyState, StudioCollectionFooter, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioTableContainer } from "../layout/Page";
+import { CollectionTable } from "./CollectionTable";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
 import { useFocusOnOpen } from "./useFocusOnOpen";
+import { useNoticeInView } from "./useNoticeInView";
 import "./CollectionPage.css";
 
 export interface StudioCollectionPageColumn<T> {
@@ -85,7 +85,6 @@ export interface StudioCollectionPageProps<T> {
   notice?: React.ReactNode;
 }
 
-const placeholderRows = 5;
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
@@ -103,10 +102,7 @@ export function StudioCollectionPage<T>({
   </StudioButton> : null;
   const { retryRef, resultsRef, keepFocus, onFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true, items.length);
   const searchRef = useRef<HTMLInputElement>(null);
-  const noticeRef = useRef<HTMLDivElement>(null);
-  const hasNotice = Boolean(notice);
-  // The action can come from a row far below the notice.
-  useEffect(() => { if (hasNotice) noticeRef.current?.scrollIntoView?.({ block: "nearest" }); }, [hasNotice]);
+  const noticeRef = useNoticeInView(notice);
   useImperativeHandle(search?.inputRef, () => searchRef.current!);
   const retryButton = <StudioButton ref={retryRef} onClick={() => { keepFocus(); void onRefresh(); }} disabled={loading}><RefreshCw size={16} aria-hidden="true" />Try again</StudioButton>;
   const failure = `${capitalize(plural)} could not be loaded`;
@@ -184,43 +180,4 @@ function TypedFilter({ label, type, value, onApply }: { label: string; type: str
     <input type={type} value={draft} onChange={event => setDraft(event.currentTarget.value)} onBlur={apply}
       onKeyDown={event => { if (event.key === "Enter") apply(); }} />
   </StudioField>;
-}
-
-/** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */
-function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions, selection, loadingLabel }:
-  Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel: string }) {
-  const cells = (render: (column: StudioCollectionPageColumn<T>, index: number) => React.ReactNode) => columns.map((column, index) =>
-    <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column, index)}</td>);
-  const selectable = selection ? items.filter(item => selection.canSelect?.(item) ?? true).map(getKey) : [];
-  const selectedCount = selectable.filter(key => selection?.selected.has(key)).length;
-  const select = (keys: readonly string[], selected: boolean) => {
-    const next = new Set(selection?.selected);
-    for (const key of keys) if (selected) next.add(key); else next.delete(key);
-    selection?.onChange(next);
-  };
-  // Rows that open take the focus and scroll into view. Other tables need a stop of their own to scroll by keyboard.
-  const scrollStop = onOpen ? {} : { role: "region", "aria-label": `${title} table`, tabIndex: 0 };
-  return <StudioTableContainer className="studio-collection-results" {...scrollStop}>
-    {items.length === 0 ? <span className="studio-collection-loading" role="status">{loadingLabel}</span> : null}
-    <table className="studio-table" role="table" aria-label={title}>
-      <thead role="rowgroup"><tr role="row">{columns.map((column, index) =>
-        <th key={column.id} role="columnheader" scope="col" data-kind={column.kind} data-priority={column.priority}>
-          {index === 0 && selectable.length > 0 ? <input type="checkbox" className="studio-collection-select" aria-label="Select all loaded items"
-            ref={input => { if (input) input.indeterminate = selectedCount > 0 && selectedCount < selectable.length; }}
-            checked={selectedCount === selectable.length} onChange={event => select(selectable, event.currentTarget.checked)} /> : null}
-          {column.header}</th>)}
-        {rowActions ? <th role="columnheader" scope="col" data-kind="actions">Actions</th> : null}</tr></thead>
-      <tbody role="rowgroup">
-        {items.length === 0
-          ? Array.from({ length: placeholderRows }, (_, index) => <tr key={index} aria-hidden="true">{cells(() => <span className="studio-skeleton" />)}</tr>)
-          : items.map(item => <tr key={getKey(item)} role="row" aria-selected={selection?.selected.has(getKey(item))} {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
-              {cells((column, index) => index === 0 && selection && selectable.includes(getKey(item))
-                ? <div className="studio-collection-selectable"><input type="checkbox" className="studio-collection-select" aria-label={`Select ${selection.getLabel(item)}`}
-                    checked={selection.selected.has(getKey(item))} onChange={event => select([getKey(item)], event.currentTarget.checked)} /><div>{column.render(item)}</div></div>
-                : column.render(item))}
-              {rowActions ? <td role="cell" data-kind="actions"><OverflowMenu ariaLabel={`Actions for ${rowActions.getLabel(item)}`} items={rowActions.getItems(item)} /></td> : null}
-            </tr>)}
-      </tbody>
-    </table>
-  </StudioTableContainer>;
 }

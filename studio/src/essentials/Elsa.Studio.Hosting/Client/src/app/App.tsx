@@ -11,15 +11,17 @@ import type {
   StudioNavigationContribution,
   StudioWeaverPromptRequest,
   StudioFeatureAreaContribution,
-  StudioContributionAvailability
-} from "../sdk";
+  StudioContributionAvailability,
+  AuthProviderManager,
+  StudioConnectionController,
+  StudioManagedBackendSession,
+  StudioShellContribution
+} from "@elsa-workflows/studio-sdk";
 import { AuthProvider, AnonymousAuthProvider, evaluateBackendRequirements, reviewStudioNavigation, settleStudioNavigationReview, studioBackendCapabilitiesChangedEvent, useAuthContext } from "@elsa-workflows/studio-sdk";
 import { createStudioRegistry, findFeatureAreaForPath } from "./registry";
-import type { AuthProviderManager } from "../sdk";
 import { getStudioRuntimeConfig, getStudioRuntimeSettings } from "./runtime";
 import { StudioAuthBoundary, createStudioAuthManager, createStudioEndpointContext } from "./auth/studioAuth";
 import { disposeStudioModuleInstance, initializeStudioModules, registerStudioModuleInstances, type StudioLoadedModule } from "./loader";
-import type {StudioConnectionController, StudioManagedBackendSession, StudioShellContribution} from "../sdk";
 import {watchStudioModuleChanges} from "./moduleReset";
 import {ConfiguredBackendConnection,reloadConnectionOnPageRestore} from "./connection";
 import { UserMenu } from "./components/UserMenu";
@@ -337,7 +339,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
           </Suspense>
         ) : null}
         {screenPath === "/diagnostics" ? <DiagnosticsPage api={api!} navigation={filterAccessibleNavigation(navigation, access)} navigate={navigateTo} /> : null}
-        {screenPath === "/diagnostics/modules" ? <ModuleLoadStatusPage api={api!} /> : null}
+        {screenPath === "/diagnostics/modules" ? <ModuleLoadStatusPage api={api!} navigate={navigateTo} /> : null}
         {DevDisclosurePage && screenPath === "/dev/disclosure" ? (
           <Suspense fallback={null}>
             <DevDisclosurePage />

@@ -1,4 +1,4 @@
-import { StudioHttpError } from "../sdk";
+import { StudioHttpError } from "@elsa-workflows/studio-sdk";
 
 // Host-control permission keys (ADR 0037 / #249). These mirror the backend feature-contributed identity permissions
 // (Elsa.Modularity.Api.Authorization.ModuleManagementPermissionKeys) and the Studio bridge policies that gate the

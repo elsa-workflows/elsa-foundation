@@ -32,11 +32,11 @@ afterEach(() => {
 describe("modules", () => {
   it("lists the server's modules first, and Studio's in their own view", async () => {
     const page = await open("/settings/modules");
-    expect(page.rows()).toEqual(["Acme.Activities Loaded 1.2.3 Acme feed", "Elsa.Workbench Loaded — Built in"]);
+    expect(page.rows()).toEqual(["Acme.Activities Loaded, with problems 1.2.3 Acme feed", "Elsa.Workbench Loaded — Built in"]);
 
     await page.click("Studio");
     expect(window.location.search).toBe("?host=studio");
-    expect(page.rows()).toEqual(["Acme.Orphan Loaded 3.0.0 Studio feed", "Secrets Available 2.0.0 Studio feed", "Workflows Disabled 1.0.0 Built in"]);
+    expect(page.rows()).toEqual(["Acme.Orphan Loaded, with problems 3.0.0 Studio feed", "Secrets Available 2.0.0 Studio feed", "Workflows Disabled 1.0.0 Built in"]);
   });
 
   it("narrows the list by name, ID and source", async () => {
@@ -62,10 +62,22 @@ describe("modules", () => {
     expect(page.text()).not.toContain("Problems");
   });
 
+  it("tells why a module is disabled without calling it a problem", async () => {
+    const page = await open("/settings/modules/studio/Elsa.Studio.Workflows");
+    expect(page.text()).toContain("Why it is disabledIts feature 'WorkflowsStudio' is not enabled.");
+    expect(page.text()).not.toContain("Problems");
+  });
+
+  it("explains on the module itself that its package could not be read", async () => {
+    const page = await open("/settings/modules/studio/Acme.Orphan");
+    expect(page.text()).toContain("Studio could not read what is in this package.");
+    expect(page.text()).not.toContain("Metadata-unavailable");
+  });
+
   it("says that a module at an old address is gone", async () => {
     const page = await open("/settings/modules/server/Acme.Gone%401.0.0");
-    expect(page.text()).toContain("The module could not be loaded");
-    expect(page.text()).toContain("It is no longer installed.");
+    expect(page.text()).toContain("This module is no longer installed");
+    expect(page.button("Try again")).toBeUndefined();
   });
 
   it.each([
@@ -186,6 +198,48 @@ describe("package feeds", () => {
     expect(requests.filter(request => request.method === "DELETE")).toEqual([]);
   });
 
+  it("shows a deleted feed as gone, even when the feeds can't be read again", async () => {
+    answers[`DELETE ${studioPath}/feeds/Studio%20feed`] = () => {
+      answers[`GET ${studioPath}/registry`] = () => new Response("", { status: 500 });
+      return Response.json({});
+    };
+    const page = await open(studioFeeds);
+    await page.click("Actions for Studio feed");
+    await page.click("Delete", "[role='menu']");
+    expect(page.text()).toContain("No feeds yet.");
+    expect(page.text()).toContain("Restart Studio to use the changed feeds.");
+    expect(page.container.contains(document.activeElement)).toBe(true);
+  });
+
+  it("asks for the scheme of an online address, which would else be taken for a folder", async () => {
+    const page = await open(studioFeeds);
+    await page.click("New feed");
+    await page.fill("Name (required)", "Nightly");
+    await page.fill("Address (required)", "api.nuget.org/v3/index.json");
+    await page.click("Create");
+    expect(page.text()).toContain("Start an online address with https://");
+    expect(sent("POST", "/feeds")).toEqual([]);
+  });
+
+  it.each([
+    [new Response("", { status: 403 }), "You don't have permission to change packages."],
+    [new Response("<html>", { status: 502 }), "Studio did not answer as expected."],
+    [null, "Studio can't be reached."]
+  ])("words a failure for the user (%#)", async (answer, words) => {
+    answers[`POST ${studioPath}/reconcile`] = () => answer ?? Promise.reject(new TypeError("fetch failed"));
+    const page = await open(studioFeeds);
+    await page.click("Check for new packages");
+    expect(page.text()).toContain(`Studio could not check for new packages. ${words}`);
+  });
+
+  it("doesn't call a check a success when a part of it failed", async () => {
+    answers[`POST ${studioPath}/reconcile`] = () => Response.json({ reconcile: { outcome: "Completed", isDegraded: true, failedPackages: [] } });
+    const page = await open(studioFeeds);
+    await page.click("Check for new packages");
+    expect(page.text()).toContain("Not every feed or package could be used.");
+    expect(page.notify).not.toHaveBeenCalled();
+  });
+
   it("names the packages that a check could not install", async () => {
     answers[`POST ${studioPath}/reconcile`] = () => Response.json({ reconcile: { outcome: "Completed", failedPackages: ["Acme.Broken"] } });
     const page = await open(studioFeeds);
@@ -229,6 +283,7 @@ describe("package feeds", () => {
       expect(sent("PUT", "/retention-policy")).toEqual([]);
 
       await page.fill(keep, "");
+      expect(page.text()).not.toContain("Enter a whole number");
       await page.click("Save");
       expect(sent("PUT", "/retention-policy")).toEqual([{ keepNewestInactiveVersionsPerPackage: null }]);
       expect(page.field(keep).value).toBe("");
@@ -249,6 +304,7 @@ describe("package feeds", () => {
       expect(sent("POST", "/prune")[1]).toEqual({ dryRun: false, confirmation: { rootLabel, rootIdentity, enrollmentEpoch, retention } });
       expect(page.text()).toContain("1 version deleted.");
       expect(page.button("Delete 1 version")).toBeUndefined();
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Cleanup result");
     });
 
     it("tells how far a cleanup came that stopped", async () => {
@@ -377,7 +433,7 @@ function studioRegistry() {
   return {
     host: { id: "studio", displayName: "Studio", runtime: "Acme.Studio", contentRootPath: "/studio" }, generatedAt: "2026-01-01T00:00:00Z",
     modules: [
-      { ...module, id: "Elsa.Studio.Workflows", displayName: "Workflows", version: "1.0.0", status: "disabled", diagnostics: [] },
+      { ...module, id: "Elsa.Studio.Workflows", displayName: "Workflows", version: "1.0.0", status: "disabled", diagnostics: [{ source: "Elsa.Studio.Workflows", status: "disabled", reason: "Its feature 'WorkflowsStudio' is not enabled." }] },
       { ...module, id: "Elsa.Studio.Secrets", displayName: "Secrets", version: "2.0.0", status: "available", diagnostics: [{ source: "Elsa.Studio.Secrets", status: "available", reason: "Module manifest accepted." }] }
     ],
     packages: [{ ...installed, id: "elsa.studio.secrets", version: "2.0.0" }, { ...installed, id: "Acme.Orphan", version: "3.0.0" }],
@@ -385,7 +441,7 @@ function studioRegistry() {
     feeds: [{ ...feed("Studio feed"), trust: "Trusted" }],
     retentionPolicy: { keepNewestInactiveVersionsPerPackage: 1, status: "Supported" },
     capabilities: { canUploadPackages: true, canManageFeeds: true, canReconcile: true, canPrunePackages: true, feedChangesRequireRestart: true, canManageRetentionPolicy: true },
-    diagnostics: []
+    diagnostics: [{ source: "Acme.Orphan", status: "metadata-unavailable", reason: "ArchiveCorrupt" }]
   };
 }
 

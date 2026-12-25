@@ -1,4 +1,5 @@
 import {
+  defaultStudioHostId,
   StudioHttpError,
   studioBackendManagementRegistryPath,
   type ElsaStudioModuleApi,
@@ -6,13 +7,16 @@ import {
   type StudioBackendManagementStatusKind,
   type StudioHostId,
   type StudioHttpClient
-} from "../../sdk";
+} from "@elsa-workflows/studio-sdk";
 import { isPermissionDenied } from "../hostControlPermissions";
 
 export const hostLabels: Record<StudioHostId, string> = { server: "Server", studio: "Studio" };
 /** The hosts inside a sentence. */
 export const hostNames: Record<StudioHostId, string> = { server: "the server", studio: "Studio" };
 export const hostViews = [{ id: "server", label: hostLabels.server }, { id: "studio", label: hostLabels.studio }];
+
+/** The host in an address. Server for an address that names none. */
+export const hostIdOf = (text: string | null | undefined): StudioHostId => text === "studio" || text === "server" ? text : defaultStudioHostId;
 
 /** What a host has installed and how it gets packages. The two hosts answer in different shapes; the pages see only this one. */
 export interface HostRegistry {
@@ -21,7 +25,6 @@ export interface HostRegistry {
   feeds: PackageFeed[];
   retentionPolicy: RetentionPolicy;
   capabilities: HostCapabilities;
-  diagnostics: ModuleDiagnostic[];
 }
 
 export interface InstalledModule {
@@ -68,6 +71,9 @@ export interface HostCapabilities {
   canManageRetentionPolicy?: boolean;
 }
 
+/** Studio also reports that it accepted a module, and why one is turned off on purpose. */
+export const problemsOf = (module: InstalledModule) => module.diagnostics.filter(item => item.status !== "available" && item.status !== "disabled");
+
 const studioPath = "/_elsa/module-management";
 
 export const notConnected = {
@@ -109,7 +115,8 @@ export async function readRegistry(api: ElsaStudioModuleApi, hostId: StudioHostI
 /** Why a change failed, in words for the user. The host words its refusals itself. */
 export function describeFailure(error: unknown) {
   if (isPermissionDenied(error)) return "You don't have permission to change packages. Ask an administrator for access.";
-  return error instanceof StudioHttpError && error.payload ? error.message : "Studio can't be reached.";
+  if (!(error instanceof StudioHttpError)) return "Studio can't be reached.";
+  return error.payload ? error.message : "Studio did not answer as expected.";
 }
 
 interface RegistryResponse {
@@ -117,7 +124,6 @@ interface RegistryResponse {
   feeds: PackageFeed[];
   retentionPolicy: RetentionPolicy;
   capabilities: HostCapabilities;
-  diagnostics: ModuleDiagnostic[];
 }
 interface PackageResponse {
   feedName: string;
@@ -129,6 +135,8 @@ interface PackageResponse {
 interface StudioRegistryResponse extends RegistryResponse {
   modules: { id: string; displayName: string; version: string; status: string; compatibility: string; contributions: ModuleContribution[]; diagnostics: ModuleDiagnostic[]; manifest: unknown }[];
   packages: (PackageResponse & { id: string; version: string })[];
+  /** What Studio could not read in a package, whose ID is the source. */
+  diagnostics: ModuleDiagnostic[];
 }
 interface ServerRegistryResponse extends RegistryResponse {
   modules: (PackageResponse & {
@@ -138,15 +146,18 @@ interface ServerRegistryResponse extends RegistryResponse {
 }
 
 /** Studio lists modules and packages apart. A module that came from a package has the package's ID. */
-function fromStudio({ modules, packages, ...registry }: StudioRegistryResponse): HostRegistry {
+function fromStudio({ modules, packages, diagnostics, ...registry }: StudioRegistryResponse): HostRegistry {
+  const unreadable = (id: string) => diagnostics.filter(item => item.source.toLowerCase() === id.toLowerCase()).map(item => ({
+    ...item, status: "warning", reason: item.status === "metadata-unavailable" ? "Studio could not read what is in this package." : item.reason
+  }));
   const unclaimed = new Map(packages.map(item => [item.id.toLowerCase(), item]));
   const installed = modules.map((module): InstalledModule => {
     const item = unclaimed.get(module.id.toLowerCase());
     unclaimed.delete(module.id.toLowerCase());
-    return { source: null, dependencies: [], ...module, name: module.displayName, ...(item ? packageFacts(item) : {}), manifest: item ? manifestOf(item) : module.manifest };
+    return { source: null, dependencies: [], ...module, name: module.displayName, diagnostics: [...module.diagnostics, ...unreadable(module.id)], ...(item ? packageFacts(item) : {}), manifest: item ? manifestOf(item) : module.manifest };
   });
   const others = [...unclaimed.values()].map((item): InstalledModule => ({
-    id: item.id, name: item.id, version: item.version, status: "loaded", contributions: [], diagnostics: [], ...packageFacts(item), manifest: manifestOf(item)
+    id: item.id, name: item.id, version: item.version, status: "loaded", contributions: [], diagnostics: unreadable(item.id), ...packageFacts(item), manifest: manifestOf(item)
   }));
   return { ...common(registry), modules: sorted([...installed, ...others]) };
 }
@@ -165,9 +176,9 @@ function fromServer({ modules, ...registry }: ServerRegistryResponse): HostRegis
   };
 }
 
-const common = ({ dropFolderPackages, feeds, retentionPolicy, capabilities, diagnostics }: RegistryResponse) =>
+const common = ({ dropFolderPackages, feeds, retentionPolicy, capabilities }: RegistryResponse) =>
   // A configured feed may say "every package" with only an asterisk.
-  ({ uploads: dropFolderPackages, feeds: feeds.map(feed => ({ ...feed, includeAll: feed.includeAll || feed.includePatterns.includes("*") })), retentionPolicy, capabilities, diagnostics });
+  ({ uploads: dropFolderPackages, feeds: feeds.map(feed => ({ ...feed, includeAll: feed.includeAll || feed.includePatterns.includes("*") })), retentionPolicy, capabilities });
 const packageFacts = (item: PackageResponse) =>
   ({ source: item.sourceName || item.feedName || "Unknown source", folder: item.installPath, dependencies: item.dependencies });
 const manifestOf = (item: PackageResponse) => item.manifest?.content ?? item.manifest?.text ?? undefined;
@@ -187,7 +198,7 @@ export const deleteFeed = (http: StudioHttpClient, name: string) => http.deleteJ
 export const saveRetention = (http: StudioHttpClient, keepNewestInactiveVersionsPerPackage: number | null) =>
   http.putJson(`${studioPath}/retention-policy`, { keepNewestInactiveVersionsPerPackage });
 
-export interface PackageCheck { outcome: "Completed" | "Accepted" | "Rejected" | "Unavailable"; failedPackages: string[] }
+export interface PackageCheck { outcome: "Completed" | "Accepted" | "Rejected" | "Unavailable"; isDegraded: boolean | null; failedPackages: string[] }
 export const checkForPackages = async (http: StudioHttpClient) =>
   (await http.postJson<{ reconcile: PackageCheck }>(`${studioPath}/reconcile`, {})).reconcile;
 

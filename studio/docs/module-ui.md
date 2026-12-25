@@ -238,7 +238,10 @@ export function RetentionPage({ savedDays, onSave }: { savedDays: string; onSave
 | `status` | The state of the item, as a `StatusChip`. |
 | `actions` | Actions on the whole item, beside the title. A section has its own `actions` and `description`. |
 | `breadcrumbs` | The way back to the list, as `StudioShellBreadcrumbs`. |
-| `notice` | Feedback on an action that isn't a save. |
+| `notice` | Feedback on an action that isn't a save. The page scrolls to it when it appears. |
+
+A section that lists entries, such as package feeds, shows them in a `StudioSectionTable`. It takes the `items`,
+`getKey`, `columns` and `rowActions` of a collection page, and its rows stack on a phone in the same way.
 
 Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
 The breadcrumb leads back to the list. Call `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })`

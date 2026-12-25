@@ -77,7 +77,6 @@ describe("settings and appearance", () => {
 
     expect(container.textContent).toContain(settingsAccessDeniedMessage);
     expect(container.textContent).not.toContain("Host Modules");
-    expect(container.querySelector(".modules-page")).toBeNull();
     expect(rendered).toEqual([]);
 
     await act(() => root.render(

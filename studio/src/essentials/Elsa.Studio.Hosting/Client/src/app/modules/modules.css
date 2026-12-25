@@ -4,6 +4,4 @@
 .package-cleanup-report { display: grid; justify-items: start; gap: var(--studio-space-3); }
 .package-cleanup-report > :not(button) { width: 100%; }
 .module-manifest { max-height: 480px; margin: 0; overflow: auto; font: 12px/1.5 var(--studio-font-mono); }
-
-/* On a phone the actions matter more, and the feed's dialog shows its packages. */
-@media (max-width: 640px) { .package-feed-filter { display: none; } }
+.package-address { overflow-wrap: anywhere; }

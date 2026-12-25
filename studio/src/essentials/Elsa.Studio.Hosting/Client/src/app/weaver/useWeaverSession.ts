@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ElsaStudioModuleApi, StudioWeaverContextAttachment, StudioWeaverContributionDiagnostic, StudioWeaverMode, StudioWeaverPromptRequest, StudioWeaverSurface, StudioWeaverToolResult } from "../../sdk";
+import type { ElsaStudioModuleApi, StudioWeaverContextAttachment, StudioWeaverContributionDiagnostic, StudioWeaverMode, StudioWeaverPromptRequest, StudioWeaverSurface, StudioWeaverToolResult } from "@elsa-workflows/studio-sdk";
 import { WeaverExecutionError, classifyAutonomyFailure, classifyRecoveryFailure, createWeaverClient, getWeaverErrorCode, getWeaverRetryAfterSeconds, POLICY_CHANGED, type WeaverClient } from "./weaverClient";
 import { collectWeaverContext } from "./weaverContext";
 import { getActiveWeaverCapabilities, getActivePromptStarters } from "./weaverContributions";

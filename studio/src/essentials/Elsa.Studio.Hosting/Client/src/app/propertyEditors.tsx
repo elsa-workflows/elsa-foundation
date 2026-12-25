@@ -7,7 +7,7 @@ import {
   type StudioActivityPropertyEditorContext,
   type StudioActivityPropertyEditorContribution,
   type StudioActivityPropertyEditorProps
-} from "../sdk";
+} from "@elsa-workflows/studio-sdk";
 
 const textLikeTypes = new Set(["string", "system.string", "text"]);
 
