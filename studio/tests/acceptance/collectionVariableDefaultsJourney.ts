@@ -121,11 +121,9 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
       const nativeDate = dates.getByLabel(`Variable default value item ${index}`, { exact: true });
       await expect(nativeDate).toHaveAttribute("type", "date");
       await expect(nativeDate).toHaveValue("2024-02-29");
+      // A phone leaves the date readable: beside the delete button where both fit, otherwise on its own line.
       if (info.project.name.startsWith("narrow"))
-        await expect.poll(() => nativeDate.evaluate(input => {
-          const item = input.closest("li")!;
-          return item.getBoundingClientRect().width - input.getBoundingClientRect().width;
-        })).toBeLessThanOrEqual(2);
+        await expect.poll(() => nativeDate.evaluate(input => input.getBoundingClientRect().width)).toBeGreaterThanOrEqual(180);
     }
     await expect(dates.getByRole("alert")).toHaveCount(0);
     await capture(page, info, "collection-dates-recovered");
@@ -235,6 +233,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await showVariables();
     const firstItem = row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true });
     await firstItem.fill("new draft value");
+    await editorViews(page).getByRole("tab", { name: "Designer", exact: true }).click();
     await openInspector(page);
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();

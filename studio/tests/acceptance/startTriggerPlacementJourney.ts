@@ -113,6 +113,8 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await returnToCanvas();
     await dismissError.click();
     await expect(dismissError).toHaveCount(0);
+    // On a phone the list closed when the issue was chosen.
+    await openIssues(page);
     await expect(refusal).toBeVisible();
     await page.getByRole("button", { name: "Move Timer up", exact: true }).click();
     await expect(refusal).toHaveCount(0);
