@@ -1083,7 +1083,6 @@ internal sealed class StartWorkflowTestRunRequestHandler(
         var started = observation is WorkflowDirectTestRunObservation.Started or WorkflowDirectTestRunObservation.Ended;
         var status = (scope.State, observation) switch
         {
-            (_, WorkflowDirectTestRunObservation.CompletedWithoutRecord) => WorkflowTestRunStatus.CompletedWithoutRecord,
             (_, WorkflowDirectTestRunObservation.Refused) => WorkflowTestRunStatus.DispatchRejected,
             (not WorkflowTestScopeState.Open, WorkflowDirectTestRunObservation.Started or WorkflowDirectTestRunObservation.Pending) =>
                 WorkflowTestRunStatus.StopRequested,
@@ -1096,7 +1095,7 @@ internal sealed class StartWorkflowTestRunRequestHandler(
         };
         var command = status switch
         {
-            WorkflowTestRunStatus.DispatchAccepted or WorkflowTestRunStatus.CompletedWithoutRecord => WorkflowExecutionCommandDispatchStatus.Accepted,
+            WorkflowTestRunStatus.DispatchAccepted => WorkflowExecutionCommandDispatchStatus.Accepted,
             WorkflowTestRunStatus.DispatchDeferred => WorkflowExecutionCommandDispatchStatus.Deferred,
             WorkflowTestRunStatus.DispatchRejected => WorkflowExecutionCommandDispatchStatus.Rejected,
             _ => (WorkflowExecutionCommandDispatchStatus?)null
@@ -1206,13 +1205,12 @@ internal sealed class StartWorkflowTestRunRequestHandler(
     private static readonly IReadOnlyDictionary<string, object?> EmptyInputs = new Dictionary<string, object?>(StringComparer.Ordinal);
 
     private static string? TestRunActorId(WorkflowExecutionStartDispatchResult dispatch) =>
-        dispatch.TestRunCompletedWithoutRecord ? null :
         dispatch.CommandDispatch.Status is WorkflowExecutionCommandDispatchStatus.Accepted or
             WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted or WorkflowExecutionCommandDispatchStatus.Duplicate
             ? dispatch.WorkflowExecutionId : null;
 
     private static WorkflowTestRunStatus MapStatus(WorkflowExecutionStartDispatchResult dispatch) =>
-        dispatch.TestRunCompletedWithoutRecord ? WorkflowTestRunStatus.CompletedWithoutRecord : dispatch.CommandDispatch.Status switch
+        dispatch.CommandDispatch.Status switch
         {
             WorkflowExecutionCommandDispatchStatus.Accepted => WorkflowTestRunStatus.DispatchAccepted,
             // Dispatch was accepted; the workflow faulted during the ensuing drain. The fault is authoritatively surfaced

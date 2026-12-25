@@ -36,6 +36,5 @@ public enum WorkflowTestRunStatus
     DispatchDeferred,
     Prepared,
     Stopped,
-    StopRequested,
-    CompletedWithoutRecord
+    StopRequested
 }

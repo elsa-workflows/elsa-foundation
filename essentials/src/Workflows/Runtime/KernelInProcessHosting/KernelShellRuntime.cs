@@ -121,11 +121,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
-        bool recordCompletion;
-        await using (var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope))
-            recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
         InlineRootRequests inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection.ProtectHeldStartAsync,
-            testTenant, status => !recordCompletion && status == ActorStatus.Finished)
+            testTenant)
         {
             AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
             CommitOwners = storage.AtomicFirstTurnOwners,
@@ -333,8 +330,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     {
         var settlement = outcome switch
         {
-            { Disposition: InlineStartDisposition.Volatile, Status: ActorStatus.Finished } => WorkflowTestRunInlineState.CompletedWithoutRecord,
-            { Disposition: InlineStartDisposition.Volatile } => throw new InvalidOperationException("An inline Test Run without a record must have completed."),
+            { Disposition: InlineStartDisposition.Volatile } => throw new InvalidOperationException("An inline Test Run must leave a record."),
             { Disposition: InlineStartDisposition.Refused } => WorkflowTestRunInlineState.Refused,
             { Disposition: InlineStartDisposition.Unavailable, RefusalReason: RefusalReason.RateLimited } => WorkflowTestRunInlineState.RateLimited,
             { Disposition: InlineStartDisposition.Unavailable } => WorkflowTestRunInlineState.Unavailable,
