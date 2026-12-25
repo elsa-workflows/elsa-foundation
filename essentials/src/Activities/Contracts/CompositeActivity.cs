@@ -136,6 +136,7 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
 
 // Module-owned callbacks that read their bindings before altering state, scheduling work or producing effects.
+// A retried OnChildCompleted is told of its child without the child's result, so one that reads the result cannot be marked.
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 internal sealed class RepeatableCompositeInputsAttribute(bool onStart = true, bool onBodyCompleted = false) : Attribute
 {
