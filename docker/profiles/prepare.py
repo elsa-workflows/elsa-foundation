@@ -290,7 +290,7 @@ def assemble(args):
     output = args.output.resolve()
     profile = Path.cwd()
     versions = read_versions(TOOL_DIRECTORY / "package-versions.props")
-    roots = read_roots(profile / "packages.txt", versions, args.packs_directory)
+    roots = read_roots(profile / "packages.txt", versions, TOOL_DIRECTORY / "packs")
     reviewed_lock = None
     if args.locked:
         reviewed_lock = profile / "packages.lock.json"
@@ -354,7 +354,6 @@ def main():
     command.add_argument("--allow-add-ons", action="store_true", help="allow watched add-on packages beside the locked profile")
     command.add_argument("--appsettings-directory", type=Path, help="merge the profile's appsettings and Production overrides")
     command.add_argument("--locked", action="store_true", help="require both locks beside packages.txt and reproduce them")
-    command.add_argument("--packs-directory", type=Path, default=TOOL_DIRECTORY / "packs", help="use this directory of named packs")
     command.add_argument("--nuget-config", type=Path, help="override build-time NuGet sources")
     args = parser.parse_args()
     try:
