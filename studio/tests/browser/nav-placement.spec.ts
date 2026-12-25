@@ -88,6 +88,15 @@ test("a phone gives navigation one bar at the bottom and lets the top bar scroll
   await expect(areas(page)).toBeInViewport();
 });
 
+test("choosing Home on a phone closes the page list that is open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?mode=nav-placement");
+  await areas(page).getByRole("button", { name: "Build", exact: true }).click();
+  await expect(pages(page, "Build")).toBeVisible();
+  await areas(page).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(pages(page, "Build")).toHaveCount(0);
+});
+
 test("a phone's top bar leads back to the page above", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/studio-shell.html?composition=sequence");

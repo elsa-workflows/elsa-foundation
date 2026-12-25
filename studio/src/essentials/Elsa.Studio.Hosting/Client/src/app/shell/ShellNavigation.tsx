@@ -47,6 +47,12 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
     rootRef.current?.querySelector<HTMLElement>(`[aria-controls="${flyoutId}"]`)?.focus();
   }
 
+  // The logo and an area with a single page also leave the open list.
+  function navigateDirectly(path: string) {
+    setOpenAreaId(null);
+    onNavigate(path);
+  }
+
   return (
     <aside ref={rootRef} className="shell-navigation" onKeyDown={event => {
       if (event.key !== "Escape" || !openArea) return;
@@ -54,7 +60,7 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
       closeFlyout();
     }}>
       <div className="shell-rail">
-        <NavigationLink className="shell-brand" path="/" aria-label={branding.productName} title={branding.productName} onNavigate={onNavigate}>
+        <NavigationLink className="shell-brand" path="/" aria-label={branding.productName} title={branding.productName} onNavigate={navigateDirectly}>
           <img src={branding.logoUrl ?? elsaLogo} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = elsaLogo; }} />
         </NavigationLink>
         <nav className="shell-areas" aria-label="Areas">
@@ -64,7 +70,7 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
             const content = <><Icon size={18} aria-hidden="true" /><span>{area.label}</span></>;
             if (docked || !listed) return (
               <NavigationLink key={area.id} className="shell-area-button" path={listAreaPages(area)[0].path}
-                aria-current={area.id !== currentAreaId ? undefined : listed ? "true" : "page"} onNavigate={onNavigate}>
+                aria-current={area.id !== currentAreaId ? undefined : listed ? "true" : "page"} onNavigate={navigateDirectly}>
                 {content}
               </NavigationLink>
             );
