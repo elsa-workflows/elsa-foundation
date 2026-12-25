@@ -16,9 +16,11 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </para>
 /// </remarks>
 [ActivityPalette(AncestorActivityTypes = [CompensationScope.ActivityTypeKey], Description = "Compensate requires an enclosing Compensation Scope.")]
-[Activity("Elsa.Compensate", Icon = "Undo")]
+[Activity(ActivityTypeKey, Icon = "Undo")]
 public sealed class Compensate : IActivity
 {
+    internal const string ActivityTypeKey = "Elsa.Compensate";
+
     /// <summary>Asks Studio for the target picker that lists the enclosing compensation scopes (spec 258 FR-320).</summary>
     public const string TargetUIHint = "compensation-compensate-target";
 

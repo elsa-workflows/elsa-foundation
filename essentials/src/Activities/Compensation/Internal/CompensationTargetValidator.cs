@@ -31,8 +31,8 @@ internal sealed class CompensationTargetValidator(
     private const string ScopeInputKey = "scope";
     private const string LiteralExpressionType = "Literal";
 
-    private static readonly string ConfirmDefinitionId = ActivityCatalogStableIds.DefinitionId(typeof(Confirm).FullName!)!;
-    private static readonly string CompensateDefinitionId = ActivityCatalogStableIds.DefinitionId(typeof(Compensate).FullName!)!;
+    private static readonly string ConfirmDefinitionId = ActivityCatalogStableIds.DefinitionId(Confirm.ActivityTypeKey)!;
+    private static readonly string CompensateDefinitionId = ActivityCatalogStableIds.DefinitionId(Compensate.ActivityTypeKey)!;
 
     public async ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken)
     {
