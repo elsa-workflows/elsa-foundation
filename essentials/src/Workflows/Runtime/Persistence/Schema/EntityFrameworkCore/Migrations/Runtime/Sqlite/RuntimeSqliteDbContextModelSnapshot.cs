@@ -2087,9 +2087,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeKeyHash", "StimulusTypeLookupKey", "IsActive", "TriggerBindingIdHash");
 
-                    b.HasIndex("ScopeKeyHash", "StimulusTypeLookupKey", "IsActive", "StimulusLookupKey", "StimulusHash")
-                        .HasDatabaseName("IX_elsa_runtime_trigger_binding_route_convergence");
-
                     b.ToTable("elsa_runtime_workflow_trigger_binding", (string)null);
                 });
 

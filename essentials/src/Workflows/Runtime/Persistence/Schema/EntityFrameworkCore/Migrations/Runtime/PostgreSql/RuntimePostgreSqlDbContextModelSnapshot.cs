@@ -2090,11 +2090,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeKeyHash", "ArtifactIdHash", "TriggerBindingIdHash");
 
-                    b.HasIndex("ScopeKeyHash", "StimulusTypeLookupKey", "IsActive")
-                        .HasDatabaseName("IX_elsa_runtime_trigger_binding_route_convergence");
-
-                    b.HasIndex("ScopeKeyHash", "StimulusTypeLookupKey", "IsActive").HasAnnotation("Npgsql:IndexInclude", new[] { "StimulusLookupKey", "StimulusHash" });
-
                     b.HasIndex("ScopeKeyHash", "TriggerBindingIdHash", "TriggerBindingId")
                         .IsUnique();
 

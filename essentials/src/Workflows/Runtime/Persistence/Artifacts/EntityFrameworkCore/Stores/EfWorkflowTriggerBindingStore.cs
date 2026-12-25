@@ -141,7 +141,7 @@ public sealed class EfWorkflowTriggerBindingStore(
     }
 
     public async ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(WorkflowTriggerBindingActivationPageQuery query, CancellationToken cancellationToken = default) =>
-        await QueryPageAsync(query, query.ActivationId, x => x.ActivationId == Encode(query.ActivationId), cancellationToken);
+        await QueryPageAsync(query, query.ActivationId, x => x.ActivationIdHash == Hash(query.ActivationId) && x.ActivationId == Encode(query.ActivationId), cancellationToken);
 
     public async ValueTask ActivateAsync(string activationId, string? replacedActivationId, CancellationToken cancellationToken = default)
     {
@@ -401,35 +401,13 @@ public sealed class EfWorkflowTriggerBindingStore(
     }
 
     public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) =>
-        QueryPageAsync(query, $"exact\0{query.StimulusType}\0{query.StimulusHash}", x => x.StimulusType == Encode(query.StimulusType) && x.StimulusHash == Encode(query.StimulusHash) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
+        QueryPageAsync(query, $"exact\0{query.StimulusType}\0{query.StimulusHash}", x => x.StimulusLookupKey == Lookup(query.StimulusType, query.StimulusHash) && x.StimulusType == Encode(query.StimulusType) && x.StimulusHash == Encode(query.StimulusHash) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
 
     public ValueTask<WorkflowTriggerBindingPage> ListByArtifactAsync(WorkflowTriggerBindingArtifactPageQuery query, CancellationToken cancellationToken = default) =>
-        QueryPageAsync(query, query.ArtifactId, x => x.ArtifactId == Encode(query.ArtifactId), cancellationToken);
+        QueryPageAsync(query, query.ArtifactId, x => x.ArtifactIdHash == Hash(query.ArtifactId) && x.ArtifactId == Encode(query.ArtifactId), cancellationToken);
 
     public ValueTask<WorkflowTriggerBindingPage> ListByStimulusTypeAsync(WorkflowTriggerBindingTypePageQuery query, CancellationToken cancellationToken = default) =>
-        QueryPageAsync(query, $"type\0{query.StimulusType}", x => x.StimulusType == Encode(query.StimulusType) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
-
-    /// <summary>
-    /// The population <see cref="ListByStimulusTypeAsync"/> pages, projected to its stimulus identities in the database
-    /// under the two rules the bookmark stimulus lookup uses, over
-    /// <see cref="RuntimeTriggerBindingEfModule.RouteConvergenceIndexName"/>.
-    /// </summary>
-    public async ValueTask<IReadOnlyCollection<string>> ListActiveStimulusHashesAsync(string stimulusType, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(stimulusType);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        // Hash-only matching, where the page scan also compares the encoded scope and type: two scopes or types share a
-        // hash only through a SHA-256 collision. A colliding or corrupt row can at worst make this fingerprint differ from
-        // the last refresh's and so cause a rebuild, never a wrong route: the rebuild reads through ListByStimulusTypeAsync,
-        // which leaves a colliding row out by its encoded columns and validates every row it reads (Read).
-        var identities = await context.WorkflowTriggerBindings.AsNoTracking()
-            .Where(x => x.ScopeKeyHash == Hash(scope) && x.StimulusTypeLookupKey == Lookup(stimulusType) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly)
-            .Select(x => new { x.StimulusLookupKey, x.StimulusHash })
-            .Distinct()
-            .ToArrayAsync(cancellationToken);
-        return StimulusHashes.DistinctOrdinal(identities.Select(x => Decode(x.StimulusHash)));
-    }
+        QueryPageAsync(query, $"type\0{query.StimulusType}", x => x.StimulusTypeLookupKey == Lookup(query.StimulusType) && x.StimulusType == Encode(query.StimulusType) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
 
     private async ValueTask<WorkflowTriggerBindingPage> QueryPageAsync(WorkflowTriggerBindingPageRequest query, string binding, System.Linq.Expressions.Expression<Func<WorkflowTriggerBindingEntity, bool>> predicate, CancellationToken cancellationToken)
     {
