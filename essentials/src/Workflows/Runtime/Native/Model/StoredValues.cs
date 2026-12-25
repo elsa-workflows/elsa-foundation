@@ -177,7 +177,8 @@ internal sealed partial class Burst
         {
             foreach (var place in ResultPlaces(node, ResultLocation, _s.Results))
                 yield return place;
-            foreach (var pass in _s.Frames.Values.Where(frame => frame.Results is not null))
+            // A retry hands the results of the pass it replaces to its successor (NativeRetryReceipt).
+            foreach (var pass in _s.Frames.Values.Concat(_s.Retries?.Values.Select(retry => retry.Source) ?? []).Where(frame => frame.Results is not null))
                 foreach (var place in ResultPlaces(node, $"{PassResultLocation}{pass.Id}/", pass.Results!))
                     yield return place;
         }

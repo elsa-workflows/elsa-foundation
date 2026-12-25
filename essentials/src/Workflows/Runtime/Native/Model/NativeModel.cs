@@ -687,7 +687,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     if (frame.InputEvaluation?.Composite?.CompletedChild is { } child)
                     {
                         frame.State = retrySource!.State?.DeepClone();
-                        frame.Results = retrySource.Results?.ToDictionary(result => result.Key, result => result.Value?.DeepClone(), StringComparer.Ordinal);
+                        (frame.Results, retrySource.Results) = (retrySource.Results, null);
                         composite.OnChildCompleted(context, child);
                     }
                     else composite.Execute(context);

@@ -53,7 +53,8 @@ internal sealed record Elsa3PassRead(Elsa3PassReadKind Kind, string Name, string
 /// would reach the pass value, a reusable activity anywhere in the owning loop's body is refused, as its contents are not
 /// visible here. A reusable workflow is converted without its callers: a calling loop's block above it is modelled behind
 /// the reusable's own variables and inputs, but not a caller's container variable of the same name between the two, which
-/// Elsa 3 would read instead (a documented limit).
+/// Elsa 3 would read instead, nor that the passes of a ParallelForEach in the reusable share a calling loop's block
+/// (documented limits).
 /// </summary>
 internal static class Elsa3LoopPassVariables
 {
@@ -123,6 +124,14 @@ internal static class Elsa3LoopPassVariables
             if (!fresh && IsStrictAncestor(plan, container, topContainer))
                 locations.Add((container, false, earlier));
         }
+
+        // Such a leftover is one variable for every pass of a ParallelForEach, also when its body is a container.
+        if (top.Type == "Elsa.ParallelForEach" && !ReferenceEquals(Body(plan, top), read) &&
+            locations.FirstOrDefault(location => location.Writer is { } writer && !RunsBefore(plan, top, writer, owner: null)).Writer is { } leftover)
+            return Ambiguous(name, $"loop '{NodeId(leftover)}' may run first and leave its '{name}' behind, and every pass of loop '{NodeId(top)}' then wrote that one Elsa 3 variable before the first pass went on") with
+            {
+                Guidance = $"In Elsa 3, put the body of loop '{NodeId(leftover)}' in a Sequence, which gives each pass a variable of its own, and run the migration again."
+            };
 
         // A reusable workflow runs inline in its caller: a calling loop's block above it is overwritten in place, behind
         // the reusable's own variables and inputs.
@@ -296,10 +305,10 @@ internal static class Elsa3LoopPassVariables
 
     /// <summary>
     /// Whether <paramref name="read"/> runs before <paramref name="loop"/>'s passes, within each pass of
-    /// <paramref name="owner"/>: the read is the loop's own input, or comes ahead of it in a <c>Sequence</c> or along a
+    /// <paramref name="owner"/>, or within the run when that is null: the read is the loop's own input, or comes ahead of it in a <c>Sequence</c> or along a
     /// <c>Flowchart</c>'s connections, and nothing between them and the owner runs them again in the same pass.
     /// </summary>
-    private static bool RunsBefore(Elsa3ConversionPlan plan, Elsa3Activity read, Elsa3Activity loop, Elsa3Activity owner)
+    private static bool RunsBefore(Elsa3ConversionPlan plan, Elsa3Activity read, Elsa3Activity loop, Elsa3Activity? owner)
     {
         // Elsa 3 evaluates a loop's inputs again after a resume inside its body, when its passes have overwritten the value.
         if (ReferenceEquals(read, loop))
@@ -322,8 +331,8 @@ internal static class Elsa3LoopPassVariables
         return ordered && !MayRepeat(plan, readBranch, owner);
     }
 
-    /// <summary>Whether something between <paramref name="node"/> and <paramref name="owner"/> may run it twice in one pass.</summary>
-    private static bool MayRepeat(Elsa3ConversionPlan plan, Elsa3Activity node, Elsa3Activity owner)
+    /// <summary>Whether something between <paramref name="node"/> and <paramref name="owner"/> (null: the workflow) may run it twice in one pass.</summary>
+    private static bool MayRepeat(Elsa3ConversionPlan plan, Elsa3Activity node, Elsa3Activity? owner)
     {
         var child = node;
         foreach (var ancestor in Ancestors(plan, node))
@@ -336,7 +345,7 @@ internal static class Elsa3LoopPassVariables
             child = ancestor;
         }
 
-        return true;
+        return owner is not null;
     }
 
     /// <summary>Elsa 3 activities that complete in the same burst, so nothing under them suspends the workflow.</summary>

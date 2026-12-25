@@ -134,6 +134,32 @@ public sealed class Elsa3ParallelForEachConversionTests
         AssertSharedPassVariable(await ConvertAsync(outer));
     }
 
+    /// <summary>A ForEach whose body is no container leaves its variable in the sequence around both loops, and every pass then wrote that one.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_nested_read_after_a_loop_that_left_its_variable_behind_is_refused(bool leavesVariable)
+    {
+        var earlier = Activity("earlier", "Elsa.ForEach", ("items", Items));
+        earlier.AdditionalProperties["body"] = Port(leavesVariable ? Write("write") : Sequence("earlier-body", Write("write")));
+
+        var result = await ConvertAsync(Sequence("both", earlier, Loop("loop", Sequence("body", Read("CurrentValue")))));
+
+        if (leavesVariable) AssertSharedPassVariable(result);
+        else AssertReadsLoop(result, "loop", "currentItem");
+    }
+
+    [Fact]
+    public async Task A_loop_that_only_runs_later_does_not_share_its_variable()
+    {
+        var later = Activity("later", "Elsa.ForEach", ("items", Items));
+        later.AdditionalProperties["body"] = Port(Write("write"));
+
+        var result = await ConvertAsync(Sequence("both", Loop("loop", Sequence("body", Read("CurrentValue"))), later));
+
+        AssertReadsLoop(result, "loop", "currentItem");
+    }
+
     /// <summary>The loop's own variable would hide the workflow's, so the read would change without a word.</summary>
     [Theory]
     [InlineData("currentItem")]
