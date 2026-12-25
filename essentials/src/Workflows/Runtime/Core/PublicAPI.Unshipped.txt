@@ -241,7 +241,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy.Decide(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest! request) -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.ResolveAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandEnvelope! envelope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationSnapshot
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationSnapshot.Rollback() -> void
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationState
@@ -438,8 +437,6 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.RuntimeArtifac
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeDefaultRegistrationAttribute
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeDefaultRegistrationAttribute.RuntimeDefaultRegistrationAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStorePagingExtensions
-Elsa.Workflows.Runtime.Core.Contracts.RuntimePersistenceModeResolverReplacementContractAttribute
-Elsa.Workflows.Runtime.Core.Contracts.RuntimePersistenceModeResolverReplacementContractAttribute.RuntimePersistenceModeResolverReplacementContractAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretMaskReplacementContractAttribute
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretMaskReplacementContractAttribute.RuntimeSecretMaskReplacementContractAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretResolution
@@ -1746,15 +1743,6 @@ Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.ArtifactId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.RecurringTriggerScheduleArtifactPageQuery(string! artifactId, int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode!
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.PersistenceMode Mode, out bool RunHasRecord) -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Equals(Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Mode.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Mode.init -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.ResolvedPersistenceMode(Elsa.Workflows.Runtime.Core.Models.PersistenceMode Mode, bool RunHasRecord) -> void
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.RunHasRecord.get -> bool
-Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.RunHasRecord.init -> void
 Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics
 Elsa.Workflows.Runtime.Core.Models.RuntimeActivityResultReference
 Elsa.Workflows.Runtime.Core.Models.RuntimeActivityResultReference.IsOptional.get -> bool
@@ -3534,9 +3522,6 @@ override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPage
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.ToString() -> string!
@@ -3961,8 +3946,6 @@ static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPage
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.operator !=(Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? left, Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode.operator ==(Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? left, Elsa.Workflows.Runtime.Core.Models.ResolvedPersistenceMode? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics.Count.get -> long
 static Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics.Reset() -> void
 static Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? left, Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? right) -> bool

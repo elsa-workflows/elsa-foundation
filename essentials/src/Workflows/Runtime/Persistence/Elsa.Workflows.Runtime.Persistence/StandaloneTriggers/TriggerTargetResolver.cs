@@ -17,9 +17,8 @@ internal sealed record ResolvedTriggerTarget(WorkflowActivationSlot? Slot, Workf
 /// <summary>Reads current logical slots. This performs no policy admission, mapping, queue writes or runtime adapter resolution.</summary>
 internal sealed class TriggerTargetResolver(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources,
     IWorkflowExecutableStore executables, IPersistenceAccessContextAccessor access, TimeProvider clock,
-    IInlineEventPublisher? publisher = null)
+    IInlineEventPublisher? publisher = null, IRuntimePersistenceModeResolver? persistenceModes = null)
 {
-
     internal IWorkflowActivationAuthority Slots => slots;
     internal IWorkflowExecutableSourceReferenceStore Sources => sources;
     internal IWorkflowExecutableStore Executables => executables.GetMaterialStore();
@@ -62,6 +61,8 @@ internal sealed class TriggerTargetResolver(IWorkflowActivationAuthority slots, 
             : !descriptor.AcceptsNewStarts ? [new("target-starts-disabled", "This execution model is not accepting new workflow starts.")]
             : contract is null || contract.Version != WorkflowExecutableInputContract.CurrentVersion
                 ? [new("target-input-contract-unavailable", "Publish this workflow with a supported declared input contract.")]
+            : native is not null && (persistenceModes?.Resolve(native) ?? native.PersistenceMode) == PersistenceMode.Ephemeral
+                ? [new("target-persistence-mode-unsupported", "A trigger cannot start an Ephemeral workflow. Set the workflow's persistence mode to Balanced or Durable, and publish it.")]
                 : [];
         RequireScope(scope);
         return new(slot, source, native, material, descriptor, contract, findings);
