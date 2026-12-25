@@ -6,8 +6,7 @@ namespace Elsa.Activities.Switch.Internal;
 
 /// <summary>
 /// Shared <c>Switch</c> case rules so the design-time validator, the compile-time structure handler, and
-/// the activity agree on ordinal label uniqueness. Schema-specific checks also preserve
-/// predicate identity and refuse activation-only bindings before compilation.
+/// the activity agree on ordinal label uniqueness, case identity and refused activation-only bindings.
 /// </summary>
 internal static class SwitchCaseRules
 {
@@ -16,12 +15,6 @@ internal static class SwitchCaseRules
         if (structure.MatchesAny && structure.Cases.Any(item => item.Activity is not null)
             && structure.Cases.Any(item => item.Match == "Done"))
             yield return "A MatchAny Switch with case activities cannot use the reserved case label 'Done'. Choose another label.";
-        if (activity.Structure?.SchemaVersion == SwitchActivity.LegacyStructureSchemaVersion)
-        {
-            if (structure.Cases.Any(item => item.Condition is not null))
-                yield return "Upgrade Switch to case conditions before authoring a predicate.";
-            yield break;
-        }
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in structure.Cases)
         {
@@ -32,7 +25,7 @@ internal static class SwitchCaseRules
         }
         if (structure.Cases.Any(item => item.Condition is null) && activity.Inputs.Any(input =>
                 input.ReferenceKey == nameof(SwitchActivity.Value) && string.Equals(input.Value?.ExpressionType, "Secret", StringComparison.OrdinalIgnoreCase)))
-            yield return "A Switch with activation-only Secret matching must retain its legacy version or replace that Value binding before upgrading.";
+            yield return "The Value of a Switch cannot be an activation-only Secret reference. Bind another value, or give each case a condition.";
     }
 
     /// <summary>

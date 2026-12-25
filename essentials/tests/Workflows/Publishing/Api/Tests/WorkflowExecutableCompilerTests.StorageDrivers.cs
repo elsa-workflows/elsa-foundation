@@ -35,7 +35,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(driver, member switch
         {
             StoredMember.WorkflowVariable => Assert.Single(executable.WorkflowVariables).StorageDriverKey,
-            StoredMember.ContainerVariable => new RuntimeVariableDeclarationProjector().ProjectDeclarations(executable.RootActivity)["document"].StorageDriverKey,
+            StoredMember.ContainerVariable => Assert.Single(executable.RootActivity.Structure!.ScopeDeclarations!).StorageDriverKey,
             StoredMember.Input => Assert.Single(executable.InputContract!.Inputs).StorageDriverKey,
             _ => Assert.Single(executable.OutputStorageDrivers!, item => item.Key == "Document").Value
         });

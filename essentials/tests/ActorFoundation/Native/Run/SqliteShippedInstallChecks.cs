@@ -12,7 +12,6 @@ namespace Kernel.Native.Run;
 
 internal static class SqliteShippedInstallChecks
 {
-    private const int SqliteError = 1;
     private const int CheckConstraint = 275;
     private const int TriggerConstraint = 1811;
 

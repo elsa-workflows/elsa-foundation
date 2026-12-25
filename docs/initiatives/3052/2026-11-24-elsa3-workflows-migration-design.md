@@ -87,7 +87,7 @@ folder of converted Elsa 4 workflows. Only conversion happens, never publishing.
   - `migrated/` is exported from the run's own Elsa 4 store after publish: workflows in the JSON workflow
     reconciliation format under `migrated/workflows/`, reusables in the JSON activity reconciliation format under
     `migrated/activities/activities.json`.
-  - The `report.json` schema is `specs/1237-elsa3-migration-cli/contracts/report.schema.json` (schemaVersion 1;
+  - The `report.json` schema is `extensions/Elsa3/src/Migration/Tooling/report.schema.json` (schemaVersion 1;
     consumers ignore unknown fields and read category/remedy/componentKind, never hard-coded codes).
   - Refused definitions appear only in the report.
   - The CLI prints the output path.

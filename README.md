@@ -84,7 +84,7 @@ The canonical areas are Workflow Design, Activity Design, Expressions, Publishin
 capability and expose no routes; endpoint-level action permissions remain authoritative.
 
 See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
-[OpenAPI contract](specs/220-domain-owned-apis/contracts/management-api.openapi.yaml), and
+[OpenAPI contract](essentials/tests/Architecture/Tests/Baselines/management-api.openapi.yaml), and
 [validation quickstart](specs/220-domain-owned-apis/quickstart.md) for composition and compatibility details.
 
 Workbench supports BPMN authoring and XML interchange. Elsa 4.0 cannot run BPMN processes: a workflow that contains one

@@ -6,7 +6,7 @@ namespace Elsa.Activities.Switch.Models;
 /// <summary>
 /// Authored design-time structure for a <c>Switch</c> node: ordered case labels, optional Boolean
 /// condition arguments and branch activities, plus an optional default branch. Each branch occupies
-/// one named child slot. Cases without a condition retain legacy Value matching.
+/// one named child slot. A case without a condition compares the Value input with its label.
 /// </summary>
 public sealed class SwitchAuthoredStructure
 {
@@ -40,7 +40,7 @@ public sealed class SwitchAuthoredStructure
 }
 
 /// <summary>
-/// One authored case: its human label (also the legacy comparison value), optional predicate and branch.
+/// One authored case: its human label (compared with Value when there is no condition), optional predicate and branch.
 /// </summary>
 public sealed class SwitchAuthoredCase
 {

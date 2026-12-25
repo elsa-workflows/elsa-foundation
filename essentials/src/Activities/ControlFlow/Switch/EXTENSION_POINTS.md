@@ -24,8 +24,8 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
   `SwitchStructureHandler.CompileExecutableStructure` and the check in `Switch.StartChildren` are
   backstops; all three share the ordinal duplicate rule in `SwitchCaseRules`.
 
-## Case conditions (4.1 / schema 2.0.0)
+## Case conditions
 
-The v2 handler projects each present `condition` container as a normal Boolean input at `Case:{caseId}:Condition`, including unbound containers. `caseId` is stable and unique; `match` remains the human label and outcome. Value is consumed from ordinary inputs and projected only if a legacy case remains. Child replacement retains arguments, identities and unknown payload fields. The v1 handler remains registered for existing definitions/artifacts.
+The handler projects each present `condition` container as a normal Boolean input at `Case:{caseId}:Condition`, including unbound containers. `caseId` is stable and unique; `match` remains the human label and outcome. Value is consumed from ordinary inputs and projected only if a case without a condition remains. Child replacement retains arguments, identities and unknown payload fields.
 
-The composite reads the compiled bindings through `CompositeContext.Input`, in case order: in MatchFirst up to the first true condition or legacy match, in MatchAny every condition before any body starts. It stores the selected labels and pending children in its state. See [Workflows.Design](../../../Workflows/Design/Api/EXTENSION_POINTS.md#iactivitystructurehandlerprojectinputs-core--elsaworkflowsdesigncore).
+The composite reads the compiled bindings through `CompositeContext.Input`, in case order: in MatchFirst up to the first true condition or matching label, in MatchAny every condition before any body starts. It stores the selected labels and pending children in its state. See [Workflows.Design](../../../Workflows/Design/Api/EXTENSION_POINTS.md#iactivitystructurehandlerprojectinputs-core--elsaworkflowsdesigncore).

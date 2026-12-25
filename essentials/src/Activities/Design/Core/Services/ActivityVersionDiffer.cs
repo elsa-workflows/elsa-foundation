@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Primitives.Models;
@@ -14,11 +13,6 @@ namespace Elsa.Activities.Design.Core.Services;
 /// </summary>
 public sealed class ActivityVersionDiffer : IActivityVersionDiffer
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
-    {
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     public ValueTask<ActivityVersionDiff> DiffAsync(
         ActivityVersionDiffRequest request,
         CancellationToken cancellationToken = default)
@@ -588,11 +582,6 @@ public sealed class ActivityVersionDiffer : IActivityVersionDiffer
     private static string Hash(string value) => $"sha256-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant()}";
 
     private static JsonElement Element<T>(T value) => Elsa.Serialization.Core.JsonHashInput.SerializeToElement(value);
-
-    private static string CanonicalJson(JsonElement element)
-    {
-        return Encoding.UTF8.GetString(Elsa.Serialization.Core.JsonHashInput.CanonicalBytes(element));
-    }
 
     private static string Kebab(string value) => string.Concat(value.Select((character, index) =>
         index > 0 && char.IsUpper(character) ? $"-{char.ToLowerInvariant(character)}" : char.ToLowerInvariant(character).ToString()));

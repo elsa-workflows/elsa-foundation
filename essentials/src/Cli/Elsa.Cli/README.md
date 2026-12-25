@@ -348,6 +348,19 @@ Both exit 1.
 conditional statement to wrap a migration in — and a plain script would sit in the same directory looking
 identical to every other file while being unsafe to re-run.
 
+## The workflow engine's file
+
+The `ActorFoundation` file first checks the database, and stops without changes when:
+
+- the history holds a migration the file does not know, such as one from a newer Elsa version;
+- the version marker in `elsa_engine_store_version` differs from what the latest applied migration wrote, or exists without a migration
+  history; or
+- `READ_COMMITTED_SNAPSHOT` is off in a SQL Server database, which is the default of a new one. The message has the command that turns it
+  on. The file does not run it, because the setting changes how every application in that database reads.
+
+It does not compare the tables themselves, so a missing index or column goes unnoticed. `apply` and `validate` check the same, except that
+they accept newer migrations that keep the version.
+
 ## PostgreSQL
 
 Run each file with `psql -X -v ON_ERROR_STOP=1 -f <file>`. Without `ON_ERROR_STOP`, `psql` prints an error and still exits 0, so a
@@ -355,14 +368,6 @@ pipeline would report success.
 
 The file creates the module's migration history table inside its first transaction, so a failure there leaves nothing behind. Each
 migration has a transaction of its own: when a later one fails, the earlier ones stay.
-
-The `ActorFoundation` file first checks the database, and stops without changes when:
-
-- the history holds a migration the file does not know, such as one from a newer Elsa version; or
-- the version marker in `elsa_engine_store_version` differs from what the latest applied migration wrote, or exists without a migration
-  history.
-
-It does not compare the tables themselves, so a missing index or column goes unnoticed.
 
 ## SQL Server
 

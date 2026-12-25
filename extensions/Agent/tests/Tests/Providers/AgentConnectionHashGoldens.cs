@@ -14,7 +14,7 @@ public sealed partial class AgentConnectionProviderTests
         while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Elsa.Server.slnx"))) repository = repository.Parent;
         Assert.NotNull(repository);
         using var vectors = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(repository.FullName,
-            "specs", "1207-json-data-integrity-baseline", "evidence", "agent-provider-hash-vectors.json")));
+            "essentials", "tests", "Serialization", "HashVectors", "agent-provider-hash-vectors.json")));
         foreach (var vector in vectors.RootElement.EnumerateArray())
         {
             var vendor = vector.GetProperty("vendor").GetString()!;

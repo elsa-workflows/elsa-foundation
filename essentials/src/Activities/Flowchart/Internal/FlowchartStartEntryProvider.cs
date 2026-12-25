@@ -32,8 +32,6 @@ public sealed class FlowchartStartEntryProvider(
     {
         var source = Read(composite) ??
             throw new StructuralPreparationException(composite.ExecutableNodeId, "A Flowchart requires its compiled structure. Republish the workflow from source.");
-        if (source.Variables.Count > 0)
-            throw new StructuralPreparationException(composite.ExecutableNodeId, "The container declares its own variables, which this host does not map yet. Declare them on the workflow.");
         var connections = Connections(source);
         var targets = connections.Select(connection => connection.Target.NodeId).ToHashSet(StringComparer.Ordinal);
         var children = Children(composite);

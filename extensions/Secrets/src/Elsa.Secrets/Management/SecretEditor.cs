@@ -1,5 +1,6 @@
 using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Management;
@@ -40,14 +41,14 @@ internal sealed class SecretEditor(
         {
             var loaded = await repository.FindWithRevisionAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
             if (loaded is null or { Secret.Status: SecretStatus.Deleted })
-                return required ? throw new InvalidOperationException("Secret not found.") : (Secret?)null;
+                return required ? throw new SecretNotFoundException() : (Secret?)null;
 
             var secret = loaded.Secret;
             await change(secret);
             secret.UpdatedAt = timeProvider.GetUtcNow();
             var saved = await repository.SaveAsync(secret, loaded.Revision, cancellationToken);
             if (saved.Status is not SecretRevisionSaveStatus.Saved)
-                throw lostSave?.Invoke(secret) ?? new InvalidOperationException(saved.Status is SecretRevisionSaveStatus.NotFound ? "Secret not found." : "Secret changed concurrently.");
+                throw lostSave?.Invoke(secret) ?? (saved.Status is SecretRevisionSaveStatus.NotFound ? new SecretNotFoundException() : new SecretChangedException());
 
             await audit.RecordAsync(tenantId, operation, secret.Name, "succeeded", null, cancellationToken);
             return secret;

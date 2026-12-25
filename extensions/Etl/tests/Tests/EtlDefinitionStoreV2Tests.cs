@@ -14,7 +14,7 @@ public sealed partial class EtlDefinitionStoreV2Tests : EtlDefinitionStoreV2Cont
     [Fact]
     public async Task Current_v1_design_rows_keep_captured_artifact_bytes_through_schema_checks()
     {
-        var fixture = EtlV1CompatibilityFixture.OpenCurrent();
+        var fixture = EtlV1CompatibilityFixture.Open();
         fixture.VerifyFiles();
         await using var database = await EtlDesignTestDatabase.CreateAsync(fixture.FilePath("published/etl-design.db"));
         await using var context = database.CreateContext();

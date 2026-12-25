@@ -182,7 +182,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         var alias = PublishedAs(canonical, "native-blue", "2");
         var sibling = PublishedAs(canonical, "native-sibling", "3");
         var flowchart = ExecutableOf("execute-flowchart", "flowchart", Node("flow", Types.Flowchart,
-            structure: Structure("elsa.flowchart.structure", new { startNodeId = "output", connections = Array.Empty<object>(), variables = Array.Empty<object>() }),
+            structure: Structure("elsa.flowchart.structure", new { startNodeId = "output", connections = Array.Empty<object>() }),
             slots: [Slot("Flowchart.Activities", SetOutput("output", "message", Request("input", "message")))]));
 
         var waiting = ExecutableOf("execute-waiting", "waiting", Sequence("sequence",
@@ -205,8 +205,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "delay",
-                connections = new[] { new { source = new { nodeId = "delay", port = "Done" }, target = new { nodeId = "output" } } },
-                variables = Array.Empty<object>()
+                connections = new[] { new { source = new { nodeId = "delay", port = "Done" }, target = new { nodeId = "output" } } }
             }), slots: [Slot("Flowchart.Activities", Node("delay", Types.Delay, [Literal("Duration", "00:00:06", "TimeSpan")]),
                 SetOutput("output", "message", Literal("value", "flowchart finished")))])));
         var retractedInline = Ephemeral(ExecutableOf("inline-retracted", "inline-retracted", Sequence("sequence",

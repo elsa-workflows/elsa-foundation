@@ -49,7 +49,7 @@ internal sealed class RotateSecret(
         typeProvider.EnsureSupports(store.Descriptor.Name);
         var validation = await typeProvider.ValidateRotateAsync(request, secret.StoreName, cancellationToken);
         if (!validation.Succeeded)
-            throw new ArgumentException(validation.Error, nameof(request));
+            throw new InvalidSecretException(validation.Error);
 
         // The store may take its time or refuse the value, and until it has accepted it the current version stays current.
         var version = secret.NextVersion(SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata), request.ExpiresAt, timeProvider.GetUtcNow());

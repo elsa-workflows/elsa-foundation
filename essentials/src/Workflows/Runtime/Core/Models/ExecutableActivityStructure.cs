@@ -36,7 +36,7 @@ public sealed record ExecutableActivityStructure
 
     private readonly IReadOnlyList<RuntimeVariableDeclaration>? _scopeDeclarations;
 
-    /// <summary>The published engine declarations owned by this executable occurrence. Null denotes no separate declaration field, including retained legacy structures.</summary>
+    /// <summary>The variables this executable occurrence declares for its children. Null when it declares none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RuntimeVariableDeclaration>? ScopeDeclarations
     {

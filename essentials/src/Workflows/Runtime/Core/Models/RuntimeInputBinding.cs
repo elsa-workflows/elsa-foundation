@@ -343,8 +343,10 @@ public sealed class RuntimeExpressionBinding
     // exactly, and Nullable<JsonElement> is not JsonElement. The public ctor's nullable 'options' therefore
     // cannot serve as the deserialization constructor. This private ctor's 'options' is exactly JsonElement
     // so every parameter binds; it chains through the public ctor to keep all invariants in one place.
+#pragma warning disable IDE0051 // System.Text.Json calls it.
     [JsonConstructor]
     private RuntimeExpressionBinding(
+#pragma warning restore IDE0051
         string language,
         string expression,
         RuntimeValueTypeDescriptor? resultType,

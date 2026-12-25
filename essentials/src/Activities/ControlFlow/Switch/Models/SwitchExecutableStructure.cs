@@ -41,7 +41,7 @@ public sealed class SwitchExecutableStructure
 }
 
 /// <summary>
-/// One compiled case: its label/legacy match value, optional condition input key and branch node id.
+/// One compiled case: its label (compared with Value when there is no condition), optional condition input key and branch node id.
 /// A null branch still completes with this label when selected.
 /// </summary>
 public sealed class SwitchExecutableCase

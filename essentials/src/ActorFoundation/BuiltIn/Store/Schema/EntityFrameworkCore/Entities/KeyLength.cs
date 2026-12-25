@@ -3,7 +3,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities
 /// <summary>
 /// The most characters in each kind of key column. An index of SQL Server holds 1,700 bytes and one of MySQL 3,072, which is
 /// 768 characters, so every key column has a limit. A clustered index of SQL Server holds only 900 bytes, so its widest primary
-/// keys (messages, subscriptions) cannot be clustered.
+/// keys are not clustered.
 /// </summary>
 internal static class KeyLength
 {

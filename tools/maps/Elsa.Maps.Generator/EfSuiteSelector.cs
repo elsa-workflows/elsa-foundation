@@ -74,9 +74,6 @@ public static partial class EfSuiteSelector
                 $"EF suite manifest does not match Testcontainers roots. Unmapped: {string.Join(", ", actual.Except(expected))}; obsolete: {string.Join(", ", expected.Except(actual))}");
     }
 
-    /// <summary>Converts path separators to forward slashes for repository path comparisons.</summary>
-    private static string Normalize(string path) => path.Replace('\\', '/');
-
     /// <summary>Matches an empty provider requirement or an ELSA environment variable name.</summary>
     [GeneratedRegex("^$|^ELSA_[A-Z0-9_]+$", RegexOptions.CultureInvariant)]
     private static partial Regex RequirePattern();

@@ -24,16 +24,15 @@ public sealed class ActivitiesControlFlowFeatureTests
     }
 
     [Fact]
-    public void ConfigureServices_RegistersSevenKindsAndBothSwitchSchemas()
+    public void ConfigureServices_RegistersOneHandlerForEachKind()
     {
         Assert.Equal(7, _handlers.Select(handler => handler.Kind).Distinct().Count());
-        Assert.Equal(8, _handlers.Count);
+        Assert.Equal(7, _handlers.Count);
     }
 
     [Theory]
     [InlineData(IfActivity.StructureKind, IfActivity.StructureSchemaVersion)]
     [InlineData(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion)]
-    [InlineData(SwitchActivity.StructureKind, SwitchActivity.LegacyStructureSchemaVersion)]
     [InlineData(ForEachActivity.StructureKind, ForEachActivity.StructureSchemaVersion)]
     [InlineData(ForActivity.StructureKind, ForActivity.StructureSchemaVersion)]
     [InlineData(WhileActivity.StructureKind, WhileActivity.StructureSchemaVersion)]

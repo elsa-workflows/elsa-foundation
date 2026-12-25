@@ -32,6 +32,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     await page.goto(`/?mode=connection-reference&theme=${theme}`);
     const picker = page.locator(".connection-picker-editor");
     const syntax = page.getByRole("button", { name: "Connection expression syntax", exact: false });
+    const sensitive = page.getByRole("button", { name: "Connection is sensitive", exact: true });
     const select = picker.getByRole("combobox", { name: "Connection", exact: true });
     const feedback = picker.locator("p");
     await expect(feedback).toHaveText("Loading connections…");
@@ -65,7 +66,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
 
     await syntax.focus();
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Connection is sensitive" })).toBeFocused();
+    await expect(sensitive).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: /^Connection conversion:/ })).toBeFocused();
     await page.keyboard.press("Tab");
@@ -88,6 +89,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("button", { name: /^Connection conversion:/ })).toBeFocused();
     await page.keyboard.press("Shift+Tab");
+    await expect(sensitive).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(syntax).toBeFocused();
     await page.keyboard.press("Enter");

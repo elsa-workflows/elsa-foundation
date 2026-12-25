@@ -21,7 +21,9 @@ internal sealed class CreateSecret(
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
             if (!nameValidator.IsValid(request.Name, out var error))
-                throw new ArgumentException(error, nameof(request));
+                throw new InvalidSecretException(error);
+            if (request.Tags is null)
+                throw new InvalidSecretException("Secret tags cannot be null.");
 
             var normalizedName = nameValidator.Normalize(request.Name);
             var store = storeRegistry.Get(request.StoreName);
@@ -30,7 +32,7 @@ internal sealed class CreateSecret(
             var validation = await typeProvider.ValidateCreateAsync(request, cancellationToken);
 
             if (!validation.Succeeded)
-                throw new ArgumentException(validation.Error, nameof(request));
+                throw new InvalidSecretException(validation.Error);
 
             var now = timeProvider.GetUtcNow();
             var secret = new Secret

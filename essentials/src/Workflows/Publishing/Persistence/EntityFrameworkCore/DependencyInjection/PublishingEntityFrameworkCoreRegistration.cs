@@ -81,8 +81,7 @@ public static class PublishingEntityFrameworkCoreRegistration
             provider.GetRequiredService<ActivityContractAuthoringValidator>(),
             provider.GetServices<IActivityProviderReferenceRewriter>(),
             provider.GetRequiredService<IIdentityGenerator>(),
-            provider.GetRequiredService<IDistributedLockProvider>(),
-            provider.GetService<TimeProvider>()));
+            provider.GetRequiredService<IDistributedLockProvider>()));
         services.AddScoped<IActivityUpgradeDiscoverySource>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
         services.AddScoped<IActivityUpgradePlanMutationStore>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());
         services.AddScoped<IActivityUpgradePublishedDraftResolver>(provider => provider.GetRequiredService<EfActivityUpgradePlanStore>());

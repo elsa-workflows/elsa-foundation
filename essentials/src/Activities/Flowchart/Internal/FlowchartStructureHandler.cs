@@ -110,8 +110,7 @@ internal sealed class FlowchartStructureHandler : IActivityStructureHandler
             authoredStructure.Connections,
             authoredStructure.StartNodeId,
             authoredStructure.NodeMetadata,
-            authoredStructure.ConnectionMetadata,
-            authoredStructure.Variables);
+            authoredStructure.ConnectionMetadata);
 
         return new ActivityNodeStructure(
             FlowchartActivity.StructureKind,
@@ -137,8 +136,7 @@ internal sealed class FlowchartStructureHandler : IActivityStructureHandler
                 entry => Remap(entry.Key, authoredToExecutableNodeIds)!,
                 entry => entry.Value,
                 StringComparer.Ordinal),
-            executable.ConnectionMetadata,
-            executable.Variables);
+            executable.ConnectionMetadata);
         return new ActivityNodeStructure(Kind, SchemaVersion, JsonSerializer.SerializeToElement(remapped, SerializerOptions));
     }
 

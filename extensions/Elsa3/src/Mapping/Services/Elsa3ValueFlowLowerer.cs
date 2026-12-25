@@ -2268,25 +2268,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
     private static Elsa3MigrationDiagnostic CreateDiagnostic(
         DiagnosticScope input,
-        Elsa3MemoryOccurrence occurrence,
-        string code,
-        string message,
-        string guidance,
-        string path,
-        string? memoryReferenceId = null) =>
-        CreateDiagnostic(
-            input,
-            occurrence.ActivityNodeId,
-            occurrence.ActivityPath,
-            occurrence.StablePropertyKey,
-            code,
-            message,
-            guidance,
-            path,
-            memoryReferenceId);
-
-    private static Elsa3MigrationDiagnostic CreateDiagnostic(
-        DiagnosticScope input,
         string activityNodeId,
         string activityPath,
         string stablePropertyKey,

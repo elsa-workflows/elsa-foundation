@@ -807,8 +807,6 @@ public sealed class EfReusableActivityImportCommand(
     private static bool SameInstant(DateTimeOffset? left, DateTimeOffset? right) =>
         left is null || right is null ? left is null && right is null : SameInstant(left.Value, right.Value);
 
-    private static DateTimeOffset Max(DateTimeOffset left, DateTimeOffset right) => left > right ? left : right;
-
     private static bool JsonEquals(string? left, string? right)
     {
         if (left is null || right is null)
@@ -991,35 +989,6 @@ public sealed class EfReusableActivityImportCommand(
     }
 
     private sealed record HashedRow<TRow>(TRow Row, string Hash);
-
-    /// <summary>
-    /// Reads one Activities Design row in exactly the tenant partition by its hashed identity. The lookup ends
-    /// with an exact residual comparison, so a hash collision or a corrupted row can never alias another resource.
-    /// </summary>
-    private static async Task<TRow?> FindScopedAsync<TRow>(
-        IQueryable<TRow> rows,
-        string identityProperty,
-        string identity,
-        Func<TRow, string> residual,
-        string tenantId,
-        string kind,
-        CancellationToken cancellationToken)
-        where TRow : Elsa.Primitives.Entities.TenantEntity
-    {
-        var tenantKey = ActivitiesDesignDbContext.NormalizeTenantKey(tenantId);
-        var identityHash = ActivitiesDesignDbContext.ComputeIdentityHash(identity);
-        var hashProperty = identityProperty + "IdentityHash";
-        var matches = await ActivitiesDesignDbContext.InPhysicalIdentityOrder(rows
-                .Where(row => EF.Property<string>(row, "TenantScopeKey") == tenantKey && EF.Property<string>(row, hashProperty) == identityHash))
-            .Take(2)
-            .ToListAsync(cancellationToken);
-        if (matches.Count > 1)
-            throw new InvalidDataException($"The {kind} identity resolves to more than one row.");
-        var row = matches.SingleOrDefault();
-        if (row is not null && (!StringComparer.Ordinal.Equals(residual(row), identity) || !StringComparer.Ordinal.Equals(row.TenantId, tenantId)))
-            throw new InvalidDataException($"The {kind} row does not match its hashed identity and tenant partition.");
-        return row;
-    }
 
     /// <summary>The synchronous sibling of <see cref="ReadAsync{T}"/>, for a check made on an already-loaded row.</summary>
     private static T Read<T>(string identity, Func<T> read)

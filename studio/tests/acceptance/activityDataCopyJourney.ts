@@ -328,8 +328,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   }
 
   if (mode === "scopes") {
-    // The kernel does not map container-declared variables in 4.0 (owner decision on #4929, post-GA #6684), so Payload is
-    // a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
+    // Payload is a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
     // member names hold no dot and none is empty: the kernel's Native paths split on '.' and refuse such a member. Owner
     // decision: https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004
     const variable = { referenceKey: "payload", name: "Payload", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: "elsa.json",

@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="../../../../../specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json" LogicalName="s13-integration-hash-vectors.json" />
+    <EmbeddedResource Include="../../../Serialization/HashVectors/s13-integration-hash-vectors.json" LogicalName="s13-integration-hash-vectors.json" />
   </ItemGroup>
 
   <ItemGroup>
