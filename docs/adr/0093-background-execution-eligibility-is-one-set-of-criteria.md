@@ -149,10 +149,8 @@ can be seen.
 - **ADR 0092** covers what happens when a background step's inputs were read before another branch changed them: the
   same lost-update rule as for inline steps, with a refresh before admission when the base is already stale.
 - **Studio** needs a way to set placement on eligible nodes. Not part of this ADR.
-- **ADR 0090's variable signals** (`[AccessesUndeclaredVariables]` and a writable `VariableReference<T>` input) do not
-  exist in code yet, so C9 enforces only `IRuntimeScopedVariableReader` today. The spec that introduces them extends
-  C9's check in the eligibility component in the same change, with a test that refuses a background placement for
-  each signal.
+- **ADR 0090's variable signals** are not in 4.0 (ADR 0090 decision 4). If they are added, C9 covers them in the same
+  change.
 
 ## Required evidence for the implementing spec
 
