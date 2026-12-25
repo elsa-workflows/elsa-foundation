@@ -159,6 +159,7 @@
     "--schedule-check",
     "--scope-age-check",
     "--sequential-cascade-check",
+    "--short-wait-check",
     "--tenant-pass-check"
   ],
   "scripts": [

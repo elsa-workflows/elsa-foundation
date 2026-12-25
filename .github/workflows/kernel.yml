@@ -7,8 +7,6 @@ name: Kernel
 #   nightly        The larger simulation sizes, the runtime and store conformance and the database engines. `alert` files
 #                  an issue per failing job.
 #   manual run     Either of the two.
-#
-# The runs that stay manual are in essentials/tests/ActorFoundation/README.md.
 
 on:
   pull_request:
@@ -566,6 +564,11 @@ jobs:
             run $check sqlserver "$MS" disposable=1
             run $check mysql "$MY" disposable=1
           done
+          # The worker already holds the partition row: a cancelled commit frees it, and so does a killed process, but only
+          # when PostgreSQL checks for a lost connection.
+          run watchdog postgres "$PG" disposable=1 stage=owned-fence
+          run watchdog postgres "$PG" disposable=1 stage=owner-exit
+          run watchdog postgres "$PG" disposable=1 stage=owner-exit disconnect-check=off
           run lockorder postgres "$PG" unordered=1
           run locktimeout sqlserver "$MS"
           run locktimeout mysql "$MY"
@@ -625,7 +628,7 @@ jobs:
         run: python3 tools/ci/engine_checks.py run
 
   # The workflow history chain runs birth, then restart and tenant in separate processes, on the store hosts use. One
-  # empty database per fence (essentials/tests/ActorFoundation/README.md).
+  # empty database per fence.
   kernel-postgres-history:
     name: Engine nightly, PostgreSQL workflow history
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'

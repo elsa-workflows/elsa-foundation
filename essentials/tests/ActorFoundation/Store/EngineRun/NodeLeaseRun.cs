@@ -8,10 +8,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 
 /// <summary>
-/// NL-9 on the prototype engines (ownership-and-fencing.md, the node's heartbeat, "Lock order"): takes, a heartbeat
-/// and a commit overlap, and no cycle may form. An outside transaction holds rows so that each interleaving is forced:
+/// Takes, a heartbeat and a commit overlap, and no cycle may form. An outside transaction holds rows so that each interleaving is forced:
 /// the probe waits until the engine reports the sessions waiting, then releases the hold (its write is rolled back).
-///   x nodelease postgres|sqlserver|mysql "connection" case=heartbeat|mutual|heartbeats [mutation=subquery|rr|membership|rr-subquery|share] [expect=none|deadlock] [rcsi=0]
+///   nodelease postgres|sqlserver|mysql "connection" case=heartbeat|mutual|heartbeats [mutation=subquery|rr|membership|rr-subquery|share] [expect=none|deadlock] [rcsi=0]
 /// case=heartbeat: r owns 1, p owns 2 and 3, both past their node leases. The hold is on partition row 0. p's heartbeat
 ///   is sent: it writes p's record, and its read of the partition rows waits at row 0 where reads take locks. Then q's
 ///   take of {1, 2} is sent; on release, p's commit in 3 and p's gain take of 5 are sent too.

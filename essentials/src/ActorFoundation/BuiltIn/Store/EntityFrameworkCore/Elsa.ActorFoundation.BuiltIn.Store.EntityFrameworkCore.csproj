@@ -15,7 +15,7 @@
     <PackageReference Include="MySql.EntityFrameworkCore" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <!-- Carry these central floors into prototype projects which do not use central package management. -->
+    <!-- Direct references, so projects that use this package inherit these version floors. -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>

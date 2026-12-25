@@ -15,6 +15,7 @@ using Npgsql;
 ///   Kernel.Ef.Run stress|fence|lockorder|nodelease|locktimeout|watchdog postgres|sqlserver|mysql|sqlite "connection" [key=value ...]
 /// Options: fence=checked|batch (default: the engine's)  commit=ef|owned (default: the engine's)  unfenced=1  m5=1 (a definite error beats a fence that missed)  fencecount=0 (the owned fence ignores its matched count)
 ///          unordered=1 (lockorder: the k fence rows locked in the batch's order, the negative)
+///          stage=before-fence|owned-fence|owner-exit (watchdog: where the commit waits; the last two on PostgreSQL) disconnect-check=on|off (owner-exit: client_connection_check_interval)
 ///          case=heartbeat|mutual|heartbeats mutation=subquery|rr|membership|rr-subquery|share expect=none|deadlock (nodelease: NodeLeaseRun.cs)
 ///          stalelease=1 (the Worker commits past its local lease deadline: stale owners reach the fence)  seconds=40  messages=5000  partitions=2  nodes=3  patience=180
 ///          kill=0 (no sessions killed)   rcsi=0 (locking; default on) xactabort=1 (SQL Server)   isolation=rc (MySQL)   wal=0|1 busy=ms timeout=s (SQLite)
@@ -432,11 +433,13 @@ static class EngineRun
         Console.WriteLine($"both waiting before the release: {(waited ? "yes" : "NO (timing not forced)")}; X (1, 2, 3): {ax}; Y (3, 2, 1): {ay}; {clock.ElapsedMilliseconds} ms");
         Console.WriteLine($"engine deadlocks counted: {counted}; deadlock or key errors answered as a stale fence (E1): {ef.KeyViolationsAsFence - masked}; positions of 1 2 3: {positions}; rows: {string.Join(" ", rows)}");
         var landed = new[] { ax, ay }.Count(a => a == "landed");
+        // PostgreSQL's counter lags behind the deadlock; the store's own answer does not.
+        var deadlocked = counted > 0 || ef.KeyViolationsAsFence > masked || new[] { ax, ay }.Contains("failed: " + target.DeadlockCode);
         var clean = done && waited && counted == 0 && landed == 1 && new[] { ax, ay }.All(a => a is "landed" or "not landed") && ef.KeyViolationsAsFence == masked && positions == "1 1 1";
         Console.WriteLine(unordered
-            ? $"lockorder negative: {(counted > 0 ? "DEADLOCKED, broken by the engine" : clean ? "serialized, no deadlock" : "other")}"
+            ? $"lockorder negative: {(deadlocked ? "DEADLOCKED, broken by the engine" : clean ? "serialized, no deadlock" : "other")}"
             : $"lockorder: {(clean ? "both completed, one landed, no deadlock" : "WRONG")}");
-        return (unordered ? counted > 0 : clean) ? 0 : 1;
+        return (unordered ? deadlocked : clean) ? 0 : 1;
     }
 }
 
@@ -499,8 +502,8 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         return () => new KernelDb(built);
     }
 
-    public EfStore Store(Func<KernelDb> create, bool useProviderFenceDefault = false) =>
-        new(create, postgres: engine != "sqlite", useProviderFenceDefault ? null : FenceInBatch)
+    public EfStore Store(Func<KernelDb> create) =>
+        new(create, postgres: engine != "sqlite", FenceInBatch)
     {
         Unfenced = Has("unfenced"), DefiniteBeatsFence = Has("m5"), FenceIgnoresCount = Get("fencecount", "1") == "0", UnorderedFenceLocks = Has("unordered"),
         NodeReadInUpdate = Get("mutation", "") is "subquery" or "rr-subquery",
@@ -546,7 +549,7 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         return engine switch
         {
             "postgres" => "isolation " + await Text(db, "SHOW transaction_isolation"),
-            "sqlserver" => $"READ COMMITTED, {(await Text(db, "SELECT CAST(is_read_committed_snapshot_on AS int) FROM sys.databases WHERE name = DB_NAME()") == "1" ? "READ_COMMITTED_SNAPSHOT ON" : "locking")}{(Has("readpast") ? ", poll WITH (READPAST)" : "")}{(Has("xactabort") ? ", XACT_ABORT ON" : "")}",
+            "sqlserver" => $"READ COMMITTED, {(await Text(db, "SELECT CAST(is_read_committed_snapshot_on AS int) FROM sys.databases WHERE name = DB_NAME()") == "1" ? "READ_COMMITTED_SNAPSHOT ON" : "locking")}{(Has("xactabort") ? ", XACT_ABORT ON" : "")}",
             "mysql" => (Get("isolation", "") == "rc" ? "READ COMMITTED for the kernel's transactions" : "REPEATABLE READ") + $" (server default {await Text(db, "SELECT @@global.transaction_isolation")})",
             _ => $"journal_mode {await Text(db, "PRAGMA journal_mode")}{(options.TryGetValue("busy", out var busy) ? ", busy_timeout " + busy + " ms" : "")}{(options.TryGetValue("timeout", out var timeout) ? ", command timeout " + timeout + " s" : "")}",
         };

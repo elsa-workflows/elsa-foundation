@@ -2,7 +2,7 @@
 /// A take under the node lease sets the session's lock timeout on SQL Server and
 /// MySQL (<c>EfStore.BeginNodeTakeAsync</c>). With the worker pool cut to one connection, the take and the reads around it
 /// share one pooled session, whose lock timeout must read back at its default after the take.
-///   x locktimeout sqlserver|mysql "connection"
+///   locktimeout sqlserver|mysql "connection"
 /// </summary>
 static class LockTimeout
 {

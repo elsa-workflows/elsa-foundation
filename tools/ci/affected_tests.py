@@ -559,7 +559,6 @@ def self_test() -> int:
     d = run("src/Orphan/Orphan.cs")
     check("an untested solution project needs the solution build", d.unbuilt == {"src/Orphan/Orphan.csproj"})
 
-
     with tempfile.TemporaryDirectory() as repository:
         subprocess.run(["git", "-C", repository, "init", "--quiet"], check=True)
         for name, text in (("tracked.cs", ""), ("New.Tests.csproj", _csproj()), (".gitignore", "ignored.txt\n"),
