@@ -71,6 +71,18 @@ public sealed record DispatchState(string Workflow);
 public sealed record ChildDone([property: JsonPropertyName("status")] string Status, [property: JsonPropertyName("output")] JsonNode? Output,
     [property: JsonPropertyName("runId")] string Child);
 
+/// <summary>Starts <see cref="Count"/> detached children in one turn.</summary>
+public sealed class DispatchBatch : Activity
+{
+    [Input] public string Workflow { get; set; } = "";
+    [Input] public int Count { get; set; }
+    [Input] public string Mode { get; set; } = Modes.Balanced;
+
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
+        new(Complete().With(Enumerable.Range(0, Count)
+            .Select(_ => (Effect)new DispatchEffect(Workflow, null, Mode) { ReferenceInput = nameof(Workflow) }).ToArray()));
+}
+
 /// <summary>
 /// Elsa 4 read the parent's state, executable and node pin from stores and staged a dispatch record. Here: without a
 /// wait, a detached start effect; with a wait, a child trigger (the kernel's Start) and its child-finished message.

@@ -247,7 +247,7 @@ internal static class PostgresClusterChecks
             var finished = (await Image(target))!;
             state = PurchaseFlowchart.State(finished);
             var suffix = await api.TailAsync(scope, target.Ref, birth.Next, stop);
-            // One turn completes finance and opens the join, the next runs it: Durable saves before a step it may not repeat.
+            // One turn completes finance and opens the join, the next runs it: Durable ends the turn after every activity.
             Check(finished.Revision == waiting.Revision + 2 &&
                 state.Results["risk"]?.GetValue<string>() == "Risk accepted" &&
                 state.Results["finance"]?.GetValue<string>() == "Finance accepted" &&

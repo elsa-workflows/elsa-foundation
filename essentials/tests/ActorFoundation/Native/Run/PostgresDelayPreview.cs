@@ -79,7 +79,7 @@ internal static class PostgresDelayPreview
                 await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop))?.Revision > image.Revision);
                 var won = (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop))!;
                 var waiting = Json.Read<NativeState>(won.State!);
-                Check(won.AsOf < due && won.Status == InstanceStatus.Running && waiting.Waits.Count == 0 &&
+                Check(won.AsOf < due && won.Status == InstanceStatus.Running && waiting.Waits.Values.All(w => w.Kind != "timer") &&
                     waiting.Frames.Values.Any(f => f.Node == "finish") && !waiting.Variables.ContainsKey("result"),
                     "approval must win the race while the original Delay is pending");
                 Check((await admission.ReadPendingDirectAsync(scope.Tenant, reference.Id, stop)).Single() == pending &&
@@ -108,7 +108,7 @@ internal static class PostgresDelayPreview
         {
             var pending = (await admission.ReadPendingDirectAsync(scope.Tenant, actor.Id, stop)).Single();
             Check(pending.Id == "surviving-notice" && pending.Due == restart.Due &&
-                coldState.Waits.Count == 0, "cold restart must preserve the ordinary input and cancelled checkpoint");
+                coldState.Waits.Values.All(w => w.Kind != "timer"), "cold restart must preserve the ordinary input and cancelled checkpoint");
             var bookmark = new Contract.PageToken(restart.Cursor);
             await DriveUntil(() => Task.FromResult(ordinary.Count > 0));
             Check(ordinary is [var notice] && notice.Input == pending && notice.Now >= restart.Due && applications.Count == 0, "the original ordinary message must run once after the timer deadline");

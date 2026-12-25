@@ -239,9 +239,9 @@ internal static class PostgresRootOperatorChecks
         var lease = (await store.TakeAsync(0, "operator-cold", duration, ct))!;
         var horizon = TimeSpan.FromHours(2);
         var polled = await store.PollAsync(0, lease.Epoch, horizon, 8, ct);
-        Check(polled.Messages.Select(m => m.Message).SequenceEqual([ordered[0], independent, third]) &&
+        Check(polled.Messages.Select(m => m.Message).SequenceEqual([ordered[0], first, independent, third, second]) &&
             (await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 1, ct)).Messages.Single().Message == ordered[0],
-            "discovery offers the ordinary prefix and independent root before applying the page limit");
+            "discovery offers each root its messages up to its first command, in the order of arrival, before applying the page limit");
         await using (var db = Open())
         {
             Check(await db.Messages.AnyAsync(m => m.Target == independent.Target.Id && m.Id.StartsWith("operator/") &&
@@ -251,7 +251,7 @@ internal static class PostgresRootOperatorChecks
         var fixedStore = NewStore();
         await fixedStore.PrepareOwnerAsync(ct);
         await fixedStore.BindWorkerRootsAsync([("blue", refs[0].Id), ("blue", refs[1].Id)], ct);
-        Check((await fixedStore.PollAsync(0, lease.Epoch, horizon, 8, ct)).Messages.Select(m => m.Message).SequenceEqual([ordered[0], independent]),
+        Check((await fixedStore.PollAsync(0, lease.Epoch, horizon, 8, ct)).Messages.Select(m => m.Message).SequenceEqual([ordered[0], first, independent, second]),
             "fixed root bindings return the same eligible prefixes");
         await store.ReleaseAsync(0, lease.Epoch, ct);
         var current = (await store.TakeAsync(0, "replacement", duration, ct))!;
