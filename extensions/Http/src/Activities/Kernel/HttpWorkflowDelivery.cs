@@ -13,9 +13,9 @@ internal sealed class HttpWorkflowDelivery(IWorkflowEvents events, HttpWorkflowT
         DateTimeOffset deadline, CancellationToken cancellationToken)
     {
         var route = match.Route;
-        if (!route.StartsRun && !index.StillServesWait(route))
+        if (!route.StartsRun && !index.StillServesWait(match))
             return ValueTask.FromResult(new EventReply(EventReplyStatus.NoReceiver));
-        var key = route.StartsRun ? route.Trigger.Start!.Key : HttpWorkflowKeys.ForRoute(route.Method, route.Template, match.Values);
+        var key = route.StartsRun ? route.Trigger.Start!.Key : HttpWorkflowKeys.ForRoute(match.Method, route.Template, match.Values);
         return events.RequestAsync(key, payload,
             new RequestOptions(Guid.NewGuid().ToString("N"), deadline, ServedStart: route.Trigger.ServedStart)
             {

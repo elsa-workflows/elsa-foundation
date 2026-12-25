@@ -1,13 +1,13 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { createHttpClient, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { listPublicationSlots, type Publication } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/publishing";
-import { getWorkflowDefinitionVersion, updateDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowDesign";
-import { PublicationReviewDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PublicationReviewDialog";
-import { WorkflowEditorToolbar } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditorToolbar";
-import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorTypes";
-import type { WorkflowPublicationStatus } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowEditorData";
-import { useWorkflowOperations } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowOperations";
-import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { listPublicationSlots, type Publication } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
+import { getWorkflowDefinitionVersion, updateDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
+import { PublicationReviewDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
+import { WorkflowEditorToolbar } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
+import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
+import type { WorkflowPublicationStatus } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
+import { useWorkflowOperations } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowOperations";
+import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const workflowDraft: WorkflowDraft = {
   id: "draft-browser",

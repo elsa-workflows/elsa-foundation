@@ -21,7 +21,6 @@
     <Project Path="src/essentials/Elsa.Studio.Hosting.Themes/Elsa.Studio.Hosting.Themes.csproj" />
     <Project Path="src/essentials/Elsa.Studio.Hosting.Nuplane/Elsa.Studio.Hosting.Nuplane.csproj" />
     <Project Path="src/essentials/Elsa.Studio.Hosting.Distribution/Elsa.Studio.Hosting.Distribution.csproj" />
-    <Project Path="src/essentials/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" />
   </Folder>
   <Folder Name="/src/extensions/">
     <Project Path="../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Elsa.Studio.Dashboard.csproj" />
@@ -42,6 +41,7 @@
     <Project Path="../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Elsa.Studio.UserTasks.csproj" />
     <Project Path="../extensions/Weaver/studio/Elsa.Studio.Weaver.Core/Elsa.Studio.Weaver.Core.csproj" />
     <Project Path="../extensions/Weaver/studio/Elsa.Studio.Weaver.Workflows/Elsa.Studio.Weaver.Workflows.csproj" />
+    <Project Path="../extensions/Workflows/studio/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" />
     <Project Path="../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Elsa.Studio.Workflows.Dashboard.csproj" />
   </Folder>
   <Folder Name="/tests/">

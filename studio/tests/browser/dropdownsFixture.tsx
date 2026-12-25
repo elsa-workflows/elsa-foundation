@@ -2,9 +2,9 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
-import { VariableTargetSelect } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/variableTargetPicker";
+import { VariableTargetSelect } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableTargetPicker";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 
 const query = new URLSearchParams(location.search);
 writeAppearancePreferences({ themeId: query.get("theme") ?? "classic", mode: (query.get("appearance") ?? "light") as ThemeModePreference, navigation: "left" });

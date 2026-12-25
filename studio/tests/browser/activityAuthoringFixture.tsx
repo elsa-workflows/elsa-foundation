@@ -8,10 +8,10 @@ import { AgentWorkspace } from "../../../extensions/Agent/studio/Elsa.Studio.Age
 import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ActivityDefinitionDraftEditor } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionDraftEditor";
-import { activityGraphSchema2ImplementationEditorContribution } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphContribution";
-import { inputReferenceContribution } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/inputReferenceContribution";
-import type { ActivityDefinitionDraftView, ReplaceActivityDefinitionDraftRequest } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
+import { ActivityDefinitionDraftEditor } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDraftEditor";
+import { activityGraphSchema2ImplementationEditorContribution } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphContribution";
+import { inputReferenceContribution } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/expressions/inputReferenceContribution";
+import type { ActivityDefinitionDraftView, ReplaceActivityDefinitionDraftRequest } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";

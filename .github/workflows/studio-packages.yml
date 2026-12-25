@@ -343,7 +343,7 @@ jobs:
             src/essentials/Elsa.Studio.Hosting/StudioSdk \
             ui \
             src/essentials/Elsa.Studio.CodeEditor/Client \
-            src/essentials/Elsa.Studio.Workflows/Client; do
+            ../extensions/Workflows/studio/Elsa.Studio.Workflows/Client; do
             node scripts/prepare-npm-package.mjs "$dir" "$VERSION"
           done
 
@@ -360,7 +360,7 @@ jobs:
             src/essentials/Elsa.Studio.Hosting/StudioSdk \
             ui \
             src/essentials/Elsa.Studio.CodeEditor/Client \
-            src/essentials/Elsa.Studio.Workflows/Client; do
+            ../extensions/Workflows/studio/Elsa.Studio.Workflows/Client; do
             (cd "$dir" && pnpm pack --pack-destination "$DEST")
           done
 

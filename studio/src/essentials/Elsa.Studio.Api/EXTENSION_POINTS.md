@@ -104,7 +104,7 @@ Studio module Apply uses the SDK module-reset lifecycle described in [connection
 
 ## Private retained-history presentation
 
-Workflows uses the shared private [history presentation](../Elsa.Studio.Workflows/Client/src/workflow-editor/run-history/historyPresentation.tsx)
+Workflows uses the shared private [history presentation](../../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/historyPresentation.tsx)
 for the main Timeline, compact activity journal and exact-event inspector labels/explanations. Known
 schema version1 `DeliveryUnmatched` observations with matching category/authority and closed saved-resume reasons
 render as Resume skipped with a concise explanation. Unknown shapes keep generic recorded rendering;

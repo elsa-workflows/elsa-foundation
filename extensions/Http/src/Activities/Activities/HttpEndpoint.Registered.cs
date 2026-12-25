@@ -23,7 +23,7 @@ public sealed partial class HttpEndpoint : Contracts.IStatefulActivity
             var resolved = template.Segments.Any(segment => segment.Kind == HttpRouteSegmentKind.Parameter);
             if (resolved) _ = template.Resolve(RouteValues);
 
-            var waits = EffectiveMethods().Select(method =>
+            var waits = HttpWorkflowKeys.Methods(SupportedMethods).Select(method =>
                 resolved
                     ? Contracts.Wait.On(HttpWorkflowKeys.ForRoute(method, template, RouteValues), template.Text)
                     : Contracts.Wait.On(HttpWorkflowKeys.Literal(method, Path))).ToArray();

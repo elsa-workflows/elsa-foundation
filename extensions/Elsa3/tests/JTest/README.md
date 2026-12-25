@@ -86,84 +86,20 @@ To see what Elsa 3 does with an original definition, run the setup suite unchang
 The Elsa 4 side takes the path an Elsa 3 user takes (spec Q16): the
 [migration CLI](../../src/Migration/Tooling/README.md) (spec 1237) converts the run set into a `migrated/` folder, and
 the [migration host](../../../../server/apps/Elsa.Migration.Host/README.md) (spec 1236) loads that folder on an empty store
-and runs it. Ledger runs 15 to 43 used the Workbench with the Elsa 3 startup reconciliation; that procedure is in this
-file's history.
-
-### 1. Export the run set and convert it
-
-From this folder. The export folder holds the run set: the definitions the Elsa 3 setup suite imports, without the two
-excluded by spec Q15, each approved adjusted copy in place of its original.
+and runs it. One script does the whole run, with PowerShell 7:
 
 ```powershell
-$run = "$env:TEMP/elsa3-jtest-run"
-Remove-Item -Recurse -Force $run -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force "$run/export" | Out-Null
-$excluded = 'workflow-definitions/branching-implicit.json', 'workflow-definitions/branching-wait-all-active.json'
-$files = @([regex]::Matches((Get-Content import-and-publish-workflows.json -Raw), '"filePath":\s*"(workflow-definitions/[^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin $excluded })
-foreach ($f in $files) {
-    $copy = $f -replace '^workflow-definitions/', 'adjusted/'
-    Copy-Item $(if (Test-Path $copy) { $copy } else { $f }) "$run/export/$(Split-Path $f -Leaf)"
-}
-Push-Location ../../../..
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory "$run/export" --out "$run/out"
-Pop-Location
+./run-elsa4.ps1                                          # all suites
+./run-elsa4.ps1 'tests/branching/*' 'tests/http/*'       # some of them
 ```
 
-The CLI exits with 1 when its report has Must fix or Reconsider findings; for this corpus that is expected (the refused
-definitions). Keep `report.json` with the run: it lists what published and what was refused, with guidance.
+It prints the definitions the converter refused, the ones the host refused, and one line per suite. The JTest report is
+`artifacts/report.html`; the conversion report, the host's log and its store are in the run folder (`-RunFolder`, by
+default `elsa4-jtest-run` in the temp folder). Every run starts with an empty store.
 
-### 2. Start the migration host
-
-A fresh store for every run (delete `data/`), with the host's two settings pointed at the CLI's output. Durable
-checkpoints are already part of the host's composition.
-
-```powershell
-$hostDir = (Resolve-Path ../../../../server/apps/Elsa.Migration.Host).Path
-Remove-Item -Recurse -Force "$hostDir/data" -ErrorAction SilentlyContinue
-$feature = 'CShells__Shells__default__Features__'
-[Environment]::SetEnvironmentVariable("${feature}JsonWorkflowReconciliation__Options__FolderPath", "$run/out/migrated/workflows", 'Process')
-[Environment]::SetEnvironmentVariable("${feature}JsonActivityReconciliation__Options__FilePath", "$run/out/migrated/activities/activities.json", 'Process')
-dotnet run --project $hostDir
-```
-
-Ready when `GET http://localhost:5096/health/ready` returns 200. After every start, set capture (it lives in memory):
-snapshot level for activity inputs and outputs, and the `variableWrites` override. The seeded development admin comes
-from `server/apps/Elsa.Migration.Host/shells.json`. The identity cookie is larger than curl's 8 KB cookie limit, so this uses a
-PowerShell web session:
-
-```powershell
-$base = 'http://localhost:5096'
-$seed = (Get-Content ../../../../server/apps/Elsa.Migration.Host/shells.json -Raw | ConvertFrom-Json).CShells.Shells.default.Features.FoundationIdentityAspNetCoreIdentityEntityFrameworkCore
-$login = @{ username = $seed.SeedAdminUserName; password = $seed.SeedAdminPassword } | ConvertTo-Json
-Invoke-RestMethod -Method Post "$base/_elsa/identity/login" -ContentType 'application/json' -Body $login -SessionVariable session | Out-Null
-$token = (Invoke-RestMethod "$base/_elsa/identity/token" -WebSession $session).accessToken
-$capture = @{
-    defaultLevel     = 'DiagnosticSnapshot'
-    subjectOverrides = @{
-        activityInputs  = 'DiagnosticSnapshot'
-        activityOutputs = 'DiagnosticSnapshot'
-        variableWrites  = 'DiagnosticSnapshot'
-        durableValues   = 'Metadata'
-        incidents       = 'Metadata'
-        diagnostics     = 'Metadata'
-    }
-} | ConvertTo-Json
-Invoke-RestMethod -Method Put "$base/runtime/workflows/diagnostics/settings" -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $capture | ConvertTo-Json -Depth 5
-```
-
-The response's `effective` block shows the levels in force; host policy caps every value at bounded snapshots
-(`snapshotLimits`).
-
-### 3. Run the suites
-
-```powershell
-$env:ELSA_API_BASE_URL = 'http://localhost:5096'; $env:ELSA_EXECUTOR_BASE_URL = 'http://localhost:5096/workflows/http'
-$env:ADMIN_USERNAME = $seed.SeedAdminUserName; $env:ADMIN_PASSWORD = $seed.SeedAdminPassword
-$env:CORRELATION_ID = [guid]::NewGuid().ToString('N'); $env:DATE_NOW_ISO_STRING = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$env:JTEST_CONFIG_FILE = "$PWD/global-configuration.elsa4.json"
-jtest run "tests/**/*" "!tests/performance/baseline-dispatch-tests.json" "!tests/branching/implicit-tests.json" "!tests/branching/join-wait-all-active-tests.json" --env-file environments/elsa4.json
-```
-
-A synchronous HTTP workflow answers within the host's `ActivitiesHttp:SyncRequestTimeout` (30 s by default); a run
-that takes longer under load answers 408 or `workflow-response-not-produced` although it completes. Record such a
-result as load, with the instance timings.
+- A definition the converter refuses is expected while [`ledger/dispositions.md`](ledger/dispositions.md) says so. One the
+  host refuses after the converter published it is a conversion defect.
+- The script raises the host's JavaScript input and result limits, because the big-data suite passes 6 MB of JSON.
+- A synchronous HTTP workflow answers within the host's `ActivitiesHttp:SyncRequestTimeout` (30 s by default); a run
+  that takes longer under load answers 408 or `workflow-response-not-produced` although it completes. Record such a
+  result as load, with the instance timings.

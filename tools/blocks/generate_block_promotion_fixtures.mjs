@@ -7,11 +7,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const require = createRequire(resolve(repository, "studio/package.json"));
 const { createServer } = await import(pathToFileURL(require.resolve("vite")).href);
-const client = resolve(repository, "studio/src/essentials/Elsa.Studio.Workflows/Client");
+const client = resolve(repository, "extensions/Workflows/studio/Elsa.Studio.Workflows/Client");
 const server = await createServer({ root: client, configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
 try {
-  const { planBlockPromotion, bindBlockPromotionVersion } = await server.ssrLoadModule(resolve(client, "src/graph-authoring/blockPromotion.ts"));
-  const { context, descriptor, literal } = await server.ssrLoadModule(resolve(client, "src/__tests__/blockPromotionFixtures.ts"));
+  const { planBlockPromotion, bindBlockPromotionVersion } = await server.ssrLoadModule(resolve(client, "src/blocks/blockPromotion.ts"));
+  const { context, descriptor, literal } = await server.ssrLoadModule(resolve(client, "src/blocks/__tests__/blockPromotionFixtures.ts"));
   const { preservesJavaScriptWithAddedVariable } = await server.ssrLoadModule(resolve(repository, "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/variableAdditionPreservation.ts"));
   const cases = [];
   const versions = { sequence: "Elsa.Sequence", flowchart: "Elsa.Flowchart", bpmn: "Elsa.BpmnProcess", write: "Elsa.WriteLine" };

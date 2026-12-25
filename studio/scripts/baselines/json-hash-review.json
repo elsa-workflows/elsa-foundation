@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
-  "rootSignature": "0760fdae2ea6f29a933e0e41dea5a6cf7d60b5f754d0b009d114935cb8e78682",
-  "authoritySignature": "e0c34a20431b71ed70fe49eca5facecb7cd53c1fae7d3c1c2f7a7b56003f9a82",
-  "moduleSignature": "ecb71878399acaf77deb87c35a61021ff8e814489a90d9be864da28fe7966651",
+  "rootSignature": "01d4b0e63e5ba8db7d5a160ce2e660299dfb27513435926408463483afbb18c6",
+  "authoritySignature": "8fe8f0e943a109a885d5bec9e6ef3fe824174f847ec7c5770d5dfaa63597e413",
+  "moduleSignature": "79bece6ac94287fa680c6d7e52907e43eae04286cf99754b709cefd5a3d1d728",
   "owners": [
     {
       "identity": "extensions/Agent/studio/Elsa.Studio.Agent/Client/src/playgroundApi.ts::newIdempotencyKey",
@@ -416,7 +416,7 @@
       "reason": "lowerhex SHA256 of UTF8(canonicalJsonValue(value)); finite JSON.stringify projection plus exact canonicalizer; no prefix.",
       "goldenEvidence": [
         "studio/src/essentials/Elsa.Studio.Hosting/Client/src/__tests__/jsonHashInput.test.ts",
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/sha256.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/__tests__/sha256.test.ts"
       ],
       "sites": [
         {
@@ -540,7 +540,7 @@
       "classification": "shared_sha_implementation",
       "reason": "lowerhex SHA256(utf8(text)); raw text primitive, JSON callers must route through canonical SDK authority.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/sha256.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/__tests__/sha256.test.ts"
       ],
       "sites": [
         {
@@ -552,7 +552,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionForkDialog.tsx::operationIdentity",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionForkDialog.tsx::operationIdentity",
       "classification": "random_identity",
       "reason": "Caller prefix plus UUID/timestamp-random fork/proposal mutation identity.",
       "goldenEvidence": [],
@@ -572,7 +572,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionPublicationReview.tsx::createOperationKey",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionPublicationReview.tsx::createOperationKey",
       "classification": "random_identity",
       "reason": "UUID or activity-publish- plus 16 secure random bytes; refuses unavailable secure source.",
       "goldenEvidence": [],
@@ -604,7 +604,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionTestRunDialog.tsx::dispatch",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionTestRunDialog.tsx::dispatch",
       "classification": "random_identity",
       "reason": "activity-test-run- UUID idempotency identity; activity test inputs are separate.",
       "goldenEvidence": [],
@@ -618,7 +618,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityUpgradeWorkbenchPage.tsx::operationId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/ActivityUpgradeWorkbenchPage.tsx::operationId",
       "classification": "random_identity",
       "reason": "Activity-upgrade UUID/timestamp-random operation idempotency identity.",
       "goldenEvidence": [],
@@ -638,11 +638,11 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/activityUpgradeModel.ts::sha256",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/activityUpgradeModel.ts::sha256",
       "classification": "non_json_identifier_hash",
       "reason": "Only callers derive activity-upgrade-receipt- plus lowerhex SHA256(UTF8(planId+U+001F+lowerhex SHA256(UTF8(idempotencyKey)))); opaque IDs, no JSON.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/activityUpgradeModel.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/__tests__/activityUpgradeModel.test.ts"
       ],
       "sites": [
         {
@@ -678,7 +678,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowOrganization.ts::workflowOperationKey",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowOrganizationApi.ts::workflowOperationKey",
       "classification": "random_identity",
       "reason": "Workflow organization/folder/tag mutation UUID; no metadata digest.",
       "goldenEvidence": [],
@@ -692,7 +692,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/bpmn/bpmnAdapter.ts::createBpmnElementId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/bpmn/bpmnAdapter.ts::createBpmnElementId",
       "classification": "random_identity",
       "reason": "BPMN element type plus eight-character UUID slice; not XML/BPMN content hashing.",
       "goldenEvidence": [],
@@ -706,7 +706,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/bpmn/bpmnAdapter.ts::createBpmnFlowEdge",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/bpmn/bpmnAdapter.ts::createBpmnFlowEdge",
       "classification": "random_identity",
       "reason": "flow- UUID slice allocates BPMN edge ID; source/target are separate fields.",
       "goldenEvidence": [],
@@ -720,7 +720,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/graph-authoring/NativeBlockCommands.tsx::preview",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/blocks/NativeBlockCommands.tsx::preview",
       "classification": "random_identity",
       "reason": "Planned native-block node UUID; version/name/description are separate preview fields.",
       "goldenEvidence": [],
@@ -734,7 +734,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/operatorActions.ts::defaultRandomId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/operations/operatorActions.ts::defaultRandomId",
       "classification": "random_identity",
       "reason": "Operator action UUID or timestamp/random correlation/idempotency identity.",
       "goldenEvidence": [],
@@ -760,7 +760,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/standalone-triggers/api.ts::operationId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/api.ts::operationId",
       "classification": "random_identity",
       "reason": "Standalone-trigger mutation UUID; configuration JSON is not hashed here.",
       "goldenEvidence": [],
@@ -774,7 +774,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/standalone-triggers/json.ts::parseLiteralJson",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/json.ts::parseLiteralJson",
       "classification": "json_serialization_nonce",
       "reason": "Temporary random namespace protects exact JSON number tokens while parsing; nonce is replaced, not a digest.",
       "goldenEvidence": [],
@@ -788,7 +788,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/standalone-triggers/json.ts::serializeTriggerPayload",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/json.ts::serializeTriggerPayload",
       "classification": "json_serialization_nonce",
       "reason": "Temporary random namespace for ExactJsonNumber JSON.stringify markers; removed from final wire text.",
       "goldenEvidence": [],
@@ -802,7 +802,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/switchOutcomePorts.ts::reconcileSwitchOutcomeConnections",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/switchOutcomePorts.ts::reconcileSwitchOutcomeConnections",
       "classification": "random_identity",
       "reason": "Additional split outcome edges get flow- UUID; first connection ID retained; no content hashing.",
       "goldenEvidence": [],
@@ -822,7 +822,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowFolderDeletionDialog.tsx::submit",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/folders/WorkflowFolderDeletionDialog.tsx::submit",
       "classification": "random_identity",
       "reason": "Folder deletion operation UUID; previewRevision is opaque server concurrency authority.",
       "goldenEvidence": [],
@@ -836,7 +836,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTemplatesPage.tsx::WorkflowTemplatesPage",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/WorkflowTemplatesPage.tsx::WorkflowTemplatesPage",
       "classification": "random_identity",
       "reason": "Visible template-list origin generation UUID/timestamp fallback; content revision is separate pageRevision.",
       "goldenEvidence": [],
@@ -856,7 +856,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTestRunControls.tsx::createDeliveryId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/WorkflowTestRunControls.tsx::createDeliveryId",
       "classification": "random_identity",
       "reason": "UUID or 16 random bytes with v4/variant bits encoded as hyphenated lowercase UUID; no JSON preimage.",
       "goldenEvidence": [],
@@ -888,7 +888,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/activityClipboardTab.ts::randomClipboardId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/clipboard/activityClipboardTab.ts::randomClipboardId",
       "classification": "random_identity",
       "reason": "Activity clipboard tab and claim UUID or timestamp/random identity; no content input.",
       "goldenEvidence": [],
@@ -914,7 +914,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/duplicateActivities.ts::allocateActivityNodeId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/clipboard/duplicateActivities.ts::allocateActivityNodeId",
       "classification": "random_identity",
       "reason": "Sanitized activity prefix plus injected/default UUID slice with collision handling.",
       "goldenEvidence": [],
@@ -928,11 +928,11 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorHelpers.ts::createDraftSnapshotId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers.ts::createDraftSnapshotId",
       "classification": "json_routed",
       "reason": "draft.id+'-'+hashJson(draft.state); state behavior projection only, excludes layout/presentation/definitionId/validation errors.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/sha256.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/__tests__/sha256.test.ts"
       ],
       "sites": [
         {
@@ -944,7 +944,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorHelpers.ts::createNodeId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers.ts::createNodeId",
       "classification": "random_identity",
       "reason": "Sanitized catalog activity display name plus UUID slice; no catalog JSON hash.",
       "goldenEvidence": [],
@@ -958,11 +958,11 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorHelpers.ts::getDraftContentRevision",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers.ts::getDraftContentRevision",
       "classification": "json_routed",
       "reason": "'sha256:'+hashJsonText(getDraftSignature(draft)); canonical {state,layout,activityPresentation}, undefined omitted; signature-keyed cache.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/sha256.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/__tests__/sha256.test.ts"
       ],
       "sites": [
         {
@@ -974,11 +974,11 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorHelpers.ts::getDraftRevision",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers.ts::getDraftRevision",
       "classification": "json_routed",
       "reason": "hashJsonText(getDraftSignature(draft)); same canonical state/layout/presentation preimage, lowerhex without prefix.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/sha256.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/__tests__/sha256.test.ts"
       ],
       "sites": [
         {
@@ -990,7 +990,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/httpWorkflowStarter.ts::createHttpStarterState",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/create/httpWorkflowStarter.ts::createHttpStarterState",
       "classification": "random_identity",
       "reason": "Shared UUID suffix allocates linked HTTP endpoint/response starter nodes.",
       "goldenEvidence": [],
@@ -1004,11 +1004,11 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useTestRunRestoration.ts::snapshotDigest",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunRestoration.ts::snapshotDigest",
       "classification": "json_routed",
       "reason": "hashJsonTextAsync(signature), supplied by getDraftSignature(draft); lowerhex retained with authorized Test Run reference.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/testRunRestoration.test.tsx"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/__tests__/testRunRestoration.test.tsx"
       ],
       "sites": [
         {
@@ -1020,7 +1020,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowContextBridge.ts::useWorkflowContextBridge",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/weaver/useWorkflowContextBridge.ts::useWorkflowContextBridge",
       "classification": "random_identity",
       "reason": "Authoring-origin generation UUID/timestamp fallback for lifetime/auth invalidation.",
       "goldenEvidence": [],
@@ -1040,7 +1040,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowInspectionContext.ts::useWorkflowInspectionContext",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/useWorkflowInspectionContext.ts::useWorkflowInspectionContext",
       "classification": "random_identity",
       "reason": "Inspection generation UUID/timestamp fallback scopes stale run/executable/version observations.",
       "goldenEvidence": [],
@@ -1060,7 +1060,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowLibraryWeaver.ts::useWorkflowPageWeaver",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/weaver/useWorkflowLibraryWeaver.ts::useWorkflowPageWeaver",
       "classification": "random_identity",
       "reason": "Workflow library client generation UUID/timestamp fallback; pageRevision handles content separately.",
       "goldenEvidence": [],
@@ -1080,7 +1080,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowNativeBlockCommit.ts::useWorkflowNativeBlockCommit",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/blocks/useWorkflowNativeBlockCommit.ts::useWorkflowNativeBlockCommit",
       "classification": "random_identity",
       "reason": "Pending native-block commit UUID binds promise/event completion to a request.",
       "goldenEvidence": [],
@@ -1094,7 +1094,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowDefinitionBrowseSession.ts::useWorkflowDefinitionBrowseSession",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowDefinitionBrowseSession.ts::useWorkflowDefinitionBrowseSession",
       "classification": "random_identity",
       "reason": "Browser history session UUID separates workflow navigation sessions.",
       "goldenEvidence": [],
@@ -1108,11 +1108,11 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowLibraryWeaver.ts::pageRevision",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/weaver/workflowLibraryWeaver.ts::pageRevision",
       "classification": "json_routed",
       "reason": "'sha256:'+hashJson(body); entire caller-composed visible page/context body; array order/null presence retained.",
       "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/sha256.test.ts"
+        "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/__tests__/sha256.test.ts"
       ],
       "sites": [
         {
@@ -1124,7 +1124,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter.ts::createWorkflowEdge",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter.ts::createWorkflowEdge",
       "classification": "random_identity",
       "reason": "flow-source-target-port plus UUID slice graph-edge identity, not connection JSON hashing.",
       "goldenEvidence": [],
@@ -1138,7 +1138,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflowProperties.ts::generateId",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowProperties.ts::generateId",
       "classification": "random_identity",
       "reason": "General workflow authoring UUID with random fallback; no authored property/value fingerprint.",
       "goldenEvidence": [],
@@ -1164,7 +1164,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflowRunInputs.ts::serializeWorkflowExecutionPayload",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/run-workflow/workflowRunInputs.ts::serializeWorkflowExecutionPayload",
       "classification": "json_serialization_nonce",
       "reason": "Temporary UUID namespace preserves exact JSON numbers when JSON.rawJSON is absent; replaced markers are not retained hashes.",
       "goldenEvidence": [],
@@ -1178,7 +1178,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflowTemplates.ts::deleteWorkflowTemplate",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/workflowTemplates.ts::deleteWorkflowTemplate",
       "classification": "random_identity",
       "reason": "Template deletion operation UUID; server expectedRevision is forwarded unchanged.",
       "goldenEvidence": [],
@@ -1192,7 +1192,7 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflowTemplates.ts::saveWorkflowTemplate",
+      "identity": "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/workflowTemplates.ts::saveWorkflowTemplate",
       "classification": "random_identity",
       "reason": "Template save operation UUID; state is separately canonicalized for wire serialization, not content-hashed here.",
       "goldenEvidence": [],
@@ -1208,5 +1208,5 @@
   ],
   "rootCount": 841,
   "sourceCount": 1634,
-  "goldenSignature": "cb17d642387feddff6b7f72f0314ce07afee8043dbc0e51667d4f7bfc6507874"
+  "goldenSignature": "45bade2d4aa33b0cf48b7be3b2c7225a55aa9a0ef26066d12f945f5abc5e4909"
 }

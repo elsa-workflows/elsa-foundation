@@ -22,6 +22,10 @@
         "writeHttpResponseStatus": "Running"
     },
     "xmlRequestBodyStatusCode": 500,
+    "acceptedStatusCode": "Accepted",
+    "dispatchOutputName": "Result",
+    "workflowOutputValue": "",
+    "bigDataFilePath": "test-files/big-mock-data.json",
     "storedCorrelationHeader": "['Correlation-ID'][0]",
     "aliasChangedArrayLength": 3,
     "aliasChangeWarningCount": 0

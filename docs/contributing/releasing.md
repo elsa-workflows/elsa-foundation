@@ -43,9 +43,11 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
    ([what it does](../../tools/versioning/README.md#release-candidate)), and **Studio Packages** with target `none`,
    which builds Studio at `4.0.0`. Both sign what they built and publish nothing.
 10. Run **Release images** on the branch with those two run ids. It builds the Essentials Server and Studio, and the two
-    Foundation images under them, from those packages, and smokes the pair offline on AMD64 and ARM64. It pushes nothing:
-    its `release-images` artifact holds one multi-platform OCI archive per image, SBOM and provenance included, and
-    `images.json` with each image's repository, tags and digest.
+    Foundation images under them, from those packages. On AMD64 and ARM64 it starts the pair offline, migrates
+    PostgreSQL with the candidate's own `dotnet-elsa`, and runs the trigger, task and form journeys in a browser;
+    screenshots are in the `evidence-*` artifacts. It pushes nothing: its `release-images` artifact holds one
+    multi-platform OCI archive per image, SBOM and provenance included, and `images.json` with each image's repository,
+    tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
     database. A fix means starting again at step 8.
 

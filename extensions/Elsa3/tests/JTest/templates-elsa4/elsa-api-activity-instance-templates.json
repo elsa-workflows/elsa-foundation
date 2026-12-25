@@ -101,6 +101,29 @@
                     },
                     {
                         "type": "for",
+                        "name": "Set Variable and Set Output record their one input as 'value'; Elsa 3 names it Value and OutputValue",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.name == 'value' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload, plain (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.activityState.Value": "{{ $.this.body.payload }}",
+                                    "$.activityState.OutputValue": "{{ $.this.body.payload }}"
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
                         "name": "Read the ActivityOutput values as plain JSON",
                         "items": "{{ $.snapshots[?(@.subject == 'ActivityOutput' && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
@@ -736,6 +759,244 @@
                 ],
                 "output": {
                     "changeWarnings": "{{ $.changeWarnings }}"
+                }
+            },
+            {
+                "name": "elsa-activity-instance-get-journal-items-completed",
+                "description": "Gets the activity's completed executions in the workflow instance. Elsa 4: an Elsa 3 'Completed' journal event is an execution of the node with status Completed.",
+                "params": {
+                    "baseUrl": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Base URL for the Elsa API (note that this is not the same base URL as the Executor API)"
+                    },
+                    "authHeader": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Bearer token authentication header value"
+                    },
+                    "workflowInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "activityId": {
+                        "type": "string",
+                        "required": true
+                    }
+                },
+                "steps": [
+                    {
+                        "type": "wait",
+                        "ms": 1000
+                    },
+                    {
+                        "type": "http",
+                        "name": "Execute endpoint: activity executions (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions?limit=500",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
+                        "assert": [
+                            {
+                                "op": "equals",
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "executions": "{{ $.this.body.items }}",
+                            "$.matched": []
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Executions of the activity",
+                        "items": "{{ $.executions[?((@.execution.executableNodeId == '{{ $.activityId }}' || match(@.execution.executableNodeId, '.*:{{ $.activityId }}')) && @.execution.status == 'Completed')] }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Collect",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.execution.activityExecutionId }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.matched[]": "{{ $.item.execution }}"
+                                }
+                            }
+                        ],
+                        "save": {
+                            "count": "{{ $.this.completedIterationCount }}"
+                        }
+                    }
+                ],
+                "output": {
+                    "journalEntries": "{{ $.matched }}",
+                    "journalEntriesCount": "{{ $.count }}"
+                }
+            },
+            {
+                "name": "elsa-activity-instance-get-count-started",
+                "description": "Returns how many times the activity was started in the workflow instance. Elsa 4: the executions of the node, whatever their status.",
+                "params": {
+                    "baseUrl": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Base URL for the Elsa API (note that this is not the same base URL as the Executor API)"
+                    },
+                    "authHeader": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Bearer token authentication header value"
+                    },
+                    "workflowInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "activityId": {
+                        "type": "string",
+                        "required": true
+                    }
+                },
+                "steps": [
+                    {
+                        "type": "wait",
+                        "ms": 1000
+                    },
+                    {
+                        "type": "http",
+                        "name": "Execute endpoint: activity executions (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions?limit=500",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
+                        "assert": [
+                            {
+                                "op": "equals",
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "executions": "{{ $.this.body.items }}",
+                            "$.matched": []
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Executions of the activity",
+                        "items": "{{ $.executions[?((@.execution.executableNodeId == '{{ $.activityId }}' || match(@.execution.executableNodeId, '.*:{{ $.activityId }}')))] }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Collect",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.execution.activityExecutionId }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.matched[]": "{{ $.item.execution }}"
+                                }
+                            }
+                        ],
+                        "save": {
+                            "count": "{{ $.this.completedIterationCount }}"
+                        }
+                    }
+                ],
+                "output": {
+                    "count": "{{ $.count }}"
+                }
+            },
+            {
+                "name": "elsa-activity-instance-get-count-completed",
+                "description": "Returns how many times the activity completed in the workflow instance. Elsa 4: the executions of the node with status Completed.",
+                "params": {
+                    "baseUrl": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Base URL for the Elsa API (note that this is not the same base URL as the Executor API)"
+                    },
+                    "authHeader": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Bearer token authentication header value"
+                    },
+                    "workflowInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "activityId": {
+                        "type": "string",
+                        "required": true
+                    }
+                },
+                "steps": [
+                    {
+                        "type": "wait",
+                        "ms": 1000
+                    },
+                    {
+                        "type": "http",
+                        "name": "Execute endpoint: activity executions (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions?limit=500",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
+                        "assert": [
+                            {
+                                "op": "equals",
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "executions": "{{ $.this.body.items }}",
+                            "$.matched": []
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Executions of the activity",
+                        "items": "{{ $.executions[?((@.execution.executableNodeId == '{{ $.activityId }}' || match(@.execution.executableNodeId, '.*:{{ $.activityId }}')) && @.execution.status == 'Completed')] }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Collect",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.execution.activityExecutionId }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.matched[]": "{{ $.item.execution }}"
+                                }
+                            }
+                        ],
+                        "save": {
+                            "count": "{{ $.this.completedIterationCount }}"
+                        }
+                    }
+                ],
+                "output": {
+                    "count": "{{ $.count }}"
                 }
             }
         ]
