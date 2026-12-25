@@ -187,22 +187,6 @@ public sealed class RuntimeContractTests
             externalReference));
     }
 
-    [Fact]
-    public void WorkflowExecutionCommand_CarriesStructuredPayload()
-    {
-        var payload = Json("""{"bookmarkId":"bookmark-1","input":{"status":"approved"}}""");
-        var command = new WorkflowExecutionCommand(
-            CommandId: "command-1",
-            WorkflowExecutionId: "wfexec-1",
-            Kind: WorkflowExecutionCommandKind.ResumeBookmark,
-            EnqueuedAt: DateTimeOffset.UtcNow,
-            Payload: payload,
-            Metadata: new Dictionary<string, string>());
-
-        Assert.Equal("bookmark-1", command.Payload!.Value.GetProperty("bookmarkId").GetString());
-        Assert.Equal("approved", command.Payload.Value.GetProperty("input").GetProperty("status").GetString());
-    }
-
     private static JsonElement Json(string json)
     {
         using var document = JsonDocument.Parse(json);

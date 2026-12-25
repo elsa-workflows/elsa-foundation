@@ -35,12 +35,12 @@ table per shell. `Elsa.Workflows.Runtime.Http` fills it from the durable reserva
 
 ## HTTP endpoint behaviour contracts *(Core — `Elsa.Http.Core`)*
 
-The `IHttpEndpointAuthorizationHandler` and `IHttpEndpointFaultHandler` contracts (with `AuthorizeHttpEndpointContext` and `HttpEndpointFaultContext`) live in `Elsa.Http.Core` so the request middleware in `Elsa.Activities.Http` and the default handlers in `Elsa.Workflows.Runtime.Http` share them without a cross-module edge — same placement logic as the `HttpEndpointRouting` routing vocabulary. Default implementations and override points are catalogued in [`Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](../Workflows/Runtime/EXTENSION_POINTS.md).
+The `IHttpEndpointFaultHandler` contract (with `HttpEndpointFaultContext`) lives in `Elsa.Http.Core` so the request edge in `Elsa.Activities.Http` and the default handler in `Elsa.Workflows.Runtime.Http` share it without a cross-module edge — same placement logic as the `HttpEndpointRouting` routing vocabulary. The default implementation and override points are catalogued in [`Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](../Workflows/Runtime/EXTENSION_POINTS.md).
 
 ---
 
 ## Cross-references
 
-- HTTP endpoint behaviour overrides (routes resolver, auth handler, fault handler): [`Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](../Workflows/Runtime/EXTENSION_POINTS.md).
+- HTTP endpoint behaviour overrides (routes resolver, fault handler): [`Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](../Workflows/Runtime/EXTENSION_POINTS.md).
 - Repo-wide index: [`../../../../EXTENSION_POINTS.md`](../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.1 + §2.22.1.

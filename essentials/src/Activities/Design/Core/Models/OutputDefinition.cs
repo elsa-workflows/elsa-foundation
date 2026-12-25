@@ -5,9 +5,8 @@ using Elsa.Primitives.Models;
 namespace Elsa.Activities.Design.Core.Models;
 
 /// <summary>
-/// Design-time canvas description of an activity output. Standalone sealed record by design
-/// — duplicates the structural shape of <see cref="ArgumentDefinition"/> rather than inheriting,
-/// keeping the output signature clear and decoupled.
+/// Design-time canvas description of an activity output. It repeats most of <see cref="InputDefinition"/> instead of sharing a
+/// base type, so that the output signature stays clear on its own.
 /// </summary>
 /// <remarks>
 /// <see cref="PropertyInfo"/> and <see cref="UISpecifications"/> are opaque, Studio-authored UI metadata

@@ -151,20 +151,6 @@ public sealed record ActivityDefinitionForkOrigin(
     string VersionId,
     string Version);
 
-public sealed record ReusableActivityDefinition(
-    string DefinitionId,
-    string ActivityTypeKey,
-    string? TenantId,
-    string Category,
-    string DisplayName,
-    string? Description,
-    ActivityContentAuthority ContentAuthority,
-    ActivityDefinitionForkOrigin? ForkedFrom,
-    string? HeadVersionId,
-    string? RecommendedVersionId,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
-
 public sealed record ActivityInputDefault(string Syntax, JsonElement Value);
 
 public sealed record ActivityInputContract(
@@ -268,22 +254,6 @@ public sealed record ActivityDefinitionDraftState(
     IReadOnlyDictionary<string, string> Options);
 
 public sealed record ActivityLayoutRecord(string NodeId, JsonElement Data);
-
-public sealed record ReusableActivityDraft(
-    string DraftId,
-    string DefinitionId,
-    string? TenantId,
-    long Revision,
-    string? SourceVersionId,
-    ActivityDefinitionDraftStatus Status,
-    ActivityDefinitionDraftState State,
-    IReadOnlyList<ActivityLayoutRecord> Layout,
-    ActivityDraftValidation? Validation,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
-{
-    public IReadOnlyList<ActivityNodePresentationRecord> ActivityPresentation { get; init; } = [];
-}
 
 public sealed record ActivityDiagnosticSubject(
     string Kind,

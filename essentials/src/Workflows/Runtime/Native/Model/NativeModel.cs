@@ -177,6 +177,12 @@ public class NativeExecutionOptions
         PrepareChildStart { get; init; }
 
     /// <summary>
+    /// Applies the activation strategy of a workflow that another workflow started, before its first step: the workflow, its
+    /// correlation id and its run. A fault ends the run. The turn can run again, so the host must accept the same run twice.
+    /// </summary>
+    internal Func<Workflow, string?, Contract.ActorRef, CancellationToken, ValueTask<ActivityFault?>>? ActivateChild { get; init; }
+
+    /// <summary>
     /// The workflow for an id the registry does not hold, which the host loads (null when it has none). A publishing host's
     /// registry holds, after a restart, the versions its slots serve, and an instance started on an earlier version still runs
     /// that version: the host loads it from its artifacts. Also consulted when a cached workflow differs from a turn or
@@ -359,13 +365,28 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             mismatchEnded = EndOnSavedStateMismatch(mismatched);
         }
         else await RestoreStoredValuesAsync();
+        // Every other start applies the activation strategy before the run exists. A parent commits its child's start together with its own
+        // turn, which must not fail because of the child.
+        var startsAsChild = !_s.Started && turn.Items.Any(message => message is { Kind: Contract.Kinds.Start, Sender: not null });
         foreach (var message in turn.Items)
             if (!mismatchEnded || message.Kind == NativeRetry.Kind) Accept(message);
-        if (mismatchEnded) return;
+        if (mismatchEnded || startsAsChild && await EndOnRefusedActivationAsync()) return;
         FaultNotStartedOver();
         if (_retryAccepted) ContinueBurst();
         else await DrainAsync();
         FinishSignals();
+    }
+
+    private async ValueTask<bool> EndOnRefusedActivationAsync()
+    {
+        if (_status != Contract.ActorStatus.Running || _wf.ActivationStrategy is null || turn.TestScopeId is not null || options.ActivateChild is not { } activate ||
+            await activate(_wf, _s.CorrelationId, turn.Actor, cancellationToken) is not { } fault) return false;
+        // The run's incident names the root activity, which did not start.
+        var root = FrameOf(_s.Agenda.Single())!;
+        turn.RecordFrameOutcome(NativeJournalKind.Faulted, root);
+        turn.RecordIncident(root, fault, open: false);
+        End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
+        return true;
     }
 
     // ---- messages in -------------------------------------------------------------------------------------------------
@@ -800,13 +821,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     /// <summary>
-    /// What a frame records as its activity type: the CLR type's full name, and for an installed activity the activity it
-    /// runs. Moving a built-in activity to another namespace, or mapping its catalog alias to another type, therefore ends
-    /// the in-flight frames of that node; acceptable before the first stable release (ADR 0101 decision 4).
+    /// What a frame records as its activity type: the name of the engine's node type, and for an installed activity its
+    /// key as well. Renaming a node type or changing an activity's key therefore ends the in-flight frames of that node;
+    /// moving a type to another namespace does not.
     /// </summary>
     internal static string TypeKey(Node node) => node.Hosted is { } hosted
-        ? node.Type.FullName + ":" + hosted.Activity
-        : node.Type.FullName!;
+        ? node.Type.Name + ":" + hosted.Activity
+        : node.Type.Name;
 
     private bool EndOnSavedStateMismatch(Frame frame)
     {

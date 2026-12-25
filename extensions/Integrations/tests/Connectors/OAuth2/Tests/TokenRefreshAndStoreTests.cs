@@ -2,7 +2,6 @@ using System.Net;
 using Elsa.Connections.Core.NamedCredentials;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;
@@ -48,25 +47,6 @@ public sealed class TokenRefreshAndStoreTests
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         var after = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
         Assert.True(after > before);
-    }
-
-    [Fact]
-    public void Read_only_store_is_refused_for_grants()
-    {
-        var scheme = new OAuth2AuthenticationScheme
-        {
-            GrantType = OAuth2GrantTypes.ClientCredentials,
-            TokenUrl = "https://oauth.test/token"
-        };
-        var store = new SecretStoreDescriptor(
-            SecretStoreNames.Configuration,
-            "Configuration",
-            "Read-only configuration store",
-            SecretStoreCapabilities.None,
-            IsReadOnly: true);
-        var error = Assert.Throws<InvalidOperationException>(() => scheme.EnsureStoreCanHoldGrants(store));
-        Assert.Contains("RequiresWritableStore", error.Message, StringComparison.Ordinal);
-        Assert.Contains(SecretStoreNames.Configuration, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

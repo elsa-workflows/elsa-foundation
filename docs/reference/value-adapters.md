@@ -157,3 +157,7 @@ this page adds no second rule. `DateOnly` and `TimeOnly` are stored as ISO 8601 
 Liquid reads JSON numbers as decimals and does not narrow them, so it needs no precision policy. It renders text: a
 template's result is a string. A member that only a .NET object would have renders empty; no .NET member is
 reachable.
+
+A template can use the filters of Fluid, the Liquid library, and `base64` and `keys` as in Elsa 3. `base64` encodes a
+list or an object as JSON and any other value as the template renders it, so a Boolean is `true` where Elsa 3 encoded `True`. The time filters `date`, `format_date` and `time_zone` are refused, and so is a
+filter that does not exist.

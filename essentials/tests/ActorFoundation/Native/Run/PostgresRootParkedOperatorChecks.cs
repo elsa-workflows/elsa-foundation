@@ -142,7 +142,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(!probe.Saw(late, "ordinary"), "the shipped profile keeps the now-due input as an arrival");
         }
         Check(await main.TerminateAsync(late, "terminate-late", parkLate), "a Terminate with the root's Park selection is admitted");
-        var inbox = (await main.Cold.ReadRootInboxAsync(tenant.Tenant, late.Id, 0, "", 10, stop)).Rows;
+        var inbox = (await main.Cold.ReadRootInboxAsync(tenant.Tenant, late.Id, 0, 10, stop)).Rows;
         Check(inbox is [{ Id: "withheld" } first, { Id: "fail-late", KeptBy: ParkKeepReason.Consumed }, { Id: "terminate-late", KeptBy: null }] &&
             first.KeptBy == ParkKeepReason.Arrived,
             "inspection lists the ordinary input, the kept fault input and the pending Terminate in FIFO order");
@@ -2313,7 +2313,7 @@ internal static class PostgresRootParkedOperatorChecks
                         {reply}, 0, 0, 0, false)
                     """);
             }
-            var pending = (await set.Cold.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, "", 10, stop)).Rows;
+            var pending = (await set.Cold.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows;
             Check(pending.Where(row => row.Kind == Kinds.Terminate).Select(row => row.Id)
                     .SequenceEqual(new[] { "stale-terminate", "stale-terminate-delete" }),
                 "the composed inbox projects both durable Park-selected command envelopes before settlement");
@@ -2503,7 +2503,7 @@ internal static class PostgresRootParkedOperatorChecks
                 SELECT -6, 'job/' || b."Actor" || '/0', b."Partition", b."Actor", 'kernel.job', 0, 0, 0, 0, false, 1
                 FROM "elsa_engine_root" b WHERE b."Reference" = {root.Id}
                 """, stop) >= 3, "the jobs fixture parks the root, keeps its first input and adds a job row");
-            Check((await store.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, "", 10, stop)).Rows is
+            Check((await store.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows is
                     [{ Id: "kept", KeptBy: ParkKeepReason.Consumed }, { Id: "pending", KeptBy: null }],
                 "inspection of the Park and jobs set lists the kept and the pending input and no job row");
         }

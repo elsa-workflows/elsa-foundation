@@ -85,7 +85,7 @@ public sealed class KernelEventRelayShutdownTests
 
     private static KernelEventPublicationRelay Relay(IServiceScopeFactory scopes) =>
         new(scopes, new(new PersistenceScope(PersistenceScope.DefaultValue), PersistenceScope.DefaultValue),
-            ContractScopes.Bind(PersistenceScope.DefaultValue), new(),
+            ContractScopes.Bind(PersistenceScope.DefaultValue), new(), new([]),
             () => throw new XunitException("An interrupted relay must not bind event admission."),
             TimeProvider.System, NullLogger<KernelEventPublicationRelay>.Instance);
 

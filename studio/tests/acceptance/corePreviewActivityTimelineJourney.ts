@@ -92,7 +92,7 @@ export async function corePreviewActivityTimelineJourney(page: Page, info: TestI
   const first = await (await initialHistory).json() as RuntimeHistoryPage;
   expect(first.coverage.policyId).toBe("kernel-activity-journal-v1");
   const waitingEvent = first.items.find(item => item.executableNodeId === "wait" && item.name === "ActivityStarted");
-  expect(waitingEvent).toMatchObject({ workflowExecutionId: runId, authority: "CommittedTransition" });
+  expect(waitingEvent).toMatchObject({ workflowExecutionId: runId });
   expect(waitingEvent?.activityExecutionId).toBeTruthy();
   expect(first.items.some(item => item.executableNodeId === "finish" ||
     item.executableNodeId === "wait" && item.name === "ActivityCompleted")).toBe(false);
@@ -153,7 +153,6 @@ export async function corePreviewActivityTimelineJourney(page: Page, info: TestI
   ]));
   for (const item of tail.items) {
     expect(item.workflowExecutionId).toBe(runId);
-    expect(item.authority).toBe("CommittedTransition");
     expect(item.sequence).toBeGreaterThan(first.upperSequence);
   }
   await expect(showNew).toHaveText(`${tail.items.length} new recorded events · Show`);

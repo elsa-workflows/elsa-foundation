@@ -182,9 +182,10 @@ for (const theme of ["light", "dark"]) {
     await page.route("**/authoring/capabilities", route => route.fulfill({ json: { capabilities: [] } }));
     await page.goto("/backendConnections.html");
     const row = page.getByRole("table", { name: "Backends", exact: true }).locator("[data-studio-row-interactive]").first();
+    const name = await row.locator("td").first().innerText();
     await feedback(page, row, undefined, info);
     await row.press("Space");
-    await expect(page.locator(".studio-detail-page")).toBeVisible();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   });
 
   test(`trace rows preserve selection and table semantics in ${theme}`, async ({ page }, info) => {

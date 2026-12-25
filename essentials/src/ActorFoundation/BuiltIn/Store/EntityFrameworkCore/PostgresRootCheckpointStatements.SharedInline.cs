@@ -65,7 +65,7 @@ internal sealed partial class PostgresRootCheckpointStatements
             WITH wanted AS MATERIALIZED ({{journal}})
             INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
                 "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
-            SELECT w.partition, w.position, w.actor, 1, w.journal, 1, w.count, w.bytes, {{EfStore.PostgresJournalClock}} FROM wanted w
+            SELECT w.partition, w.position, w.actor, 1, w.journal, 1, w.count, w.bytes, {{EfStore.RootClockMilliseconds}} FROM wanted w
             JOIN "elsa_engine_root" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
             ORDER BY w.partition, w.position
             """,

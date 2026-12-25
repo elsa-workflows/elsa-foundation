@@ -39,12 +39,9 @@ public sealed partial class EfStore
     internal async Task<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference, string activityExecution,
         CancellationToken token)
     {
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginReadAsync(db, token);
-        await using var engine = dialect.Open(db);
-        var now = await dialect.ReadTimeAsync(db, token);
-        return await engine.Set<RecordedValueEntity>()
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var now = snapshot.Now;
+        return await snapshot.Engine.Set<RecordedValueEntity>()
             .Where(row => row.Tenant == tenant && row.Reference == reference && row.ActivityExecution == activityExecution)
             .OrderBy(row => row.Revision).ThenBy(row => row.Ordinal)
             .Select(row => new ActorRecordedValue(row.Revision, row.Ordinal, (ActorRecordedValueKind)row.Kind, row.Key, activityExecution, row.RecordedAt,

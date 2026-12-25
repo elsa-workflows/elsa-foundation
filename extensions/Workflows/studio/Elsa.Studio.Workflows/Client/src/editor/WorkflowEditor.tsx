@@ -14,13 +14,13 @@ import type { BlockPromotionHost } from "../blocks/BlockPromotionDialog";
 import { workflowPromotionState } from "../blocks/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../blocks/nativeBlockValidationApi";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
-import { type StudioBackendSession, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { StudioDialog, StudioDialogFooter, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Boxes, Code2, Download, History, LogIn, LogOut, ListTree, Variable, Package, PackageOpen, Play, Plus, SlidersHorizontal, Sparkles, Upload, Workflow as WorkflowIcon } from "lucide-react";
-import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution, type StudioWorkflowRunRelatedLinkContribution } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
   collectActivityNodeIds,
@@ -176,7 +176,6 @@ import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
 
 export function WorkflowEditor({
   context,
-  backendSession,
   definitionId,
   requestedPanel,
   documentAdapter,
@@ -184,7 +183,6 @@ export function WorkflowEditor({
   weaver,
   propertyEditors,
   expressionEditors,
-  runRelatedLinks = [],
   expressionTooling,
   expressionToolingIdentity,
   clipboardScope = expressionToolingIdentity,
@@ -197,7 +195,6 @@ export function WorkflowEditor({
   onBack
 }: {
   context: StudioEndpointContext;
-  backendSession?: StudioBackendSession;
   definitionId: string;
   requestedPanel?: "artifacts" | null;
   documentAdapter?: WorkflowEditorDocumentAdapter;
@@ -205,7 +202,6 @@ export function WorkflowEditor({
   weaver?: WorkflowWeaverController;
   propertyEditors: StudioActivityPropertyEditorContribution[];
   expressionEditors: StudioExpressionEditorContribution[];
-  runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   expressionTooling?: StudioExpressionToolingClient;
   expressionToolingIdentity?: ExpressionToolingCacheIdentity;
   /** The backend and principal whose activity copy record this editor uses; defaults to the expression tooling identity. */
@@ -1435,7 +1431,7 @@ export function WorkflowEditor({
           tabs={[{ id: "configuration", title: "Configuration" }, { id: "run-data", title: "Run data" }]} /></div> : null}
         {inspectorView === "run-data" && runDataOffered ? <div className="wf-inspector-tab-panel">
           <React.Suspense fallback={<p role="status">Loading activity inspection…</p>}>
-            <AttachedRunActivityInspector observationRevision={observation.revision} backendSession={backendSession} runRelatedLinks={runRelatedLinks} context={context} canvas={runCanvas} selection={runSelection} activityId={inspectedNode?.nodeId ?? null}
+            <AttachedRunActivityInspector observationRevision={observation.revision} context={context} canvas={runCanvas} selection={runSelection} activityId={inspectedNode?.nodeId ?? null}
               ownerId={scopeOwner?.nodeId ?? null} catalog={catalog} expressionEditors={expressionEditors} onEnter={execution => {
                 const root = draft.state.rootActivity;
                 const node = root ? findActivityNode(root, execution.authoredActivityId, catalogByVersion) : null;

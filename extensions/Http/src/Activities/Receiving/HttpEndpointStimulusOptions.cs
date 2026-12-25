@@ -29,6 +29,8 @@ public sealed record HttpEndpointStimulusOptions(
     /// <summary>The upload limits (spec 1247), never null.</summary>
     public HttpEndpointUploadLimits UploadLimits => Upload ?? HttpEndpointUploadLimits.None;
 
+    internal HttpEndpointProtection? Protection => HttpEndpointProtection.Of(Authorize, Policy);
+
     /// <summary>An options value with every option at its compatibility default.</summary>
     public static readonly HttpEndpointStimulusOptions None = new();
 

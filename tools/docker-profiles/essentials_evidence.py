@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Exercise a loaded Essentials Server and Studio pair in a browser: the standalone triggers, then Tasks and Forms.
+"""Exercise a loaded Essentials Server and Studio pair in a browser: the standalone triggers in Development on SQLite,
+then Tasks and Forms in Production on PostgreSQL, from the Compose file that docs/try-a-preview.md gives a customer.
 
 Run smoke.py on both images first. It checks their pinned packages and that they start offline from an empty cache.
 """
@@ -7,6 +8,7 @@ Run smoke.py on both images first. It checks their pinned packages and that they
 import argparse
 from contextlib import ExitStack, contextmanager
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -17,20 +19,50 @@ from urllib.parse import quote, urlencode
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
+from core_pair_signin import disposable_signing_key
 from profile_acceptance import actor_activity_completions, publish_and_execute
+from plan_core_pair import ROOT, SERVER
 from smoke import (
     LOGIN_PATH, COOKIE_DIRECTORY, SHELL_FEATURES, WRITE_LINE, WRITE_LINE_NODE,
     docker, prepare_cookie_header, profile_activity, read_image_file, read_json, request, submit_lean_sequence, wait_ready,
 )
 
 
+SUBNET = "172.30.58.0/24"
 SERVER_ADDRESS = "172.30.58.2"
 STUDIO_ADDRESS = "172.30.58.3"
+DATABASE_ADDRESS = "172.30.58.4"
 SERVER_URL = "http://127.0.0.1:13000"
 STUDIO_URL = "http://127.0.0.1:14000"
 STUDIO_PROFILE = "/studio-profile"
 TRIGGERS = "/runtime/standalone-triggers"
 PUBLISH_EVENT = "Elsa.PublishEvent"
+COMPOSE_FILE = ROOT / SERVER / "essentials/docker-compose.yml"
+# The browser reaches the pair as it does in running_pair: through its own loopback relays, on an internal network.
+COMPOSE_OVERRIDE = f"""\
+services:
+  postgres:
+    networks: {{default: {{ipv4_address: {DATABASE_ADDRESS}}}}}
+  server:
+    image: ${{SERVER_IMAGE}}
+    pull_policy: never
+    ports: !reset []
+    networks: {{default: {{ipv4_address: {SERVER_ADDRESS}}}}}
+    environment:
+      Cors__AllowedOrigins__0: {STUDIO_URL}
+      {SHELL_FEATURES}FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__4: {STUDIO_URL}
+  studio:
+    image: ${{STUDIO_IMAGE}}
+    pull_policy: never
+    ports: !reset []
+    networks: {{default: {{ipv4_address: {STUDIO_ADDRESS}}}}}
+    environment:
+      Studio__BackendBaseUrl: {SERVER_URL}
+networks:
+  default:
+    internal: true
+    ipam: {{config: [{{subnet: {SUBNET}}}]}}
+"""
 BROWSER_PROOFS = Path(__file__).resolve().parents[1] / "contributor-pair-proof"
 
 
@@ -148,15 +180,19 @@ def prove_trigger(container, kind, configuration, marker):
             "artifactId": publication["artifactId"], "output": marker, "producer": producer}
 
 
+def studio_modules(studio):
+    lock = json.loads(read_image_file(studio, f"{STUDIO_PROFILE}/nuplane.lock.json"))
+    return sorted([entry["id"] for entry in lock["packages"]] + ["Elsa.Studio.Backends", "Elsa.Studio.FeatureManagement"])
+
+
 @contextmanager
 def running_pair(server, studio):
     """Start a fresh pair on an internal network and yield the Server container and its admin password."""
-    lock = json.loads(read_image_file(studio, f"{STUDIO_PROFILE}/nuplane.lock.json"))
-    modules = sorted([entry["id"] for entry in lock["packages"]] + ["Elsa.Studio.Backends", "Elsa.Studio.FeatureManagement"])
+    modules = studio_modules(studio)
     password = f"Essentials1!{secrets.token_hex(16)}"
     with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
         network = f"essentials-proof-{uuid4().hex[:12]}"
-        docker("network", "create", "--internal", "--subnet", "172.30.58.0/24", network)
+        docker("network", "create", "--internal", "--subnet", SUBNET, network)
         stack.callback(cleanup, "network", "rm", network)
         directory = Path(temporary)
         container, started = start_container(stack, network, SERVER_ADDRESS, "essentials-server", server, {
@@ -172,6 +208,36 @@ def running_pair(server, studio):
         }, directory)
         wait_for_studio(modules, started)
         yield container, password
+
+
+@contextmanager
+def running_compose(server, studio):
+    """Start the customer's Compose file with these images and yield the Server container and its admin password."""
+    modules = studio_modules(studio)
+    project = f"essentials-proof-{uuid4().hex[:12]}"
+    settings = {"ELSA_VERSION": "local", "SERVER_IMAGE": server, "STUDIO_IMAGE": studio,
+                "ADMIN_PASSWORD": f"Essentials1!{secrets.token_hex(16)}",
+                "TOKEN_SIGNING_KEY": disposable_signing_key()}
+    settings |= {name: secrets.token_hex(32) for name in (
+        "POSTGRES_PASSWORD", "CONTINUATION_SIGNING_KEY", "SECRETS_ENCRYPTION_KEY", "MODULE_MANAGEMENT_KEY")}
+    with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+        override = Path(temporary) / "override.yml"
+        override.write_text(COMPOSE_OVERRIDE, encoding="utf-8")
+
+        def compose(*args):
+            subprocess.run(["docker", "compose", "--project-name", project, "--file", COMPOSE_FILE, "--file", override, *args],
+                           env=os.environ | settings, check=True, timeout=400)
+
+        stack.callback(compose, "down", "--volumes")
+        try:
+            compose("up", "--detach", "--wait")
+            container = docker("ps", "--quiet", "--filter", f"label=com.docker.compose.project={project}",
+                               "--filter", "label=com.docker.compose.service=server")
+            wait_for_studio(modules, time.monotonic())
+            yield container, settings["ADMIN_PASSWORD"]
+        except Exception:
+            compose("logs", "--tail", "100")
+            raise
 
 
 def run_browser(proof, output, facts, timeout):
@@ -216,10 +282,11 @@ def main():
     parser.add_argument("studio", help="the loaded elsa-studio image")
     parser.add_argument("output", type=Path, help="new directory for receipts and screenshots")
     args = parser.parse_args()
-    for name, prove in (("triggers", prove_triggers), ("tasks-forms", prove_tasks_and_forms)):
+    for name, running, prove in (("triggers", running_pair, prove_triggers),
+                                 ("tasks-forms", running_compose, prove_tasks_and_forms)):
         output = args.output.resolve() / name
         output.mkdir(parents=True)
-        with running_pair(args.server, args.studio) as (container, password):
+        with running(args.server, args.studio) as (container, password):
             prove(container, password, output)
         print(f"Passed: {name}", flush=True)
 

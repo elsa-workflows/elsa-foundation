@@ -27,6 +27,22 @@ public sealed class HttpEndpointConformanceTests
         Assert.Null(completed.Waits);
     });
 
+    [Theory]
+    [InlineData(true, null, "http:GET[]=orders/7")]
+    [InlineData(true, "clerks", "http:GET[clerks]=orders/7")]
+    [InlineData(false, "clerks", "http:GET[clerks]=orders/7")]
+    public Task A_protected_endpoint_waits_on_a_key_that_an_open_route_does_not_reach(bool authorize, string? policy, string key) =>
+        Check(async run =>
+        {
+            var wait = Assert.IsType<Wait.Event>(Assert.Single((await run.ExecuteAsync(Context)).Waits!));
+            Assert.Equal(key, wait.Key);
+        }, endpoint =>
+        {
+            endpoint.SupportedMethods = ["GET"];
+            endpoint.Authorize = authorize;
+            endpoint.Policy = policy;
+        });
+
     [Fact]
     public Task Endpoint_refuses_an_invalid_request_on_resume() => Check(async run =>
     {
@@ -45,7 +61,7 @@ public sealed class HttpEndpointConformanceTests
         Assert.Null(run.State);
     });
 
-    private static Task Check(Func<ActivityScenarioRun<HttpEndpoint>, Task> scenario) =>
+    private static Task Check(Func<ActivityScenarioRun<HttpEndpoint>, Task> scenario, Action<HttpEndpoint>? configure = null) =>
         ActivityConformance.Check(new ActivityScenario<HttpEndpoint>(
             () => new HttpEndpoint(), scenario, (activity, _) =>
             {
@@ -53,5 +69,6 @@ public sealed class HttpEndpointConformanceTests
                 activity.CanStartWorkflow = false;
                 activity.RouteValues = new Dictionary<string, string> { ["id"] = "7" };
                 activity.SupportedMethods = ["GET", "POST"];
+                configure?.Invoke(activity);
             }));
 }

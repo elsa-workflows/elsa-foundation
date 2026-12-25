@@ -87,7 +87,7 @@ internal static partial class SqliteHostLifetimeChecks
             var outstanding = CallAsync(withJob, "outstanding", Contract.Kinds.Terminate, (await ReadAsync(withJob)).Selection!);
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
-            var observation = new ParkReadObservation("octet_length(");
+            var observation = new QueryPlanObservation("octet_length(");
             var probe = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
             await probe.PrepareOwnerAsync(token);
             probe.BindSqliteWorkerNode();

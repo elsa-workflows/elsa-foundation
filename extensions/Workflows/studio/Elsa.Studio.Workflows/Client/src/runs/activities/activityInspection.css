@@ -266,11 +266,6 @@
   justify-content: flex-start;
 }
 
-.wf-activity-overview-status .wf-status-badge {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .wf-activity-summary-grid,
 .wf-activity-detail-list {
   margin: 0;
@@ -430,12 +425,6 @@
 .wf-activity-copy-line:hover .wf-copy-button,
 .wf-activity-overview-status:hover .wf-copy-button {
   opacity: 1;
-}
-
-.wf-activity-overview > .wf-activity-compensates {
-  margin: 0;
-  border-top: 1px solid var(--studio-border);
-  padding: var(--studio-space-2) var(--studio-space-3);
 }
 
 .wf-activity-overview > .wf-copy-status {

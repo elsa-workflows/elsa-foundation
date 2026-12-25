@@ -77,7 +77,7 @@ The guard also pins these semantic roles separately:
 | Member or contract | Role |
 |---|---|
 | `ArgumentValue.Value`, `ActivityArgumentValue.Value` | Carried literal/default data, held as JSON; CLR producers explicitly apply their scoped conversion contract. |
-| `ValueEnvelope.InlineValue`, `WorkflowExecutionCommand.Payload` | Carried runtime data, held as JSON. Envelope admission and null/missing policies remain S-2-owned. |
+| `ValueEnvelope.InlineValue` | Carried runtime data, held as JSON. Envelope admission and null/missing policies remain S-2-owned. |
 | `ScriptBodyWriteSet.WorkflowState`, `ScriptWorkflowStateEffects` | Parser-produced capability/effect flags and authored output names; this analysis projection contains no assigned values. |
 | `ActivityExecutionInspectionView.WorkflowStateEffects` / `.WorkflowStateEffectReceipts`, `ActivityExecutionInspectionSummaryView.WorkflowStateEffects` / `.WorkflowStateEffectReceipts`, `StepWorkflowStateEffectReceipt` | Accepted-effect kinds and value-free evaluation attribution: engine attempt/time, transition and known kinds. Nested arbitrary data is not admitted by this classification. |
 | `WorkflowInstanceSummaryView.InstanceName` | Owned instance identity scalar, disclosed under the same sensitive-value permission as correlation identity. |

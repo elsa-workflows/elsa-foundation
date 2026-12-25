@@ -92,6 +92,10 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         string issuance, CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.ConfirmChildBirthAsync(InstalledPath, scope, child, issuance, cancellationToken);
 
+    internal async Task<Contract.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, Contract.ActorRef actor, string exclusiveKey,
+        CancellationToken token) =>
+        await requests.Value.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
+
     /// <summary>Opens durable ingress and held requests routed to this foundation's owner.</summary>
     public Task<Contract.IIngress> OpenIngressAsync(CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(InstalledPath, actorType, requests.Value, cancellationToken);

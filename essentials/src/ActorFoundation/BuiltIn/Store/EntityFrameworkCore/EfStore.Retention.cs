@@ -11,11 +11,8 @@ public sealed partial class EfStore
     {
         ArgumentNullException.ThrowIfNull(scope);
         RequireRetainedType(actorType);
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginReadAsync(db, token);
-        await using var engine = dialect.Open(db);
-        return (await new RetentionPolicyStore(db, engine, scope.Tenant, actorType).ReadAsync(token)).Policy;
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return (await new RetentionPolicyStore(snapshot.Db, snapshot.Engine, scope.Tenant, actorType).ReadAsync(token)).Policy;
     }
 
     internal async Task<ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(BoundScope scope, string actorType,

@@ -54,6 +54,12 @@ public interface IEngineStore
     Task<int> PrunePreparedStartsAsync(BoundScope scope, CancellationToken token);
     ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(BoundScope scope, ActorRef actor, string issuance, CancellationToken token);
 
+    /// <summary>
+    /// Takes <paramref name="exclusiveKey"/> (<see cref="StartSpec.ExclusiveKey"/>) for an actor that was started without it. Returns the
+    /// active actor that holds the key, or null when <paramref name="actor"/> holds it now. The same actor can ask again.
+    /// </summary>
+    Task<ActorRef?> ClaimExclusiveKeyAsync(BoundScope scope, ActorRef actor, string exclusiveKey, CancellationToken token);
+
     IEventStartAdmissions BindEventStarts(BoundScope scope);
     IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope);
 

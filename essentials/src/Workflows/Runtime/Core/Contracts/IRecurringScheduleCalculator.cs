@@ -5,9 +5,9 @@ namespace Elsa.Workflows.Runtime.Scheduling;
 
 /// <summary>
 /// Computes the next occurrence of a <see cref="RecurringTriggerSchedule"/> from its recurrence spec.
-/// This is the one place that understands the two <see cref="RecurringScheduleKind"/>s — the schedule indexer
-/// uses it to seed the initial <see cref="RecurringTriggerSchedule.NextOccurrence"/> at publish time, and the
-/// recurring-trigger pump uses it to advance the cursor after a fire.
+/// This is the one place that understands the two <see cref="RecurringScheduleKind"/>s: the scheduling trigger
+/// index asks it for the first occurrence when a workflow is published, and the recurring-trigger pump advances the
+/// schedule with it after a fire.
 /// </summary>
 /// <remarks>
 /// <para>

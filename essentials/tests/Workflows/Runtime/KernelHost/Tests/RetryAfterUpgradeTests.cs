@@ -25,7 +25,7 @@ public sealed class RetryAfterUpgradeTests
           "Next": 3,
           "Frames": {
             "f1": {
-              "ActivityType": "Kernel.Native.HostedComposite:Tests.RetryableItems",
+              "ActivityType": "HostedComposite:Tests.RetryableItems",
               "Id": "f1",
               "Node": "items",
               "Parent": null,
@@ -36,7 +36,7 @@ public sealed class RetryAfterUpgradeTests
             },
             "f2": {
               "SelectiveRetry": true,
-              "ActivityType": "Kernel.Native.RegisteredLeaf:Tests.ImportOrder",
+              "ActivityType": "RegisteredLeaf:Tests.ImportOrder",
               "Intervention": {
                 "Id": "i3",
                 "Fault": {"Code": "item.failed", "Message": "Repair this item."},
@@ -60,7 +60,7 @@ public sealed class RetryAfterUpgradeTests
                 "nodes": [
                   {
                     "Id": "item",
-                    "Type": "Kernel.Native.RegisteredLeaf",
+                    "Type": "RegisteredLeaf",
                     "Slot": "Items",
                     "Background": false,
                     "Children": [],
@@ -76,7 +76,7 @@ public sealed class RetryAfterUpgradeTests
                   },
                   {
                     "Id": "items",
-                    "Type": "Kernel.Native.HostedComposite",
+                    "Type": "HostedComposite",
                     "Slot": null,
                     "Background": false,
                     "Children": ["item"],
@@ -137,6 +137,24 @@ public sealed class RetryAfterUpgradeTests
         run = await run.ResumeAsync(Open());
 
         Assert.Equal(Contract.ActorStatus.Finished, run.Status);
+    }
+
+    /// <summary>
+    /// A saved run names the engine's node types and the kinds of binding by these names, and compares them when it continues.
+    /// After 4.0, renaming one ends the runs that are in flight.
+    /// </summary>
+    [Fact]
+    public void The_type_names_in_a_saved_run_are_fixed()
+    {
+        string[] Names(Type kind) => new[] { typeof(ActivityBase).Assembly, typeof(Finish).Assembly }
+            .SelectMany(assembly => assembly.GetTypes()).Where(type => !type.IsAbstract && type.IsAssignableTo(kind))
+            .Select(type => type.Name).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["Finish", "GraphActivity", "HostedComposite", "SetCorrelationId", "SetInstanceName", "SetOutput", "SetVariable"],
+            Names(typeof(ActivityBase)));
+        Assert.Equal("RegisteredLeaf", typeof(RegisteredLeaf).Name);
+        Assert.Equal(["ConvertedBinding", "ExpressionBinding", "HostExpressionBinding", "InstanceBinding", "LiteralBinding", "ResultBinding",
+            "SegmentedResultBinding", "VariableBinding"], Names(typeof(Binding)));
     }
 
     // The workflow was published with 1.0.0. The upgrade brought 1.1.0, which gained an outcome.

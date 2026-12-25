@@ -27,7 +27,7 @@ internal sealed class PostgresJournalStatements : JournalStatements
     internal override string JsonRows(string alias, (string Name, string Type)[] columns) =>
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
 
-    internal override string Clock => PostgresJournalClock;
+    internal override string Clock => RootClockMilliseconds;
 }
 
 internal sealed class SqliteJournalStatements : JournalStatements

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <!-- Authentication, authorization and HttpContext come from the shared framework, matching
+    <!-- HttpContext and route patterns come from the shared framework, matching
          Elsa.Http.Core, which this project exchanges those types with. A standalone Microsoft.AspNetCore.*
          package here would declare the same type names as the framework's and break that exchange at load
          time. -->

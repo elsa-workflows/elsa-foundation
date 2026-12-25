@@ -25,22 +25,52 @@ internal static class ExclusiveStarts
         if (start.ExclusiveKey is null) return await create(token);
         var key = FoundationRootCreator.OperationDigest(start.ExclusiveKey);
         var dialect = EngineDialect.For(db);
-        // Each start with the key reads what the one before it committed.
-        await dialect.LockKeysAsync(db, [$"exclusive-start:{tenant}_{key}"], token);
+        await LockAsync(db, tenant, key, token);
         // A repeated start asks for the workflow it created before, which may still hold the key.
         if (await findStarted(token) is { } earlier) return earlier;
 
         await using var engine = dialect.Open(db);
-        // Held, because deleting the holder's data also deletes this row.
-        var held = await dialect.Hold<ExclusiveStartEntity>(engine, "\"Tenant\" = {0} AND \"Key\" = {1}", tenant, key).SingleOrDefaultAsync(token);
+        var held = await HoldAsync(dialect, engine, tenant, key, token);
         if (held is not null && await IsActiveAsync(engine, held.Reference, token))
             throw new RootAdmissionRefused(Contract.RefusalReason.AlreadyRunning, retryAfter: null, new(held.Reference));
 
         if (await create(token) is { } winner) return winner;
+        await TakeAsync(engine, held, tenant, key, reference, token);
+        return null;
+    }
+
+    /// <summary>
+    /// Takes the key for a workflow that was created without it, in the open transaction of <paramref name="db"/>. Returns the workflow
+    /// that holds the key, or null when <paramref name="reference"/> holds it now. The same workflow can ask again.
+    /// </summary>
+    internal static async Task<string?> ClaimAsync(KernelDb db, string tenant, string reference, string exclusiveKey, CancellationToken token)
+    {
+        var key = FoundationRootCreator.OperationDigest(exclusiveKey);
+        var dialect = EngineDialect.For(db);
+        await LockAsync(db, tenant, key, token);
+        await using var engine = dialect.Open(db);
+        var held = await HoldAsync(dialect, engine, tenant, key, token);
+        if (held?.Reference == reference) return null;
+        if (held is not null && await IsActiveAsync(engine, held.Reference, token)) return held.Reference;
+        await TakeAsync(engine, held, tenant, key, reference, token);
+        return null;
+    }
+
+    // Each start with the key reads what the one before it committed.
+    private static Task LockAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
+        EngineDialect.For(db).LockKeysAsync(db, [$"exclusive-start:{tenant}_{key}"], token);
+
+    // Held, because deleting the holder's data also deletes this row.
+    private static Task<ExclusiveStartEntity?> HoldAsync(EngineDialect dialect, ActorFoundationDbContext engine, string tenant, string key,
+        CancellationToken token) =>
+        dialect.Hold<ExclusiveStartEntity>(engine, "\"Tenant\" = {0} AND \"Key\" = {1}", tenant, key).SingleOrDefaultAsync(token);
+
+    private static Task TakeAsync(ActorFoundationDbContext engine, ExclusiveStartEntity? held, string tenant, string key, string reference,
+        CancellationToken token)
+    {
         if (held is null) engine.Add(new ExclusiveStartEntity { Tenant = tenant, Key = key, Reference = reference });
         else held.Reference = reference;
-        await engine.SaveChangesAsync(token);
-        return null;
+        return engine.SaveChangesAsync(token);
     }
 
     // A workflow has no actor before its first turn, and one that failed but can be resumed has not ended.

@@ -4,19 +4,17 @@ import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from
 import { RuntimeHistoryIdentityError } from "./runtimeHistoryApi";
 import { runtimeValueContextId } from "../activities/RuntimeValueEvidence";
 
-/** Exact/list drill-down reads have the same access invalidation as live history, without borrowing its cursors. */
-export function useHistoryResource<T>(context: StudioEndpointContext, identity: string, read: (signal: AbortSignal) => Promise<T>, poll = true, enabled = true, refreshKey: string | number = 0,
+/** Reads one history resource once, and again on a refresh, a retry, or when the session, tab or network comes back. */
+export function useHistoryResource<T>(context: StudioEndpointContext, identity: string, read: (signal: AbortSignal) => Promise<T>, refreshKey: string | number = 0,
   prepared?: { contextIdentity: number | string; identity: string; value: T }) {
   const [auth, setAuth] = useState({ allowed: true, revision: 0 });
   const [visible, setVisible] = useState(() => !document.hidden);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [revision, setRevision] = useState(0);
-  const [reading, setReading] = useState<{ key: string; running: boolean } | null>(null);
-  const sessionIdentity = JSON.stringify([runtimeValueContextId(context), auth.revision]);
-  const key = JSON.stringify([sessionIdentity, identity]);
+  const key = JSON.stringify([runtimeValueContextId(context), auth.revision, identity]);
   // Only seed this mounted exact target. Auth/context changes never reapply an old prepared value.
   const [state, setState] = useState<{ key: string; value: T | null; status: "ready" | "stale" | "failed" | "unavailable"; error: string } | null>(() =>
-    enabled && prepared?.contextIdentity === runtimeValueContextId(context) && prepared.identity === identity
+    prepared?.contextIdentity === runtimeValueContextId(context) && prepared.identity === identity
       ? { key, value: prepared.value, status: "ready", error: "" } : null);
   const currentKey = useRef(key); currentKey.current = key;
   const reader = useRef(read); reader.current = read;
@@ -37,9 +35,8 @@ export function useHistoryResource<T>(context: StudioEndpointContext, identity: 
     };
   }, []);
   useEffect(() => {
-    if (!enabled || !auth.allowed || !visible || !online) return;
+    if (!auth.allowed || !visible || !online) return;
     let disposed = false;
-    let timer: number | undefined;
     let running = false, queued = false, blocked = false;
     consumedRefreshKey.current = latestRefreshKey.current;
     const load = async () => {
@@ -49,7 +46,6 @@ export function useHistoryResource<T>(context: StudioEndpointContext, identity: 
       active.current?.abort(); const controller = new AbortController(); active.current = controller;
       const current = () => !disposed && currentKey.current === key && !controller.signal.aborted;
       let stop = false;
-      setReading({ key, running: true });
       try {
         const value = await reader.current(controller.signal);
         if (current()) setState({ key, value, status: "ready", error: "" });
@@ -67,21 +63,20 @@ export function useHistoryResource<T>(context: StudioEndpointContext, identity: 
               : error instanceof Error ? error.message : "Recorded history could not be read.";
         setState(previous => ({ key, value: !stop && previous?.key === key ? previous.value : null,
           status: stop ? "unavailable" : previous?.key === key && previous.value ? "stale" : "failed", error: message }));
-      } finally { running = false; if (current()) setReading({ key, running: false }); }
+      } finally { running = false; }
       if (stop) { blocked = true; queued = false; }
-      if (!disposed && !stop && queued) { queued = false; void load(); }
-      else if (!disposed && poll && !stop) timer = window.setTimeout(() => { void load(); }, 5000);
+      if (!disposed && queued) { queued = false; void load(); }
     };
-    const force = () => { if (timer !== undefined) window.clearTimeout(timer); void load(); };
+    const force = () => { void load(); };
     forceRead.current = force;
     void load();
-    return () => { disposed = true; if (forceRead.current === force) forceRead.current = null; active.current?.abort(); if (timer !== undefined) window.clearTimeout(timer); };
-  }, [auth.allowed, enabled, key, online, poll, revision, visible]);
+    return () => { disposed = true; if (forceRead.current === force) forceRead.current = null; active.current?.abort(); };
+  }, [auth.allowed, key, online, revision, visible]);
   useEffect(() => {
     if (consumedRefreshKey.current !== refreshKey) { consumedRefreshKey.current = refreshKey; forceRead.current?.(); }
   }, [refreshKey]);
   const current = auth.allowed && state?.key === key ? state : null;
-  return { identity: key, sessionIdentity, loading: enabled && auth.allowed && online && visible && reading?.key === key && reading.running && !active.current?.signal.aborted, value: current?.value ?? null, status: !auth.allowed ? "unavailable" : current?.status ?? "loading",
+  return { value: current?.value ?? null, status: !auth.allowed ? "unavailable" : current?.status ?? "loading",
     error: !auth.allowed ? "Sign in again to inspect history." : !online ? "Offline · showing last confirmed history." : current?.error ?? "",
     retry: () => setRevision(value => value + 1) };
 }

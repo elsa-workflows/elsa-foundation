@@ -1,11 +1,9 @@
-import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { clearApiCapabilityCache } from "../../../shared/capabilities";
 import { canReviewDefinition, IncidentNextStep, useDefinitionReviewAccess } from "../IncidentNextStep";
-import type { IncidentNextStepGuidance } from "../useOperatorActions";
 import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../workflow-model/workflowTypes";
 
 let active: { root: Root; container: HTMLDivElement } | null = null;
@@ -135,102 +133,48 @@ describe("incident next-step definition handoff", () => {
 
 describe("incident next-step state guidance", () => {
   it.each([
-    ["historical", incident({ status: "Resolved", isBlocking: false }), guidance, "This incident is historical."],
-    ["active non-blocking", incident({ isBlocking: false }), guidance, "active but does not block the run"],
-    ["another incident is pending", incident(), { ...guidance, pendingIncidentId: "another-incident" }, "An action for another incident in this run is being followed."],
-    ["the requester was canceled", incident(), { ...guidance, requesterCancelled: true }, "The requesting activity was canceled."],
-    ["a retry is scheduled", incident(), { ...guidance, retryNotBefore: "2026-10-23T09:00:00Z" }, "An automatic retry is scheduled"],
-    ["a retry is due", incident(), { ...guidance, retryNotBefore: "2026-10-20T10:00:00Z", retryDue: true }, "An automatic retry is due"]
-  ])("keeps %s distinct for the selected incident", (_state, currentIncident, currentGuidance, expectedCopy) => {
-    const container = render(undefined, summary(), currentIncident, undefined, currentGuidance);
+    ["historical", incident({ status: "Resolved", isBlocking: false }), "This incident is historical."],
+    ["active non-blocking", incident({ isBlocking: false }), "active but does not block the run"],
+    ["blocking", incident(), "This incident blocks the run."]
+  ])("keeps %s distinct for the selected incident", (_state, currentIncident, expectedCopy) => {
+    const container = render(undefined, summary(), currentIncident);
 
     expect(container.textContent).toContain("Current run");
     expect(container.textContent).toContain(expectedCopy);
-    if (currentGuidance.retryNotBefore) expect(container.textContent).not.toMatch(/\bRetry\b/);
   });
 
-  it("keeps a historically resolved blocking wait from acquiring current-action guidance", () => {
+  it("treats a resolved blocking incident as historical", () => {
     const historicalWait = incident({
       status: "Resolved",
       isBlocking: true,
       resolutionOutcome: { actionKind: "WaitForIntervention", systemSource: "PoisonedSchedulerWork", metadata: {} }
     });
-    const container = render(undefined, summary(), historicalWait, undefined, {
-      actionAvailability: "available",
-      canAct: true,
-      pendingIncidentId: null,
-      requesterCancelled: false,
-      retryReviewEligibility: { status: "eligible" },
-      retryJournalAvailability: "not-required"
-    });
+    const container = render(undefined, summary(), historicalWait);
 
     expect(container.textContent).toContain("This incident is historical.");
-    expect(container.textContent).not.toContain("Review the run data and any available actions below");
+    expect(container.textContent).not.toContain("This incident blocks the run.");
   });
 
-  it("gives an active non-waiting blocker a useful inspection and operator handoff", () => {
-    const nonWaitingBlocker = incident({
-      isBlocking: true,
-      resolutionOutcome: { actionKind: "OperatorRetry", systemSource: "Runtime", metadata: {} }
-    });
-    const container = render(undefined, summary(), nonWaitingBlocker, undefined, {
-      ...guidance,
-      actionAvailability: "available",
-      canAct: true,
-      retryReviewEligibility: { status: "eligible" },
-      retryJournalAvailability: "not-required"
-    });
-
-    expect(container.querySelector(".wf-incident-next-step-copy")?.textContent)
-      .toBe("This blocking incident is not waiting for an operator action. Inspect its run data or share it with an operator.");
-    expect(container.textContent).not.toContain("any available actions below");
-  });
-
-  it.each(["Completed", "Faulted", "Cancelled"])("does not describe an available action for an ended %s run", runStatus => {
-    const container = render(undefined, summary({ status: runStatus }), incident(), undefined, {
-      actionAvailability: "available",
-      canAct: true,
-      pendingIncidentId: null,
-      requesterCancelled: false,
-      retryReviewEligibility: { status: "eligible" },
-      retryJournalAvailability: "not-required"
-    });
+  it.each(["Completed", "Faulted", "Cancelled"])("does not point at a blocked run for an ended %s run", runStatus => {
+    const container = render(undefined, summary({ status: runStatus }), incident());
 
     expect(container.textContent).toContain(`This run has ended (${runStatus}).`);
-    expect(container.textContent).not.toContain("Review the run data and any available actions below");
+    expect(container.textContent).not.toContain("This incident blocks the run.");
   });
 
-  it("does not turn unknown or partial retry evidence into a claim that no retry is scheduled", () => {
-    const container = render(undefined, summary(), incident(), undefined, { ...guidance, actionAvailability: "available", canAct: true });
-
-    expect(container.textContent).toContain("The exact activity state needed to confirm Retry is unavailable here.");
-    expect(container.textContent).not.toMatch(/no automatic retry|no retry is scheduled/i);
-  });
-
-  it("explains when an explicitly Scheduled source is not eligible for Retry", () => {
-    const container = render(undefined, summary(), incident(), undefined, {
-      ...guidance,
-      actionAvailability: "available",
-      canAct: true,
-      retryReviewEligibility: { status: "ineligible", reason: "source-not-faulted", observedStatus: "Scheduled" }
-    });
-
-    expect(container.textContent).toContain("The source activity is Scheduled; Retry applies only after it is Faulted.");
-  });
 });
 
 function render(
   context: StudioEndpointContext | undefined,
   currentSummary: WorkflowInstanceSummary | null,
   currentIncident: IncidentStateSummary,
-  onOpenDefinition?: (id: string) => void,
-  currentGuidance: IncidentNextStepGuidance = guidance
+  onOpenDefinition?: (id: string) => void
 ) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   active = { root, container };
-  flushSync(() => root.render(<IncidentNextStep context={context} summary={currentSummary} incident={currentIncident} guidance={currentGuidance} onOpenDefinition={onOpenDefinition} />));
+  flushSync(() => root.render(<IncidentNextStep context={context} summary={currentSummary} incident={currentIncident} onOpenDefinition={onOpenDefinition} />));
   return container;
 }
 
@@ -250,7 +194,6 @@ function renderSharedDefinitionSurface(
         context={context}
         summary={currentSummary}
         incident={currentIncident}
-        guidance={guidance}
         onOpenDefinition={onOpenDefinition}
         definitionAccess={access}
       />
@@ -269,20 +212,10 @@ function rerender(
   context: StudioEndpointContext,
   currentSummary: WorkflowInstanceSummary,
   currentIncident: IncidentStateSummary,
-  onOpenDefinition?: (id: string) => void,
-  currentGuidance: IncidentNextStepGuidance = guidance
+  onOpenDefinition?: (id: string) => void
 ) {
-  flushSync(() => active!.root.render(<IncidentNextStep context={context} summary={currentSummary} incident={currentIncident} guidance={currentGuidance} onOpenDefinition={onOpenDefinition} />));
+  flushSync(() => active!.root.render(<IncidentNextStep context={context} summary={currentSummary} incident={currentIncident} onOpenDefinition={onOpenDefinition} />));
 }
-
-const guidance: IncidentNextStepGuidance = {
-  actionAvailability: "unknown",
-  canAct: false,
-  pendingIncidentId: null,
-  requesterCancelled: false,
-  retryReviewEligibility: { status: "unknown", reason: "source-not-loaded" },
-  retryJournalAvailability: "not-required"
-};
 
 function definitionContext(name: string, load: (id: string) => Promise<unknown>) {
   const mutations = { postJson: vi.fn(), putJson: vi.fn(), deleteJson: vi.fn() };
