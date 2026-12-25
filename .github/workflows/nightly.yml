@@ -421,7 +421,7 @@ jobs:
           dotnet build "$runner" -c Debug --no-restore
           dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-http-waits sqlite \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
-          dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-assignment-capture sqlite \
+          dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-recorded-values sqlite \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
       - name: Run stock Workbench execution and HTTP waits on PostgreSQL
@@ -444,11 +444,11 @@ jobs:
           KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_http_waits_runtime" \
             dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-http-waits postgres \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
-          docker exec "$postgres" createdb -U postgres kernel_assignment_capture
-          docker exec "$postgres" createdb -U postgres kernel_assignment_capture_runtime
-          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_assignment_capture" \
-          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_assignment_capture_runtime" \
-            dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-assignment-capture postgres \
+          docker exec "$postgres" createdb -U postgres kernel_recorded_values
+          docker exec "$postgres" createdb -U postgres kernel_recorded_values_runtime
+          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_recorded_values" \
+          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_recorded_values_runtime" \
+            dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-recorded-values postgres \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
           # Background jobs of the first turn, with one database for the Runtime store and the kernel and with two.

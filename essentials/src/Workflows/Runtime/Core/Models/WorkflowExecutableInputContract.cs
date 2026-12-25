@@ -104,4 +104,8 @@ public sealed class WorkflowDeclaredInput
     [JsonPropertyName("hasDefaultValue")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasExplicitNullDefault => DefaultValue is { ValueKind: JsonValueKind.Null };
+
+    /// <summary>Whether the author marked the input as a secret or sensitive value. A run never records it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsSensitive { get; init; }
 }

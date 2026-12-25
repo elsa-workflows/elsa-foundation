@@ -39,6 +39,6 @@ public sealed class WorkflowExecutableHasher
     public string ComputeHash(ExecutableNode rootActivity, WorkflowExecutableInputContract inputContract,
         IReadOnlyCollection<WorkflowExecutableDependency> dependencies, PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables, IncidentStrategyReference? incidentStrategy,
-        WorkflowValuePolicies valuePolicies) =>
-        _inner.ComputeHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables, incidentStrategy, valuePolicies);
+        WorkflowValuePolicies valuePolicies, ValueRecordingPolicy? valueRecording = null) =>
+        _inner.ComputeHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables, incidentStrategy, valuePolicies, valueRecording);
 }

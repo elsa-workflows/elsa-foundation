@@ -43,15 +43,6 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
             case ActivityExecutionMissingSignal:
                 await ActivityExecutionProblemDetails.NotFoundAsync(context, context.RequestAborted);
                 return true;
-            case ActivityValuePayloadDeniedSignal:
-                await ActivityExecutionProblemDetails.ForbiddenAsync(context, context.RequestAborted);
-                return true;
-            case ActivityValuePayloadUnavailableSignal:
-                await ActivityExecutionProblemDetails.ValueUnavailableAsync(context, context.RequestAborted);
-                return true;
-            case ValueSnapshotIncompleteSignal:
-                await ActivityExecutionProblemDetails.SnapshotIncompleteAsync(context, context.RequestAborted);
-                return true;
         }
 
         var metadata = context.GetEndpoint()?.Metadata;

@@ -54,7 +54,7 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0095 | [Decisions owns business-decision semantics](0095-decisions-owns-business-decision-semantics.md) | Accepted |
 | 0097 | [Elsa 4 multi-tenancy: contract-level scope and shared-store isolation](0097-elsa-4-multi-tenancy-contract-level-scope.md) | Accepted |
 | 0099 | [Clean-slate execution kernel: actor runtime, durable actors, execution models](0099-clean-slate-execution-kernel.md) | Accepted with conditions |
-| 0100 | [Kernel execution variable value capture](0100-kernel-execution-variable-value-capture.md) | Accepted |
+| 0100 | [A run records the values of its steps when asked](0100-a-run-records-the-values-of-its-steps-when-asked.md) | Accepted (widened 2026-12-24) |
 | 0101 | [Unobtrusive activities on the kernel: one class per activity, one registration contract, module-owned waits](0101-unobtrusive-activities-on-the-kernel.md) | Proposed |
 | 0102 | [The engine uses standard EF persistence behind one storage contract](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) | Accepted |
 | 0103 | [Modules use vertical slices and the engine uses ports and adapters](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md) | Accepted |

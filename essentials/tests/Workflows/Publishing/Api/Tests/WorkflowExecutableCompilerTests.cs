@@ -234,6 +234,23 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal("hello", input.DefaultValue!.Value.GetString());
     }
 
+    [Theory]
+    [InlineData(null, null, null, false)]
+    [InlineData(true, null, null, true)]
+    [InlineData(null, true, null, true)]
+    [InlineData(null, null, "password", true)]
+    public async Task A_workflow_input_marked_as_a_secret_is_sensitive_in_the_executable(bool? sensitive, bool? credential, string? uiHint, bool expected)
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")));
+        version.State = version.State! with
+        {
+            Inputs = [new InputDefinition("input-1", "ApiKey", new TypeReference("String"), null, "Api key", null, IsNullable: true,
+                IsRequired: true, UiHint: uiHint, IsSensitive: sensitive, IsCredential: credential)]
+        };
+
+        Assert.Equal(expected, Assert.Single((await CompileAsync(version)).InputContract!.Inputs).IsSensitive);
+    }
+
     [Fact]
     public async Task Workflow_input_on_a_storage_driver_other_than_elsa_json_is_refused()
     {
@@ -3238,34 +3255,26 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task BindsAssignmentCaptureToOnePublishedRootDeclaration()
+    public async Task Compile_BindsTheChoiceToRecordValuesIntoTheHash()
     {
         var node = Node("write-one", Text("hello"));
-        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("balance", "Balance", new("Int32"), null, null);
-        var selected = variable with { CaptureAssignments = true };
-        var now = DateTimeOffset.UtcNow;
 
-        var ordinary = await Compiler(WorkflowVersion(node, variables: [variable])).CompileAsync(NewRequest(now));
-        var optedIn = await Compiler(WorkflowVersion(node, variables: [selected])).CompileAsync(NewRequest(now));
-        Assert.False(Assert.Single(ordinary.WorkflowVariables).CaptureAssignments);
-        Assert.True(Assert.Single(optedIn.WorkflowVariables).CaptureAssignments);
-        Assert.NotEqual(ordinary.Identity.ArtifactHash, optedIn.Identity.ArtifactHash);
+        var silent = await CompileAsync(null);
+        var recording = await CompileAsync(new WorkflowValueRecording());
+        var recordingForAWeek = await CompileAsync(new WorkflowValueRecording { RetentionDays = 7 });
 
-        var roundTrip = JsonSerializer.Deserialize<RuntimeVariableDeclaration>(JsonSerializer.Serialize(Assert.Single(optedIn.WorkflowVariables)));
-        Assert.True(roundTrip!.CaptureAssignments);
-        var old = JsonSerializer.Serialize(Assert.Single(ordinary.WorkflowVariables));
-        Assert.DoesNotContain(nameof(RuntimeVariableDeclaration.CaptureAssignments), old, StringComparison.OrdinalIgnoreCase);
-        Assert.False(JsonSerializer.Deserialize<RuntimeVariableDeclaration>(old)!.CaptureAssignments);
+        Assert.Null(silent.ValueRecording);
+        Assert.Equal(new ValueRecordingPolicy(null), recording.ValueRecording);
+        Assert.Equal(new ValueRecordingPolicy(7), recordingForAWeek.ValueRecording);
+        Assert.Equal(3, new[] { silent, recording, recordingForAWeek }.Select(executable => executable.Identity.ArtifactHash).Distinct().Count());
+        await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(new WorkflowValueRecording { RetentionDays = 0 }));
 
-        var second = selected with { ReferenceKey = "other", Name = "Other" };
-        var multiple = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
-            Compiler(WorkflowVersion(node, variables: [selected, second])).CompileAsync(NewRequest(now)).AsTask());
-        Assert.Contains("one", multiple.Message, StringComparison.OrdinalIgnoreCase);
-
-        var nested = SequenceNode("sequence", [node], [selected]);
-        var local = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
-            Compiler(WorkflowVersion(nested)).CompileAsync(NewRequest(now)).AsTask());
-        Assert.Contains("workflow-root", local.Message, StringComparison.Ordinal);
+        async Task<WorkflowExecutable> CompileAsync(WorkflowValueRecording? valueRecording)
+        {
+            var version = WorkflowVersion(node);
+            version.State = version.State with { StrategyOptions = new WorkflowStrategyOptions { ValueRecording = valueRecording } };
+            return await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UnixEpoch));
+        }
     }
 
     [Fact]

@@ -41,6 +41,18 @@ public sealed class WorkflowInputContractHashTests
         Assert.Equal(Hash(input), Hash(restored));
     }
 
+    [Fact]
+    public void Marking_an_input_sensitive_changes_the_behavioral_hash_and_survives_a_reload()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var plain = new WorkflowDeclaredInput("value", new TypeReference("String"), false);
+        var sensitive = new WorkflowDeclaredInput("value", new TypeReference("String"), false) { IsSensitive = true };
+        var restored = JsonSerializer.Deserialize<WorkflowDeclaredInput>(JsonSerializer.Serialize(sensitive, options), options)!;
+
+        Assert.NotEqual(Hash(plain), Hash(sensitive));
+        Assert.Equal(Hash(sensitive), Hash(restored));
+    }
+
     private static string Hash(WorkflowDeclaredInput input) => new WorkflowExecutableHasher().ComputeHash(
         WholeValueBindingHashTests.Node(new Dictionary<string, RuntimeInputBinding>()),
         new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, [input]), []);

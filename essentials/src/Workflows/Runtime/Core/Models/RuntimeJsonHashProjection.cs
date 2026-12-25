@@ -22,7 +22,9 @@ public static class RuntimeJsonHashProjection
         RuntimeChildControlBatch item => RuntimeChildControlBatchJsonConverter.HashProjection(item),
         RuntimeChildControlInbox item => RuntimeChildControlInboxJsonConverter.HashProjection(item),
         WorkflowExecutableStimulusDeliveryAuthority item => WorkflowExecutableStimulusDeliveryAuthorityJsonConverter.HashProjection(item),
-        WorkflowDeclaredInput input => new { input.Name, input.Type, input.IsRequired, HasDefault = input.DefaultValue.HasValue, input.DefaultValue },
+        WorkflowDeclaredInput input => input.IsSensitive
+            ? new { input.Name, input.Type, input.IsRequired, HasDefault = input.DefaultValue.HasValue, input.DefaultValue, input.IsSensitive }
+            : (object)new { input.Name, input.Type, input.IsRequired, HasDefault = input.DefaultValue.HasValue, input.DefaultValue },
         RuntimeSchedulerWorkItem work => new
         {
             work.WorkItemId, work.WorkflowExecutionId, work.CommandId, work.CommandKind, work.EnvelopeId,

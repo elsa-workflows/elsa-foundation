@@ -118,10 +118,8 @@ public sealed class ExplicitOutcomesKernelTests
         Assert.Equal(expected.Order(StringComparer.Ordinal), routed.Order(StringComparer.Ordinal));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Shipped_sqlite_records_selected_outcomes_independently_of_assignment_capture(bool capture)
+    [Fact]
+    public async Task Shipped_sqlite_keeps_the_selected_outcomes_in_the_journal()
     {
         var services = new ServiceCollection();
         Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
@@ -129,24 +127,21 @@ public sealed class ExplicitOutcomesKernelTests
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
-        var variable = new RuntimeVariableDeclaration("capture-key", "captureProbe", new("Int32"), Durable) { CaptureAssignments = true };
-        var root = Sequence("root", Set("assign", variable.VariableKey, Literal("value", 42, "Int32")), Choice("ordered"));
-        var workflow = NativeExecutableMapper.Map(Executable(root, variable), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Choice("ordered"))), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var options = new FixtureNativeOptions
         {
             UseStructuralJournal = true,
-            AssignmentCapture = capture ? new(64, 60_000, (_, _, shape) => shape == JsonValueKind.Number) : null,
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
         };
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options);
         var tenant = EmbeddedTenant.Bind("default");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
-        var directory = Directory.CreateTempSubdirectory("elsa-outcome-capture-");
+        var directory = Directory.CreateTempSubdirectory("elsa-outcomes-");
         try
         {
-            var foundation = new SqliteEmbeddedFoundation(Path.Combine(directory.FullName, "actor.db"), "outcome-capture", WorkflowActor.ActorType);
+            var foundation = new SqliteEmbeddedFoundation(Path.Combine(directory.FullName, "actor.db"), "outcomes", WorkflowActor.ActorType);
             await foundation.PrepareStoreAsync((connection, stop) => ActorFoundationMigrations.ApplySqliteAsync(connection, new(), stop), token);
             await using var owner = foundation.CreateHostedService(new WorkflowActor([model]), reason => throw new InvalidOperationException(reason));
             await owner.StartAsync(token);
@@ -167,19 +162,6 @@ public sealed class ExplicitOutcomesKernelTests
             var completion = Assert.Single(page.Items.Select(entry => entry.Entry is { } json ? JsonNode.Parse(json) as JsonObject : null),
                 entry => entry?["Node"]?.GetValue<string>() == "choice" && entry["Kind"]?.GetValue<int>() == (int)NativeJournalKind.Completed);
             Assert.Equal(new[] { "Audit", "Approved" }, completion!["OutcomeNames"]!.Deserialize<string[]>());
-
-            var assignments = Assert.IsAssignableFrom<Contract.IActorAssignmentCapture>(cold);
-            var retained = await assignments.ListAssignmentsAsync(tenant, actor, 0, 0, 10, token);
-            if (capture)
-            {
-                var assignment = Assert.Single(retained);
-                Assert.Equal(variable.VariableKey, assignment.Declaration);
-                var payload = Assert.IsType<Contract.ActorAssignmentPayload>(await assignments.ReadAssignmentAsync(
-                    tenant, actor, assignment.Revision, assignment.Ordinal, "capture-fixture", "outcome-check", token));
-                Assert.Equal(42, JsonSerializer.Deserialize<int>(payload.Payload!));
-            }
-            else
-                Assert.Empty(retained);
         }
         finally { directory.Delete(recursive: true); }
     }

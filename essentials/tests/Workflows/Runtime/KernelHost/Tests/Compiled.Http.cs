@@ -85,9 +85,6 @@ internal static partial class Compiled
             new Dictionary<string, string>(), activityContract: contract);
     }
 
-    private static ValueTypeDescriptor ResultType(Type type) =>
-        ValueTypeDescriptor.FromTypeReference(TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias));
-
     private sealed class HttpClientFixture(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) =>

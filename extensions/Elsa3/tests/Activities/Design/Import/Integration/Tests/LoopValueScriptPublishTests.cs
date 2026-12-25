@@ -33,7 +33,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
     /// #5849: the same loop inside a reusable activity. The template compiles, a caller that places it publishes, and
     /// the placed loop body reads the loop's iteration value on every pass, for For and ForEach alike.
     /// </summary>
-    [Theory(Skip = "#6764: the kernel host records no step inputs, so inspection has no value to read.")]
+    [Theory]
     [InlineData("reusable-for-loop-value-script", new[] { "1", "2", "3" })]
     [InlineData("reusable-foreach-loop-value-script", new[] { "a", "b", "c" })]
     public async Task A_loop_value_read_inside_a_reusable_activity_publishes_and_runs(string fixture, string[] expected)
@@ -42,7 +42,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
         var (apply, _, caller) = await host.ImportCalledAsync($"import-{fixture}", $"{fixture}-v1", null, fixture);
         Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
 
-        var run = await host.RunAsync(caller);
+        var run = await host.RunAsync(await host.PublishWithRecordedValuesAsync(caller.VersionId));
         output.WriteLine(run.Describe());
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());

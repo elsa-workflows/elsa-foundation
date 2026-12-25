@@ -25,8 +25,8 @@ public interface ITurn
     void Unsubscribe(string key, string wait);
     string Publish(string key, string? payload, TimeSpan keepFor);
     void Record(object entry);
-    /// <summary>Submits independently erasable assignment evidence with this checkpoint.</summary>
-    void CaptureAssignment(ActorAssignmentCapture assignment) { }
+    /// <summary>Records a value that commits with this turn and expires apart from the journal.</summary>
+    void RecordValue(ActorValueRecord value) { }
     /// <summary>Moves the instance to another workflow (a migration); its definition stays.</summary>
     void Rebind(string workflow);
 

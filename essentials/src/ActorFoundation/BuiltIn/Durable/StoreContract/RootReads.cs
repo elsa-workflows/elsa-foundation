@@ -11,7 +11,7 @@ namespace Kernel.Foundation.Hosting;
 /// </summary>
 internal sealed class RootReads(IRootReadStore store, FoundationReadCursor cursor, int pageSize)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads, IActorCommittedRetirementReads
+      IActorRetentionReads, IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
     ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
@@ -138,25 +138,25 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         return await store.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, endedAt, includeValues, cancellationToken);
     }
 
-    public ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(BoundScope scope, ActorRef actor,
-        long afterRevision, int afterOrdinal, int limit, CancellationToken token = default) =>
-        IsAssignmentRoot(scope, actor) ? new(store.ListRootAssignmentsAsync(scope.Tenant, actor.Id, afterRevision, afterOrdinal, limit, token))
-            : ValueTask.FromResult<IReadOnlyList<ActorAssignmentOccurrence>>([]);
+    public ValueTask<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(BoundScope scope, ActorRef actor, string activityExecution,
+        CancellationToken token = default) =>
+        FoundationRootCreator.IsGeneratedReference(actor.Id) ? new(store.ListRecordedValuesAsync(scope.Tenant, actor.Id, activityExecution, token))
+            : ValueTask.FromResult<IReadOnlyList<ActorRecordedValue>>([]);
 
-    public ValueTask<ActorAssignmentPayload?> ReadAssignmentAsync(BoundScope scope, ActorRef actor, long revision,
+    public ValueTask<ActorRecordedValuePayload?> ReadRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision,
         int ordinal, string subject, string correlation, CancellationToken token = default) =>
-        IsAssignmentRoot(scope, actor) ? new(store.ReadRootAssignmentAsync(scope.Tenant, actor.Id, revision, ordinal, subject, correlation, token))
-            : ValueTask.FromResult<ActorAssignmentPayload?>(null);
+        FoundationRootCreator.IsGeneratedReference(actor.Id)
+            ? new(store.ReadRecordedValueAsync(scope.Tenant, actor.Id, activityExecution, revision, ordinal, subject, correlation, token))
+            : ValueTask.FromResult<ActorRecordedValuePayload?>(null);
 
-    public ValueTask<bool> EraseAssignmentAsync(BoundScope scope, ActorRef actor, long revision, int ordinal, CancellationToken token = default) =>
-        IsAssignmentRoot(scope, actor) ? new(store.EraseRootAssignmentAsync(scope.Tenant, actor.Id, revision, ordinal, token))
+    public ValueTask<bool> EraseRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision, int ordinal,
+        CancellationToken token = default) =>
+        FoundationRootCreator.IsGeneratedReference(actor.Id)
+            ? new(store.EraseRecordedValueAsync(scope.Tenant, actor.Id, activityExecution, revision, ordinal, token))
             : ValueTask.FromResult(false);
 
-    public ValueTask<int> ExpireAssignmentsAsync(BoundScope scope, CancellationToken token = default) =>
-        scope.IsHostIsolated ? ValueTask.FromResult(0) : new(store.ExpireRootAssignmentsAsync(scope.Tenant, token));
-
-    private static bool IsAssignmentRoot(BoundScope scope, ActorRef actor) =>
-        !scope.IsHostIsolated && FoundationRootCreator.IsGeneratedReference(actor.Id);
+    public ValueTask<int> ExpireRecordedValuesAsync(BoundScope scope, CancellationToken token = default) =>
+        new(store.ExpireRecordedValuesAsync(scope.Tenant, token));
 
     public async ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
     {

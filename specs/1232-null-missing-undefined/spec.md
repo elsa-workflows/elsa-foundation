@@ -545,8 +545,7 @@ refusal follows its start. A started step reads its inputs again when a child of
 | Not applied | A consumed Run JavaScript result that is `undefined` reads `null` on a kernel host as on the designer's runtime, whose script evaluator materializes it so; `VF-UNDEF-001` is the publication refusal of a bound result whose script has no return statement. |
 
 Tests: `NullPolicyKernelTests`, and in `NullPolicyNativeConversionParityTests` the PublishEvent `EventName` and the
-no-return, no-assignment and exported-definition cases. The test that reads a step's input after a run stays skipped on
-#6764, which gives the kernel host's inspection those values. The policy matrix stays skipped on #6801 until its
+no-return, no-assignment and exported-definition cases, and the test that reads each step's recorded input after a run. The policy matrix stays skipped on #6801 until its
 expectations follow this table.
 
 ## Assumptions

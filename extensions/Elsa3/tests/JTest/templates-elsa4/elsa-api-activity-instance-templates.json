@@ -8,7 +8,7 @@
         "templates": [
             {
                 "name": "elsa-activity-instance-get",
-                "description": "Gets the activity instance. Elsa 4: activityState holds the activity's inputs and outputs its outputs, each read as plain JSON through the value payload read with format=plain (spec 1249). A value whose snapshot is truncated or redacted is refused there and is absent here.",
+                "description": "Gets the activity instance. Elsa 4: activityState holds the activity's inputs and outputs its outputs, read one by one through the value payload route. A workflow records them only when strategyOptions.valueRecording is set; a value that was not recorded, or is secret, is absent here.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -79,13 +79,13 @@
                     },
                     {
                         "type": "for",
-                        "name": "Read the ActivityInput values as plain JSON",
+                        "name": "Read the ActivityInput values",
                         "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
                             {
                                 "type": "http",
-                                "name": "Execute endpoint: value payload, plain (Elsa 4)",
-                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
                                 "method": "GET",
                                 "headers": [
                                     {
@@ -106,8 +106,8 @@
                         "steps": [
                             {
                                 "type": "http",
-                                "name": "Execute endpoint: value payload, plain (Elsa 4)",
-                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
                                 "method": "GET",
                                 "headers": [
                                     {
@@ -124,13 +124,13 @@
                     },
                     {
                         "type": "for",
-                        "name": "Read the ActivityOutput values as plain JSON",
+                        "name": "Read the ActivityOutput values",
                         "items": "{{ $.snapshots[?(@.subject == 'ActivityOutput' && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
                             {
                                 "type": "http",
-                                "name": "Execute endpoint: value payload, plain (Elsa 4)",
-                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
                                 "method": "GET",
                                 "headers": [
                                     {

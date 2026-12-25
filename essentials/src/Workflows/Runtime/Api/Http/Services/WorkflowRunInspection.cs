@@ -251,8 +251,7 @@ internal sealed class WorkflowRunInspection(
         }
         var summary = new WorkflowRunInspectionActivitySummary(execution.ActivityExecutionId, execution.ExecutableNodeId, execution.AuthoredActivityId,
             execution.ActivityType, execution.ActivityTypeVersion, execution.Status, execution.SubStatus, execution.ExecutionSequence, execution.ScheduledAt,
-            execution.StartedAt, execution.CompletedAt, execution.OutcomeNames.ToArray(), execution.Bookmarks.Count, execution.Incidents.Count,
-            execution.ValueSnapshots.Count);
+            execution.StartedAt, execution.CompletedAt, execution.OutcomeNames.ToArray(), execution.Bookmarks.Count, execution.Incidents.Count);
         // The selected activity's sensitivity (its Executable node or its own value evidence) covers its incidents and state view.
         return new(activityExecutionId, new(summary, execution.Provenance.ParentActivityExecutionId, execution.Provenance.SchedulingActivityExecutionId,
             execution.Attempt?.AttemptNumber,
@@ -289,7 +288,7 @@ internal sealed class WorkflowRunInspection(
             case "resolutionAvailable" when payloads is null:
                 return Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.Unsupported);
             case "resolutionAvailable":
-                var read = await payloads!.ReadAsync(execution.WorkflowExecutionId, execution.ActivityExecutionId, snapshot.EvidenceId, Requests.ValueFormat.Snapshot, cancellationToken);
+                var read = await payloads!.ReadAsync(execution.WorkflowExecutionId, execution.ActivityExecutionId, snapshot.EvidenceId, cancellationToken);
                 return read.Outcome switch
                 {
                     ActivityExecutionValuePayloadReadOutcome.Resolved when read.Value is not null =>
@@ -335,7 +334,7 @@ internal sealed class WorkflowRunInspection(
     private static WorkflowRunInspectionActivitySummary Summary(ActivityExecutionInspectionSummaryView activity) =>
         new(activity.ActivityExecutionId, activity.ExecutableNodeId, activity.AuthoredActivityId, activity.ActivityType, activity.ActivityTypeVersion, activity.Status,
             activity.SubStatus, activity.ExecutionSequence, activity.ScheduledAt, activity.StartedAt, activity.CompletedAt, activity.OutcomeNames.ToArray(),
-            activity.BookmarkCount, activity.IncidentCount, activity.ValueSnapshotCount);
+            activity.BookmarkCount, activity.IncidentCount);
 }
 
 /// <summary>Rejects a second <see cref="IWorkflowRunInspection"/> registration at startup (constitution-framework §2.6.2).</summary>
