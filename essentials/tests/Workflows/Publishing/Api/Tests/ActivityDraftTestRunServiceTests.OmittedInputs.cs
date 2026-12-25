@@ -1,13 +1,12 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Api.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Xunit;
 using DesignContract = Elsa.Activities.Design.Core.Models.ActivityContract;
 using DesignInput = Elsa.Activities.Design.Core.Models.ActivityInputContract;
-using RuntimeContract = Elsa.Activities.Runtime.Core.Models.ActivityContract;
+using RuntimeContract = Elsa.Workflows.Runtime.Core.Models.ActivityContract;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
@@ -24,7 +23,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             new("count", "Count", new("Int32"), false, false, null, "elsa.json")
         };
         var contract = new DesignContract("1", inputs, [], []);
-        var runtimeInputs = inputs.Select(input => new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+        var runtimeInputs = inputs.Select(input => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
             input.ReferenceKey, input.Name, new(input.Type.Alias), input.IsRequired, input.IsNullable,
             false, null, ActivityValuePolicy.Default)).ToArray();
         var runtimeContract = new RuntimeContract("graph-type", "1", WellKnownRuntimeActivityConsumers.GraphActivity, Json("{}"), runtimeInputs,

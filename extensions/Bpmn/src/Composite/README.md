@@ -1,5 +1,3 @@
 # Elsa.Activities.Bpmn.Composite
 
-The `ActivitiesBpmn` feature composes the BPMN composite activities and their authored trigger bindings over the workflow contracts. Explicit host assembly selection can discover it through `typeof(ActivitiesBpmnFeature).Assembly`. The [Design feature](../Design/README.md) owns authored structure. The [Interchange module](../Interchange/README.md) owns XML import and export.
-
-Existing direct BPMN deployments use the [classic Workbench compatibility path](../../../../docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
+The `ActivitiesBpmn` feature registers the `BpmnProcess` and `BpmnDecision` activity types, so that BPMN processes can be authored, imported and exported. Elsa 4.0 does not run BPMN: a workflow that contains either activity is refused when it is published ([ADR 0099](../../../../docs/adr/0099-clean-slate-execution-kernel.md)). The [Design feature](../Design/README.md) owns the authored structure. The [Interchange module](../Interchange/README.md) owns XML import and export.

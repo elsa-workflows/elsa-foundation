@@ -24,32 +24,3 @@ public sealed record RuntimeCheckpointValueCapture
     public string? SchedulerWorkItemId { get; }
     public IReadOnlyList<string> EvidenceIds { get; }
 }
-
-public enum ActivityValueCapturePhase { Unknown, Invoke, Resume, Structural, Output, Container }
-
-/// <summary>Safe actual-owner provenance, without copying scheduler payloads or metadata.</summary>
-public sealed record ActivityValueCaptureOrigin
-{
-    public ActivityValueCaptureOrigin(string workflowExecutionId, string? schedulerWorkItemId, ActivityValueCapturePhase phase)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        if (workflowExecutionId.Length > 1024 || schedulerWorkItemId is not null && (string.IsNullOrWhiteSpace(schedulerWorkItemId) || schedulerWorkItemId.Length > 1024) || !Enum.IsDefined(phase))
-            throw new ArgumentException("Value capture requires bounded actual source provenance.");
-        WorkflowExecutionId = workflowExecutionId; SchedulerWorkItemId = schedulerWorkItemId; Phase = phase;
-    }
-    public string WorkflowExecutionId { get; }
-    public string? SchedulerWorkItemId { get; }
-    public ActivityValueCapturePhase Phase { get; }
-    public static ActivityValueCaptureOrigin FromWorkItem(RuntimeSchedulerWorkItem workItem)
-    {
-        ArgumentNullException.ThrowIfNull(workItem);
-        return new(workItem.WorkflowExecutionId, workItem.WorkItemId, workItem.CommandKind switch
-        {
-            WorkflowExecutionCommandKind.InvokeActivity => ActivityValueCapturePhase.Invoke,
-            WorkflowExecutionCommandKind.ResumeBookmark => ActivityValueCapturePhase.Resume,
-            WorkflowExecutionCommandKind.NotifyParentActivity or WorkflowExecutionCommandKind.DeliverInterventionDecision or
-                WorkflowExecutionCommandKind.DeliverChildControl or WorkflowExecutionCommandKind.CompleteActivity => ActivityValueCapturePhase.Structural,
-            _ => ActivityValueCapturePhase.Unknown
-        });
-    }
-}

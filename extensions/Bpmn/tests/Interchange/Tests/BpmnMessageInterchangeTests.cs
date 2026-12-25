@@ -1,12 +1,9 @@
 using System.Text.Json;
-using Elsa.Activities.Bpmn.Internal;
 using Elsa.Activities.Bpmn.Interchange.Models;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -78,7 +75,7 @@ public sealed class BpmnMessageInterchangeTests
         Assert.Equal(BpmnDocumentImporter.DefaultEventActivityVersionId, receiveChild.ActivityVersionId);
 
         // Validate-representable: the imported graph satisfies the frozen + new message rules.
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -100,7 +97,7 @@ public sealed class BpmnMessageInterchangeTests
         var reimported = _importer.Import(xml).ProcessNode.Structure!.Payload.Deserialize<BpmnAuthoredStructure>(SerializerOptions)!;
         Assert.Equal("order-shipped", reimported.Elements.Single(element => element.ElementId == "throw-msg").EventDefinitions.Single().Properties[BpmnEventDefinitionProperties.Name]);
         AssertPublishSendChild(reimported, reimported.Elements.Single(element => element.ElementId == "send").ChildNodeId!, "order-shipped");
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported)));
+        Assert.NotNull(BpmnGraphs.Build(reimported));
     }
 
     [Fact]
@@ -146,7 +143,7 @@ public sealed class BpmnMessageInterchangeTests
         Assert.Empty(end.EventDefinitions); // degraded to a none end
         Assert.Null(end.ChildNodeId);
         Assert.Contains(result.Analysis.Issues, issue => issue.Severity == BpmnImportIssueSeverity.Degraded && issue.ElementId == "e");
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -173,7 +170,7 @@ public sealed class BpmnMessageInterchangeTests
         Assert.Null(structure.Elements.Single(element => element.ElementId == "receive").ChildNodeId);
         Assert.Contains(result.Analysis.Issues, issue => issue.Severity == BpmnImportIssueSeverity.Info && issue.ElementId == "send");
         Assert.Contains(result.Analysis.Issues, issue => issue.Severity == BpmnImportIssueSeverity.Info && issue.ElementId == "receive");
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -202,7 +199,7 @@ public sealed class BpmnMessageInterchangeTests
         AssertPublishSendChild(structure, "node-t", "alarm");
         Assert.Contains(result.Analysis.Capabilities, finding => finding.ElementId == "t" && finding.Availability == BpmnImportCapabilityAvailability.Unknown);
         Assert.False(result.Analysis.CanExecute); // The pure conversion has not verified a host catalog.
-        Assert.NotNull(new BpmnProcessTriggerStimulusProvider().Describe(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -223,35 +220,5 @@ public sealed class BpmnMessageInterchangeTests
             JsonElement json => json.GetString(),
             _ => eventName?.ToString()
         });
-    }
-
-    private static ExecutableNode BridgeToExecutableNode(BpmnAuthoredStructure structure)
-    {
-        var children = structure.Activities
-            .Select(activity => new ExecutableNode(
-                executableNodeId: activity.NodeId,
-                authoredActivityId: $"authored-{activity.NodeId}",
-                activityType: activity.ActivityVersionId,
-                activityTypeVersion: "1.0.0",
-                descriptorType: "test",
-                descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-                inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-                metadata: new Dictionary<string, string>()))
-            .ToArray();
-
-        return new ExecutableNode(
-            executableNodeId: "node-p",
-            authoredActivityId: "authored-bpmn",
-            activityType: typeof(BpmnProcessActivity).FullName!,
-            activityTypeVersion: "1.0.0",
-            descriptorType: "test",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-            inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-            metadata: new Dictionary<string, string>(),
-            childSlots: [new ExecutableChildSlot(BpmnProcessActivity.ActivitiesSlotName, children)],
-            structure: new ExecutableActivityStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new BpmnStructure(structure.Elements, structure.SequenceFlows))));
     }
 }

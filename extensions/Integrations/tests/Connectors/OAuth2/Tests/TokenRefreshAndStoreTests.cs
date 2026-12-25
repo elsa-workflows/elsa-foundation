@@ -1,3 +1,4 @@
+using System.Net;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
 using Elsa.Secrets.Core;
@@ -19,9 +20,11 @@ public sealed class TokenRefreshAndStoreTests
         await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
         var before = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        using var refused = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        using var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint, refreshCredentials: true);
 
-        Assert.Equal(200, completion.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var after = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
         Assert.True(after > before, "A 401 refresh must write a new grant version.");
     }
@@ -37,12 +40,12 @@ public sealed class TokenRefreshAndStoreTests
             timeProvider: clock);
 
         var first = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, first.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var before = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
 
         clock.Advance(TimeSpan.FromMinutes(2));
         var second = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, second.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         var after = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
         Assert.True(after > before);
     }
@@ -78,12 +81,12 @@ public sealed class TokenRefreshAndStoreTests
 
         await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
         var first = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, first.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
         harness.Server.OmitRefreshTokenOnRefresh = true;
         clock.Advance(TimeSpan.FromMinutes(2));
         var afterOmittedRefresh = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, afterOmittedRefresh.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, afterOmittedRefresh.StatusCode);
 
         var grant = await harness.SecretValues.ResolveAsync(
             OAuth2TestSupport.TenantId,
@@ -93,7 +96,7 @@ public sealed class TokenRefreshAndStoreTests
 
         clock.Advance(TimeSpan.FromMinutes(2));
         var afterLaterExpiry = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, afterLaterExpiry.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, afterLaterExpiry.StatusCode);
     }
 
     [Fact]
@@ -111,12 +114,12 @@ public sealed class TokenRefreshAndStoreTests
             timeProvider: clock);
 
         var first = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, first.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var before = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
 
         clock.Advance(TimeSpan.FromMinutes(2));
         var second = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, second.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         var after = (await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName)))?.CurrentVersion ?? 0;
         Assert.True(after > before);
     }
@@ -132,12 +135,12 @@ public sealed class TokenRefreshAndStoreTests
             timeProvider: clock);
 
         var first = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, first.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
         harness.Server.OmitExpiresIn = true;
         clock.Advance(TimeSpan.FromMinutes(2));
         var refreshed = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, refreshed.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
 
         var grant = await harness.SecretValues.ResolveAsync(
             OAuth2TestSupport.TenantId,
@@ -148,7 +151,7 @@ public sealed class TokenRefreshAndStoreTests
 
         var tokenCalls = harness.Server.TokenRequestCount;
         var again = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, again.Result.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.Equal(tokenCalls, harness.Server.TokenRequestCount);
     }
 

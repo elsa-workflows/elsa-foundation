@@ -50,5 +50,5 @@ Elsa.Workflows.Runtime.Services.ActivityExecutions.InMemoryActivityExecutionInsp
 Elsa.Workflows.Runtime.Services.ActivityExecutions.InMemoryActivityExecutionInspectionStore.SupportsExecutionBrowsing.get -> bool
 Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission
 static Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission.EnsureOpen(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord? persisted, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! expected, System.DateTimeOffset observedAt) -> void
-static Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission.ScopeRequiredToAdd(Elsa.Workflows.Runtime.Core.Models.WorkflowDispatchRecord! dispatch, bool dispatchExists) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope?
-static Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission.ScopeRequiredToStart(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! execution, bool executionExists) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope?
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.DecodeJson(string! purpose, string! token) -> byte[]!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.EncodeJson(string! purpose, System.ReadOnlySpan<byte> payload) -> string!

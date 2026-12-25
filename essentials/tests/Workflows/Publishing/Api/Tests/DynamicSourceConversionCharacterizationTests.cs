@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Xunit;
 

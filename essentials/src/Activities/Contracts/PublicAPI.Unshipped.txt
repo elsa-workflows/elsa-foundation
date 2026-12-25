@@ -271,9 +271,6 @@ Elsa.Activities.ActivityPresentation.Palette.get -> Elsa.Activities.ActivityPale
 Elsa.Activities.ActivityPresentation.Palette.init -> void
 Elsa.Activities.ActivityRegistration
 Elsa.Activities.ActivityRegistration.ActivityRegistration(Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
-Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implementationType, Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null, bool hasOpaqueFactory = false, System.Type? invocationType = null) -> void
-Elsa.Activities.ActivityRegistration.BindingImplementationType.get -> System.Type?
-Elsa.Activities.ActivityRegistration.FactoryBindsDeclaredImplementation.get -> bool
 Elsa.Activities.ActivityRegistration.CompositeInputRetry.get -> (bool OnStart, bool OnBodyCompleted)
 Elsa.Activities.ActivityRegistration.FindInputMember(string! key) -> System.Reflection.PropertyInfo?
 Elsa.Activities.ActivityRegistration.ImplementationType.get -> System.Type?
@@ -290,8 +287,6 @@ Elsa.Activities.ActivityRegistrationOptions
 Elsa.Activities.ActivityRegistrationOptions.ActivityRegistrationOptions() -> void
 Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.get -> string?
 Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.set -> void
-Elsa.Activities.ActivityRegistrationOptions.BindInvocation<TActivity>() -> void
-Elsa.Activities.ActivityRegistrationOptions.InvocationType.get -> System.Type?
 Elsa.Activities.ActivityRegistrationOptions.UnavailableWhen(System.Func<System.IServiceProvider!, string?>! availability) -> void
 Elsa.Activities.ActivityRegistrationOptions.UsesKeys(string! prefix) -> void
 const Elsa.Activities.ActivityRegistry.CatalogConsumer = "elsa.activity-registry" -> string!
@@ -1248,10 +1243,6 @@ static Elsa.Activities.ActivityPreExecutionCheck.operator !=(Elsa.Activities.Act
 static Elsa.Activities.ActivityPreExecutionCheck.operator ==(Elsa.Activities.ActivityPreExecutionCheck? left, Elsa.Activities.ActivityPreExecutionCheck? right) -> bool
 static Elsa.Activities.ActivityPreExecutionContext.operator !=(Elsa.Activities.ActivityPreExecutionContext? left, Elsa.Activities.ActivityPreExecutionContext? right) -> bool
 static Elsa.Activities.ActivityPreExecutionContext.operator ==(Elsa.Activities.ActivityPreExecutionContext? left, Elsa.Activities.ActivityPreExecutionContext? right) -> bool
-Elsa.Activities.ActivityRegistration.UsesInvocationVariables.get -> bool
-Elsa.Activities.ActivityRegistration.UsesInvocationVariables.init -> void
-Elsa.Activities.ActivityRegistrationOptions.UsesInvocationVariables.get -> bool
-Elsa.Activities.ActivityRegistrationOptions.UsesInvocationVariables.set -> void
 Elsa.Activities.ActivityVariableRead
 Elsa.Activities.ActivityVariableRead.ActivityVariableRead() -> void
 Elsa.Activities.ActivityVariableRead.ActivityVariableRead(bool Found, System.Text.Json.JsonElement Value, string? Refusal = null) -> void
@@ -1347,8 +1338,34 @@ static Elsa.Activities.ActivityUnit.operator ==(Elsa.Activities.ActivityUnit lef
 ~override Elsa.Activities.ActivityUnit.Equals(object obj) -> bool
 ~override Elsa.Activities.ActivityUnit.ToString() -> string
 Elsa.Activities.ActivityRegistration.ValueTypes.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
+Elsa.Activities.ActivityRegistration.PreservingResultPaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityRegistration.PreservingResultPaths.init -> void
+Elsa.Activities.ActivityRegistrationOptions.KeepsVariablesWithout(params string![]! resultPaths) -> void
+Elsa.Activities.ActivityRegistration.LowercaseResultMaps.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.ActivityRegistration.LowercaseResultMaps.init -> void
+Elsa.Activities.ActivityRegistrationOptions.StoresLowercaseKeysIn(params string![]! resultPaths) -> void
+Elsa.Activities.ConnectionReference
+Elsa.Activities.ConnectionReference.<Clone>$() -> Elsa.Activities.ConnectionReference!
+Elsa.Activities.ConnectionReference.ConnectionReference() -> void
+Elsa.Activities.ConnectionReference.ConnectionReference(string! name, string? type = null) -> void
+Elsa.Activities.ConnectionReference.Equals(Elsa.Activities.ConnectionReference? other) -> bool
+Elsa.Activities.ConnectionReference.Name.get -> string!
+Elsa.Activities.ConnectionReference.Name.init -> void
+Elsa.Activities.ConnectionReference.Type.get -> string?
+Elsa.Activities.ConnectionReference.Type.init -> void
+override Elsa.Activities.ConnectionReference.Equals(object? obj) -> bool
+override Elsa.Activities.ConnectionReference.GetHashCode() -> int
+override Elsa.Activities.ConnectionReference.ToString() -> string!
+static Elsa.Activities.ConnectionReference.operator !=(Elsa.Activities.ConnectionReference? left, Elsa.Activities.ConnectionReference? right) -> bool
+static Elsa.Activities.ConnectionReference.operator ==(Elsa.Activities.ConnectionReference? left, Elsa.Activities.ConnectionReference? right) -> bool
 Elsa.Activities.ActivityResultDescriptor.Element.get -> Elsa.Primitives.Models.TypeReference?
 Elsa.Activities.ActivityResultDescriptor.Element.init -> void
+Elsa.Activities.ActivityDescriptor.ReplacedTypes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.ActivityDescriptor.ReplacedTypes.init -> void
+Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implementationType, Elsa.Activities.ActivityDescriptor! descriptor, System.Func<System.IServiceProvider!, Elsa.Activities.IActivityImplementation!>! create, string? unavailable = null, string? keyPrefix = null) -> void
+Elsa.Activities.ReplacesActivityTypeAttribute
+Elsa.Activities.ReplacesActivityTypeAttribute.ReplacesActivityTypeAttribute(string! typeName) -> void
+Elsa.Activities.ReplacesActivityTypeAttribute.TypeName.get -> string!
 static Elsa.Activities.VersionAttribute.Of(System.Type! activity) -> string!
 Elsa.Activities.CompositeActivity<TResult>
 Elsa.Activities.CompositeActivity<TResult>.CompositeActivity() -> void

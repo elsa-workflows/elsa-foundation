@@ -34,7 +34,7 @@ public sealed class ActivityAuthoringCatalogTests
         const string key = "Acme.WaitForApproval";
         const string reason = "This host needs an approval runtime.";
         var definition = new ActivityDefinition { Id = "approval-definition", ActivityTypeKey = key };
-        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "approval-version" };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "approval-version", ConsumerKey = ActivityRegistry.CatalogConsumer };
         var descriptor = new ActivityDescriptor(key, "1.2.0", ActivityKind.Waiting, [], [], ["Done"], [], null, false,
             SideEffectProfile.ReplaySafe, false, false, null, new("Wait for approval"));
         var registry = new ActivityRegistry([new ActivityRegistration(descriptor,
@@ -75,7 +75,7 @@ public sealed class ActivityAuthoringCatalogTests
     {
         var definition = new ActivityDefinition { Id = "task-definition", ActivityTypeKey = "Acme.UserTask" };
         var payload = JsonSerializer.SerializeToElement(new { ports = Array.Empty<object>(), dynamicOutcomes = new { kind = "valuePerItem", source = "Actions", unmatched = "Unmatched" } });
-        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "task-version", ConsumerKey = "elsa.clr-activity", DesignFacets = [new("elsa.outcomes", "1", payload)] };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "task-version", ConsumerKey = "elsa.activity-registry", DesignFacets = [new("elsa.outcomes", "1", payload)] };
         var view = await CatalogReaderFixture.ListAsync([definition], [version]);
         var wire = JsonSerializer.SerializeToElement(view, typeof(ActivityAuthoringCatalogView), ActivitiesDesignWire.Context);
         Assert.Equal("Actions", wire.GetProperty("activities")[0].GetProperty("designFacets")[0].GetProperty("payload").GetProperty("dynamicOutcomes").GetProperty("source").GetString());
@@ -161,35 +161,13 @@ public sealed class ActivityAuthoringCatalogTests
     }
 
     [Fact]
-    public async Task A_runtime_exclusion_reason_reaches_the_options_and_the_unavailable_catalog_entry()
-    {
-        const string key = "Acme.Activities.WaitForApproval";
-        var services = new ServiceCollection();
-        new ActivitiesDesignApiFeature().ConfigureServices(services);
-        services.AddSingleton(new Elsa.Activities.Runtime.Core.Models.RuntimeActivityExclusion("runtime-waits", [key]) { Reason = "This activity waits." });
-        using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions>>();
-        var definition = new ActivityDefinition { Id = "def-waits", ActivityTypeKey = key, Category = "Acme", DisplayName = "Wait For Approval" };
-        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "ver-waits", ConsumerKey = "elsa.clr-activity" };
-
-        var view = await CatalogReaderFixture.ListAsync([definition], [version],
-            availabilityEvaluator: new Elsa.Activities.Design.Core.Services.DefaultActivityAvailabilityEvaluator(options.Value), availability: options,
-            includeUnavailable: true);
-
-        Assert.Equal("This activity waits.", options.Value.SetReasons["runtime-waits"]);
-        var entry = Assert.Single(view.Activities, item => item.ActivityVersionId == "ver-waits");
-        Assert.False(entry.Available);
-        Assert.Equal("This activity waits.", entry.AvailabilityReason);
-    }
-
-    [Fact]
     public async Task Catalog_outputs_expose_their_stable_reference_key()
     {
         var definition = new ActivityDefinition { Id = "def-output", ActivityTypeKey = DeclaredActivityTypeKey, Category = "Acme", DisplayName = "Call Service" };
         var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
         {
             Id = "ver-output",
-            ConsumerKey = "elsa.clr-activity",
+            ConsumerKey = "elsa.activity-registry",
             Outputs = [new OutputDefinition("sum", "Sum", new TypeReference("Int32"), null, "Sum", null, IsNullable: false)]
         };
 
@@ -216,7 +194,7 @@ public sealed class ActivityAuthoringCatalogTests
         var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
         {
             Id = "ver-declared",
-            ConsumerKey = "elsa.clr-activity",
+            ConsumerKey = "elsa.activity-registry",
             Inputs =
             [
                 Input("note") with { IsSensitive = true },

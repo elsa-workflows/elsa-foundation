@@ -4,10 +4,9 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using ActivityContract = Elsa.Activities.Design.Core.Models.ActivityContract;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests;
@@ -187,7 +186,7 @@ internal static class ActivityPublicationTestMaterial
 
     internal static SourceActivityPublicationCommit<ExecutableActivityTemplate, WorkflowExecutableSourceReference> SourceCommit(DateTimeOffset now, bool clr = false)
     {
-        var providerKey = clr ? "elsa.clr-activity" : "test.provider";
+        var providerKey = clr ? "elsa.activity-registry" : "test.provider";
         var sourceKind = clr ? "CLR" : "test.source";
         const string definitionId = "source-definition-1";
         const string versionId = "source-version-1";

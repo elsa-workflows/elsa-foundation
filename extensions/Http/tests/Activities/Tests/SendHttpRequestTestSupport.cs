@@ -1,12 +1,8 @@
 using System.Net;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using RuntimeActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 
 namespace Elsa.Activities.Http.Tests;
 
@@ -14,7 +10,7 @@ namespace Elsa.Activities.Http.Tests;
 internal static class SendHttpRequestTestSupport
 {
     /// <summary>
-    /// The category the named client's logger writes under (the default client handler's category), written out so a
+    /// The category the connectors' named client's logger writes under (the default client handler's category), written out so a
     /// change to the production constant turns the tests red.
     /// </summary>
     public const string ClientLoggerCategory = "System.Net.Http.HttpClient.Elsa.Activities.Http.ClientHandler";
@@ -37,11 +33,13 @@ internal static class SendHttpRequestTestSupport
         return services.BuildServiceProvider();
     }
 
-    public static Action<IServiceCollection> StubTransport(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
-        services => services.AddHttpClient(HttpActivityConstants.HttpClientName)
+    public static Action<IServiceCollection> StubTransport(Func<HttpRequestMessage, HttpResponseMessage> responder,
+        string client = SendHttpRequest.ClientName) =>
+        services => services.AddHttpClient(client)
             .ConfigurePrimaryHttpMessageHandler(() => new StubHttpMessageHandler(responder));
 
-    public static async Task<IActivityCompletionTransition<SendHttpRequestResult>> SendAsync(IServiceProvider services,
+    /// <summary>Runs one attempt of the activity with the given inputs, as the host's job does.</summary>
+    public static async Task<ActivityTransition> SendAsync(IServiceProvider services,
         Uri? url = null, int[]? expectedStatusCodes = null, ConnectionReference? connection = null,
         IDictionary<string, string[]>? requestHeaders = null, string? content = null, string? contentType = null)
     {
@@ -53,9 +51,16 @@ internal static class SendHttpRequestTestSupport
         activity.RequestHeaders = requestHeaders;
         activity.Content = content;
         activity.ContentType = contentType;
-        var transition = await ((RuntimeActivity)activity).ExecuteAsync(
-            new("wfexec-http", "actexec-http", "attempt-http", "node-send-http", CancellationToken.None));
-        return Assert.IsAssignableFrom<IActivityCompletionTransition<SendHttpRequestResult>>(transition);
+        return await ((IActivity)activity).ExecuteAsync(new("run-http", "send-http", "-", 0, "effect-http"));
+    }
+
+    /// <summary>Sends one request with an <c>Authorization</c> value through the client connector activities use.</summary>
+    public static async Task<HttpResponseMessage> SendAuthorizedAsync(IServiceProvider services, Uri url, string authorization)
+    {
+        using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(HttpActivityConstants.HttpClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        return await client.SendAsync(request);
     }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

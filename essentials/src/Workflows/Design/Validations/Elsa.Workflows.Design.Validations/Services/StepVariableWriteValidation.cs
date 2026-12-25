@@ -16,8 +16,7 @@ namespace Elsa.Workflows.Design.Validations.Services;
 /// <list type="bullet">
 /// <item>A variable-reference input must be bound, by a <c>Variable</c> expression, to a variable declared in a scope
 /// visible to the node. A loop item or index is not a declared variable yet, so it cannot be bound.</item>
-/// <item>A node's may-write set is its writable bound references; an activity type marked
-/// <c>[AccessesUndeclaredVariables]</c> may write every visible variable.</item>
+/// <item>A node's may-write set is its writable bound references.</item>
 /// <item>A script activity's may-write set is what its script body writes or lets escape, resolved as publish resolves it;
 /// a computed or opaque write means it may write every visible variable (FR-019, FR-020a).</item>
 /// <item>A may-write set that overlaps one of the node's own output captures is a warning: the capture applies last.</item>
@@ -134,10 +133,9 @@ internal static class StepVariableWriteValidation
                     if (plan.WorkflowState.HasInvalidLiteralCall)
                         errors.Add(new ValidationError(node.NodeId, "VF-STATE-001",
                             "A workflow-state call has an invalid literal output name, identity kind, argument count or undefined payload. Use a nonblank string output name, string/null identity, defined JSON payload and the method's exact arguments."));
-                    // An engine script activity carries the type-level marker (it can reach any visible variable by name);
-                    // its analyzed body says which it may write: every visible variable only for a computed or opaque write.
-                    // A type that declares the marker itself may write any visible variable from its C# code too (FR-028).
-                    everyVisible = VariableAccessDesignFacet.DeclaresAccessesUndeclaredVariables(version.DesignFacets) || plan.HasComputedWrite;
+                    // A script activity can reach any visible variable by name. Its analyzed body says which it may write:
+                    // every visible variable only for a computed or opaque write.
+                    everyVisible = plan.HasComputedWrite;
                     var declaredState = stateFacet?.Payload is { ValueKind: JsonValueKind.Object } statePayload &&
                         statePayload.TryGetProperty("declared", out var declared) && declared.ValueKind == JsonValueKind.True;
                     usesState = declaredState || plan.WorkflowState.AccessesState;

@@ -1,15 +1,12 @@
-extern alias ActivityContracts;
-
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Reflection;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
-using RegisteredActivityInputAttribute = ActivityContracts::Elsa.Activities.ActivityInputAttribute;
 
 namespace Elsa.Workflows;
 
@@ -474,17 +471,11 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
                 return Add(inputKey, source.Lower(FindInput(inputKey)));
             }
 
-            private static PropertyInfo? FindInput(string inputKey)
-            {
-                var properties = typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance);
-                return properties.FirstOrDefault(property =>
+            private static PropertyInfo? FindInput(string inputKey) =>
+                typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
                     property.SetMethod is { IsPublic: true } &&
-                    property.GetCustomAttribute<RegisteredActivityInputAttribute>(inherit: true) is { } registered &&
-                    (registered.Key ?? property.Name) == inputKey)
-                    ?? properties.FirstOrDefault(property =>
-                        property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } legacy &&
-                        (legacy.Key ?? property.Name) == inputKey);
-            }
+                    property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } input &&
+                    (input.Key ?? property.Name) == inputKey);
 
             private ActivityInputBuilder<TActivity> Add(string inputKey, ArgumentValue value)
             {

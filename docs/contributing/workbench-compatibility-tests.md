@@ -137,9 +137,7 @@ tracked in that checkout under `specs/1006-bpmn-library-adoption/evidence/legacy
 )
 ```
 
-The main BPMN test project in this checkout also runs the archived classic
-checkpoint/child/compensation journeys. For the actual BPMN CallActivity REST
-witness, run the following script from the classic-default checkout above
+For the actual BPMN CallActivity REST witness, run the following script from the classic-default checkout above
 against its matching owned Workbench URL:
 
 ```sh
@@ -151,9 +149,8 @@ remain at `ec59d1b6728599c7fa44cf0b66eb55cfb2775ece`. In that checkout, run the
 BPMN test project above with `--filter FullyQualifiedName~ActivitiesBpmnFeatureTests`.
 
 Current source keeps BPMN structure, Design and XML interchange packages and
-their authoring tests. Its composite feature registers publication trigger and
-schedule metadata. Its retained BPMN publication tests exercise provenance
-without starting a classic workflow.
+their authoring tests. Its composite feature registers the activity types only;
+publishing refuses them ([ADR 0099](../adr/0099-clean-slate-execution-kernel.md)).
 
 ## Classic executable import and HTTP response replay
 

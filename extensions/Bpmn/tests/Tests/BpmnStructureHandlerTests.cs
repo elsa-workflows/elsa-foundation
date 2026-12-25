@@ -6,7 +6,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 
 namespace Elsa.Activities.Bpmn.Tests;
 
@@ -22,7 +21,7 @@ public sealed class BpmnStructureHandlerTests : IDisposable
         new Elsa.Activities.Bpmn.Design.ActivitiesBpmnDesignFeature().ConfigureServices(services);
         _provider = services.BuildServiceProvider();
         _handler = Assert.Single(_provider.GetServices<IActivityStructureHandler>(), handler =>
-            handler.Kind == BpmnProcessActivity.StructureKind && handler.SchemaVersion == BpmnProcessActivity.StructureSchemaVersion);
+            handler.Kind == BpmnActivityIdentities.StructureKind && handler.SchemaVersion == BpmnActivityIdentities.StructureSchemaVersion);
     }
 
     public void Dispose() => _provider.Dispose();
@@ -33,7 +32,7 @@ public sealed class BpmnStructureHandlerTests : IDisposable
     public void Legacy_handler_refuses_other_versions_before_typed_deserialization(string schema)
     {
         var payload = JsonSerializer.SerializeToElement(new { documentXml = "complete opaque source", processId = "p", activities = Array.Empty<ActivityNode>() });
-        var source = new ActivityNode("process", "bpmn-version", [], [], new(BpmnProcessActivity.StructureKind, schema, payload));
+        var source = new ActivityNode("process", "bpmn-version", [], [], new(BpmnActivityIdentities.StructureKind, schema, payload));
         Assert.Throws<InvalidOperationException>(() => _handler.ProjectChildren(source));
         Assert.Throws<InvalidOperationException>(() => _handler.ProjectScopedVariables(source));
         Assert.Throws<InvalidOperationException>(() => _handler.ReplaceChildren(source, []));
@@ -52,7 +51,7 @@ public sealed class BpmnStructureHandlerTests : IDisposable
         foreach (var spelling in new[] { field, field.ToUpperInvariant() })
         {
             var payload = JsonSerializer.SerializeToElement(new Dictionary<string, object?> { [spelling] = "retained source authority" });
-            var source = new ActivityNode("process", "bpmn-version", [], [], new(BpmnProcessActivity.StructureKind, BpmnProcessActivity.StructureSchemaVersion, payload));
+            var source = new ActivityNode("process", "bpmn-version", [], [], new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, payload));
             var failure = Assert.Throws<BpmnDocumentSourceException>(() => _handler.ProjectChildren(source));
             Assert.Contains(spelling, failure.Message, StringComparison.Ordinal);
             Assert.Contains(source.NodeId, failure.Message, StringComparison.Ordinal);
@@ -73,7 +72,7 @@ public sealed class BpmnStructureHandlerTests : IDisposable
         var opaque = JsonSerializer.SerializeToElement(new { documentXml = "literal", PROCESSID = "literal", bindings = new[] { "literal" }, scopeHeaders = new { literal = true } });
         var child = new ActivityNode("child", "child-version", [new("value", new(opaque, "Literal"), null, null, null, null)], []);
         var authored = new BpmnAuthoredStructure([child], [new("task", BpmnElementTypes.Task, childNodeId: child.NodeId)], diagram: opaque);
-        var source = new ActivityNode("process", "bpmn-version", [], [], new(BpmnProcessActivity.StructureKind, BpmnProcessActivity.StructureSchemaVersion,
+        var source = new ActivityNode("process", "bpmn-version", [], [], new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion,
             JsonSerializer.SerializeToElement(authored, SerializerOptions)));
         var slot = Assert.Single(_handler.ProjectChildren(source));
         var updated = _handler.ReplaceChildren(source, [slot]);
@@ -110,7 +109,7 @@ public sealed class BpmnStructureHandlerTests : IDisposable
             }
             """);
         var activity = new ActivityNode("process", "bpmn-version", [], [],
-            new(BpmnProcessActivity.StructureKind, BpmnProcessActivity.StructureSchemaVersion, document.RootElement.Clone()));
+            new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, document.RootElement.Clone()));
 
         // Both the variable-picker traversal and draft-admission traversal read this payload.
         var service = new DefaultActivityStructureService([_handler]);
@@ -163,14 +162,14 @@ public sealed class BpmnStructureHandlerTests : IDisposable
             [],
             [],
             new ActivityNodeStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
+                BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(authored, SerializerOptions)));
         var replacementChild = new ActivityNode("Child2", "activity-version-2", [], []);
 
         var result = _handler.ReplaceChildren(
             activity,
-            [new ActivityChildProjection(BpmnProcessActivity.ActivitiesSlotName, [replacementChild])]);
+            [new ActivityChildProjection(BpmnActivityIdentities.ActivitiesSlotName, [replacementChild])]);
 
         Assert.NotNull(result.Structure);
         var roundTripped = result.Structure.Payload.Deserialize<BpmnAuthoredStructure>(SerializerOptions)!;
@@ -223,8 +222,8 @@ public sealed class BpmnStructureHandlerTests : IDisposable
             [],
             [],
             new ActivityNodeStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
+                BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(authored, SerializerOptions)));
         var compiled = _handler.CompileExecutableStructure(activity);
 

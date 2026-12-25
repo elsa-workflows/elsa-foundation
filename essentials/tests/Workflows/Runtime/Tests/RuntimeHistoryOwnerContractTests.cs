@@ -105,20 +105,6 @@ public sealed class RuntimeHistoryOwnerContractTests
     }
 
     [Theory]
-    [InlineData(WorkflowExecutionCommandKind.InvokeActivity, ActivityValueCapturePhase.Invoke)]
-    [InlineData(WorkflowExecutionCommandKind.ResumeBookmark, ActivityValueCapturePhase.Resume)]
-    [InlineData(WorkflowExecutionCommandKind.CompleteActivity, ActivityValueCapturePhase.Structural)]
-    [InlineData(WorkflowExecutionCommandKind.Checkpoint, ActivityValueCapturePhase.Unknown)]
-    public void Source_phase_uses_actual_work_and_keeps_unknown_kinds_explicit(WorkflowExecutionCommandKind kind, ActivityValueCapturePhase phase)
-    {
-        var work = new RuntimeSchedulerWorkItem("work", "run", "command", kind, "envelope", "key", At, At);
-        var source = ActivityValueCaptureOrigin.FromWorkItem(work);
-        Assert.Equal("run", source.WorkflowExecutionId);
-        Assert.Equal("work", source.SchedulerWorkItemId);
-        Assert.Equal(phase, source.Phase);
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Absent_and_empty_sources_retain_the_existing_golden_fingerprint(bool explicitEmpty)
@@ -142,22 +128,6 @@ public sealed class RuntimeHistoryOwnerContractTests
         Assert.NotEqual(RuntimeCheckpointCommitFingerprint.Compute(source), RuntimeCheckpointCommitFingerprint.Compute(Legacy()));
         Assert.NotEqual(RuntimeCheckpointCommitFingerprint.Compute(Legacy() with { HistorySourceFacts = [SourceFact("\ud800")] }),
             RuntimeCheckpointCommitFingerprint.Compute(Legacy() with { HistorySourceFacts = [SourceFact("\ud801")] }));
-    }
-
-    [Fact]
-    public async Task Legacy_accumulator_does_not_claim_support_or_invoke_the_owner_factory()
-    {
-        IRuntimeActivityExecutionInspectionAccumulator accumulator = new LegacyAccumulator();
-        var calls = 0;
-        var state = State();
-        var projection = await accumulator.BuildProjectionWithSourceAsync(state, "checkpoint", At,
-            () => { calls++; return new("run", "work", ActivityValueCapturePhase.Invoke); });
-
-        Assert.False(accumulator.SupportsCheckpointValueCapture);
-        Assert.Equal(0, calls);
-        Assert.Equal("activity", projection.ActivityExecutionId);
-        Assert.Null(projection.CheckpointValueCapture);
-        Assert.False(JsonSerializer.SerializeToElement(projection, options: Elsa.Serialization.Core.JsonBaseline.Options).TryGetProperty("checkpointValueCapture", out _));
     }
 
     [Theory]
@@ -204,16 +174,4 @@ public sealed class RuntimeHistoryOwnerContractTests
     private static ActivityExecutionState State() => new(new("activity", "run", "node", "authored", "test", "1"),
         ActivityExecutionStatus.Running, null, 1, At, At, null, null, null, null, null,
         ActivitySchedulingProvenance.From("run", null, null, null, null, null, null, "test"), 0, [], [], 0, 0, new Dictionary<string, string>());
-
-    private sealed class LegacyAccumulator : IRuntimeActivityExecutionInspectionAccumulator
-    {
-        public ValueTask<ActivityExecutionInspectionProjection> BuildProjectionAsync(ActivityExecutionState state,
-            string checkpointId, DateTimeOffset committedAt, IReadOnlyCollection<string>? outcomeNames = null,
-            IReadOnlyCollection<ActivityExecutionBookmarkSummary>? bookmarks = null,
-            IReadOnlyCollection<ActivityExecutionIncidentSummary>? incidents = null,
-            IReadOnlyCollection<ActivityExecutionInspectionValueSnapshot>? valueSnapshots = null,
-            IReadOnlyDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(ActivityExecutionInspectionProjection.FromState(state, checkpointId, committedAt,
-                outcomeNames, bookmarks, incidents, valueSnapshots, metadata));
-    }
 }

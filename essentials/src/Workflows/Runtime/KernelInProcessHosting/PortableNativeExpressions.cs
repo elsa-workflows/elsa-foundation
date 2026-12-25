@@ -28,6 +28,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// </summary>
 public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
 {
+    private const string MissingNameWarning = "VF-READ-001";
+
     private readonly Lazy<Task<IReadOnlySet<string>>> _languages = new(() => ReadLanguagesAsync(open));
 
     internal bool SupportsLanguage(string language) =>
@@ -101,7 +103,8 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 // It is recorded on the step's execution (#6795), and written to the host's log as before.
                 foreach (var name in reads.Missing)
                 {
-                    var warning = new ExecutionWarning(VariableComputedRead.MissingNameWarning, VariableComputedRead.Absent(name).Warning!,
+                    var warning = new ExecutionWarning(MissingNameWarning,
+                        $"{MissingNameWarning}: a script read variable '{name}' by a computed name, and no visible variable has that name; it read undefined (nil in Liquid).",
                         Details: new Dictionary<string, string>(StringComparer.Ordinal) { ["variable"] = name });
                     warnings?.Report(warning);
                     expression.Warn?.Invoke(new NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));

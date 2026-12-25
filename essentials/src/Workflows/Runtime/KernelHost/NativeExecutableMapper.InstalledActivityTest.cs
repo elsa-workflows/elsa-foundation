@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -31,17 +30,14 @@ public static partial class NativeExecutableMapper
         if (installed.Version != version)
             return $"This host runs {type} {installed.Version}, not the selected version {version}. Test version {installed.Version}, or install {version}.";
         return installed is { Kind: Elsa.Activities.ActivityKind.Leaf, SideEffects: Elsa.Activities.SideEffectProfile.ReplaySafe,
-                IsTrigger: false, Background: null } && IsPinnedReplaySafe(root)
+                IsTrigger: false, Background: null } &&
+                root.ActivityContract?.SideEffectProfile == Elsa.Activities.SideEffectProfile.ReplaySafe
             ? null
             : $"{type} cannot run on its own. Only an activity that is declared replay-safe and finishes without waiting can. Test it in a workflow.";
     }
 
     private static bool IsActivityTest(WorkflowExecutable executable) =>
         executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope;
-
-    private static bool IsPinnedReplaySafe(ExecutableNode node) => node.ActivityContract is { } contract
-        ? contract.SideEffectProfile == SideEffectProfile.ReplaySafe
-        : ReadResultlessRegisteredDescriptor(node)?.SideEffects == Elsa.Activities.SideEffectProfile.ReplaySafe;
 
     // An accepted run settles as faulted instead of waiting for the implementation to return.
     private static Native.Workflow RefusedInstalledActivityTest(WorkflowExecutable executable, string? definition, string reason)

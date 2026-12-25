@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Response, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
 
-const connectionAlias = "Elsa.Activities.Runtime.Core.Models.ConnectionReference";
+const connectionAlias = "Elsa.Activities.ConnectionReference";
 const declaredNote = "the stored value may differ";
 
 /**

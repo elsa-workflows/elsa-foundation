@@ -35,10 +35,6 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionFactory",
             "Elsa.Activities.Design.Persistence.Core.Services.DefaultActivityDefinitionHasher"
         ],
-        ["Elsa.Activities.Runtime.Core"] =
-        [
-            "Elsa.Activities.Runtime.Contracts.ActivityActivationLease"
-        ],
         ["Elsa.Attention.Core"] =
         [
             "Elsa.Attention.Core.AttentionAggregationService",
@@ -98,19 +94,7 @@ public sealed partial class ArchitectureGuardTests
         ],
         ["Elsa.Workflows.Runtime.Core"] =
         [
-            // Empty slot-placement markers; the pipeline contract, including its slots, stays in Core.
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivityInputEvaluationMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivityLoadStateMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivityOutputCaptureMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivityPostCommitMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivitySchedulingMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeWorkflowLoadStateMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeWorkflowPostCommitMiddleware",
-            "Elsa.Workflows.Runtime.Core.Middleware.RuntimeWorkflowSchedulingMiddleware",
-            // Models that carry a caller-owned handle or scoped provider rather than resolving services.
-            "Elsa.Workflows.Runtime.Core.Models.Alterations.WorkflowAlterationProjectedState",
-            "Elsa.Workflows.Runtime.Core.Models.RuntimeAdmissionDecision",
-            "Elsa.Workflows.Runtime.Core.Models.RuntimeSchedulerDrainRequest",
+            // Carries a caller-owned handle rather than resolving services.
             "Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions"
         ]
     };

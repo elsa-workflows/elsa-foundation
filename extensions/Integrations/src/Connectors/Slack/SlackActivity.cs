@@ -1,6 +1,5 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Sdk;
 using Microsoft.Extensions.Logging;
 
@@ -29,20 +28,6 @@ public abstract class SlackActivity<TResult> : ConnectorActivity<TResult>
     internal SlackApiClient CreateClient() =>
         new(CreateHttpClient(), ApplyConnectionAsync, _loggerFactory.CreateLogger<SlackApiClient>(), Retry);
 
-    internal ActivityTransition<TResult> SlackFault(SlackApiException exception) =>
-        ActivityTransition.Fault<TResult>(new ActivityFault(exception.Code, exception.Message, exception.IsRetryable));
-
-    internal ValueTask<ActivityTransition<TResult>> ExecuteForTestsAsync(ActivityExecutionContext context) =>
-        ExecuteAsync(context);
-}
-
-public abstract class SlackActivity : SlackActivity<ActivityUnit>
-{
-    protected SlackActivity(
-        IHttpClientFactory httpClientFactory,
-        IHttpConnectionApplicator connectionApplicator,
-        ILoggerFactory loggerFactory)
-        : base(httpClientFactory, connectionApplicator, loggerFactory)
-    {
-    }
+    internal static ActivityTransition SlackFault(SlackApiException exception) =>
+        new(ActivityTransitionKind.Fault, Fault: new ActivityFault(exception.Code, exception.Message, exception.IsRetryable));
 }

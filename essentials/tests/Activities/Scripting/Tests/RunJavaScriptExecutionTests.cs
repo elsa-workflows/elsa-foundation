@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting.Activities;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Jint;
@@ -18,7 +18,7 @@ public sealed class RunJavaScriptExecutionTests
     {
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = "return { answer: args.left + args.right };",
             Arguments = JsonSerializer.SerializeToElement(new { left = 40, right = 2 })
@@ -26,9 +26,9 @@ public sealed class RunJavaScriptExecutionTests
 
         var transition = await ExecuteAsync(activity);
 
-        var completion = Assert.IsAssignableFrom<IActivityCompletionTransition<RunJavaScriptResult>>(transition);
-        Assert.Equal(42, completion.Result.Value!.Value.GetProperty("answer").GetInt32());
-        Assert.Equal(new[] { "Done" }, completion.Selection.ResolveNames());
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
+        Assert.Equal(42, Value(transition)!.Value.GetProperty("answer").GetInt32());
+        Assert.Null(transition.Outcomes);
     }
 
     [Fact]
@@ -36,15 +36,15 @@ public sealed class RunJavaScriptExecutionTests
     {
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = "   "
         };
 
         var transition = await ExecuteAsync(activity);
 
-        var completion = Assert.IsAssignableFrom<IActivityCompletionTransition<RunJavaScriptResult>>(transition);
-        Assert.Null(completion.Result.Value);
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
+        Assert.Null(Value(transition));
     }
 
     [Fact]
@@ -52,13 +52,14 @@ public sealed class RunJavaScriptExecutionTests
     {
         await using var provider = BuildProvider(maxStatements: 10_000);
         await using var scope = provider.CreateAsyncScope();
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = "while (true) { }"
         };
 
-        await Assert.ThrowsAnyAsync<Exception>(async () =>
-            await ExecuteAsync(activity));
+        var transition = await ExecuteAsync(activity);
+
+        Assert.Equal("javascript.failed", transition.Fault?.Code);
     }
 
     [Fact]
@@ -67,7 +68,7 @@ public sealed class RunJavaScriptExecutionTests
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
         var arguments = JsonSerializer.SerializeToElement(new { order = new { total = 42 } });
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = "args.order.total = 0; return [args.order.total, typeof getVariable, typeof services];",
             Arguments = arguments
@@ -75,7 +76,7 @@ public sealed class RunJavaScriptExecutionTests
 
         var transition = await ExecuteAsync(activity);
 
-        var result = Assert.IsAssignableFrom<IActivityCompletionTransition<RunJavaScriptResult>>(transition).Result.Value!.Value;
+        var result = Value(transition)!.Value;
         // Spec 1228 FR-001: args are plain, changeable values; the change is local and never reaches the pinned input.
         Assert.Equal(0, result[0].GetInt32());
         Assert.Equal("undefined", result[1].GetString());
@@ -119,8 +120,8 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync("return complete({ id: 7 }, 'Approved');", ["Approved", "Rejected", "Audit"]);
 
-        Assert.Equal(OutcomeSelection.Named("Approved"), completion.Selection);
-        Assert.Equal(7, completion.Result.Value!.Value.GetProperty("id").GetInt32());
+        Assert.Equal(["Approved"], completion.Outcomes);
+        Assert.Equal(7, Value(completion)!.Value.GetProperty("id").GetInt32());
     }
 
     [Fact]
@@ -128,7 +129,7 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync("return complete(1, ['Approved', 'Audit', 'Approved']);", ["Approved", "Rejected", "Audit"]);
 
-        Assert.Equal(OutcomeSelection.Named("Approved", "Audit"), completion.Selection);
+        Assert.Equal(["Approved", "Audit"], completion.Outcomes);
     }
 
     [Theory]
@@ -139,9 +140,8 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync(script, ["Approved"]);
 
-        Assert.Equal(OutcomeSelection.Unspecified, completion.Selection);
-        Assert.Equal(new[] { "Done" }, completion.Selection.ResolveNames());
-        Assert.Equal("order", completion.Result.Value!.Value.GetString());
+        Assert.Null(completion.Outcomes);
+        Assert.Equal("order", Value(completion)!.Value.GetString());
     }
 
     [Fact]
@@ -149,9 +149,8 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync("return complete('kept', []);", ["Approved"]);
 
-        Assert.Equal(OutcomeSelection.Empty, completion.Selection);
-        Assert.Empty(completion.Selection.ResolveNames());
-        Assert.Equal("kept", completion.Result.Value!.Value.GetString());
+        Assert.Empty(completion.Outcomes!);
+        Assert.Equal("kept", Value(completion)!.Value.GetString());
     }
 
     /// <summary>US1 scenario 5 and FR-008: returned data is the result only; it never selects an outcome (#1114 is gone).</summary>
@@ -163,7 +162,7 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync(script, ["Approved", "404"]);
 
-        Assert.Equal(OutcomeSelection.Unspecified, completion.Selection);
+        Assert.Null(completion.Outcomes);
     }
 
     [Fact]
@@ -173,8 +172,8 @@ public sealed class RunJavaScriptExecutionTests
             "function decide(order) { return complete(order, 'Rejected'); } return decide(args.total);",
             ["Approved", "Rejected"]);
 
-        Assert.Equal(OutcomeSelection.Named("Rejected"), completion.Selection);
-        Assert.Equal(250, completion.Result.Value!.Value.GetInt32());
+        Assert.Equal(["Rejected"], completion.Outcomes);
+        Assert.Equal(250, Value(completion)!.Value.GetInt32());
     }
 
     [Fact]
@@ -182,8 +181,8 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync("complete('ignored', 'Approved'); complete(null, null); return 'data';", ["Approved"]);
 
-        Assert.Equal(OutcomeSelection.Unspecified, completion.Selection);
-        Assert.Equal("data", completion.Result.Value!.Value.GetString());
+        Assert.Null(completion.Outcomes);
+        Assert.Equal("data", Value(completion)!.Value.GetString());
     }
 
     [Fact]
@@ -191,7 +190,7 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync("const o = ['Approved']; const c = complete(1, o); o.push('Audit'); return c;", ["Approved", "Audit"]);
 
-        Assert.Equal(OutcomeSelection.Named("Approved"), completion.Selection);
+        Assert.Equal(["Approved"], completion.Outcomes);
     }
 
     /// <summary>FR-007a: a completion value counts only as the top-level returned value; nested in data it faults.</summary>
@@ -233,8 +232,8 @@ public sealed class RunJavaScriptExecutionTests
         var plain = await RunAsync("return undefined;", ["Approved"]);
         var completion = await RunAsync(script, ["Approved"]);
 
-        Assert.Equal(plain.Result.Value.HasValue, completion.Result.Value.HasValue);
-        Assert.Null(completion.Result.Value);
+        Assert.Equal(Value(plain).HasValue, Value(completion).HasValue);
+        Assert.Null(Value(completion));
     }
 
     /// <summary>US1 scenario 6 / FR-005: a fault after selecting discards the selection; nothing is completed.</summary>
@@ -243,13 +242,17 @@ public sealed class RunJavaScriptExecutionTests
     {
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = "const c = complete(1, 'Approved'); throw new Error('boom');",
             PossibleOutcomes = ["Approved"]
         };
 
-        await Assert.ThrowsAnyAsync<Exception>(async () => await ExecuteAsync(activity));
+        var transition = await ExecuteAsync(activity);
+
+        Assert.Equal(ActivityTransitionKind.Fault, transition.Kind);
+        Assert.Equal("javascript.failed", transition.Fault?.Code);
+        Assert.Null(transition.Outcomes);
     }
 
     [Fact]
@@ -257,43 +260,45 @@ public sealed class RunJavaScriptExecutionTests
     {
         var completion = await RunAsync("try { complete = () => 1; } catch { } return complete(2, 'Approved');", ["Approved"]);
 
-        Assert.Equal(OutcomeSelection.Named("Approved"), completion.Selection);
+        Assert.Equal(["Approved"], completion.Outcomes);
     }
 
-    private static async Task<IActivityCompletionTransition<RunJavaScriptResult>> RunAsync(
+    private static async Task<ActivityTransition> RunAsync(
         string script,
         ICollection<string>? possibleOutcomes)
     {
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = script,
             Arguments = JsonSerializer.SerializeToElement(new { total = 250 }),
             PossibleOutcomes = possibleOutcomes
         };
 
-        return Assert.IsAssignableFrom<IActivityCompletionTransition<RunJavaScriptResult>>(await ExecuteAsync(activity));
+        var transition = await ExecuteAsync(activity);
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
+        return transition;
     }
+
+    private static JsonElement? Value(ActivityTransition transition) =>
+        transition.Result!.Value.TryGetProperty("value", out var value) ? value : null;
 
     private static async Task<ActivityFault> FaultAsync(string script, ICollection<string>? possibleOutcomes)
     {
         await using var provider = BuildProvider();
         await using var scope = provider.CreateAsyncScope();
-        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>())
+        var activity = new RunJavaScript(scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>(), ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = script,
             PossibleOutcomes = possibleOutcomes
         };
 
-        return Assert.IsAssignableFrom<IActivityFaultTransition>(await ExecuteAsync(activity)).Fault;
+        return (await ExecuteAsync(activity)).Fault!;
     }
 
-    private static async ValueTask<ActivityTransition> ExecuteAsync(RunJavaScript activity)
-    {
-        var context = new ActivityExecutionContext("workflow-1", "script-1", "attempt-1", "script-node", CancellationToken.None);
-        return await ((IActivity)activity).ExecuteAsync(context);
-    }
+    private static ValueTask<ActivityTransition> ExecuteAsync(RunJavaScript activity) =>
+        ((IActivity)activity).ExecuteAsync(new("run", "script", "-", 1, "effect"));
 
     private static ServiceProvider BuildProvider(int? maxStatements = null)
     {
@@ -309,4 +314,12 @@ public sealed class RunJavaScriptExecutionTests
 
         return services.BuildServiceProvider();
     }
+}
+
+/// <summary>What the engine gives an invocation. A warning no test expects fails it.</summary>
+internal sealed class ScriptServices : IActivityExecutionSettings, IExecutionWarningSink
+{
+    public static ScriptServices Instance { get; } = new();
+    public bool UndefinedAsNull => true;
+    public void Report(ExecutionWarning warning) => Assert.Fail($"Unexpected warning {warning.Code}.");
 }

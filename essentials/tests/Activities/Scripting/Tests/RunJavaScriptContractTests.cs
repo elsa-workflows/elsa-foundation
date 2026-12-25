@@ -1,7 +1,4 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting.Activities;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Xunit;
@@ -14,7 +11,7 @@ public sealed class RunJavaScriptContractTests
     public void Uses_plain_inputs_constructor_injection_and_one_typed_result()
     {
         Assert.True(typeof(RunJavaScript).IsSubclassOf(typeof(Activity<RunJavaScriptResult>)));
-        Assert.NotNull(typeof(RunJavaScript).GetConstructor([typeof(IJavaScriptScriptEvaluator)]));
+        Assert.Contains(Assert.Single(typeof(RunJavaScript).GetConstructors()).GetParameters(), parameter => parameter.ParameterType == typeof(IJavaScriptScriptEvaluator));
 
         var script = typeof(RunJavaScript).GetProperty(nameof(RunJavaScript.Script))!;
         var arguments = typeof(RunJavaScript).GetProperty(nameof(RunJavaScript.Arguments))!;
@@ -30,17 +27,16 @@ public sealed class RunJavaScriptContractTests
     public async Task Returns_a_frozen_typed_result_without_a_workflow_value_writer()
     {
         var evaluator = new RecordingScriptEvaluator(JsonSerializer.SerializeToElement(new { total = 42 }));
-        var activity = new RunJavaScript(evaluator)
+        var activity = new RunJavaScript(evaluator, ScriptServices.Instance, ScriptServices.Instance)
         {
             Script = "return { total: args.amount * 2 };",
             Arguments = JsonSerializer.SerializeToElement(new { amount = 21 })
         };
-        var context = new ActivityExecutionContext("workflow-1", "invocation-1", "attempt-1", "script-node", CancellationToken.None);
 
-        var transition = await ((IActivity)activity).ExecuteAsync(context);
+        var transition = await ((IActivity)activity).ExecuteAsync(new("run", "script", "-", 1, "effect"));
 
-        var completion = Assert.IsAssignableFrom<IActivityCompletionTransition<RunJavaScriptResult>>(transition);
-        Assert.Equal(42, completion.Result.Value!.Value.GetProperty("total").GetInt32());
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
+        Assert.Equal(42, transition.Result!.Value.GetProperty("value").GetProperty("total").GetInt32());
         Assert.Equal(21, evaluator.Request!.Arguments.GetProperty("amount").GetInt32());
     }
 

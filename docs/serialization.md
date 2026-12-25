@@ -102,8 +102,8 @@ structural controls; shape inspection alone does not prove data passes through u
 
 Type identity is alias-based, everywhere. A workflow Variable/Input/Output persists its type as a
 `TypeReference { Alias, CollectionKind }` (plain data, serialized natively); the compiled-Type path
-(`TypeJsonConverter`) is alias-only too; and a CLR activity's construction descriptor is a
-`ClrActivityDescriptor { TypeAlias }`. Every alias resolves to a CLR type via `IWellKnownTypeRegistry`
+(`TypeJsonConverter`) is alias-only too. An activity is stored by its registered type key and version, never by a CLR
+type name. Every alias resolves to a CLR type via `IWellKnownTypeRegistry`
 under the shared `TypeAliasConvention` (a reserved bare alias for BCL primitives, otherwise the dotted
 `Type.FullName`). No persisted shape carries an assembly name or version — the former decomposed
 `TypeInformation` (namespace/assembly/version) has been removed, so a package bump never breaks

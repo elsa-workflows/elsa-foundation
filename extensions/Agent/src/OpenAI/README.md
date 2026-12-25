@@ -11,12 +11,11 @@ authentication `api-key` and secret field `apiKey`. The factory appends `/v1` in
 OpenAI SDK sends Bearer authentication to Chat Completions with SDK retries disabled. Capability
 declarations are explicit configuration; the connection test does not make an inference request.
 
-The optional agent streaming profile uses the same complete-result/refusal acceptance boundary
-as the other provider adapters. Model access, billing and real inference need separate live verification.
+Model access, billing and real inference need separate live verification.
 
 [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-4.1-mini).
 
-Follow the [Studio example](../../../../specs/1179-agents/openai-provider/quickstart.md) to create, test and publish a typed copywriter.
+Follow the [Studio example](../../../../specs/1179-agents/openai-provider/quickstart.md) to author a typed copywriter.
 
 ## Cross-domain contributions
 

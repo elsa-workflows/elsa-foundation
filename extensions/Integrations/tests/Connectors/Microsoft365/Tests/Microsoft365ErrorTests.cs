@@ -5,8 +5,7 @@ using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Tests;
@@ -29,7 +28,7 @@ public sealed class Microsoft365ErrorTests
             send.Body = "World";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("ErrorInvalidMailboxItemId", fault.Code);
         Assert.Contains("The item id is invalid.", fault.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("innerError", fault.Message, StringComparison.Ordinal);
@@ -54,7 +53,7 @@ public sealed class Microsoft365ErrorTests
             send.Body = "World";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal(code, fault.Code);
         Assert.Contains("Mail.Send", fault.Message, StringComparison.Ordinal);
     }
@@ -76,7 +75,7 @@ public sealed class Microsoft365ErrorTests
         });
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
-            () => activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()).AsTask());
+            () => activity.RunAsync());
         Assert.Equal(ConnectionFaultCodes.Unavailable, exception.Code);
         Assert.Equal(Microsoft365TestSupport.ConnectionName, exception.ConnectionName);
         Assert.Contains("InvalidAuthenticationToken", exception.Message, StringComparison.Ordinal);
@@ -97,7 +96,7 @@ public sealed class Microsoft365ErrorTests
         });
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
-            () => activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()).AsTask());
+            () => activity.RunAsync());
         Assert.Equal(ConnectionFaultCodes.Unavailable, exception.Code);
         Assert.DoesNotContain(Microsoft365TestSupport.Token, exception.Message, StringComparison.Ordinal);
     }
@@ -116,7 +115,7 @@ public sealed class Microsoft365ErrorTests
         });
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
-            () => activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()).AsTask());
+            () => activity.RunAsync());
         Assert.Equal(ConnectionFaultCodes.Unavailable, exception.Code);
         Assert.Contains("401", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Microsoft365TestSupport.Token, exception.Message, StringComparison.Ordinal);
@@ -148,8 +147,8 @@ public sealed class Microsoft365ErrorTests
             };
         });
 
-        var transition = await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context());
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.ActivityTransitionKind.Complete, transition.Kind);
+        var transition = await activity.RunAsync();
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
         Assert.Equal(2, harness.Http.Recorded.Count);
         Assert.Equal([TimeSpan.Zero], delays);
     }
@@ -175,8 +174,8 @@ public sealed class Microsoft365ErrorTests
             };
         });
 
-        var transition = await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context());
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.ActivityTransitionKind.Complete, transition.Kind);
+        var transition = await activity.RunAsync();
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
         Assert.Equal(2, harness.Http.Recorded.Count);
     }
 
@@ -200,7 +199,7 @@ public sealed class Microsoft365ErrorTests
             };
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("UnknownError", fault.Code);
         Assert.True(fault.IsRetryable);
         Assert.Single(harness.Http.Recorded);
@@ -225,7 +224,7 @@ public sealed class Microsoft365ErrorTests
             };
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.True(result.Found);
         Assert.Equal("u1", result.User?.Id);
         Assert.Equal(2, harness.Http.Recorded.Count);
@@ -256,7 +255,7 @@ public sealed class Microsoft365ErrorTests
             };
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
         Assert.True(fault.IsRetryable);
         Assert.Equal(3, harness.Http.Recorded.Count);
@@ -284,7 +283,7 @@ public sealed class Microsoft365ErrorTests
             };
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
         Assert.Single(harness.Http.Recorded);
     }
@@ -302,7 +301,7 @@ public sealed class Microsoft365ErrorTests
             send.Body = "World";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("UnknownError", fault.Code);
         Assert.True(fault.IsRetryable);
         Assert.DoesNotContain(Microsoft365TestSupport.Token, fault.Message, StringComparison.Ordinal);
@@ -315,7 +314,7 @@ public sealed class Microsoft365ErrorTests
     public async Task A_not_admitted_refusal_of_the_connection_keeps_its_code_and_message()
     {
         var refusal = new ConnectionUnavailableException(Microsoft365TestSupport.ConnectionName, ConnectionFaultCodes.NotAdmitted,
-            WorkflowConnectionAdmission.NotAdmittedMessage($"The connection '{Microsoft365TestSupport.ConnectionName}'"));
+            "This run may not use the connection.");
         await using var harness = ConnectorHarness.Create(configure: services =>
         {
             services.AddMicrosoft365Connector();
@@ -329,7 +328,7 @@ public sealed class Microsoft365ErrorTests
         });
 
         var thrown = await Assert.ThrowsAsync<ConnectionUnavailableException>(
-            () => activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()).AsTask());
+            () => activity.RunAsync());
 
         Assert.Same(refusal, thrown);
         Assert.Equal("ConnectionNotAdmitted", thrown.Code);

@@ -1,15 +1,15 @@
+using Elsa.Activities;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
 using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
 using VariableReference = Elsa.Expressions.Core.Models.VariableReference;
 using WorkflowArgumentState = Elsa.Workflows.Design.Core.Models.ArgumentState;
@@ -187,37 +187,7 @@ public sealed class SecretBindingCompilationTests
         var exception = await AssertRefusedAsync(new ActivityNode(NodeId, "test.graph", [Secret("Text")], []), [], [graphVersion]);
 
         Assert.Equal(
-            SecretBindingDiagnostics.NonClrConsumerRefused(NodeId, "Text", WellKnownRuntimeActivityConsumers.GraphActivity).Message,
-            exception.Message);
-    }
-
-    [Fact]
-    public async Task A_checkpoint_participant_refuses_a_secret_reference()
-    {
-        var exception = await AssertRefusedAsync(
-            Node(typeof(CheckpointParticipantActivity), Secret(nameof(CheckpointParticipantActivity.Text))),
-            [typeof(CheckpointParticipantActivity)]);
-
-        Assert.Equal(
-            SecretBindingDiagnostics.CheckpointParticipantRefused(NodeId, nameof(CheckpointParticipantActivity.Text)).Message,
-            exception.Message);
-    }
-
-    [Fact]
-    public void A_clr_activity_whose_type_cannot_be_resolved_refuses_a_secret_reference()
-    {
-        // The refusals an activity declares live on its CLR type; with no type to read them from, the input cannot be
-        // shown to accept a secret, so the reference is refused rather than admitted.
-        var descriptor = new RuntimeActivityDescriptor(
-            WellKnownRuntimeActivityConsumers.ClrActivity,
-            RuntimeActivityDescriptor.InitialSchemaVersion,
-            Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor("Test.Unregistered.Activity")));
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            _compiler.EnsureSecretBindingsAdmissible("node-1", descriptor, [Secret(InputKey)]));
-
-        Assert.Equal(
-            $"VF-ACT-012: Activity node 'node-1' input '{InputKey}' cannot take a secret reference: the activity type is not available to check whether the input accepts one.",
+            SecretBindingDiagnostics.UnregisteredActivityRefused(NodeId, "Text", WellKnownRuntimeActivityConsumers.GraphActivity).Message,
             exception.Message);
     }
 
@@ -254,28 +224,5 @@ public sealed class SecretBindingCompilationTests
         foreach (var typeName in new[] { "text", "rsa-key", null })
             data.Add(alias, collectionKind, typeName);
         return data;
-    }
-
-    private sealed class CheckpointParticipantActivity : Activity<ActivityUnit>, IRuntimeActivityCheckpointParticipant
-    {
-        [Elsa.Activities.Runtime.Core.Attributes.ActivityInput(Key = nameof(Text))]
-        public string? Text { get; set; }
-
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
-
-        public ValueTask<IReadOnlyCollection<RuntimeStateChange<DurableValueState>>> PrepareEntryCheckpointAsync(
-            IRuntimeActivityExecutionContext context,
-            IReadOnlyDictionary<string, object?> effectiveInputs,
-            DateTimeOffset capturedAt,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<RuntimeActivityCompletionCheckpointPreparation> PrepareCompletionCheckpointAsync(
-            IRuntimeActivityExecutionContext context,
-            IReadOnlyCollection<DurableValueState> persistedValues,
-            DateTimeOffset capturedAt,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }

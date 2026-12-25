@@ -1,7 +1,5 @@
 # Seams and bridges in the activities and workflows domain
 
-> **Current core.** This page describes the current Elsa core, which stays the default until the switch to the clean-slate kernel (milestone K13). The kernel is in development, tracked in [#4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229); its design is in the [kernel architecture pages](architecture/README.md). This page will be rewritten for the new core as part of that switch.
-
 **Who this is for:** contributors who need to know where the activities/workflows code is allowed to connect, so they can build against those boundaries without coupling the pieces together.
 
 ## A concrete example first
@@ -10,7 +8,7 @@ When you publish a workflow that contains a *Write Line* activity, three differe
 
 1. **Design** has saved what the activity *is*: its type identity, its input definitions, and the value the author typed into its `text` input.
 2. **Publishing** reads that saved form and compiles it into a ready-to-run node with typed input bindings. It never creates a live *Write Line* object.
-3. **Runtime**, when the workflow runs, saves a snapshot of the inputs, picks the activation strategy that owns this kind of activity, creates one short-lived *Write Line* instance, runs it, and keeps only the immutable result.
+3. **Runtime**, when the workflow runs, saves a snapshot of the inputs, finds the installed registration of this activity, creates one short-lived *Write Line* instance, sets its inputs, runs it, and keeps only the immutable result.
 
 Runtime must not reference Design (§E2.2). Publishing sits **above** both and talks to each through its public contract only. That is the whole idea of this page: the public contracts are **seams**, and the code that joins two seams is a **bridge**.
 
@@ -62,7 +60,7 @@ The domain splits into two co-equal sub-domains, each with its own seam:
 | Sub-domain | Concern | Seam (the `.Core` surface) |
 |---|---|---|
 | **Design** | author & persist what an activity/workflow *is* | `IActivityDefinitionVersion` (stable provider and consumer key/schema pairs, opaque `DescriptorPayload`, `InputDefinition`/`OutputDefinition` keyed by `ReferenceKey`); `ActivityNode` + `ArgumentState` (author-filled values) |
-| **Runtime** | activate & execute one invocation | `IActivityActivator` selects a Core-owned `IActivityActivationStrategy` by stable consumer key/schema; the strategy creates a transient activity and owned activation lease, after which the activator hydrates ordinary `[ActivityInput]` properties from the committed input snapshot when the strategy requests it |
+| **Runtime** | activate & execute one invocation | `IActivityRegistry` (`Elsa.Activities.Contracts`) holds one `ActivityRegistration` per installed activity: its descriptor and the factory that creates one transient instance per invocation |
 
 ```mermaid
 flowchart TB
@@ -70,23 +68,19 @@ flowchart TB
         ADV["IActivityDefinitionVersion<br/>ProviderKey + ProviderSchemaVersion<br/>ConsumerKey + ConsumerSchemaVersion<br/>DescriptorPayload : JsonElement (opaque)<br/>Inputs/Outputs : *Definition (ReferenceKey)"]
         NODE["ActivityNode + ArgumentState<br/>(author-filled values, by ReferenceKey)"]
     end
-    subgraph Runtime["Runtime seam — Elsa.Activities.Runtime.Core"]
-        STRATEGY["IActivityActivationStrategy<br/>(consumer key + supported schemas)"]
-        ACT["ActivityActivationLease<br/>(one transient live object + owned scope)"]
-        STRATEGY --> ACT
+    subgraph Runtime["Runtime seam — Elsa.Activities.Contracts"]
+        REG["IActivityRegistry.Find(type, version)"]
+        ACT["ActivityRegistration<br/>(descriptor + factory)"]
+        REG --> ACT
     end
-    ACTIVATE["Elsa.Activities.Runtime<br/>IActivityActivator.ActivateAsync<br/>(pinned contract + snapshot + attempt + descriptor)"]
-    ACTIVATE --> STRATEGY
     classDef seam fill:#eef,stroke:#558;
-    class ADV,NODE,STRATEGY,ACT seam;
+    class ADV,NODE,REG,ACT seam;
 ```
 
-A compiled runtime descriptor's stable `(ConsumerKey, SchemaVersion)` decides which activation
-strategy owns it:
+A compiled runtime descriptor's stable `(ConsumerKey, SchemaVersion)` decides who runs it:
 
-- `elsa.activity-registry`, schema `1` → the installed registration (`IActivityRegistry`); no activation strategy is involved
-- `elsa.clr-activity`, schema `1` → the CLR consumer (`ClrActivityActivator`)
-- `elsa.graph-activity`, schema `1` → the inline graph-composite consumer (`GraphActivityActivationStrategy`)
+- `elsa.activity-registry`, schema `1` → the installed registration
+- `elsa.graph-activity`, schema `1` → the inline graph composite
 
 There is no workflow-definition activator. `ExecuteWorkflow` is an explicit separate-workflow operation;
 reusable graph activities execute inside the current workflow execution.
@@ -107,9 +101,9 @@ flowchart LR
     NODE["ExecutableNode<br/>descriptor + bindings + pinned contract"]
     subgraph RuntimeSeam["Runtime seam (drive)"]
         SNAP["committed ActivityInputSnapshot"]
-        ACTIVATE["IActivityActivator.ActivateAsync(...)"]
-        LIVE["ActivityActivationLease"]
-        RESULT["immutable ActivityTransition&lt;TResult&gt;"]
+        ACTIVATE["ActivityRegistration.Create(...)"]
+        LIVE["one transient activity"]
+        RESULT["immutable ActivityTransition"]
         SNAP --> ACTIVATE --> LIVE --> RESULT
     end
     ROW --> COMPILE
@@ -130,14 +124,12 @@ The bridge does three things, each touching exactly one seam:
    descriptor payload.
 2. **Compile** — join author `ArgumentState`s onto definitions by `ReferenceKey`, producing immutable
    runtime bindings and a pinned activity contract.
-3. **Invoke** — the runtime materializes and commits an input snapshot, selects the owning activation
-   strategy by consumer key/schema, hydrates plain activity properties once, and projects the returned
-   immutable result. No workflow value travels through the live activity instance or its DI scope.
+3. **Invoke** — the runtime commits an input snapshot, creates the activity from its registration, sets its inputs once,
+   and keeps the returned immutable result. No workflow value travels through the live activity instance or its DI scope.
 
-**Why this is legal.** `Elsa.Workflows.Publishing.Api` references only `Elsa.Activities.Design(.Persistence).Core`
-and `Elsa.Activities.Runtime.Core` — the two seams. It references **neither** the Runtime
-implementation (`Elsa.Activities.Runtime`) **nor** any `.Api`/Design feature. Because the bridge is a
-third party, the Runtime sub-domain never has to know Design exists, and the Runtime-must-not-depend-on-Design rule holds.
+**Why this is legal.** `Elsa.Workflows.Publishing.Api` references the two seams only through their contracts:
+`Elsa.Activities.Design(.Persistence).Core` and `Elsa.Activities.Contracts`. The Runtime sub-domain never has to know
+Design exists, so the Runtime-must-not-depend-on-Design rule holds.
 
 ## Bridge 2: compiling and publishing a workflow
 
@@ -194,9 +186,8 @@ Seams are where the domain will *expand*, and they tell you where:
 - **Invoke:** a committed input snapshot activates one transient activity instance; immutable returned
   results become durable projections, variables, or downstream inputs according to compiled routing.
 
-Through all of that, **the seams do not move.** `IActivityActivator`,
-`IActivityActivationStrategy`, and `IActivityDefinitionVersion` remain the contracts whether one
-activity is invoked or ten thousand are published. The bridge grows into a domain; the checkpoints
+Through all of that, **the seams do not move.** `IActivityRegistry` and `IActivityDefinitionVersion`
+remain the contracts whether one activity is invoked or ten thousand are published. The bridge grows into a domain; the checkpoints
 stay where they are.
 
 ---
@@ -214,9 +205,8 @@ These are sections of the Elsa constitution (`.specify/memory/constitution.md`):
 ## Where this lives in the code
 
 - The worked bridge: `essentials/src/Workflows/Publishing/Api/`
-- CLR activation: `ClrActivityActivator` in `essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activation/ClrActivityActivator.cs`
-- Graph activation: `GraphActivityActivationStrategy`, registered in `essentials/src/Activities/Graph/Runtime/GraphActivitiesRuntimeFeature.cs`
-- Consumer keys `elsa.clr-activity` / `elsa.graph-activity`: `essentials/src/Activities/Runtime/Core/Models/RuntimeActivityDescriptor.cs`
+- The registry and its registrations: `essentials/src/Activities/Contracts/`
+- Consumer keys: `ActivityRegistry.CatalogConsumer` (`elsa.activity-registry`) and `WellKnownRuntimeActivityConsumers.GraphActivity`
 - Current value-flow design: [`specs/095-value-flow-redesign/`](../specs/095-value-flow-redesign) and [ADR 0045](adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md)
 
 Related: [Elsa glossary](glossary/elsa.md) · [Architecture tour](architecture-tour.md) · [How a workflow executes](how-a-workflow-executes.md)

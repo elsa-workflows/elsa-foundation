@@ -20,7 +20,7 @@ public static class ActivityOutcomeProjection
 
     /// <summary>Adds the outcome keys declared by an executable node's literal collection input.</summary>
     public static void AddLiteralOutcomes(HashSet<string> outcomes, IReadOnlyDictionary<string, RuntimeInputBinding>? bindings,
-        string? inputKey, string? unmatchedOutcome, bool? selectsOnEveryCompletion = null)
+        string? inputKey, string? unmatchedOutcome, bool selectsOnEveryCompletion)
     {
         if (inputKey is null || bindings is null || !bindings.TryGetValue(inputKey, out var binding))
             return;
@@ -46,9 +46,9 @@ public static class ActivityOutcomeProjection
 
         if (unmatchedOutcome is not null)
             outcomes.Add(unmatchedOutcome);
-        if (selectsOnEveryCompletion is true)
+        if (selectsOnEveryCompletion)
             outcomes.Remove("Done");
-        else if (selectsOnEveryCompletion is false)
+        else
             outcomes.Add("Done");
     }
 }

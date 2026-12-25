@@ -7,7 +7,7 @@
   <!--
     The bridge feature. It depends DOWN on stable Design and Runtime contracts and connects them:
       - the Design seam:  Elsa.Activities.Design.Core / .Persistence.Core (read the catalog row)
-      - the Runtime seam: Elsa.Activities.Runtime.Core               (compile pinned activity contracts)
+      - the Runtime seam: Elsa.Activities.Contracts                  (the installed activities)
     It references NEITHER the Runtime impl (Elsa.Activities.Runtime) NOR any *.Api feature, which is
     exactly why §E2.2 (Runtime must not depend on Design) is preserved — the bridge is a third party.
   -->
@@ -22,7 +22,6 @@
          the existing namespaces. The implementation assembly retains only owner-local adapters. -->
     <ProjectReference Include="..\..\..\Activities\Design\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\Activities\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
-    <ProjectReference Include="..\..\..\Activities\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
     <ProjectReference Include="..\..\..\Api\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="..\..\..\Api\AspNetCore\Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\Events\Core\Elsa.Events.Core.csproj" />

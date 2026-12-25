@@ -4,8 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
@@ -15,7 +14,6 @@ using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Secrets;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
@@ -33,7 +31,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using ActivityExecutionContext = Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext;
+using ConnectionReference = Elsa.Activities.ConnectionReference;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -119,8 +117,7 @@ public sealed class KernelShellInstalledConnectionTests
             try
             {
                 var serving = host.GetRequiredService<KernelServing>();
-                await using var catalog = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant);
-                var registration = new LegacyActivitySource([new(typeof(ConnectorPing))], catalog.ServiceProvider).Activities().Single();
+                var registration = Compiled.RegistrationOf<ConnectorPing>();
                 var ping = new Node("ping", typeof(RegisteredLeaf))
                 {
                     Hosted = new HostedActivityRef(Alias, External: true)
@@ -314,14 +311,14 @@ public sealed class KernelShellInstalledConnectionTests
         }
     }
 
-    public sealed class InvocationProbeActivity(InvocationProbe probe) : Elsa.Activities.Runtime.Core.Models.Activity<int>
+    public sealed class InvocationProbeActivity(InvocationProbe probe) : Elsa.Activities.Activity<int>
     {
-        protected override async ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context)
+        protected override async ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context)
         {
             try
             {
                 await probe.ApplyAsync(context.CancellationToken);
-                Assert.True(probe.Mask.HasRegistrations(context.InvocationId));
+                Assert.True(probe.Mask.HasRegistrations($"{context.ActivityId}@{context.IterationPath}"));
                 probe.Entered.SetResult();
             }
             catch (Exception error)
@@ -332,23 +329,23 @@ public sealed class KernelShellInstalledConnectionTests
 
             if (probe.Hold)
                 await probe.Release.Task.WaitAsync(context.CancellationToken);
-            return Elsa.Activities.Runtime.Core.Models.ActivityTransition.Complete(204);
+            return Complete(204);
         }
     }
 
     /// <summary>A connector activity: it applies its bound connection to a request and answers the status code.</summary>
-    [Activity(Alias)]
-    [Version("1.0.0")]
-    public sealed class ConnectorPing(IHttpConnectionApplicator connections, IHttpClientFactory clients) : Elsa.Activities.Runtime.Core.Models.Activity<int>
+    [Elsa.Activities.Activity(Alias)]
+    [Elsa.Activities.Version("1.0.0")]
+    public sealed class ConnectorPing(IHttpConnectionApplicator connections, IHttpClientFactory clients) : Elsa.Activities.Activity<int>
     {
-        [ActivityInput(Key = "connection")]
-        [ActivityConnection(ConnectionType = "http")]
+        [Elsa.Activities.ActivityInput(Key = "connection")]
+        [Elsa.Activities.ActivityConnection(ConnectionType = "http")]
         public ConnectionReference? Connection { get; set; }
 
-        [ActivityInput(Key = "url")]
+        [Elsa.Activities.ActivityInput(Key = "url")]
         public string Url { get; set; } = "";
 
-        protected override async ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context)
+        protected override async ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, Url);
             await connections.ApplyAsync(request, Connection, context.CancellationToken);
@@ -357,7 +354,7 @@ public sealed class KernelShellInstalledConnectionTests
             using var response = await client.SendAsync(request, context.CancellationToken);
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException($"The partner refused {request.Headers.Authorization} with {(int)response.StatusCode}.");
-            return Elsa.Activities.Runtime.Core.Models.ActivityTransition.Complete((int)response.StatusCode);
+            return Complete((int)response.StatusCode);
         }
     }
 }

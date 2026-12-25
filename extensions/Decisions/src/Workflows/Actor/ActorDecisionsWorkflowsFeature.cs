@@ -3,6 +3,7 @@ using CShells.Features;
 using Elsa.Activities;
 using Elsa.Decisions.Workflows.Api;
 using Elsa.Decisions.Workflows.Design;
+using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
@@ -11,7 +12,6 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using EvaluateDecision = Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision;
 
 namespace Elsa.Decisions.Workflows.Actor;
 
@@ -28,8 +28,11 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddScoped(static _ => EvaluateDecision.Register());
-        services.AddActivityRegistry();
+        services.AddActivity<EvaluateDecision>(options =>
+        {
+            options.BeforeExecution = DecisionPreExecution.Registration;
+            options.UsesInvocationIdentity = true;
+        });
 
         services.AddHttpContextAccessor();
         services.TryAddScoped<ActorDecisionRunner>();

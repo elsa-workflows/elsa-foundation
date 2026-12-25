@@ -17,14 +17,3 @@ public sealed record RuntimeCheckpoint(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? HistoryStartsAtAdmission { get; init; }
 }
-
-public sealed record RuntimeCheckpointPersistenceDecision(
-    RuntimeCheckpointPersistenceMode Mode,
-    string? Reason = null);
-
-public enum RuntimeCheckpointPersistenceMode
-{
-    Immediate,
-    Deferred,
-    Skip
-}

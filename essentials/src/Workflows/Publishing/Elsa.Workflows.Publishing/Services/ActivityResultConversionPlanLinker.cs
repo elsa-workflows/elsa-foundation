@@ -1,6 +1,5 @@
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 
 namespace Elsa.Workflows.Publishing.Services;
 

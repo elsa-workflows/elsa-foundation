@@ -1,16 +1,14 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Validations.Core.Exceptions;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
 using WorkflowArgumentState = Elsa.Workflows.Design.Core.Models.ArgumentState;
 using static Elsa.Workflows.Publishing.Api.Tests.SecretBindingCompilerFixture;
 
@@ -267,7 +265,7 @@ public sealed class EncryptionRequiredBindingTests
             [typeof(DeclaredInputsActivity)]);
 
         Assert.Equal(
-            SecretBindingDiagnostics.SecretBindingRefused(NodeId, nameof(DeclaredInputsActivity.Persisted), SecretBindingRefusalReason.PersistedByActivity).Message,
+            SecretBindingDiagnostics.SecretBindingRefused(NodeId, nameof(DeclaredInputsActivity.Persisted), Elsa.Activities.SecretBindingRefusalReason.PersistedByActivity).Message,
             exception.Message);
     }
 

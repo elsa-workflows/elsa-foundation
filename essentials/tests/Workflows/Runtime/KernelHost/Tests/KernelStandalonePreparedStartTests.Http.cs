@@ -144,7 +144,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var services = operation.ServiceProvider;
                 Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
                 Assert.Null(services.GetService<IWorkflowSchedulerWorkQueue>());
-                Assert.Null(services.GetService<IRuntimeCheckpointCommitStore>());
                 Assert.Null(services.GetService<IRuntimeIngressWaitTarget>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
                 await EnablePreparedRuntimeSchemaAsync(host, token);

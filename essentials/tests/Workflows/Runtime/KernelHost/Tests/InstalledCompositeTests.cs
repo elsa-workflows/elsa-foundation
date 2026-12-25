@@ -632,7 +632,7 @@ public sealed class InstalledCompositeTests
     {
         var node = Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("a", Literal("text", "a")))]);
         var background = new ExecutableNode(node.ExecutableNodeId, node.ExecutableNodeId, node.ActivityType, node.ActivityTypeVersion,
-            new Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor(node.DescriptorType, node.DescriptorSchemaVersion, node.DescriptorPayload),
+            new Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor(node.DescriptorType, node.DescriptorSchemaVersion, node.DescriptorPayload),
             node.InputBindings, node.Metadata, ActivityExecutionPlacement.Background, node.ChildSlots, node.Structure);
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() => Map(Executable(background)));
@@ -649,16 +649,6 @@ public sealed class InstalledCompositeTests
         var registry = new KernelActivityRegistry(Registrations(), []);
         Assert.Null(registry.Find(Leaf, "1.0.0")!.Unavailable);
         Assert.Null(registry.Find(InOrder, "1.0.0")!.Unavailable);
-    }
-
-    [Fact]
-    public void A_class_with_child_activities_on_the_old_contract_is_refused_with_the_way_to_run_it()
-    {
-        var reason = RegisteredLeafInvocation.Refusal(typeof(OldContractComposite));
-
-        Assert.NotNull(reason);
-        Assert.Contains("Elsa.Activities.CompositeActivity", reason, StringComparison.Ordinal);
-        Assert.Contains("AddActivity", reason, StringComparison.Ordinal);
     }
 
     // ---- harness ---------------------------------------------------------------------------------------------------
@@ -705,14 +695,10 @@ public sealed class InstalledCompositeTests
     }
 
     private static Activities.IActivityRegistry Registry() =>
-        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf.Value], [],
+        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf], [],
             PrimitiveServices);
 
-    // An installed leaf on the old contract, which runs through the installed-activity bridge.
-    private static readonly Lazy<Activities.ActivityRegistration> InstalledLeaf = new(() => LegacyActivitySource.Register(new Activities.ActivityRegistration(
-        new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.0.0", Activities.ActivityKind.Leaf, [new("customerId", "String", false)], [],
-            ["Done", "Found"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Get Customer")),
-        _ => throw new InvalidOperationException("The installed-activity bridge runs this activity.")), typeof(InstalledActivityTests.GetCustomer)));
+    private static readonly Activities.ActivityRegistration InstalledLeaf = RegistrationOf<InstalledActivityTests.GetCustomer>();
 
     private static Native.Workflow Map(WorkflowExecutable executable) =>
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());
@@ -1128,14 +1114,5 @@ public sealed class InstalledCompositeTests
     {
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
             ValueTask.FromResult(Complete("leaf"));
-    }
-
-    [Elsa.Activities.Runtime.Core.Attributes.Activity("Tests.OldComposite")]
-    [Elsa.Activities.Runtime.Core.Attributes.ActivityStructure("tests.old.structure", "1.0.0")]
-    public sealed class OldContractComposite : Elsa.Activities.Runtime.Core.Models.Activity<string>
-    {
-        protected override ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<string>> ExecuteAsync(
-            Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext context) =>
-            throw new NotSupportedException();
     }
 }

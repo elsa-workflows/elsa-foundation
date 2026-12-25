@@ -112,6 +112,7 @@ public sealed class KernelServing
         return serving switch
         {
             [var workflow] => ServedDefinition.By(workflow),
+            [] when definition.Length == 0 => Refuse(WorkflowTargetFault.NoId()),
             [] => Refuse(WorkflowTargetFault.NotPublished(definition)),
             _ => Refuse(WorkflowTargetFault.Ambiguous(definition))
         };

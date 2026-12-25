@@ -1,15 +1,14 @@
 # BPMN authoring
 
-This package owns the authored structure, child/outcome projection, and executable
-lowering described by the approved [package boundary](../../../../specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
-It depends on [neutral Core](../Core/README.md), Workflows Design Core and Validations Core, with no
-reference to the concrete BPMN runtime or interpreter. [Extension points](EXTENSION_POINTS.md) record
+This package owns the authored structure, child/outcome projection and executable lowering described by the approved
+[package boundary](../../../../specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
+It depends on [neutral Core](../Core/README.md), Workflows Design Core and Validations Core. A BPMN process can be
+authored but not published: the workflow kernel does not run BPMN yet (#2907). [Extension points](EXTENSION_POINTS.md) record
 the owning contracts and registration lifetimes.
 
 Enable `ActivitiesBpmnDesign` in an authoring/publishing host. `ActivitiesBpmnInterchange` specializes
 this feature and includes these registrations when configured directly. Repeated composition retains
-one handler per structure kind/schema and two draft validators. Runtime-only composite hosts enable `ActivitiesBpmn` without this package.
-Direct BPMN deployments use the [archived classic host](../../../../docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
+one handler per structure kind/schema and two draft validators. `ActivitiesBpmn` registers the process activity itself.
 
 ## Cross-domain contributions
 
@@ -66,17 +65,3 @@ editor activation belong to later slices. Public XML is not the internal editor 
 Whole-document clone/upgrade and identity transforms must inventory every configured process or refuse
 before mutation: selected-process traversal is incomplete, and a stateless handler cannot infer a previous
 root identity. Ownership addition/removal requires an explicit atomic document edit.
-
-## Pre-GA source/package migration
-
-`Elsa.Activities.Bpmn.Models.BpmnAuthoredStructure` retains its namespace and JSON shape, but moves
-from the runtime assembly to `Elsa.Activities.Bpmn.Design`. Authoring consumers must reference this
-package and rebuild. There is deliberately no Runtime-to-Design type forwarder.
-
-Neutral graph models move to Core under their original namespaces; the runtime assembly forwards
-those types. Existing activity aliases, `elsa.bpmn.structure` schema `1.0.0`, the `Bpmn.Activities`
-slot, and compiled graph JSON are preserved. The runtime's
-`BpmnProcess` identity remains unchanged.
-
-This package separation is part of M4. Editorial/native/BPMN execution and independent packaged
-consumer qualification remain separate acceptance tasks in [spec1179](../../../../specs/1179-agents/tasks.md).

@@ -1416,14 +1416,11 @@ public sealed class KernelInstalledEventStartsTests
                 }
                 if (!moduleKey)
                 {
-                    Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
                     services.Replace(ServiceDescriptor.Singleton<Elsa.Activities.IActivityRegistry>(sp =>
                     {
                         using var scope = sp.CreateScope();
-                        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.IActivitySource>()
-                            .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
-                            .Concat(scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>())
+                        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
                             .Where(registration => registration.Descriptor.Type is Types.Event or Types.PublishEvent or Types.Flowchart)
                             .ToArray();
                         Assert.Equal(3, installed.Length);

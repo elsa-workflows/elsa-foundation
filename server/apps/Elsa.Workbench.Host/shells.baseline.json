@@ -39,11 +39,7 @@
           "ActivitiesPrimitives": {},
           "ActivitiesSequence": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": ""
-            }
-          },
+          "ClrActivityReconciliation": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},

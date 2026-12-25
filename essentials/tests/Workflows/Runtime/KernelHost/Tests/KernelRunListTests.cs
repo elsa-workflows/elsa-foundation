@@ -383,7 +383,6 @@ public sealed class KernelRunListTests
                 inspection.GetAsync(new(id, ActivityExecutionId: "legacy-activity"), token));
         await app.StartAsync();
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Null(scope.ServiceProvider.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(scope.ServiceProvider.GetService<IWorkflowExecutionActorProvider>());
         Assert.Null(scope.ServiceProvider.GetService<ActivityExecutionBrowseSource>());
         if (!separateLegacyReaders)
@@ -526,7 +525,6 @@ public sealed class KernelRunListTests
         Assert.DoesNotContain("WorkflowsRuntimeTriggers", features);
         Assert.IsType<KernelActivationCoordinator>(runtime.GetRequiredService<IWorkflowActivationCoordinator>());
         Assert.Single(runtime.GetServices<IWorkflowRunInspection>());
-        Assert.Null(runtime.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(runtime.GetService<IWorkflowExecutionActorProvider>());
         Assert.Null(runtime.GetService<IWorkflowExecutionStateStore>());
     }

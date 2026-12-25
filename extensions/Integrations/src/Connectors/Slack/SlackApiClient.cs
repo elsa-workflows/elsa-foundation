@@ -4,7 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -23,7 +23,6 @@ internal sealed class SlackApiClient(
         string method,
         JsonObject body,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         IReadOnlySet<string>? allowedErrors = null)
     {
@@ -40,7 +39,6 @@ internal sealed class SlackApiClient(
             },
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             allowedErrors);
     }
@@ -49,7 +47,6 @@ internal sealed class SlackApiClient(
         string method,
         JsonObject body,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         IReadOnlySet<string>? allowedErrors = null)
     {
@@ -68,7 +65,6 @@ internal sealed class SlackApiClient(
             },
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             allowedErrors);
     }
@@ -98,7 +94,6 @@ internal sealed class SlackApiClient(
         string arrayProperty,
         int maxPages,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(arrayProperty);
@@ -113,7 +108,7 @@ internal sealed class SlackApiClient(
             if (!string.IsNullOrEmpty(cursor))
                 body["cursor"] = cursor;
 
-            var root = await PostFormAsync(method, body, connection, context, cancellationToken).ConfigureAwait(false);
+            var root = await PostFormAsync(method, body, connection, cancellationToken).ConfigureAwait(false);
             if (root.TryGetProperty(arrayProperty, out var array) && array.ValueKind == JsonValueKind.Array)
             {
                 foreach (var element in array.EnumerateArray())
@@ -139,7 +134,6 @@ internal sealed class SlackApiClient(
         Func<HttpRequestMessage> createRequest,
         bool applyConnection,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         IReadOnlySet<string>? allowedErrors)
     {
@@ -151,7 +145,7 @@ internal sealed class SlackApiClient(
             cancellationToken.ThrowIfCancellationRequested();
             using var request = createRequest();
             if (applyConnection)
-                await applyBoundConnection(request, connection, context, cancellationToken).ConfigureAwait(false);
+                await applyBoundConnection(request, connection, cancellationToken).ConfigureAwait(false);
 
             using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if ((int)response.StatusCode == 429)
@@ -334,5 +328,4 @@ internal sealed class SlackApiClient(
 internal delegate ValueTask ApplySlackConnection(
     HttpRequestMessage request,
     ConnectionReference? connection,
-    ActivityExecutionContext context,
     CancellationToken cancellationToken);

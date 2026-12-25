@@ -37,7 +37,7 @@ public sealed class ActivityVersionDiffer : IActivityVersionDiffer
                 ActivityVersionBump.Major,
                 "The public activity contract schema changed."));
 
-        var compareNullability = CodeActivityProviders.Contains(request.FromProvider.ProviderKey) || CodeActivityProviders.Contains(request.ToProvider.ProviderKey);
+        var compareNullability = request.FromProvider.ProviderKey == CodeActivityProviders.Registry || request.ToProvider.ProviderKey == CodeActivityProviders.Registry;
         CompareMembers(request.FromContract.Inputs, request.ToContract.Inputs, "Input", changes,
             (before, after, kind, result) => CompareInput(before, after, kind, result, compareNullability), AddedInput, RemovedMember);
         CompareMembers(request.FromContract.Outputs, request.ToContract.Outputs, "Output", changes,

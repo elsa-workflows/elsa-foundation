@@ -87,9 +87,8 @@ See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
 [OpenAPI contract](specs/220-domain-owned-apis/contracts/management-api.openapi.yaml), and
 [validation quickstart](specs/220-domain-owned-apis/quickstart.md) for composition and compatibility details.
 
-Workbench supports BPMN authoring and XML interchange. The [BPMN composite](extensions/Bpmn/src/Composite/README.md)
-registers providers for start triggers and recurring schedules. The current workflow kernel cannot run BPMN processes.
-To run the classic BPMN and `RunBpmn` compatibility tests, set `compatibility_root` as shown at the
+Workbench supports BPMN authoring and XML interchange. Elsa 4.0 cannot run BPMN processes: a workflow that contains one
+is refused when it is published ([ADR 0099](docs/adr/0099-clean-slate-execution-kernel.md)). To run the classic BPMN and `RunBpmn` compatibility tests, set `compatibility_root` as shown at the
 [start of the compatibility guide](docs/contributing/workbench-compatibility-tests.md) before following
 [Classic BPMN direct execution](docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
 

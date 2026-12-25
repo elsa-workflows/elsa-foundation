@@ -1,10 +1,7 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 

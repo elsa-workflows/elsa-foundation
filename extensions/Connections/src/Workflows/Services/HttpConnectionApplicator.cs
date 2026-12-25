@@ -1,6 +1,6 @@
 using System.Net.Http.Headers;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;

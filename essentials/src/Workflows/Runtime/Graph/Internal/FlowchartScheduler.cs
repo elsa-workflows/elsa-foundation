@@ -23,8 +23,7 @@ internal static class FlowchartScheduler
         string schedulingActivityExecutionId,
         string schedulingCause)
     {
-        // Main passes command metadata and scheduling provenance to the runtime here; the host gets the same facts
-        // as one record, and hands the path and scope back with the child's completion.
+        // The host hands the path and scope back with the child's completion.
         context.ScheduleChildActivity(new FlowchartScheduledNode(nodeId, executionPathId, executionScopeId, iterationKey, schedulingActivityExecutionId, schedulingCause));
 
         var activeChild = new FlowchartActiveChild(nodeId, executionPathId, executionScopeId, schedulingCause);

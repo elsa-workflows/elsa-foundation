@@ -1,1 +1,1 @@
-global using Elsa.Activities.Runtime.Core.Models;
+global using Elsa.Workflows.Runtime.Core.Models;

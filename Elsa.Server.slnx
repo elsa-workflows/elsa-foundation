@@ -22,10 +22,8 @@
     <Project Path="extensions/Agent/src/Core/Elsa.Agent.Core.csproj" />
     <Project Path="extensions/Agent/src/Design/Elsa.Agent.Design.csproj" />
     <Project Path="extensions/Agent/src/JsonSchema/Elsa.Agent.JsonSchema.csproj" />
-    <Project Path="extensions/Agent/src/Elsa.Agent/Elsa.Agent.csproj" />
   </Folder>
   <Folder Name="/extensions/Agent/src/Inspection/">
-    <Project Path="extensions/Agent/src/Inspection/Api/Elsa.Agent.Inspection.Api.csproj" />
   </Folder>
   <Folder Name="/extensions/Agent/src/Persistence/">
     <Project Path="extensions/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
@@ -50,7 +48,6 @@
   </Folder>
   <Folder Name="/extensions/Agent/tests/">
     <Project Path="extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj" />
-    <Project Path="extensions/Agent/tests/ProviderTests/Elsa.Agent.ProviderTests.csproj" />
   </Folder>
   <Folder Name="/extensions/Etl/" />
   <Folder Name="/extensions/Etl/src/">
@@ -309,7 +306,6 @@
     <Project Path="essentials/src/Activities/Design/Reconciliation/Json/Elsa.Activities.Design.Reconciliation.Json.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/Runtime/">
-    <Project Path="essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj" />
     <Project Path="essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Attention/">
@@ -675,10 +671,6 @@
   <Folder Name="/essentials/tests/Activities/Design/Api/">
     <Project Path="essentials/tests/Activities/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj" />
   </Folder>
-  <Folder Name="/essentials/tests/Activities/Design/Fixtures/">
-    <Project Path="essentials/tests/Activities/Design/Fixtures/ClrFixture/Elsa.Activities.Design.Tests.ClrFixture.csproj" />
-    <Project Path="essentials/tests/Activities/Design/Fixtures/ClrIconFixture/Elsa.Activities.Design.Tests.ClrIconFixture.csproj" />
-  </Folder>
   <Folder Name="/essentials/tests/Activities/Design/Persistence/" />
   <Folder Name="/essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/">
     <Project Path="essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj" />
@@ -907,7 +899,6 @@
     <Project Path="essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workbench/Fixtures/">
-    <Project Path="essentials/tests/Workbench/Fixtures/Reservations/Reservations.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/" />
   <Folder Name="/essentials/tests/Workflows/Design/">

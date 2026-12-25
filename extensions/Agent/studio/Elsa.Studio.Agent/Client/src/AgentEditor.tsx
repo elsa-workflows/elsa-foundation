@@ -8,7 +8,6 @@ import {
 import {
   continuitySchemaVersion, readAgentManifest, record, secondsToMilliseconds, agentBounds, agentProblems, unreadableMembers
 } from "./agentManifest";
-import { playgroundPath } from "./AgentPlayground";
 
 type Remote<T> = { kind: "idle" } | { kind: "loading" } | { kind: "ready"; value: T } | { kind: "denied" } | { kind: "unusable" } | { kind: "unavailable" };
 type NumberField = "temperature" | "tokens" | "calls" | "timeout";
@@ -29,7 +28,7 @@ const optionValue = (providerKey: string, connectionName: string) => `${encodeUR
  * onChange, member by member, so values it does not edit stay as saved. Model credentials stay in Connections, and only
  * options the selected model declares are offered.
  */
-export function AgentEditor({ context, value, readOnly, onChange, providerSchemaVersion, historyResetKey, draftId }: StudioActivityDefinitionImplementationEditorProps) {
+export function AgentEditor({ context, value, readOnly, onChange, providerSchemaVersion, historyResetKey }: StudioActivityDefinitionImplementationEditorProps) {
   const raw = record(value.payload);
   const manifest = readAgentManifest(raw, providerSchemaVersion);
   const patch = (changes: Record<string, unknown>) => onChange({ ...value, payload: { ...raw, ...changes } });
@@ -156,7 +155,6 @@ export function AgentEditor({ context, value, readOnly, onChange, providerSchema
 
   return (
     <div className="agent-editor" data-testid="agent-editor">
-      {draftId ? <p className="agent-editor__playground"><a href={playgroundPath(draftId)}>Test the saved revision in the playground</a></p> : null}
       {unreadable.unknown.length > 0 || unreadable.malformed.length > 0 ? (
         <StudioAlert tone="warning">
           The saved settings contain {[...unreadable.unknown, ...unreadable.malformed].join(", ")}, which agents do not accept, so validation and publication will refuse them.{" "}

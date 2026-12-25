@@ -1,6 +1,6 @@
-using Elsa.Activities.Flowchart.Internal.Policies;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Design.Core.Models;
+using Kernel.Graph.Internal.Policies;
 
 namespace Elsa.Activities.Flowchart.Internal;
 
@@ -387,7 +387,7 @@ internal sealed class FlowchartChildResultAnalysis(
         var targetIds = edges.Select(edge => edge.Target).ToHashSet(StringComparer.Ordinal);
         // Match FlowchartGraph.SelectStartNode, including the first-child fallback for a cycle.
         // Every child without inbound connections remains a legal trigger entry as well.
-        var startNodeId = FlowchartGraph.NormalizeStartNodeId(structure.StartNodeId)
+        var startNodeId = (string.IsNullOrWhiteSpace(structure.StartNodeId) ? null : structure.StartNodeId.Trim())
             ?? children.FirstOrDefault(id => !targetIds.Contains(id)) ?? children[0];
         if (!childNodeIds.Contains(startNodeId))
             return null;

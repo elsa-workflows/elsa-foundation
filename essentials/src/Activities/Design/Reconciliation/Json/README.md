@@ -63,16 +63,14 @@ Each entry carries explicit stable `providerKey`/`providerSchemaVersion` and
 `consumerKey`/`consumerSchemaVersion` pairs plus arbitrary JSON `descriptor` payload. The model's
 `Descriptor` is typed `object`, so the serializer binds it to a raw `JsonElement` rather than a concrete
 CLR descriptor type. Reconciliation preserves the identity fields and payload verbatim; only the
-runtime consumer registered for the key/schema materializes it. For example, a JSON entry targeting
-`elsa.clr-activity` schema `1` is catalogued with the same provider-neutral runtime identity as CLR
-scanning, without persisting a CLR `FullName` as universal dispatch identity.
+runtime consumer registered for the key/schema materializes it.
 
 When the Publishing API bridge is installed, an entry whose `providerKey` a registered activity template
 provider compiler owns (for example `elsa.activity-graph`) is validated and compiled by that provider, as Studio
 content is, and a version it refuses is skipped with its diagnostics recorded; it is not published as a
-single-node root. Entries for keys no compiler owns, such as `elsa.clr-activity`, keep the single-node root.
+single-node root. Entries for keys no compiler owns keep the single-node root.
 
-Provider content that uses other activity versions, such as a Graph composite whose nodes name CLR activities or other
+Provider content that uses other activity versions, such as a Graph composite whose nodes name installed activities or other
 composites by exact version id, publishes with one dependency edge per occurrence, as Studio content does. The order
 entries appear in does not matter: a version refused because a version it uses is not yet published is tried again
 later in the same pass, in rounds, for as long as a round publishes something more, and only versions still refused at
@@ -120,20 +118,34 @@ shell.AddFeature(new JsonActivityReconciliationFeature
 [
   {
     "version": "1.2.3",
-    "activityTypeKey": "Acme.Activities.SendEmail",
-    "displayName": "Send Email",
+    "activityTypeKey": "Acme.SendReminder",
+    "displayName": "Send reminder",
     "category": "Communication",
-    "description": "Sends an email to a recipient.",
-    "providerKey": "elsa.clr-activity",
+    "description": "Reminds a customer of an open invoice.",
+    "providerKey": "elsa.activity-graph",
     "providerSchemaVersion": "1",
-    "consumerKey": "elsa.clr-activity",
+    "consumerKey": "elsa.graph-activity",
     "consumerSchemaVersion": "1",
     "descriptor": {
-      "typeAlias": "Acme.Activities.SendEmail"
+      "rootActivity": {
+        "nodeId": "body",
+        "activityVersionId": "<version id of the activity to run>",
+        "inputs": [],
+        "outputs": []
+      },
+      "variables": [],
+      "outputMappings": [],
+      "outcomeMappings": []
     },
     "inputs": [],
     "outputs": [],
-    "designFacets": []
+    "designFacets": [
+      {
+        "kind": "elsa.outcomes",
+        "schemaVersion": "1",
+        "payload": { "ports": [{ "referenceKey": "done", "name": "Done", "type": "outcome" }] }
+      }
+    ]
   }
 ]
 ```

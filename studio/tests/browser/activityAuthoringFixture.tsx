@@ -82,17 +82,6 @@ export function ActivityAuthoringFixture() {
         if (url === "/agent/model-providers") return { items: [{ providerKey: "azure-openai", displayName: "Azure OpenAI", connectionTypeName: "azure-openai" }] };
         if (url.startsWith("/design/activities/definitions/quote-activity/drafts?")) return { items: [{ draft: { draftId: draft.current.draftId, revision: draft.current.revision, presentationLabel: "Proofreader", updatedAt: draft.current.updatedAt } }] };
         if (url === "/design/activities/drafts/quote-draft") return structuredClone(draft.current);
-        if (url === "/agent/test-runs/run-fixture/evidence") return {
-          testRunId: "run-fixture", draftId: draft.current.draftId, draftRevision: draft.current.revision, workflowExecutionId: "workflow-fixture", status: "Completed", valuesPermitted: true,
-          invocation: {
-            workflowExecutionId: "workflow-fixture", activityExecutionId: "activity-fixture",
-            agent: { definitionId: draft.current.definitionId, definitionVersionId: "candidate-fixture", version: "0.1.0", templateHash: "sha256:template", artifactId: "artifact-fixture", artifactHash: "sha256:artifact", allowContinuity: false },
-            model: { providerKey: "azure-openai", connectionName: "proofreader", modelId: "editor-model" },
-            limits: { maximumModelCalls: 5, timeoutMilliseconds: 30000 }, activityStatus: "Completed",
-            output: { captureMode: "Json", value: { suggestions: ["Tighten the opening paragraph."] } },
-            turn: { status: "Accepted", application: "Applied", deadline: timestamp, maximumModelCalls: 5, modelRequests: [], usage: { observedAt: timestamp, usageAvailable: true, inputTokens: 20, outputTokens: 8, totalTokens: 28 }, conversation: null }
-          }
-        };
         if (url === "/capabilities") return { capabilities: [
           { id: "elsa.api.activity-design", contractVersion: "1", links: [
             ["activity-definition", "definitions/{definitionId}"], ["activity-definition-draft", "drafts/{draftId}"],
@@ -136,10 +125,6 @@ export function ActivityAuthoringFixture() {
       },
       postJson: async (url: string, body?: unknown) => {
         const current = draft.current;
-        if (url === "/publishing/activity-drafts/quote-draft/test-runs") {
-          localStorage.setItem(`${storageKey}:test-run-request`, JSON.stringify(body));
-          return { testRunId: "run-fixture", status: "Started" };
-        }
         if (url === "/connections/picker") return { items: parameters.has("unavailable-connection") ? [] : [{ name: "proofreader", displayName: "Proofreader model", status: "Ready", settings: { modelId: "editor-model" } }] };
         if (url === "/agent/model-capabilities") {
           if (parameters.has("unavailable-connection")) throw new StudioHttpError(422, "Unprocessable");
@@ -179,7 +164,7 @@ export function ActivityAuthoringFixture() {
   const isWorkspacePath = agentShell && workspacePath.startsWith("/agents/workspace/");
   const shellPath = agentShell ? workspacePath || "/agents/workspace/quote-activity" : "/workflows/activity-definitions";
   return <ThemeProvider><AnonymousAuthProvider><ShellFrame navigation={navigation} panels={[]} path={shellPath} title={agentShell ? "Agents" : "Activity definitions"} backendBaseUrl="https://backend.example" enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={navigate}>
-    <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} testRunAvailable={!parameters.has("no-test-run")} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenVersion={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
+    <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenVersion={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
   </ShellFrame></AnonymousAuthProvider></ThemeProvider>;
 }
 

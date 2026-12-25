@@ -1,9 +1,8 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
 using Xunit;
@@ -15,9 +14,9 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 /// </summary>
 public sealed class WholeValueBindingHashTests
 {
-    internal const string ExpectedNodePayloadHash = "sha256:44e2c240280a2c6ce31c662f54a85311ff7a670d024465994b191c73c9905111";
-    internal const string ExpectedExecutableHash = "sha256:ea1846f2f3564128178dc83cdfe3bb69f0c8641ca35b3dffc0571f37d1a7de35";
-    internal const string ExpectedTemplateHash = "sha256:ca706207f62664f232d2f6c3f4c1d8d38ba119a3807aa09c73793de5eb390a3e";
+    internal const string ExpectedNodePayloadHash = "sha256:116e8c7cccc8a3e2d2dda14a107922899a48ed0c18cf4ff42429e120909e97b2";
+    internal const string ExpectedExecutableHash = "sha256:8ace1376d56d2ffa2fe41fc2c7942a58c2cc88f7ef747c3f60db2d86fc07f0e7";
+    internal const string ExpectedTemplateHash = "sha256:95d451915954781682c6559a3d201c92e058452366a8a8827b9fad22b34b5428";
 
     [Fact]
     public void Every_whole_value_kind_keeps_its_node_payload_hash() =>
@@ -65,7 +64,7 @@ public sealed class WholeValueBindingHashTests
         activityType: "Tests.Consumer",
         activityTypeVersion: "1.0.0",
         descriptorType: "clr",
-        descriptorPayload: JsonSerializer.SerializeToElement(new { typeAlias = "Tests.Consumer" }),
+        descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Tests.Consumer" }),
         inputBindings: bindings ?? WholeValueBindings(),
         metadata: new Dictionary<string, string>());
 }

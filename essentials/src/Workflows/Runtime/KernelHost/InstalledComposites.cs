@@ -194,10 +194,9 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     {
         if (registration is not
             {
-                Unavailable: null, FactoryBindsDeclaredImplementation: true, ImplementationType: { } implementation,
+                Unavailable: null, ImplementationType: { } implementation,
                 Descriptor: { Kind: Contracts.ActivityKind.Composite } descriptor
             } ||
-            registration.BindingImplementationType != implementation ||
             !typeof(Contracts.CompositeActivity).IsAssignableFrom(implementation) ||
             owner.State is not JsonObject envelope || envelope[VersionMember] is not JsonValue version ||
             !version.TryGetValue<int>(out var stateVersion) || stateVersion <= 0 ||

@@ -13,12 +13,12 @@ public sealed partial class ActivityTemplatePlacementTests
     {
         var node = await new WorkflowExecutableCompilerTests().NativeStateScriptNodeAsync();
         var original = node.ActivityContract!;
-        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract(original.ActivityTypeKey, original.ContractVersion,
+        var contract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract(original.ActivityTypeKey, original.ContractVersion,
             original.DescriptorKind, original.DescriptorPayload, original.Inputs.Values, original.Result, original.Outcomes, original.Activation,
             original.SideEffectProfile, original.SupportsBackgroundExecution, original.AccessesUndeclaredVariables, accessesWorkflowState: false);
         var hidden = new ExecutableNode(node.ExecutableNodeId, node.AuthoredActivityId, node.ActivityType, node.ActivityTypeVersion,
             node.Descriptor, node.InputBindings, node.OutputCaptures, node.Metadata, activityContract: contract);
-        var (placer, request) = ClosedScopeGraph("open", computeRoot: hidden, registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+        var (placer, request) = ClosedScopeGraph("open", computeRoot: hidden);
         await RefusesState(placer, request);
     }
 
@@ -32,8 +32,7 @@ public sealed partial class ActivityTemplatePlacementTests
         var node = await new WorkflowExecutableCompilerTests().EngineStateScriptNodeAsync();
         Assert.Equal("false", node.Metadata["accessesWorkflowState"]);
         var (placer, request) = ClosedScopeGraph("closed", includeGraphContract: true, computeRoot: node, computeInputs: inputs,
-            readResolver: analyzer ? WorkflowExecutableCompilerTests.StateReadResolver() : null,
-            registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+            readResolver: analyzer ? WorkflowExecutableCompilerTests.StateReadResolver() : null);
         await RefusesState(placer, request);
     }
 
@@ -65,7 +64,7 @@ public sealed partial class ActivityTemplatePlacementTests
         var node = await new WorkflowExecutableCompilerTests().NativeStateScriptNodeAsync();
         var (placer, request) = ClosedScopeGraph("open", computeRoot: node,
             computeInputs: """[{"referenceKey":"script","value":{"expressionType":"Literal","value":"workflowState.setCorrelationId(42);"}}]""",
-            readResolver: WorkflowExecutableCompilerTests.StateReadResolver(), registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+            readResolver: WorkflowExecutableCompilerTests.StateReadResolver());
         await RefusesState(placer, request, "VF-STATE-001");
     }
 
@@ -216,7 +215,7 @@ public sealed partial class ActivityTemplatePlacementTests
         var node = await new WorkflowExecutableCompilerTests().NativeStateScriptNodeAsync();
         var (placer, request) = ClosedScopeGraph("closed", includeGraphContract: true, computeRoot: node,
             computeInputs: ScriptInput("var payload = {}; var key = 'a'; payload[key] = 1; return payload;"),
-            readResolver: WorkflowExecutableCompilerTests.StateReadResolver(), registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+            readResolver: WorkflowExecutableCompilerTests.StateReadResolver());
         await RefusesState(placer, request);
     }
 
@@ -224,7 +223,7 @@ public sealed partial class ActivityTemplatePlacementTests
     {
         var node = await new WorkflowExecutableCompilerTests().EngineStateScriptNodeAsync();
         return ClosedScopeGraph("closed", includeGraphContract: true, computeRoot: node, computeInputs: ScriptInput(script),
-            readResolver: WorkflowExecutableCompilerTests.StateReadResolver(), registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+            readResolver: WorkflowExecutableCompilerTests.StateReadResolver());
     }
 
     private static string ScriptInput(string script) => System.Text.Json.JsonSerializer.Serialize(

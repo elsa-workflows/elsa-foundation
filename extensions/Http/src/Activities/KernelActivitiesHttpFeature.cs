@@ -1,14 +1,9 @@
-extern alias ActivityContracts;
-
 using CShells;
-using Contracts = ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Kernel;
 using Microsoft.AspNetCore.Http;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Capabilities;
 using Elsa.Activities.Http.Endpoints;
@@ -69,19 +64,18 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(HttpEndpoint),
-            Availability: capabilities => capabilities is { RequestEndpoints: false }
-                ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
-                : null)
+        services.AddActivity<HttpEndpoint>(registration =>
         {
-            KeyPrefix = HttpWorkflowKeys.Namespace,
-            LowercaseResultMapKeys = ["request.headers", "request.routeData", "routeData"]
+            registration.UsesKeys(HttpWorkflowKeys.Namespace);
+            registration.UnavailableWithout(host => host.RequestEndpoints, "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.");
+            registration.StoresLowercaseKeysIn("request.headers", "request.routeData", "routeData");
         });
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse)));
-        Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, HttpWorkflowKeys.Namespace);
+        services.AddActivity<WriteHttpResponse>();
+        services.AddActivity<SendHttpRequest>();
+        services.AddActivityKeys(HttpWorkflowKeys.Namespace);
         services.TryAddSingleton<HttpWorkflowTriggerIndex>();
-        services.AddSingleton<Contracts.ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
-        services.AddKeyedSingleton<Contracts.ITriggerIndex>(Contracts.TriggerReach.Request,
+        services.AddSingleton<ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
+        services.AddKeyedSingleton<ITriggerIndex>(TriggerReach.Request,
             (provider, _) => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
         services.TryAddSingleton<HttpPreparedRequestTransport>();
         services.TryAddSingleton<IRuntimePreparedRequestAdapter>(provider => provider.GetRequiredService<HttpPreparedRequestTransport>());
@@ -92,11 +86,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.TryAddSingleton<HttpWorkflowDelivery>();
         services.TryAddSingleton<HttpWorkflowRequestHandler>();
         services.AddShellInitializer<PrepareHttpWorkflowRoutes>(LifecyclePhase.Prepare, order: -99);
-        services.AddSingleton(SendHttpRequest.GuardedRegistration);
-        services.AddKeyedSingleton<ObjectFactory<Contracts.IActivity>>(typeof(SendHttpRequest),
-            static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
-        services.AddKeyedSingleton<Contracts.ActivityRegistrationOptions>(typeof(SendHttpRequest), SendHttpRequest.GuardedOptions());
-
         services.AddElsaEndpoints();
 
         var basePath = BasePath;
@@ -145,7 +134,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
             // replaced by one logger that writes the same request lines without any header.
             .RemoveAllLoggers()
             .AddLogger<HttpActivityClientLogger>();
-        services.AddHttpClient(SendHttpRequest.GuardedClientName)
+        services.AddHttpClient(SendHttpRequest.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
             .ConfigureHttpClient(client => client.Timeout = System.Threading.Timeout.InfiniteTimeSpan)
             .RemoveAllLoggers();

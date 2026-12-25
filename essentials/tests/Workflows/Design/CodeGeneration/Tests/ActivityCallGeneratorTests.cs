@@ -15,10 +15,8 @@ public sealed class ActivityCallGeneratorTests
     public void Generator_emits_deterministic_named_facade_and_typed_call_handle()
     {
         const string source = $$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
+            using Elsa.Activities;
 
-            {{RuntimeStubs}}
             {{AuthoringStubs}}
 
             namespace GeneratorConsumer
@@ -27,20 +25,22 @@ public sealed class ActivityCallGeneratorTests
                     [property: Output(Key = "approved")] bool Approved,
                     [property: Output(Key = "receipt-id")] string ReceiptId);
 
-                public abstract class ChargeCardBase : IActivity
+                public abstract class ChargeCardBase : Activity<ChargeCardResult>
                 {
                     [ActivityInput(Key = "customer-id", Order = 0)]
                     [Required]
                     public virtual string CustomerId { get; set; } = "";
                 }
 
-                [Version("2.0.0")]
-                public sealed class ChargeCard : ChargeCardBase, IActivityResult<ChargeCardResult>
+                [Activity("GeneratorConsumer.ChargeCard"), Version("2.0.0")]
+                public sealed class ChargeCard : ChargeCardBase
                 {
-                    public new string CustomerId { get; set; } = "";
+                    public override string CustomerId { get; set; } = "";
 
                     [ActivityInput(Key = "amount", Order = 1)]
                     public required decimal Amount { get; set; }
+
+                    {{Body}}
                 }
             }
             """;
@@ -114,19 +114,17 @@ public sealed class ActivityCallGeneratorTests
     public void Generator_reports_duplicate_method_names_with_stable_diagnostic()
     {
         const string source = $$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
+            using Elsa.Activities;
 
-            {{RuntimeStubs}}
             namespace GeneratorConsumer
             {
-                [Version("1.0.0")]
-                public sealed class Send : IActivity, IActivityResult<string>;
+                [Activity("Consumer.Send"), Version("1.0.0")]
+                public sealed class Send : Activity<string> { {{Body}} }
 
                 namespace Other
                 {
-                    [Version("1.0.0")]
-                    public sealed class Send : IActivity, IActivityResult<string>;
+                    [Activity("Other.Send"), Version("1.0.0")]
+                    public sealed class Send : Activity<string> { {{Body}} }
                 }
             }
             """;
@@ -145,14 +143,12 @@ public sealed class ActivityCallGeneratorTests
     public void Generator_reports_unsupported_generic_activity_shape_with_stable_diagnostic()
     {
         const string source = $$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
+            using Elsa.Activities;
 
-            {{RuntimeStubs}}
             namespace GeneratorConsumer;
 
-            [Version("1.0.0")]
-            public sealed class Map<T> : IActivity, IActivityResult<string>;
+            [Activity("Consumer.Map"), Version("1.0.0")]
+            public sealed class Map<T> : Activity<string> { {{Body}} }
             """;
 
         var result = RunGenerator(source);
@@ -165,65 +161,29 @@ public sealed class ActivityCallGeneratorTests
     }
 
     [Fact]
-    public void Generator_discovers_activity_metadata_when_contract_name_is_ambiguous_across_references()
+    public void Generator_discovers_the_activities_of_referenced_assemblies()
     {
-        const string activityPackage = """
-            namespace Elsa.Activities.Runtime.Core.Contracts
+        const string activityPackage = $$"""
+            using Elsa.Activities;
+
+            namespace ReferencedActivities;
+
+            public sealed record SendEmailResult([property: Output(Key = "message-id")] string MessageId);
+
+            [Activity("Referenced.SendEmail"), Version("1.0.0")]
+            [ActivityOutcome("sent")]
+            public sealed class SendEmail : Activity<SendEmailResult>
             {
-                public interface IActivity;
-                public interface IActivityResult<TResult>;
-            }
+                [ActivityInput(Key = "to")]
+                [Required]
+                public string To { get; set; } = "";
 
-            namespace Elsa.Activities.Runtime.Core.Attributes
-            {
-                [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
-                public sealed class ActivityInputAttribute : System.Attribute
-                {
-                    public string? Key { get; init; }
-                    public float Order { get; init; }
-                }
-
-                [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
-                public sealed class OutputAttribute : System.Attribute
-                {
-                    public string? Key { get; init; }
-                }
-
-                [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
-                public sealed class RequiredAttribute : System.Attribute;
-                [System.AttributeUsage(System.AttributeTargets.Class)]
-                public sealed class VersionAttribute(string version) : System.Attribute;
-            }
-
-            namespace ReferencedActivities
-            {
-                using Elsa.Activities.Runtime.Core.Attributes;
-                using Elsa.Activities.Runtime.Core.Contracts;
-
-                public sealed record SendEmailResult([property: Output(Key = "message-id")] string MessageId);
-
-                [Version("1.0.0")]
-                public sealed class SendEmail : IActivity, IActivityResult<SendEmailResult>
-                {
-                    [ActivityInput(Key = "to")]
-                    [Required]
-                    public string To { get; set; } = "";
-                }
+                {{Body}}
             }
             """;
-        const string duplicateContractPackage = """
-            namespace Elsa.Activities.Runtime.Core.Contracts
-            {
-                public interface IActivity;
-                public interface IActivityResult<TResult>;
-            }
-            """;
-        var activityReference = CompileReference("ReferencedActivityPackage", activityPackage);
-        var duplicateContractReference = CompileReference("DuplicateActivityContractPackage", duplicateContractPackage);
-        var result = RunGenerator(AuthoringStubs, [activityReference, duplicateContractReference]);
+        var result = RunGenerator(AuthoringStubs, [CompileReference("ReferencedActivityPackage", activityPackage)]);
         var generated = GetFacadeSource(result);
 
-        Assert.Null(result.OutputCompilation.GetTypeByMetadataName("Elsa.Activities.Runtime.Core.Contracts.IActivity"));
         Assert.Contains("public static SendEmailCall SendEmail(", generated, StringComparison.Ordinal);
         Assert.Contains("sequence.Add<global::ReferencedActivities.SendEmail, global::ReferencedActivities.SendEmailResult>", generated, StringComparison.Ordinal);
         Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -236,16 +196,14 @@ public sealed class ActivityCallGeneratorTests
     {
         var className = activityTypeKey[(activityTypeKey.LastIndexOf('.') + 1)..];
         var source = $$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
+            using Elsa.Activities;
 
-            {{RuntimeStubs}}
             {{AuthoringStubs}}
 
             namespace ProtocolVectors;
 
-            [Version("{{version}}")]
-            public sealed class {{className}} : IActivity, IActivityResult<string>;
+            [Activity("{{activityTypeKey}}"), Version("{{version}}")]
+            public sealed class {{className}} : Activity<string> { {{Body}} }
             """;
 
         var generatedId = GeneratedVersionId(RunGenerator(source));
@@ -266,31 +224,6 @@ public sealed class ActivityCallGeneratorTests
     }
 
     [Fact]
-    public void InheritedVersionMatchesCanonicalCatalogStableId()
-    {
-        const string version = "4.0.0-beta.2+inherited";
-        const string typeKey = "ProtocolVectors.InheritedVersionActivity";
-        var source = $$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
-
-            {{RuntimeStubs}}
-            {{AuthoringStubs}}
-
-            namespace ProtocolVectors;
-
-            [Version("{{version}}")]
-            public abstract class VersionedActivityBase : IActivity;
-
-            public sealed class InheritedVersionActivity : VersionedActivityBase, IActivityResult<string>;
-            """;
-
-        var generatedId = GeneratedVersionId(RunGenerator(source));
-
-        Assert.Equal(CanonicalVersionId(typeKey, version), generatedId);
-    }
-
-    [Fact]
     public void InformationalVersionFallbackMatchesCanonicalCatalogStableId()
     {
         const string version = "6.7.8-preview.3+source.42";
@@ -298,14 +231,12 @@ public sealed class ActivityCallGeneratorTests
         var source = $$"""
             [assembly: System.Reflection.AssemblyInformationalVersion("{{version}}")] // exercise the no-[Version] fallback
 
-            {{RuntimeStubs}}
             {{AuthoringStubs}}
 
             namespace ProtocolVectors;
 
-            public sealed class InformationalVersionActivity :
-                Elsa.Activities.Runtime.Core.Contracts.IActivity,
-                Elsa.Activities.Runtime.Core.Contracts.IActivityResult<string>;
+            [Elsa.Activities.Activity("{{typeKey}}")]
+            public sealed class InformationalVersionActivity : Elsa.Activities.Activity<string> { {{Body}} }
             """;
 
         var generatedId = GeneratedVersionId(RunGenerator(source));
@@ -328,24 +259,13 @@ public sealed class ActivityCallGeneratorTests
         Assert.Throws<ArgumentException>(() => CanonicalVersionId(typeKey, version));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Generator_compiles_registered_calls_with_or_without_a_legacy_activity(bool withLegacy)
+    [Fact]
+    public void Generator_compiles_the_calls_of_discoverable_activities()
     {
-        var legacySource = withLegacy ? RuntimeStubs + """
-            namespace Consumer
-            {
-                [Elsa.Activities.Runtime.Core.Attributes.Version("1.0.0")]
-                public sealed class Classic : Elsa.Activities.Runtime.Core.Contracts.IActivity,
-                    Elsa.Activities.Runtime.Core.Contracts.IActivityResult<string>;
-            }
-            """ : "";
         var result = RunGenerator($$"""
             [assembly: System.Reflection.AssemblyInformationalVersion("5.1.0")]
 
             {{AuthoringStubs}}
-            {{legacySource}}
 
             namespace Consumer
             {
@@ -391,7 +311,6 @@ public sealed class ActivityCallGeneratorTests
         Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var generated = GetFacadeSource(result);
         Assert.Contains("public static ModernCall Modern(", generated, StringComparison.Ordinal);
-        Assert.Equal(withLegacy, generated.Contains("public static ClassicCall Classic(", StringComparison.Ordinal));
         Assert.DoesNotContain("HiddenCall", generated, StringComparison.Ordinal);
         Assert.Contains("public static GroupCall Group(", generated, StringComparison.Ordinal);
         Assert.Contains(CanonicalVersionId("Acme.Note", "5.1.0"), generated, StringComparison.Ordinal);
@@ -400,101 +319,45 @@ public sealed class ActivityCallGeneratorTests
         // Note, and the composite that declares the same result.
         Assert.Equal(3, generated.Split("_call.Output<string>(\"reply-text\")").Length);
 
-        if (!withLegacy)
-        {
-            using var stream = new MemoryStream();
-            var emit = result.OutputCompilation.Emit(stream);
-            Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
-            stream.Position = 0;
-            using var assembly = new PEReader(stream);
-            var metadata = assembly.GetMetadataReader();
-            Assert.Contains(metadata.AssemblyReferences, reference => AssemblyName(reference) == "Elsa.Activities.Contracts");
-            Assert.DoesNotContain(metadata.AssemblyReferences, reference => AssemblyName(reference) == "Elsa.Activities.Runtime.Core");
+        using var stream = new MemoryStream();
+        var emit = result.OutputCompilation.Emit(stream);
+        Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+        stream.Position = 0;
+        using var assembly = new PEReader(stream);
+        var metadata = assembly.GetMetadataReader();
+        Assert.Contains(metadata.AssemblyReferences, reference => AssemblyName(reference) == "Elsa.Activities.Contracts");
 
-            string AssemblyName(AssemblyReferenceHandle reference) => metadata.GetString(metadata.GetAssemblyReference(reference).Name);
-        }
+        string AssemblyName(AssemblyReferenceHandle reference) => metadata.GetString(metadata.GetAssemblyReference(reference).Name);
     }
 
     [Theory]
-    [InlineData("Acme.Note", "2.0.0", "note-text", true)]
-    [InlineData("Acme.Other", "2.0.0", "note-text", false)]
-    [InlineData("Acme.Note", "2.1.0", "note-text", false)]
-    [InlineData("Acme.Note", "2.0.0", "other-text", false)]
-    public void Generator_emits_one_dual_call_or_refuses_conflicting_declarations(string legacyKey, string legacyVersion,
-        string legacyInput, bool agrees)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Generator_preserves_named_inputs_when_they_match_synthetic_identifiers(bool allCollisions)
     {
-        var result = RunGenerator($$"""
-            {{RuntimeStubs}}
-            {{AuthoringStubs}}
-
-            namespace Consumer
-            {
-                [Elsa.Activities.Activity("Acme.Note"), Elsa.Activities.Version("2.0.0")]
-                [Elsa.Activities.Runtime.Core.Attributes.Activity("{{legacyKey}}"), Elsa.Activities.Runtime.Core.Attributes.Version("{{legacyVersion}}")]
-                public sealed class Dual : Elsa.Activities.Activity<string>, Elsa.Activities.Runtime.Core.Contracts.IActivity,
-                    Elsa.Activities.Runtime.Core.Contracts.IActivityResult<string>
-                {
-                    [Elsa.Activities.ActivityInput(Key = "note-text")]
-                    [Elsa.Activities.Runtime.Core.Attributes.ActivityInput(Key = "{{legacyInput}}")]
-                    public string Text { get; set; } = "";
-
-                    protected override System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(
-                        Elsa.Activities.ActivityExecutionContext context) => System.Threading.Tasks.ValueTask.FromResult(Complete(Text));
-                }
-            }
-            """);
-
-        if (agrees)
-        {
-            Assert.Empty(result.RunResult.Diagnostics);
-            Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-            Assert.Equal(CanonicalVersionId("Acme.Note", "2.0.0"), GeneratedVersionId(result));
-            Assert.Single(Regex.Matches(GetFacadeSource(result), "public static DualCall Dual\\("));
-            return;
-        }
-
-        var diagnostic = GetSingleGeneratorDiagnostic(result);
-        Assert.Equal(ActivityCallGenerator.UnsupportedShapeDiagnosticId, diagnostic.Id);
-        Assert.Contains("public and legacy activity declarations disagree", diagnostic.GetMessage(), StringComparison.Ordinal);
-        Assert.Empty(result.RunResult.Results.SelectMany(candidate => candidate.GeneratedSources));
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void Generator_preserves_named_inputs_when_they_match_synthetic_identifiers(bool registered, bool allCollisions)
-    {
-        var attributes = registered ? "Elsa.Activities" : "Elsa.Activities.Runtime.Core.Attributes";
-        var baseType = registered ? "Elsa.Activities.Activity<string>" :
-            "Elsa.Activities.Runtime.Core.Contracts.IActivity, Elsa.Activities.Runtime.Core.Contracts.IActivityResult<string>";
-        var callback = registered ? """
-            protected override System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(
-                Elsa.Activities.ActivityExecutionContext context) => System.Threading.Tasks.ValueTask.FromResult(Complete(Inputs));
-            """ : "";
-        var moreInputs = allCollisions ? $$"""
-            [{{attributes}}.ActivityInput]
+        var moreInputs = allCollisions ? """
+            [ActivityInput]
             public string _inputs { get; set; } = "";
-            [{{attributes}}.ActivityInput]
+            [ActivityInput]
             public string Call { get; set; } = "";
-            [{{attributes}}.ActivityInput]
+            [ActivityInput]
             public string Sequence { get; set; } = "";
             """ : "";
 
         var result = RunGenerator($$"""
-            {{RuntimeStubs}}
+            using Elsa.Activities;
+
             {{AuthoringStubs}}
 
             namespace Consumer
             {
-                [{{attributes}}.Activity("Acme.Collision"), {{attributes}}.Version("1.0.0")]
-                public sealed class Collision : {{baseType}}
+                [Activity("Acme.Collision"), Version("1.0.0")]
+                public sealed class Collision : Activity<string>
                 {
-                    [{{attributes}}.ActivityInput]
+                    [ActivityInput]
                     public string Inputs { get; set; } = "";
                     {{moreInputs}}
-                    {{callback}}
+                    {{Body}}
                 }
             }
             """);
@@ -510,34 +373,6 @@ public sealed class ActivityCallGeneratorTests
             Assert.Contains(".Set(\"Call\", call)", generated, StringComparison.Ordinal);
             Assert.Contains(".Set(\"Sequence\", sequence)", generated, StringComparison.Ordinal);
         }
-    }
-
-    [Theory]
-    [InlineData("[Activity(\"Acme.Note\")]", "Acme.Note")]
-    [InlineData("[Activity]", "Consumer.Note")]
-    [InlineData("", "Consumer.Note")]
-    public void Generator_uses_only_the_legacy_key_declared_on_the_concrete_class(string declaration, string expectedKey)
-    {
-        var result = RunGenerator($$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
-
-            {{RuntimeStubs}}
-            {{AuthoringStubs}}
-
-            namespace Consumer
-            {
-                [Activity("Acme.Base"), Version("2.3.4")]
-                public abstract class NoteBase : IActivity, IActivityResult<string>;
-
-                {{declaration}}
-                public sealed class Note : NoteBase;
-            }
-            """);
-
-        Assert.Empty(result.RunResult.Diagnostics);
-        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(CanonicalVersionId(expectedKey, "2.3.4"), GeneratedVersionId(result));
     }
 
     private static GeneratorResult RunGenerator(string source, IReadOnlyCollection<MetadataReference>? additionalReferences = null)
@@ -594,16 +429,14 @@ public sealed class ActivityCallGeneratorTests
         var namespaceName = activityTypeKey[..separator];
         var className = activityTypeKey[(separator + 1)..];
         return $$"""
-            using Elsa.Activities.Runtime.Core.Attributes;
-            using Elsa.Activities.Runtime.Core.Contracts;
+            using Elsa.Activities;
 
-            {{RuntimeStubs}}
             {{AuthoringStubs}}
 
             namespace {{namespaceName}};
 
-            [Version("{{version}}")]
-            public sealed class {{className}} : IActivity, IActivityResult<string>;
+            [Activity("{{activityTypeKey}}"), Version("{{version}}")]
+            public sealed class {{className}} : Activity<string> { {{Body}} }
             """;
     }
 
@@ -625,41 +458,10 @@ public sealed class ActivityCallGeneratorTests
 
     private sealed record GeneratorResult(GeneratorDriverRunResult RunResult, Compilation OutputCompilation);
 
-    private const string RuntimeStubs = """
-        namespace Elsa.Activities.Runtime.Core.Contracts
-        {
-            public interface IActivity;
-            public interface IActivityResult<TResult>;
-        }
-
-        namespace Elsa.Activities.Runtime.Core.Attributes
-        {
-            [System.AttributeUsage(System.AttributeTargets.Class)]
-            public sealed class ActivityAttribute : System.Attribute
-            {
-                public ActivityAttribute() { }
-                public ActivityAttribute(string type) { }
-            }
-
-            [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
-            public sealed class ActivityInputAttribute : System.Attribute
-            {
-                public string? Key { get; init; }
-                public float Order { get; init; }
-            }
-
-            [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
-            public sealed class OutputAttribute : System.Attribute
-            {
-                public string? Key { get; init; }
-            }
-
-            [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
-            public sealed class RequiredAttribute : System.Attribute;
-
-            [System.AttributeUsage(System.AttributeTargets.Class, Inherited = false)]
-            public sealed class VersionAttribute(string version) : System.Attribute;
-        }
+    /// <summary>The body every activity in these sources needs and none runs.</summary>
+    private const string Body = """
+        protected override System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(
+            Elsa.Activities.ActivityExecutionContext context) => throw new System.NotSupportedException();
         """;
 
     private const string AuthoringStubs = """

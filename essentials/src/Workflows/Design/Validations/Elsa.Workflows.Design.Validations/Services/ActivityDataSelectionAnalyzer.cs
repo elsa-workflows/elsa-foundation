@@ -277,7 +277,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
             constraints.Add(new("Credential", [CredentialInputBinding.SecretExpressionType], CredentialInputBinding.RuleId,
                 "A credential input accepts only a secret reference."));
         // Match the existing compiler's canonical connection declaration without adding a Design-to-Runtime dependency.
-        if (!string.IsNullOrWhiteSpace(definition.ConnectionType) || definition.Type.Alias == "Elsa.Activities.Runtime.Core.Models.ConnectionReference")
+        if (!string.IsNullOrWhiteSpace(definition.ConnectionType) || definition.Type.Alias == "Elsa.Activities.ConnectionReference")
         {
             context.ConnectionTargets.Add(target);
             constraints.Add(new("Connection", [ConnectionInputBinding.ConnectionExpressionType], ConnectionInputBinding.RuleId,

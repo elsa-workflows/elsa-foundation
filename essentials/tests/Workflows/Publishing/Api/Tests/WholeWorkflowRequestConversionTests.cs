@@ -6,9 +6,10 @@ using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using RuntimeInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
-using ActivityValuePolicy = Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy;
+using RuntimeInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
+using ActivityValuePolicy = Elsa.Workflows.Runtime.Core.Models.ActivityValuePolicy;
 using WorkflowExecutableHasher = Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher;
+using DesignInputContract = Elsa.Activities.Design.Core.Models.ActivityInputContract;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
@@ -95,7 +96,7 @@ public sealed class WholeWorkflowRequestConversionTests
             "pinned" => compiler.CompileAll("consumer", [new RuntimeInputContract("value", "Value", new ValueTypeDescriptor("String"),
                 false, false, false, null, ActivityValuePolicy.Default)], [state])["value"],
             "boundary" => compiler.CompilePublishedBoundaryInput("consumer",
-                new ActivityInputContract("value", "Value", new TypeReference("String"), false, false, null, "elsa.json"), state),
+                new DesignInputContract("value", "Value", new TypeReference("String"), false, false, null, "elsa.json"), state),
             _ => throw new ArgumentOutOfRangeException(nameof(entry))
         };
     }

@@ -88,9 +88,7 @@
     <ProjectReference Include="../../../../extensions/Agent/src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Agent\src\Design\Elsa.Agent.Design.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Agent\src\JsonSchema\Elsa.Agent.JsonSchema.csproj" />
-    <ProjectReference Include="..\..\..\..\extensions\Agent\src\Elsa.Agent\Elsa.Agent.csproj" />
     <ProjectReference Include="../../../../extensions/Agent/src/Api/Elsa.Agent.Api.csproj" />
-    <ProjectReference Include="../../../../extensions/Agent/src/Inspection/Api/Elsa.Agent.Inspection.Api.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Weaver\src\Workflows\Elsa.Weaver.Workflows\Elsa.Weaver.Workflows.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Weaver\src\Workflows\Runtime\Elsa.Weaver.Workflows.Runtime.csproj" />
     <ProjectReference Include="../../../../extensions/Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />

@@ -1,10 +1,6 @@
-extern alias ActivityContracts;
-
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Contract = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scripting.Tests;
 
@@ -21,13 +17,10 @@ public sealed class ActivitiesScriptingFeatureTests
 
         new ActivitiesScriptingFeature().ConfigureServices(services);
 
-        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(RuntimeActivityRegistration));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Contract.IActivityRegistry>().All);
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All);
         Assert.Same(typeof(Activities.RunJavaScript), registration.ImplementationType);
-        Assert.True(registration.UsesInvocationVariables);
-        Assert.NotNull(registration.BindingImplementationType);
     }
 
     [Fact]

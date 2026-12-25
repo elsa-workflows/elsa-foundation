@@ -170,6 +170,14 @@ public sealed class ActivityRegistryTests
         Assert.Throws<InvalidOperationException>(() => services.AddActivity<UndeclaredInvoice>());
     }
 
+    [Fact]
+    public void Refuses_background_work_on_a_class_with_children()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddActivity<BackgroundBatch>());
+
+        Assert.Contains("declares [Background]", refusal.Message, StringComparison.Ordinal);
+    }
+
     private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
         new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
             SideEffectProfile.ReplaySafe, false, false, null, new ActivityPresentation("Invoice")),
@@ -206,6 +214,13 @@ public sealed class ActivityRegistryTests
     private sealed class InvoiceBatch : CompositeActivity<InvoiceResult>
     {
         public override void Execute(CompositeContext context) => context.Complete(result: JsonSerializer.SerializeToElement(new InvoiceResult(1)));
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) { }
+    }
+
+    [Activity("Acme.BackgroundBatch"), Version("1.0.0"), Background]
+    private sealed class BackgroundBatch : CompositeActivity<InvoiceResult>
+    {
+        public override void Execute(CompositeContext context) => context.Complete();
         public override void OnChildCompleted(CompositeContext context, ChildCompleted child) { }
     }
 

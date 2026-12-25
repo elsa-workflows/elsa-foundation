@@ -403,10 +403,8 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Agent.Anthropic.AnthropicAgentsFeature).Assembly,
             typeof(Elsa.Agent.AzureOpenAI.AzureOpenAIAgentsFeature).Assembly,
             typeof(Elsa.Agent.OpenAI.OpenAIAgentsFeature).Assembly,
-            // The agent runtime, its durable turn journal and its evidence reads.
-            typeof(Elsa.Agent.AgentRuntimeFeature).Assembly,
-            typeof(Elsa.Agent.Persistence.EntityFrameworkCore.AgentEntityFrameworkCoreFeature).Assembly,
-            typeof(Elsa.Agent.Inspection.Api.AgentInspectionApiFeature).Assembly,
+            // Agent source storage.
+            typeof(Elsa.Agent.Persistence.EntityFrameworkCore.AgentSourcesEntityFrameworkCoreFeature).Assembly,
             // Opt-in ETL authoring, execution and inspection for standalone ETL applications.
             typeof(Elsa.Etl.Design.EtlDesignFeature).Assembly,
             typeof(Elsa.Etl.Design.Api.EtlDesignApiFeature).Assembly,

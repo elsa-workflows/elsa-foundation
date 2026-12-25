@@ -27,10 +27,6 @@ public sealed class PublishEventRegistrationTests
         Assert.Contains("EventName", Map(executable, registered).Root.Hosted!.RequiredNullRefusals.Keys);
         Assert.Contains("EventName", Map(executable, exact).Root.Hosted!.RequiredNullRefusals.Keys);
         Assert.Empty(Map(executable, new(descriptor, NoActivation)).Root.Hosted!.RequiredNullRefusals);
-        Assert.Empty(Map(executable, new(typeof(Publisher), descriptor, NoActivation, hasOpaqueFactory: true))
-            .Root.Hosted!.RequiredNullRefusals);
-        Assert.Empty(Map(executable, new(typeof(Publisher), descriptor, NoActivation, invocationType: typeof(InputPolicies)))
-            .Root.Hosted!.RequiredNullRefusals);
         Assert.Empty(Map(executable, new(typeof(Publisher), descriptor with { Kind = Activities.ActivityKind.Waiting }, NoActivation))
             .Root.Hosted!.RequiredNullRefusals);
     }
@@ -60,7 +56,7 @@ public sealed class PublishEventRegistrationTests
         using var provider = Services().BuildServiceProvider();
         using var registryScope = provider.CreateScope();
         var registration = Registered(registryScope.ServiceProvider);
-        Assert.Equal(typeof(Publisher), registration.BindingImplementationType);
+        Assert.Equal(typeof(Publisher), registration.ImplementationType);
         Assert.Equal("event", registration.KeyPrefix);
 
         var valid = Executable(Node("send", Types.PublishEvent, [Literal("EventName", "paid", "String")]));

@@ -118,11 +118,7 @@
           "ActivitiesDispatchWorkflowDesign": {},
           "ActivitiesDesignApi": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": ""
-            }
-          },
+          "ClrActivityReconciliation": {},
           "ActivitiesDesignEntityFrameworkCore": {},
           "JsonActivityReconciliation": {
             "Options": {

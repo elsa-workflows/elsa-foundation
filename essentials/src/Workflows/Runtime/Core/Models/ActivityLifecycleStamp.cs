@@ -51,27 +51,3 @@ public sealed record ActivityLifecycleStamp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Evaluation { get; }
 }
-
-/// <summary>
-/// The instance commit sequence (spec 1221 FR-024): the execution lease's fencing token, which only grows per instance,
-/// in the high 32 bits, and the commit's ordinal within that lease in the low 32 bits. Numbers grow with commit order
-/// and are not dense.
-/// </summary>
-public static class RuntimeCommitSequence
-{
-    /// <summary>Composes the sequence of the <paramref name="ordinal"/>-th commit under the lease with <paramref name="fencingToken"/>.</summary>
-    public static long Compose(long fencingToken, long ordinal)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(fencingToken);
-        ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
-        if (fencingToken > int.MaxValue || ordinal > uint.MaxValue)
-            throw new OverflowException("The commit sequence exceeds its encoding.");
-        return (fencingToken << 32) | ordinal;
-    }
-
-    /// <summary>The fencing token part of <paramref name="sequence"/>.</summary>
-    public static long FencingTokenOf(long sequence) => sequence >> 32;
-
-    /// <summary>The ordinal within the lease of <paramref name="sequence"/>.</summary>
-    public static long OrdinalOf(long sequence) => sequence & uint.MaxValue;
-}

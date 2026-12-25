@@ -18,7 +18,7 @@ internal sealed class Elsa3ReplacedActivityTypeIndex(
     IActivityDefinitionVersionStore? store = null,
     IActivityDefinitionLookup? lookup = null)
 {
-    /// <summary>The facet the CLR scanner writes (<c>ClrAssemblyScanner.ReplacedActivityTypesFacetKind</c>).</summary>
+    /// <summary>The facet the installed-activities catalog source writes.</summary>
     internal const string FacetKind = "elsa.replaced-activity-types";
 
     private IReadOnlyDictionary<string, string[]>? _definitionsByType;

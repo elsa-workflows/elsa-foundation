@@ -4,8 +4,7 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
 /// Finds every waiting bookmark across all workflow executions that matches an external stimulus.
-/// This is the cross-execution counterpart of <see cref="IBookmarkStimulusLookup"/> and is what
-/// lets a single stimulus fan in to N waiting instances.
+/// A single stimulus can so resume any number of waiting instances.
 /// </summary>
 public interface IGlobalBookmarkStimulusLookup
 {

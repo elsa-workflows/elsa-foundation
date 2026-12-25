@@ -12,8 +12,8 @@ using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Reconciliation.Handlers;
 using Elsa.Activities.Design.Reconciliation.Options;
 using Elsa.Activities.Design.Reconciliation.Services;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Testing;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Design.Core.Models;
@@ -28,7 +28,6 @@ using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.EntityFrameworkCore;
@@ -388,7 +387,7 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
             [provider],
             compiler,
             new AcceptingValidator(),
-            [new AcmeActivationStrategy()],
+            [new RuntimeActivityConsumerCapability(AcmeProvider.Consumer, ["1"])],
             new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
     }
 
@@ -478,16 +477,6 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
     {
         public ValueTask<ActivityDraftValidation> ValidateAsync(ActivityDraftValidationRequest request, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new ActivityDraftValidation(request.DraftId, request.Revision, true, DateTimeOffset.UnixEpoch, []));
-    }
-
-    private sealed class AcmeActivationStrategy : IActivityActivationStrategy
-    {
-        public string ConsumerKey => AcmeProvider.Consumer;
-        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = ["1"];
-        public bool RequiresInputHydration => false;
-
-        public ValueTask<ActivityActivationLease> ActivateAsync(ActivityActivationStrategyRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 
     private sealed class BindableAccess(PersistenceAccessContext current)

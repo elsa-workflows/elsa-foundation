@@ -94,15 +94,12 @@ not automatic constitution violations.
 | Weaver EF session record store and durable audit (opt-in Weaver recovery) | [`extensions/Weaver/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Weaver/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Agent model providers | [`extensions/Agent/src/Core/EXTENSION_POINTS.md`](extensions/Agent/src/Core/EXTENSION_POINTS.md) |
 | Connection-backed agent model contributors | [`extensions/Agent/src/Connections/EXTENSION_POINTS.md`](extensions/Agent/src/Connections/EXTENSION_POINTS.md) |
-| Agent EF turn journal | [`extensions/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Agent EF sources | [`extensions/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Anthropic agent connections | [`extensions/Agent/src/Anthropic/EXTENSION_POINTS.md`](extensions/Agent/src/Anthropic/EXTENSION_POINTS.md) |
 | Azure OpenAI agent connections | [`extensions/Agent/src/AzureOpenAI/EXTENSION_POINTS.md`](extensions/Agent/src/AzureOpenAI/EXTENSION_POINTS.md) |
 | OpenAI agent connections | [`extensions/Agent/src/OpenAI/EXTENSION_POINTS.md`](extensions/Agent/src/OpenAI/EXTENSION_POINTS.md) |
 | Agent authoring and immutable compilation | [`extensions/Agent/src/Design/EXTENSION_POINTS.md`](extensions/Agent/src/Design/EXTENSION_POINTS.md) |
-| Agent native execution | [`extensions/Agent/src/Elsa.Agent/EXTENSION_POINTS.md`](extensions/Agent/src/Elsa.Agent/EXTENSION_POINTS.md) |
-| Agent human review | [Classic workflow compatibility](docs/contributing/workbench-compatibility-tests.md#classic-reviews-decisions-etl-and-rules-in-workflows) |
 | Agent authoring API | [`extensions/Agent/src/Api/EXTENSION_POINTS.md`](extensions/Agent/src/Api/EXTENSION_POINTS.md) |
-| Agent inspection API | [`extensions/Agent/src/Inspection/Api/EXTENSION_POINTS.md`](extensions/Agent/src/Inspection/Api/EXTENSION_POINTS.md) |
 | Foundation Identity external authentication | [`extensions/Identity/src/Core/EXTENSION_POINTS.md`](extensions/Identity/src/Core/EXTENSION_POINTS.md) |
 | Foundation Identity (authentication providers, IAM contracts, permissions, ownership capabilities) | [`essentials/src/Foundation/Identity/Core/EXTENSION_POINTS.md`](essentials/src/Foundation/Identity/Core/EXTENSION_POINTS.md) |
 | Foundation Identity ASP.NET Core Identity EF adapter (opt-in framework stores, authentication, session invalidation, and seeding over the shared EF authority) | [`essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md`](essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md) |
@@ -170,9 +167,8 @@ not automatic constitution violations.
 | Activities graph runtime — compiled graph activity consumer and transient activation | [`essentials/src/Activities/Graph/Runtime/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Runtime/EXTENSION_POINTS.md) |
 | Activities graph release inspection — compiler-free captured provider, plan and overlay verification | [`essentials/src/Activities/Graph/Releases/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Releases/EXTENSION_POINTS.md) |
 | Primitive release inspection — explicit WriteLine owner profile | [`essentials/src/Activities/Primitives/Releases/EXTENSION_POINTS.md`](essentials/src/Activities/Primitives/Releases/EXTENSION_POINTS.md) |
-| Activities BPMN composite (released-semantics adapter and authored trigger bindings) | [BPMN composite](extensions/Bpmn/src/Composite/README.md) |
-| Activities BPMN design (authored structure lowering) | [`extensions/Bpmn/src/Design/EXTENSION_POINTS.md`](extensions/Bpmn/src/Design/EXTENSION_POINTS.md) |
-| Archived BPMN hosting API (authenticated direct-model commands, cancellation, incident retry and inspection) | [Classic API extension points](https://github.com/elsa-workflows/elsa-foundation/blob/ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a/extensions/Bpmn/src/Api/EXTENSION_POINTS.md) |
+| Activities BPMN Core (authored-document refusal) | [`extensions/Bpmn/src/Core/EXTENSION_POINTS.md`](extensions/Bpmn/src/Core/EXTENSION_POINTS.md) |
+| Activities BPMN design (authored structures and draft validation) | [`extensions/Bpmn/src/Design/EXTENSION_POINTS.md`](extensions/Bpmn/src/Design/EXTENSION_POINTS.md) |
 | Activities BPMN interchange (document importer and exporter replacement) | [`extensions/Bpmn/src/Interchange/EXTENSION_POINTS.md`](extensions/Bpmn/src/Interchange/EXTENSION_POINTS.md) |
 
 ### Workflows

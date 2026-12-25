@@ -1,24 +1,21 @@
-using System.Text.Json;
+using System.Net;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;
 
 public sealed class HttpConnectionTests
 {
     [Fact]
-    public async Task SendHttpRequest_uses_the_http_connection_and_injects_the_token()
+    public async Task A_request_uses_the_http_connection_and_carries_the_token()
     {
         var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview));
         var server = harness.Server;
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, server.ResourceEndpoint);
+        var response = await OAuth2TestSupport.SendAsync(harness, server.ResourceEndpoint);
 
-        Assert.Equal(new[] { "Done" }, completion.Selection.ResolveNames());
-        Assert.Equal(200, completion.Result.StatusCode);
-        Assert.Contains("\"ok\":true", completion.Result.ResponseBody, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"ok\":true", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Contains(server.IssuedAccessTokens, token => token.StartsWith(MockOAuthServer.CanaryAccessToken, StringComparison.Ordinal));
-        Assert.DoesNotContain(MockOAuthServer.CanaryAccessToken, JsonSerializer.Serialize(completion.Result), StringComparison.Ordinal);
-        Assert.False(completion.Result.ResponseHeaders?.ContainsKey("Authorization") ?? false);
     }
 
     [Fact]
@@ -30,8 +27,8 @@ public sealed class HttpConnectionTests
 
         await OAuth2TestSupport.AuthorizeAsync(harness, server);
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Theory]
@@ -44,7 +41,7 @@ public sealed class HttpConnectionTests
             OAuth2TestSupport.ClientCredentialsScheme(preview),
             credentials);
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

@@ -1,12 +1,10 @@
 using System.Text.Json;
-using Elsa.Activities.Bpmn.Internal;
 using Elsa.Activities.Bpmn.Interchange.Models;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -80,7 +78,7 @@ public sealed class BpmnEscalationInterchangeTests
         Assert.Equal("E1", end.EventDefinitions.Single().Properties[BpmnEventDefinitionProperties.Code]);
 
         // Validate-representable: the imported parent graph satisfies the frozen escalation rules.
-        var graph = BpmnGraphAdapter.Build(BridgeToExecutableNode(structure));
+        var graph = BpmnGraphs.Build(structure);
         Assert.Equal(3, graph.AttachedEscalationBoundaries("host").Count);
     }
 
@@ -102,7 +100,7 @@ public sealed class BpmnEscalationInterchangeTests
         Assert.Equal("E1", nested.Elements.Single(element => element.ElementId == "e2").EventDefinitions.Single().Properties[BpmnEventDefinitionProperties.Code]);
 
         // The round-tripped structure still validates.
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported)));
+        Assert.NotNull(BpmnGraphs.Build(reimported));
     }
 
     [Fact]
@@ -217,7 +215,7 @@ public sealed class BpmnEscalationInterchangeTests
         Assert.Contains(result.Analysis.Issues, issue => issue.Severity == BpmnImportIssueSeverity.Dropped && issue.ElementId == "b-all-2");
 
         // Validate-representable: the surviving graph builds.
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     private static void AssertBoundaries(BpmnAuthoredStructure structure)
@@ -238,35 +236,5 @@ public sealed class BpmnEscalationInterchangeTests
     {
         var nested = structure.Activities.Single(activity => activity.NodeId == nodeId);
         return nested.Structure!.Payload.Deserialize<BpmnAuthoredStructure>(SerializerOptions)!;
-    }
-
-    private static ExecutableNode BridgeToExecutableNode(BpmnAuthoredStructure structure)
-    {
-        var children = structure.Activities
-            .Select(activity => new ExecutableNode(
-                executableNodeId: activity.NodeId,
-                authoredActivityId: $"authored-{activity.NodeId}",
-                activityType: activity.ActivityVersionId,
-                activityTypeVersion: "1.0.0",
-                descriptorType: "test",
-                descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-                inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-                metadata: new Dictionary<string, string>()))
-            .ToArray();
-
-        return new ExecutableNode(
-            executableNodeId: "node-p",
-            authoredActivityId: "authored-bpmn",
-            activityType: typeof(BpmnProcessActivity).FullName!,
-            activityTypeVersion: "1.0.0",
-            descriptorType: "test",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-            inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-            metadata: new Dictionary<string, string>(),
-            childSlots: [new ExecutableChildSlot(BpmnProcessActivity.ActivitiesSlotName, children)],
-            structure: new ExecutableActivityStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new BpmnStructure(structure.Elements, structure.SequenceFlows))));
     }
 }

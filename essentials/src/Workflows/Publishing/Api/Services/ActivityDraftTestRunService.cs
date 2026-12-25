@@ -8,6 +8,8 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
+using ActivityContract = Elsa.Activities.Design.Core.Models.ActivityContract;
+using WellKnownRuntimeActivityConsumers = Elsa.Workflows.Runtime.Core.Models.WellKnownRuntimeActivityConsumers;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Api.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;

@@ -7,8 +7,7 @@ using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Graph.Design.Models;
 using Elsa.Activities.Graph.Design.Services;
-using Elsa.Activities.Graph.Runtime.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
@@ -482,7 +481,7 @@ public sealed partial class GraphActivityProviderTests
         Assert.Equal("elsa.graph-activity", first.ExecutableRoot!.ActivityType);
         Assert.Equal("1", first.ExecutableRoot.ActivityTypeVersion);
         Assert.Equal(WellKnownRuntimeActivityConsumers.GraphActivity, first.ExecutableRoot!.Descriptor.ConsumerKey);
-        var runtimeContract = Assert.IsType<Elsa.Activities.Runtime.Core.Models.ActivityContract>(first.ExecutableRoot.ActivityContract);
+        var runtimeContract = Assert.IsType<Elsa.Workflows.Runtime.Core.Models.ActivityContract>(first.ExecutableRoot.ActivityContract);
         Assert.Equal("activity-type-1", runtimeContract.ActivityTypeKey);
         Assert.Equal("1", runtimeContract.ContractVersion);
         Assert.Equal(WellKnownRuntimeActivityConsumers.GraphActivity, runtimeContract.DescriptorKind);
@@ -534,10 +533,10 @@ public sealed partial class GraphActivityProviderTests
         Assert.Equal(
             new[]
             {
-                new GraphActivityOutcomeMappingDescriptor("Approved", "Accepted"),
-                new GraphActivityOutcomeMappingDescriptor("Rejected", "Declined")
+                new OutcomeMapping("Approved", "Accepted"),
+                new OutcomeMapping("Rejected", "Declined")
             },
-            payload.GetProperty("outcomeMappings").Deserialize<GraphActivityOutcomeMappingDescriptor[]>(
+            payload.GetProperty("outcomeMappings").Deserialize<OutcomeMapping[]>(
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         Assert.Equal(["Accepted", "Declined"], compilation.ExecutableRoot.ActivityContract!.Outcomes);
     }
@@ -572,12 +571,12 @@ public sealed partial class GraphActivityProviderTests
         Assert.Equal(
             new[]
             {
-                new GraphActivityOutcomeMappingDescriptor("Approved", "Accepted"),
-                new GraphActivityOutcomeMappingDescriptor("Rejected", "Accepted")
+                new OutcomeMapping("Approved", "Accepted"),
+                new OutcomeMapping("Rejected", "Accepted")
             },
-            Assert.IsType<GraphActivityOutcomeMappingDescriptor[]>(compilation.ExecutableRoot!.Descriptor.Payload
+            Assert.IsType<OutcomeMapping[]>(compilation.ExecutableRoot!.Descriptor.Payload
                 .GetProperty("outcomeMappings")
-                .Deserialize<GraphActivityOutcomeMappingDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+                .Deserialize<OutcomeMapping[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))));
         Assert.Equal(["Accepted"], compilation.ExecutableRoot.ActivityContract!.Outcomes);
     }
 
@@ -625,8 +624,8 @@ public sealed partial class GraphActivityProviderTests
 
         Assert.Empty(compilation.Diagnostics);
         var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
-            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Equal([new GraphActivityCompleteOutcomeDescriptor("fail", "Failed")], completeOutcomes);
+            .Deserialize<CompleteOutcome[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal([new CompleteOutcome("fail", "Failed")], completeOutcomes);
         Assert.Equal(["Succeeded", "Failed"], compilation.ExecutableRoot.ActivityContract!.Outcomes);
     }
 
@@ -687,12 +686,12 @@ public sealed partial class GraphActivityProviderTests
 
         Assert.Empty(compilation.Diagnostics);
         var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
-            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            .Deserialize<CompleteOutcome[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(
             [
-                new GraphActivityCompleteOutcomeDescriptor("fail", "Failed"),
-                new GraphActivityCompleteOutcomeDescriptor("other", "Other"),
-                new GraphActivityCompleteOutcomeDescriptor("succeed", "Succeeded")
+                new CompleteOutcome("fail", "Failed"),
+                new CompleteOutcome("other", "Other"),
+                new CompleteOutcome("succeed", "Succeeded")
             ],
             completeOutcomes!);
     }
@@ -767,9 +766,9 @@ public sealed partial class GraphActivityProviderTests
 
         Assert.Empty(compilation.Diagnostics);
         var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
-            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            .Deserialize<CompleteOutcome[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(
-            [new GraphActivityCompleteOutcomeDescriptor("fail", "Failed"), new GraphActivityCompleteOutcomeDescriptor("other", "Other")],
+            [new CompleteOutcome("fail", "Failed"), new CompleteOutcome("other", "Other")],
             completeOutcomes!);
     }
 
@@ -852,7 +851,7 @@ public sealed partial class GraphActivityProviderTests
 
         Assert.Empty(compilation.Diagnostics);
         var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
-            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            .Deserialize<CompleteOutcome[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(expectedReferenceKeys, completeOutcomes!.Select(outcome => outcome.ReferenceKey).ToArray());
     }
 
@@ -1834,4 +1833,8 @@ public sealed partial class GraphActivityProviderTests
             StringComparer.Ordinal.Equals(structure.Kind, "elsa.flowchart.structure") &&
             StringComparer.Ordinal.Equals(structure.SchemaVersion, "1.0.0");
     }
+
+    private sealed record OutcomeMapping(string SourceOutcomeName, string BoundaryOutcomeName);
+
+    private sealed record CompleteOutcome(string ReferenceKey, string BoundaryOutcomeName);
 }

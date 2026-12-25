@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Services;
@@ -8,9 +9,8 @@ using Elsa.Activities.Scheduling.Activities;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
@@ -20,9 +20,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Api.Requests;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Requests;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -201,7 +199,6 @@ public sealed class PublishWorkflowTriggerIndexingTests
         ActivityDefinitionVersion triggerActivity,
         IWorkflowTriggerBindingExtractor extractor,
         IWorkflowTriggerIndexer indexer,
-        Type? clrType = null,
         Func<IWorkflowActivationSwitch, IWorkflowActivationSwitch>? wrapSwitch = null)
     {
         var activationSwitch = ActivationSwitchDecoration.Create(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore);
@@ -215,7 +212,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
             _bindingStore);
         var activator = new PublicationActivator(coordinator, _publicationStore, _activationAuthority, _referenceStore, TimeProvider.System);
         return new PublishWorkflowRequestHandler(
-            Compiler(workflowVersion, triggerActivity, clrType),
+            Compiler(workflowVersion, triggerActivity),
             _executableStore,
             _referenceStore,
             extractor,
@@ -234,19 +231,13 @@ public sealed class PublishWorkflowTriggerIndexingTests
 
     private static WorkflowExecutableCompiler Compiler(
         WorkflowDefinitionVersion workflowVersion,
-        ActivityDefinitionVersion triggerActivity,
-        Type? clrType)
+        ActivityDefinitionVersion triggerActivity)
     {
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(TestTriggerActivity), TypeAliasConvention.CanonicalAlias(typeof(TestTriggerActivity)));
-        if (clrType is not null)
-            registry.RegisterType(clrType, TypeAliasConvention.CanonicalAlias(clrType));
-
         return TestCompiler.Create(
             new FakeVersionStore(workflowVersion),
             new FakeActivityVersionStore([triggerActivity]),
             BuildStructureService(),
-            registry);
+            TestWellKnownTypeRegistry.Create());
     }
 
     private sealed class NullLayoutStore : IWorkflowDefinitionVersionLayoutStore
@@ -283,8 +274,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
     private static ActivityDefinitionVersion TriggerActivityVersion(
         string activityType = TriggerActivityTypeKey,
         IReadOnlyCollection<InputDefinition>? inputs = null,
-        ActivityExecutionType executionType = ActivityExecutionType.Trigger,
-        Type? clrType = null) =>
+        ActivityExecutionType executionType = ActivityExecutionType.Trigger) =>
         new("1.0.0", "activity-definition-1")
         {
             Id = "activity-trigger",
@@ -295,13 +285,11 @@ public sealed class PublishWorkflowTriggerIndexingTests
                 ActivityTypeKey = activityType,
                 Category = "Test"
             },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(
-                new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(clrType ?? typeof(TestTriggerActivity))),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            DescriptorPayload = TriggerPayload,
             Inputs = inputs ?? [Definition("EventName", "String")]
         };
 
@@ -324,11 +312,16 @@ public sealed class PublishWorkflowTriggerIndexingTests
 
     private static IActivityStructureService BuildStructureService() => new DefaultActivityStructureService([]);
 
-    // Minimal registered trigger CLR type: an EventName input plus the typed-result marker, so compiled
-    // generic trigger nodes pin an activity contract at publish time (VF-ACT-001 gate).
-    private sealed class TestTriggerActivity : IActivityResult<ActivityUnit>
+    private static readonly JsonElement TriggerPayload =
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(TestTriggerActivity)).DescriptorPayload;
+
+    [Activity(TriggerActivityTypeKey), Version("1.0.0")]
+    private sealed class TestTriggerActivity : Activity<ActivityUnit>
     {
         [ActivityInput(Key = "EventName")]
         public string? EventName { get; set; }
+
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 }

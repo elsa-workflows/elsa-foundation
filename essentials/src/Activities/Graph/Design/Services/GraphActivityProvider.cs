@@ -10,9 +10,8 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Graph.Design.Models;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -1921,13 +1920,13 @@ public sealed class GraphActivityProvider(
         return JsonSerializer.SerializeToElement(schemaTwoPayload, serializerOptions);
     }
 
-    private Elsa.Activities.Runtime.Core.Models.ActivityContract BuildRuntimeContract(
+    private Elsa.Workflows.Runtime.Core.Models.ActivityContract BuildRuntimeContract(
         ActivityTemplateCompilationRequest request,
         JsonElement descriptorPayload)
     {
         var inputPolicy = ActivityValuePolicy.Default;
         var resultPolicy = ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result };
-        var inputs = request.Contract.Inputs.Select(input => new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+        var inputs = request.Contract.Inputs.Select(input => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
             input.ReferenceKey,
             input.Name,
             new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind),
@@ -1948,7 +1947,7 @@ public sealed class GraphActivityProvider(
             .Select(outcome => outcome.Name)
             .ToArray();
 
-        return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+        return new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             request.ActivityTypeKey,
             // Release provenance belongs to the source reference. Pin the runtime contract
             // schema, as source-owned CLR templates do, so a cosmetic republish keeps its hash.

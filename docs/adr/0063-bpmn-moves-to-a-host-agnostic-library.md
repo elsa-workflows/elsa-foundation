@@ -175,6 +175,9 @@ receipt; the [latest pre-merge host/Studio qualification](https://github.com/els
 and [review round 5](https://github.com/elsa-workflows/elsa-foundation/pull/3338#issuecomment-6459660974)
 keep their own revision scopes. Resulting-main verification is linked above separately.
 
+The old engine that this adapter ran on is gone, and Elsa 4.0 does not run BPMN ([ADR 0099](0099-clean-slate-execution-kernel.md)).
+The adapter was deleted with it, so 4.0 keeps only authoring and interchange.
+
 This accepts the shared-library integration delivered by #2735. It does not close
 [#2898](https://github.com/elsa-workflows/elsa-foundation/issues/2898),
 [#2907](https://github.com/elsa-workflows/elsa-foundation/issues/2907) or the
