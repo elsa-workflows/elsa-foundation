@@ -59,6 +59,6 @@ function describe(stored: string | null, selected: ActivationStrategy | undefine
   if (stored === null) return "Every start creates a run, also while other runs are active.";
   if (!selected) return "This host does not have the stored strategy, and publishing will reject it. It is kept until you choose another option.";
   return selected.requiresCorrelationId
-    ? `${selected.description} Every start needs a correlation id, which Run in Studio cannot give: start the workflow through the API or with an event.`
+    ? `${selected.description} Every start needs a correlation ID. Studio asks for it when you run the workflow.`
     : selected.description;
 }

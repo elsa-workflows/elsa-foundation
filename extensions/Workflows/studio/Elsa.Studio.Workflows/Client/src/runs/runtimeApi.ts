@@ -106,7 +106,8 @@ export async function runExecutable(
   context: StudioEndpointContext,
   artifactId: string,
   inputs: WorkflowExecutionInputs = {},
-  sourceReferenceId?: string | null
+  sourceReferenceId?: string | null,
+  correlationId?: string
 ) {
   const path = await resolveCapabilityLink(
     context,
@@ -115,7 +116,8 @@ export async function runExecutable(
     { artifactId });
   return context.http.requestJson<WorkflowExecutableRunResponse>(path, createWorkflowExecutionRequestInit({
     inputs,
-    ...(sourceReferenceId ? { sourceReferenceId } : {})
+    ...(sourceReferenceId ? { sourceReferenceId } : {}),
+    ...(correlationId ? { correlationId } : {})
   }));
 }
 

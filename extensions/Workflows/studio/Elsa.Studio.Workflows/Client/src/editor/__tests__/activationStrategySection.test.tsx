@@ -54,9 +54,9 @@ describe("activation strategy", () => {
     expect(onChange).toHaveBeenCalledWith("Acme.Customer");
   });
 
-  it("says when every start needs a correlation id", async () => {
+  it("says when every start needs a correlation ID", async () => {
     const { help } = await render({ activationStrategyType: "Acme.Customer" });
-    expect(help()).toContain("One run per customer. Every start needs a correlation id");
+    expect(help()).toContain("One run per customer. Every start needs a correlation ID");
   });
 
   it("goes back to starting always", async () => {
