@@ -19777,18 +19777,7 @@
       "packable": true,
       "package_id": "Elsa.Activities.Bpmn.Core",
       "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Expressions.Core",
-          "path": "essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
-        }
-      ]
+      "edges": []
     },
     {
       "path": "extensions/Bpmn/src/Design/Elsa.Activities.Bpmn.Design.csproj",
