@@ -10,8 +10,7 @@ export interface NativeBlockDocument {
   activityPresentation: ActivityPresentationRecord[];
   /**
    * The resource's workflow-scoped variable declarations, present only when the host has a workflow scope.
-   * A result transferred out of a block extracted from the root is declared here, since container variables
-   * do not map on the kernel. Without it, the root container declares the result as before.
+   * A result transferred out of a block extracted from the root is declared here. Without it, the root container declares the result as before.
    */
   workflowVariables?: VariableDefinition[];
 }

@@ -185,12 +185,9 @@ public static partial class SqliteEmbeddedHosting
             {
                 try
                 {
-                    List<Task> loops =
-                    [
-                        watchdog.RunAsync(RecordLoopError, stop),
-                        ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
-                        RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
-                    ];
+                    List<Task> loops = [watchdog.RunAsync(RecordLoopError, stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
+                    // Only a shipped store has the public event tables.
+                    if (shipped) loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
                     if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                     await Task.WhenAll(loops);
                 }

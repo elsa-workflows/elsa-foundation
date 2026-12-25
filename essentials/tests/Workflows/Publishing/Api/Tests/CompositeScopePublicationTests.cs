@@ -29,24 +29,24 @@ public sealed class CompositeScopePublicationTests
         Assert.Equal("Local", declaration.Name);
         Assert.Equal("String", declaration.Type.Alias);
         Assert.Equal("initial", declaration.InitialBinding!.Literal!.InlineValue!.Value.GetString());
-        Assert.Empty(noVariables.RootActivity.Structure!.ScopeDeclarations!);
+        Assert.Null(noVariables.RootActivity.Structure!.ScopeDeclarations);
         Assert.NotEqual(first.Identity.ArtifactHash, second.Identity.ArtifactHash);
     }
 
     [Fact]
     public void Workflow_and_closed_template_hashes_commit_scope_provenance_without_changing_absent_material()
     {
-        var legacy = Node(new("example.scope", "1.0.0", PrivateStructure));
-        var wire = JsonSerializer.SerializeToElement(legacy, Json);
+        var undeclared = Node(new("example.scope", "1.0.0", PrivateStructure));
+        var wire = JsonSerializer.SerializeToElement(undeclared, Json);
         Assert.False(wire.GetProperty("structure").TryGetProperty("scopeDeclarations", out _));
         var reopened = wire.Deserialize<ExecutableNode>(Json)!;
         Assert.Null(reopened.Structure!.ScopeDeclarations);
 
-        var empty = Node(legacy.Structure! with { ScopeDeclarations = [] });
+        var empty = Node(undeclared.Structure! with { ScopeDeclarations = [] });
         var type = new ValueTypeDescriptor("String");
         var declaration = new RuntimeVariableDeclaration("local", "Local", type, ValueProtectionPolicy.InstanceInline);
-        var scoped = Node(legacy.Structure! with { ScopeDeclarations = [declaration] });
-        var renamed = Node(legacy.Structure! with
+        var scoped = Node(undeclared.Structure! with { ScopeDeclarations = [declaration] });
+        var renamed = Node(undeclared.Structure! with
         {
             ScopeDeclarations = [new RuntimeVariableDeclaration("local", "Renamed", type, declaration.Policy)]
         });
@@ -61,8 +61,8 @@ public sealed class CompositeScopePublicationTests
 
         foreach (var hash in new Func<ExecutableNode, string>[] { workflow.ComputeHash, Behavior, TemplateHash })
         {
-            Assert.Equal(hash(legacy), hash(reopened));
-            Assert.NotEqual(hash(legacy), hash(empty));
+            Assert.Equal(hash(undeclared), hash(reopened));
+            Assert.NotEqual(hash(undeclared), hash(empty));
             Assert.NotEqual(hash(empty), hash(scoped));
             Assert.NotEqual(hash(scoped), hash(renamed));
         }

@@ -202,7 +202,9 @@ for (const theme of ["light", "dark"]) {
     const editorViews = page.getByRole("tablist", { name: "Editor view tabs" });
     for (const view of ["Properties", "Variables", "Inputs", "Outputs"]) {
       await editorViews.getByRole("tab", { name: view, exact: true }).click();
-      await expect(page.locator(".wf-canvas-shell fieldset[disabled]")).toHaveCount(1);
+      const sections = page.locator(".wf-canvas-shell .wf-snapshot-properties");
+      await expect(sections).not.toHaveCount(0);
+      await expect(sections.and(page.locator(":enabled"))).toHaveCount(0);
     }
     await page.getByRole("tab", { name: "Code", exact: true }).click();
     await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();

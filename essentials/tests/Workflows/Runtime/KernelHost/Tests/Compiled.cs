@@ -191,7 +191,7 @@ internal static partial class Compiled
         Intrinsic(id, WorkflowIntrinsicKind.SetOutput, null, Literal(WorkflowIntrinsicInputKeys.Name, name, "String"), Rekey(value, WorkflowIntrinsicInputKeys.Value));
 
     public static ExecutableNode Sequence(string id, params ExecutableNode[] children) =>
-        Node(id, Types.Sequence, structure: Structure("elsa.sequence.structure", new { activities = children.Select(c => c.ExecutableNodeId), variables = Array.Empty<object>() }),
+        Node(id, Types.Sequence, structure: Structure("elsa.sequence.structure", new { activities = children.Select(c => c.ExecutableNodeId) }),
             slots: [Slot("Sequence.Activities", children)]);
 
     public static ExecutableNode WriteLine(string id, RuntimeInputBinding text) => Node(id, Types.WriteLine, [Rekey(text, "text")]);

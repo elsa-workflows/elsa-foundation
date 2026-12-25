@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -27,20 +26,6 @@ public sealed class RuntimeVariableDeclarationProjector
         return names;
     }
 
-    public IReadOnlyDictionary<string, RuntimeVariableDeclaration> ProjectDeclarations(ExecutableNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        if (node.Structure is null)
-            return EmptyDeclarations;
-        if (node.Structure.ScopeDeclarations is { } declared)
-            return ProjectDeclarations(declared);
-
-        var projection = node.Structure.Payload.Deserialize<StructureVariablesProjection>(SerializerOptions)
-            ?? throw new InvalidOperationException($"Executable node '{node.ExecutableNodeId}' has malformed variable declaration structure.");
-
-        return ProjectDeclarations(projection?.Variables ?? []);
-    }
-
     public IReadOnlyDictionary<string, RuntimeVariableDeclaration> ProjectDeclarations(
         IReadOnlyCollection<RuntimeVariableDeclaration> declarations)
     {
@@ -51,25 +36,6 @@ public sealed class RuntimeVariableDeclarationProjector
         return declarations
             .Where(declaration => !string.IsNullOrWhiteSpace(declaration.VariableKey))
             .ToDictionary(declaration => declaration.VariableKey, StringComparer.Ordinal);
-    }
-
-    public IReadOnlyDictionary<string, ValueEnvelope> ProjectInitialValues(ExecutableNode node) =>
-        ProjectInitialValues(ProjectDeclarations(node));
-
-    public IReadOnlyDictionary<string, ValueEnvelope> ProjectInitialValues(
-        IReadOnlyCollection<RuntimeVariableDeclaration> declarations) =>
-        ProjectInitialValues(ProjectDeclarations(declarations));
-
-    private static IReadOnlyDictionary<string, ValueEnvelope> ProjectInitialValues(
-        IReadOnlyDictionary<string, RuntimeVariableDeclaration> declarations)
-    {
-        if (declarations.Count == 0)
-            return EmptyValues;
-
-        return declarations.ToDictionary(
-            item => item.Key,
-            item => ToEnvelope(item.Value),
-            StringComparer.Ordinal);
     }
 
     public IReadOnlyDictionary<string, object?> ProjectDeclaredVariableDefaultsByName(
@@ -104,13 +70,4 @@ public sealed class RuntimeVariableDeclarationProjector
 
     private static readonly IReadOnlyDictionary<string, RuntimeVariableDeclaration> EmptyDeclarations =
         new Dictionary<string, RuntimeVariableDeclaration>(StringComparer.Ordinal);
-
-    private static readonly IReadOnlyDictionary<string, ValueEnvelope> EmptyValues =
-        new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
-
-    private sealed class StructureVariablesProjection
-    {
-        [JsonPropertyName("variables")]
-        public IReadOnlyCollection<RuntimeVariableDeclaration>? Variables { get; init; }
-    }
 }

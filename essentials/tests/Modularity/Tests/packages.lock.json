@@ -810,10 +810,7 @@
         }
       },
       "elsa.activities.bpmn.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Expressions.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.activities.bpmn.design": {
         "type": "Project",
@@ -1325,7 +1322,6 @@
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
-          "Microsoft.AspNetCore.OpenApi": "[10.0.10, )",
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
         }
       },
@@ -2108,7 +2104,6 @@
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
-          "Microsoft.AspNetCore.OpenApi": "[10.0.10, )",
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
         }
       },

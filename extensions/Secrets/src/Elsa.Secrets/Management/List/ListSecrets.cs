@@ -17,9 +17,9 @@ internal sealed class ListSecrets(ISecretRepository repository, SecretModelMappe
             new SecretRepositoryListRequest(
                 query.Search,
                 query.TypeName,
-                query.TypeNames.ToArray(),
+                query.TypeNames,
                 query.StoreName,
-                query.StoreNames.ToArray(),
+                query.StoreNames,
                 query.Scope,
                 query.Status,
                 excludedStatus: SecretStatus.Deleted,

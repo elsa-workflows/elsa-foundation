@@ -1,49 +1,34 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
-using Microsoft.AspNetCore.Builder;
+using Elsa.Secrets.Core.Stores;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using MinimalEndpoints;
-using static Elsa.Secrets.SecretsHttp;
 
 namespace Elsa.Secrets.Management.Create;
 
-internal static class CreateSecretEndpoint
+[Post("/secrets")]
+[RequirePermission(SecretsPermissions.Write)]
+[RequireTenant]
+internal sealed class CreateSecretEndpoint(CreateSecret create) : ApiEndpoint<CreateSecretRequest, SecretMetadata>
 {
-    public static void Map(EndpointGroup api)
+    public override void Configure(ApiEndpointOptions options)
     {
-        // The legacy endpoint returns 201 at runtime but advertises 200 in OpenAPI; preserve both contracts.
-        api.MapUnboundOperation("POST", SecretsRoute, "SecretsCreate",
-                typeof(SecretMetadata), StatusCodes.Status201Created, StatusCodes.Status200OK, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, SecretsPermissions.Write)
-            .AddOpenApiOperationTransformer((operation, context, cancellationToken) =>
-                ConfigureLegacyOpenApiAsync(operation, context, typeof(CreateSecretRequest), ["application/json"], cancellationToken));
+        options.Operation = "SecretsCreate";
+        options.SuccessStatus = StatusCodes.Status201Created;
     }
 
-    private static async Task HandleAsync(HttpContext context)
+    public override async Task<SecretMetadata> HandleAsync(CreateSecretRequest request, CancellationToken cancellationToken)
     {
-        var tenantId = await RequireTenantAsync(context);
-        if (tenantId is null)
-            return;
-
-        var request = await ReadBodyAsync<CreateSecretRequest>(context);
-        if (request is null)
-            return;
-
+        SecretValueInUrl.Refuse(HttpContext.Request);
         try
         {
-            var result = await context.RequestServices.GetRequiredService<CreateSecret>().HandleAsync(tenantId, request, context.RequestAborted);
-            await Json(result, StatusCodes.Status201Created).ExecuteAsync(context);
+            return await create.HandleAsync(HttpContext.User.RequireTenantId(), request, cancellationToken);
         }
-        catch (SecretNameInUseException)
+        catch (SecretStoreConfigurationException exception)
         {
-            await Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Secret name already in use",
-                detail: "A secret with the same name already exists.").ExecuteAsync(context);
+            // Only here the caller chose the store and the type. For a stored secret, a missing one is a fault of the host.
+            throw new InvalidSecretException(exception.Message);
         }
     }
 }

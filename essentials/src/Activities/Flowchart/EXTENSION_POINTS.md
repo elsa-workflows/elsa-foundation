@@ -13,7 +13,6 @@ This module also exposes these activity-owned contracts:
 - `FlowchartStructure.StartNodeId` optional start-node selection
 - `FlowchartStructure.NodeMetadata` optional node policy metadata
 - `FlowchartStructure.ConnectionMetadata` optional connection policy metadata
-- `FlowchartStructure.Variables` optional container-scoped variable declarations (ADR 0027)
 
 ## Cross-domain contributions
 

@@ -3,6 +3,7 @@ using Elsa.Activities;
 using Elsa.Activities.Primitives;
 using Elsa.Primitives.Models;
 using Elsa.Activities.Sequence;
+using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,8 +51,34 @@ public sealed class WriteLineBoundInputExecutionTests
         Assert.Equal(type.GetProperty(member), registration.FindInputMember(inputKey));
     }
 
+    /// <summary>The contributor exercise in docs/contributing/backend-source-edit.md edits this test.</summary>
+    [Fact]
+    public async Task WriteLine_writes_its_text()
+    {
+        var (output, _) = await RunAsync(WriteLine("line", Literal("text", "Hello World!", "String")));
+
+        Assert.Equal("Hello World!", output.Trim());
+    }
+
     [Fact]
     public async Task Installed_console_activities_write_bound_lines_and_return_unit_results()
+    {
+        var (output, turn) = await RunAsync(
+            WriteLine("line", Literal("text", "Hello World!", "String")),
+            Node("lines", Types.WriteLines, [Literal("Lines", new object?[] { "next", 42, true, null, "last" })]),
+            WriteLine("null-text", Literal("text", null, "String")),
+            Node("omitted-text", Types.WriteLine),
+            Node("omitted-lines", Types.WriteLines),
+            SetOutput("first-result", "first", Result("Value", "line", "$result")),
+            SetOutput("second-result", "second", Result("Value", "lines", "$result")));
+
+        Assert.Empty(Assert.IsType<JsonObject>(turn.Output!["first"]));
+        Assert.Empty(Assert.IsType<JsonObject>(turn.Output!["second"]));
+        string[] expected = ["Hello World!", "next", "42", "true", "", "last", "", ""];
+        Assert.Equal(string.Join(Environment.NewLine, expected) + Environment.NewLine, output);
+    }
+
+    private static async Task<(string Output, NativeTurn Turn)> RunAsync(params ExecutableNode[] steps)
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
@@ -60,15 +87,7 @@ public sealed class WriteLineBoundInputExecutionTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
-        var line = WriteLine("line", Literal("text", "Hello World!", "String"));
-        var lines = Node("lines", Types.WriteLines, [Literal("Lines", new object?[] { "next", 42, true, null, "last" })]);
-        var nullText = WriteLine("null-text", Literal("text", null, "String"));
-        var omittedText = Node("omitted-text", Types.WriteLine);
-        var omittedLines = Node("omitted-lines", Types.WriteLines);
-        var root = Sequence("root", line, lines, nullText, omittedText, omittedLines,
-            SetOutput("first-result", "first", Result("Value", "line", "$result")),
-            SetOutput("second-result", "second", Result("Value", "lines", "$result")));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", steps)), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var options = new NativeExecutionOptions
         {
@@ -76,23 +95,18 @@ public sealed class WriteLineBoundInputExecutionTests
             HostedComposites = new InstalledComposites(provider.GetRequiredService<IServiceScopeFactory>())
         };
         using var writer = new StringWriter();
-
         var originalOutput = Console.Out;
         try
         {
             Console.SetOut(writer);
             var turn = await NativeTurn.StartAsync(workflow, options);
             Assert.Equal(ActorStatus.Finished, turn.Status);
-            Assert.Empty(Assert.IsType<JsonObject>(turn.Output!["first"]));
-            Assert.Empty(Assert.IsType<JsonObject>(turn.Output!["second"]));
+            return (writer.ToString(), turn);
         }
         finally
         {
             Console.SetOut(originalOutput);
         }
-
-        string[] expected = ["Hello World!", "next", "42", "true", "", "last", "", ""];
-        Assert.Equal(string.Join(Environment.NewLine, expected) + Environment.NewLine, writer.ToString());
     }
 }
 

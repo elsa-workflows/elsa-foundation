@@ -107,7 +107,6 @@ internal sealed class BpmnStructureHandler : IActivityStructureHandler
         var executableStructure = new BpmnStructure(
             authoredStructure.Elements,
             authoredStructure.SequenceFlows,
-            authoredStructure.Variables,
             authoredStructure.IsTransaction);
 
         return new ActivityNodeStructure(
@@ -144,7 +143,6 @@ internal sealed class BpmnStructureHandler : IActivityStructureHandler
                 element.TriggeredByEvent,
                 Remap(element.ListenerNodeId, authoredToExecutableNodeIds))).ToArray(),
             executable.SequenceFlows,
-            executable.Variables,
             executable.IsTransaction);
         return new ActivityNodeStructure(Kind, SchemaVersion, JsonSerializer.SerializeToElement(remapped, SerializerOptions));
     }

@@ -1,32 +1,25 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Connections.Core;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MinimalEndpoints;
-using static Elsa.Connections.ConnectionsHttp;
 
 namespace Elsa.Connections.OAuth;
 
-internal static class GetOAuthRedirectUriEndpoint
+[Get("/connections/{name}/oauth-redirect-uri")]
+[RequirePermission(ConnectionsPermissions.Manage)]
+internal sealed class GetOAuthRedirectUriEndpoint(IOptions<ConnectionsOptions> options) : ApiEndpointWithoutRequest<OAuthRedirectUriResponse>
 {
-    public static void Map(EndpointGroup api) =>
-        api.MapUnboundOperation("GET", $"{ConnectionRoute}/oauth-redirect-uri", "ConnectionsOAuthRedirectUri",
-                typeof(OAuthRedirectUriResponse), StatusCodes.Status200OK, null, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, ConnectionsPermissions.Manage);
-
-    private static async Task HandleAsync(HttpContext context)
+    public override void Configure(ApiEndpointOptions options)
     {
-        var options = context.RequestServices.GetRequiredService<IOptions<ConnectionsOptions>>().Value;
-        if (string.IsNullOrWhiteSpace(options.PublicBaseUrl))
-        {
-            await Error("Elsa:Connections:PublicBaseUrl must be configured before an OAuth redirect URI can be issued.", StatusCodes.Status400BadRequest).ExecuteAsync(context);
-            return;
-        }
+        options.Operation = "ConnectionsOAuthRedirectUri";
+    }
 
-        var origin = options.PublicBaseUrl.TrimEnd('/');
-        await Json(new OAuthRedirectUriResponse { RedirectUri = origin + ConnectionsApi.OAuthCallbackPath }).ExecuteAsync(context);
+    public override Task<OAuthRedirectUriResponse> HandleAsync(CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(options.Value.PublicBaseUrl))
+            throw new OAuthAuthorizationException("Elsa:Connections:PublicBaseUrl must be configured before an OAuth redirect URI can be issued.");
+
+        var origin = options.Value.PublicBaseUrl.TrimEnd('/');
+        return Task.FromResult(new OAuthRedirectUriResponse { RedirectUri = origin + ConnectionsApi.OAuthCallbackPath });
     }
 }

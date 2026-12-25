@@ -78,7 +78,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
         await CreateAsync();
         ChangeSecretDuringWrite(secret => secret.Description = "Another writer");
 
-        var lost = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var lost = await Assert.ThrowsAsync<SecretChangedException>(async () =>
             await _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" }));
 
         Assert.Equal("Secret changed concurrently.", lost.Message);
@@ -90,7 +90,7 @@ public sealed class SecretRotationFailureTests : IAsyncDisposable
         await CreateAsync();
         ChangeSecretDuringWrite(secret => secret.Status = SecretStatus.Deleted);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Assert.ThrowsAsync<SecretNotFoundException>(async () =>
             await _manager.RotateAsync(_tenantId, Name, new RotateSecretRequest { Value = "new" }));
 
         Assert.Equal(SecretStatus.Deleted, (await _secrets.FindAsync(_tenantId, Name))!.Status);
