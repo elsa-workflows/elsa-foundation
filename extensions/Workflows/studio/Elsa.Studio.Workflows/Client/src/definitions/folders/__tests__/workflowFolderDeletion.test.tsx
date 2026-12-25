@@ -4,38 +4,45 @@ import { button, click, definition, pagedDefinitionCapabilities, renderWorkflowR
 
 const folder = { id: "demo", parentId: null, name: "Demo", revision: "folder-1", normalizedName: "DEMO", createdAt: "", lastModifiedAt: "" };
 function capabilities() {
-  const document = pagedDefinitionCapabilities({ folders: true, queryOptions: true });
-  document.capabilities[0].links.push(
+  const manifest = pagedDefinitionCapabilities({ folders: true, queryOptions: true });
+  manifest.capabilities[0].links.push(
+    { rel: "workflow-organization", href: "design/workflows/definitions/{definitionId}/organization", templated: true },
+    { rel: "workflow-tags", href: "design/workflows/tags" }, { rel: "workflow-views", href: "design/workflows/views" },
     { rel: "workflow-folder-deletion-preview", href: "custom/folders/{folderId}/preview", templated: true },
     { rel: "workflow-folder-delete", href: "custom/folders/{folderId}/remove", templated: true });
-  return document;
+  return manifest;
 }
 function preview(revision = "preview-1", workflowCount = 2) {
   return { folder, parent: null, workflowCount, deletedWorkflowCount: 1, childFolderCount: 2, revision };
 }
 
+async function chooseDelete(container: ParentNode) {
+  await waitForCondition(() => expect(button(container, "Actions for folder Demo")).not.toBeNull());
+  await click(button(container, "Actions for folder Demo"));
+  await click([...document.querySelectorAll("[role=menuitem]")].find(item => item.textContent === "Delete")!);
+}
+
 describe("workflow folder deletion", () => {
-  it("restores focus to All workflows when a deep-linked surviving parent is not rendered", async () => {
+  it("moves the focus to the parent, which a folder from the address shows in the tree", async () => {
     const root = { ...folder, id: "root", name: "Root" };
     const parent = { ...folder, id: "parent", name: "Parent", parentId: root.id };
     const selected = { ...folder, parentId: parent.id };
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
+      if (url.pathname.endsWith("/workflows/tags") || url.pathname.endsWith("/workflows/views")) return response({ items: [], permissions: { canManageFolders: true } });
       if (url.pathname.endsWith("/preview")) return response({ ...preview(), folder: selected, parent });
       if (url.pathname.endsWith("/remove")) return new Response(null, { status: 204 });
       if (url.pathname.endsWith("/folders/demo")) return response({ folder: selected, ancestors: [root, parent] });
       if (url.pathname.endsWith("/folders/parent")) return response({ folder: parent, ancestors: [root] });
-      if (url.pathname.endsWith("/folders")) return response({ items: [root] });
+      if (url.pathname.endsWith("/folders")) return response({ items: { root: [parent], parent: [] }[url.searchParams.get("parentId") ?? ""] ?? [root] });
       return response({ items: [] });
     });
     const { container } = await renderWorkflowRoute("/workflows/definitions?folderId=demo", fetchMock, capabilities());
-    await waitForCondition(() => expect(button(container, "Delete")).not.toBeNull());
-    await click(button(container, "Delete"));
+    await chooseDelete(container);
     await waitForText(document.body, "2 active workflows");
     await click(button(document.body, "Delete folder"));
     await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: "Deleted folder Demo" })));
-    expect(container.querySelector('[data-folder-id="parent"]')).toBeNull();
-    await waitForCondition(() => expect(document.activeElement).toBe(container.querySelector('[data-tree-key="all"]')));
+    await waitForCondition(() => expect(document.activeElement?.getAttribute("data-folder-id")).toBe("parent"));
   });
 
   it("preserves loaded promoted and unrelated expanded branches", async () => {
@@ -46,6 +53,7 @@ describe("workflow folder deletion", () => {
     let removed = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
+      if (url.pathname.endsWith("/workflows/tags") || url.pathname.endsWith("/workflows/views")) return response({ items: [], permissions: { canManageFolders: true } });
       if (url.pathname.endsWith("/preview")) return response(preview());
       if (url.pathname.endsWith("/remove")) { removed = true; return new Response(null, { status: 204 }); }
       if (url.pathname.endsWith("/folders/demo")) return response({ folder, ancestors: [] });
@@ -63,7 +71,7 @@ describe("workflow folder deletion", () => {
     await waitForText(container, "Grandchild");
     await click(button(container, "Expand Finance"));
     await waitForText(container, "Invoices");
-    await click(button(container, "Delete"));
+    await chooseDelete(container);
     await waitForText(document.body, "2 active workflows");
     await click(button(document.body, "Delete folder"));
     await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: "Deleted folder Demo" })));
@@ -79,6 +87,7 @@ describe("workflow folder deletion", () => {
     let removed = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input)); requests.push(url);
+      if (url.pathname.endsWith("/workflows/tags") || url.pathname.endsWith("/workflows/views")) return response({ items: [], permissions: { canManageFolders: true } });
       if (url.pathname.endsWith("/custom/folders/demo/preview")) return response(preview());
       if (url.pathname.endsWith("/custom/folders/demo/remove")) {
         commits.push(JSON.parse(String(init?.body))); removed = true;
@@ -91,8 +100,7 @@ describe("workflow folder deletion", () => {
     });
     const { container } = await renderWorkflowRoute("/workflows/definitions?folderId=demo&search=visible&pageSize=1", fetchMock, capabilities());
     await waitForText(container, "Only visible result");
-    await waitForCondition(() => expect(button(container, "Delete")).not.toBeNull());
-    await click(button(container, "Delete"));
+    await chooseDelete(container);
     await waitForText(document.body, "This folder contains 2 active workflows");
     expect(requests.find(url => url.pathname.endsWith("/preview"))?.search).toBe("");
     expect(document.body.textContent).toContain("They will be moved to Unfiled");
@@ -116,6 +124,7 @@ describe("workflow folder deletion", () => {
     let previewCalls = 0; let commits = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
+      if (url.pathname.endsWith("/workflows/tags") || url.pathname.endsWith("/workflows/views")) return response({ items: [], permissions: { canManageFolders: true } });
       if (url.pathname.endsWith("/preview")) return response(preview(`preview-${++previewCalls}`, previewCalls === 1 ? 2 : 3));
       if (url.pathname.endsWith("/remove")) { commits++; return response({ title: "Folder contents changed" }, 409); }
       if (url.pathname.endsWith("/folders/demo")) return response({ folder, ancestors: [] });
@@ -123,8 +132,7 @@ describe("workflow folder deletion", () => {
       return response({ items: [] });
     });
     const { container } = await renderWorkflowRoute("/workflows/definitions?folderId=demo", fetchMock, capabilities());
-    await waitForCondition(() => expect(button(container, "Delete")).not.toBeNull());
-    await click(button(container, "Delete"));
+    await chooseDelete(container);
     await waitForText(document.body, "2 active workflows");
     await click(document.body.querySelector('.wf-folder-delete-choice input'));
     await click(button(document.body, "Delete folder and 2 workflows"));
@@ -138,12 +146,13 @@ describe("workflow folder deletion", () => {
     expect(button(document.body, "Delete folder")?.disabled).toBe(false);
     await click(button(document.body, "Cancel"));
     expect(commits).toBe(1);
-    await waitForCondition(() => expect(document.activeElement).toBe(button(container, "Delete")));
+    await waitForCondition(() => expect(document.activeElement).toBe(button(container, "Actions for folder Demo")));
   });
 
   it("keeps deletion unavailable when preview is denied and allows cancellation", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
+      if (url.pathname.endsWith("/workflows/tags") || url.pathname.endsWith("/workflows/views")) return response({ items: [], permissions: { canManageFolders: true } });
       if (url.pathname.endsWith("/preview")) return response({ title: "Not permitted" }, 403);
       if (url.pathname.endsWith("/remove")) throw new Error("Deletion must remain unavailable");
       if (url.pathname.endsWith("/folders/demo")) return response({ folder, ancestors: [] });
@@ -151,8 +160,7 @@ describe("workflow folder deletion", () => {
       return response({ items: [] });
     });
     const { container } = await renderWorkflowRoute("/workflows/definitions?folderId=demo", fetchMock, capabilities());
-    await waitForCondition(() => expect(button(container, "Delete")).not.toBeNull());
-    await click(button(container, "Delete"));
+    await chooseDelete(container);
     await waitForText(document.body, "Couldn't inspect this folder");
     expect(button(document.body, "Delete folder")?.disabled).toBe(true);
     await click(button(document.body, "Cancel"));

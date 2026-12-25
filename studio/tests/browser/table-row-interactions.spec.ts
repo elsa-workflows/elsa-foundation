@@ -131,23 +131,15 @@ for (const theme of ["light", "dark"]) {
     });
   }
 
-  test(`workflow definition rows preserve selection and identifier controls in ${theme}`, async ({ page }, info) => {
+  test(`workflow definition rows open the workflow in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
-    await page.goto("/studio-look.html?screen=list&visual-study=1");
-    const row = page.locator(".wf-definition-grid > .wf-grid-row").first();
-    await feedback(page, row, row.locator(".wf-definition-link"), info);
-    const initial = page.url();
+    await page.goto("/studio-look.html?screen=list");
+    const row = page.getByRole("table", { name: "Workflow definitions" }).getByRole("row").nth(1);
+    await feedback(page, row, row.locator(".studio-row-link"), info);
     await row.getByRole("checkbox").check();
-    await expect(row).toHaveAttribute("aria-selected", "true");
-    await expect(page).toHaveURL(initial);
-    await row.getByRole("button", { name: "Copy Definition ID", exact: true }).click();
-    await expect(page).toHaveURL(initial);
-    await row.getByRole("button", { name: /^Identifiers for / }).click();
-    await page.locator(".wf-definition-identifiers-popover").click({ position: { x: 2, y: 2 } });
-    await expect(page).toHaveURL(initial);
-    await page.keyboard.press("Escape");
-    await row.locator(".wf-definition-primary-identifier").click({ position: { x: 2, y: 2 } });
-    await expect(page).not.toHaveURL(initial);
+    await expect(page.locator("html")).not.toHaveAttribute("data-row-destination");
+    await row.getByRole("cell").nth(1).click();
+    await expect(page.locator("html")).toHaveAttribute("data-row-destination", "collect-payment");
   });
 
   test(`run rows open their run in ${theme}`, async ({ page }, info) => {

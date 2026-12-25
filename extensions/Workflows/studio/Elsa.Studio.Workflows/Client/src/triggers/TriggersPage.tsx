@@ -30,7 +30,7 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
   const editors = api.triggerConfigurationEditors?.list();
 
   return <>
-    <StudioCollectionPage title="Triggers" description="Shared entry points and the workflows they start."
+    <StudioCollectionPage title="Triggers" description="Shared entry points and the workflows they start. A trigger inside a workflow is shown in that workflow only."
       resource={{ singular: "trigger", plural: "triggers" }} getKey={trigger => trigger.id} {...triggers}
       search={{ value: search, onChange: setSearch }}
       create={actor.state === "loaded" && actor.value.canManage ? { onCreate: () => setCreateOpen(true) } : undefined}
@@ -42,7 +42,7 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
       notice={actor.state === "error" && !triggers.error ? <StudioAlert tone="danger">
         What you may do here could not be checked. {errorMessage(actor.error)} <StudioButton onClick={reloadActor}>Try again</StudioButton>
       </StudioAlert> : undefined}
-      empty={{ icon: <Zap size={20} />, description: "Create an HTTP, event or schedule trigger, then choose the workflows it starts." }}
+      empty={{ icon: <Zap size={20} />, description: "This page lists triggers that are set up here, not the HTTP, event or schedule activities inside your workflows. Create one to start several workflows from the same trigger." }}
       columns={[
         { id: "name", header: "Name", render: trigger => <>
           <StudioLink className="studio-row-link" href={triggerPath(trigger.id)} navigateToStudioPath={navigate}>{trigger.name}</StudioLink>

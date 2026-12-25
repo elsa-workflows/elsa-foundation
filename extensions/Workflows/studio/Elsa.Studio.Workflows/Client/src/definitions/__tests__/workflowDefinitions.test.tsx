@@ -1,582 +1,324 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { StudioWorkspaceTabProvider, type StudioWeaverRegistry, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createWeaverRegistry, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioNotificationApi, type StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
-import { WorkflowDefinitions } from "../WorkflowDefinitions";
-import { useWorkflowDefinitionBrowseSession } from "../workflowDefinitionBrowseSession";
 import { getDialogs, setDialogs } from "../../shared/dialogs";
-import { flowchartActivity } from "../../__tests__/fixtures/workflowCatalog";
-import { createWeaverRegistry } from "@elsa-workflows/studio-sdk";
-import { registerWorkflowWeaver, type WorkflowWeaverController } from "../../weaver/workflowWeaver";
-import type { StudioWeaverClientExecutionResult, StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
-
-let mounted: { root: Root; container: HTMLDivElement } | null = null;
-let previousClipboard: PropertyDescriptor | undefined;
+import { setNotifications } from "../../shared/notifications";
+import { registerWorkflowWeaver } from "../../weaver/workflowWeaver";
+import type { WorkflowDefinitionSummary } from "../../workflow-model/workflowTypes";
+import { WorkflowDefinitions } from "../WorkflowDefinitions";
 
 const hostDialogs = getDialogs();
+const permissions = { canAssignTags: true, canManageFolders: true, canManageTags: true, canShareViews: true };
+const finance = { id: "finance", name: "Finance", parentId: null, revision: "r1" };
+const savedView = { id: "mine", name: "Recent invoices", shared: false, revision: "3", columns: ["tags"], canEdit: true, query: { searchTerm: "invoice", sort: "modified" } };
+const organizationLinks = [
+  { rel: "workflow-organization", href: "definitions/{definitionId}/organization", templated: true },
+  { rel: "workflow-favorites", href: "definitions/{definitionId}/favorite", templated: true },
+  { rel: "workflow-tags", href: "tags" }, { rel: "workflow-views", href: "views" }, { rel: "workflow-folders", href: "folders" }
+];
+
+let host: HTMLDivElement;
+let root: Root;
+let definitions: Partial<WorkflowDefinitionSummary>[];
+let links: { rel: string; href: string; templated?: boolean }[];
+/** Answers of the server that differ from the usual ones, by the start of the path. */
+let answers: Record<string, () => Promise<unknown>>;
+const requested: URL[] = [];
+const deleteJson = vi.fn<(url: string) => Promise<unknown>>();
+const postJson = vi.fn<(url: string, body?: unknown) => Promise<unknown>>();
+const putJson = vi.fn<(url: string, body?: unknown) => Promise<unknown>>();
+const onOpen = vi.fn();
+
+const getJson = async (path: string) => {
+  const url = new URL(path, "https://elsa.test");
+  if (url.pathname === "/capabilities") return { capabilities: [{ id: "elsa.api.workflow-design", contractVersion: "1", links }] };
+  requested.push(url);
+  const own = Object.entries(answers).find(([start]) => url.pathname.startsWith(start));
+  if (own) return own[1]();
+  if (url.pathname === "/tags") return url.searchParams.has("continuationToken")
+    ? { items: [{ id: "team", name: "Team", mode: "controlled", cardinality: "single", values: [{ id: "sales", name: "Sales" }] }], permissions }
+    : { items: [{ id: "urgent", name: "Urgent", mode: "label", values: [] }], permissions, nextContinuationToken: "more" };
+  if (url.pathname === "/views") return { items: [savedView], permissions };
+  if (url.pathname === "/folders/finance") return { folder: finance, ancestors: [] };
+  if (url.pathname === "/folders") return { items: [finance] };
+  const deleted = url.searchParams.get("state") === "deleted";
+  return { items: definitions.filter(definition => !!definition.deletedAt === deleted), totalCount: definitions.length };
+};
+
+const context = { baseUrl: "https://elsa.test", http: { getJson, postJson, putJson, deleteJson } } as unknown as StudioEndpointContext;
+
+beforeEach(() => {
+  definitions = [
+    { id: "invoice", name: "Invoice evaluator", latestVersion: "2", publishedVersion: "1", publishedVersionId: "v1", publicationState: "published", draftId: "d1", tags: [{ tagId: "team", valueId: "sales" }] },
+    { id: "order", name: "Order intake" }
+  ];
+  links = [
+    { rel: "workflow-definitions", href: "definitions" }, { rel: "workflow-definitions-page", href: "definitions/page" }, { rel: "workflow-definitions-query", href: "definitions/page" },
+    ...organizationLinks
+  ];
+  answers = {};
+  requested.length = 0;
+  setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => {} });
+  Element.prototype.scrollIntoView = vi.fn();
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
 
 afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
   setDialogs(hostDialogs);
-  if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard);
-  else Reflect.deleteProperty(navigator, "clipboard");
-  previousClipboard = undefined;
+  setNotifications(undefined);
   clearApiCapabilityCache();
-  vi.restoreAllMocks();
-  if (mounted) {
-    flushSync(() => mounted!.root.unmount());
-    mounted.container.remove();
-    mounted = null;
-  }
+  vi.resetAllMocks();
   window.history.replaceState({}, "", "/");
 });
 
-describe("workflow definition list", () => {
-  it("uses the shared refresh Slot without losing the current query or selected definitions", async () => {
-    window.history.replaceState({}, "", "/workflows/definitions?search=Invoice");
-    let pending: Promise<unknown> | null = null;
-    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? definitionCapabilities : pending ?? { items: [{ id: "definition-1", name: "Invoice evaluator" }] });
-    const container = render(context(getJson), vi.fn());
-    await waitFor(() => expect(container.querySelector('[role="table"]')?.getAttribute("aria-busy")).toBe("false"));
-    const selection = container.querySelector<HTMLInputElement>('input[aria-label="Select workflow definition Invoice evaluator"]')!;
-    click(selection);
-    let resolveRefresh!: (value: unknown) => void;
-    pending = new Promise(resolve => { resolveRefresh = resolve; });
-    const refresh = container.querySelector<HTMLButtonElement>('button[aria-label="Refresh workflow definitions"]')!;
-    expect(refresh.closest('[data-studio-slot="studio.page-header.refresh"]')).not.toBeNull();
-    click(refresh);
-    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBe("true"));
-    expect(container.textContent).toContain("Invoice evaluator");
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="Search all workflows"]')?.value).toBe("Invoice");
-    resolveRefresh({ items: [{ id: "definition-1", name: "Invoice evaluator" }] });
-    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBeNull());
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="Select workflow definition Invoice evaluator"]')?.checked).toBe(true);
-    expect(getJson).toHaveBeenLastCalledWith(expect.stringContaining("searchTerm=Invoice"), expect.anything());
-  });
-
-  it("separates names and IDs and isolates the identity popover from row navigation", async () => {
-    const definition = {
-      id: "definition-exact-0123456789abcdef0123456789abcdef",
-      name: "Invoice evaluator",
-      description: "Evaluates invoice policy.",
-      createdAt: "2026-07-01T00:00:00Z",
-      lastModifiedAt: "2026-07-02T00:00:00Z",
-      draftId: "draft-exact-id",
-      draftSourceVersionId: "draft-source-version-exact-id",
-      latestVersionId: "latest-version-exact-id",
-      latestVersion: "2.0.0",
-      publishedVersionId: "published-version-exact-id",
-      publishedVersion: "1.0.0",
-      versionCount: 2,
-      publicationState: "published"
-    };
-    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? definitionCapabilities : { items: [definition] });
-    const navigate = vi.fn();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    const container = render(context(getJson), navigate);
-
-    await waitFor(() => expect(container.querySelector(".wf-definition-primary-identifier .studio-copyable-identifier__value")?.getAttribute("aria-label")).toBe(`Definition ID: ${definition.id}`));
-    const row = container.querySelector<HTMLElement>(".wf-definition-grid .wf-grid-row")!;
-    expect(row.querySelector(".wf-definition-name strong")?.textContent).toBe(definition.name);
-    expect(row.querySelector(".wf-definition-description")?.textContent).toBe(definition.description);
-    expect(container.querySelector('[role="columnheader"].wf-definition-id-header')?.textContent).toBe("Definition ID");
-    const disclosure = row.querySelector<HTMLButtonElement>('button[aria-label="Identifiers for Invoice evaluator"]')!;
-    const copyDefinitionId = row.querySelector<HTMLButtonElement>('button[aria-label="Copy Definition ID"]')!;
-    expect(row.querySelector(".wf-definition-id")?.contains(copyDefinitionId)).toBe(true);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-
-    click(disclosure);
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    const details = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Workflow definition identifiers for Invoice evaluator"]')!;
-    for (const identifier of [definition.draftId, definition.draftSourceVersionId, definition.latestVersionId, definition.publishedVersionId]) {
-      expect(details.textContent).toContain(identifier);
-    }
-    expect(details.textContent).toContain(definition.description);
-    click(details.querySelector('[aria-label="Draft ID: draft-exact-id"]')!);
-    expect(navigate).not.toHaveBeenCalled();
-    click(details.querySelector('button[aria-label="Copy Draft ID"]')!);
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(definition.draftId));
-    flushSync(() => details.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-
-    const copyIconPath = copyDefinitionId.querySelector("svg path")!;
-    flushSync(() => copyIconPath.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(definition.id));
-    expect(navigate).not.toHaveBeenCalled();
-
-    click(row.querySelector<HTMLElement>(".wf-definition-name")!);
-    expect(navigate).toHaveBeenCalledWith(definition.id);
-  });
-
-  it("places the definition title and create action above the collection controls", async () => {
-    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? definitionCapabilities : { items: [{ id: "definition-1", name: "Invoice evaluator" }] });
-    const container = render(context(getJson), vi.fn());
-
-    await waitFor(() => expect(container.textContent).toContain("Invoice evaluator"));
-    const heading = container.querySelector<HTMLElement>("h1");
-    expect(heading?.textContent).toBe("Workflow definitions");
-    const header = heading?.closest("header");
-    const search = container.querySelector<HTMLInputElement>("input[aria-label='Search all workflows']");
-    const states = container.querySelector<HTMLElement>('[role="group"][aria-label="Definition state"]');
-    const allStatesIndicator = container.querySelector<HTMLElement>(".wf-library-state-indicator");
-    expect(header).not.toBeNull();
-    expect(search).not.toBeNull();
-    expect(states).toBeNull();
-    expect(allStatesIndicator).toBeNull();
-    expect(container.querySelector("button[aria-label='Recycle bin']")).not.toBeNull();
-    expect(header?.querySelector("p")?.textContent).toContain("Create and organize workflow definitions");
-    const actions = header?.querySelector<HTMLElement>('[role="group"][aria-label="Workflow definition page actions"]');
-    expect(actions?.querySelector("button[aria-label='New workflow']")).toBeTruthy();
-    expect(actions?.querySelector("button[aria-label='Refresh workflow definitions']")).toBeTruthy();
-    expect(header!.compareDocumentPosition(search!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(actions?.querySelector("button")?.textContent).toContain("New workflow");
-  });
-
-  it("discloses the saved templates its create dialog offers, so a Weaver prefill can choose one (spec 1193 FR-023)", async () => {
-    const template = { id: "template-1", name: "Approval", description: "Two steps", revision: "t-r3", createdAt: "2026-01-01T00:00:00Z", lastModifiedAt: "2026-01-01T00:00:00Z",
-      content: { state: { variables: [], inputs: [], outputs: [], rootActivity: { nodeId: "root", activityVersionId: flowchartActivity().activityVersionId, inputs: [], outputs: [] } },
-        layout: [], activityPresentation: [] } };
-    const getJson = vi.fn(async (url: string) => url === "/capabilities"
-      ? { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links, { rel: "workflow-templates", href: "design/workflows/templates" }] }, activityCapability] }
-      : url.endsWith("design/workflows/templates") ? [template] : routeJson(url));
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const container = render(context(getJson), vi.fn(), weaver);
-    await waitFor(() => expect(container.textContent).toContain("Invoice evaluator"));
-    click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-    await vi.waitFor(() => {
-      const dialog = [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
-      expect((dialog?.content as { templates?: Array<{ id: string; revision: string }> } | undefined)?.templates).toEqual([
-        { id: "template-1", name: "Approval", description: "Two steps", revision: "t-r3" }]);
-    }, { timeout: 5_000, interval: 20 });
-  });
-
-  it("discloses the open create dialog only once it has read the templates it offers (spec 1193 FR-023)", async () => {
-    const template = { id: "template-1", name: "Approval", description: "Two steps", revision: "t-r3", createdAt: "2026-01-01T00:00:00Z", lastModifiedAt: "2026-01-01T00:00:00Z",
-      content: { state: { variables: [], inputs: [], outputs: [], rootActivity: { nodeId: "root", activityVersionId: flowchartActivity().activityVersionId, inputs: [], outputs: [] } },
-        layout: [], activityPresentation: [] } };
-    let releaseTemplates!: () => void;
-    const templatesRead = new Promise<void>(resolve => { releaseTemplates = resolve; });
-    const getJson = vi.fn(async (url: string) => {
-      if (url === "/capabilities") return { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links, { rel: "workflow-templates", href: "design/workflows/templates" }] }, activityCapability] };
-      if (url.endsWith("design/workflows/templates")) { await templatesRead; return [template]; }
-      return routeJson(url);
-    });
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const container = render(context(getJson), vi.fn(), weaver);
-    const dialog = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
-    await waitFor(() => expect(container.textContent).toContain("Invoice evaluator"));
-    click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-    await vi.waitFor(() => expect(getJson.mock.calls.some(([url]) => String(url).endsWith("design/workflows/templates"))).toBe(true), { timeout: 5_000, interval: 20 });
-    await settle();
-    expect(nameInput()).not.toBeNull();
-    // The dialog is open but its offered templates are not read yet: a context now would be one about to change.
-    expect(dialog()).toBeUndefined();
-    const picker = () => createDialog()!.querySelector('select[aria-label="Starting point"]')!;
-    expect(picker().getAttribute("aria-busy")).toBe("true");
-    releaseTemplates();
-    await vi.waitFor(() => expect((dialog()?.content as { templates?: unknown[] } | undefined)?.templates).toHaveLength(1), { timeout: 5_000, interval: 20 });
-    expect(picker().getAttribute("aria-busy")).toBe("false");
-    const disclosed = dialog()!;
-    await settle();
-    expect(dialog()!.target!.revision).toBe(disclosed.target!.revision);
-  });
-
-  it("discloses the visible list only once its permissions are read, so that read never moves a reviewed revision (spec 1193 FR-020)", async () => {
-    let releaseTags!: () => void;
-    const tagsRead = new Promise<void>(resolve => { releaseTags = resolve; });
-    const permissions = { canAssignTags: true, canManageFolders: true, canManageTags: true, canShareViews: true };
-    const getJson = vi.fn(async (url: string) => {
-      if (url === "/capabilities") return { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links,
-        { rel: "workflow-tags", href: "design/workflows/tags" }, { rel: "workflow-organization", href: "design/workflows/definitions/{definitionId}/organization", templated: true }] }, activityCapability] };
-      if (url.includes("design/workflows/tags")) { await tagsRead; return { items: [], permissions }; }
-      return routeJson(url);
-    });
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const container = render(context(getJson), vi.fn(), weaver);
-    const list = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.library:"))?.[1];
-    await waitFor(() => expect(container.textContent).toContain("Invoice evaluator"));
-    await vi.waitFor(() => expect(getJson.mock.calls.some(([url]) => String(url).includes("design/workflows/tags"))).toBe(true), { timeout: 5_000, interval: 20 });
-    await settle();
-    // Rows are current, but the permissions are not read yet: the page has no state it can stand behind, so nothing is disclosed.
-    expect(list()).toBeUndefined();
-    const table = () => container.querySelector('[role="table"][aria-label="Workflow definitions"]')!;
-    expect(table().getAttribute("aria-busy")).toBe("true");
-    releaseTags();
-    await vi.waitFor(() => expect(list()).toBeDefined(), { timeout: 5_000, interval: 20 });
-    expect(table().getAttribute("aria-busy")).toBe("false");
-    const disclosed = list()!;
-    expect((disclosed.content as { permissions: unknown }).permissions).toEqual(permissions);
-    await settle();
-    expect(list()!.target!.revision).toBe(disclosed.target!.revision);
-  });
-
-  it("discloses the visible list with no permissions when its first permission read fails, and settles (spec 1193 FR-020)", async () => {
-    const getJson = vi.fn(async (url: string) => {
-      if (url === "/capabilities") return libraryCapabilities();
-      if (url.includes("design/workflows/tags")) throw new Error("tags unavailable");
-      return routeJson(url);
-    });
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const container = render(context(getJson), vi.fn(), weaver);
-    const list = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.library:"))?.[1];
-    await vi.waitFor(() => expect(list()).toBeDefined(), { timeout: 5_000, interval: 20 });
-    expect((list()!.content as { permissions: unknown }).permissions).toEqual({ canAssignTags: false, canManageFolders: false, canManageTags: false, canShareViews: false });
-    expect(container.querySelector('[role="table"][aria-label="Workflow definitions"]')!.getAttribute("aria-busy")).toBe("false");
-  });
-
-  it("settles a list opened on a saved view when its first view read fails, disclosing no view (spec 1193 FR-020)", async () => {
-    window.history.replaceState({}, "", "/?view=view-1");
-    const getJson = vi.fn(async (url: string) => {
-      if (url === "/capabilities") return { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links,
-        { rel: "workflow-views", href: "design/workflows/views" }] }, activityCapability] };
-      if (url.includes("design/workflows/views")) throw new Error("views unavailable");
-      return routeJson(url);
-    });
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const container = render(context(getJson), vi.fn(), weaver);
-    const list = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.library:"))?.[1];
-    await vi.waitFor(() => expect(list()).toBeDefined(), { timeout: 5_000, interval: 20 });
-    expect(getJson.mock.calls.some(([url]) => String(url).includes("design/workflows/views"))).toBe(true);
-    expect((list()!.content as { view: unknown }).view).toBeNull();
-    expect(container.querySelector('[role="table"][aria-label="Workflow definitions"]')!.getAttribute("aria-busy")).toBe("false");
-  });
-
-  it("never settles the create dialog on a template read that failed for a catalog still loading (spec 1193 FR-023)", async () => {
-    let releaseCatalog!: () => void;
-    const catalogRead = new Promise<void>(resolve => { releaseCatalog = resolve; });
-    let templateReads = 0;
-    const getJson = vi.fn(async (url: string) => {
-      if (url === "/capabilities") return templateCapabilities();
-      if (url.endsWith("design/workflows/templates")) { if (templateReads++ === 0) throw new Error("transient"); return [savedTemplate("t-r3")]; }
-      if (url.endsWith("design/activities/catalog")) { await catalogRead; return routeJson(url); }
-      return routeJson(url);
-    });
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const disclosed = recordDialogDisclosures(weaver);
-    const container = render(context(getJson), vi.fn(), weaver);
-    await waitFor(() => expect(container.textContent).toContain("Invoice evaluator"));
-    click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-    await vi.waitFor(() => expect(templateReads).toBe(1), { timeout: 5_000, interval: 20 });
-    await settle();
-    releaseCatalog();
-    await vi.waitFor(() => expect(disclosed.at(-1)).toEqual(["template-1"]), { timeout: 5_000, interval: 20 });
-    // Disclosed once, with the read that followed the failure; the failure's notice did not outlive it.
-    expect(disclosed).toEqual([["template-1"]]);
-    expect(createDialog()!.textContent).not.toContain("Saved templates could not be loaded");
-  });
-
-  it("reopens a closed dialog through a Weaver revert with its own fresh catalog and templates, even after an authority reset (spec 1193 FR-023)", async () => {
-    let revision = "t-r3";
-    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? templateCapabilities() : url.endsWith("design/workflows/templates") ? [savedTemplate(revision)] : routeJson(url));
-    const weaverRegistry = createWeaverRegistry();
-    const weaver = registerWorkflowWeaver(weaverRegistry);
-    const disclosed = recordDialogDisclosures(weaver, true);
-    const first = context(getJson);
-    const { container, rerender } = renderWithContext(first, weaver);
-    await waitFor(() => expect(container.textContent).toContain("Invoice evaluator"));
-    click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-    const dialog = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
-    await vi.waitFor(() => expect(dialog()).toBeDefined(), { timeout: 5_000, interval: 20 });
-    const snapshot = dialog()!;
-    const contract = weaverRegistry.toolContracts.list().find(item => item.id === "workflow_create_dialog_prefill")!;
-    const invocation = { invocationId: "i-1", client: snapshot.client, target: snapshot.target, expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      arguments: { baseRevision: snapshot.target!.revision, change: { name: "Prefilled" } } } as unknown as StudioWeaverPreparedInvocation;
-    let result: StudioWeaverClientExecutionResult | undefined;
-    await new Promise<void>(resolve => flushSync(() => { void contract.executeClient!(invocation).then(value => { result = value; resolve(); }); }));
-    expect(result!.outcome).toBe("applied");
-    // The revert restores the draft before the prefill; with the dialog closed and the authority reset, it reopens it.
-    await vi.waitFor(() => expect(nameInput()?.value).toBe("Prefilled"), { timeout: 5_000, interval: 20 });
-    flushSync(() => createDialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    await vi.waitFor(() => expect(nameInput()).toBeNull(), { timeout: 5_000, interval: 20 });
-    revision = "t-r4";
-    rerender(context(getJson));
-    await settle();
-    disclosed.length = 0;
-    const token = (result!.result!.data as { undoToken: string }).undoToken;
-    flushSync(() => { expect(weaver.library!.revert!(token)).toBe("Reverted the change on this page."); });
-    await vi.waitFor(() => expect(createDialog()?.querySelector('select[aria-label="Starting point"]')?.getAttribute("aria-busy")).toBe("false"), { timeout: 5_000, interval: 20 });
-    await vi.waitFor(() => expect(disclosed.at(-1)).toEqual(["template-1@t-r4"]), { timeout: 5_000, interval: 20 });
-    // The reopened dialog never published the earlier session's templates.
-    expect(disclosed.flat()).not.toContain("template-1@t-r3");
-  });
-
-  it("keeps an open create dialog and its name when its workspace tab goes to the background and returns", async () => {
-    const getJson = vi.fn(async (url: string) => routeJson(url));
-    const tab = renderInTab(context(getJson), vi.fn());
-
-    await waitFor(() => expect(tab.container.textContent).toContain("Invoice evaluator"));
-    click(tab.container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-    await vi.waitFor(() => expect(nameInput()).not.toBeNull(), { timeout: 5_000, interval: 20 });
-    await fill(nameInput()!, "Kept across tabs");
-
-    tab.hide();
-    await settle();
-    expect(createDialog()?.style.display ?? "none").toBe("none");
-    tab.reveal();
-    await settle();
-
-    expect(createDialog()).not.toBeNull();
-    expect(nameInput()?.value).toBe("Kept across tabs");
-  });
-
-  it("holds opening a definition created while its workspace tab is in the background until the tab returns", async () => {
-    const getJson = vi.fn(async (url: string) => routeJson(url));
-    let resolveCreate!: (value: unknown) => void;
-    const postJson = vi.fn(() => new Promise(resolve => { resolveCreate = resolve; }));
-    const onOpen = vi.fn();
-    const tab = renderInTab(context(getJson, postJson), onOpen);
-
-    await waitFor(() => expect(tab.container.textContent).toContain("Invoice evaluator"));
-    click(tab.container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-    await vi.waitFor(() => expect(nameInput()).not.toBeNull(), { timeout: 5_000, interval: 20 });
-    await fill(nameInput()!, "Created in background");
-    await waitFor(() => expect(createButton()?.getAttribute("aria-disabled")).toBe("false"));
-    click(createButton()!);
-    await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
-
-    tab.hide();
-    await settle();
-    resolveCreate({ definition: { id: "created-definition", name: "Created in background" }, draft: null, versions: [] });
-    await settle();
-
-    expect(onOpen).not.toHaveBeenCalled();
-    expect(tab.handle.holdWork).toHaveBeenCalled();
-
-    tab.reveal();
-    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
-    expect(onOpen).toHaveBeenCalledWith("created-definition");
-  });
-
-  it("holds the folder change after deleting a folder while its workspace tab is in the background", async () => {
-    window.history.replaceState({}, "", "/workflows/definitions?folderId=same-folder");
-    const getJson = vi.fn(async (url: string) => {
-      if (url === "/capabilities") return folderCapabilities;
-      if (url.endsWith("folders/same-folder")) return { folder: { id: "same-folder", name: "Selected folder", parentId: null, revision: "r1" }, ancestors: [] };
-      if (url.includes("definition-pages")) return { items: [{ id: "definition-1", name: "Invoice evaluator" }] };
-      return { items: [] };
-    });
-    let finishDelete!: () => void;
-    const deleteJson = vi.fn(() => new Promise<void>(resolve => { finishDelete = resolve; }));
-    setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined } as unknown as Parameters<typeof setDialogs>[0]);
-    const tab = renderInTab({ ...context(getJson), http: { getJson, deleteJson } } as unknown as StudioEndpointContext, vi.fn());
-
-    const deleteButton = () => [...tab.container.querySelectorAll<HTMLButtonElement>(".wf-folder-actions button")].find(button => button.textContent?.trim() === "Delete") ?? null;
-    await vi.waitFor(() => expect(deleteButton()).not.toBeNull(), { timeout: 5_000, interval: 20 });
-    click(deleteButton()!);
-    await waitFor(() => expect(deleteJson).toHaveBeenCalledTimes(1));
-
-    tab.hide();
-    await settle();
-    const address = window.location.pathname + window.location.search;
-    const historyLength = window.history.length;
-    finishDelete();
-    await settle();
-
-    expect(window.location.pathname + window.location.search).toBe(address);
-    expect(window.history.length).toBe(historyLength);
-    expect(tab.handle.holdWork).toHaveBeenCalled();
-
-    tab.reveal();
-    await waitFor(() => expect(new URLSearchParams(window.location.search).has("folderId")).toBe(false));
-    expect(window.location.pathname).toBe("/workflows/definitions");
-    expect(window.history.length).toBe(historyLength + 1);
-  });
+it("shows what runs and what is still a draft", async () => {
+  await open();
+  expect(row("Invoice evaluator")!.textContent).toContain("PublishedDraft");
 });
 
-function renderInTab(contextValue: StudioEndpointContext, onOpen: (id: string) => void) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  mounted = { root, container };
-  const ai = { promptActions: { list: () => [] }, dispatchPrompt: vi.fn(), onPromptResult: () => () => {} } as unknown as StudioWeaverRegistry;
+it("keeps the search, the view and the filters in the address and asks the server for them", async () => {
+  await open("?search=invoice&favoritesOnly=true&publicationState=published&sort=modified&backend=authoring");
+  expect(Object.fromEntries(lastList().searchParams)).toMatchObject({ searchTerm: "invoice", favoritesOnly: "true", publicationState: "published", sort: "modified" });
+
+  click(tab("All"));
+  expect(window.location.search).not.toContain("favoritesOnly");
+  expect(window.location.search).toContain("backend=authoring");
+  await vi.waitFor(() => expect(lastList().searchParams.has("favoritesOnly")).toBe(false));
+  expect(lastList().searchParams.get("searchTerm")).toBe("invoice");
+});
+
+it("offers only what the server supports without folders, tags, views and favorites", async () => {
+  links = links.filter(link => !organizationLinks.includes(link));
+  await open();
+  expect([...host.querySelectorAll("[role=tab]")].map(item => item.textContent)).toEqual(["All", "Recycle bin"]);
+  expect(host.textContent).not.toContain("Saved view");
+  expect(await openMenu("Order intake")).toEqual(["Show executables", "Delete"]);
+});
+
+it("names the tags of a workflow, also those beyond the first part of the catalog", async () => {
+  await open("?columns=tags");
+  await vi.waitFor(() => expect(row("Invoice evaluator")!.textContent).toContain("Team: Sales"));
+});
+
+it("shows a folder that the address names, and goes back to it with the browser", async () => {
+  await open("?folderId=finance");
+  await vi.waitFor(() => expect(host.querySelector('[role="treeitem"][aria-selected="true"]')?.textContent).toContain("Finance"));
+  const length = window.history.length;
+  click([...host.querySelectorAll('[role="treeitem"]')].find(item => item.textContent === "Unfiled")!);
+  await vi.waitFor(() => expect(lastList().searchParams.get("unfiled")).toBe("true"));
+  expect(window.history.length).toBe(length + 1);
+});
+
+it("empties the list while another folder or view loads, and keeps it while a search does", async () => {
+  await open();
+  answers = { "/definitions/page": () => new Promise(() => {}) };
+  select(field("Sort"), "modified");
+  await vi.waitFor(() => expect(lastList().searchParams.get("sort")).toBe("modified"));
+  expect(row("Order intake")).toBeDefined();
+  click(tab("Recycle bin"));
+  await vi.waitFor(() => expect(lastList().searchParams.get("state")).toBe("deleted"));
+  expect(row("Order intake")).toBeUndefined();
+});
+
+it("tells when tags or saved views could not be loaded, and loads them again", async () => {
+  answers = { "/tags": async () => { throw new Error("Down."); } };
+  await open("?view=gone");
+  await vi.waitFor(() => expect(host.textContent).toContain("Tags and permissions could not be loaded."));
+  expect(field("Saved view").textContent).toContain("Unavailable view");
+  answers = {};
+  click(button("Try again"));
+  await vi.waitFor(() => expect(host.textContent).not.toContain("could not be loaded"));
+});
+
+it("applies a saved view, and says when the list no longer matches it", async () => {
+  await open();
+  const picker = await vi.waitFor(() => { const found = field("Saved view"); expect(found.textContent).toContain("Recent invoices"); return found; });
+  select(picker, "mine");
+  await vi.waitFor(() => expect(lastList().searchParams.get("searchTerm")).toBe("invoice"));
+  expect(new URLSearchParams(window.location.search).get("view")).toBe("mine");
+  select(field("Sort"), "name");
+  expect(field("Saved view").textContent).toContain("Recent invoices (changed)");
+});
+
+it("deletes the chosen workflows, and keeps the ones that the server refuses with the reason", async () => {
+  deleteJson.mockImplementation(async url => { if (url.endsWith("/order")) throw new Error("It is in use."); });
+  await open();
+  for (const name of ["Invoice evaluator", "Order intake"]) click(row(name)!.querySelector("input[type=checkbox]")!);
+  click(button("Delete"));
+  await vi.waitFor(() => expect(host.textContent).toContain("1 workflow could not be deleted."));
+  expect(host.textContent).toContain("Order intake: It is in use.");
+  expect(row("Invoice evaluator")).toBeUndefined();
+  expect(row("Order intake")!.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(true);
+});
+
+it("brings a deleted workflow back from the notification", async () => {
+  const notify = vi.fn<StudioNotificationApi["notify"]>(() => ({ id: "", update() {}, dismiss() {} }));
+  setNotifications({ notify, track: work => work });
+  await open();
+  await choose("Order intake", "Delete");
+  await vi.waitFor(() => expect(row("Order intake")).toBeUndefined());
+  await notify.mock.calls[0][0].action!.run();
+  expect(postJson.mock.calls[0][0]).toContain("/definitions/order/restore");
+  await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
+});
+
+it("shows a workflow in the Recycle bin when its deletion ends after the user went there", async () => {
+  let finish!: () => void;
+  deleteJson.mockImplementation(() => new Promise<void>(resolve => { finish = () => { definitions[1].deletedAt = "2026-01-01T00:00:00Z"; resolve(); }; }));
+  await open();
+  await choose("Order intake", "Delete");
+  await vi.waitFor(() => expect(deleteJson).toHaveBeenCalled());
+  click(tab("Recycle bin"));
+  await vi.waitFor(() => expect(lastList().searchParams.get("state")).toBe("deleted"));
+  finish();
+  await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
+});
+
+it("applies a condition on tag values once a value is chosen, and forgets the values with the condition", async () => {
+  await open(`?tagFilters=${encodeURIComponent(JSON.stringify([{ tagId: "team", operator: "exists" }]))}`);
+  const condition = await vi.waitFor(() => { const found = field("Condition"); expect(found.options.length).toBeGreaterThan(2); return found; });
+  expect([...condition.options].map(option => option.value)).not.toContain("all");
+  const sent = () => JSON.parse(lastList().searchParams.get("tagFilters") ?? "[]");
+  select(condition, "any");
+  await vi.waitFor(() => expect(sent()).toEqual([]));
+  expect(host.textContent).toContain("Choose a value to apply this condition.");
+  click([...host.querySelectorAll("label")].find(label => label.textContent === "Sales")!.querySelector("input") ?? host);
+  await vi.waitFor(() => expect(sent()).toEqual([{ tagId: "team", operator: "any", valueIds: ["sales"] }]));
+  select(field("Condition"), "exists");
+  await vi.waitFor(() => expect(sent()).toEqual([{ tagId: "team", operator: "exists", valueIds: [] }]));
+});
+
+it("keeps its own filters when a view is saved while another workspace tab is in front", async () => {
   let active = true;
-  const handle = {
-    id: "tab-1",
-    get active() { return active; },
-    location: "/workflows/definitions",
-    isActive: () => active,
-    holdWork: vi.fn(() => () => {}),
-    setTitle: vi.fn()
-  } satisfies StudioWorkspaceTabHandle;
-  function Harness() {
-    const session = useWorkflowDefinitionBrowseSession(contextValue);
-    return <WorkflowDefinitions context={contextValue} ai={ai} onOpen={onOpen} session={session} />;
-  }
-  const show = (mode: "visible" | "hidden") => flushSync(() => root.render(
-    <React.Activity mode={mode}>
-      <StudioWorkspaceTabProvider value={handle}><Harness /></StudioWorkspaceTabProvider>
-    </React.Activity>
-  ));
-  show("visible");
-  return {
-    container,
-    handle,
-    hide: () => { active = false; show("hidden"); },
-    reveal: () => { active = true; show("visible"); }
+  let finish!: () => void;
+  postJson.mockImplementation(() => new Promise(resolve => { finish = () => resolve(savedView); }));
+  const show = (visible: boolean) => {
+    active = visible;
+    flushSync(() => root.render(<QueryClientProvider client={client}><React.Activity mode={visible ? "visible" : "hidden"}>
+      <StudioWorkspaceTabProvider value={{ id: "tab", active: visible, location: "/workflows/definitions?folderId=finance&search=in", isActive: () => active, holdWork: () => () => {}, setTitle: () => {} }}>
+        <WorkflowDefinitions context={context} ai={ai} onOpen={onOpen} />
+      </StudioWorkspaceTabProvider></React.Activity></QueryClientProvider>));
   };
-}
-
-function routeJson(url: string) {
-  if (url === "/capabilities") return { capabilities: [...definitionCapabilities.capabilities, activityCapability] };
-  if (url.endsWith("design/activities/catalog")) return { activities: [flowchartActivity()] };
-  return { items: [{ id: "definition-1", name: "Invoice evaluator" }] };
-}
-
-function createDialog() {
-  return document.querySelector<HTMLElement>('form[role="dialog"]');
-}
-
-function nameInput() {
-  return createDialog()?.querySelector<HTMLInputElement>('input[aria-label="Display name"]') ?? null;
-}
-
-function createButton() {
-  const dialog = createDialog();
-  return [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(button => button.textContent?.trim() === "Create") ?? null;
-}
-
-async function fill(element: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  flushSync(() => {
-    setter?.call(element, value);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await settle();
-}
-
-async function settle() {
-  for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0));
-}
-
-function libraryCapabilities() {
-  return { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links,
-    { rel: "workflow-tags", href: "design/workflows/tags" }, { rel: "workflow-organization", href: "design/workflows/definitions/{definitionId}/organization", templated: true }] }, activityCapability] };
-}
-
-function templateCapabilities() {
-  return { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links, { rel: "workflow-templates", href: "design/workflows/templates" }] }, activityCapability] };
-}
-
-function savedTemplate(revision: string) {
-  return { id: "template-1", name: "Approval", description: "Two steps", revision, createdAt: "2026-01-01T00:00:00Z", lastModifiedAt: "2026-01-01T00:00:00Z",
-    content: { state: { variables: [], inputs: [], outputs: [], rootActivity: { nodeId: "root", activityVersionId: flowchartActivity().activityVersionId, inputs: [], outputs: [] } },
-      layout: [], activityPresentation: [] } };
-}
-
-/** Every create-dialog context the page publishes, as its offered template ids (with revisions when asked). */
-function recordDialogDisclosures(weaver: WorkflowWeaverController, withRevision = false) {
-  const disclosed: string[][] = [];
-  const snapshots = weaver.library!.snapshots;
-  const set = snapshots.set.bind(snapshots);
-  snapshots.set = (key, value) => {
-    if (key.startsWith("workflows.create-dialog:"))
-      disclosed.push(((value.content as { templates?: Array<{ id: string; revision: string }> }).templates ?? []).map(item => withRevision ? `${item.id}@${item.revision}` : item.id));
-    return set(key, value);
-  };
-  return disclosed;
-}
-
-it("abandons a list request still in flight when the page goes away", () => {
-  // A late result or failure must update nothing once the page is gone (#6445: it surfaced as a test teardown error).
-  let session!: ReturnType<typeof useWorkflowDefinitionBrowseSession>;
-  function Probe() { session = useWorkflowDefinitionBrowseSession(context(async () => ({}))); return null; }
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  flushSync(() => root.render(<Probe />));
-  const controller = new AbortController();
-  const generation = session.beginRequest(controller);
-  expect(session.isRequestCurrent(generation)).toBe(true);
-  flushSync(() => root.unmount());
-  container.remove();
-  expect(session.isRequestCurrent(generation)).toBe(false);
-  expect(controller.signal.aborted).toBe(true);
+  const client = new QueryClient();
+  const ai = createWeaverRegistry();
+  window.history.replaceState({}, "", "/workflows/definitions?folderId=finance&search=in");
+  show(true);
+  click(await vi.waitFor(() => { const found = button("Save view"); expect(found).toBeDefined(); return found; }));
+  const name = document.querySelector<HTMLInputElement>('[role="dialog"] input[required], dialog input[required]')!;
+  flushSync(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Mine"); name.dispatchEvent(new Event("input", { bubbles: true })); });
+  flushSync(() => name.form!.requestSubmit());
+  await vi.waitFor(() => expect(postJson).toHaveBeenCalled());
+  show(false);
+  window.history.replaceState({}, "", "/workflows/runs?search=other");
+  finish();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(window.location.search).toBe("?search=other");
+  window.history.replaceState({}, "", "/workflows/definitions?folderId=finance&search=in");
+  show(true);
+  await vi.waitFor(() => expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ folderId: "finance", search: "in", view: "mine" }));
 });
 
-function renderWithContext(initial: StudioEndpointContext, weaver: WorkflowWeaverController) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  mounted = { root, container };
-  const ai = { promptActions: { list: () => [] }, dispatchPrompt: vi.fn() } as unknown as StudioWeaverRegistry;
-  function Harness({ contextValue }: { contextValue: StudioEndpointContext }) {
-    const session = useWorkflowDefinitionBrowseSession(contextValue);
-    return <WorkflowDefinitions context={contextValue} ai={ai} weaver={weaver} onOpen={vi.fn()} session={session} />;
-  }
-  flushSync(() => root.render(<Harness contextValue={initial} />));
-  return { container, rerender: (next: StudioEndpointContext) => flushSync(() => root.render(<Harness contextValue={next} />)) };
+it("sends nothing when the user doesn't confirm", async () => {
+  setDialogs({ confirm: async () => false, prompt: async () => null, alert: async () => {} });
+  await open();
+  await choose("Order intake", "Delete");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(deleteJson).not.toHaveBeenCalled();
+});
+
+it("restores from the Recycle bin, where nothing can be created", async () => {
+  definitions = [{ id: "old", name: "Old flow", deletedAt: "2026-01-01T00:00:00Z" }];
+  await open("?state=deleted", "Old flow");
+  expect(host.textContent).not.toContain("New workflow");
+  expect(await openMenu("Old flow")).toEqual(["Restore", "Delete permanently"]);
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")][0].click();
+  await vi.waitFor(() => expect(row("Old flow")).toBeUndefined());
+  expect(postJson.mock.calls[0][0]).toContain("/definitions/old/restore");
+});
+
+it("marks a favorite", async () => {
+  putJson.mockImplementation(async () => { definitions[1].favorite = true; });
+  await open();
+  await choose("Order intake", "Add to favorites");
+  await vi.waitFor(() => expect(row("Order intake")!.querySelector('[aria-label="Favorite"]')).not.toBeNull());
+});
+
+it("tells Weaver about the list only once its permissions are read, so that reading them doesn't make a proposed change stale", async () => {
+  let release!: () => void;
+  const read = new Promise<void>(resolve => { release = resolve; });
+  answers["/tags"] = async () => { await read; return { items: [], permissions }; };
+  const { disclosed } = await openWithWeaver();
+  await vi.waitFor(() => expect(requested.some(url => url.pathname === "/tags")).toBe(true));
+  expect(disclosed()).toBeUndefined();
+  release();
+  await vi.waitFor(() => expect(disclosed()).toMatchObject({ content: { permissions } }));
+});
+
+it("tells Weaver about the list without permissions or a view when they can't be read", async () => {
+  answers["/tags"] = answers["/views"] = async () => { throw new Error("Unavailable"); };
+  const { disclosed } = await openWithWeaver("?view=mine");
+  await vi.waitFor(() => expect(disclosed()).toMatchObject({
+    content: { view: null, permissions: { canAssignTags: false, canManageFolders: false, canManageTags: false, canShareViews: false } }
+  }));
+});
+
+it("shows the list that Weaver proposes, and reverts it", async () => {
+  const { registry, weaver, disclosed } = await openWithWeaver();
+  const { client, target } = await vi.waitFor(() => { const snapshot = disclosed(); expect(snapshot).toBeDefined(); return snapshot!; });
+  const tool = registry.toolContracts.list().find(contract => contract.id === "workflow_library_set_list_state")!;
+  const result = await tool.executeClient!({
+    invocationId: "i-1", client, target, expiresAt: new Date(Date.now() + 60_000).toISOString(), arguments: { baseRevision: target!.revision, change: { search: "order" } }
+  } as unknown as StudioWeaverPreparedInvocation);
+  expect(result.outcome).toBe("applied");
+  await vi.waitFor(() => expect(lastList().searchParams.get("searchTerm")).toBe("order"));
+  flushSync(() => { weaver.library!.revert!((result.result!.data as { undoToken: string }).undoToken); });
+  expect(window.location.search).toBe("");
+});
+
+async function open(search = "", expected = "Order intake", weaver?: ReturnType<typeof registerWorkflowWeaver>, ai = createWeaverRegistry()) {
+  window.history.replaceState({}, "", `/workflows/definitions${search}`);
+  flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}>
+    <WorkflowDefinitions context={context} ai={ai} weaver={weaver} onOpen={onOpen} />
+  </QueryClientProvider>));
+  await vi.waitFor(() => expect(row(expected)).toBeDefined());
 }
 
-function render(contextValue: StudioEndpointContext, onOpen: (id: string) => void, weaver?: WorkflowWeaverController) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  mounted = { root, container };
-  const ai = { promptActions: { list: () => [] }, dispatchPrompt: vi.fn() } as unknown as StudioWeaverRegistry;
-  function Harness() {
-    const session = useWorkflowDefinitionBrowseSession(contextValue);
-    return <WorkflowDefinitions context={contextValue} ai={ai} weaver={weaver} onOpen={onOpen} session={session} />;
-  }
-  flushSync(() => root.render(<Harness />));
-  return container;
+async function openWithWeaver(search = "") {
+  const registry = createWeaverRegistry();
+  const weaver = registerWorkflowWeaver(registry);
+  await open(search, "Order intake", weaver, registry);
+  return { registry, weaver, disclosed: () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.library:"))?.[1] };
 }
 
-function context(getJson: (url: string) => Promise<unknown>, postJson?: (url: string, body: unknown) => Promise<unknown>): StudioEndpointContext {
-  return { baseUrl: "https://studio.test/", http: { getJson, postJson } } as unknown as StudioEndpointContext;
+const lastList = () => requested.filter(url => url.pathname === "/definitions/page").at(-1)!;
+const row = (name: string) => [...host.querySelectorAll<HTMLElement>("tbody tr")].find(item => item.textContent!.includes(name));
+const tab = (label: string) => [...host.querySelectorAll<HTMLElement>("[role=tab]")].find(item => item.textContent === label)!;
+const button = (label: string) => [...host.querySelectorAll<HTMLElement>("button")].find(item => item.textContent === label)!;
+const field = (label: string) => [...host.querySelectorAll<HTMLSelectElement>("select")].find(item => item.closest("label, .studio-form-field")?.textContent?.startsWith(label))!;
+
+function click(element: Element) { flushSync(() => (element as HTMLElement).click()); }
+
+function select(element: HTMLSelectElement, value: string) {
+  flushSync(() => { element.value = value; element.dispatchEvent(new Event("change", { bubbles: true })); });
 }
 
-function click(element: Element) {
-  flushSync(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+async function openMenu(name: string) {
+  click(host.querySelector(`[aria-label="Actions for ${name}"]`)!);
+  return await vi.waitFor(() => {
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.length).toBeGreaterThan(0);
+    return items.map(item => item.textContent);
+  });
 }
 
-async function waitFor(assertion: () => void) {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    try {
-      assertion();
-      return;
-    } catch (error) {
-      lastError = error;
-      await new Promise(resolve => setTimeout(resolve, 0));
-    }
-  }
-  throw lastError;
+async function choose(name: string, action: string) {
+  await openMenu(name);
+  click([...document.querySelectorAll("[role=menuitem]")].find(item => item.textContent === action)!);
 }
-
-const definitionCapabilities = {
-  capabilities: [{
-    id: "elsa.api.workflow-design",
-    contractVersion: "1",
-    links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" }]
-  }]
-};
-
-const activityCapability = {
-  id: "elsa.api.activity-design",
-  contractVersion: "1",
-  links: [{ rel: "activity-catalog", href: "design/activities/catalog" }]
-};
-
-const folderCapabilities = {
-  capabilities: [{
-    id: "elsa.api.workflow-design",
-    contractVersion: "1",
-    links: [
-      { rel: "workflow-definitions", href: "design/workflows/definitions" },
-      { rel: "workflow-definitions-page", href: "design/workflows/definition-pages" },
-      { rel: "workflow-folders", href: "design/workflows/folders" },
-      { rel: "workflow-folder-delete-empty", href: "design/workflows/folders/{folderId}", templated: true }
-    ]
-  }]
-};

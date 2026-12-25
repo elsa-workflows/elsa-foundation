@@ -70,8 +70,8 @@ export function WorkflowTagsDialog({ context, definitionId, name, onClose, onSav
   </StudioDialog>;
 }
 
-export function WorkflowBulkTagsDialog({ context, definitionIds, onClose, onSaved }: {
-  context: StudioEndpointContext; definitionIds: string[]; onClose(): void; onSaved(): void;
+export function WorkflowBulkTagsDialog({ context, definitions, onClose, onSaved }: {
+  context: StudioEndpointContext; definitions: readonly { id: string; name: string }[]; onClose(): void; onSaved(): void;
 }) {
   const [targets, setTargets] = useState<WorkflowOrganization[]>([]);
   const [assignments, setAssignments] = useState<WorkflowTagAssignment[]>([]);
@@ -84,7 +84,8 @@ export function WorkflowBulkTagsDialog({ context, definitionIds, onClose, onSave
   const [outcomes, setOutcomes] = useState<WorkflowTagBulkOutcome[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const keyRef = useRef(workflowOperationKey());
-  const targetKey = JSON.stringify(definitionIds);
+  const targetKey = JSON.stringify(definitions.map(definition => definition.id));
+  const nameOf = (id: string) => definitions.find(definition => definition.id === id)?.name ?? id;
   useEffect(() => {
     let active = true;
     const ids = JSON.parse(targetKey) as string[];
@@ -109,7 +110,7 @@ export function WorkflowBulkTagsDialog({ context, definitionIds, onClose, onSave
   };
   return <StudioDialog
     open
-    title={<>Edit tags on {definitionIds.length} workflows</>}
+    title={<>Edit tags on {definitions.length} workflows</>}
     className="wf-tokens wf-organization-dialog"
     onClose={onClose}
     dismissDisabled={busy || creatingTag}
@@ -130,8 +131,8 @@ export function WorkflowBulkTagsDialog({ context, definitionIds, onClose, onSave
       {!loading && !canEdit ? <p role="alert">Every selected workflow must be available and permit tag changes. Close this dialog and adjust your selection, or reload after an access change.</p> : null}
       <StudioField label="Change"><select aria-label="Bulk tag change" disabled={busy || creatingTag || Boolean(outcomes)} value={action} onChange={event => { setAction(event.target.value as "add" | "remove"); changed(); }}><option value="add">Add tags</option><option value="remove">Remove tags</option></select></StudioField>
       <WorkflowTagAssignmentsEditor context={context} assignments={assignments} disabled={busy || !canEdit || Boolean(outcomes)} allowRetired={action === "remove"} onBusyChange={setCreatingTag} onChange={next => { setAssignments(next); changed(); }} />
-      {preview ? <div className="wf-library-preview" role="region" aria-label="Bulk tag preview"><p>{action === "add" ? "Add" : "Remove"} {assignments.length} tag assignment{assignments.length === 1 ? "" : "s"} {action === "add" ? "to" : "from"} these {targets.length} explicitly selected workflows.</p><ul>{targets.map(target => <li key={target.definitionId}><code>{target.definitionId}</code></li>)}</ul><p>Each workflow is checked against its inspected revision. Other tags are retained.</p></div> : null}
-      {outcomes ? <div role="status" aria-label="Bulk tag results"><p>Bulk tag results</p><ul>{outcomes.map(outcome => <li key={outcome.definitionId}><code>{outcome.definitionId}</code>: {outcome.status}{outcome.message ? ` — ${outcome.message}` : ""}</li>)}</ul><button type="button" disabled={busy} onClick={() => { setRefresh(value => value + 1); setOutcomes(null); setPreview(false); keyRef.current = workflowOperationKey(); }}>Reload targets for another edit</button></div> : null}
+      {preview ? <div className="wf-library-preview" role="region" aria-label="Bulk tag preview"><p>{action === "add" ? "Add" : "Remove"} {assignments.length} tag assignment{assignments.length === 1 ? "" : "s"} {action === "add" ? "to" : "from"} these {targets.length} explicitly selected workflows.</p><ul>{targets.map(target => <li key={target.definitionId}>{nameOf(target.definitionId)}</li>)}</ul><p>Each workflow is checked against its inspected revision. Other tags are retained.</p></div> : null}
+      {outcomes ? <div role="status" aria-label="Bulk tag results"><p>Bulk tag results</p><ul>{outcomes.map(outcome => <li key={outcome.definitionId}>{nameOf(outcome.definitionId)}: {outcome.status}{outcome.message ? ` — ${outcome.message}` : ""}</li>)}</ul><button type="button" disabled={busy} onClick={() => { setRefresh(value => value + 1); setOutcomes(null); setPreview(false); keyRef.current = workflowOperationKey(); }}>Reload targets for another edit</button></div> : null}
       {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
     </div>
   </StudioDialog>;

@@ -63,13 +63,14 @@ export function useStudioRouteLocation(): URL {
  * bar belong to the active tab, so a background tab whose request completes (a create that opens the new
  * resource, say) must not write them: the action is held and runs when the tab returns, the latest one
  * winning, and the tab holds pending work so it stays mounted until then. Outside a
- * workspace tab it runs at once.
+ * workspace tab it runs at once. Nothing runs once the user left the screen for another one.
  */
 export function useStudioWorkspaceWhenActive() {
   const tab = useStudioWorkspaceTab();
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const heldRef = useRef<{ action: () => void; release: () => void } | null>(null);
+  const shownRef = useRef(false);
   // A background tab mounts its effects again when it returns, which is when held navigation runs: after
   // the rest of that commit's effects, so the screen's own history listeners are back first.
   useEffect(() => {
@@ -80,14 +81,19 @@ export function useStudioWorkspaceWhenActive() {
     queueMicrotask(held.action);
   });
   useStudioWorkspaceRetainedEffect(() => () => heldRef.current?.release(), []);
+  useEffect(() => {
+    shownRef.current = true;
+    return () => { shownRef.current = false; };
+  }, []);
   return useCallback((action: () => void) => {
     const current = tabRef.current;
-    if (!current || current.isActive()) {
+    const active = !current || current.isActive();
+    if (active && shownRef.current) {
       action();
       return;
     }
     heldRef.current?.release();
-    heldRef.current = { action, release: current.holdWork() };
+    heldRef.current = { action, release: active ? () => {} : current.holdWork() };
   }, []);
 }
 

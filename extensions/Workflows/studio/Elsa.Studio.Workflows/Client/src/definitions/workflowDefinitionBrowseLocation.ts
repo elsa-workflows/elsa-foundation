@@ -1,10 +1,11 @@
-import type { DefinitionListState } from "../workflow-model/workflowTypes";
-import type { WorkflowFolderSelection } from "./folders/WorkflowFolderNavigation";
 import type { WorkflowLibraryQuery, WorkflowTagFilter } from "./workflowOrganizationApi";
 
+export type WorkflowFolderSelection = "all" | "unfiled" | { id: string };
+
+/** What the definitions list shows. The address holds it, and a saved view keeps it under a name. */
 export interface WorkflowDefinitionBrowseLocation {
   folderSelection: WorkflowFolderSelection;
-  listState: DefinitionListState;
+  listState: "active" | "deleted";
   search: string;
   tagFilters?: WorkflowTagFilter[];
   includeDescendants?: boolean;
@@ -12,135 +13,91 @@ export interface WorkflowDefinitionBrowseLocation {
   sort?: WorkflowLibraryQuery["sort"];
   viewId?: string;
   columns?: string[];
-  invalidTagFilters?: string;
   publicationState?: string;
 }
 
-interface BrowseSupport {
-  folders: boolean;
-  tags: boolean;
-  favorites: boolean;
-  views: boolean;
-  paging: boolean;
-  queryOptions: boolean;
+const optionalColumns = ["tags", "location"];
+const shownColumns = (columns: readonly string[] = []) => columns.filter(column => optionalColumns.includes(column));
+const operators = ["exists", "missing", "any", "all", "none"];
+
+function isTagFilter(value: Partial<WorkflowTagFilter> | null): value is WorkflowTagFilter {
+  return typeof value?.tagId === "string" && operators.includes(value.operator!) &&
+    (value.valueIds === undefined || Array.isArray(value.valueIds) && value.valueIds.every(id => typeof id === "string"));
 }
 
-/** A constrained link stays constrained until its owner explicitly removes unavailable predicates. */
-export function unavailableWorkflowBrowseConstraints(location: WorkflowDefinitionBrowseLocation, support: BrowseSupport) {
-  return {
-    folders: !support.folders && location.folderSelection !== "all",
-    descendants: (!support.folders || !support.queryOptions) && location.includeDescendants === true,
-    tags: Boolean(location.invalidTagFilters || ((!support.tags || !support.queryOptions) && location.tagFilters?.length)),
-    favorites: (!support.favorites || !support.queryOptions) && location.favoritesOnly === true,
-    view: !support.views && Boolean(location.viewId),
-    sort: !support.queryOptions && Boolean(location.sort && location.sort !== "name"),
-    publication: !support.queryOptions && Boolean(location.publicationState)
-  };
-}
-
-export function clearUnavailableWorkflowBrowseConstraints(location: WorkflowDefinitionBrowseLocation, support: BrowseSupport): WorkflowDefinitionBrowseLocation {
-  const unavailable = unavailableWorkflowBrowseConstraints(location, support);
-  if (!Object.values(unavailable).some(Boolean)) return location;
-  return { ...location, viewId: undefined,
-    ...(unavailable.folders ? { folderSelection: "all" } : {}),
-    ...(unavailable.descendants ? { includeDescendants: false } : {}),
-    ...(unavailable.tags ? { tagFilters: [], invalidTagFilters: undefined } : {}),
-    ...(unavailable.favorites ? { favoritesOnly: false } : {}),
-    ...(unavailable.sort ? { sort: "name" } : {}),
-    ...(unavailable.publication ? { publicationState: undefined } : {})
-  };
-}
-
-export function workflowLibraryFilterKey(location: WorkflowDefinitionBrowseLocation) {
-  return JSON.stringify({ tags: location.tagFilters ?? [], invalid: location.invalidTagFilters ?? null,
-    descendants: location.includeDescendants === true, favorites: location.favoritesOnly === true, sort: location.sort ?? "name", publication: location.publicationState ?? null });
-}
-
-function parseTagFilters(value: string | null): Pick<WorkflowDefinitionBrowseLocation, "tagFilters" | "invalidTagFilters"> {
-  if (!value) return {};
+function parseTagFilters(value: string | null): WorkflowTagFilter[] {
   try {
-    const filters: unknown = JSON.parse(value);
-    if (!Array.isArray(filters) || filters.length > 16 || filters.some(filter => !filter || typeof filter !== "object"
-      || typeof filter.tagId !== "string" || !filter.tagId
-      || !["exists", "missing", "any", "all", "none"].includes(filter.operator)
-      || (filter.valueIds !== undefined && (!Array.isArray(filter.valueIds) || filter.valueIds.length > 32 || filter.valueIds.some((id: unknown) => typeof id !== "string"))))) {
-      return { invalidTagFilters: value };
-    }
-    return filters.length ? { tagFilters: filters as WorkflowTagFilter[] } : {};
-  } catch { return { invalidTagFilters: value }; }
+    const filters: unknown = JSON.parse(value ?? "[]");
+    return Array.isArray(filters) && filters.every(isTagFilter) ? filters : [];
+  } catch { return []; }
+}
+
+/** Conditions on values apply once a value is chosen; the server refuses them before that. */
+export function appliedTagFilters({ tagFilters = [] }: WorkflowDefinitionBrowseLocation) {
+  return tagFilters.filter(filter => !comparesTagValues(filter.operator) || filter.valueIds?.length);
+}
+
+export function comparesTagValues(operator: WorkflowTagFilter["operator"]) {
+  return operator !== "exists" && operator !== "missing";
+}
+
+/** Conditions in the form and order in which the server keeps them in a saved view. */
+function canonicalTagFilters(location: WorkflowDefinitionBrowseLocation) {
+  const order = (filter: WorkflowTagFilter) => JSON.stringify([filter.tagId, filter.operator, filter.valueIds]);
+  return appliedTagFilters(location).map(({ tagId, operator, valueIds = [] }) => ({ tagId, operator, valueIds: [...valueIds].sort() }))
+    .sort((left, right) => order(left) < order(right) ? -1 : 1);
 }
 
 export function workflowBrowseQuery(location: WorkflowDefinitionBrowseLocation): WorkflowLibraryQuery {
-  return { searchTerm: location.search, state: location.listState,
-    folderId: typeof location.folderSelection === "object" ? location.folderSelection.id : null,
-    unfiled: location.folderSelection === "unfiled", includeDescendants: location.includeDescendants ?? false,
-    favoritesOnly: location.favoritesOnly ?? false, tagFilters: location.tagFilters ?? [], sort: location.sort ?? "name", publicationState: location.publicationState };
+  const { folderSelection } = location;
+  return {
+    searchTerm: location.search.trim(), state: location.listState,
+    folderId: typeof folderSelection === "object" ? folderSelection.id : null, unfiled: folderSelection === "unfiled",
+    includeDescendants: typeof folderSelection === "object" && location.includeDescendants === true,
+    favoritesOnly: location.favoritesOnly ?? false, tagFilters: canonicalTagFilters(location), sort: location.sort ?? "name", publicationState: location.publicationState
+  };
 }
 
 export function workflowBrowseLocationFromQuery(query: WorkflowLibraryQuery, viewId?: string, columns?: string[]): WorkflowDefinitionBrowseLocation {
   return { folderSelection: query.folderId ? { id: query.folderId } : query.unfiled ? "unfiled" : "all",
-    listState: query.state ?? "active", search: query.searchTerm ?? "", tagFilters: query.tagFilters,
+    listState: query.state === "deleted" ? "deleted" : "active", search: query.searchTerm ?? "", tagFilters: query.tagFilters,
     includeDescendants: query.includeDescendants, favoritesOnly: query.favoritesOnly, sort: query.sort,
     viewId, columns, publicationState: query.publicationState ?? undefined };
 }
 
-export function workflowFolderSelectionKey(selection: WorkflowFolderSelection) {
-  return typeof selection === "object" ? `folder:${selection.id}` : selection;
+/** Two locations with the same key show the same list. */
+export function workflowBrowseKey(location: WorkflowDefinitionBrowseLocation) {
+  return JSON.stringify([workflowBrowseQuery(location), shownColumns(location.columns).sort()]);
 }
 
 export function parseWorkflowDefinitionBrowseLocation(search: string): WorkflowDefinitionBrowseLocation {
   const parameters = new URLSearchParams(search);
-  const folderId = parameters.get("folderId") ?? "";
-  const unfiled = parameters.get("unfiled") === "true";
-  const requestedState = parameters.get("state");
-
+  const folderId = parameters.get("folderId");
+  const state = parameters.get("state");
+  const sort = parameters.get("sort");
   return {
-    folderSelection: folderId && unfiled
-      ? "all"
-      : folderId
-        ? { id: folderId }
-        : unfiled
-          ? "unfiled"
-          : "all",
-    listState: requestedState === "deleted" || requestedState === "all" ? requestedState : "active",
+    folderSelection: folderId ? { id: folderId } : parameters.get("unfiled") === "true" ? "unfiled" : "all",
+    listState: state === "deleted" ? "deleted" : "active",
     search: parameters.get("search") ?? "",
-    ...parseTagFilters(parameters.get("tagFilters")),
-    ...(parameters.get("includeDescendants") === "true" ? { includeDescendants: true } : {}),
-    ...(parameters.get("favoritesOnly") === "true" ? { favoritesOnly: true } : {}),
-    ...(["name-desc", "modified"].includes(parameters.get("sort") ?? "") ? { sort: parameters.get("sort") as WorkflowLibraryQuery["sort"] } : {}),
-    ...(parameters.get("view") ? { viewId: parameters.get("view")! } : {}),
-    ...(parameters.get("publicationState") ? { publicationState: parameters.get("publicationState")! } : {}),
-    ...(parameters.get("columns") ? { columns: parameters.get("columns")!.split(",").filter(column => ["tags", "location"].includes(column)) } : {})
+    tagFilters: parseTagFilters(parameters.get("tagFilters")),
+    includeDescendants: parameters.get("includeDescendants") === "true",
+    favoritesOnly: parameters.get("favoritesOnly") === "true",
+    sort: sort === "name-desc" || sort === "modified" ? sort : "name",
+    viewId: parameters.get("view") ?? undefined,
+    publicationState: parameters.get("publicationState") ?? undefined,
+    columns: shownColumns(parameters.get("columns")?.split(","))
   };
 }
 
-export function updateWorkflowDefinitionBrowseUrl(
-  source: URL,
-  location: WorkflowDefinitionBrowseLocation
-) {
-  const url = new URL(source.toString());
-  url.searchParams.delete("folderId");
-  url.searchParams.delete("unfiled");
-  url.searchParams.delete("state");
-  url.searchParams.delete("search");
-  for (const key of ["tagFilters", "includeDescendants", "favoritesOnly", "sort", "view", "columns", "publicationState"]) url.searchParams.delete(key);
-
-  if (typeof location.folderSelection === "object") {
-    url.searchParams.set("folderId", location.folderSelection.id);
-  } else if (location.folderSelection === "unfiled") {
-    url.searchParams.set("unfiled", "true");
-  }
-
-  if (location.listState !== "active") url.searchParams.set("state", location.listState);
-  if (location.search) url.searchParams.set("search", location.search);
-  if (location.invalidTagFilters) url.searchParams.set("tagFilters", location.invalidTagFilters);
-  else if (location.tagFilters?.length) url.searchParams.set("tagFilters", JSON.stringify(location.tagFilters));
-  if (location.includeDescendants) url.searchParams.set("includeDescendants", "true");
-  if (location.favoritesOnly) url.searchParams.set("favoritesOnly", "true");
-  if (location.sort && location.sort !== "name") url.searchParams.set("sort", location.sort);
-  if (location.viewId) url.searchParams.set("view", location.viewId);
-  if (location.publicationState) url.searchParams.set("publicationState", location.publicationState);
-  if (location.columns?.length) url.searchParams.set("columns", location.columns.filter(column => ["tags", "location"].includes(column)).join(","));
-
+export function updateWorkflowDefinitionBrowseUrl(source: URL, location: WorkflowDefinitionBrowseLocation) {
+  const url = new URL(source);
+  const query = workflowBrowseQuery(location);
+  const values = {
+    folderId: query.folderId, unfiled: query.unfiled, state: query.state === "active" ? null : query.state, search: location.search,
+    tagFilters: location.tagFilters?.length ? JSON.stringify(location.tagFilters) : null, includeDescendants: query.includeDescendants, favoritesOnly: query.favoritesOnly,
+    sort: query.sort === "name" ? null : query.sort, view: location.viewId, publicationState: query.publicationState, columns: location.columns?.join(",")
+  };
+  for (const [name, value] of Object.entries(values))
+    if (value) url.searchParams.set(name, String(value)); else url.searchParams.delete(name);
   return url;
 }

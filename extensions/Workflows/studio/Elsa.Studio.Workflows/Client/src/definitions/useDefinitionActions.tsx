@@ -1,0 +1,85 @@
+import { useState, type ReactNode } from "react";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioAlert } from "@elsa-workflows/studio-ui";
+import { getDialogs } from "../shared/dialogs";
+import { getNotifications, notifySuccess } from "../shared/notifications";
+import { deleteDefinition, deleteDefinitionPermanently, restoreDefinition } from "../workflow-model/workflowDesignApi";
+import type { WorkflowDefinitionSummary } from "../workflow-model/workflowTypes";
+import { setWorkflowFavorite } from "./workflowOrganizationApi";
+
+const reason = (error: unknown) => error instanceof Error ? error.message : "Check your access and try again.";
+const workflows = (count: number) => `${count} ${count === 1 ? "workflow" : "workflows"}`;
+
+function notifyRestored(definition: WorkflowDefinitionSummary) {
+  getNotifications().notify({ level: "success", title: `Restored ${definition.name}`, link: { label: "Open", path: `/workflows/definitions?definition=${encodeURIComponent(definition.id)}` } });
+}
+
+/** The actions of the definitions list that change workflows, and what to tell the user when one fails. */
+export function useDefinitionActions(context: StudioEndpointContext, { onRemoved, onChanged }: {
+  /** These workflows left the list. */
+  onRemoved(ids: readonly string[]): void;
+  /** This workflow changed or came back. */
+  onChanged(id: string): void;
+}) {
+  const [failure, setFailure] = useState<ReactNode>(null);
+  const [busy, setBusy] = useState(false);
+
+  const change = async (definition: WorkflowDefinitionSummary, failed: string, act: () => Promise<unknown>, after: (id: string) => void = id => onRemoved([id])) => {
+    setFailure(null);
+    try { await act(); }
+    catch (error) { setFailure(`${definition.name} ${failed}. ${reason(error)}`); return false; }
+    after(definition.id);
+    return true;
+  };
+
+  /** Workflows can be restored from the Recycle bin, so several can go at once. */
+  const remove = async (definitions: readonly WorkflowDefinitionSummary[]) => {
+    const what = definitions.length === 1 ? definitions[0].name : workflows(definitions.length);
+    const confirmed = await getDialogs().confirm({ title: `Delete ${what}?`, message: "You can restore deleted workflows from the Recycle bin.", confirmLabel: "Delete", tone: "danger" });
+    if (!confirmed) return;
+    setFailure(null);
+    setBusy(true);
+    const deleted: WorkflowDefinitionSummary[] = [];
+    const failures: { definition: WorkflowDefinitionSummary; reason: string }[] = [];
+    for (const definition of definitions) {
+      try { await deleteDefinition(context, definition.id); deleted.push(definition); }
+      catch (error) { failures.push({ definition, reason: reason(error) }); }
+    }
+    setBusy(false);
+    if (failures.length) setFailure(<>
+      {deleted.length ? `${workflows(deleted.length)} deleted. ` : null}{workflows(failures.length)} could not be deleted.
+      <ul>{failures.map(({ definition, reason }) => <li key={definition.id}>{definition.name}: {reason}</li>)}</ul>
+    </>);
+    if (deleted.length) {
+      onRemoved(deleted.map(definition => definition.id));
+      getNotifications().notify({
+        level: "success", title: `Deleted ${deleted.length === 1 ? deleted[0].name : workflows(deleted.length)}`,
+        link: { label: "Open Recycle bin", path: "/workflows/definitions?state=deleted" },
+        ...(deleted.length === 1 ? { action: { label: "Restore", run: () => undoRemove(deleted[0]) } } : {})
+      });
+    }
+  };
+
+  /** The notification outlives this page, and tells itself when its action fails. */
+  const undoRemove = async (definition: WorkflowDefinitionSummary) => {
+    await restoreDefinition(context, definition.id);
+    notifyRestored(definition);
+    onChanged(definition.id);
+  };
+
+  const restore = async (definition: WorkflowDefinitionSummary) => {
+    if (await change(definition, "could not be restored", () => restoreDefinition(context, definition.id))) notifyRestored(definition);
+  };
+
+  const removePermanently = async (definition: WorkflowDefinitionSummary) => {
+    const confirmed = await getDialogs().confirm({
+      title: `Delete ${definition.name} permanently?`, message: "This deletes its drafts and every version. You can't undo this.", confirmLabel: "Delete permanently", tone: "danger"
+    });
+    if (confirmed && await change(definition, "could not be deleted", () => deleteDefinitionPermanently(context, definition.id))) notifySuccess(`Deleted ${definition.name} permanently`);
+  };
+
+  const setFavorite = (definition: WorkflowDefinitionSummary, favorite: boolean) =>
+    change(definition, favorite ? "could not be added to your favorites" : "could not be removed from your favorites", () => setWorkflowFavorite(context, definition.id, favorite), onChanged);
+
+  return { remove, restore, removePermanently, setFavorite, busy, notice: failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : undefined };
+}

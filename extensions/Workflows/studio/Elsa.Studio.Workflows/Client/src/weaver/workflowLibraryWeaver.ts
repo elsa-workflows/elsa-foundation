@@ -1,6 +1,6 @@
 import type { StudioWeaverClientExecutionResult, StudioWeaverContextAttachment, StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
 import { hashJson } from "@elsa-workflows/studio-sdk";
-import type { WorkflowDefinitionBrowseLocation } from "../definitions/workflowDefinitionBrowseLocation";
+import { appliedTagFilters, type WorkflowDefinitionBrowseLocation } from "../definitions/workflowDefinitionBrowseLocation";
 import type { CreateWorkflowDraft } from "../editor/editorTypes";
 import { getCreateMetadataEdits } from "../definitions/create/createWorkflowMetadata";
 
@@ -42,7 +42,7 @@ export function libraryQuery(location: WorkflowDefinitionBrowseLocation) {
     folderId: typeof folder === "object" ? folder.id : null,
     unfiled: folder === "unfiled",
     includeDescendants: location.includeDescendants === true,
-    tagFilters: (location.tagFilters ?? []).slice(0, 16).map(filter => ({ tagId: filter.tagId, operator: filter.operator ?? "exists", valueIds: filter.valueIds ?? [] })),
+    tagFilters: appliedTagFilters(location).slice(0, 16).map(filter => ({ tagId: filter.tagId, operator: filter.operator ?? "exists", valueIds: filter.valueIds ?? [] })),
     favoritesOnly: location.favoritesOnly === true,
     sort: location.sort ?? "name",
     publicationState: location.publicationState ?? null
@@ -190,7 +190,6 @@ export function applyListStateChange(location: WorkflowDefinitionBrowseLocation,
   if ("tagFilters" in value) {
     if (!Array.isArray(value.tagFilters)) return null;
     next.tagFilters = value.tagFilters.map(filter => ({ tagId: filter.tagId, operator: filter.operator ?? "exists", valueIds: filter.valueIds ?? [] })) as WorkflowDefinitionBrowseLocation["tagFilters"];
-    next.invalidTagFilters = undefined;
   }
   if ("columns" in value) { if (!Array.isArray(value.columns) || !value.columns.length) return null; next.columns = [...value.columns]; }
   return next;

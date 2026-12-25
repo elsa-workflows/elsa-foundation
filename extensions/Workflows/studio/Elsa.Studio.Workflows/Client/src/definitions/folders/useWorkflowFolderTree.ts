@@ -16,7 +16,6 @@ export interface WorkflowFolderTreeLoadOptions {
 
 interface UseWorkflowFolderTreeOptions {
   context: StudioEndpointContext;
-  unavailableMessage?: string;
   onPageLoaded?(items: WorkflowFolder[], parentId?: string): Promise<void> | void;
 }
 
@@ -27,7 +26,7 @@ interface UseWorkflowFolderTreeOptions {
  * their older request and reload every page already displayed for that key, so
  * a late response can never replace newer tree state.
  */
-export function useWorkflowFolderTree({ context, unavailableMessage, onPageLoaded }: UseWorkflowFolderTreeOptions) {
+export function useWorkflowFolderTree({ context, onPageLoaded }: UseWorkflowFolderTreeOptions) {
   const [roots, setRoots] = useState<WorkflowFolder[]>([]);
   const [children, setChildren] = useState<Map<string, WorkflowFolder[]>>(() => new Map());
   const [continuations, setContinuations] = useState<Map<string, string | null>>(() => new Map());
@@ -134,12 +133,6 @@ export function useWorkflowFolderTree({ context, unavailableMessage, onPageLoade
       for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
         const page = await listWorkflowFolders(context, { parentId, continuationToken: nextToken });
         if (!isCurrent()) return false;
-        if (!page) {
-          if (unavailableMessage) {
-            setLoadFailures(current => new Map(current).set(key, unavailableMessage));
-          }
-          return false;
-        }
         items.push(...page.items);
         nextContinuationToken = page.nextContinuationToken;
         loadedPages += 1;
@@ -179,7 +172,7 @@ export function useWorkflowFolderTree({ context, unavailableMessage, onPageLoade
         });
       }
     }
-  }, [context, onPageLoaded, unavailableMessage]);
+  }, [context, onPageLoaded]);
 
   return { roots, children, continuations, loadedKeys, loadingKeys, loadFailures, loadPage, invalidatePages };
 }
