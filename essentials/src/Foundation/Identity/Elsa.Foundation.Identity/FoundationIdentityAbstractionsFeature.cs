@@ -1,8 +1,11 @@
 using CShells.AspNetCore.Features;
 using CShells.Features;
+using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -18,6 +21,10 @@ namespace Elsa.Foundation.Identity;
 )]
 public class FoundationIdentityAbstractionsFeature : IShellFeature, IMiddlewareShellFeature
 {
+    // Raw sections, because the binder of the shell drops what it cannot read. AuthorizationPolicySettings.Read refuses that.
+    [ManifestSetting(DisplayName = "Authorization policies", Description = "Named policies for HTTP endpoints. Each has a Name and the Roles or Claims that a caller needs. The host does not start with a policy that requires nothing.", Category = "Security")]
+    public List<IConfigurationSection> AuthorizationPolicies { get; set; } = [];
+
     public virtual void ConfigureServices(IServiceCollection services)
     {
         services.AddFoundationIdentityAbstractions();
@@ -27,7 +34,20 @@ public class FoundationIdentityAbstractionsFeature : IShellFeature, IMiddlewareS
         // asserts on — without these the shell fails to compose its pipeline and answers 503 to everything.
         // Both use TryAdd semantics, so a provider feature that also calls them is unaffected.
         services.AddAuthentication();
-        services.AddAuthorization();
+        services.AddAuthorization(AddConfiguredPolicies());
+    }
+
+    // Checked here and not when the options are first used, so the shell does not start with a mistake.
+    private Action<AuthorizationOptions> AddConfiguredPolicies()
+    {
+        var policies = AuthorizationPolicies.Select(AuthorizationPolicySettings.Read).ToList();
+        var duplicate = policies.GroupBy(policy => policy.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1);
+        if (duplicate is not null) throw new InvalidOperationException($"Authorization policy '{duplicate.Key}' is in the settings more than once.");
+
+        return options =>
+        {
+            foreach (var policy in policies) options.AddPolicy(policy.Name, policy.Build);
+        };
     }
 
     /// <summary>Only middleware contributor in the shell today, so the value is not ordered against anything.</summary>

@@ -42,7 +42,31 @@ These answers are for callers with a token. Where the host signs callers in with
 
 Send the token in the `Authorization` header. Elsa leaves that header out of the request that the workflow receives and the run history shows. It does not do that for a token in the query string.
 
-## Policies of your own host
+## Policies in the settings of the host
+
+A host such as the Essentials image takes named policies from its settings. Put them in `shells.json`, at the `FoundationIdentityAbstractions` feature:
+
+```json
+"FoundationIdentityAbstractions": {
+  "AuthorizationPolicies": [
+    {
+      "Name": "order-clerks",
+      "Roles": ["clerk", "manager"],
+      "Claims": [{ "Type": "department", "Values": ["sales"] }]
+    }
+  ]
+}
+```
+
+Set **Policy** to `order-clerks`. It permits a signed-in caller that has at least one of the roles and all of the claims. A claim matches when it has one of the listed values. Leave out `Roles` or `Claims` when you don't need them.
+
+- **Where roles come from.** `Roles` compares the roles in the token of your identity provider, from its `role` or `roles` claim. The token of a user that Elsa manages itself does not contain role names. Use `Elsa.Permission:<permission>` for those users.
+- **Names of claims.** ASP.NET Core renames some claims of an identity provider's token. For example, `scp` becomes `http://schemas.microsoft.com/identity/claims/scope`. Values must be equal, so a claim that holds several scopes in one text matches only that whole text.
+- **Mistakes.** The host does not become ready, and serves no endpoint, when a policy has no name, requires nothing, or contains a setting that Elsa does not know or cannot read, such as `"Roles": "clerk"` in place of a list. Its log names the setting.
+- **Environment variables.** They replace single entries of a list, not the whole list. An override of `Roles__0` keeps the second role in the file.
+- **Clusters.** Give every host of a cluster the same policies.
+
+## Policies in the code of your own host
 
 A host with its own `Program.cs` adds policies as in any ASP.NET Core application:
 
