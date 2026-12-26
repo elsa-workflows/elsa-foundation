@@ -98,6 +98,7 @@ CAPTURES = {
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
     'choose memory-only storage': ['reference', 'memory-only-variable', 'memory-only-output', 'memory-only-run-output', 'memory-only-run-variable'],
     'choose an activation strategy and see a refused run': ['reference', 'activation-correlated-singleton', 'activation-singleton-reopened', 'activation-second-run-refused'],
+    'restore and delete workflow versions': ['reference', 'versions-old-version', 'versions-draft-has-changes', 'versions-restored', 'versions-delete-question', 'versions-still-in-use'],
     'Home counts workflow runs': ['reference', 'home-run-health', 'home-run-health-failures', 'home-run-health-buckets'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
