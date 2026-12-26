@@ -257,7 +257,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const captureNotificationGuard = useNotificationGuard(context);
   const historyIdentity = useRef(initialVersion ? `version:${initialVersion.versionId}` : initialDraft.draftId).current;
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
-  useStudioWorkspaceTitle(definitionLabel, isActiveDraft(draft.status) ? "Draft" : "Published");
+  useStudioWorkspaceTitle(definitionLabel, draftStatusLabel(draft.status));
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [saveFailure, setSaveFailure] = useState<WorkflowEditorError | null>(null);
   const [conflictRevision, setConflictRevision] = useState<number | null>(null);
@@ -1080,7 +1080,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       subject="activity"
       breadcrumbs={<StudioShellBreadcrumbs items={[home]} current={draftHeaderTitle(definitionDisplayName, draft)}
         renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => { void leave(() => onBack(true)); }}>{item.label}</StudioLink>} />}
-      status={<StatusChip tone="neutral">{draftIsActive ? "Draft" : "Published"}</StatusChip>}
+      status={<StatusChip tone="neutral">{draftStatusLabel(draft.status)}</StatusChip>}
       live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : "Not published" : publishedVersion ? `Version ${publishedVersion}` : undefined}
       save={save}
       history={documentEditable ? { canUndo: canStepBack && history.canUndo, canRedo: canStepBack && history.canRedo, onUndo: history.undo, onRedo: history.redo } : undefined}
@@ -1202,6 +1202,10 @@ function editableSignature(draft: ActivityDefinitionDraftView) {
 
 function isActiveDraft(status: string) {
   return status.toLowerCase() === "active";
+}
+
+function draftStatusLabel(status: string) {
+  return isActiveDraft(status) ? "Draft" : status.toLowerCase() === "discarded" ? "Discarded draft" : "Published";
 }
 
 function generatedDraftLabel(draft: Pick<ActivityDefinitionDraftView, "draftId">) {
