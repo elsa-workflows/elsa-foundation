@@ -243,10 +243,10 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
         if (reloadable)
         {
             // Use the same reloadable Workbench composition as the configuration-attestation tests.
-            // An active Actor runtime owns host-lifetime resources and refuses shell replacement.
+            // An active engine runtime owns host-lifetime resources and refuses shell replacement.
             foreach (var feature in new[]
             {
-                "ActorDecisionsWorkflows", "ActorHttpConnections", "ActivitiesHttp", "WorkflowDashboardQueries",
+                "DecisionsWorkflows", "HttpConnections", "ActivitiesHttp", "WorkflowDashboardQueries",
                 "UserTasksRuntime", "WorkflowsRuntimeHosting", "WorkflowsRuntimeApi", "WorkflowsRuntimeUserTasksApi"
             })
                 settings[$"CShells:Shells:default:Features:{feature}"] = "false";

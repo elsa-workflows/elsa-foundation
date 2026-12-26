@@ -198,12 +198,11 @@ test("reader permissions preserve browsing and private views while withholding m
   await expect(page.getByRole("button", { name: "Add tag condition" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage tags", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New folder" })).toHaveCount(0);
-  await openMenu(page, "Collect overdue payment", "Edit tags");
-  const dialog = page.getByRole("dialog", { name: "Tags for Collect overdue payment" });
-  await expect(dialog.getByRole("combobox", { name: "Tags", exact: true })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Save tags", exact: true })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Move to folder", exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await menuButton(page, "Collect overdue payment").click();
+  await expect(page.getByRole("menuitem", { name: "Add to favorites", exact: true })).toBeVisible();
+  for (const change of ["Move to folder", "Edit tags"])
+    await expect(page.getByRole("menuitem", { name: change, exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Save view", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: /^Share with everyone in this tenant/ })).toBeDisabled();
 });

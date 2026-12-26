@@ -1,7 +1,7 @@
 # Releasing Elsa 4.0
 
 The order of the 4.0.0 release, tracked in [#2085](https://github.com/elsa-workflows/elsa-foundation/issues/2085). The
-rules behind it are GA-001 to GA-006 in [spec 150](../../specs/150-package-version-computation/spec.md). Only the owner
+rules behind it are GA-001 to GA-006 in [spec 150](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md). Only the owner
 publishes, tags or approves a candidate. The product is `4.0.0`; its packages keep their own numbers, such as `4.0.32`.
 
 ## Preview for customers

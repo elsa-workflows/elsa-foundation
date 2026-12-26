@@ -66,6 +66,13 @@ import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from
 type PreparationPhase = "saving" | "validating" | "ready" | "failed";
 type DispatchPhase = "idle" | "dispatching" | "reconciling" | "tracking" | "cancelling";
 
+/** One start as it is sent. Sending it again with the same key never starts a second run. */
+interface TestRunStart {
+  idempotencyKey: string;
+  revision: number;
+  inputs: ReturnType<typeof parseActivityTestRunInputs>["inputs"];
+}
+
 export interface PreparedActivityTestRunRevision {
   revision: number;
   validation: ActivityDraftValidationView;
@@ -110,7 +117,8 @@ export function ActivityDefinitionTestRunDialog({
   const [failedEditorKeys, setFailedEditorKeys] = useState<Set<string>>(() => new Set());
   const [currentRun, setCurrentRun] = useState<ActivityDraftTestRunView | null>(null);
   const [evidenceHistory, setEvidenceHistory] = useState<ActivityDraftTestRunView[]>([]);
-  const [reconcileKey, setReconcileKey] = useState<string | null>(null);
+  /** A start without a receipt yet. `failedOnServer`: the server did answer, with a failure, so sending it again won't help. */
+  const [unansweredStart, setUnansweredStart] = useState<(TestRunStart & { failedOnServer: boolean }) | null>(null);
   const [reconciledAfterAcceptance, setReconciledAfterAcceptance] = useState(false);
   const [operationError, setOperationError] = useState("");
   const blocksClose = dispatchPhase === "dispatching" ||
@@ -185,24 +193,65 @@ export function ActivityDefinitionTestRunDialog({
     });
   }, []);
 
+  const send = useCallback(async ({ idempotencyKey, revision, inputs }: TestRunStart) => {
+    try {
+      const view = sourceVersion
+        ? await startActivityVersionTestRun(context, sourceVersion.versionId, { idempotencyKey, inputs })
+        : await startActivityDraftTestRun(context, draft.draftId, { expectedRevision: revision, idempotencyKey, inputs });
+      setUnansweredStart(null);
+      setOperationError("");
+      recordRun(view);
+    } catch (error) {
+      // Nothing was sent, so there is no receipt to look up.
+      if (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError) {
+        setUnansweredStart(null);
+        setDispatchPhase("idle");
+        setOperationError(sourceVersion
+          ? "Published-version Test Run is no longer available on this server. Restart Workbench with the current Foundation build and reload Studio. No Runtime execution was started."
+          : "This server cannot run a draft. Publish the activity and test the published version instead. No Runtime execution was started.");
+        return;
+      }
+      if (error instanceof StudioHttpError && error.status < 500) {
+        setUnansweredStart(null);
+        setDispatchPhase("idle");
+        setOperationError(dispatchRejectionDescription(error.status, Boolean(sourceVersion)));
+        observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "dispatch-rejected" });
+        return;
+      }
+      setDispatchPhase("reconciling");
+      // A new object, so a start that got lost once more is looked up once more.
+      setUnansweredStart({ idempotencyKey, inputs, revision, failedOnServer: error instanceof StudioHttpError });
+      setOperationError("The dispatch response was ambiguous. Studio is reconciling the durable receipt with the same idempotency key; it will not create a duplicate run.");
+      observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "reconciling" });
+    }
+  }, [context, draft.draftId, recordRun, sourceVersion]);
+
   useEffect(() => {
-    if (!reconcileKey) return;
+    if (!unansweredStart) return;
     let active = true;
     const reconcile = async () => {
       try {
         const view = sourceVersion
-          ? await getActivityVersionTestRunByIdempotencyKey(context, sourceVersion.versionId, reconcileKey)
-          : await getActivityDraftTestRunByIdempotencyKey(context, draft.draftId, reconcileKey);
+          ? await getActivityVersionTestRunByIdempotencyKey(context, sourceVersion.versionId, unansweredStart.idempotencyKey)
+          : await getActivityDraftTestRunByIdempotencyKey(context, draft.draftId, unansweredStart.idempotencyKey);
         if (!active) return;
-        setReconcileKey(null);
+        setUnansweredStart(null);
         setOperationError("");
         recordRun(view);
       } catch (error) {
         if (!active) return;
-        if (!(error instanceof StudioHttpError) || error.status !== 404) {
-          setOperationError("Runtime acknowledgement remains unavailable. Studio is reconciling the durable receipt without dispatching again.");
+        // Waiting for a receipt that the server doesn't have would never end.
+        const noReceipt = error instanceof StudioHttpError && error.status === 404;
+        if (noReceipt && unansweredStart.failedOnServer) {
+          setUnansweredStart(null);
+          setDispatchPhase("idle");
+          setOperationError("The server failed to start this Test Run and has no record of it. Try again, or check the server log.");
+          return;
         }
-        pollTimerRef.current = window.setTimeout(() => void reconcile(), 900);
+        if (!noReceipt) {
+          setOperationError("Runtime acknowledgement remains unavailable. Studio is reconciling the durable receipt.");
+        }
+        pollTimerRef.current = window.setTimeout(() => void (noReceipt ? send(unansweredStart) : reconcile()), 900);
       }
     };
     void reconcile();
@@ -210,7 +259,7 @@ export function ActivityDefinitionTestRunDialog({
       active = false;
       if (pollTimerRef.current !== null) window.clearTimeout(pollTimerRef.current);
     };
-  }, [context, draft.draftId, reconcileKey, recordRun, sourceVersion]);
+  }, [context, draft.draftId, recordRun, send, sourceVersion, unansweredStart]);
 
   const stage = currentRun
     ? classifyActivityTestRun(currentRun, reconciledAfterAcceptance)
@@ -268,43 +317,15 @@ export function ActivityDefinitionTestRunDialog({
     setErrors(parsed.errors);
     if (Object.keys(parsed.errors).length > 0) return;
 
-    const idempotencyKey = `activity-test-run-${crypto.randomUUID()}`;
     setDispatchPhase("dispatching");
     setOperationError("");
     setReconciledAfterAcceptance(false);
     observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "dispatching" });
-    try {
-      const view = sourceVersion
-        ? await startActivityVersionTestRun(context, sourceVersion.versionId, {
-            idempotencyKey,
-            inputs: parsed.inputs
-          })
-        : await startActivityDraftTestRun(context, draft.draftId, {
-            expectedRevision: prepared.revision,
-            idempotencyKey,
-            inputs: parsed.inputs
-          });
-      recordRun(view);
-    } catch (error) {
-      // Nothing was sent, so there is no receipt to look up.
-      if (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError) {
-        setDispatchPhase("idle");
-        setOperationError(sourceVersion
-          ? "Published-version Test Run is no longer available on this server. Restart Workbench with the current Foundation build and reload Studio. No Runtime execution was started."
-          : "This server cannot run a draft. Publish the activity and test the published version instead. No Runtime execution was started.");
-        return;
-      }
-      if (error instanceof StudioHttpError && error.status < 500) {
-        setDispatchPhase("idle");
-        setOperationError(dispatchRejectionDescription(error.status, Boolean(sourceVersion)));
-        observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "dispatch-rejected" });
-        return;
-      }
-      setDispatchPhase("reconciling");
-      setReconcileKey(idempotencyKey);
-      setOperationError("The dispatch response was ambiguous. Studio is reconciling the durable receipt with the same idempotency key; it will not create a duplicate run.");
-      observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "reconciling" });
-    }
+    await send({
+      idempotencyKey: `activity-test-run-${crypto.randomUUID()}`,
+      revision: prepared.revision,
+      inputs: parsed.inputs
+    });
   };
 
   const cancel = async () => {

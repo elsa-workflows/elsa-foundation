@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Authorized authoring and execution of exactly published decisions in workflows.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+    <ProjectReference Include="../Core/Elsa.Decisions.Core.csproj" />
+    <ProjectReference Include="../Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../../../foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj" />
+    <ProjectReference Include="../../../Workflows/src/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
+    <ProjectReference Include="../../../Workflows/src/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -182,7 +182,7 @@ not automatic constitution violations.
 | Workflows publishing core — authority and projection contracts | [`modules/Workflows/src/Publishing/Core/EXTENSION_POINTS.md`](modules/Workflows/src/Publishing/Core/EXTENSION_POINTS.md) |
 | User Tasks (forms, work ownership, history and recovery) | [User Tasks](docs/user-tasks.md) |
 | Workflows runtime contracts (publication, execution, and storage boundaries) | [Runtime Core contracts](engine/src/Runtime/Core/Contracts/) |
-| Runtime History (Actor-backed reads and retained run activity evidence) | [Runtime API catalog](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |
+| Runtime History (engine reads and retained run activity evidence) | [Runtime API catalog](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |
 | Workflows runtime — HTTP endpoint behaviour | [`modules/Http/src/Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](modules/Http/src/Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md) |
 | Workflows runtime — engine host (publications on the engine: coordinator, trigger extractor, schedule actors, shell feature; in-process hosting's secret mask and connection admission) | [`engine/src/Serving/EXTENSION_POINTS.md`](engine/src/Serving/EXTENSION_POINTS.md) |
 | Workflows runtime — engine API (execution, test runs, executable inspection and retained run details) | [`modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md`](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |

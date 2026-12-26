@@ -343,5 +343,5 @@ The [qualification runners](../../tools/identity/ExternalAuthentication.Probe/RE
 provider, Keycloak, full studio/reference Workbench and separate-process native SQLite/PostgreSQL evidence.
 Managed and deployment-only backend modes share their configured Data Protection ring/application name and
 first-party signing key across nodes; the SQLite profile runs on one machine. See the
-[profile evidence](../../specs/1212-external-authentication/evidence.md) for historical modes and limits; the prepared split has no current-source qualification.
+[profile evidence](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/evidence.md) for historical modes and limits; the prepared split has no current-source qualification.
 Receipts for one configuration do not establish another deployment mode.

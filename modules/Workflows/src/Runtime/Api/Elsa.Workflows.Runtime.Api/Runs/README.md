@@ -2,9 +2,9 @@
 
 Serves the workflow runtime API's Runs list, run summaries and activity timelines on an engine shell.
 
-- `WorkflowsRuntimeApi` serves the Actor routes with the shared Runtime HTTP package.
-- The host registers `EngineRuns` with the selected Actor store and tenant. An ordinary Runs list
-  shows that tenant's Actor runs, filtered by definition, status, date and run kind. The shared Runtime
+- `WorkflowsRuntimeApi` serves the engine routes with the shared Runtime HTTP package.
+- The host registers `EngineRuns` with the selected engine store and tenant. An ordinary Runs list
+  shows that tenant's engine runs, filtered by definition, status, date and run kind. The shared Runtime
   HTTP projection applies paging and per-run authorization.
 - Each run maps to a `WorkflowExecutionState`. Its actor reference is the execution id. The executable it pins comes
   from the shell's executable store, by the workflow the run executes (an artifact on a publishing host); an artifact
@@ -14,9 +14,9 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   and its end is the actor's end. Its correlation ID and instance name are the `correlationId` and `instanceName`
   labels a Correlate or Set Name left on the instance. The summary carries no activity, incident or incident health
   counts: they are null, and Studio shows them as not reported. Clients can load the activity timeline separately.
-- Run details authorize structure and sensitive values for the exact committed Actor run. The retained
-  API admits an isolated Test Run only through its matching scope and Actor binding. Balanced runs
-  report boundary-level inspection because one Actor turn can commit several activities.
+- Run details authorize structure and sensitive values for the exact committed engine run. The retained
+  API admits an isolated Test Run only through its matching scope and engine binding. Balanced runs
+  report boundary-level inspection because one turn can commit several activities.
 - Run details list each workflow variable's current value (`variables`, spec 1266): the value the run's last commit
   holds, read from the committed Native state through the foundation's optional `IActorCommittedStateReads`, while the
   run runs, is suspended or has ended. A reader without the sensitive-inspect permission sees each variable redacted, as
@@ -65,7 +65,7 @@ Every other method can be repeated without harm and gets one.
 
 ## Read boundaries
 
-A Runs list request reads the tenant's Actor runs, restricted to a definition when the request names one, before projecting the API page.
+A Runs list request reads the tenant's engine runs, restricted to a definition when the request names one, before projecting the API page.
 Activity browse replays the requested run's journal through the committed
 revision captured by its first read and fixes that revision across cursors. Point inspection keeps only the requested frame
 and can stop when that frame reaches a terminal status. Both confirm the exact run still exists before returning.
@@ -79,7 +79,7 @@ looked up: a named id inside a longer one that has no name is not named.
 The engine run details defer activities. Workbench retains named JSON results at the terminal
 workflow history checkpoint, up to the checkpoint byte and JSON depth limits. Final results are available even when
 the workflow records no step values. The run details authorize inspection before reading values. Structure-only
-callers see redacted output names. Retirement removes the result with its history. Actor headers and journal reads carry
+callers see redacted output names. Retirement removes the result with its history. Engine headers and journal reads carry
 no output values.
 
 The shipped store uses [`StoreFormat.Shipped`](../../../../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.Versions.cs).

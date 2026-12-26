@@ -61,6 +61,6 @@ internal sealed class HttpConnectionApplicator(
         }
 
         await _connection.ApplyAsync(request, connection.Name, connection.Type ?? ConnectionTypeNames.Http,
-            partitionAccessor.Current.Value, secretMask, invocationId, actorJob: false, cancellationToken);
+            partitionAccessor.Current.Value, secretMask, invocationId, backgroundJob: false, cancellationToken);
     }
 }

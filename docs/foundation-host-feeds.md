@@ -22,10 +22,12 @@ activated through module management.
 ### Foundation source host workflow runtime
 
 The default source shell serves Native and Flowchart on the workflow engine. Its SQLite database path
-defaults to `elsa-engine.db` and resolves against the process working directory. The
-`CShells__Shells__default__Features__WorkflowsRuntimeHosting__` settings select the provider,
+defaults to `elsa-kernel.db` and resolves against the process working directory. The
+`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__` settings select the provider,
 database and tenant. To use PostgreSQL, set `Provider` to `PostgreSQL`, clear `SqlitePath`, and
 provide `PostgresConnectionString`. The shell's EF control-plane connection remains separately configured.
+The host loads published packages, so these are the names from before the
+[package renames](reference/package-renames.md); they change when its package pins move.
 
 For a shell that enables Runtime artifact persistence, supply the recovery continuation signing key in operator
 configuration. The default shell's environment key is

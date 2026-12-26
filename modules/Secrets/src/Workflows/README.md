@@ -4,12 +4,12 @@ In the classic workflow runtime, the Secrets adapter resolves an activity input 
 `Secret` reference through the Secrets module's `ISecretValueResolver`, each time the activity is activated, for the
 tenant the runtime hands over: the execution partition read at activation. On the background drain path that is the
 host's persistence scope, so the two-tenant scenario is proven with one host per tenant over one secret store; a drain
-whose dispatch options carry ambient services was not verified for several tenants (research R2). The design is [spec 188](../../../../specs/188-workflow-secret-safety/), research R1, R2
-and R4, and [the resolution contract](../../../../specs/188-workflow-secret-safety/contracts/runtime-secret-resolution.md).
+whose dispatch options carry ambient services was not verified for several tenants (research R2). The design is [spec 188](https://github.com/elsa-workflows/elsa-foundation/tree/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety), research R1, R2
+and R4, and [the resolution contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety/contracts/runtime-secret-resolution.md).
 
 ## What it registers
 
-`ActorSecretsWorkflows` depends on `Secrets` and `ActivitiesRuntimeHosting`. Stock Workbench
+`SecretsWorkflows` depends on `Secrets` and `ActivitiesRuntimeHosting`. Stock Workbench
 and its Compose reference shell select this bridge. Its `AddSecretsWorkflows` registration adds
 `SecretValueRuntimeResolver` as the scoped `IRuntimeSecretResolver`.
 
@@ -20,7 +20,7 @@ registers none. `AddSecretsWorkflows` refuses to register beside another one, as
 `IRuntimeSecretResolver` is already registered it throws an `InvalidOperationException` naming both. Calling it again
 where it already registered the bridge adds nothing. A resolver registered after the bridge is not seen by that
 registration; the activities runtime's startup check refuses it instead: shell activation fails with
-`MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `ActorSecretsWorkflows`.
+`MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `SecretsWorkflows`.
 
 In a classic shell without a resolver, a secret-bound activity waits with an activation-failure incident
 (`MissingSecretResolver`) until the resolver is composed.

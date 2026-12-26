@@ -116,9 +116,9 @@ internal sealed partial class Burst
     /// <summary>The variables visible to a frame, by name, innermost first: what a host expression reads as <c>variables</c>.</summary>
     internal VisibleValues VisibleVariables(Frame? frame) => new([.. VisibleSources(frame)], (name, value) => NoteRead(frame, Locate(frame, name).Location, value));
 
-    internal VisibleValues VisibleInScope(Frame owner, string lexicalScope, bool closed) =>
-        new([.. LexicalValues(owner.Id, lexicalScope, new(StringComparer.Ordinal)), .. closed ? Enumerable.Empty<IReadOnlyDictionary<string, JsonNode?>>() : VisibleSources(owner)],
-            (name, value) => NoteRead(owner, LocateInScope(owner, lexicalScope, name, closed), value));
+    internal VisibleValues VisibleInScope(Frame owner, string lexicalScope) =>
+        new([.. LexicalEntries(owner.Id, lexicalScope, new(StringComparer.Ordinal)).Select(entry => entry.Values)],
+            (name, value) => NoteRead(owner, LocateInScope(owner, lexicalScope, name), value));
 
     private IEnumerable<IReadOnlyDictionary<string, JsonNode?>> VisibleSources(Frame? frame)
     {

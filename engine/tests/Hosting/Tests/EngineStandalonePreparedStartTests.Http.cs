@@ -225,7 +225,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                         var progress = Progress(saved);
                         Assert.Equal(RuntimeRecipientPhase.Pending, progress.Phase);
                         Assert.Equal(RuntimeRecipientRecoveryState.BlockedCapability, progress.RecoveryState);
-                        Assert.Equal("actor-http-wait-authority-conflict", progress.LastFailureCode);
+                        Assert.Equal("http-wait-authority-conflict", progress.LastFailureCode);
                         Assert.Null(progress.Seal);
                         return saved;
                     }

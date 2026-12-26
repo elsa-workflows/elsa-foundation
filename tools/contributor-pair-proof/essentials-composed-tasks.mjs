@@ -411,7 +411,7 @@ try {
   await writeDiagnostics();
 
   let events;
-  await checkStudio("history", "verify the Actor journal completions for the same run", async () => {
+  await checkStudio("history", "verify the engine journal completions for the same run", async () => {
     assert.equal(historyReadStatus, "matched");
     assert.equal(history.coverage.policyId, "engine-activity-journal-v1");
     assert.equal(history.scopeComplete, true);
@@ -434,7 +434,7 @@ try {
     await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
     const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
     const rows = timeline.getByRole("list", { name: "Run history events", exact: true });
-    // The pinned Actor history advertises list and live reads. Its UI evidence is the
+    // The pinned engine history advertises list and live reads. Its UI evidence is the
     // exact journal row, whose commit authority is established by the filtered read above.
     for (const [index, event] of events.entries()) {
       stage = `verify the ${event.activity} completion row in Studio`;

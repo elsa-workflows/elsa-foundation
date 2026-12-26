@@ -479,7 +479,7 @@ public sealed class EfCoreDependencyGuardTests
     }
 
     [Fact]
-    public void Every_admitted_built_in_actor_foundation_project_resolves_only_its_reviewed_EF_closure()
+    public void Every_admitted_engine_project_resolves_only_its_reviewed_EF_closure()
     {
         var offenders = DriftFromReviewedClosures(BuiltInEngineEfClosures);
 
