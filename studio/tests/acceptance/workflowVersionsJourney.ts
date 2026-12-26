@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { attachActivityDataJson } from "./activityDataJourneySupport";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
 import { editorViews, expectSaved } from "../workflowEditor";
@@ -43,7 +44,9 @@ export async function workflowVersionsJourney(page: Page, info: TestInfo, captur
   await change("00:20:00");
   const second = await saveVersion();
   const { artifactId, sourceReferenceId } = await publish(second.id);
-  const { workflowExecutionId: waiting } = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${artifactId}/execute`, "POST", { sourceReferenceId });
+  const { workflowExecutionId: waiting } = await executeWorkflow<{ workflowExecutionId: string }>(
+    (path, data) => page.request.fetch(base + path, { method: "POST", data, timeout: 30_000 }),
+    `/runtime/workflows/executables/${artifactId}/execute`, { sourceReferenceId });
   runs.push(waiting);
   await expect.poll(() => runStatus(path => page.request.fetch(base + path), waiting), { timeout: 30_000 }).toBe("Running");
   await change("00:30:00");
