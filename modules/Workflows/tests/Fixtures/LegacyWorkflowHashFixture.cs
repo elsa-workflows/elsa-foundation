@@ -47,7 +47,7 @@ internal static class LegacyWorkflowHashFixture
                 identity.DefinitionVersionId, identity.ArtifactVersion, hash);
         }
         return new WorkflowExecutable(identity, root, original.CreatedAt, original.CompatibilityMetadata,
-            original.InputContract, original.Dependencies, original.RuntimeRequirements, original.StorageDriverRequirements,
-            original.IncidentStrategy, original.PersistenceMode, original.WorkflowVariables);
+            original.IncidentStrategy, original.InputContract, original.Dependencies, original.RuntimeRequirements,
+            original.StorageDriverRequirements, original.PersistenceMode, original.WorkflowVariables);
     }
 }

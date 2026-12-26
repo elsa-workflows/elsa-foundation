@@ -88,8 +88,8 @@ public sealed partial class EngineStandalonePreparedStartTests
         static WorkflowExecutable Waiting(string definition)
         {
             var model = ExecutableOf(definition, definition, Wait("wait", FinishEvent));
-            return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata,
-                new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
+            return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.IncidentStrategy,
+                new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies);
         }
 
         static RuntimeRecipientProgress ProgressOf(RuntimePostCommitOutboxItem item, string definition)

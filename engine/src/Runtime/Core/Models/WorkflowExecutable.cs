@@ -13,99 +13,20 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// </summary>
 public sealed class WorkflowExecutable
 {
-    public WorkflowExecutable(
-        WorkflowExecutableIdentity identity,
-        ExecutableNode rootActivity,
-        DateTimeOffset createdAt,
-        IReadOnlyDictionary<string, string> compatibilityMetadata,
-        IncidentStrategyReference incidentStrategy)
-        : this(
-            identity,
-            rootActivity,
-            createdAt,
-            compatibilityMetadata,
-            inputContract: null,
-            dependencies: null,
-            runtimeRequirements: null,
-            storageDriverRequirements: null,
-            incidentStrategy)
-    {
-    }
-
-    public WorkflowExecutable(
-        WorkflowExecutableIdentity identity,
-        ExecutableNode rootActivity,
-        DateTimeOffset createdAt,
-        IReadOnlyDictionary<string, string> compatibilityMetadata,
-        IncidentStrategyReference incidentStrategy,
-        IReadOnlyCollection<RuntimeRequirement>? runtimeRequirements = null,
-        IReadOnlyCollection<RuntimeStorageDriverRequirement>? storageDriverRequirements = null)
-        : this(
-            identity,
-            rootActivity,
-            createdAt,
-            compatibilityMetadata,
-            inputContract: null,
-            dependencies: null,
-            runtimeRequirements,
-            storageDriverRequirements,
-            incidentStrategy)
-    {
-    }
-
-    public WorkflowExecutable(
-        WorkflowExecutableIdentity identity,
-        ExecutableNode rootActivity,
-        DateTimeOffset createdAt,
-        IReadOnlyDictionary<string, string> compatibilityMetadata,
-        WorkflowExecutableInputContract? inputContract,
-        IReadOnlyCollection<WorkflowExecutableDependency>? dependencies,
-        IncidentStrategyReference incidentStrategy)
-        : this(
-            identity,
-            rootActivity,
-            createdAt,
-            compatibilityMetadata,
-            inputContract,
-            dependencies,
-            runtimeRequirements: null,
-            storageDriverRequirements: null,
-            incidentStrategy)
-    {
-    }
-
-    public WorkflowExecutable(
-        WorkflowExecutableIdentity identity,
-        ExecutableNode rootActivity,
-        DateTimeOffset createdAt,
-        IReadOnlyDictionary<string, string> compatibilityMetadata,
-        WorkflowExecutableInputContract? inputContract,
-        IReadOnlyCollection<WorkflowExecutableDependency>? dependencies,
-        IReadOnlyCollection<RuntimeRequirement>? runtimeRequirements,
-        IReadOnlyCollection<RuntimeStorageDriverRequirement>? storageDriverRequirements,
-        IncidentStrategyReference incidentStrategy,
-        PersistenceMode? persistenceMode = null,
-        IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables = null)
-        : this(identity, rootActivity, createdAt, compatibilityMetadata, inputContract,
-            dependencies, runtimeRequirements, storageDriverRequirements, incidentStrategy, persistenceMode,
-            workflowVariables, valuePolicies: null)
-    {
-    }
-
     [JsonConstructor]
     public WorkflowExecutable(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
         DateTimeOffset createdAt,
         IReadOnlyDictionary<string, string> compatibilityMetadata,
-        WorkflowExecutableInputContract? inputContract,
-        IReadOnlyCollection<WorkflowExecutableDependency>? dependencies,
-        IReadOnlyCollection<RuntimeRequirement>? runtimeRequirements,
-        IReadOnlyCollection<RuntimeStorageDriverRequirement>? storageDriverRequirements,
         IncidentStrategyReference incidentStrategy,
-        PersistenceMode? persistenceMode,
-        IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
-        WorkflowValuePolicies? valuePolicies,
+        WorkflowExecutableInputContract? inputContract = null,
+        IReadOnlyCollection<WorkflowExecutableDependency>? dependencies = null,
+        IReadOnlyCollection<RuntimeRequirement>? runtimeRequirements = null,
+        IReadOnlyCollection<RuntimeStorageDriverRequirement>? storageDriverRequirements = null,
+        PersistenceMode? persistenceMode = null,
+        IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables = null,
+        WorkflowValuePolicies? valuePolicies = null,
         IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
         ValueRecordingPolicy? valueRecording = null,
         string? activationStrategy = null)

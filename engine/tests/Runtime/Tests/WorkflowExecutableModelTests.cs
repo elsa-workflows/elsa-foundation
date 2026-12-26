@@ -205,9 +205,9 @@ public sealed class WorkflowExecutableModelTests
                 root,
                 DateTimeOffset.UnixEpoch,
                 new Dictionary<string, string>(),
+                IncidentStrategyBuiltIns.FaultReference,
                 inputContract,
-                dependencies,
-                IncidentStrategyBuiltIns.FaultReference);
+                dependencies);
     }
 
     private static WorkflowExecutable NewExecutable(ExecutableNode root) =>

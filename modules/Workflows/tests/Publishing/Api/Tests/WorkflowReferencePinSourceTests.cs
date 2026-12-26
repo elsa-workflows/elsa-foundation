@@ -150,7 +150,7 @@ public sealed class WorkflowReferencePinSourceTests
     {
         var executable = new WorkflowExecutable(new WorkflowExecutableIdentity(artifact, definition, "child-version", "1.0.0", "sha256:" + artifact),
             Node("child-root", "Test.Root", []), Now, new Dictionary<string, string>(),
-            new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []), [], IncidentStrategyBuiltIns.FaultReference);
+            IncidentStrategyBuiltIns.FaultReference, new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []), []);
         await _executables.SaveAsync(executable);
         return executable.Identity;
     }

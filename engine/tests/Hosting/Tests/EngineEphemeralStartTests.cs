@@ -176,8 +176,8 @@ public sealed class EngineEphemeralStartTests
             [Node("start", Types.HttpEndpoint, [Literal("Path", "ephemeral"), Literal("SupportedMethods", new[] { "POST" }),
                 Literal("CanStartWorkflow", true, "Boolean")]),
             SetOutput("output", "copy", Result("value", "start", "ParsedContent")), .. steps]));
-        return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, mode, model.WorkflowVariables);
+        return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.IncidentStrategy,
+            model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, mode, model.WorkflowVariables);
     }
 
     private sealed class Host : IAsyncDisposable

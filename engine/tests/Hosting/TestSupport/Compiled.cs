@@ -54,40 +54,34 @@ public static partial class Compiled
 
     /// <summary>The same executable with the UndefinedAsNull policy (spec 1232) set.</summary>
     public static WorkflowExecutable WithUndefinedAsNull(WorkflowExecutable model, bool undefinedAsNull) =>
-        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
-            model.WorkflowVariables, new WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
+        WithValuePolicies(model, new(UndefinedAsNull: undefinedAsNull));
 
     /// <summary>The same executable with other value policies (spec 1232) pinned.</summary>
     public static WorkflowExecutable WithValuePolicies(WorkflowExecutable model, WorkflowValuePolicies policies) =>
-        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
-            model.WorkflowVariables, policies);
+        Copy(model, policies: policies);
 
     /// <summary>The same executable with another incident strategy pinned (#6727).</summary>
     public static WorkflowExecutable WithIncidentStrategy(WorkflowExecutable model, IncidentStrategyReference strategy) =>
-        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
-            model.WorkflowVariables, model.ValuePolicies);
+        Copy(model, incidents: strategy);
 
     /// <summary>The same executable, declaring these workflow inputs.</summary>
     public static WorkflowExecutable WithInputs(WorkflowExecutable model, params WorkflowDeclaredInput[] inputs) =>
-        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata,
-            new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, inputs),
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
-            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording);
+        Copy(model, inputs: new(WorkflowExecutableInputContract.CurrentVersion, inputs));
 
     /// <summary>The same executable, published with the choice to record its values.</summary>
     public static WorkflowExecutable WithValueRecording(WorkflowExecutable model, int? retentionDays = null) =>
-        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
-            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, new ValueRecordingPolicy(retentionDays));
+        Copy(model, recording: new(retentionDays));
 
     /// <summary>The same executable, published with an activation strategy.</summary>
     public static WorkflowExecutable WithActivationStrategy(WorkflowExecutable model, string strategy, PersistenceMode? mode = null) =>
-        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
-            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, mode ?? model.PersistenceMode,
-            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording, strategy);
+        Copy(model, activation: strategy, mode: mode);
+
+    private static WorkflowExecutable Copy(WorkflowExecutable model, IncidentStrategyReference? incidents = null, WorkflowExecutableInputContract? inputs = null,
+        PersistenceMode? mode = null, WorkflowValuePolicies? policies = null, ValueRecordingPolicy? recording = null, string? activation = null) =>
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, incidents ?? model.IncidentStrategy,
+            inputs ?? model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements,
+            mode ?? model.PersistenceMode, model.WorkflowVariables, policies ?? model.ValuePolicies, model.OutputStorageDrivers,
+            recording ?? model.ValueRecording, activation ?? model.ActivationStrategy);
 
     public static Elsa.Workflows.Engine.Model.Workflow MapShipped(WorkflowExecutable executable, EngineHostCapabilities? capabilities = null,
         params Elsa.Activities.ActivityRegistration[] additional) =>
@@ -97,7 +91,6 @@ public static partial class Compiled
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
             DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
-            inputContract: null, dependencies: null, runtimeRequirements: null, storageDriverRequirements: null,
             new IncidentStrategyReference("Fault", "1"), workflowVariables: variables);
 
     public static RuntimeVariableDeclaration Variable(string key, string name, object? initial = null, string alias = "Object") =>
