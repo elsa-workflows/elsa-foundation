@@ -1171,9 +1171,9 @@ describe("Choose data with member capability", () => {
   });
 
   it.each([
-    ["a member", () => dataOption("customerId")!],
-    ["the whole value", () => document.querySelector<HTMLButtonElement>(".wf-data-member-use")!]
-  ])("stores %s picked during a save, once the save is done", async (_name, control) => {
+    ["a member", "ActivityResultMember", () => dataOption("customerId")!],
+    ["the whole value", "ActivityResult", () => document.querySelector<HTMLButtonElement>(".wf-data-member-use")!]
+  ])("stores %s picked during a save, once the save is done", async (_name, type, control) => {
     const { dataHost } = nestedHost();
     const changes = vi.fn();
     const container = render({ dataHost, onChange: changes });
@@ -1190,6 +1190,7 @@ describe("Choose data with member capability", () => {
 
     flushSync(() => setHost(dataHost));
     await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+    expect(changes.mock.calls[0]![0].customerId.expression.type).toBe(type);
   });
 
   it("drops a chosen member when the author goes Back while a save lands", async () => {
@@ -1706,6 +1707,14 @@ describe("Expression insertion and member reads", () => {
     await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!.disabled).toBe(false));
     expect([...document.querySelectorAll("button")].some(candidate => candidate.textContent === "Open empty member")).toBe(true);
+
+    // A second Enter, before the answer to the first is in, opens nothing else.
+    enterMemberText("Member name", "address");
+    const input = document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!;
+    for (let press = 0; press < 2; press++)
+      flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await settle();
+    expect(requestSources.mock.calls.at(-1)![3]?.memberPath).toEqual(["a.b", "address"]);
   });
 
   it("with member reads off, lists whole outputs and variables without member navigation and inserts a whole object", async () => {

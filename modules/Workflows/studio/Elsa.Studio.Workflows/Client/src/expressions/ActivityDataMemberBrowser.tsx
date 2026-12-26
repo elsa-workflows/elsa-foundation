@@ -141,7 +141,9 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
     packet.source.id, packet.selection.path, labels) : null;
   // A host that splits member paths on '.' cannot name a dotted member; an empty name just leaves the button off (#6692).
   const literalRefused = plainMemberNames && literal.includes(".");
-  const literalPath = shown && (!plainMemberNames || isPlainMemberName(literal)) ? appendActivityDataMember(shown.path, literal) : null;
+  // Opening a member empties the field while the old view is still shown, so a second Enter would open the empty name there.
+  const literalPath = packet && packet.selection === selection && (!plainMemberNames || isPlainMemberName(literal))
+    ? appendActivityDataMember(packet.selection.path, literal) : null;
   // The chooser scrolls inside its popover; keep the reason in view next to the input it explains.
   useEffect(() => { if (literalRefused) literalGuidanceRef.current?.scrollIntoView?.({ block: "nearest" }); }, [literalRefused]);
   const canonicalRoot = packet?.selection.path.length === 0 && packet.source.binding ? packet.source.binding : selection?.source;
