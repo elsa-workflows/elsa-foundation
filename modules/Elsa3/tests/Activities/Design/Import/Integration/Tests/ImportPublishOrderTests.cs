@@ -154,7 +154,7 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
         };
 
         using var failed = await host.Send(HttpMethod.Post, path, request);
-        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await host.GetImportStatusAsync("retry-lock")).StatusCode);
         var receipt = await host.PostAsync(path, request);
         Assert.Equal("inner-v1", (string?)Assert.Single(receipt["sources"]!.AsArray())!["sourceVersionId"]);

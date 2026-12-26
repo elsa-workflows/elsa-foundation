@@ -131,6 +131,7 @@ var app = builder.Build();
 
 if (studioOrigins.Length > 0)
     app.UseCors(StudioCorsPolicy);
+app.UseDatabaseOutageResponse();
 
 app.MapFoundationHealth(HostOwner);
 

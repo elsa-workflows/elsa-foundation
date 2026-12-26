@@ -1,4 +1,4 @@
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Actors;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

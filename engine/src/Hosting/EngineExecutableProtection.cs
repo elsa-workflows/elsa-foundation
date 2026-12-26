@@ -1,6 +1,6 @@
-using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;

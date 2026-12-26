@@ -2,7 +2,7 @@ using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Api.Handlers;

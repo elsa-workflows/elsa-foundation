@@ -4,6 +4,7 @@ Elsa.Api.AspNetCore.AllowPublicAttribute.AllowPublicAttribute(string! category, 
 Elsa.Api.AspNetCore.AllowPublicAttribute.Apply(Microsoft.AspNetCore.Builder.IEndpointConventionBuilder! builder) -> void
 Elsa.Api.AspNetCore.AllowPublicAttribute.Category.get -> string!
 Elsa.Api.AspNetCore.AllowPublicAttribute.Reason.get -> string!
+Elsa.Api.AspNetCore.DatabaseOutageResponse
 Elsa.Api.AspNetCore.ElsaEndpointConventions
 Elsa.Api.AspNetCore.ElsaEndpointGroupExtensions
 Elsa.Api.AspNetCore.ElsaEndpointsServiceCollectionExtensions
@@ -84,6 +85,8 @@ override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.ToString() -> string!
 override Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Equals(object? obj) -> bool
 override Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.GetHashCode() -> int
 override Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.ToString() -> string!
+static Elsa.Api.AspNetCore.DatabaseOutageResponse.AdviseOnRetry(Microsoft.AspNetCore.Http.HttpContext! context) -> string!
+static Elsa.Api.AspNetCore.DatabaseOutageResponse.UseDatabaseOutageResponse(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Elsa.Api.AspNetCore.ElsaEndpointConventions.AllowPublic<TBuilder>(this TBuilder builder, string! category, string! reason) -> TBuilder
 static Elsa.Api.AspNetCore.ElsaEndpointConventions.RequireHostCredential<TBuilder>(this TBuilder builder, string! credential, string! owner) -> TBuilder
 static Elsa.Api.AspNetCore.ElsaEndpointConventions.RequireNamedPolicy<TBuilder>(this TBuilder builder, string! policy, string! owner) -> TBuilder

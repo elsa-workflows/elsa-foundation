@@ -27,6 +27,7 @@ Elsa.Primitives.Entities.TenantEntity.TenantId.set -> void
 Elsa.Primitives.Enums.DuplicateHandling
 Elsa.Primitives.Enums.DuplicateHandling.Skip = 1 -> Elsa.Primitives.Enums.DuplicateHandling
 Elsa.Primitives.Enums.DuplicateHandling.Throw = 0 -> Elsa.Primitives.Enums.DuplicateHandling
+Elsa.Primitives.Exceptions.DatabaseFailures
 Elsa.Primitives.Exceptions.EntityNotFoundException
 Elsa.Primitives.Exceptions.EntityNotFoundException.EntityNotFoundException() -> void
 Elsa.Primitives.Exceptions.EntityNotFoundException.EntityNotFoundException(string? message) -> void
@@ -222,6 +223,7 @@ override Elsa.Primitives.Versioning.SemVer.GetHashCode() -> int
 override Elsa.Primitives.Versioning.SemVer.ToString() -> string!
 static Elsa.Primitives.Diagnostics.ObservationalTelemetryScope.Start(System.Diagnostics.ActivitySource! source, string! name) -> Elsa.Primitives.Diagnostics.ObservationalTelemetryScope!
 static Elsa.Primitives.Diagnostics.ObservationalTelemetryScope.Start(System.Func<System.Diagnostics.ActivitySource!>! sourceFactory, string! name) -> Elsa.Primitives.Diagnostics.ObservationalTelemetryScope!
+static Elsa.Primitives.Exceptions.DatabaseFailures.IsTemporary(System.Exception! error) -> bool
 static Elsa.Primitives.Exceptions.EntityNotFoundException.ForEntity(System.Type! entityType, string! id) -> Elsa.Primitives.Exceptions.EntityNotFoundException!
 static Elsa.Primitives.Extensions.StringExtensions.Camelize(this string! value) -> string!
 static Elsa.Primitives.Extensions.StringExtensions.GetLoadedType(this string! typeName) -> System.Type!

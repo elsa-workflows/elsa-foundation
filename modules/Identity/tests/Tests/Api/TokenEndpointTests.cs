@@ -3,7 +3,9 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Foundation.Identity.Extensions;
 using Elsa.Foundation.Identity.OpenIddict;
+using Elsa.Primitives.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -477,6 +479,28 @@ public sealed class TokenEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_Database_Outage_Never_Refuses_A_Valid_Token()
+    {
+        var outage = new Outage();
+        await using var fixture = await TokenEndpointFixture.StartAsync(services =>
+            services.AddSingleton(outage).ReplaceUserTokenEligibility<EligibilityDuringAnOutage>());
+        var client = fixture.Client;
+        await LoginTestHelper.LoginAsync(client);
+        var accessToken = await FetchAccessTokenAsync(client);
+        var refreshToken = (await IssueForAsync(fixture, accessToken)).RefreshToken;
+        WithoutCookie(client);
+
+        // The host turns what escapes here into a 503. A 401 would make the client sign the user out.
+        outage.IsOn = true;
+        Assert.True(DatabaseFailures.IsTemporary(await Assert.ThrowsAnyAsync<Exception>(() => CallProtectedAsync(client, accessToken))));
+        Assert.True(DatabaseFailures.IsTemporary(await Assert.ThrowsAnyAsync<Exception>(() => client.PostAsJsonAsync(RefreshRoute, new { refreshToken }))));
+
+        outage.IsOn = false;
+        Assert.Equal(HttpStatusCode.OK, await CallProtectedAsync(client, accessToken));
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(RefreshRoute, new { refreshToken })).StatusCode);
+    }
+
+    [Fact]
     public async Task Logout_Leaves_A_Provider_Subject_Equal_To_The_Users_Id_Alone()
     {
         var client = _fixture.Client;
@@ -699,6 +723,18 @@ public sealed class TokenEndpointTests : IAsyncLifetime
     }
 
     private sealed record AccessTokenPayload(string AccessToken, DateTimeOffset ExpiresAt);
+
+    private sealed class Outage
+    {
+        public bool IsOn { get; set; }
+    }
+
+    /// <summary>The failure is wrapped the way Entity Framework does it.</summary>
+    private sealed class EligibilityDuringAnOutage(Outage outage) : IUserTokenEligibility
+    {
+        public ValueTask<bool> IsEligibleAsync(string tenantId, string userId, CancellationToken cancellationToken = default) =>
+            outage.IsOn ? throw new InvalidOperationException("No answer.", new TimeoutException()) : ValueTask.FromResult(true);
+    }
 
     private sealed class RevocationFault
     {

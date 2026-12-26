@@ -28,7 +28,7 @@ namespace Elsa.Architecture.Tests;
 /// <summary>
 /// Every domain API that can raise a schema write refusal answers it with HTTP 409 in its own problem
 /// envelope, carrying the refusal's code, never a 500, a 400 or a success. An API sees no EF Core, so it answers the
-/// <see cref="SchemaWriteRefusedException"/> both EF refusals derive from.
+/// <see cref="SchemaWriteRefusedException"/> both EF refusals derive from. Every domain API also answers a database outage with 503.
 /// </summary>
 /// <remarks>
 /// Three mechanisms make it hold. An owner with no failure services of its own answers through the unkeyed translator
@@ -36,12 +36,13 @@ namespace Elsa.Architecture.Tests;
 /// checked for every endpoint it maps; and an operation outside the failure pipeline is answered by
 /// <see cref="ElsaEndpointGroupExtensions.MapUnboundOperation"/>.
 /// </remarks>
-public sealed class SchemaWriteRefusalMappingGuardTests
+public sealed class EndpointFailureMappingGuardTests
 {
     private const string ProbeFamily = "Probe.Family";
     private const string ProbeWriteVersion = "7.0.0";
     private const string ProbeRequiredVersion = "8.0.0";
     private const string ProbeFeature = "Probe.DormantFeature";
+    private const string OutageDetail = "10.0.0.2:5432";
     // No character a JSON writer escapes, so the body carries it verbatim whichever envelope an owner writes.
     private const string ProbeReason = "It becomes available once every host can read the newer version of Probe.Family.";
 
@@ -109,6 +110,26 @@ public sealed class SchemaWriteRefusalMappingGuardTests
     }
 
     /// <summary>
+    /// An owner that renders its own shapes answers a database outage too, or leaves it to the renderer <c>AddElsaEndpoints</c> registers.
+    /// A 500 would tell the caller that asking again is useless.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Owners))]
+    public async Task Every_endpoint_of_an_owner_with_its_own_failure_shapes_answers_a_database_outage_with_503(Type feature)
+    {
+        var (app, endpoints) = Map(feature);
+        await using (app)
+        {
+            foreach (var endpoint in endpoints)
+            {
+                var (status, body) = await FailAsync(app.Services, endpoint, DatabaseOutage());
+                Assert.True(status == StatusCodes.Status503ServiceUnavailable && !body.Contains(OutageDetail, StringComparison.Ordinal),
+                    $"{endpoint.DisplayName} ({endpoint.RoutePattern.RawText}) answered {status}: {body}");
+            }
+        }
+    }
+
+    /// <summary>
     /// Publishing's shapes each have an <c>errorCode</c> member (#1699), so the refusal's code goes there, and not only
     /// among the errors a translated problem would give it.
     /// </summary>
@@ -153,7 +174,7 @@ public sealed class SchemaWriteRefusalMappingGuardTests
                     var feature = (IShellFeature)Activator.CreateInstance(type)!;
                     if (feature is WorkflowsEngineHostingFeature engine)
                     {
-                        engineDirectory = Directory.CreateTempSubdirectory(nameof(SchemaWriteRefusalMappingGuardTests));
+                        engineDirectory = Directory.CreateTempSubdirectory(nameof(EndpointFailureMappingGuardTests));
                         engine.SqlitePath = Path.Combine(engineDirectory.FullName, "engine.db");
                     }
                     feature.ConfigureServices(services);
@@ -223,6 +244,9 @@ public sealed class SchemaWriteRefusalMappingGuardTests
         Assert.Equal(ProbeReason, dormantErrors.GetProperty("reason")[0].GetString());
         Assert.False(errors.TryGetProperty("feature", out _), "A store's refusal names no feature.");
         Assert.False(errors.TryGetProperty("reason", out _), "A store's refusal carries no dormancy reason.");
+
+        var (outageStatus, _) = await host.GetAsync("/contained/outage");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, outageStatus);
 
         // Any other failure keeps its way out: the pipeline's sanitized 500, and the host's own handling outside it.
         var (otherContainedStatus, _) = await host.GetAsync("/contained/other");
@@ -308,6 +332,9 @@ public sealed class SchemaWriteRefusalMappingGuardTests
     private static SchemaDormancyRefusedException DormancyProbe() =>
         new(ProbeFamily, ProbeWriteVersion, ProbeRequiredVersion, ProbeFeature, ProbeReason);
 
+    /// <summary>An outage as Entity Framework raises it: wrapped in the exception that also means a defect.</summary>
+    private static InvalidOperationException DatabaseOutage() => new($"Failed to connect to {OutageDetail}.", new TimeoutException());
+
     /// <summary>A refusal as a store raises one, without the EF Core an API never resolves.</summary>
     private sealed class ProbeRefusal() : SchemaWriteRefusedException(
         ProbeFamily, ProbeWriteVersion, ProbeRequiredVersion,
@@ -327,6 +354,7 @@ public sealed class SchemaWriteRefusalMappingGuardTests
             var api = app.MapEndpointGroup("Tests.SchemaWriteRefusalProbe", RefusalProbeJsonContext.Default);
             Map(api, "/contained/refusal", () => throw new ProbeRefusal(), contain: true);
             Map(api, "/contained/dormant", () => throw DormancyProbe(), contain: true);
+            Map(api, "/contained/outage", () => throw DatabaseOutage(), contain: true);
             Map(api, "/contained/other", () => throw new InvalidOperationException("Not a refusal."), contain: true);
             Map(api, "/uncontained/refusal", () => throw new ProbeRefusal(), contain: false);
             Map(api, "/uncontained/other", () => throw new InvalidOperationException("Not a refusal."), contain: false);

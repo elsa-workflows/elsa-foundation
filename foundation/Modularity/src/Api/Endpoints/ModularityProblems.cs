@@ -45,6 +45,10 @@ public sealed class ModularityFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
+        // The shared answer says that the database is away.
+        if (DatabaseFailures.IsTemporary(exception))
+            return false;
+
         switch (exception)
         {
             // The revision conflict derives from InvalidOperationException, so its arm goes first.

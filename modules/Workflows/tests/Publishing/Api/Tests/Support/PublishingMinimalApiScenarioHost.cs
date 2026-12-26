@@ -69,6 +69,7 @@ internal sealed class PublishingMinimalApiScenarioHost(WebApplication app) : IAs
 
         var app = builder.Build();
         _ = app.Services.GetRequiredService<IRequestSender>();
+        app.UseDatabaseOutageResponse();
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();

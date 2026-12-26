@@ -30,7 +30,9 @@ public static class ElsaEndpointsServiceCollectionExtensions
     /// <para>
     /// It also adds one translator for every owner, unkeyed so each owner's own translators are asked
     /// first: a schema write refusal becomes <see cref="SchemaWriteRefusalProblem.For"/>'s 409, which
-    /// the owner's problem writer then writes in its own envelope.
+    /// the owner's problem writer then writes in its own envelope. An unkeyed fault renderer answers
+    /// a database outage with <see cref="DatabaseOutageResponse"/>'s 503 for every owner whose own
+    /// renderers decline it.
     /// </para>
     /// </remarks>
     public static IServiceCollection AddElsaEndpoints(this IServiceCollection services)
@@ -42,6 +44,7 @@ public static class ElsaEndpointsServiceCollectionExtensions
         services.TryAddSingleton<IEndpointProblemWriter, ElsaFallbackEndpointProblemWriter>();
         services.AddElsaJsonResponseHeaders();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IEndpointExceptionTranslator, SchemaWriteRefusalTranslator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEndpointFaultRenderer, DatabaseOutageRenderer>());
         services.AddMinimalEndpoints(options => options.OperationConvention = ElsaEndpointConventions.ElsaModuleOperation);
         return services;
     }

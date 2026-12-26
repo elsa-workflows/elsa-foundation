@@ -40,6 +40,7 @@ exactly once. Elsa promises this instead:
 |---|---|
 | Work that Elsa accepted is done completely, whatever fails. | Every accepted order shows all its steps to the outside world. |
 | Work that Elsa refused does not happen. After an unclear answer, it happens completely or not at all. | Refused orders have no effects. Orders with an unclear answer have none, or all. Only a second run of a singleton may be refused: any other refusal is a finding. |
+| While the database is away, the API asks to come back later. | It answers 503. Any 500 is a finding. |
 | A step that was interrupted may run again. It then has the same `Idempotency-Key`, so the receiver can recognise it. | A step may arrive several times under one key, with the same content. A second key for a step is a finding: it would be a second payment. |
 | Once a step has completed, its result stays the same, and it doesn't run again. | The receiver gives each effect its own receipt. Later steps have to send back exactly those receipts. |
 | A start with an idempotency key can be asked again, and there is still one run. | The caller asks again after every unclear answer. |

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
@@ -65,6 +66,23 @@ public sealed partial class StandaloneTriggerManagementTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(); Assert.Equal("validation", problem.GetProperty("code").GetString());
         Assert.Equal(0, fixture.Store.Writes);
+    }
+
+    [Fact]
+    public async Task Mapped_API_answers_503_while_the_database_is_away()
+    {
+        var builder = WebApplication.CreateBuilder(); builder.WebHost.UseTestServer();
+        builder.Services.AddAuthentication("StandaloneRequest")
+            .AddScheme<AuthenticationSchemeOptions, StandaloneAuthenticationHandler>("StandaloneRequest", _ => { });
+        builder.Services.AddFoundationIdentityAbstractions(options =>
+            options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { "StandaloneRequest" });
+        builder.Services.AddAuthorization();
+        builder.Services.AddSingleton<ITriggerRequestAccess>(_ => throw new InvalidOperationException("No answer.", new TimeoutException()));
+        new StandaloneTriggersApiFeature().ConfigureServices(builder.Services);
+        await using var app = builder.Build(); app.UseDatabaseOutageResponse(); app.UseAuthentication(); app.UseAuthorization(); StandaloneTriggersApi.Map(app);
+        await app.StartAsync(); using var client = app.GetTestClient();
+        using var response = await client.GetAsync("/runtime/standalone-triggers/identity");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
     private sealed class StandaloneAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
