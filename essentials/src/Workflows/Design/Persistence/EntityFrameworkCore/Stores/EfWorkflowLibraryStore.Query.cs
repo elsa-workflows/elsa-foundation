@@ -154,7 +154,7 @@ internal sealed partial class EfWorkflowLibraryStore
             .ThenBy(row => row.TagId).ThenBy(row => row.ValueKey).Take(query.PageSize * MaximumAssignments + 1).ToArrayAsync(cancellationToken);
         if (tagRows.Length > query.PageSize * MaximumAssignments) throw new InvalidOperationException("Stored workflow tag assignments exceed their bound.");
         var favoriteHashes = subjectId is null ? [] : await favorites.Where(row => hashes.Contains(row.DefinitionHash)).Select(row => row.DefinitionHash).ToArrayAsync(cancellationToken);
-        var versions = Scoped(db.Versions).AsNoTracking(); var drafts = Scoped(db.Drafts).AsNoTracking();
+        var versions = Scoped(db.Versions).AsNoTracking(); var drafts = CurrentDraftsFirst;
         // Correlated scalar projections leave version history in SQL. Neither authored state nor layout payloads are loaded.
         var projections = await DefinitionRows.AsNoTracking().Where(row => hashes.Contains(row.IdLookupHash)).Select(row => new LibraryProjection {
             Hash = row.IdLookupHash,
@@ -163,10 +163,8 @@ internal sealed partial class EfWorkflowLibraryStore
                 .ThenByDescending(version => version.IdLookupHash).Select(version => version.Id).FirstOrDefault(),
             LatestVersion = versions.Where(version => version.DefinitionIdLookupHash == row.IdLookupHash).OrderByDescending(version => version.SemVerSortKey)
                 .ThenByDescending(version => version.IdLookupHash).Select(version => version.Version).FirstOrDefault(),
-            DraftId = drafts.Where(draft => draft.WorkflowDefinitionIdLookupHash == row.IdLookupHash).OrderByDescending(draft => EF.Property<long>(draft, "LibraryModifiedTicks"))
-                .ThenByDescending(draft => EF.Property<long>(draft, "LibraryCreatedTicks")).ThenByDescending(draft => EF.Property<string>(draft, "LibraryIdentitySortKey")).Select(draft => draft.Id).FirstOrDefault(),
-            DraftSourceVersionId = drafts.Where(draft => draft.WorkflowDefinitionIdLookupHash == row.IdLookupHash).OrderByDescending(draft => EF.Property<long>(draft, "LibraryModifiedTicks"))
-                .ThenByDescending(draft => EF.Property<long>(draft, "LibraryCreatedTicks")).ThenByDescending(draft => EF.Property<string>(draft, "LibraryIdentitySortKey")).Select(draft => draft.SourceVersionId).FirstOrDefault()
+            DraftId = drafts.Where(draft => draft.WorkflowDefinitionIdLookupHash == row.IdLookupHash).Select(draft => draft.Id).FirstOrDefault(),
+            DraftSourceVersionId = drafts.Where(draft => draft.WorkflowDefinitionIdLookupHash == row.IdLookupHash).Select(draft => draft.SourceVersionId).FirstOrDefault()
         }).ToArrayAsync(cancellationToken);
         var sourceIds = projections.Where(projection => projection.DraftSourceVersionId is not null).Select(projection => projection.DraftSourceVersionId!).Distinct(StringComparer.Ordinal).ToArray();
         var sourceHashes = sourceIds.Select(EfDesignSupport.LookupHash).ToArray();
