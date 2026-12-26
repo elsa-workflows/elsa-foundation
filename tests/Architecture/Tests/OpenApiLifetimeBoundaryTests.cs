@@ -32,7 +32,7 @@ public sealed class OpenApiLifetimeBoundaryTests
         builder.Services.AddElsaEndpoints();
         using var app = builder.Build();
 
-        ActivitiesDesignApi.MapActivitiesDesignApi(app);
+        new ActivitiesDesignApiFeature().MapEndpoints(app, app.Environment);
 
         var endpoints = ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(dataSource => dataSource.Endpoints)
@@ -43,16 +43,16 @@ public sealed class OpenApiLifetimeBoundaryTests
         var dataContext = Assert.Single(endpoints.OfType<RouteEndpoint>(), endpoint => endpoint.RoutePattern.RawText ==
             "/design/activities/drafts/{draftId}/activity-data/context");
         Assert.Equal([HttpMethods.Post], dataContext.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
-        Assert.Equal(typeof(Elsa.Activities.Design.Api.Models.ActivityDataSelectionContextRequest),
-            Assert.Single(dataContext.Metadata.GetOrderedMetadata<IAcceptsMetadata>()).RequestType);
+        Assert.Equal("ActivityDataSelectionContextRequest",
+            Assert.Single(dataContext.Metadata.GetOrderedMetadata<IAcceptsMetadata>()).RequestType?.Name);
         Assert.Contains(dataContext.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>(), metadata =>
-            metadata.StatusCode == 200 && metadata.Type == typeof(Elsa.Activities.Design.Api.Models.ActivityDataSelectionContextResponse));
+            metadata.StatusCode == 200 && metadata.Type?.Name == "ActivityDataSelectionContextResponse");
         var candidate = Assert.Single(endpoints.OfType<RouteEndpoint>(), endpoint => endpoint.RoutePattern.RawText ==
             "/design/activities/drafts/{draftId}/candidate-validation");
-        Assert.Equal(typeof(Elsa.Activities.Design.Api.Commands.ValidateReusableActivityCandidate),
-            Assert.Single(candidate.Metadata.GetOrderedMetadata<IAcceptsMetadata>()).RequestType);
+        Assert.Equal("ValidateReusableActivityCandidate",
+            Assert.Single(candidate.Metadata.GetOrderedMetadata<IAcceptsMetadata>()).RequestType?.Name);
         Assert.Contains(candidate.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>(), metadata =>
-            metadata.StatusCode == 200 && metadata.Type == typeof(Elsa.Activities.Design.Api.Models.ActivityCandidateValidationView));
+            metadata.StatusCode == 200 && metadata.Type?.Name == "ActivityCandidateValidationView");
         Assert.All(endpoints, endpoint =>
         {
             var marker = Assert.Single(endpoint.Metadata.OfType<EndpointLifetimeMetadata>());

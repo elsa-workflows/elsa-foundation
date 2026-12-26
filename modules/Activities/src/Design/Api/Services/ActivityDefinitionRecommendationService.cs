@@ -1,15 +1,15 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Primitives.Diagnostics;
 
-namespace Elsa.Activities.Design.Api.Handlers;
+namespace Elsa.Activities.Design.Api.Services;
 
-public sealed class ActivityDefinitionRecommendationService(
+internal sealed class ActivityDefinitionRecommendationService(
     IActivityDefinitionAuthoringStore authoringStore,
     IActivityDefinitionVersionPublicationStore publicationStore,
     ISetActivityDefinitionRecommendationCommand setRecommendation,
@@ -104,7 +104,7 @@ public sealed class ActivityDefinitionRecommendationService(
 }
 
 /// <summary>The recommendation operation the Design endpoints dispatch to.</summary>
-public interface IActivityDefinitionRecommendationService
+internal interface IActivityDefinitionRecommendationService
 {
     Task<ActivityDefinitionRecommendationView> SetAsync(SetRecommendedReusableActivityVersion command, CancellationToken cancellationToken);
 }

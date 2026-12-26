@@ -1,7 +1,6 @@
 using Elsa.Api.Capabilities.Authorization;
 using Elsa.Activities.Bpmn.Interchange;
 using Elsa.Activities.Design.Api;
-using Elsa.Activities.Design.Api.Authorization;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
 using Elsa.Api.Compatibility.Testing.Manifests;
@@ -40,7 +39,7 @@ public sealed class EndpointSecurityTests
     private static readonly Assembly[] PermissionDeclaringAssemblies =
     [
         typeof(Elsa.Workflows.Design.Api.Authorization.WorkflowDesignPermissions).Assembly,
-        typeof(Elsa.Activities.Design.Api.Authorization.ActivityDesignPermissions).Assembly,
+        typeof(ActivitiesDesignApiFeature).Assembly,
         typeof(Elsa.Expressions.Api.ExpressionsApiFeature).Assembly,
         typeof(Elsa.Workflows.Publishing.Api.Authorization.WorkflowPublishingPermissions).Assembly,
         typeof(Elsa.Workflows.Runtime.Api.Authorization.WorkflowRuntimePermissions).Assembly,
@@ -73,7 +72,7 @@ public sealed class EndpointSecurityTests
     {
         // Each management permission name is declared by the domain that enforces it. There is no
         // shared catalog to drift from: the wildcard is the only name Foundation Identity owns. This
-        // reads the owning types directly, including the two internal ones, so the guard checks the
+        // reads the owning types directly, so the guard checks the
         // real sources rather than a copy of them.
         var expected = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -159,7 +158,7 @@ public sealed class EndpointSecurityTests
     {
         using var serviceProvider = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
         var routes = new TestEndpointRouteBuilder(serviceProvider);
-        ActivitiesDesignApi.MapActivitiesDesignApi(routes);
+        new ActivitiesDesignApiFeature().MapEndpoints(routes, null);
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
 
         Assert.Equal(44, endpoints.Length);
@@ -167,12 +166,12 @@ public sealed class EndpointSecurityTests
             "/design/activities/drafts/{draftId}/activity-data/context");
         Assert.Equal([HttpMethods.Post], dataContext.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
         var dataPolicy = new PermissionPolicyCodec().Parse(Assert.Single(dataContext.Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy!);
-        Assert.Equal([PermissionKey.Normalize(ActivityDesignPermissions.Read)], dataPolicy.Descriptor!.Permissions);
+        Assert.Equal([PermissionKey.Normalize("activities/design:read")], dataPolicy.Descriptor!.Permissions);
         var candidate = Assert.Single(endpoints, endpoint => endpoint.RoutePattern.RawText ==
             "/design/activities/drafts/{draftId}/candidate-validation");
         Assert.Equal([HttpMethods.Post], candidate.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
         var candidatePolicy = new PermissionPolicyCodec().Parse(Assert.Single(candidate.Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy!);
-        Assert.Equal([PermissionKey.Normalize(ActivityDesignPermissions.Manage)], candidatePolicy.Descriptor!.Permissions);
+        Assert.Equal([PermissionKey.Normalize("activities/design:manage")], candidatePolicy.Descriptor!.Permissions);
         foreach (var endpoint in endpoints)
         {
             var authorization = Assert.Single(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
@@ -184,8 +183,8 @@ public sealed class EndpointSecurityTests
             Assert.Equal(PermissionRequirementMode.Single, descriptor.Mode);
             Assert.Contains(permission, new[]
             {
-                PermissionKey.Normalize(ActivityDesignPermissions.Read),
-                PermissionKey.Normalize(ActivityDesignPermissions.Manage)
+                PermissionKey.Normalize("activities/design:read"),
+                PermissionKey.Normalize("activities/design:manage")
             });
             Assert.NotEqual(PermissionKey.Wildcard, permission);
             Assert.Null(endpoint.Metadata.GetMetadata<IAllowAnonymous>());

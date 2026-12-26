@@ -195,14 +195,14 @@ public sealed class ActivitiesDesignSerializationContractTests
     }
 
     [Fact]
-    public void Every_concrete_public_api_model_has_generated_metadata()
+    public void Every_concrete_api_model_has_generated_metadata()
     {
         var context = Context;
         var missing = typeof(ActivitiesDesignApiFeature).Assembly
             .GetTypes()
             .Where(type =>
                 type.Namespace == "Elsa.Activities.Design.Api.Models" &&
-                type.IsPublic &&
+                !type.IsNested &&
                 !type.IsAbstract &&
                 !typeof(Exception).IsAssignableFrom(type) &&
                 !type.ContainsGenericParameters)

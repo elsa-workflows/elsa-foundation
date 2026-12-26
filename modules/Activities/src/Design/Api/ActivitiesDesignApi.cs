@@ -13,7 +13,7 @@ namespace Elsa.Activities.Design.Api;
 /// a context constructed over them, and the success content type is the module's published bare
 /// <c>application/json</c>.
 /// </remarks>
-public static class ActivitiesDesignApi
+internal static class ActivitiesDesignApi
 {
     internal const string OwnerId = "Elsa.Activities.Design.Api";
 

@@ -1,8 +1,8 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
-using Elsa.Activities.Design.Api.Handlers;
+using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
-using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
@@ -122,8 +122,7 @@ internal abstract class ActivitiesDesignDomainSeamsBase :
 }
 
 /// <summary>
-/// The compatibility-host variant: identity-header scenario keying and dispatch observability,
-/// reproducing <c>CaptureRequestSender</c>/<c>CaptureCommandSender</c> verbatim at the new seams.
+/// The compatibility-host variant: the identity header selects the outcome, and the last call is observable.
 /// </summary>
 internal sealed class CaptureDomainSeams(IHttpContextAccessor contextAccessor) : ActivitiesDesignDomainSeamsBase
 {
@@ -182,14 +181,14 @@ internal sealed class AuthorizationDomainSeams(AuthorizationObservationState obs
 {
     protected override Task OnRequestAsync(object request, CancellationToken cancellationToken)
     {
-        observations.RecordRequestSender();
+        observations.RecordRead();
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
 
     protected override Task OnCommandAsync(object command, CancellationToken cancellationToken)
     {
-        observations.RecordCommandSender();
+        observations.RecordWrite();
         cancellationToken.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }

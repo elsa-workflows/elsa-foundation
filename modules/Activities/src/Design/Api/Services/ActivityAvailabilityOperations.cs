@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>The availability settings and diagnostics operations the Design endpoints dispatch to.</summary>
-public sealed class ActivityAvailabilityOperations(
+internal sealed class ActivityAvailabilityOperations(
     IActivityDefinitionStore definitionStore,
     IActivityAvailabilitySettingsStore settingsStore,
     IActivityAvailabilityDiagnosticsProjector diagnosticsProjector,
@@ -82,7 +82,7 @@ public sealed class ActivityAvailabilityOperations(
 }
 
 /// <summary>The availability operations seam, one method per route.</summary>
-public interface IActivityAvailabilityOperations
+internal interface IActivityAvailabilityOperations
 {
     Task<ActivityAvailabilitySettings> GetSettingsAsync(GetActivityAvailabilitySettings request, CancellationToken cancellationToken);
     Task<ActivityAvailabilityDiagnostics> ListDiagnosticsAsync(ListActivityAvailabilityDiagnostics request, CancellationToken cancellationToken);

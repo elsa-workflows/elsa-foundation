@@ -2,7 +2,7 @@ using Elsa.Activities.Design.Core.Models;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public sealed record ActivityDefinitionReferenceView(
+internal sealed record ActivityDefinitionReferenceView(
     string Kind,
     string DefinitionId,
     string? VersionId,
@@ -13,23 +13,23 @@ public sealed record ActivityDefinitionReferenceView(
     string? TenantId,
     string? Lifecycle);
 
-public sealed record ActivityDependencyQueryView(
+internal sealed record ActivityDependencyQueryView(
     string Direction,
     bool Transitive,
     IReadOnlyList<string> Include);
 
-public sealed record ActivityDependencyConsistencyView(
+internal sealed record ActivityDependencyConsistencyView(
     string Kind,
     bool IsAuthoritative,
     long? AsOfSequence,
     DateTimeOffset? AsOf,
     string? RebuildId);
 
-public sealed record ActivityDependencyOccurrenceView(
+internal sealed record ActivityDependencyOccurrenceView(
     string OccurrenceId,
     IReadOnlyList<ActivityNodeOrigin> NodeOrigin);
 
-public sealed record ActivityDependencyItemView(
+internal sealed record ActivityDependencyItemView(
     string RelationshipId,
     ActivityDefinitionReferenceView Owner,
     ActivityDefinitionReferenceView Dependency,
@@ -39,7 +39,7 @@ public sealed record ActivityDependencyItemView(
     IReadOnlyList<ActivityDefinitionReferenceView> Path,
     IReadOnlyList<ActivityContractMemberUsage> MemberUsage);
 
-public sealed record ActivityDependencyPageView(
+internal sealed record ActivityDependencyPageView(
     ActivityDefinitionReferenceView Root,
     ActivityDependencyQueryView Query,
     ActivityDependencyConsistencyView Consistency,

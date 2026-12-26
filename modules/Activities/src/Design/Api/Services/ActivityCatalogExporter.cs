@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Text.Json;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
@@ -13,7 +14,7 @@ using Elsa.Serialization.Core;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>Writes a published activity version as a JSON activity catalog that another host loads.</summary>
-public sealed class ActivityCatalogExporter(
+internal sealed class ActivityCatalogExporter(
     IActivityDefinitionStore definitionStore,
     IActivityDefinitionVersionStore versionStore,
     IActivityDefinitionVersionPublicationStore publicationStore,

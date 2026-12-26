@@ -112,13 +112,6 @@
       "elsa.foundation.identity.core": {
         "type": "Project"
       },
-      "elsa.mediator.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Pipelines.Core": "[4.0.0-dev, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
-        }
-      },
       "elsa.persistence.core": {
         "type": "Project",
         "dependencies": {

@@ -4,7 +4,6 @@ using Elsa.Activities.Design.Api.Authorization;
 using Elsa.Activities.Design.Api.Capabilities;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Contracts;
-using Elsa.Activities.Design.Api.Handlers;
 using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Options;
@@ -14,9 +13,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Contracts;
-using Elsa.Events.Core.Extensions;
 using Elsa.Foundation.Identity.Extensions;
-using Elsa.Mediator.Core.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,7 +49,6 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
     public virtual void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
-        var assembly = GetType().Assembly;
 
         services.AddHttpContextAccessor();
         services.AddDynamicEndpointApiExplorerRefresh();
@@ -113,8 +109,6 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         services.TryAddScoped<RecommendedActivityDefinitionReader>();
         services.TryAddScoped<ActivityUpgradeOperations>();
 
-        // The operation seams the endpoint classes dispatch to. Registered against the concrete
-        // services so a replacement of either registration keeps the other coherent.
         services.TryAddScoped<IActivityDependencyReader>(sp => sp.GetRequiredService<ActivityDependencyReader>());
         services.TryAddScoped<IReusableActivityAuthoringService>(sp => sp.GetRequiredService<ReusableActivityAuthoringService>());
         services.TryAddScoped<IActivityForkService>(sp => sp.GetRequiredService<ActivityForkService>());
@@ -134,7 +128,6 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         AddCatalogValidator(services);
         services.TryAddScoped<IRecommendedActivityDefinitionReader>(sp => sp.GetRequiredService<RecommendedActivityDefinitionReader>());
         services.TryAddScoped<IActivityUpgradeOperations>(sp => sp.GetRequiredService<ActivityUpgradeOperations>());
-        services.TryAddSingleton<IActivityVersionSelectionPolicy, DefaultActivityVersionSelectionPolicy>();
         services.TryAddScoped<IActivityFeatureAttributionResolver, ActivityFeatureAttributionResolver>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IBuiltInAuthoringDescriptorProvider, IntrinsicAuthoringDescriptorProvider>());
 
@@ -143,9 +136,6 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         services.TryAddKeyedSingleton<IEndpointProblemWriter, Endpoints.ActivitiesDesignProblemWriter>(ActivitiesDesignApi.OwnerId);
         services.TryAddKeyedSingleton<IEndpointFaultRenderer, Endpoints.ActivitiesDesignFaultRenderer>(ActivitiesDesignApi.OwnerId);
 
-        services.AddEventHandlersFrom(assembly);
-        services.AddCommandHandlersFrom(assembly);
-        services.AddRequestHandlersFrom(assembly);
         services.AddApiCapability(ActivityDesignApiCapabilities.StaticDeclaration);
         services.AddPermissionContributor<ActivityDesignPermissionContributor>();
         services.ConfigureHttpJsonOptions(options =>

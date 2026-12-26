@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Globalization;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
@@ -7,12 +8,11 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Primitives.Diagnostics;
 
-namespace Elsa.Activities.Design.Api.Handlers;
+namespace Elsa.Activities.Design.Api.Services;
 
-public sealed class ActivityVersionDiffService(
+internal sealed class ActivityVersionDiffService(
     IActivityDefinitionAuthoringStore authoringStore,
     IActivityDefinitionDraftStore draftStore,
     IActivityDefinitionVersionPublicationStore publicationStore,
@@ -242,7 +242,7 @@ public sealed class ActivityVersionDiffService(
 }
 
 /// <summary>The version comparison operations the Design endpoints dispatch to.</summary>
-public interface IActivityVersionDiffService
+internal interface IActivityVersionDiffService
 {
     Task<ActivityVersionDiffView> CompareVersionsAsync(CompareActivityVersions request, CancellationToken cancellationToken);
     Task<ActivityVersionDiffView> PreviewDraftAsync(PreviewActivityDraftDiff request, CancellationToken cancellationToken);

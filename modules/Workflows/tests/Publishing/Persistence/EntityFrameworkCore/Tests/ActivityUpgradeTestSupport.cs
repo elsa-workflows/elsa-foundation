@@ -361,23 +361,27 @@ internal sealed class AllowAllAuthorization(string? tenantId = ActivityUpgradeFi
     public ValueTask<bool> CanReadAsync(ActivityDefinitionReference reference, CancellationToken cancellationToken = default) => ValueTask.FromResult(reference.TenantId is null || reference.TenantId == tenantId);
 }
 
-/// <summary>Compatible for activity owners; workflow owners carry no activity diff, as in production.</summary>
-internal sealed class CompatibleDiffBuilder : IActivityUpgradeDiffBuilder
+/// <summary>Finds every pair of activity versions compatible.</summary>
+internal sealed class CompatibleDiffer : IActivityVersionDiffer
 {
-    public ValueTask<ActivityVersionDiff?> BuildAsync(ActivityUpgradeOwnerSnapshot owner, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult<ActivityVersionDiff?>(
-            owner.Owner.Kind.StartsWith("Activity", StringComparison.Ordinal)
-                ? new(
-                    new("ActivityVersion", owner.Owner.DefinitionId, ActivityUpgradeFixtures.OldVersionId),
-                    new("ActivityDraft", owner.Owner.DefinitionId, DraftId: owner.Owner.DraftId, Revision: owner.Owner.Revision),
-                    ActivityVersionCompatibility.Compatible,
-                    ActivityVersionBump.Minor,
-                    true,
-                    new("graph", "1", "graph", "1", false),
-                    new(0, 1, 0, 0),
-                    [],
-                    [])
-                : null);
+    public ValueTask<ActivityVersionDiff> DiffAsync(ActivityVersionDiffRequest request, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<ActivityVersionDiff>(new(
+            request.From,
+            request.To,
+            ActivityVersionCompatibility.Compatible,
+            ActivityVersionBump.Minor,
+            true,
+            new("graph", "1", "graph", "1", false),
+            new(0, 1, 0, 0),
+            [],
+            []));
+}
+
+/// <summary>Compiles every rewritten draft without a finding.</summary>
+internal sealed class CleanCandidateCompiler : IActivityDraftDiffCandidateCompiler
+{
+    public ValueTask<ActivityDraftDiffCandidate> CompileAsync(ActivityDraftDiffCandidateRequest request, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(new ActivityDraftDiffCandidate("candidate", "provider", 1, [], [], [], []));
 }
 
 /// <summary>

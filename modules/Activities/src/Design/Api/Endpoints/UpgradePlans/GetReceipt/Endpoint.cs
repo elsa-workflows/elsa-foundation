@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.UpgradePlans.GetReceipt;
 [Get("/design/activities/upgrade-plans/{planId}/receipts/{receiptId}")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<GetActivityUpgradeApplyReceipt, ActivityUpgradeApplyReceiptView>
+internal sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<GetActivityUpgradeApplyReceipt, ActivityUpgradeApplyReceiptView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

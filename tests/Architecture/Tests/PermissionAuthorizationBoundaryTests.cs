@@ -1,5 +1,5 @@
 using System.Runtime.Loader;
-using Elsa.Activities.Design.Api.Services;
+using Elsa.Activities.Design.Api;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Api.Services;
 using Microsoft.CodeAnalysis;
@@ -42,7 +42,7 @@ public sealed class PermissionAuthorizationBoundaryTests
     /// <summary>The HTTP authorization contexts, which must ask the authorization service rather than read grants.</summary>
     private static readonly Type[] AuthorizationContexts =
     [
-        typeof(HttpContextActivityDesignAuthorizationContext),
+        typeof(ActivitiesDesignApiFeature).Assembly.GetType("Elsa.Activities.Design.Api.Services.HttpContextActivityDesignAuthorizationContext", throwOnError: true)!,
         typeof(HttpContextActivityExecutionInspectionAuthorizationContext)
     ];
 

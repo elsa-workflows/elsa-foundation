@@ -13,7 +13,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.UpgradePlans.Refresh;
 [Post("/design/activities/upgrade-plans/{planId}/refresh")]
 [RequirePermission(ActivityDesignPermissions.Manage)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<RefreshActivityUpgradePlan, ActivityUpgradePlanView>
+internal sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<RefreshActivityUpgradePlan, ActivityUpgradePlanView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

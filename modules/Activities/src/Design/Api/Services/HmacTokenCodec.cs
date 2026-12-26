@@ -8,7 +8,7 @@ namespace Elsa.Activities.Design.Api.Services;
 /// Signing key for the opaque tokens the Activities design API hands to clients: dependency cursors, management
 /// cursors and fork candidate ids. Hosts set it through the feature's <c>DependencyCursorSigningKey</c> setting.
 /// </summary>
-public sealed class ActivityTokenSigningOptions
+internal sealed class ActivityTokenSigningOptions
 {
     public string SigningKey { get; set; } = null!;
 }

@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Collections.Immutable;
 using Elsa.Primitives.Models;
 using System.Text;

@@ -29,7 +29,7 @@ namespace Elsa.Activities.Design.Api.Services;
 /// code-first builder and the REST API; they are simply not offered in the palette.
 /// </para>
 /// </remarks>
-public sealed class IntrinsicAuthoringDescriptorProvider : IBuiltInAuthoringDescriptorProvider
+internal sealed class IntrinsicAuthoringDescriptorProvider : IBuiltInAuthoringDescriptorProvider
 {
     // Stable authoring ids, mirroring Elsa.Workflows.WorkflowIntrinsicAuthoringIds
     // (internal there). A placed node reuses these as its ActivityVersionId, matching the code-first builder.

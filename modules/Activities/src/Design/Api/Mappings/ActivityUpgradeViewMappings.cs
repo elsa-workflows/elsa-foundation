@@ -6,7 +6,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public static class ActivityUpgradeViewMappings
+internal static class ActivityUpgradeViewMappings
 {
     public static async Task<ActivityUpgradePlanView> ToViewAsync(
         this ActivityUpgradePlan plan,

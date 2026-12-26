@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Contracts;
@@ -6,9 +7,6 @@ using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Design.Api.Services;
-using Elsa.Mediator.Core.Contracts;
-using Elsa.Mediator.Core.Models;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Diagnostics;
@@ -16,9 +14,9 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 
-namespace Elsa.Activities.Design.Api.Handlers;
+namespace Elsa.Activities.Design.Api.Services;
 
-public sealed class ReusableActivityAuthoringService(
+internal sealed class ReusableActivityAuthoringService(
     IActivityDefinitionStore definitions,
     IActivityDefinitionAuthoringStore authoringStore,
     IActivityDefinitionDraftStore draftStore,
@@ -1042,7 +1040,7 @@ public sealed class ReusableActivityAuthoringService(
 
 /// <summary>The reusable-activity authoring operations the Design endpoints dispatch to.</summary>
 /// <remarks>Every method takes its wire contract, so the operation seam mirrors the routes one to one.</remarks>
-public interface IReusableActivityAuthoringService
+internal interface IReusableActivityAuthoringService
 {
     Task<ReusableActivityDefinitionMutationView> CreateDefinitionAsync(CreateReusableActivityDefinition command, CancellationToken cancellationToken);
     Task<ActivityDefinitionIdentityView> UpdateDefinitionAsync(UpdateReusableActivityDefinition command, CancellationToken cancellationToken);

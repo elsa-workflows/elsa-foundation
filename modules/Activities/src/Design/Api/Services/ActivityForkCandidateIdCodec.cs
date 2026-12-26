@@ -2,24 +2,24 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Api.Services;
 
-public sealed record ActivityForkCandidateIdState(
+internal sealed record ActivityForkCandidateIdState(
     string ReservationId,
     string RequestFingerprint,
     DateTimeOffset ExpiresAt);
 
-public interface IActivityForkCandidateIdCodec
+internal interface IActivityForkCandidateIdCodec
 {
     string Encode(ActivityForkCandidateIdState state);
 
     ActivityForkCandidateIdState Decode(string candidateId);
 }
 
-public sealed class ActivityForkCandidateIdInvalidException : Exception
+internal sealed class ActivityForkCandidateIdInvalidException : Exception
 {
     public ActivityForkCandidateIdInvalidException() : base("The activity fork candidate identity is invalid.") { }
 }
 
-public sealed class HmacActivityForkCandidateIdCodec(IOptions<ActivityTokenSigningOptions> options)
+internal sealed class HmacActivityForkCandidateIdCodec(IOptions<ActivityTokenSigningOptions> options)
     : IActivityForkCandidateIdCodec
 {
     private readonly HmacTokenCodec<ActivityForkCandidateIdState> _codec = new(options.Value.SigningKey, "Activity fork candidate");
@@ -42,7 +42,7 @@ public sealed class HmacActivityForkCandidateIdCodec(IOptions<ActivityTokenSigni
             : throw new ActivityForkCandidateIdInvalidException();
 }
 
-public sealed class ActivityForkReservationOptions
+internal sealed class ActivityForkReservationOptions
 {
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromMinutes(15);
 

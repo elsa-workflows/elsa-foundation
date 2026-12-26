@@ -1,8 +1,11 @@
 using Elsa.Foundation.Identity.Core.Authorization;
 
-namespace Elsa.Activities.Design.Api.Commands;
+namespace Elsa.Activities.Design.Api.Contracts;
 
-/// <summary>Asynchronous host adapter used by first-party request handlers.</summary>
+/// <summary>
+/// Tells the authoring endpoints who the current actor is and what that actor may do. A host replaces it when these
+/// decisions do not come from the permissions of the request principal.
+/// </summary>
 [ReplacementContract]
 public interface IActivityAuthoringContextAsync
 {

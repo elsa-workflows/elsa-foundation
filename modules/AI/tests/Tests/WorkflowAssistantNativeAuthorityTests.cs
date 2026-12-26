@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Claims;
@@ -476,7 +477,7 @@ public sealed class WorkflowAssistantNativeAuthorityTests
         internal async Task<(int Status, JsonElement Body)> DesignerCatalogAsync()
         {
             var routes = new TestEndpointRouteBuilder(Services);
-            ActivitiesDesignApi.MapActivitiesDesignApi(routes);
+            new ActivitiesDesignApiFeature().MapEndpoints(routes, null);
             var endpoint = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Single(item =>
                 item.RoutePattern.RawText?.TrimStart('/').Equals("design/activities/catalog", StringComparison.Ordinal) == true
                 && item.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true);

@@ -24,8 +24,8 @@ public sealed class ActivitiesDesignAuthorizationBoundaryTests
             ActivitiesDesignAuthorizationIntegrationTests.Request(path, identity));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(0, host.Observations.RequestSenderCalls);
-        Assert.Equal(0, host.Observations.CommandSenderCalls);
+        Assert.Equal(0, host.Observations.ReadCalls);
+        Assert.Equal(0, host.Observations.WriteCalls);
     }
 
     [Theory]
@@ -43,8 +43,8 @@ public sealed class ActivitiesDesignAuthorizationBoundaryTests
         using var response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(0, host.Observations.RequestSenderCalls);
-        Assert.Equal(0, host.Observations.CommandSenderCalls);
+        Assert.Equal(0, host.Observations.ReadCalls);
+        Assert.Equal(0, host.Observations.WriteCalls);
     }
 
     [Theory]
@@ -117,8 +117,8 @@ public sealed class ActivitiesDesignAuthorizationBoundaryTests
         using var response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(0, host.Observations.RequestSenderCalls);
-        Assert.Equal(0, host.Observations.CommandSenderCalls);
+        Assert.Equal(0, host.Observations.ReadCalls);
+        Assert.Equal(0, host.Observations.WriteCalls);
         Assert.Equal(0, host.Observations.ProviderCalls);
         Assert.Equal(0, host.Observations.StoreCalls);
         Assert.DoesNotContain("activities/design:author", host.Observations.EvaluatedPermissions);
@@ -135,7 +135,7 @@ public sealed class ActivitiesDesignAuthorizationBoundaryTests
             ActivitiesDesignAuthorizationIntegrationTests.Request("/test/activity-denial-boundary", "manage"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(1, host.Observations.RequestSenderCalls);
+        Assert.Equal(1, host.Observations.ReadCalls);
         Assert.Equal(1, host.Observations.ProviderCalls);
         Assert.Equal(1, host.Observations.StoreCalls);
     }

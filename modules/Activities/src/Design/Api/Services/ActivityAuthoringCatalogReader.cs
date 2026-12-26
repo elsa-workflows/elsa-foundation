@@ -13,7 +13,7 @@ using Elsa.Serialization.Core;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>The authoring catalog projection the Design endpoints dispatch to.</summary>
-public sealed class ActivityAuthoringCatalogReader(
+internal sealed class ActivityAuthoringCatalogReader(
     IActivityDefinitionStore definitionStore,
     IActivityDefinitionVersionStore versionStore,
     IActivityAvailabilityEvaluator availabilityEvaluator,
@@ -206,10 +206,4 @@ public sealed class ActivityAuthoringCatalogReader(
         element.TryGetProperty(propertyName, out var property) && property.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? property.GetBoolean()
             : null;
-}
-
-/// <summary>The authoring catalog seam.</summary>
-public interface IActivityAuthoringCatalogReader
-{
-    Task<ActivityAuthoringCatalogView> ListAsync(ListActivityAuthoringCatalog request, CancellationToken cancellationToken);
 }

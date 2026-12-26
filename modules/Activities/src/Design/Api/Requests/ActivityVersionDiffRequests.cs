@@ -1,14 +1,13 @@
 using Elsa.Activities.Design.Api.Models;
-using Elsa.Mediator.Core.Contracts;
 using System.Text.Json.Serialization;
 
 namespace Elsa.Activities.Design.Api.Requests;
 
-public sealed record CompareActivityVersions(
+internal sealed record CompareActivityVersions(
     string FromVersionId,
-    string ToVersionId) : IRequest<ActivityVersionDiffView>;
+    string ToVersionId);
 
-public sealed record PreviewActivityDraftDiff(
+internal sealed record PreviewActivityDraftDiff(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
-    string? BaseVersionId = null) : IRequest<ActivityVersionDiffView>;
+    string? BaseVersionId = null);

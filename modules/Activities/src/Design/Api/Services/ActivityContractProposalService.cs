@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Activities.Design.Api.Commands;
@@ -8,12 +9,11 @@ using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Primitives.Diagnostics;
 
-namespace Elsa.Activities.Design.Api.Handlers;
+namespace Elsa.Activities.Design.Api.Services;
 
-public sealed class ActivityContractProposalService(
+internal sealed class ActivityContractProposalService(
     IActivityDefinitionDraftStore drafts,
     IActivityDefinitionAuthoringStore authoring,
     IActivityProviderRegistry providers,
@@ -322,7 +322,7 @@ public sealed class ActivityContractProposalService(
 }
 
 /// <summary>The contract proposal operations the Design endpoints dispatch to.</summary>
-public interface IActivityContractProposalService
+internal interface IActivityContractProposalService
 {
     Task<ActivityContractProposalView> ProposeAsync(ProposeReusableActivityContract request, CancellationToken cancellationToken);
     Task<ReusableActivityDraftView> ApplyAsync(ApplyReusableActivityContractProposal command, CancellationToken cancellationToken);

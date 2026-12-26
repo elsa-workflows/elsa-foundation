@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.UpgradePlans.Apply;
 [Post("/design/activities/upgrade-plans/{planId}/apply")]
 [RequirePermission(ActivityDesignPermissions.Manage)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<ApplyActivityUpgradePlan, ActivityUpgradeApplyResultView>
+internal sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<ApplyActivityUpgradePlan, ActivityUpgradeApplyResultView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

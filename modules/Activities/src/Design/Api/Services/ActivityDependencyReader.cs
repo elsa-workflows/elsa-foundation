@@ -13,19 +13,19 @@ using Elsa.Primitives.Diagnostics;
 
 namespace Elsa.Activities.Design.Api.Services;
 
-public sealed class ActivityDependencyReaderOptions
+internal sealed class ActivityDependencyReaderOptions
 {
     public int DefaultPageSize { get; set; } = 100;
     public int MaximumPageSize { get; set; } = 500;
 }
 
-public interface IActivityDependencyCursorCodec
+internal interface IActivityDependencyCursorCodec
 {
     string Encode(ActivityDependencyCursorState state);
     ActivityDependencyCursorState Decode(string cursor);
 }
 
-public sealed record ActivityDependencyCursorState(
+internal sealed record ActivityDependencyCursorState(
     string TenantScope,
     string AuthorizationProfileFingerprint,
     string RootVersionId,
@@ -35,12 +35,12 @@ public sealed record ActivityDependencyCursorState(
     string Watermark,
     int Position);
 
-public sealed class ActivityDependencyCursorInvalidException : Exception
+internal sealed class ActivityDependencyCursorInvalidException : Exception
 {
     public ActivityDependencyCursorInvalidException() : base("The activity dependency cursor is invalid.") { }
 }
 
-public sealed class HmacActivityDependencyCursorCodec(IOptions<ActivityTokenSigningOptions> options) : IActivityDependencyCursorCodec
+internal sealed class HmacActivityDependencyCursorCodec(IOptions<ActivityTokenSigningOptions> options) : IActivityDependencyCursorCodec
 {
     private readonly HmacTokenCodec<ActivityDependencyCursorState> _codec = new(options.Value.SigningKey, "Activity dependency cursor");
 
@@ -52,7 +52,7 @@ public sealed class HmacActivityDependencyCursorCodec(IOptions<ActivityTokenSign
             : throw new ActivityDependencyCursorInvalidException();
 }
 
-public sealed class ActivityDependencyReader(
+internal sealed class ActivityDependencyReader(
     IActivityDefinitionVersionPublicationStore publicationStore,
     IActivityDirectDependencyStore directStore,
     IActivityDependencyProjectionStore projectionStore,
@@ -368,7 +368,7 @@ public sealed class ActivityDependencyReader(
 }
 
 /// <summary>The dependency read operation the Design endpoints dispatch to.</summary>
-public interface IActivityDependencyReader
+internal interface IActivityDependencyReader
 {
     Task<ActivityDependencyPageView> ReadAsync(GetActivityDependencies request, CancellationToken cancellationToken);
 }

@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Activities.Design.Api.Authorization;
 
-public sealed class ActivityDesignPermissionContributor : IPermissionContributor
+internal sealed class ActivityDesignPermissionContributor : IPermissionContributor
 {
     public string OwnerId => "Elsa.Activities.Design.Api";
 
