@@ -9,7 +9,7 @@ This is a point-in-time report from direct repo facts. It is not a constitution 
 - Source projects: 204
 - Test projects: 179
 - Discovered CShells feature classes: 130
-- Specs: 103
+- Specs: 4
 - Direct package IDs with multiple versions: 0
 
 ## Package Version Clusters
@@ -20,10 +20,6 @@ No direct package ID has multiple direct versions.
 
 - Source projects without a direct test-project reference: 7
 - This is only a visibility signal; tests may cover behavior indirectly through higher-level projects.
-
-## Spec 006 State
-
-- `006-activity-construction-seam`: 54 tasks done, 1 tasks open; notes: -.
 
 ## Runtime/Design Reference Signal
 
