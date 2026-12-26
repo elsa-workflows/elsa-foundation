@@ -134,7 +134,6 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
     pendingChoice.current = choose ? next : null;
     setSelection(next);
   };
-  const ready = packet && !pending && current && !refreshing && packet.result.documentRevision === host.documentRevision;
   const shown = packet?.selection ?? selection;
   // Members are browsable only while both the listing and the focused answer enable member reads.
   const memberNavigation = listedMemberReads && (!expressionType || !packet || packet.result.memberReadsEnabled === true);
@@ -163,10 +162,9 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
       </div>
       {memberNavigation ? <nav aria-label="Member path" className="wf-data-member-path">
         {activityDataBreadcrumbs(shown.path).map(crumb => <StudioButton key={crumb.key} type="button"
-          aria-current={crumb.memberPath.length === shown.path.length ? "location" : undefined}
-          disabled={!current || pending} onClick={() => changePath(crumb.memberPath)}>{crumb.label}</StudioButton>)}
+          aria-current={crumb.memberPath.length === shown.path.length ? "location" : undefined} onClick={() => changePath(crumb.memberPath)}>{crumb.label}</StudioButton>)}
       </nav> : null}
-      <StudioButton type="button" className="wf-data-member-use" disabled={!ready || !!model?.reason || !(expressionType ? packet?.source.parameterSource : packet?.source.binding)}
+      <StudioButton type="button" className="wf-data-member-use" disabled={!!model?.reason || !(expressionType ? packet?.source.parameterSource : packet?.source.binding)}
         onClick={() => changePath(shown.path, true)}>{shown.path.length ? "Use this value" : "Use whole value"}</StudioButton>
       {model?.typeLabel ? <p className="wf-data-chooser-note">{model.typeLabel}{model.typeKnowledge === "deferred" ? " · Checked when the workflow runs" : ""}</p> : null}
       {error ? <div className="wf-data-chooser-notice" role="alert"><span>{error}</span>
@@ -176,8 +174,8 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
         {model.information ? <p className="wf-data-chooser-note" role={model.reason ? "status" : undefined}>{model.information}</p> : null}
         {model.members.length ? <div className="wf-data-chooser-list" role="listbox" aria-label="Members">
           {model.members.map(member => <StudioButton key={member.key} type="button" role="option" aria-selected={false} tabIndex={-1}
-            aria-disabled={!ready || !!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
-              if (ready && !member.unavailableReason) changePath(member.memberPath, member.shape.kind === "scalar" || member.shape.kind === "collection");
+            aria-disabled={!!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
+              if (!member.unavailableReason) changePath(member.memberPath, member.shape.kind === "scalar" || member.shape.kind === "collection");
             }}>
             <span className="wf-data-chooser-option-label">{member.serializedName === "" ? '"" (empty name)' : member.serializedName}</span>
             <span className="wf-data-chooser-option-type" title={activityDataTypeLabel(member.shape.type) ?? undefined}>{activityDataTypeLabel(member.shape.type)}</span>
@@ -186,13 +184,13 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
           </StudioButton>)}
         </div> : null}
         {model.allowLiteral ? <div className="wf-data-member-literal">
-          <StudioField label="Member name"><input aria-label="Member name" value={literal} disabled={!ready}
+          <StudioField label="Member name"><input aria-label="Member name" value={literal}
             aria-invalid={literalRefused || undefined} aria-describedby={literalRefused ? literalGuidanceId : undefined}
             onChange={event => setLiteral(event.target.value)} onKeyDown={event => {
-              if (event.key === "Enter") { event.preventDefault(); if (ready && literalPath) changePath(literalPath); }
+              if (event.key === "Enter") { event.preventDefault(); if (literalPath) changePath(literalPath); }
             }} /></StudioField>
           {literalRefused ? <p ref={literalGuidanceRef} id={literalGuidanceId} className="wf-data-chooser-note" role="status">{plainMemberNameGuidance}</p> : null}
-          <StudioButton type="button" disabled={!ready || !literalPath}
+          <StudioButton type="button" disabled={!literalPath}
             onClick={() => { if (literalPath) changePath(literalPath); }}>
             {literal === "" && !plainMemberNames ? "Open empty member" : "Open member"}
           </StudioButton>

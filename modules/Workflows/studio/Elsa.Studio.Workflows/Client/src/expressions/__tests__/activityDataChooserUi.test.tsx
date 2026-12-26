@@ -1170,6 +1170,28 @@ describe("Choose data with member capability", () => {
     expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: customerBinding.expressionType, value: customerBinding.value });
   });
 
+  it.each([
+    ["a member", () => dataOption("customerId")!],
+    ["the whole value", () => document.querySelector<HTMLButtonElement>(".wf-data-member-use")!]
+  ])("stores %s picked during a save, once the save is done", async (_name, control) => {
+    const { dataHost } = nestedHost();
+    const changes = vi.fn();
+    const container = render({ dataHost, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Get customer")).toBeDefined());
+    flushSync(() => dataOption("Get customer")!.click());
+    await vi.waitFor(() => expect(dataOption("customerId")).toBeDefined());
+
+    flushSync(() => setHost({ ...dataHost, saving: true }));
+    await vi.waitFor(() => expect(chooser()?.textContent).toContain("Updating for your latest changes"));
+    flushSync(() => control().click());
+    await settle();
+    expect(changes).not.toHaveBeenCalled();
+
+    flushSync(() => setHost(dataHost));
+    await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+  });
+
   it("drops a chosen member when the author goes Back while a save lands", async () => {
     const leaf = memberShape({ kind: "scalar", type: { alias: "String", collectionKind: "Single" } });
     const root = { ...sources[0]!, shape: memberShape({ members: [{ serializedName: "customerId", displayName: "Customer ID", shape: leaf }] }) };
