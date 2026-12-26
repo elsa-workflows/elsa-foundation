@@ -92,8 +92,10 @@ def main() -> int:
         for name in (SHIPPED, UNSHIPPED):
             if not (project.parent / name).exists():
                 write_entries(project.parent / name, set())
-        # A newer input makes the compiler run, and so report, even when nothing else changed.
-        (project.parent / UNSHIPPED).touch()
+        # The build reports every removed member again, so one that came back loses its mark. Writing the file also makes
+        # the compiler run, and so report, when nothing else changed.
+        unshipped = read_entries(project.parent / UNSHIPPED)
+        write_entries(project.parent / UNSHIPPED, {entry for entry in unshipped if not entry.startswith(REMOVED)})
 
     build(projects)
 
