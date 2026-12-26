@@ -1982,8 +1982,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Decisions.Workflows.Actor",
-          "path": "modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj"
+          "id": "Elsa.Decisions.Workflows",
+          "path": "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj"
         },
         {
           "type": "internal",
@@ -9745,8 +9745,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Decisions.Workflows.Actor",
-          "path": "modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj"
+          "id": "Elsa.Decisions.Workflows",
+          "path": "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj"
         },
         {
           "type": "internal",
@@ -18282,15 +18282,15 @@
       ]
     },
     {
-      "path": "modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj",
-      "name": "Elsa.Decisions.Workflows.Actor",
+      "path": "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj",
+      "name": "Elsa.Decisions.Workflows",
       "kind": "source",
       "domain": "Elsa.Decisions",
-      "sub_domain": "Workflows.Actor",
+      "sub_domain": "Workflows",
       "role": "feature/implementation",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Decisions.Workflows.Actor",
+      "package_id": "Elsa.Decisions.Workflows",
       "line": "B",
       "edges": [
         {
@@ -28500,8 +28500,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Decisions.Workflows.Actor",
-          "path": "modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj"
+          "id": "Elsa.Decisions.Workflows",
+          "path": "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj"
         },
         {
           "type": "internal",
