@@ -480,6 +480,21 @@ public sealed class RoleOwnedInputBindingContractTests
     }
 
     [Theory]
+    [InlineData("Int32", "1", "1")]
+    [InlineData("Int64", "9007199254740993", "9007199254740993")]
+    [InlineData("Boolean", "true", "true")]
+    [InlineData("String", "1", "\"1\"")]
+    public void VariableDefault_ReadsNumberAndBooleanTextAsTheDeclaredType(string alias, string text, string expected)
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new VariableDefinition("count", "Count", new TypeReference(alias), null, ArgumentValue.FromClr(text, "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal(expected, declaration.InitialBinding!.Literal!.InlineValue!.Value.GetRawText());
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("1, 2")]
     [InlineData("null")]
