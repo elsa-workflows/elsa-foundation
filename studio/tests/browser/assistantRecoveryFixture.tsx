@@ -5,9 +5,10 @@ import { createStudioRegistry } from "../../src/essentials/Elsa.Studio.Hosting/C
 import { createAssistantClient } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/assistantClient";
 import type { subscribeAssistantSessionStream } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/assistantStream";
 import type { AssistantStreamEvent } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/assistantTypes";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { AssistantSurface } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/assistantControls.css";
+import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/assistantLauncher.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/assistant.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
@@ -77,7 +78,7 @@ function route(method: string, path: string, body: Record<string, unknown> = {})
   const parts = url.pathname.split("/").filter(Boolean).slice(2); // after _elsa/assistant
   const done = <T,>(value: T) => { write(store); return { data: value }; };
   if (method === "GET" && parts[0] === "bootstrap") {
-    return { data: { enabled: true, providerStatus: "available", modes: ["explain"], capabilities: [{ id: "assistant.fixture", displayName: "Fixture", description: "", kind: "answer", risk: "readOnly", surfaces: ["*"] }],
+    return { data: { enabled: true, providerStatus: params.get("provider") ?? "available", modes: ["explain"], capabilities: [{ id: "assistant.fixture", displayName: "Fixture", description: "", kind: "answer", risk: "readOnly", surfaces: ["*"] }],
       provider: { providerId: "fixture", isAvailable: true, status: "available", providerKind: "provider-sdk-binding", supportedOperations: ["chat"], riskProfile: "read-only", metadata: {} },
       policy: { contextVisibility: true, defaultAutonomyMode: "manual", maxAutonomyMode: "fullAuto", allowedAutonomyModes: ["manual", "autoReadOnly", "fullAuto"] } } };
   }
@@ -220,13 +221,13 @@ Object.assign(window, {
 function Page() {
   const [open, setOpen] = useState(true);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr minmax(0, 420px)", minHeight: "100vh" }}>
-      <main style={{ padding: 16 }}>
+    <ShellFrame navigation={[]} panels={[]} path="/sample" title="Sample" onNavigate={() => undefined}
+      assistant={open ? <AssistantSurface api={api} surface={{ route: "/sample" }} variant="dock" client={client} subscribeStream={subscribeStream} onClose={() => setOpen(false)} /> : null}>
+      <div className="studio-page">
         <p>Signed in as {user}.</p>
         <button type="button" onClick={() => setOpen(value => !value)}>{open ? "Hide the assistant" : "Show the assistant"}</button>
-      </main>
-      {open ? <AssistantSurface api={api} surface={{ route: "/sample" }} variant="dock" client={client} subscribeStream={subscribeStream} onClose={() => setOpen(false)} /> : null}
-    </div>
+      </div>
+    </ShellFrame>
   );
 }
 

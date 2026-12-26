@@ -1,7 +1,7 @@
 import { useStudioTimeZone, formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { AnchoredPopover, enabledMenuIndexes, focusIndexedItem, stepEnabledIndex, StudioButton, StudioIconButton } from "@elsa-workflows/studio-ui";
+import { AnchoredPopover, enabledMenuIndexes, focusIndexedItem, stepEnabledIndex, StudioAlert, StudioButton, StudioIconButton, StudioResultState } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, CheckCircle2, ChevronDown, History, Plus, Shield, X } from "lucide-react";
+import { Check, ChevronDown, History, Plus, Sparkles, X } from "lucide-react";
 import type { ElsaStudioModuleApi, StudioAssistantPromptRequest, StudioAssistantSurface } from "@elsa-workflows/studio-sdk";
 import type { AssistantClient } from "./assistantClient";
 import { AssistantContextChips } from "./AssistantContextChips";
@@ -14,14 +14,21 @@ import type { AssistantRecoveryMode, AssistantSessionSummary } from "./assistant
 import { AssistantComposer } from "./AssistantComposer";
 import { AssistantMessageList } from "./AssistantMessageList";
 import { AssistantTimeline } from "./AssistantTimeline";
+import { useFollowEnd } from "./useFollowEnd";
 import { useAssistantSession, ASSISTANT_AUTO_APPLY_LABELS, type UseAssistantSession, type AssistantAutoApplyMode, type AssistantAutoApplyNotice, type AssistantAutoApplyState, type AssistantRecoveryNotice } from "./useAssistantSession";
+
+/** The widths at which assistant.css lays the panel over the page. */
+const OVERLAY_QUERY = "(max-width: 1280px)";
+
+/** The dock's element id: its launcher names it, and the host moves the focus to it. */
+export const ASSISTANT_PANEL_ID = "studio-assistant-panel";
 
 const AUTO_APPLY_LABELS = ASSISTANT_AUTO_APPLY_LABELS;
 
 // Tooltip copy for the autonomy menu.
 const AUTO_APPLY_HINTS: Record<AssistantAutoApplyMode, string> = {
   "manual": "Every change is proposed for your review before anything is applied.",
-  "auto-read-only": "Read-only steps run automatically; mutating changes are still proposed for review.",
+  "auto-read-only": "Steps that only read run automatically. Every change is still proposed for your review.",
   "full-auto": "The assistant applies safe changes and runs tasks autonomously, deferring only genuinely risky edits for review."
 };
 
@@ -50,9 +57,15 @@ export function AssistantSurface({
   const session = useAssistantSession({ api, surface, client, subscribeStream });
   const resultRenderers = useMemo(() => api.assistant.resultRenderers.list(), [api]);
   const resultControls = useMemo(() => api.assistant.resultControls?.list() ?? [], [api]);
-  const providerStatus = useMemo(() => describeProviderStatus(session), [session]);
-  const sendRef = useRef(session.send);
-  sendRef.current = session.send;
+  const started = session.messages.length > 0;
+  const conversation = useRef<HTMLDivElement>(null);
+  const followEnd = useFollowEnd(conversation, started);
+  const ask = (prompt: Parameters<UseAssistantSession["send"]>[0]) => {
+    followEnd();
+    session.send(prompt);
+  };
+  const askRef = useRef(ask);
+  askRef.current = ask;
   const lastPromptIdRef = useRef<string | null>(null);
   const autoApplyStatusId = useId();
   const autoApplyStatus = describeAutoApplyStatus(session.autoApplyState, session.pendingAutoApplyMode, session.autoApplyUnsupported, session.autoApplyNotice);
@@ -75,68 +88,69 @@ export function AssistantSurface({
     if (incomingPrompt && incomingPrompt.id !== lastPromptIdRef.current && session.bootstrap !== null) {
       lastPromptIdRef.current = incomingPrompt.id;
       onPromptConsumed?.(incomingPrompt.id);
-      sendRef.current(incomingPrompt);
+      askRef.current(incomingPrompt);
     }
   }, [incomingPrompt, onPromptConsumed, session.bootstrap, session.ready]);
 
+  const changePending = session.chatState === "awaiting-review" || session.chatState === "awaiting-confirmation";
   // An unacknowledged mode change blocks dependent prompts, including module actions routed through send().
-  const composerDisabled = !session.ready || session.chatState === "awaiting-review" || session.chatState === "awaiting-confirmation" || session.autoApplyBlocked;
+  const composerDisabled = !session.ready || changePending || session.autoApplyBlocked;
+
+  const unavailability = session.bootstrap && !session.ready ? describeUnavailability(session.bootstrap) : null;
+
+  const panel = useRef<HTMLElement>(null);
+
+  // An action often disables or removes the control that started it. The panel then keeps the focus.
+  const hadFocus = useRef(false);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!hadFocus.current || !panel.current || !(active === document.body || active?.matches(":disabled"))) return;
+    const proposals = panel.current.querySelectorAll<HTMLElement>(".assistant-proposal");
+    const target = panel.current.querySelector<HTMLElement>("textarea:enabled") ?? proposals[proposals.length - 1] ?? panel.current;
+    target.focus({ preventScroll: true });
+  });
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !window.matchMedia(OVERLAY_QUERY).matches) return;
+    event.preventDefault();
+    onClose?.();
+  };
 
   return (
-    <section className="assistant-surface" data-variant={variant} aria-label="Assistant" aria-busy={session.busy}>
+    <section id={ASSISTANT_PANEL_ID} tabIndex={-1} className="assistant-surface" data-variant={variant} aria-label="Assistant" aria-busy={session.busy}
+      ref={panel}
+      onKeyDown={onKeyDown}
+      onFocus={() => { hadFocus.current = true; }}
+      onBlur={event => { if (event.target.isConnected && !event.target.matches(":disabled")) hadFocus.current = false; }}
+    >
       <header className="assistant-surface-header">
-        <div className="assistant-surface-title">
-          <span>Assistant</span>
-          <strong>Studio assistant</strong>
-        </div>
-        <div className="assistant-surface-actions">
-          <AssistantAutoApplyMenu
-            value={session.autoApplyMode}
-            modes={session.allowedAutoApplyModes}
-            state={session.autoApplyState}
-            pendingMode={session.pendingAutoApplyMode}
-            disabled={!session.ready || session.autoApplyUnsupported !== null}
-            statusId={autoApplyStatus ? autoApplyStatusId : undefined}
-            onChange={session.setAutoApplyMode}
-          />
-          {onClose ? (
-            <StudioIconButton type="button" className="assistant-close" aria-label="Close assistant" onClick={onClose}>
-              <X size={16} />
-            </StudioIconButton>
-          ) : null}
-        </div>
+        <h2>Assistant</h2>
+        {session.ready ? <AssistantAutoApplyMenu
+          value={session.autoApplyMode}
+          modes={session.allowedAutoApplyModes}
+          state={session.autoApplyState}
+          pendingMode={session.pendingAutoApplyMode}
+          disabled={session.autoApplyUnsupported !== null}
+          statusId={autoApplyStatus ? autoApplyStatusId : undefined}
+          onChange={session.setAutoApplyMode}
+        /> : null}
+        {session.sessionId !== null && session.chatState !== "streaming" ? <StudioIconButton aria-label="New conversation" title="New conversation" onClick={session.startNewConversation}><Plus size={16} /></StudioIconButton> : null}
+        {onClose ? <StudioIconButton aria-label="Close assistant" onClick={onClose}><X size={16} /></StudioIconButton> : null}
       </header>
 
-      <div className="assistant-status" data-tone={providerStatus.tone} data-testid="assistant-provider-status">
-        {providerStatus.tone === "success" ? <CheckCircle2 size={14} /> : <Shield size={14} />}
-        <span>{providerStatus.label}</span>
-        {session.activeProvider ? <small>{session.activeProvider.providerId} · {session.activeProvider.riskProfile}</small> : null}
-      </div>
-
-      {autoApplyStatus ? (
-        <div className="assistant-mode-status" id={autoApplyStatusId} role="status" aria-label="Auto-apply mode status" data-autonomy-state={session.autoApplyState}>
-          <span>{autoApplyStatus}</span>
-          {session.autoApplyState === "unresolved" ? (
-            <StudioButton type="button" className="assistant-mode-retry" onClick={session.retryAutoApplyMode}>Retry</StudioButton>
-          ) : null}
-        </div>
-      ) : null}
-
-      {session.error ? <div className="assistant-alert" role="alert">{session.error}</div> : null}
-
-      <AssistantRecovery session={session} />
-      {recoveryScope ? <p className="assistant-recovery-scope" role="note" data-recovery={session.bootstrap?.recovery}>{recoveryScope}</p> : null}
-
-      <AssistantContextChips attachments={session.attachments} />
-      {session.contextDiagnostics.length ? <div role="status" aria-label="Context limitations">{session.contextDiagnostics.map((item, index) => <p key={`${item.contributorId}-${index}`}>{item.contributorId}: {item.message}</p>)}</div> : null}
-      <AssistantPromptStarters prompts={session.promptStarters} disabled={composerDisabled || session.busy} onSelect={prompt => session.send(prompt)} />
-
-      <div className="assistant-scroll">
+      <div className="assistant-scroll" ref={conversation}>
+        <AssistantRecentSessions session={session} />
+        {started ? null : unavailability ? (
+          <StudioResultState icon={<Sparkles size={24} />} title={unavailability.title} description={session.error ?? unavailability.description} />
+        ) : session.ready ? (
+          <StudioResultState icon={<Sparkles size={24} />} title="Ask about this screen" description={describeAbilities(session)} />
+        ) : <StudioResultState title="Connecting to the assistant…" />}
         <AssistantMessageList
           messages={session.messages}
           streaming={session.busy}
           onFeedback={session.submitFeedback}
           canStart={session.sessionId !== null && session.chatState === "idle" && !session.autoApplyBlocked && !session.reopening}
+          changePending={changePending}
           pendingActionIds={session.pendingProposalIds}
           onStart={session.startRecordedTurn}
           onWithdraw={session.withdrawMessage}
@@ -156,62 +170,76 @@ export function AssistantSurface({
           onResolve={session.resolveProposal}
           resolveDisabled={session.autoApplyBlocked}
         />
+        <AssistantPromptStarters prompts={session.promptStarters} disabled={composerDisabled || session.busy} onSelect={ask} />
       </div>
 
-      <AssistantComposer
-        disabled={composerDisabled}
-        busy={session.busy || (session.chatState !== "idle" && session.pendingProposalIds.size > 0)}
-        followups={session.followups}
-        onSubmit={session.send}
-        onStop={session.stop}
-        onRemoveFollowup={session.removeFollowup}
-      />
+      {/* What blocks or explains the composer stands beside it, also while the conversation is scrolled. */}
+      <footer className="assistant-surface-footer">
+        {session.error && (started || !unavailability) ? <StudioAlert tone="danger">{session.error}</StudioAlert> : null}
+        {started && unavailability ? <StudioAlert>{unavailability.title}. {unavailability.description}</StudioAlert> : null}
+        {autoApplyStatus ? (
+          <div className="assistant-mode-status" id={autoApplyStatusId} role="status" aria-label="Auto-apply mode status" data-autonomy-state={session.autoApplyState}>
+            <span>{autoApplyStatus}</span>
+            {session.autoApplyState === "unresolved" ? <StudioButton size="sm" onClick={session.retryAutoApplyMode}>Retry</StudioButton> : null}
+          </div>
+        ) : null}
+        <AssistantRecoveryStatus session={session} />
+        {changePending ? <p className="assistant-composer-note">Finish the proposed change above to continue.</p> : null}
+        <AssistantContextChips attachments={session.attachments} />
+        {session.contextDiagnostics.length ? <div role="status" aria-label="Context limitations">{session.contextDiagnostics.map((item, index) => <p key={`${item.contributorId}-${index}`}>{item.contributorId}: {item.message}</p>)}</div> : null}
+        <AssistantComposer
+          disabled={composerDisabled}
+          busy={session.busy || (session.chatState !== "idle" && session.pendingProposalIds.size > 0)}
+          followups={session.followups}
+          onSubmit={ask}
+          onStop={session.stop}
+          onRemoveFollowup={session.removeFollowup}
+        />
+        {session.ready && recoveryScope ? <p className="assistant-composer-note" role="note" data-recovery={session.bootstrap?.recovery}>{recoveryScope}</p> : null}
+      </footer>
     </section>
   );
 }
 
-/**
- * Preview (#3441): the owner's recent sessions and what reopening one found. Reopening reads the recorded state
- * only; a prompt, decision or resolution always needs its own explicit action.
- */
-function AssistantRecovery({ session }: { session: UseAssistantSession }) {
-  useStudioTimeZone();
+/** Preview (#3441): what reopening a conversation found. */
+function AssistantRecoveryStatus({ session }: { session: UseAssistantSession }) {
+  if (session.reopening) return <p className="assistant-recovery-notice" role="status">Reading the conversation's recorded state…</p>;
   const notice = session.recoveryNotice;
-  const offered = session.sessionId === null && session.chatState === "idle" ? session.recentSessions : [];
-  if (!notice && offered.length === 0 && !session.reopening && (session.sessionId === null || session.chatState === "streaming")) return null;
+  if (!notice) return null;
   return (
-    <section className="assistant-recovery" aria-label="Conversation recovery" data-reopening={session.reopening || undefined}>
-      {session.reopening ? <p role="status">Reading the conversation's recorded state…</p> : null}
-      {notice ? (
-        <div className="assistant-recovery-notice" role="status" data-kind={notice.kind} data-limit={notice.kind === "limit" ? notice.limit : undefined}>
-          <span>{describeRecoveryNotice(notice)}</span>
-          {notice.kind === "owned-elsewhere" || notice.kind === "lost" ? (
-            // A reread waits while a mode change is unconfirmed, as prompts and recorded actions do.
-            <StudioButton type="button" disabled={session.reopening || session.autoApplyBlocked} onClick={() => session.reopenSession(notice.sessionId)}>Retry</StudioButton>
-          ) : null}
-          {notice.kind === "limit" ? (
-            <StudioButton type="button" disabled={session.busy || session.pendingProposalIds.has("continue-session")} onClick={session.continueInNewSession}>Continue in a new session</StudioButton>
-          ) : null}
-        </div>
+    <div className="assistant-recovery-notice" role="status" data-kind={notice.kind} data-limit={notice.kind === "limit" ? notice.limit : undefined}>
+      <span>{describeRecoveryNotice(notice)}</span>
+      {notice.kind === "owned-elsewhere" || notice.kind === "lost" ? (
+        // A reread waits while a mode change is unconfirmed, as prompts and recorded actions do.
+        <StudioButton size="sm" disabled={session.autoApplyBlocked} onClick={() => session.reopenSession(notice.sessionId)}>Retry</StudioButton>
       ) : null}
-      {offered.length > 0 ? (
-        <div className="assistant-recent-sessions">
-          <strong><History size={13} aria-hidden="true" /> Recent conversations</strong>
-          <ul aria-label="Recent conversations">
-            {offered.map(item => (
-              <li key={item.id}>
-                <StudioButton type="button" disabled={session.reopening} data-session-id={item.id} onClick={() => session.reopenSession(item.id)}>
-                  {describeSessionSummary(item)}
-                </StudioButton>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {notice.kind === "limit" ? (
+        <StudioButton size="sm" disabled={session.busy || session.pendingProposalIds.has("continue-session")} onClick={session.continueInNewSession}>Continue in a new session</StudioButton>
       ) : null}
-      {session.sessionId !== null && session.chatState !== "streaming" ? (
-        <StudioButton type="button" className="assistant-new-conversation" onClick={session.startNewConversation}><Plus size={13} aria-hidden="true" /> New conversation</StudioButton>
-      ) : null}
-    </section>
+    </div>
+  );
+}
+
+/**
+ * Preview (#3441): the owner's recent sessions. Reopening one reads the recorded state only; a prompt, decision or
+ * resolution always needs its own explicit action.
+ */
+function AssistantRecentSessions({ session }: { session: UseAssistantSession }) {
+  useStudioTimeZone();
+  if (session.sessionId !== null || session.chatState !== "idle" || session.recentSessions.length === 0) return null;
+  return (
+    <div className="assistant-recent-sessions">
+      <strong><History size={13} aria-hidden="true" /> Recent conversations</strong>
+      <ul aria-label="Recent conversations">
+        {session.recentSessions.map(item => (
+          <li key={item.id}>
+            <StudioButton size="sm" disabled={session.reopening} data-session-id={item.id} onClick={() => session.reopenSession(item.id)}>
+              {describeSessionSummary(item)}
+            </StudioButton>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -252,7 +280,7 @@ function describeRecoveryNotice(notice: AssistantRecoveryNotice): string {
       return notice.message;
     case "limit":
       // The server's message names the bound it reached; Studio does not restate the limits.
-      return `${notice.message?.trim() || "Session limit reached: this conversation has no room left for more context."} It stays readable and nothing was discarded; continue in a new session, which carries over only a link to this one.`;
+      return notice.message?.trim() || "Session limit reached: this conversation has no room left for more context. Continue in a new session; nothing recorded here was discarded.";
   }
 }
 
@@ -293,9 +321,9 @@ function AssistantAutoApplyMenu({
     <div className="assistant-auto-apply" data-autonomy-state={state} data-pending-mode={pendingMode ?? undefined}>
       {/* The button always names the mode in effect (acknowledged); a pending request is only described. */}
       <StudioButton
-        type="button"
         ref={trigger}
         className="assistant-mode-button"
+        variant="ghost"
         aria-label="Auto-apply mode"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -395,19 +423,15 @@ function describeAutoApplyStatus(
   }
 }
 
-function describeProviderStatus(session: UseAssistantSession): { label: string; tone: "success" | "neutral" | "warning" } {
-  const bootstrap = session.bootstrap;
-  if (!bootstrap || bootstrap.enabled !== true || bootstrap.providerStatus === "unavailable" || bootstrap.providerStatus === "disabled") {
-    return { label: "The assistant is unavailable. Studio remains fully usable.", tone: "warning" };
-  }
-  if (session.capabilities.length === 0) {
-    return { label: "No assistant capabilities are enabled for this screen.", tone: "warning" };
-  }
-  const directApply = session.activeProvider?.riskProfile === "sandboxed-execution" || session.activeProvider?.supportedOperations.includes("tool-approval");
-  if (directApply) {
-    return { label: "Agentic — tools run and changes can be applied with review.", tone: "success" };
-  }
-  return { label: "Agentic — the assistant can read context, run tools, and propose changes.", tone: "neutral" };
+function describeUnavailability(bootstrap: NonNullable<UseAssistantSession["bootstrap"]>): { title: string; description: string } {
+  return bootstrap.enabled !== true || bootstrap.providerStatus === "unavailable" || bootstrap.providerStatus === "disabled"
+    ? { title: "The assistant is unavailable", description: "Studio works fully without it. An administrator can check the AI provider on the server." }
+    : { title: "Nothing to ask on this screen", description: "The assistant has no abilities enabled here." };
+}
+
+function describeAbilities(session: UseAssistantSession): string {
+  const appliesChanges = session.activeProvider?.riskProfile === "sandboxed-execution" || session.activeProvider?.supportedOperations.includes("tool-approval");
+  return `The assistant sees what this screen shows, runs tools and ${appliesChanges ? "applies changes after your review" : "proposes changes for you to review"}.`;
 }
 
 function toIndicatorSessions(session: UseAssistantSession): AssistantSessionIndicatorSession[] {
@@ -421,5 +445,5 @@ function toIndicatorSessions(session: UseAssistantSession): AssistantSessionIndi
       : session.busy
         ? "active"
         : "background";
-  return [{ id: session.sessionId, title: "Current assistant session", status, pendingProposals, pendingArtifacts }];
+  return [{ id: session.sessionId, title: "Current session", status, pendingProposals, pendingArtifacts }];
 }

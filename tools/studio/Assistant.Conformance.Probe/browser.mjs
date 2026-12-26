@@ -144,6 +144,8 @@ if (["workflow-explain", "workflow-run"].includes(config.journey)) {
   });
 }
 const dock = () => page.getByRole("region", { name: "Assistant", exact: true });
+// Before a conversation starts, one title tells what the assistant can do on this screen.
+const assistantState = () => dock().getByRole("heading", { name: /^(Ask about this screen|Nothing to ask on this screen|The assistant is unavailable)$/ });
 // Spec 1193 T036: every write the page sends to the workflow design API (library, templates, definitions), so a journey can
 // prove which owner writes happened: none from a page working-state change, only the user's own Save of the template.
 const designWrites = [];
@@ -1302,12 +1304,12 @@ async function incompatibleModule() {
     .getByRole("link", { name: "Definitions", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("main")).not.toContainText("No Studio route is registered");
   await page.getByRole("button", { name: /^Assistant/ }).click();
-  await expect(dock().getByTestId("assistant-provider-status")).toBeVisible();
+  await expect(assistantState()).toBeVisible();
   await expect(dock().getByRole("button", { name: "Close assistant", exact: true })).toBeEnabled();
   await expect(dock().locator(".assistant-context-chip").filter({ hasText: "Acme status card" })).toHaveCount(0);
   await expect(dock().getByTestId("acme-home-result")).toHaveCount(0);
   result.evidence.push(retain("common-studio-usable", { url: diagnosticUrl(page.url()), title: await page.locator(".shell-title").innerText(),
-    providerStatus: await dock().getByTestId("assistant-provider-status").innerText(), noPromptSubmitted: requests.length === 0 }));
+    assistantState: await assistantState().innerText(), noPromptSubmitted: requests.length === 0 }));
   await screenshot("incompatible-common-studio-usable");
   await dock().getByRole("button", { name: "Close assistant", exact: true }).click();
   const after = await owner("owner-after", config.ownerPath, { "X-Elsa-Studio-Host-Id": witness.hostId });
@@ -1442,17 +1444,19 @@ async function consumedIntentRemount() {
   // Features contributes no assistant capability. Verify the new document policy before moving
   // its explicitly reopened dock to a route where any replay could run.
   await expect(page).toHaveURL(studioRoute("/settings/feature-management"));
-  await expect(dock().getByTestId("assistant-provider-status")).toContainText("No assistant capabilities are enabled for this screen.");
+  // The remembered conversation may still be loading: the reason is the panel's title before it, and a notice after it.
+  const noAbilities = dock().getByText(/^Nothing to ask on this screen/);
+  await expect(noAbilities).toBeVisible();
   await expect(dock().getByLabel("Ask the assistant", { exact: true })).toBeDisabled();
   await expect(dock()).toHaveAttribute("aria-busy", "false");
-  const featuresState = { url: diagnosticUrl(page.url()), providerStatus: await dock().getByTestId("assistant-provider-status").innerText(),
+  const featuresState = { url: diagnosticUrl(page.url()), assistantState: await noAbilities.innerText(),
     composerDisabled: await dock().getByLabel("Ask the assistant", { exact: true }).isDisabled(), busy: await dock().getAttribute("aria-busy") };
   result.evidence.push(retain("remount-features-state", featuresState));
   await navigateToWorkflows();
   await expect(page).toHaveURL(studioRoute("/workflows/definitions"));
   await expect(dock().getByLabel("Ask the assistant", { exact: true })).toBeEnabled();
   await expect(dock()).toHaveAttribute("aria-busy", "false");
-  const workflowsState = { url: diagnosticUrl(page.url()), providerStatus: await dock().getByTestId("assistant-provider-status").innerText(),
+  const workflowsState = { url: diagnosticUrl(page.url()),
     composerEnabled: await dock().getByLabel("Ask the assistant", { exact: true }).isEnabled(), busy: await dock().getAttribute("aria-busy") };
   result.evidence.push(retain("remount-workflows-ready", workflowsState));
   const windowStartedAt = Date.now();
@@ -1533,7 +1537,7 @@ async function workflowReadOnly() {
 
   // The layout tool is not offered to this actor, so the actual adapter cannot call it: the turn ends without a proposal.
   const refused = await ask("workflow_set_designer_position", { activityId, x: 480, y: 320 }, "layout");
-  const ended = page.locator('.assistant-alert, .assistant-message[data-role="assistant"][data-status="failed"]').first();
+  const ended = page.locator('.assistant-surface .studio-alert[data-tone="danger"], .assistant-message[data-role="assistant"][data-status="failed"]').first();
   await expect(ended).toBeVisible();
   result.evidence.push(retain("layout-outcome", { text: await ended.innerText(), acceptedMessageId: refused.value.data?.message?.id ?? null }));
   await expect(dock().locator(".assistant-proposal")).toHaveCount(0);

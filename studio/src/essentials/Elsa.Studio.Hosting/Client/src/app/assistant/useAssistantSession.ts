@@ -39,7 +39,7 @@ const ALL_AUTONOMY_MODES: readonly AssistantAutoApplyMode[] = ["manual", "auto-r
 /** Display names of the autonomy modes; the probe driver and tests select menu items by these names. */
 export const ASSISTANT_AUTO_APPLY_LABELS: Readonly<Record<AssistantAutoApplyMode, string>> = {
   "manual": "Manual review",
-  "auto-read-only": "Auto-apply low-risk",
+  "auto-read-only": "Run read-only steps",
   "full-auto": "Autopilot"
 };
 
@@ -571,12 +571,12 @@ export function useAssistantSession({ api, surface, client, subscribeStream = su
       case "error":
         // A session limit is a documented outcome with its own continuation, not a failure of this turn's work. Only a
         // refusal that names a session limit offers it; one disclosure too large for any session is an ordinary error.
-        if (event.code === SESSION_LIMIT_REACHED && event.limit && sessionIdRef.current) setRecoveryNotice({ kind: "limit", sessionId: sessionIdRef.current, ...(event.limit ? { limit: event.limit } : {}), ...(event.message ? { message: event.message } : {}) });
+        if (event.code === SESSION_LIMIT_REACHED && event.limit && sessionIdRef.current) setRecoveryNotice({ kind: "limit", sessionId: sessionIdRef.current, limit: event.limit, ...(event.message ? { message: event.message } : {}) });
+        else setError(event.message);
         // A disclosure refusal must never leave an earlier admission displayed as current.
         setAttachments([]);
         clearContextDiagnostics();
-        setError(event.message);
-        setMessages(current => [...current, { id: `error-${current.length}`, role: "error", content: event.message, status: "failed" }]);
+        setMessages(failStreamingMessages);
         publishTurnResult("failed", "");
         finishTurn();
         break;
@@ -630,7 +630,7 @@ export function useAssistantSession({ api, surface, client, subscribeStream = su
       handleStreamEvent(event);
     }, error => {
       if (generation !== turnGenerationRef.current) { closeDetached(); return; }
-      clearContextDiagnostics(); setError(getAssistantErrorMessage(error)); publishTurnResult("failed", "", requestId); finishTurn();
+      clearContextDiagnostics(); setError(getAssistantErrorMessage(error)); setMessages(failStreamingMessages); publishTurnResult("failed", "", requestId); finishTurn();
     }, { defaultMessageId: messageId });
     return subscription;
   }, [assistantClient, api.backend, clearContextDiagnostics, handleStreamEvent, publishTurnResult, subscribeStream]);
@@ -705,7 +705,7 @@ export function useAssistantSession({ api, surface, client, subscribeStream = su
         : getAssistantErrorMessage(e);
       if (getAssistantErrorCode(e) === POLICY_CHANGED) void refreshSessionPolicy();
       setError(message);
-      setMessages(current => [...current, { id: `error-${current.length}`, role: "error", content: message, status: "failed" }]);
+      setMessages(failStreamingMessages);
       finishTurn();
     }
   }, [assistantClient, api, capabilities, clearContextDiagnostics, ensureSession, mode, publishTurnResult, refreshSessionPolicy, revisionModesOf, subscribeToTurn, surface]);
@@ -1219,6 +1219,14 @@ function upsertMessage(messages: AssistantMessageViewModel[], next: AssistantMes
     : [...messages, next];
 }
 
+/** A failed turn keeps the part of an answer that arrived. The reason stands beside the composer, not in the conversation. */
+function failStreamingMessages(messages: AssistantMessageViewModel[]): AssistantMessageViewModel[] {
+  const unfinished = (message: AssistantMessageViewModel) => message.role === "assistant" && message.status === "streaming";
+  return messages
+    .filter(message => !unfinished(message) || (message.content !== "" && message.content !== ASSISTANT_PLACEHOLDER))
+    .map(message => unfinished(message) ? { ...message, status: "failed" } : message);
+}
+
 function upsertDelta(messages: AssistantMessageViewModel[], messageId: string, delta: string) {
   const existing = messages.find(message => message.id === messageId);
   if (!existing) return [...messages, { id: messageId, role: "assistant" as const, content: delta, status: "streaming" as const }];
@@ -1242,7 +1250,7 @@ function normalizeProposal(proposalId: string, proposal?: AssistantActionProposa
   return {
     id: proposal?.id ?? proposalId,
     title: proposal?.title ?? "Assistant proposal",
-    summary: proposal?.summary ?? "Assistant prepared a change. Review the details before approving or applying it.",
+    summary: proposal?.summary ?? "The assistant prepared a change. Review the details before approving or applying it.",
     risk: proposal?.risk === ("reviewRequired" as string) ? "review-required" : proposal?.risk ?? "review-required",
     status: normalizeProposalStatus(proposal?.status),
     revision,
