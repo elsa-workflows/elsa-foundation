@@ -76,6 +76,8 @@ export function PublicationReviewDialog({
       && (versionSelection.mode === "automatic"
         || review.versionPreflight.requestedVersion === versionSelection.requestedVersion.trim()));
   const matchingVersionPreflight = versionEvidenceMatches ? review.versionPreflight : undefined;
+  // The server saves no new version when the draft equals the latest one.
+  const versionExists = Boolean(matchingVersionPreflight?.resolvedVersion && matchingVersionPreflight.resolvedVersion === matchingVersionPreflight.latestVersion);
   const currentSelectionMatches = review.intent.action === intent.action
     && review.intent.slotName === intent.slotName
     && review.intent.expectedPublicationId === intent.expectedPublicationId
@@ -354,7 +356,7 @@ export function PublicationReviewDialog({
                 ) : null}
 
                 <div className="wf-publication-overview">
-                  {versionSelection.mode === "automatic" ? <p className="wf-publication-selection">Version <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong></p> : null}
+                  {versionSelection.mode === "automatic" ? <p className="wf-publication-selection">Version <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>{versionExists ? " has the content of your draft already, so no new version is made." : null}</p> : null}
                   <p className="wf-publication-change-summary"><strong>Changes:</strong> {summaryChanges ? compactChangeSummary(summaryChanges, !!reviewedPreflight) : comparisonUnavailableMessage(occupancy, selectedChannel)}</p>
                   {!reviewedPreflight || !changes ? <p className="wf-publication-change-summary">{reviewedPreflight ? `Trigger changes: ${triggerSummary}` : "Trigger changes have not been checked."}</p> : null}
                 </div>
@@ -413,7 +415,7 @@ export function PublicationReviewDialog({
                         <legend>Version assignment</legend>
                         {versionSelection.mode === "automatic" ? (
                           <p className="wf-publication-selection">
-                            Next version: <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>
+                            {versionExists ? "Latest version" : "Next version"}: <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>
                           </p>
                         ) : null}
                         <label className="wf-publication-version-option">
@@ -642,7 +644,7 @@ function publicationStatusMessage(
   if (review.phase === "publishing") {
     const messages = {
       saving: "Saving changes…",
-      promoting: "Creating a version…",
+      promoting: "Preparing the version…",
       preflight: "Checking for conflicts…",
       publishing: "Publishing…"
     };

@@ -19,6 +19,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.PromotionPreflight;
 public sealed class Endpoint(
     IWorkflowDefinitionDraftStore draftStore,
     IWorkflowDefinitionVersionStore versionStore,
+    IWorkflowDefinitionVersionLayoutStore layoutStore,
     IInlineEventPublisher inlineEventPublisher) : ApiEndpoint<PreflightDraftPromotion, PromotionPreflightAssessmentView>
 {
     public override void Configure(ApiEndpointOptions options)
@@ -31,28 +32,14 @@ public sealed class Endpoint(
         PreflightDraftPromotion request,
         CancellationToken cancellationToken)
     {
-        var draft = await draftStore.FindByIdAsync(request.DraftId, cancellationToken)
+        var current = await draftStore.FindWithLayoutByIdAsync(request.DraftId, cancellationToken)
             ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionDraft), request.DraftId);
         // Only errors block promotion; warnings do not (as promotion itself filters them), and Studio reads them from the
         // validations endpoint, so the preflight neither counts nor lists them (spec 261 FR-515).
-        var errors = (await inlineEventPublisher.TryDeriveValidationErrorsAsync(draft, cancellationToken))
+        var errors = (await inlineEventPublisher.TryDeriveValidationErrorsAsync(current.Draft, cancellationToken))
             .Where(error => !string.Equals(error.Severity, ValidationSeverities.Warning, StringComparison.Ordinal))
             .ToArray();
-        var latest = await versionStore.FindLatestVersionAsync(draft.WorkflowDefinitionId, cancellationToken);
-        var initialAssessment = WorkflowVersionNumbering.AssessPromotion(
-            latest?.Version,
-            request.RequestedVersion,
-            versionIdentityExists: false);
-        var candidateIdentitySortKey = WorkflowVersionNumbering.GetCandidateIdentitySortKey(initialAssessment);
-        var identityExists = candidateIdentitySortKey is not null &&
-                             await versionStore.ExistsAsync(
-                                 draft.WorkflowDefinitionId,
-                                 candidateIdentitySortKey,
-                                 cancellationToken);
-        var assessment = WorkflowVersionNumbering.AssessPromotion(
-            latest?.Version,
-            request.RequestedVersion,
-            identityExists);
+        var assessment = await WorkflowPromotionAssessor.AssessAsync(current, request.RequestedVersion, versionStore, layoutStore, cancellationToken);
         var issues = errors
             .Select(error => new PromotionPreflightIssueView("draft-validation", error.Message, error.Path))
             .Concat(assessment.Issues.Select(issue => new PromotionPreflightIssueView(issue.Code, issue.Message)))

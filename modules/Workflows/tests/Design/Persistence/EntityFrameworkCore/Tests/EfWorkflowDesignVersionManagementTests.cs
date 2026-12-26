@@ -14,6 +14,9 @@ public sealed class EfWorkflowDesignVersionManagementTests : IAsyncDisposable
     public Task Restoring_a_version_adds_its_content_as_a_new_version() => VersionManagementScenarios.RestoreAsync(CreateContext);
 
     [Fact]
+    public Task Promoting_a_draft_that_equals_the_latest_version_saves_nothing() => VersionManagementScenarios.PromoteAsync(CreateContext);
+
+    [Fact]
     public Task Deleting_a_version_keeps_the_latest_and_what_is_in_use() => VersionManagementScenarios.DeleteAsync(CreateContext);
 
     private WorkflowsDesignDbContext CreateContext() =>

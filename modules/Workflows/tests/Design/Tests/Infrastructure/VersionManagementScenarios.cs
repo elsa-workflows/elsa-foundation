@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Events.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Versioning;
@@ -23,13 +24,15 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using DeleteEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Delete.Endpoint;
+using PreflightEndpoint = Elsa.Workflows.Design.Api.Endpoints.Drafts.PromotionPreflight.Endpoint;
+using PromoteEndpoint = Elsa.Workflows.Design.Api.Endpoints.Drafts.Promote.Endpoint;
 using RestoreEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Restore.Endpoint;
 
 namespace Elsa.Workflows.Design.Tests.Infrastructure;
 
 // Shared by the SQLite tests and the native provider tests, which link this file.
 
-/// <summary>Restores and deletes workflow versions through the endpoints, on one provider's database.</summary>
+/// <summary>Saves, restores and deletes workflow versions through the endpoints, on one provider's database.</summary>
 internal sealed class VersionManagementScenarios
 {
     private static readonly WorkflowDefinitionState Old = State("send-mail"), Latest = State("send-letter"), Edited = State("send-fax");
@@ -80,6 +83,30 @@ internal sealed class VersionManagementScenarios
         Assert.Equal(replaced.Id, (await workflow.RestoreAsync(old, replaceDraftChanges: true, key)).Id);
         Assert.Equal("send-mail", await workflow.ReadDraftAsync());
         Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"], await workflow.ListVersionsAsync());
+    }
+
+    /// <summary>
+    /// A draft that equals the latest version is that version already, so promoting it saves nothing. The preflight
+    /// announces what the promotion does.
+    /// </summary>
+    public static async Task PromoteAsync(Func<WorkflowsDesignDbContext> createContext)
+    {
+        var workflow = new VersionManagementScenarios(createContext);
+        var (old, _) = await workflow.CreateVersionsAsync();
+        var restored = await workflow.RestoreAsync(old);
+
+        Assert.Equal((restored.Id, "3.0.0"), await workflow.PromoteAsync());
+        // Restoring what the latest version holds already leaves it the latest.
+        Assert.Equal(restored.Id, (await workflow.RestoreAsync(old)).Id);
+        // An older version is not the latest, also with the content of the draft.
+        await workflow.SaveDraftAsync(Latest, 10);
+        Assert.Equal("4.0.0", (await workflow.PromoteAsync()).Version);
+        // Moving an activity is a change too.
+        await workflow.SaveDraftAsync(Latest, 20);
+        Assert.Equal("5.0.0", (await workflow.PromoteAsync()).Version);
+        // Someone who asks for a version number gets that version.
+        Assert.Equal("5.1.0", (await workflow.PromoteAsync("5.1.0")).Version);
+        Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0", "5.1.0"], await workflow.ListVersionsAsync());
     }
 
     /// <summary>
@@ -175,15 +202,35 @@ internal sealed class VersionManagementScenarios
         var writer = new EfDesignAtomicWriter(context, _access);
         var identities = new TestIdentityGenerator();
         var versions = Versions(context);
+        var layouts = new EfWorkflowDefinitionVersionLayoutStore(context, _access);
         return await new RestoreEndpoint(
-            new WorkflowVersionDetailsReader(versions, new EfWorkflowDefinitionVersionLayoutStore(context, _access)),
+            new WorkflowVersionDetailsReader(versions, layouts),
             versions,
+            layouts,
             new EfWorkflowDefinitionDraftStore(context, serializer, _access),
             new EfCloneDraftFromVersionCommand(context, _access, writer, identities, serializer, _locks),
             new UpdatesAfter(meanwhile, UpdateDraft(context)),
-            new EfPromoteDraftToVersionCommand(context, _access, writer, serializer, identities, versions, _locks),
+            new EfPromoteDraftToVersionCommand(context, _access, writer, serializer, identities, versions, layouts, _locks),
             new NoCredentialLiterals(),
             [new AllowsEveryone()]).HandleAsync(new(operationKey, versionId, replaceDraftChanges), CancellationToken.None);
+    }
+
+    private async Task<(string Id, string Version)> PromoteAsync(string? requestedVersion = null)
+    {
+        await using var context = _createContext();
+        var serializer = SerializationServices.PayloadSerializer();
+        var drafts = new EfWorkflowDefinitionDraftStore(context, serializer, _access);
+        var (versions, layouts) = (Versions(context), new EfWorkflowDefinitionVersionLayoutStore(context, _access));
+        var draft = (await drafts.FindByWorkflowDefinitionIdAsync(_definitionId))!;
+        var announced = await new PreflightEndpoint(drafts, versions, layouts, new NoValidations())
+            .HandleAsync(new(draft.Id, requestedVersion), CancellationToken.None);
+        var version = await new PromoteEndpoint(
+            drafts,
+            new EfPromoteDraftToVersionCommand(context, _access, new EfDesignAtomicWriter(context, _access), serializer, new TestIdentityGenerator(), versions, layouts, _locks),
+            new WorkflowVersionDetailsReader(versions, layouts),
+            new NoCredentialLiterals()).HandleAsync(new($"promote-{Guid.NewGuid():N}", draft.Id, requestedVersion), CancellationToken.None);
+        Assert.Equal(version.Version, announced.ResolvedVersion);
+        return (version.Id, version.Version);
     }
 
     private async Task DeleteAsync(string versionId, IWorkflowVersionDeletionGuard? guard, string? operationKey = null)
@@ -242,6 +289,11 @@ internal sealed class VersionManagementScenarios
             if (meanwhile is not null) await meanwhile();
             await inner.Execute(operationKey, request, cancellationToken);
         }
+    }
+
+    private sealed class NoValidations : IInlineEventPublisher
+    {
+        public Task Publish(IEvent @event, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class NoCredentialLiterals : ICredentialLiteralValidator

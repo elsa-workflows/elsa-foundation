@@ -850,6 +850,15 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await checkHeader();
   await capture(page, info, "reopened");
 
+  // Nothing changed since, so publishing again makes no new version.
+  await reviewPublication(page);
+  await expect(review).toContainText(`Version ${version} has the content of your draft already, so no new version is made.`, { timeout: 60_000 });
+  await capture(page, info, "publish-unchanged");
+  await publish.click();
+  await expect(versionHeading).toHaveText(`Version ${version} is active in default.`, { timeout: 30_000 });
+  await confirmation.getByRole("button", { name: "Close", exact: true }).click();
+  await checkHeader();
+
   await setAutosave(page, false);
   const views = editorViews(page);
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();

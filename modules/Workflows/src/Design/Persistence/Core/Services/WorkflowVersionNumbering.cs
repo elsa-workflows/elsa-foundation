@@ -120,7 +120,11 @@ public sealed record WorkflowPromotionVersionAssessment(
     string? RequestedVersion,
     string? ResolvedVersion,
     string? LatestVersion,
-    IReadOnlyCollection<WorkflowPromotionVersionIssue> Issues);
+    IReadOnlyCollection<WorkflowPromotionVersionIssue> Issues)
+{
+    /// <summary>The version that already holds the content of the draft. Null when the promotion creates a version.</summary>
+    public string? ExistingVersionId { get; init; }
+}
 
 /// <summary>A stable policy issue returned by promotion preflight and reused by promotion errors.</summary>
 public sealed record WorkflowPromotionVersionIssue(string Code, string Message);

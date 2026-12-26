@@ -418,6 +418,17 @@ describe("publication channel UX", () => {
     expect(text(supported)).toContain("Next version: 2.0.0");
   });
 
+  it("says that no new version is made when the draft equals the latest one", () => {
+    const container = render(review({
+      exactVersionSupported: true,
+      versionPreflightSupported: true,
+      versionPreflight: { isReady: true, assignmentMode: "automatic", resolvedVersion: "2.0.0", latestVersion: "2.0.0", issues: [] }
+    }));
+
+    expect(text(container)).toContain("Version 2.0.0 has the content of your draft already, so no new version is made.");
+    expect(text(container)).not.toContain("Next version");
+  });
+
   it("automatically requests authoritative review when the exact version changes", () => {
     const onReview = vi.fn(async () => undefined);
     const container = render(review({
