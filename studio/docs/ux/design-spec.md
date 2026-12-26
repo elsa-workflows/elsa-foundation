@@ -50,7 +50,7 @@ code.
 
 | Region | Status | Rule |
 |---|---|---|
-| Shell | `exists` | A rail with the five areas, the pages of the current area, and a top bar. The top bar says where the page is (area and ancestors) and holds search, open tabs, the backend, Weaver, notifications and links. It doesn't repeat the page's title: the page heading is the title. On a phone the areas are one bar at the bottom and the top bar scrolls away with the page. |
+| Shell | `exists` | A rail with the five areas, the pages of the current area, and a top bar. The top bar says where the page is (area and ancestors) and holds search, open tabs, the backend, the assistant, notifications and links. It doesn't repeat the page's title: the page heading is the title. On a phone the areas are one bar at the bottom and the top bar scrolls away with the page. |
 | Navigation placement | `exists` | Home, Build, Operate, Library and Settings. See [module UI guidance](../module-ui.md#navigation). |
 | Settings | `exists` | An area like the others: its pages are grouped under Studio, Workflow authoring, Runtime and Administration, and are deep-linkable as `/settings/<id>`. Original paths (`/modules`, …) open the same page with the same gate; a signed-in user without host-control read sees those pages as unavailable. The route is lazy-loaded. |
 | Workspace tabs | `exists` | One open page is the page itself. The tab strip appears with a second or a pinned tab, except on a phone. The menu in the top bar lists the open tabs on every screen. |

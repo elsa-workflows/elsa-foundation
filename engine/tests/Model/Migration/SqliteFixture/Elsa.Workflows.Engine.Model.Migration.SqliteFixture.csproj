@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
+    <ProjectReference Include="../../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <ProjectReference Include="../../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+    <Using Include="Elsa.Workflows.Engine.Hosting" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+  </ItemGroup>
+</Project>

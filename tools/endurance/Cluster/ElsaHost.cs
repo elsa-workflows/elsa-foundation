@@ -121,7 +121,7 @@ internal sealed class ElsaHost : IAsyncDisposable
             "--env", $"Elsa__Cluster__Membership__HostId={Name}",
             "--env", $"ConnectionStrings__Elsa={elsa}",
             "--env", $"Elsa__DataProtection__EntityFrameworkCore__ConnectionString={elsa}",
-            "--env", $"CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString={_postgres.EngineConnection(Database.Port, Name)}",
+            "--env", $"CShells__Shells__default__Features__WorkflowsRuntimeHosting__PostgresConnectionString={_postgres.EngineConnection(Database.Port, Name)}",
             _settings.Image
         ];
         _process = Process.Start(new ProcessStartInfo("sh", ["-c", "log=$0; exec \"$@\" > \"$log\" 2>&1", Path.Combine(_settings.Output, $"{Name}-{++_starts}.log"), .. run]))!;

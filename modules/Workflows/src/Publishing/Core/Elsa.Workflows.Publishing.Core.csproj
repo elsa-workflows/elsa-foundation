@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
+  </PropertyGroup>
+
+  <!--
+    Contracts-only seam for the compile-and-publish domain (DS-1). It carries the compiler contract,
+    the compile request/source/exception model, and the artifact/test-run store contracts so a CLI,
+    a batch republish job, or a test can compile a workflow without referencing the .Api shell. It depends DOWN only on the Core seams whose model types the contracts expose.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Activities\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Mediator\src\Core\Elsa.Mediator.Core.csproj" />
+    <ProjectReference Include="..\..\Design\Core\Elsa.Workflows.Design.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+  </ItemGroup>
+
+</Project>

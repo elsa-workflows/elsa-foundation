@@ -1,0 +1,221 @@
+{
+  "CShells": {
+    "Shells": {
+      "default": {
+        "Name": "default",
+        "Features": {
+          "ActivitiesBpmn": {},
+          "ActivitiesBpmnDesign": {},
+          "ActivitiesBpmnInterchange": {},
+          "ActivitiesCompensation": {},
+          "ActivitiesControlFlow": {},
+          "ActivitiesDesignApi": {},
+          "ActivitiesDispatchWorkflowDesign": {},
+          "ActivitiesGraphDesign": {},
+          "ActivitiesDesignReconciliation": {},
+          "ActivitiesFlowchart": {},
+          "ActivitiesPrimitives": {},
+          "ActivitiesGraphRuntimeHosting": {},
+          "ActivitiesRuntimeHosting": {},
+          "ActivitiesSequence": {},
+          "ApiCapabilities": {},
+          "ClrActivityReconciliation": {},
+          "DiagnosticsOpenTelemetry": {},
+          "DiagnosticsOpenTelemetryEntityFrameworkCore": {
+            "Provider": "Sqlite",
+            "ConnectionString": "Data Source=elsa-diagnostics.db"
+          },
+          "DiagnosticsStructuredLogsEntityFrameworkCore": {
+            "Provider": "Sqlite",
+            "ConnectionString": "Data Source=elsa-diagnostics.db"
+          },
+          "DiagnosticsStructuredLogs": {},
+          "Events": {},
+          "Expressions": {},
+          "ExpressionsApi": {},
+          "FileSystemDistributedLocking": {},
+          "Assistant": {},
+          "AssistantApi": {},
+          "FoundationIdentityAbstractions": {},
+          "FoundationIdentityApi": {},
+          "FoundationIdentityAspNetCoreIdentity": {
+            "IsDefault": true,
+            "AllowedReturnUrlOrigins": [
+              "https://localhost:7030",
+              "http://localhost:5089"
+            ]
+          },
+          "IdentityIamEntityFrameworkCore": {},
+          "IdentityProviderConfigurationEntityFrameworkCore": {},
+          "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore": {
+            "IsDevelopmentOrDemo": true,
+            "SeedAdminUserName": "admin",
+            "SeedAdminPassword": "Password123!",
+            "SeedAdminEmail": "admin@elsa.local",
+            "SeedAdminRoleName": "administrator"
+          },
+          "FoundationIdentityOidc": {
+            "IsDefault": false
+          },
+          "FoundationIdentityOpenIddict": {
+            "IsDevelopmentOrDemo": true
+          },
+          "AssistantWorkflows": {},
+          "AssistantWorkflowsRuntime": {},
+          "AssistantGitHubCopilot": {
+            "Enabled": true,
+            "GitHubTokenEnvironmentVariable": "COPILOT_GITHUB_TOKEN",
+            "Model": "auto",
+            "BaseDirectory": ".elsa/copilot"
+          },
+          "ActivitiesDesignEntityFrameworkCore": {},
+          "WorkflowsDesignEntityFrameworkCore": {},
+          "Http": {},
+          "JavaScriptActivities": {},
+          "ActivitiesScripting": {},
+          "JavaScriptEndpoints": {},
+          "JavaScriptExpressions": {
+            "TypeDescriptors": [
+              {
+                "TypeFullName": "System.DateTime"
+              },
+              {
+                "TypeFullName": "System.DateTimeOffset"
+              },
+              {
+                "TypeFullName": "System.TimeSpan"
+              },
+              {
+                "TypeFullName": "System.Guid"
+              },
+              {
+                "TypeFullName": "System.Random"
+              },
+              {
+                "TypeFullName": "System.Object"
+              },
+              {
+                "TypeFullName": "System.Text.Json.Nodes.JsonNode, System.Text.Json"
+              },
+              {
+                "TypeFullName": "System.String"
+              },
+              {
+                "TypeFullName": "System.Boolean"
+              },
+              {
+                "TypeFullName": "System.Int16"
+              },
+              {
+                "TypeFullName": "System.Int32"
+              },
+              {
+                "TypeFullName": "System.Int64"
+              },
+              {
+                "TypeFullName": "System.Decimal"
+              },
+              {
+                "TypeFullName": "System.Single"
+              },
+              {
+                "TypeFullName": "System.Double"
+              },
+              {
+                "TypeFullName": "System.Byte[]"
+              },
+              {
+                "TypeFullName": "System.IO.Stream"
+              },
+              {
+                "TypeFullName": "System.DateOnly"
+              },
+              {
+                "TypeFullName": "System.TimeOnly"
+              },
+              {
+                "TypeFullName": "System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Object, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]"
+              }
+            ]
+          },
+          "JavaScriptJintEngine": {},
+          "JavaScriptWorkflowsDesign": {},
+          "Liquid": {},
+          "Mediator": {},
+          "ModularityApi": {},
+          "Primitives": {},
+          "Secrets": {
+            "EncryptionKey": "development-demo-only-secrets-encryption-key"
+          },
+          "SecretsApi": {},
+          "ActorSecretsWorkflows": {},
+          "SecretsEntityFrameworkCore": {},
+          "AgentDesign": {},
+          "AgentApi": {},
+          "AnthropicAgents": {},
+          "AzureOpenAIAgents": {},
+          "OpenAIAgents": {},
+          "Connections": {},
+          "ActorHttpConnections": {},
+          "Decisions": {},
+          "DecisionsDesign": {},
+          "DecisionsApi": {},
+          "ActorDecisionsWorkflows": {},
+          "DecisionsEntityFrameworkCore": {},
+          "ConnectionsApi": {},
+          "ConnectionsDesign": {},
+          "Serialization": {},
+          "AttentionApi": {},
+          "ModularityAttention": {},
+          "StudioPreferences": {},
+          "StudioPreferencesApi": {},
+          "StudioPreferencesEntityFrameworkCore": {},
+          "Tasks": {},
+          "WorkflowsDesignApi": {},
+          "WorkflowDesignValidations": {},
+          "WorkflowsPublishing": {},
+          "WorkflowsPublishingApi": {},
+          "WorkflowsPublishingEntityFrameworkCore": {},
+          "Elsa3Mapping": {},
+          "Elsa3ImportJsonActivities": {},
+          "Elsa3ImportActivitiesPublishing": {},
+          "Elsa3ImportActivitiesEntityFrameworkCore": {
+            "ConnectionName": "Elsa"
+          },
+          "StandaloneTriggersApi": {},
+          "StandaloneHttpTriggerAuthoring": {},
+          "StandaloneEventTriggerAuthoring": {},
+          "StandaloneScheduleTriggerAuthoring": {},
+          "StudioDashboardApi": {},
+          "StudioDashboardEntityFrameworkCore": {},
+          "StudioDashboardAssistant": {},
+          "WorkflowDashboardQueries": {},
+          "ActivitiesHttp": {},
+          "WorkflowsRuntimeApi": {},
+          "UserTasksRuntime": {},
+          "WorkflowsRuntimeUserTasksApi": {},
+          "WorkflowsRuntimeHosting": {
+            "Provider": "SQLite",
+            "PreparedStandaloneStarts": true
+          },
+          "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
+            "CacheWorkflowExecutables": true,
+            "WorkflowExecutableCacheCapacity": 256,
+            "RecoveryContinuationSigningKey": "development-demo-only-recovery-continuation-key"
+          },
+          "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
+          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
+          "ActivitiesScheduling": {},
+          "WorkflowsDashboardRetained": {},
+          "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
+          "PreparedStandaloneScheduleTriggers": {}
+        },
+        "Configuration": {
+          "WebRouting": {
+            "Path": ""
+          }
+        }
+      }
+    }
+  }
+}

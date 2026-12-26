@@ -15,7 +15,7 @@ same node. This page proposes four mechanisms, each at the layer that owns the r
 | Admission at the edge: per-tenant rates, per-host limits | 2, ingress | Every partition, from work that enters from outside | Yes |
 | An ingress threshold on due inbox depth per virtual partition | 2 | Queueing delay inside one virtual partition, from outside work | Yes |
 | Fair turn selection and a turn budget per pass | 2, with a hint to 1 | The node's passes, and tenants inside one pass | Yes |
-| Credits between instances, and caps on sends per turn | 3, with a kernel guard | Inbox growth that turns cause | Caps yes; credits with ETL |
+| Credits between instances, and caps on sends per turn | 3, with an engine guard | Inbox growth that turns cause | Caps yes; credits with ETL |
 
 Terms used here: a **pass** is one call of `IScopeActivation.RunAsync` (layer 1 calls it, layer 2 runs it); a **turn** is
 one instance handling its deliverable messages; **due depth** is the number of unfinished messages of a virtual partition
@@ -35,7 +35,7 @@ Built, in `prototypes/kernel-model` at main `433c79341`, with the rows K1 change
 | One loop per node calls the passes of its scopes one after another, in scope order; the node's host runs one worker pass per round for all of them | `RuntimeNode.LoopAsync`, `DurableHost` (the one-pass rule) | Every scope of the node waits on the same pass, so a long pass delays the whole set. |
 | A node holds its fair share of partitions, by node count, moving the fewest | `PartitionRuntime.BalanceAsync`, `Balancer.Plan` | Balances partitions, not load. A node's set may be scattered. |
 | A poison trial stops every other turn in the process | `TrialGate`, FINDINGS F11 | A deliberate, rare fairness cost. Under one worker per node it holds back every partition of the set (K1 slice 5b). |
-| The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the kernel; measured locally, below. |
+| The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the engine; measured locally, below. |
 
 Not built in the prototype's layers 1 and 2: a tenant field (the prototype's `InstanceRow` and `Message` have none),
 admission at ingress, a bound on a virtual partition's inbox, a pass budget, a pressure signal or a cap on sends per
@@ -44,13 +44,13 @@ in the sections below is **proposed and unverified** unless it cites a run.
 
 ## Where the delay comes from
 
-1. **Ingress.** Anyone may add a message (`IKernelStore.AddAsync`). Nothing limits how many starts, commands or outside
+1. **Ingress.** Anyone may add a message (`IWorkerStore.AddAsync`). Nothing limits how many starts, commands or outside
    publishes a tenant inserts.
 2. **Turns.** A turn may send or start any number of messages in its commit. A parent's children report back into one
    inbox. [Large fan-out](large-fan-out.md) covers that case.
 3. **Outside publishes.** One publish takes one admission, and then adds one message per matching wait, into whichever
    virtual partitions those waits live in, whatever their depth. Admission does not cover that fan-out; the number of
-   matching waits bounds it. Proposed (fifth review R5-M2): the publish is first one kernel-issued publish ticket in
+   matching waits bounds it. Proposed (fifth review R5-M2): the publish is first one engine-issued publish ticket in
    the virtual partition its digest places ([observability](observability.md#recover)), which the partition
    high-water rule covers like a keyed command. The fan-out itself is a paged match step, at most `P_page` waits per
    step, each step a bounded commit under its own deadline, so a broadcast to any number of waits is never refused
@@ -68,7 +68,7 @@ tail.
 
 ## Admission at the edge
 
-**Contract (proposed).** Every message that enters from outside the kernel passes an admission decision before its row
+**Contract (proposed).** Every message that enters from outside the engine passes an admission decision before its row
 is written: API and HTTP starts, keyed commands, outside event publishes, and ingress adapters (brokers, webhooks,
 schedule sources). Messages that turns send, timers, job results and child completions are already owed and are never
 refused. Control commands and operator actions have their own rule, below.
@@ -125,7 +125,7 @@ The durable inbox is the overflow: rows wait in the table. Owner memory is bound
 `MaxInstances`, which is unbounded by default; release 1 sets a value. What needs a bound is the due depth per virtual
 partition, because it sets the wait at the back of the poll window.
 
-**What is bounded, and where.** The kernel bounds what enters from outside, at admission, from a published estimate:
+**What is bounded, and where.** The engine bounds what enters from outside, at admission, from a published estimate:
 an **ingress threshold**. It gives no hard bound on total depth. Internal arrivals (sends, timers, job results, child
 completions) keep landing after ingress is refused, and only the send cap, the ForEach cap and models' credits bound
 them. The store never refuses an insert for depth:
@@ -142,7 +142,7 @@ the previous page's last restored row is not yet handed off to the model and whi
 page restores at most `P_page` less the restored rows not yet handed off (fifth review R5-M3). A poll's `Seen` mark
 alone no longer counts. The drain admits a page only while the restored rows the current owner has not handed off
 number fewer than `P_page` and their bytes stay under `B_credit` = 4 MiB (proposed), and with none pending a page
-always restores its first row. So at all times, across any number of takeovers, the drain's restored rows not `Done`, other than ticket kinds (job, meet and publish), which are kernel work, are at most `P_page`
+always restores its first row. So at all times, across any number of takeovers, the drain's restored rows not `Done`, other than ticket kinds (job, meet and publish), which are engine work, are at most `P_page`
 plus the rows its model holds or has held and not since consumed, and their bytes at most `B_credit` plus those held
 rows' bytes plus one row larger than `B_credit` restored alone ([observability](observability.md#resolving-a-park-a-bounded-drain)).
 The gate does not wait on this threshold, because a recover drain's own withheld arrivals count in the backlog and
@@ -216,8 +216,8 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 | API or HTTP caller | A refusal before any row is written: `InboxFull` or `NodeBusy` (HTTP 503), or `RateLimited` (HTTP 429), each with `Retry-After`. A retry, keyed or not, is safe. |
 | Ingress adapter (broker, webhook, schedule source) | The same refusal. A broker adapter stops acknowledging and pauses consumption, so the broker keeps the backlog; a schedule source fires late. |
 | Outside publisher | Admission against its tenant's rate, and (proposed, fifth review R5-M2) `InboxFull` when its publish ticket's virtual partition is above the high-water mark, before any row is written. The publish's fan-out into waiting instances is never refused: the waits are committed. |
-| A turn (`Send`, `Start`, `Publish`) | Its sends always commit with its state. It is bounded where it starts: the cap on sends per turn, the [parallel ForEach cap](large-fan-out.md), and credits. The kernel checks the cap when it seals the turn's outcome, so a model cannot catch it; a turn above it fails, and the kernel parks the instance as for any turn that throws. The target's lag shows in the depth metric. |
-| A termination cascade | Nothing: its terminates and cancels are owed and land, as every internal send does. A cascade page is a kernel commit, never a turn. A terminate's cascade to the children and jobs of a large registry is paged: each commit carries at most `P_cascade` = 1,000 entries (proposed) and one `kernel.cascade`, under a durable cursor, so every page is bounded, while every turn, model and actor-type alike, keeps the cap as decided ([observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and idempotent", fifth review R5-B2). |
+| A turn (`Send`, `Start`, `Publish`) | Its sends always commit with its state. It is bounded where it starts: the cap on sends per turn, the [parallel ForEach cap](large-fan-out.md), and credits. The engine checks the cap when it seals the turn's outcome, so a model cannot catch it; a turn above it fails, and the engine parks the instance as for any turn that throws. The target's lag shows in the depth metric. |
+| A termination cascade | Nothing: its terminates and cancels are owed and land, as every internal send does. A cascade page is an engine commit, never a turn. A terminate's cascade to the children and jobs of a large registry is paged: each commit carries at most `P_cascade` = 1,000 entries (proposed) and one `engine.cascade`, under a durable cursor, so every page is bounded, while every turn, model and actor-type alike, keeps the cap as decided ([observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and idempotent", fifth review R5-B2). |
 | A timer, job result or child completion | Nothing: it is owed and lands. |
 
 ## A bound on the wait of a start
@@ -250,7 +250,7 @@ refuses a start for another host that is behind up to one heartbeat late, and ta
 that host caught up. A partition whose owner died while its host was behind stays closed until another owner takes it.
 
 **What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
-`elsa.kernel.starts.wait` (milliseconds) and the counter `elsa.kernel.starts.braked`, whose `at` says where the start
+`elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
 was refused: `arrival` or `placement`.
 
 **Limits.** A host that has not worked for a second with starts waiting has no pace and is never behind, so the first
@@ -329,7 +329,7 @@ outstanding per coordinator was 8 in both the tree and the direct run (rerun at 
 `--mutate-credit` control, which admits one extra child, fails the credit check with 9 observed (exit 1). The spike
 runs on the in-memory store, and its credit is local to each coordinator (ETL.md).
 
-The kernel's mechanisms are the safety net for models that do not cooperate, and credits keep a cooperating model away
+The engine's mechanisms are the safety net for models that do not cooperate, and credits keep a cooperating model away
 from them:
 
 - A consumer's inbox holds at most C messages from one producer. A credited pipeline stays under a virtual partition's
@@ -339,7 +339,7 @@ from them:
 - Admission never touches them: they are messages between instances.
 - Native's parallel ForEach with a degree of parallelism is the same pattern inside one instance.
 
-The kernel does not implement credits; ETL ships them as part of its model.
+The engine does not implement credits; ETL ships them as part of its model.
 
 ## Release 1: the basic form
 
@@ -358,8 +358,8 @@ The sketch's release 1 scope names "admission control with bounded inboxes". Pro
 Defaults (rates, high and low water, budget, sample interval, send cap) are set by the release 1 cost runs. Proposed
 starting points, all unmeasured: `PassTurnBudget` 500 (equal to `MaxBatch`), high water 10,000 and low water 8,000 due
 rows per virtual partition, a 5 s sample interval, 10,000 sends per turn. The send cap applies to every turn
-unchanged, model and actor-type turns alike; a cascade page is a kernel commit of at most `P_cascade` = 1,000 entries
-and one `kernel.cascade` (proposed, fifth review R5-B2).
+unchanged, model and actor-type turns alike; a cascade page is an engine commit of at most `P_cascade` = 1,000 entries
+and one `engine.cascade` (proposed, fifth review R5-B2).
 
 **Later:** hard running-instance quotas, a poll per tenant, a per-tenant share of a virtual partition's depth, charging
 an outside publish for its matches, priorities, load-aware rebalancing and shuffle sharding.
@@ -382,12 +382,12 @@ an outside publish for its matches, priorities, load-aware rebalancing and shuff
 ## Decisions (owner, 16–17 November 2026)
 
 The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them with
-the rest of the kernel's. Rejected options are kept for the record.
+the rest of the engine's. Rejected options are kept for the record.
 
 1. **Running-instance quotas in release 1: none (a).** Rates and the ingress threshold only. Rejected: (b) soft quotas
    from a projected count per tenant; (c) hard quotas through a quota actor per tenant.
 2. **The backlog estimate goes on the virtual partition's fence row (a).** Rejected: (b) the node heartbeat row.
-3. **A turn above the send cap fails and the instance parks (a).** Rejected: (b) no kernel cap.
+3. **A turn above the send cap fails and the instance parks (a).** Rejected: (b) no engine cap.
 4. **`InboxFull` exempts only the commands that shed load (a):** `Suspend`, `Terminate`, `Delete` and discard of parked
    work, under an operator rate; `Resume` and retry obey `InboxFull`. Rejected: (b) exempt every control command and
    operator action; (c) no exemption.

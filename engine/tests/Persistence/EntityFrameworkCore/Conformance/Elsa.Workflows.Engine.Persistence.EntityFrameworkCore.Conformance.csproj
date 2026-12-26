@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance</AssemblyName>
+    <NoWarn>$(NoWarn);EF1002</NoWarn>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- Microsoft.Data.SqlClient refuses to open a connection in invariant-globalization mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Model/Checks/PostgresFixtureDatabase.cs" Link="PostgresFixtureDatabase.cs" />
+    <ProjectReference Include="../../../../src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="CShells.AspNetCore.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Cluster\src\Core\Elsa.Cluster.Core.csproj" />
+    <ProjectReference Include="..\Core\Elsa.Modularity.Core.csproj" />
+    <ProjectReference Include="..\Nuplane\Elsa.Modularity.Nuplane.csproj" />
+    <ProjectReference Include="..\..\..\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\..\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
+    <ProjectReference Include="..\..\..\Identity\src\Elsa.Foundation.Identity\Elsa.Foundation.Identity.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ValenceWorks.MinimalEndpoints" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+    <InternalsVisibleTo Include="Elsa.Modularity.Tests" />
+  </ItemGroup>
+
+</Project>

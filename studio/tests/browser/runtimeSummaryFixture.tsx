@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
-import type { TestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
+import { WorkflowRuntimePanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import type { TestRunObservation } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 setAppearanceMode(new URLSearchParams(window.location.search).get("theme") === "dark" ? "dark" : "light");

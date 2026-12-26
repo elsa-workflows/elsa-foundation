@@ -56,7 +56,7 @@ folder of converted Elsa 4 workflows. Only conversion happens, never publishing.
 ### The CLI: `dotnet elsa elsa3-migration workflows inventory|assess`
 
 - A command group of the `dotnet-elsa` CLI, built on its worker (ADR 0076).
-  - `Elsa.Cli` reaches a second frozen entry point by type name. That entry point lives under `extensions/Elsa3/`,
+  - `Elsa.Cli` reaches a second frozen entry point by type name. That entry point lives under `modules/Elsa3/`,
     so the essentials take no reference on Elsa 3 and Elsa 3 stays behind the import boundary.
 - **It runs inside the Elsa 3 migration image** (see *Essentials images*). The skill starts it with `docker run`,
   mounting the export, the user's packages folder, their `appsettings.json` and the output folder. The test
@@ -87,7 +87,7 @@ folder of converted Elsa 4 workflows. Only conversion happens, never publishing.
   - `migrated/` is exported from the run's own Elsa 4 store after publish: workflows in the JSON workflow
     reconciliation format under `migrated/workflows/`, reusables in the JSON activity reconciliation format under
     `migrated/activities/activities.json`.
-  - The `report.json` schema is `extensions/Elsa3/src/Migration/Tooling/report.schema.json` (schemaVersion 1;
+  - The `report.json` schema is `modules/Elsa3/src/Migration/Tooling/report.schema.json` (schemaVersion 1;
     consumers ignore unknown fields and read category/remedy/componentKind, never hard-coded codes).
   - Refused definitions appear only in the report.
   - The CLI prints the output path.
@@ -126,7 +126,7 @@ folder of converted Elsa 4 workflows. Only conversion happens, never publishing.
 - **A third image, the Elsa 3 migration image,** is built `FROM` the essentials engine at the same version. It adds
   the Elsa 3 features and their dependencies: the converter (`Elsa3Mapping`), the collection import for reusables,
   its EF ledger and the publishing bridge.
-  - Its Dockerfile is maintained under `extensions/Elsa3/`, so Elsa 3 stays behind the import boundary and can be
+  - Its Dockerfile is maintained under `modules/Elsa3/`, so Elsa 3 stays behind the import boundary and can be
     retired with the extension.
   - Its composition is the essentials feature list plus an Elsa 3 addition list, and it contains the `dotnet-elsa`
     CLI. Its entry point is the `elsa3-migration` command group; it starts no web host.
@@ -219,7 +219,7 @@ folder of converted Elsa 4 workflows. Only conversion happens, never publishing.
 | 0 | #5664 converter maps Elsa 3 functions to prefixed host functions | — | PR #5667 |
 | 0 | #5666 converter diagnoses unregistered variable types and unmapped storage drivers | — | PR #5668 |
 | 1 | **Essentials images**: engine and designer-only Studio, one feature list, JTest acceptance, base-image contract | — | spec 1236, PR #5682 |
-| 2 | **Workflows migration CLI**: `elsa3-migration workflows inventory\|assess`, running inside the Elsa 3 migration image (`extensions/Elsa3/`, `FROM` essentials), in-memory SQLite, report, `migrated/` | 1 (engine image), #5664, #5666 | spec 1237, PR #5678 |
+| 2 | **Workflows migration CLI**: `elsa3-migration workflows inventory\|assess`, running inside the Elsa 3 migration image (`modules/Elsa3/`, `FROM` essentials), in-memory SQLite, report, `migrated/` | 1 (engine image), #5664, #5666 | spec 1237, PR #5678 |
 | 3 | **Migration skill and docs**: plan template, porting catalog, provider-neutral skill, README section, contributor triggers | 2 (report schema) | spec 1238, PR #5679 |
 
 All three specs can be defined in parallel now. Implementation follows the dependency order.

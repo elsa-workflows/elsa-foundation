@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The graph engine. No reference to the engine, to Elsa or to any package: the Flowchart activity and the tests are
+       its hosts. -->
+  <PropertyGroup>
+    <RootNamespace>Elsa.Workflows.Runtime.Graph</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Runtime.Graph</AssemblyName>
+    <PackageId>Elsa.Workflows.Runtime.Graph</PackageId>
+    <Description>Graph execution paths, gateway policies and joins for Native Flowchart.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Graph.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

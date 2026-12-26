@@ -1,6 +1,6 @@
 # Try Elsa locally
 
-Run the reference Workbench server and Studio in Docker. This guide uses the image pair verified for the Elsa 4.0 candidate. Workbench starts with the built-in Actor Foundation for Native and Flowchart workflows.
+Run the reference Workbench server and Studio in Docker. This guide uses the image pair verified for the Elsa 4.0 candidate. Workbench starts with the workflow engine for Native and Flowchart workflows.
 
 You need Docker Engine with the Compose v2 plugin, access to GitHub and Docker Hub, and unused local ports `13000` and `14000`.
 

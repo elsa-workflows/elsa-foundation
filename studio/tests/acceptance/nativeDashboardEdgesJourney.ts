@@ -1,21 +1,21 @@
 import { expect, type Dialog, type Page, type TestInfo } from "@playwright/test";
-import { attachDashboardJson, dashboardBackend, observeNativeWeaverBoundary, tag, type Capture, type Resource } from "./dashboardJourneySupport";
+import { attachDashboardJson, dashboardBackend, observeNativeAssistantBoundary, tag, type Capture, type Resource } from "./dashboardJourneySupport";
 import { captureResultViews } from "./liveDashboardsJourney";
-import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import type { QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 
 type FeatureCatalog = { revision: string; features: { id: string; enabled: boolean; configuration: unknown }[] };
 
 /** Actual module removal/repair and native edge values; no model, store patches or result interception. */
 export async function nativeDashboardEdgesJourney(page: Page, info: TestInfo, capture: Capture) {
   info.setTimeout(300_000);
-  const backend = await dashboardBackend(page.request); const boundary = observeNativeWeaverBoundary(page);
+  const backend = await dashboardBackend(page.request); const boundary = observeNativeAssistantBoundary(page);
   const suffix = `edges-${Date.now()}`; const category = `In-flight ${suffix}`;
   let question: Resource | undefined; let disabled = false;
   const counters = () => backend.api<{ counts: Record<string, number> }>("/__qualification/dashboard-live/counters");
   const before = await counters(); expect(before.counts["session.send"] ?? 0).toBe(0);
   async function feature(enabled: boolean) {
     const catalog = await backend.api<FeatureCatalog>("/modularity/features");
-    const current = catalog.features.find(item => item.id === "KernelWorkflowDashboardQueries"); expect(current).toBeTruthy();
+    const current = catalog.features.find(item => item.id === "WorkflowDashboardQueries"); expect(current).toBeTruthy();
     const applied = await backend.api<{ catalog: FeatureCatalog; reloadedShellCount: number }>("/modularity/features/apply", "POST", {
       revision: catalog.revision, features: catalog.features.filter(item => item.enabled || item.id === current!.id).map(item => ({ id: item.id, enabled: item.id === current!.id ? enabled : item.enabled, configuration: item.configuration }))
     });
@@ -35,7 +35,7 @@ export async function nativeDashboardEdgesJourney(page: Page, info: TestInfo, ca
     await capture(page, info, name);
   }
   try {
-    const bootstrap = await backend.api<{ data: { enabled: boolean; provider: { isAvailable: boolean } } }>("/_elsa/weaver/bootstrap");
+    const bootstrap = await backend.api<{ data: { enabled: boolean; provider: { isAvailable: boolean } } }>("/_elsa/assistant/bootstrap");
     expect(bootstrap.data.enabled && bootstrap.data.provider.isAvailable).toBe(false);
     const datasets = await backend.api<{ items: { id: string; schemaRevision: string }[] }>("/_elsa/studio/dashboard-datasets");
     const workflow = datasets.items.find(item => item.id === "elsa.workflows.runs"); expect(workflow).toBeTruthy();

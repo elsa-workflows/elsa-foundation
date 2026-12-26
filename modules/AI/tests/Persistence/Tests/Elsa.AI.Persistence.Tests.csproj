@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CShells" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../src/Elsa.AI/Elsa.AI.csproj" />
+    <ProjectReference Include="../../../src/Core/Elsa.AI.Core.csproj" />
+    <ProjectReference Include="../../../src/Api/Elsa.AI.Api.csproj" />
+    <ProjectReference Include="../../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
+    <ProjectReference Include="../../../../Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
+    <ProjectReference Include="../../../../../tests/Testing/Elsa.Testing.csproj" />
+  </ItemGroup>
+
+  <!-- The assistant restart scenarios (T009-T014), compiled unchanged and run over the EF store on SQLite. -->
+  <ItemGroup>
+    <Compile Include="../../Tests/AssistantRestartHarness.cs" Link="Restart/AssistantRestartHarness.cs" />
+    <Compile Include="../../Tests/AssistantRecoveryRestartTests.cs" Link="Restart/AssistantRecoveryRestartTests.cs" />
+    <Compile Include="../../Tests/AssistantRecoveryDeduplicationTests.cs" Link="Restart/AssistantRecoveryDeduplicationTests.cs" />
+    <Compile Include="../../Tests/AssistantRecoveryExecutionTests.cs" Link="Restart/AssistantRecoveryExecutionTests.cs" />
+    <Compile Include="../../Tests/AssistantSessionOwnershipTests.cs" Link="Restart/AssistantSessionOwnershipTests.cs" />
+    <Compile Include="../../Tests/AssistantSessionSummaryTests.cs" Link="Restart/AssistantSessionSummaryTests.cs" />
+    <Compile Include="../../Tests/AssistantRecoveryAuditTests.cs" Link="Restart/AssistantRecoveryAuditTests.cs" />
+    <Compile Include="../../Tests/AssistantTestServices.cs" Link="Restart/AssistantTestServices.cs" />
+    <Compile Include="../../Tests/AssistantTestTools.cs" Link="Restart/AssistantTestTools.cs" />
+    <Compile Include="../../Tests/AssistantProposalFixtures.cs" Link="Restart/AssistantProposalFixtures.cs" />
+    <Compile Include="../../Tests/DeterministicAssistantProvider.cs" Link="Restart/DeterministicAssistantProvider.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

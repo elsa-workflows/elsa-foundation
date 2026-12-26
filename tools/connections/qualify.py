@@ -13,8 +13,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULE = "extensions/Connections/src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj"
-PROBE = "extensions/Connections/tests/Persistence/EntityFrameworkCore/RestartProbe/Program.cs"
+MODULE = "modules/Connections/src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj"
+PROBE = "modules/Connections/tests/Persistence/EntityFrameworkCore/RestartProbe/Program.cs"
 
 
 def sha(path):
@@ -61,7 +61,7 @@ def main():
         with tarfile.open(archive) as bundle:
             bundle.extractall(producer, filter="data")
         projects = set()
-        source_roots = [producer / "essentials/src", producer / "extensions/Connections/src"]
+        source_roots = [producer / "foundation", producer / "modules"]
 
         def visit(project):
             project = project.resolve()

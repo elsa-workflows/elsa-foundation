@@ -25,7 +25,7 @@
     <!-- Studio hosting, backend profiles and Nuplane add-ons, as every shipped Studio app composes them. -->
     <ProjectReference Include="../../essentials/Elsa.Studio.Hosting.Distribution/Elsa.Studio.Hosting.Distribution.csproj" />
     <!-- The module admin UI that installs add-ons from the feed. Every other module arrives from the feed. -->
-    <ProjectReference Include="../../../../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Elsa.Studio.FeatureManagement.csproj" />
+    <ProjectReference Include="../../../../modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Elsa.Studio.FeatureManagement.csproj" />
   </ItemGroup>
 
 </Project>

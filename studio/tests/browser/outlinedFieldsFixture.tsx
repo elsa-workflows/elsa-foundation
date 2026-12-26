@@ -1,14 +1,14 @@
-import { BasicTaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskForm";
+import { BasicTaskForm } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskForm";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { StudioField, StudioFormField, StudioFieldAdornmentProvider } from "@elsa-workflows/studio-ui";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
-import "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
-import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
-import "../../../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client/src/styles.css";
-import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
-import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
+import "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
+import "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
+import "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
+import "../../../modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client/src/styles.css";
+import "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
+import "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);

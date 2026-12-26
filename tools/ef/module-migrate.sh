@@ -9,14 +9,14 @@
 #   bash tools/ef/module-migrate.sh script-check <output-dir>
 #
 # `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`
-# CLI (`essentials/src/Cli/Elsa.Cli`, spec 171): this script builds that CLI and the tooling project below — which
+# CLI (`hosts/src/Cli/Elsa.Cli`, spec 171): this script builds that CLI and the tooling project below — which
 # references every first-party module and every provider engine, the same project `pending` already builds —
 # and runs the CLI against that project's own build output as its `--host`. `pending` alone still drives
 # `dotnet ef` directly: it needs no host closure, only the tooling project's own compiled model, and the new
 # CLI has no equivalent command (migration generation still needs a source project either way).
 #
 # `modules` selects by the CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated
-# or repeated; the default is every module (`--all`) except the engine, `ActorFoundation`: a host finds that
+# or repeated; the default is every module (`--all`) except the engine, `Engine`: a host finds that
 # database through settings of its own, so run it by name, with its own connection. This replaces a regex over
 # DbContext class names: the new CLI takes no such regex — a regex was never a name an operator could put in a
 # deployment manifest or a support ticket — and nothing in this repository passed one.
@@ -42,10 +42,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "$root"
 tooling="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj"
 tooling_dir="tools/ef/Elsa.EntityFrameworkCore.Tooling"
-cli_project="essentials/src/Cli/Elsa.Cli/Elsa.Cli.csproj"
-cli_dir="essentials/src/Cli/Elsa.Cli"
-# One root covers every module: required under essentials/src, optional under Extensions (#1815).
-module_roots=(essentials/src extensions)
+cli_project="hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj"
+cli_dir="hosts/src/Cli/Elsa.Cli"
+module_roots=(engine/src foundation modules)
 configuration="${ELSA_EF_CONFIGURATION:-Release}"
 
 usage() {

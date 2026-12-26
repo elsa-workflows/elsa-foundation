@@ -2,7 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
 
 /**
- * Explicit scope remains identity, with server offers as the sole selection authority. The stock kernel host splits member
+ * Explicit scope remains identity, with server offers as the sole selection authority. The stock engine host splits member
  * paths on '.', so the chooser refuses a dotted or empty member name while authoring, with the host's guidance (#6692).
  */
 export async function activityDataSourcesJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
@@ -22,8 +22,8 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   const openMember = () => s.chooser().getByRole("button", { name: "Open member", exact: true });
   async function literal(captures = false) {
     // Owner decision (https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004, point 2):
-    // the kernel host advertises that its member paths split on '.', so a dotted or empty name is refused here, before
-    // publish, with the host's own guidance. The kernel's publish refusal for such a member stays.
+    // the engine host advertises that its member paths split on '.', so a dotted or empty name is refused here, before
+    // publish, with the host's own guidance. The engine's publish refusal for such a member stays.
     await expect(s.memberName()).toBeEnabled();
     await expect(s.chooser()).toContainText("can't be named on this host");
     await expect(s.chooser().getByRole("button", { name: "Open empty member", exact: true })).toHaveCount(0);
@@ -45,7 +45,7 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     await expect.poll(() => contextRequests - asked, { message: "one request per accepted member, none for the refused one" }).toBe(2);
     await expect(s.chooser().getByRole("button", { name: "Use this value", exact: true })).toBeEnabled();
   }
-  // The kernel runs a Sequence's own variables (#6684), so each binding is published and run. The sources hold different
+  // The engine runs a Sequence's own variables (#6684), so each binding is published and run. The sources hold different
   // values, and the two variables share the name Payload, so a run that reads the wrong scope commits the wrong value.
   const payload = { payload: { customer: { id: "declared-id" } } };
   async function run(expected: string, name: string) {
@@ -76,7 +76,7 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   await expect(s.memberName()).toBeEnabled(); await s.memberName().focus(); await expect(s.memberName()).toBeFocused();
   await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0);
   await expect(s.trigger()).toBeFocused(); expect(await s.saved(created)).toEqual(before); expect(s.writes()).toBe(writesBefore);
-  s.observations.push("dotted/empty member names refused while authoring with the kernel's guidance; Back/breadcrumb/Escape focus; no hidden mutation or save on navigation/cancel");
+  s.observations.push("dotted/empty member names refused while authoring with the engine's guidance; Back/breadcrumb/Escape focus; no hidden mutation or save on navigation/cancel");
 
   await s.trigger().click(); await variables().getByRole("option").filter({ hasText: "Sequence" }).press("Enter"); await literal(); await chooseCurrent(created, inner);
   await s.history(created, null, inner); await s.codeApply(created);

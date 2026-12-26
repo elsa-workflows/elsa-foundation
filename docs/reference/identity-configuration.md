@@ -31,7 +31,7 @@ unauthenticated API call is rejected with `401`. A host-chosen `DefaultScheme` a
 
 ## Development / demo defaults
 
-The checked-in `server/apps/Elsa.Workbench.Host/shells.json` enables the stack with `IsDevelopmentOrDemo: true`, which is
+The checked-in `hosts/src/Elsa.Workbench.Host/shells.json` enables the stack with `IsDevelopmentOrDemo: true`, which is
 intended **only** for local development and demos:
 
 ```jsonc
@@ -247,7 +247,7 @@ deployment still read each other's payloads when they share a key ring, wherever
   every user signs in again, and a form open across the upgrade is posted again. Changing `ApplicationName` later has
   the same effect.
 
-`essentials/src/Foundation/DataProtection/EntityFrameworkCore/EXTENSION_POINTS.md` is the reference; Docker deployments
+`foundation/DataProtection/src/EntityFrameworkCore/EXTENSION_POINTS.md` is the reference; Docker deployments
 are covered in [Docker: Data Protection keys](../docker.md#data-protection-keys).
 
 ### No API kill-switch
@@ -290,7 +290,7 @@ same-origin as the server for the session cookie to flow. Cross-origin setups re
     ```bash
     dotnet ef database update \
       --context OpenIddictIdentityPostgreSqlDbContext \
-      --project essentials/src/Foundation/Identity/OpenIddict/EntityFrameworkCore \
+      --project modules/Identity/src/OpenIddict/EntityFrameworkCore \
       -- --connectionString "<connection string>"
     ```
 
@@ -328,8 +328,8 @@ a throwaway local demo, run the container with `ASPNETCORE_ENVIRONMENT=Developme
 ## Optional managed external connections
 
 For deployment-baseline/explicit-override connection settings, Secrets references and programmable provisioning,
-use the [managed Identity module](../../extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/README.md).
-Its optional [HTTP API](../../extensions/Identity/src/Api/README.md) documents the
+use the [managed Identity module](../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/README.md).
+Its optional [HTTP API](../../modules/Identity/src/ExternalAuthentication/Api/README.md) documents the
 feature composition, trusted public callback base, existing themed chooser, correlation/antiforgery protocol and
 administrator preview. Its artifact store and Data Protection keys must be shared for the corresponding deployment
 mode. The reference Workbench registers the optional `FoundationIdentityExternalAuthentication`,

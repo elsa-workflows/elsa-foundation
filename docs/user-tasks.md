@@ -29,7 +29,7 @@ contract as other registered waiting activities. Use the same module configurati
 owner of a task-bearing store. Read-only task archives and reusable forms can be served without
 enabling task execution.
 
-Before moving from kernel-owned tasks, finish active task workflows on the earlier host.
+Before moving from engine-owned tasks, finish active task workflows on the earlier host.
 Keep the Runtime task and form journal to retain completed tasks and reusable forms. The archive
 can also display earlier tasks that are still open, with task actions disabled. Update existing
 workflows to the current module-owned `Elsa.CreateUserTask` version and republish them before starting new runs.

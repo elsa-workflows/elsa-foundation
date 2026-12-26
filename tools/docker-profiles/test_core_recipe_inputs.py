@@ -29,7 +29,7 @@ class CoreRecipeTests(unittest.TestCase):
         features = data(SERVER / 'core/shells.json')['CShells']['Shells']['default']['Features']
         enabled = {k for k, v in features.items() if v is not False}
         self.assertTrue({'JavaScriptExpressions', 'JavaScriptJintEngine', 'ActivitiesScripting', 'JavaScriptWorkflowsDesign',
-                         'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelHosting'} <= enabled)
+                         'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeHosting'} <= enabled)
         self.assertTrue({'FoundationIdentityAbstractions', 'FoundationIdentityApi', 'FoundationIdentityAspNetCoreIdentity',
                          'FoundationIdentityOpenIddict'} <= enabled)
         self.assertTrue(features['FoundationIdentityAspNetCoreIdentity']['IsDefault'])
@@ -42,9 +42,9 @@ class CoreRecipeTests(unittest.TestCase):
         dockerfile = (SERVER / 'core/Dockerfile').read_text()
         self.assertIn('Elsa__Authentication__Enabled=true', dockerfile)
         self.assertIn('Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true', dockerfile)
-        self.assertTrue({'KernelActivitiesHttp', 'KernelActivitiesScheduling', 'StandaloneTriggersApi',
+        self.assertTrue({'ActivitiesHttp', 'ActivitiesScheduling', 'StandaloneTriggersApi',
                          'StandaloneEventTriggerAuthoring', 'StandaloneHttpTriggerAuthoring', 'StandaloneScheduleTriggerAuthoring',
-                         'PreparedStandaloneScheduleTriggers', 'WorkflowsRuntimeKernelUserTasksApi', 'UserTasksRuntime'}.isdisjoint(enabled))
+                         'PreparedStandaloneScheduleTriggers', 'WorkflowsRuntimeUserTasksApi', 'UserTasksRuntime'}.isdisjoint(enabled))
 
 
 if __name__ == '__main__':

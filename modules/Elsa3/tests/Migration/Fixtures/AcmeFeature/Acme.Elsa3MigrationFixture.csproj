@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Test-only feature for the Elsa 3 migration CLI fixture (spec 1237 T003): it provides the fixture export's custom activity, JavaScript host functions and variable type, so assess clears their findings (SC-007).</Description>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <ProjectReference Include="..\..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\foundation\Expressions\src\JavaScript\Core\Elsa.Expressions.JavaScript.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\Workflows\src\Design\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\Workflows\src\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />
+  </ItemGroup>
+
+</Project>

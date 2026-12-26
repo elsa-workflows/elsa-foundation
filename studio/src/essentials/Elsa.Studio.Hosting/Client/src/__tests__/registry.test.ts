@@ -87,11 +87,11 @@ describe("studio registry", () => {
     expect(api.triggerConfigurationEditors?.slot.id).toBe(studioSlotIds.triggerConfigurationEditors);
     expect(api.triggerTypePresentations?.slot.id).toBe(studioSlotIds.triggerTypePresentations);
     expect(api.workflowTestStimulusEditors?.slot.id).toBe(studioSlotIds.workflowTestStimulusEditors);
-    expect(api.weaver.promptStarters.slot.id).toBe(studioSlotIds.weaverPromptStarters);
-    expect(api.weaver.toolSlots.slot.id).toBe(studioSlotIds.weaverToolSlots);
-    expect(api.weaver.toolContracts.slot.id).toBe(studioSlotIds.weaverToolContracts);
-    expect(api.weaver.resultRenderers.slot.id).toBe(studioSlotIds.weaverResultRenderers);
-    expect(api.weaver.promptActions.slot.id).toBe(studioSlotIds.weaverPromptActions);
+    expect(api.assistant.promptStarters.slot.id).toBe(studioSlotIds.assistantPromptStarters);
+    expect(api.assistant.toolSlots.slot.id).toBe(studioSlotIds.assistantToolSlots);
+    expect(api.assistant.toolContracts.slot.id).toBe(studioSlotIds.assistantToolContracts);
+    expect(api.assistant.resultRenderers.slot.id).toBe(studioSlotIds.assistantResultRenderers);
+    expect(api.assistant.promptActions.slot.id).toBe(studioSlotIds.assistantPromptActions);
   });
 
   it("exposes a host-policy-aware Slot for module-owned user-task field controls", () => {
@@ -234,16 +234,16 @@ describe("studio registry", () => {
       availability?: { state: "unavailable"; reason: string };
     }>();
 
-    registry.add({ id: "weaver.prompt.build", availability: { state: "unavailable", reason: "Weaver backend is offline." } });
-    registry.add({ id: "weaver.prompt.explain" });
+    registry.add({ id: "assistant.prompt.build", availability: { state: "unavailable", reason: "Assistant backend is offline." } });
+    registry.add({ id: "assistant.prompt.explain" });
 
-    expect(registry.list().map(item => item.id)).toEqual(["weaver.prompt.explain"]);
+    expect(registry.list().map(item => item.id)).toEqual(["assistant.prompt.explain"]);
     expect(registry.compose({ includeUnavailable: true }).map(item => ({
       id: item.contribution.id,
       availability: item.availability
     }))).toEqual([
-      { id: "weaver.prompt.build", availability: { state: "unavailable", reason: "Weaver backend is offline.", source: "runtime" } },
-      { id: "weaver.prompt.explain", availability: { state: "available" } }
+      { id: "assistant.prompt.build", availability: { state: "unavailable", reason: "Assistant backend is offline.", source: "runtime" } },
+      { id: "assistant.prompt.explain", availability: { state: "available" } }
     ]);
   });
 
@@ -446,7 +446,7 @@ describe("studio registry", () => {
     });
     const listener = vi.fn();
 
-    api.weaver.promptActions.add({
+    api.assistant.promptActions.add({
       id: "explain-resource",
       label: "Explain",
       placement: "selection",
@@ -458,7 +458,7 @@ describe("studio registry", () => {
     unsubscribe();
     api.ai.dispatchPrompt({ message: "This should not be observed." });
 
-    expect(api.weaver.promptActions.list()).toEqual([expect.objectContaining({ id: "explain-resource" })]);
+    expect(api.assistant.promptActions.list()).toEqual([expect.objectContaining({ id: "explain-resource" })]);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({ message: "Explain this workflow." });
   });

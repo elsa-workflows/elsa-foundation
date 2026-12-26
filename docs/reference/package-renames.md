@@ -139,3 +139,24 @@ What a consumer has to do:
 - Stored Weaver sessions from before this stage are not migrated (pre-GA clean break, as in stage 1, which regenerated the Weaver migrations). Context attachments are stored as protected JSON under the old property name, so an attachment recorded earlier reads back with no scopes, and its canonical digest no longer matches. Start from an empty Weaver store.
 
 Kept: the `agent` property of the SDK prompt request (`StudioWeaverPromptRequest.agent`). It asks for a named agent other than Weaver, which is what "agent" means after this rename, so `weaver` would say the opposite. It never leaves the browser: the client refuses such a prompt because no other agent can be addressed yet.
+
+## 2026-12: the engine and the assistant get one name each
+
+Decision: [ADR 0103](../adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md). Changes everything that says kernel, actor foundation or Weaver. A database made by an earlier preview can't be opened: start with a new one.
+
+| Kind | Was | Is |
+|---|---|---|
+| Engine packages | `Elsa.Workflows.ActorFoundation.*`, `Elsa.Workflows.Runtime.Native*`, `Elsa.Workflows.Runtime.Kernel*` | `Elsa.Workflows.Engine.*`; the HTTP API is `Elsa.Workflows.Runtime.Api`, its web feature `Elsa.Workflows.Runtime.Hosting` |
+| Engine features | `WorkflowsRuntimeKernel`, `WorkflowsRuntimeKernelInProcessHosting`, `WorkflowsRuntimeKernelHosting`, `WorkflowsRuntimeKernelRetainedApi`, `WorkflowsRuntimeKernelUserTasksApi` | `WorkflowsEngine`, `WorkflowsEngineHosting`, `WorkflowsRuntimeHosting`, `WorkflowsRuntimeApi`, `WorkflowsRuntimeUserTasksApi` |
+| Other features | `KernelActivitiesHttp`, `KernelActivitiesScheduling`, `KernelWorkflowDashboardQueries` | `ActivitiesHttp`, `ActivitiesScheduling`, `WorkflowDashboardQueries` |
+| Engine setting | `Foundation: BuiltIn` | removed: it accepted one value |
+| Engine database | EF module `ActorFoundation`, tables `elsa_runtime_kernel_*` | EF module `Engine`, tables `elsa_runtime_*` |
+| Engine telemetry | meter `Elsa.Kernel.Durable`, instruments `elsa.kernel.*` | meter `Elsa.Workflows.Engine`, instruments `elsa.engine.*` |
+| Assistant packages | `Elsa.Weaver`, `Elsa.Weaver.*`, `Elsa.Studio.Weaver.Workflows` | `Elsa.AI`, `Elsa.AI.*`, `Elsa.Studio.AI.Workflows` |
+| Assistant features | `Weaver`, `Weaver*`, `StudioDashboardWeaver` | `Assistant`, `Assistant*`, `StudioDashboardAssistant` |
+| Assistant settings | sections `Weaver` and `Elsa:Weaver` | `Assistant` and `Elsa:Assistant` |
+| Assistant database | EF module `Weaver`, tables `elsa_weaver_*` | EF module `AI`, tables `elsa_ai_*` |
+| Assistant routes | `/_elsa/weaver/*` | `/_elsa/assistant/*` |
+| Permissions | `weaver:use`, `weaver/proposals:manage`, `weaver/audit:read` | `assistant:use`, `assistant/proposals:manage`, `assistant/audit:read` |
+| Codes, tool names and result renderers | `weaver.*`, `workflows.weaver.*` | `assistant.*`, `workflows.assistant.*` |
+| Studio SDK | `api.weaver`, types `StudioWeaver*`, CSS classes `weaver-*` | `api.assistant`, `StudioAssistant*`, `assistant-*` |
