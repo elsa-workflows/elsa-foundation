@@ -22,8 +22,7 @@ public sealed partial class EfWorkflowExecutableStore
         var scope = RequireScope();
         try
         {
-            var pair = await LoadPairAsync(scope, artifactId, cancellationToken);
-            return pair is null ? null : ReadMaterial(pair.Value.Artifact, scope, artifactId, CreateId(scope, artifactId));
+            return (await ReadPairAsync(context, scope, artifactId, cancellationToken))?.Material;
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException)
         {
