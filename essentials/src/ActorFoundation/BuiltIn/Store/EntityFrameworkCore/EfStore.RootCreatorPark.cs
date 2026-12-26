@@ -21,7 +21,7 @@ public sealed partial class EfStore
             Fault: fault, History: start.History, Creation: 1, StartIntent: root.Fingerprint,
             ParentCreation: start.ParentCreation) { FoundationNullState = true };
         if (row != initial || header.TypeData != start.Definition || !StartLabels.Match(header.Labels, start.Labels) ||
-            postgres && _ordinaryRoots is null && (!creator.BindFoundationChild || start.Parent is null))
+            postgres && _owner is null && (!creator.BindFoundationChild || start.Parent is null))
             throw RootShape();
         RootChildEffects? effects = null;
         if (creator.BindFoundationChild && start.Parent is not null)

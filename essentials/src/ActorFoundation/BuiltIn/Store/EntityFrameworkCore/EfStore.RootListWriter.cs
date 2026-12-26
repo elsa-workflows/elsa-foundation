@@ -9,7 +9,7 @@ public sealed partial class EfStore
 
     /// <summary>
     /// The list's part of <paramref name="header"/>: its Model and Labels values (the last of a repeated name, as jsonb keeps). A header that is not a JSON
-    /// object with both is refused, as the list's NOT NULL columns refused the projector's nulls.
+    /// object with both is refused: the list keeps neither as null.
     /// </summary>
     internal static RootListHeader ReadRootListHeader(string header)
     {

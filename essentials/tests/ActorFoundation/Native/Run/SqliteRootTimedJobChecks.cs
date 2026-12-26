@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Elsa.ActorFoundation.Hosting;
+using Elsa.ActorFoundation.TestSupport;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Sqlite;
@@ -24,14 +25,14 @@ internal static partial class SqliteHostLifetimeChecks
         {
             await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), fenceInBatch, token);
             var path = Path.Combine(directory.FullName, "timed.db");
-            await InstallFoundationAsync(path, TimedJobKind, token);
+            await InstallAsync(path, TimedJobKind, token);
             var scope = EmbeddedTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
-            var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
-            await using var db = OpenFoundationDb(path);
+            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            await using var db = OpenDb(path);
 
-            await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "sqlite-timed-node", actor,
+            await using var service = SqliteNode.Over(path, "sqlite-timed-node", actor,
                 reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
             await service.StartAsync(token);
             var chained = await StartAsync("chained");
@@ -117,14 +118,14 @@ internal static partial class SqliteHostLifetimeChecks
 
     private static async Task CheckNativeTimeLimitAsync(string path, bool fenceInBatch, CancellationToken token)
     {
-        await InstallFoundationAsync(path, NativeActor.ActorType, token);
+        await InstallAsync(path, NativeActor.ActorType, token);
         var scope = EmbeddedTenant.Bind(TimedJobKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, NativeActor.ActorType, cancellationToken: token);
         var registry = new Native.WorkflowRegistry()
             .Add(Workflow("time-limit", Native.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));
         var actor = new NativeActor([new Native.NativeExecutionModel(registry, new Native.NativeOptions())]);
-        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
-        await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "native-time-limit", actor,
+        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        await using var service = SqliteNode.Over(path, "native-time-limit", actor,
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
 

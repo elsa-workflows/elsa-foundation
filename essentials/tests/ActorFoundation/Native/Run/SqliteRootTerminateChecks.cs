@@ -20,15 +20,15 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var path = Path.Combine(folder.FullName, "operators.db");
-            await InstallFoundationAsync(path, OperatorKind, token);
+            await InstallAsync(path, OperatorKind, token);
             var scope = EmbeddedTenant.Bind(OperatorKind);
             var other = ContractScopes.Bind("different-tenant");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, OperatorKind,
                 (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
             var unauthorized = await SqliteEmbeddedHosting.OpenFoundationAsync(path, OperatorKind, cancellationToken: token);
             var actor = new TerminationActor();
-            var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
-            await using var db = OpenFoundationDb(path);
+            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            await using var db = OpenDb(path);
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
             var withheld = await AdmitAsync("withheld");
@@ -121,7 +121,7 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
 
             SqliteEmbeddedHostedService OpenHost(string node) =>
-                SqliteEmbeddedHostedService.ForFoundation(path, node, actor, reason => throw new InvalidOperationException(reason),
+                SqliteNode.Over(path, node, actor, reason => throw new InvalidOperationException(reason),
                     Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)

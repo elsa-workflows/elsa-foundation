@@ -118,7 +118,7 @@ public sealed partial class EfStore
         var operations = new HashSet<(string, string)>();
         foreach (var start in group.SelectMany(step => step.Starts))
             if (!operations.Add((start.Scope.Tenant, start.Stage.Operation))) return false;
-        return group.All(step => step.Batch.Window is null && step.Batch.Lease == group[0].Batch.Lease &&
+        return group.All(step => step.Batch.Lease == group[0].Batch.Lease &&
             step.Batch.Turns.All(turn => turn.Sent.All(message =>
                 owners.TryGetValue(message.Target.Partition, out var owner) && ReferenceEquals(owner, step))));
     }

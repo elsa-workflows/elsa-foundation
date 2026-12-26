@@ -160,8 +160,8 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
         // Give the stale epoch the CURRENT position. Matching position alone must never let it write.
         var current = (await OwnersAsync())[target.Partition];
-        Require(await store.FenceAsync([new(current.Id, original.Epoch, current.Position, current.Position)], stop) is null,
-            "The old owner epoch accepted a physical fence with the current position.");
+        Require(!(await store.CommitAsync(new(current.Id, original.Epoch, current.Position, TimeSpan.FromSeconds(10), false, [], [], []), stop)).Landed,
+            "The old owner epoch accepted a commit with the current position.");
         // The replay names the gate that is still closed: applied, it would be the second approval.
         await PostgresMultiRootClient.Send(foundation, scope, reference, "approval-1",
             Gate.Open(DirectApprovalWorkflow.Second, "replacement"), Contract.AdmissionOutcome.Duplicate, stop);

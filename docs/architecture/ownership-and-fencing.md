@@ -204,8 +204,8 @@ the commit step, on every engine; this covers a client that pauses between the b
 bounds a holder whose client is gone or silent: PostgreSQL's `idle_in_transaction_session_timeout` and statement
 timeout, MongoDB's `transactionLifetimeLimitSeconds`, MySQL's `wait_timeout`, and on SQL Server the end of the dead
 client's session by connection keepalive. MySQL support requires that idle limit: the store sets it on its own session, to
-the lease in whole seconds and at least one, before the transaction takes its first lock (a projection, which has no
-lease, uses 10 seconds). The limit does not reach an application that uses the same connection string: the store opens
+the lease in whole seconds and at least one, before the transaction takes its first lock. The limit
+does not reach an application that uses the same connection string: the store opens
 those sessions in a connection pool of its own, which has the same maximum size as the application's pool and counts
 separately against the server's `max_connections`. On a connection that the host opened itself, or whose password it can
 no longer read, the store reads the session's limits first and puts them back afterwards. A take waits at most its own
@@ -269,12 +269,6 @@ Both commit paths offer two forms:
 | Separate checked fence | Send the conditional update, read its result, then send the data-writing batch and commit. | The check is its own round trip. The same PostgreSQL checkpoint takes three. The default for SQL Server's EF reference path; selectable everywhere. |
 
 These are measured checkpoint shapes, not universal counts for every provider or operation. Transaction setup, polling, loading, sent messages, parameter limits and exceptional paths can add work. SQLite counts calls into its engine rather than network round trips. The provider must preserve the atomic fence contract even when its wire protocol groups commands differently.
-
-An explicitly requested [commit window](storage-model.md#optional-commit-window) is an additional conditional
-capability, separate from ownership and immutable commit-time facts. The opt-in PostgreSQL batch path checks its
-interval with a deferred database constraint; other physical providers refuse it. It does not replace epoch/position
-fencing or make external effects exactly once. Its schema and check cost must be qualified separately from the
-ordinary checkpoint shapes above.
 
 ## Side effects
 

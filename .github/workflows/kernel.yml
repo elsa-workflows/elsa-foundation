@@ -225,7 +225,7 @@ jobs:
       # The node lease's seven mutations, each against the deterministic node-lease witnesses; all caught, pinned at 7.
       - name: Mutation checks
         run: |
-          python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
+          python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 46 -- \
             dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
           python3 tools/ci/mutation_gate.py --expect-total 14 -- \
             dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
@@ -343,7 +343,7 @@ jobs:
 
       - name: Mutation checks, full size
         run: |
-          python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 48 -- \
+          python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 46 -- \
             dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
           python3 tools/ci/mutation_gate.py --expect-total 14 -- \
             dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 20000
@@ -417,8 +417,6 @@ jobs:
           $NAT smoke
           $NAT kernel-http-waits
           $NAT cost sqlite
-          $NAT sqlite-host-lifetime checked
-          $NAT sqlite-host-lifetime in-batch
           $NAT sqlite-prepared-starts in-batch
           $NAT kernel-event-starts sqlite in-batch
           bash tools/ci/actor-foundation/check-sqlite-shipped.sh "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"

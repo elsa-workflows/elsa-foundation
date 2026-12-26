@@ -24,13 +24,13 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(directory.FullName, "park.db");
-            await InstallFoundationAsync(file, ParkKind, token);
+            await InstallAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind(ParkKind);
-            var store = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-first", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind == Contract.Kinds.Terminate, requests: requests, cancellationToken: token);
-            await using var initialDb = OpenFoundationDb(file);
+            await using var initialDb = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(initialDb, token));
             var creator = await StartAsync("throw-at-start");
             var continuation = await StartAsync("running");
@@ -123,7 +123,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await ImageAsync(continuation, 3, successor) is { Fault: ContinuationFault, Revision: 3, State: ParkState } &&
                 successorActor.JobResultFaults == 0 && await ImageAsync(faultingResult, 2, successor) is { Fault: JobResultFault, Revision: 2 },
                 "the new owner makes progress without replaying the retained fault inputs");
-            await using (var db = OpenFoundationDb(file))
+            await using (var db = OpenDb(file))
                 Require(!successorActor.JobEntered.Task.IsCompleted && await db.Messages.AsNoTracking().CountAsync(row =>
                     row.Target == beforeTurn.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope && !row.Done, token) == 2,
                     "replacement ownership leaves the parked job and deadline pending without running either");
@@ -134,7 +134,7 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
 
             SqliteEmbeddedHostedService Host(string node, ParkOpeningActor actor, SqliteEmbeddedHosting.SqliteDirectRequests? replies) =>
-                SqliteEmbeddedHostedService.ForFoundation(file, node, actor,
+                SqliteNode.Over(file, node, actor,
                     reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> StartAsync(string definition)
@@ -158,7 +158,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             async Task CheckParkAsync(Contract.ActorRef reference, EfStore.RootImage prior, MessageEntity original, long openedAtRevision)
             {
-                await using var db = OpenFoundationDb(file);
+                await using var db = OpenDb(file);
                 var actor = prior.Actor.Id;
                 Require(await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" p JOIN "elsa_engine_actor" i

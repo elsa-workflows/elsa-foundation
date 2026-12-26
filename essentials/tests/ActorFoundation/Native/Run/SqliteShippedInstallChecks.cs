@@ -54,7 +54,7 @@ internal static class SqliteShippedInstallChecks
                 ("generic install", store => store.CreateAsync(2)),
                 ("take", store => store.TakeAsync(0, "owner", TimeSpan.FromSeconds(10), token).AsTask()),
                 ("heartbeat", store => store.HeartbeatAsync("owner", TimeSpan.FromSeconds(10), token).AsTask()),
-                ("fence", store => store.FenceAsync([new(0, 0, 0, 1)], token).AsTask()),
+                ("commit", store => store.CommitAsync(new(0, 0, 0, TimeSpan.FromSeconds(10), false, [], [], []), token).AsTask()),
                 ("release", store => store.ReleaseAsync([new(0, 0, 0)], token).AsTask()),
                 ("single poll", store => store.PollAsync(0, 1, TimeSpan.Zero, 1, token).AsTask()),
                 ("set poll", store => store.PollAsync([new(0, 1, 0)], TimeSpan.Zero, 1, token).AsTask()),

@@ -98,7 +98,7 @@ internal static class PostgresRootListChecks
             Wf.SetCorrelationId("list-correlation", CorrelationId), DirectApprovalWorkflow.Approval("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
             .Add(Wf.Workflow("terminal", TestWf.Node<Gate>("approval")));
-        var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "root-list", 0, registry, 16, ct);
+        var prepared = await PostgresNativeRootOwner.PrepareAsync(store, "root-list", 0, registry, 16, ct);
         await using (var owner = await prepared.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a fresh partition owner."))
         {
             while (await api.GetAsync(blue, completed, ct) is null || await store.ReadFirstRootAsync(PostgresMultiRootClient.Secondary, neighbor.Id, ct) is null) await Pump(owner);
@@ -125,7 +125,7 @@ internal static class PostgresRootListChecks
         var input = (await admission.ReadPendingDirectAsync(blue.Tenant, unusual.Id, ct)).Single();
         var writer = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await writer.PrepareOwnerAsync(ct);
-        await writer.BindWorkerPartitionAsync(0, ct);
+        writer.BindWorkerNode();
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);
         var ownerFence = await writer.TakeAsync(0, "list-metadata", Defaults.Lease, cancellationToken: ct)
             ?? throw new InvalidOperationException("Expected the released test partition.");
