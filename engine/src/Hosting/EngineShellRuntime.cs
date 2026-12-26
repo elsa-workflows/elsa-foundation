@@ -1,11 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
-using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.HostMigration;
+using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Diagnostics;

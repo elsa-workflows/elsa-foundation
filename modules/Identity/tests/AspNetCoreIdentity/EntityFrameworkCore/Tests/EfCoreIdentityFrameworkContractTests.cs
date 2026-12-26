@@ -580,6 +580,37 @@ public sealed class EfCoreIdentityFrameworkContractTests
         Assert.Null(context.Principal);
     }
 
+    /// <summary>A rejection deletes the cookie, and the user would have to sign in again after every short outage.</summary>
+    [Fact]
+    public async Task Cookie_outlives_a_database_outage_while_its_session_is_checked()
+    {
+        await using var scenario = await EfCoreIdentityScenario.CreateAsync();
+        var user = await scenario.CreateUserAsync("CookieOutage");
+        var context = CreateCookieContext(scenario.Services, user.Id, scenario.TenantId, user.SecurityStamp);
+        ((ClaimsIdentity)context.Principal!.Identity!).AddClaim(new Claim(IdentityClaimTypes.SessionId, new string('a', 64)));
+        var events = ActivatorUtilities.CreateInstance<EfCoreIdentityCookieEvents>(scenario.Services, new UnreachableSessions(), new UnusedSignIn());
+
+        await Assert.ThrowsAsync<AuthenticationStoreException>(() => events.ValidatePrincipal(context));
+
+        Assert.NotNull(context.Principal);
+    }
+
+    private sealed class UnreachableSessions : IAuthenticationSessionStore
+    {
+        public bool IsDurable => true;
+        public ValueTask<bool> TryCreateAsync(AuthenticationSessionRecord session, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<AuthenticationSessionRecord?> FindAsync(string tenantId, string id, CancellationToken cancellationToken = default) =>
+            throw new AuthenticationStoreException("find", tenantId, id, new TimeoutException());
+        public ValueTask<IamPage<AuthenticationSessionRecord>> ListAsync(string tenantId, string userId, IamPageRequest page, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<AuthenticationSessionRevocationStatus> RevokeAsync(string tenantId, string id, string expectedRevision, DateTimeOffset now, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class UnusedSignIn : ICanonicalUserSignInService
+    {
+        public string AuthenticationScheme => throw new NotSupportedException();
+        public ValueTask<AuthSession?> SignInAsync(PrincipalFactoryContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     private static CookieValidatePrincipalContext CreateCookieContext(
         IServiceProvider services,
         string userId,

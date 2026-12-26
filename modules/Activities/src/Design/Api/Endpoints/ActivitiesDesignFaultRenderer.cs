@@ -18,7 +18,7 @@ namespace Elsa.Activities.Design.Api.Endpoints;
 /// <c>"Unexpected error occurred."</c> — with the trailing period the pipeline's generic message
 /// lacks, which is why the generic fallback cannot serve these routes. Authoring endpoints render
 /// <see cref="ActivityProblemDetailsView"/> exactly as the hand-written catch ladders did. Either shape
-/// answers a schema write refusal with a 409 carrying its code.
+/// answers a schema write refusal with a 409 carrying its code. A database outage is left to the shared answer.
 /// </remarks>
 internal sealed class ActivitiesDesignFaultRenderer : IEndpointFaultRenderer
 {
@@ -27,7 +27,7 @@ internal sealed class ActivitiesDesignFaultRenderer : IEndpointFaultRenderer
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
         var shape = context.GetEndpoint()?.Metadata.GetMetadata<ActivityDesignProblemShapeMetadata>();
-        if (shape is null)
+        if (shape is null || DatabaseFailures.IsTemporary(exception))
             return false;
 
         if (shape.IsLegacy)

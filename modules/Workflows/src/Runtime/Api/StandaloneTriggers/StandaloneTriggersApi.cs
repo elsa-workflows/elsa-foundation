@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.AspNetCore.Http;
@@ -94,7 +95,7 @@ internal static class StandaloneTriggersApi
         catch (Exception exception) when (exception is JsonException or ArgumentException or KeyNotFoundException)
         { await Results.Json(new TriggerProblem("validation", "The trigger request is invalid."), Json, statusCode: 400).ExecuteAsync(context); }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
-        catch (Exception exception)
+        catch (Exception exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(Owner).LogError(exception, "Standalone trigger request failed.");
             await Results.Json(new TriggerProblem("unexpected", "The trigger request could not be completed."), Json, statusCode: 500).ExecuteAsync(context);

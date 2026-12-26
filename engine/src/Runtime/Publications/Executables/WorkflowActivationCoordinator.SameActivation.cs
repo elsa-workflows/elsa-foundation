@@ -1,5 +1,5 @@
 using System.Runtime.ExceptionServices;
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
 

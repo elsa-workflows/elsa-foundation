@@ -2,8 +2,8 @@ extern alias PublicationValues;
 
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Models;

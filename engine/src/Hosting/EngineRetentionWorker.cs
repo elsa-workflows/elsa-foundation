@@ -1,4 +1,4 @@
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Contracts;
 using Microsoft.Extensions.Logging;

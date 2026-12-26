@@ -1,7 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 
-namespace Elsa.Persistence.Core;
+namespace Elsa.Primitives.Exceptions;
 
 /// <summary>Tells a database that is away for a moment from a defect, for every caller that retries or answers "try again".</summary>
 public static class DatabaseFailures
@@ -9,13 +9,15 @@ public static class DatabaseFailures
     /// <summary>Whether the operation can succeed when it is tried again, because the database was busy or could not be reached.</summary>
     /// <remarks>
     /// Entity Framework wraps a failure its provider calls temporary in an <see cref="InvalidOperationException"/>, and a store can wrap it
-    /// once more, so the original failure decides. A cancelled operation is the caller's to judge.
+    /// once more, so the original failure decides. A cancelled operation is the caller's to judge: a call to another service that takes too
+    /// long ends as one, with a <see cref="TimeoutException"/> inside. A lock that another host or request holds too long counts as an outage,
+    /// because it ends in a <see cref="TimeoutException"/> too, and trying again helps there as well.
     /// </remarks>
     public static bool IsTemporary(Exception error)
     {
         for (Exception? cause = error; cause is not null; cause = cause.InnerException)
         {
-            if (cause is InvalidDataException) return false;
+            if (cause is InvalidDataException or OperationCanceledException) return false;
             if (cause is TimeoutException || cause is DbException failure && (failure.IsTransient || HasTemporaryCode(failure))) return true;
         }
         return false;

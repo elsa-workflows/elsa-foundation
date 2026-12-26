@@ -19,6 +19,7 @@ using Elsa.Foundation.Identity.Oidc.Extensions;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Exceptions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
@@ -923,6 +924,20 @@ public sealed class OidcBearerNormalizationTests
         Assert.DoesNotContain(Canary, context.Result?.Failure?.Message ?? string.Empty, StringComparison.Ordinal);
         Assert.Equal(1, mappings.Calls);
         Assert.Equal(0, normalizer.Calls);
+    }
+
+    /// <summary>The real handler catches what an event throws, and turns it into a refused token unless it is told not to.</summary>
+    [Fact]
+    public async Task A_database_outage_never_refuses_a_valid_token()
+    {
+        await using var host = await NormalizationTestHost.StartAsync(mappings: new TestClaimMappingStore
+        {
+            OnListAsync = (_, _, _) => throw new InvalidOperationException("No answer.", new TimeoutException())
+        });
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => host.SendBearerAsync(host.CreateToken()));
+
+        Assert.True(DatabaseFailures.IsTemporary(failure));
     }
 
     [Fact]

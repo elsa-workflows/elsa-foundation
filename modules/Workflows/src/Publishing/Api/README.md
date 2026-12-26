@@ -181,7 +181,7 @@ at every raise and map site (issue #1699).
 | `invalid_default_slot`            | 400    | The resolved policy's default slot name is missing or blank; configure a default slot name. |
 | `unsupported_action`              | 400    | The requested publication action is not supported. |
 | `named_slot_required`             | 400    | Side-by-side publication requires a meaningful named slot other than the default slot. |
-| `database_unavailable`            | 503    | The database was busy or could not be reached. Send the same request again after `Retry-After`: what was published stays published until a request succeeds, and repeating one that did succeed changes nothing. |
+| `database_unavailable`            | 503    | The database was busy or could not be reached. A `POST` may have been carried out. Publishing the same version again, or withdrawing from the same slot again, is safe: what was published stays published until a request succeeds, and repeating one that did succeed changes nothing. Starting a Test Run again starts a second one. Every other method gets a `Retry-After`. |
 
 A publication record's `failure.code` (`GET publishing/publications/{publicationId}`) uses the same vocabulary;
 `publication_activation_refused` and `artifact_already_serving` (a same-version publish that lost

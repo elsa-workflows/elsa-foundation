@@ -12,7 +12,6 @@ Elsa.Persistence.Core.Contracts.IPersistenceScopeSource.GetScopesAsync(System.Th
 Elsa.Persistence.Core.Contracts.PersistenceOperationScope
 Elsa.Persistence.Core.Contracts.PersistenceOperationScope.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Elsa.Persistence.Core.Contracts.PersistenceOperationScope.ServiceProvider.get -> System.IServiceProvider!
-Elsa.Persistence.Core.DatabaseFailures
 Elsa.Persistence.Core.Extensions.PersistenceCoreServiceCollectionExtensions
 Elsa.Persistence.Core.Extensions.PersistenceServiceScopeFactoryExtensions
 Elsa.Persistence.Core.ISourceRevisionReader
@@ -183,7 +182,6 @@ override Elsa.Persistence.Core.SourceSnapshotPage.ToString() -> string!
 override Elsa.Persistence.Core.SourceSnapshotRead.Equals(object? obj) -> bool
 override Elsa.Persistence.Core.SourceSnapshotRead.GetHashCode() -> int
 override Elsa.Persistence.Core.SourceSnapshotRead.ToString() -> string!
-static Elsa.Persistence.Core.DatabaseFailures.IsTemporary(System.Exception! error) -> bool
 static Elsa.Persistence.Core.Extensions.PersistenceCoreServiceCollectionExtensions.AddPersistenceCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! defaultScope = "default") -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Persistence.Core.Extensions.PersistenceServiceScopeFactoryExtensions.CreateAsyncScopeAsync(this Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory, Elsa.Persistence.Core.Models.PersistenceScope? persistenceScope) -> System.Threading.Tasks.ValueTask<Microsoft.Extensions.DependencyInjection.AsyncServiceScope>
 static Elsa.Persistence.Core.Models.PersistenceAccessContext.Global.get -> Elsa.Persistence.Core.Models.PersistenceAccessContext!

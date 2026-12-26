@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Expressions.Core.Models;
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;

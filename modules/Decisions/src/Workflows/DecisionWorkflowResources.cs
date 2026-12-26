@@ -1,5 +1,6 @@
 using Elsa.Decisions.Core;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -106,7 +107,7 @@ internal sealed class DecisionWorkflowResourceHandler(IServiceProvider services,
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { return PermissionEvaluationResult.Denied("Exact decision-dependent material is unavailable."); }
+        catch (Exception error) when (!DatabaseFailures.IsTemporary(error)) { return PermissionEvaluationResult.Denied("Exact decision-dependent material is unavailable."); }
         if (required.Count == 0) return null;
         var tenants = context.Principal.FindAll(IdentityClaimTypes.TenantId).ToArray();
         if (tenants.Length != 1 || string.IsNullOrWhiteSpace(tenants[0].Value) ||

@@ -1,10 +1,10 @@
 using System.Data;
 using System.Data.Common;
 using System.Text;
-using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;

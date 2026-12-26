@@ -6,6 +6,7 @@ using CShells.Features;
 using Elsa.Api.AspNetCore;
 using Elsa.Connections.Authorization;
 using Elsa.Connections.Core.Authorization;
+using Elsa.Connections.Management.Update;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.AspNetCore.Routing;
@@ -31,6 +32,7 @@ public class ConnectionsApiFeature : IWebShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
+        services.TryAddKeyedSingleton<IEndpointFaultRenderer, ConnectionCredentialWriteFaultRenderer>(ConnectionsApi.OwnerId);
         services.TryAddKeyedSingleton<IEndpointExceptionTranslator, ConnectionsExceptionTranslator>(ConnectionsApi.OwnerId);
         services.AddApiCapability(new ApiCapabilityDeclaration(
             "elsa.api.connections", 1,

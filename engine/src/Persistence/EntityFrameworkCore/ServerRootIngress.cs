@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Actors;
 using Contract = Elsa.Workflows.Engine.Contracts;
 

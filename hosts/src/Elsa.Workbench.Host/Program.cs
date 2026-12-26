@@ -449,6 +449,7 @@ if (bootTimeline is not null)
 }
 
 app.UseCors(studioCorsPolicy);
+app.UseDatabaseOutageResponse();
 
 app.MapGet("/", () => Results.Ok(new { status = "Healthy", service = "elsa-workbench" }))
     .WithHostOwner("Elsa.Workbench")
