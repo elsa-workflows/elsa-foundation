@@ -15,7 +15,7 @@ interface InspectorPanelProps extends Omit<ActivityInspectorProps, "selectedNode
 export function InspectorPanel({ selectedNode, selectedNodeAvailability, placementNotice, activeTabId, onActiveTabChange, ...props }: InspectorPanelProps) {
   const [localTabId, setLocalTabId] = useState<ActivityInspectorTabId>("inputs");
   const baseId = useId();
-  if (!selectedNode) return <p className="wf-muted">Select an activity to set it up.</p>;
+  if (!selectedNode) return <p className="wf-muted">Select an activity to see its settings.</p>;
 
   const tabs = activityInspectorTabs({ ...props, selectedNode });
   const requested = activeTabId ?? localTabId;

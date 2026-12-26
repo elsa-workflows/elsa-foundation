@@ -6,9 +6,11 @@ import { getDialogs } from "../shared/dialogs";
 import { serializeDraftToJson } from "../workflow-model/workflowSerialization";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 
-export function WorkflowCodeView({ draft, onApply, inspectionSnapshot }: {
+export function WorkflowCodeView({ draft, onApply, readOnly: mayNotEdit = false, inspectionSnapshot }: {
   draft: WorkflowDraft;
   onApply(text: string): string | null;
+  readOnly?: boolean;
+  /** Shown instead of the draft, whose unapplied text stays. */
   inspectionSnapshot?: WorkflowDraft;
 }) {
   const serialized = useMemo(() => serializeDraftToJson(draft), [draft]);
@@ -25,7 +27,7 @@ export function WorkflowCodeView({ draft, onApply, inspectionSnapshot }: {
 
   const dirty = text !== baseline;
   useStudioUnsavedChanges({ dirty, dialogs: getDialogs(), subject: "JSON" });
-  const readOnly = Boolean(inspectionSnapshot);
+  const readOnly = mayNotEdit || Boolean(inspectionSnapshot);
   const displayedText = inspectionSnapshot ? serializeDraftToJson(inspectionSnapshot) : text;
   const diagnostics: StudioCodeDiagnostic[] = error ? [{ severity: "error", message: error }] : [];
 
@@ -43,7 +45,7 @@ export function WorkflowCodeView({ draft, onApply, inspectionSnapshot }: {
       <div className="wf-code-view-editor">
         <StudioCodeEditor
           ariaLabel="Workflow JSON"
-          document={{ uri: readOnly ? "elsa://workflows/test-run-snapshot.json" : "elsa://workflows/definition.json", language: "json", value: displayedText }}
+          document={{ uri: inspectionSnapshot ? "elsa://workflows/test-run-snapshot.json" : "elsa://workflows/definition.json", language: "json", value: displayedText }}
           readOnly={readOnly}
           languageAdapter={jsonLanguageAdapter}
           diagnostics={diagnostics}

@@ -993,7 +993,7 @@ export function ActivityGraphImplementationEditor({
     subject: "Activity",
     tabs: [
       { id: "inspector", label: inspectedLabel, content: <>
-        {ownerSupported ? <p className="wf-muted">Select an activity to set it up.</p>
+        {ownerSupported ? <p className="wf-muted">Select an activity to see its settings.</p>
           : <p role="note">You can't change what is inside this activity here. It stays as it is.</p>}
         <ActivityInspectorSections tabs={activityTabs} />
       </> },

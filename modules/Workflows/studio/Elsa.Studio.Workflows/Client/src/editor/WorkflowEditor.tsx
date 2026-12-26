@@ -226,9 +226,10 @@ export function WorkflowEditor({
   const may = useMay();
   const mayEdit = may(workflowPermissions.manage);
   const mayRunLive = may(workflowPermissions.run);
-  const mayTest = may(workflowPermissions.publish);
+  // Test runs, and which version is live.
+  const mayManagePublications = may(workflowPermissions.publish);
   // Publishing also turns the draft into a version.
-  const mayPublish = mayTest && mayEdit;
+  const mayPublish = mayManagePublications && mayEdit;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
   useEffect(() => {
@@ -471,7 +472,7 @@ export function WorkflowEditor({
   // Live HTTP requests need only the published runtime artifact; they do not depend on export support.
   const publishedRuntimeExecutable = executableArtifactExport.publishedTarget;
   const publicationActions = usePublicationActions({
-    context, definitionId, enabled: !documentAdapter && may(workflowPermissions.publish), busy, status: publicationStatus, setError,
+    context, definitionId, enabled: !documentAdapter && mayManagePublications, busy, status: publicationStatus, setError,
     onChanged: () => {
       executableArtifactExport.reload();
       return reloadPublication();
@@ -510,7 +511,7 @@ export function WorkflowEditor({
   const canRunPublished = !!publishedRuntimeExecutable?.artifactId && !busy && !publishedRun.pending && !publishedRun.runningArtifactId;
   const runPublishedTitle = publishedRuntimeExecutable?.artifactId
     ? `Run published version ${details?.definition.publishedVersion ?? "currently published"}. Unpublished draft changes are not included; use Test Run for the draft.`
-    : "Publish this workflow to run it";
+    : "This workflow has no published version to run";
   const activityLabels = useMemo(
     () => createValidationActivityLabels({
       root: draft?.state.rootActivity,
@@ -784,7 +785,7 @@ export function WorkflowEditor({
   }, [catalog.length, catalogByVersion, draft?.state.rootActivity, editDraft]);
 
   // Mirror the live design onto window for the assistant's out-of-band tooling.
-  useWorkflowContextBridge({ controller: assistant, clientId: ai.clientId, details, draft, selectedNode, selectedNodeId, selectedDescriptor, inspectedNode, inspectedDescriptor, inspectedIsScopeOwner, catalogByVersion, historical: editorDoc.readOnly, validationErrors: combinedValidationErrors,
+  useWorkflowContextBridge({ controller: assistant, clientId: ai.clientId, details, draft, selectedNode, selectedNodeId, selectedDescriptor, inspectedNode, inspectedDescriptor, inspectedIsScopeOwner, catalogByVersion, historical: editorDoc.pinned, validationErrors: combinedValidationErrors,
     assistantResource: documentAdapter?.assistantResource });
 
   // Memoized so contributed panels get a stable context identity and can bail out of re-renders
@@ -1551,12 +1552,12 @@ export function WorkflowEditor({
       />) : null}
     </>}</div>
   };
-  const testRunPanels = documentAdapter || !mayTest ? [] : [testRunPanel];
+  const testRunPanels = documentAdapter || !mayManagePublications ? [] : [testRunPanel];
   const inspector: StudioEditorTabbedPanel = selectedNode || bpmnElement ? {
     title: "Inspector",
     subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
     menu: [
-      ...(selectedNode && isFlowchartScope ? [{ id: "start", label: "Set as start", icon: <Flag size={15} />, disabled: editorDoc.readOnly || selectedNode.nodeId === flowchartStartNodeId,
+      ...(selectedNode && isFlowchartScope && mayEdit ? [{ id: "start", label: "Set as start", icon: <Flag size={15} />, disabled: editorDoc.readOnly || selectedNode.nodeId === flowchartStartNodeId,
         title: selectedNode.nodeId === flowchartStartNodeId ? "The workflow already starts here" : undefined, onSelect: () => setStartNode(selectedNode.nodeId) }] : []),
       ...(selectedNode && inspectedIsHttpEndpoint ? [{ id: "http-request", label: "Send HTTP test request…", icon: <Send size={15} />, disabled: editorDoc.pinned || !publishedRuntimeExecutable?.artifactId,
         title: publishedRuntimeExecutable?.artifactId ? "Sends a real request to the published workflow" : "Publish this workflow before testing its HTTP endpoint", onSelect: () => setHttpTestRequestActivityId(selectedNode.nodeId) }] : []),
@@ -1580,7 +1581,7 @@ export function WorkflowEditor({
     subject: documentAdapter ? "Template" : "Workflow",
     tabs: [
       { id: "inspector", label: inspectedLabel || "Activity", content: <>
-        <p className="wf-muted">Select an activity to set it up.</p>
+        <p className="wf-muted">Select an activity to see its settings.</p>
         <ActivityInspectorSections tabs={activityTabs} />
       </> },
       ...testRunPanels,
@@ -1638,6 +1639,9 @@ export function WorkflowEditor({
     : saveState;
   const pinnedReason = editorDoc.pinned ? "Go back to editing first." : undefined;
   const runLive = () => { void runPublishedWorkflow(); };
+  const runLiveAction = !mayRunLive ? undefined : {
+    label: "Run live version", busyLabel: "Starting…", busy: !!publishedRun.runningArtifactId, disabledReason: canRunPublished ? undefined : runPublishedTitle, onAction: runLive
+  };
   const publishing = operation === "publicationPreflight" || operation === "promoting" || operation === "publishing";
   const startingTestRun = operation === "testRunPreparing" || operation === "testRunStarting";
   const issues = [
@@ -1774,7 +1778,7 @@ export function WorkflowEditor({
               onContextMenu: nodeActions ? event => { if (event.target === event.currentTarget) openCanvasMenu(event, null); } : undefined,
               onKeyDownCapture: event => activateWorkflowCanvasNode(event, selectEditorNode)
             }}
-            edgeActions={edgeActions}
+            edgeActions={editorDoc.readOnly ? null : edgeActions}
             availabilityLookup={availabilityLookup}
             slotNavigation={slotNavigation}
             reactFlowProps={{
@@ -1878,9 +1882,7 @@ export function WorkflowEditor({
         live={documentAdapter ? undefined : livePublicationLine(publicationStatus)}
         save={mayEdit ? pageSaveState : undefined}
         history={!mayEdit ? undefined : { canUndo: canUndoNow && !editorDoc.readOnly, canRedo: canRedoNow && !editorDoc.readOnly, onUndo: undo, onRedo: redo }}
-        secondaryAction={documentAdapter ? undefined : !mayTest ? mayRunLive ? {
-          label: "Run live version", busyLabel: "Starting…", busy: !!publishedRun.runningArtifactId, disabledReason: canRunPublished ? undefined : runPublishedTitle, onAction: runLive
-        } : undefined : {
+        secondaryAction={documentAdapter ? undefined : !mayManagePublications ? runLiveAction : {
           label: "Test run",
           busyLabel: "Starting…",
           busy: startingTestRun,
@@ -1940,7 +1942,7 @@ export function WorkflowEditor({
                 versions={details.versions ?? []}
                 latestVersionId={details.definition.latestVersionId}
                 publishedVersionIds={publicationStatus.status === "active" ? publicationStatus.slots.map(slot => slot.versionId) : []}
-                workingDraft={Boolean(details.draft) && !editorDoc.pinned}
+                workingDraft={Boolean(details.draft) && !editorDoc.readOnly}
                 workingDraftSourceVersion={details.definition.draftSourceVersion}
                 catalog={catalog}
                 loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
@@ -1949,7 +1951,7 @@ export function WorkflowEditor({
             </div>
           ) },
           { id: "code", label: "Code", content: (
-            <WorkflowCodeView draft={editableDraft ?? draft} inspectionSnapshot={editorDoc.readOnly ? draft : undefined} onApply={applyEditedJson} />
+            <WorkflowCodeView draft={editableDraft ?? draft} readOnly={editorDoc.readOnly} inspectionSnapshot={editorDoc.pinned ? draft : undefined} onApply={applyEditedJson} />
           ) }
         ]}
       />
@@ -2023,10 +2025,10 @@ export function WorkflowEditor({
             authoredActivityId={httpTestRequestActivityId}
             onClose={() => setHttpTestRequestActivityId(null)}
             publicationUnavailableReason={publicationUnavailableReason}
-            onPublishDraft={() => {
+            onPublishDraft={mayPublish ? () => {
               setHttpTestRequestActivityId(null);
               void preparePublication("review");
-            }}
+            } : undefined}
             onOpenPublishedVersion={() => {
               setHttpTestRequestActivityId(null);
               openPublishedExecutable();

@@ -3,6 +3,7 @@ import { StudioButton } from "@elsa-workflows/studio-ui";
 import { FolderTree, Tags } from "lucide-react";
 import "./workflowOrganizationDialog.css";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { WorkflowOrganizationPermissions } from "./workflowOrganizationApi";
 import { useNotificationGuard } from "../shared/notifications";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 
@@ -21,16 +22,16 @@ export function WorkflowOrganizationButton({ context, definitionId, name, onSave
     const canNotify = captureNotificationGuard();
     setOpen({ kind, saved: () => { if (canNotify()) onSaved(); } });
   };
-  const [canMove, setCanMove] = useState(false);
+  const [permissions, setPermissions] = useState<WorkflowOrganizationPermissions>({});
   useEffect(() => {
     let active = true;
-    setSupported(false); setOpen(null); setCanMove(false);
+    setSupported(false); setOpen(null); setPermissions({});
     void hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-organization").then(value => { if (active) setSupported(value); }).catch(() => undefined);
     void import("./workflowOrganizationApi").then(async ({ getWorkflowOrganization }) => {
       if (!await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-organization")
         || !await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definition-folder-move")) return;
       const organization = await getWorkflowOrganization(context, definitionId);
-      if (active) setCanMove(organization.permissions?.canManageFolders === true);
+      if (active) setPermissions(organization.permissions ?? {});
     }).catch(() => undefined);
     return () => { active = false; };
   }, [context, definitionId]);
@@ -39,8 +40,8 @@ export function WorkflowOrganizationButton({ context, definitionId, name, onSave
     <section className="wf-organization-entry" aria-label="Workflow organization">
       <div><h3>Organization</h3><p>Keep this workflow in a folder and classify it with tags.</p></div>
       <div className="wf-organization-entry-actions">
-        {canMove ? <StudioButton onClick={() => openDialog("move")}><FolderTree size={16} aria-hidden="true" />Move to folder</StudioButton> : null}
-        <StudioButton onClick={() => openDialog("tags")}><Tags size={16} aria-hidden="true" />Edit tags</StudioButton>
+        {permissions.canManageFolders ? <StudioButton onClick={() => openDialog("move")}><FolderTree size={16} aria-hidden="true" />Move to folder</StudioButton> : null}
+        <StudioButton onClick={() => openDialog("tags")}><Tags size={16} aria-hidden="true" />{permissions.canAssignTags === false ? "View tags" : "Edit tags"}</StudioButton>
       </div>
     </section>
     {open ? <Suspense fallback={<p role="status">Loading workflow organization…</p>}>
