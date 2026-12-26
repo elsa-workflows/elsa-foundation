@@ -8,7 +8,8 @@ const labels: ReadonlyMap<string, string> = new Map([
   ["ActivityStarted", "Activity started"],
   ["ActivityCompleted", "Activity completed"],
   ["ActivityFaulted", "Activity faulted"],
-  ["ActivityCancelled", "Activity cancelled"]
+  ["ActivityCancelled", "Activity cancelled"],
+  ["RunCancelled", "Run cancelled"]
 ]);
 export function historyEventLabel(name: string) { return labels.get(name) ?? humanizeTypeName(name); }
 
@@ -98,7 +99,8 @@ export function HistoryEventIcon({ name, size }: { name: string; size: number })
     case "ActivityFaulted": return <CircleAlert {...props} />;
     case "ActivityCompleted": return <CircleCheck {...props} />;
     case "ActivityStarted": return <CirclePlay {...props} />;
-    case "ActivityCancelled": return <CircleSlash {...props} />;
+    case "ActivityCancelled":
+    case "RunCancelled": return <CircleSlash {...props} />;
     default: return <Activity {...props} />;
   }
 }
@@ -115,7 +117,7 @@ export function HistoryEventList({ items, selectedEventId, expandedEventId, onSe
       const date = historyDate(event.occurredAt);
       const previous = items[index - 1];
       const gap = unloadedAfterSequence !== undefined && event.sequence > unloadedAfterSequence && (!previous || previous.sequence <= unloadedAfterSequence);
-      const actor = labelForEvent?.(event) || (event.activityExecutionId !== hideActivityExecutionId ? `Execution ${event.activityExecutionId}` : null);
+      const actor = labelForEvent?.(event) || (event.activityExecutionId && event.activityExecutionId !== hideActivityExecutionId ? `Execution ${event.activityExecutionId}` : null);
       const expanded = expandable && expandedEventId === event.historyEventId;
       return <li key={event.historyEventId} className={expanded ? "wf-history-event-item is-expanded" : "wf-history-event-item"}>
         {gap ? <p className="wf-history-range-gap" role="note">Earlier snapshot history is not fully loaded. The following events arrived after position #{unloadedAfterSequence}.</p> : null}

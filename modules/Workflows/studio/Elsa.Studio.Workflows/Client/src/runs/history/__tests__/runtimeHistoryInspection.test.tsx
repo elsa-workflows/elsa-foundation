@@ -111,6 +111,16 @@ it("shows an event with its copyable technical identity and opens the execution 
   expect(activity).toHaveBeenLastCalledWith("activity-1");
 });
 
+it("shows the cancellation of a run without naming an activity", async () => {
+  const cancelled = historyEvent(3, { name: "RunCancelled", activityExecutionId: null, executableNodeId: null });
+  api.getWorkflowHistoryEvent.mockResolvedValue({ coverage: historyCoverage, event: cancelled, readAt: "2026-11-05T09:02:00Z" });
+  render(<><HistoryEventList items={[cancelled]} onSelect={vi.fn()} />
+    <HistoryInspection context={context} workflowExecutionId="run" selection={{ id: "event-3" }} onActivity={vi.fn()} onFocusTimeline={vi.fn()} /></>);
+  await vi.waitFor(() => expect(container.querySelector("h3")?.textContent).toBe("Run cancelled"));
+  expect(container.querySelector(".wf-history-event-body")?.textContent).toBe("Run cancelled");
+  expect(container.textContent).not.toMatch(/Activity node|Activity execution|Inspect owning execution|Focus this execution/);
+});
+
 it("says nothing about coverage when the whole history was recorded", () => {
   render(<><HistoryCoverage coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" />
     <HistoryCoverage variant="disclosure" coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" /></>);

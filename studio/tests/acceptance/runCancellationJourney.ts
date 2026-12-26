@@ -124,6 +124,8 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const timelineTab = page.getByRole("tab", { name: "Timeline", exact: true });
   if (await timelineTab.count()) await timelineTab.click();
   await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Run history events", exact: true }).getByRole("listitem").last()).toContainText("Run cancelled");
+  await capture(page, info, "run-cancelled-events");
   const openFilter = page.getByRole("region", { name: "Run timeline", exact: true }).getByRole("button", { name: "Filter events", exact: true });
   await openFilter.click();
   const eventFilter = page.getByRole("dialog", { name: "Filter events", exact: true });

@@ -834,6 +834,63 @@ public sealed class EngineRunListTests
         Assert.Equal(retainedFrom - 1, page.Coverage.PurgedThroughSequence);
     }
 
+    [Theory]
+    [InlineData("\"end\"")]
+    [InlineData("""{"Outcome":"terminated","Operation":"cancel","Cleared":0}""")]
+    [InlineData("""{"Outcome":"protected","Disposition":"terminated","Operation":"cancel","Cleared":0}""")]
+    public async Task Standard_history_ends_a_cancelled_run_with_its_cancellation(string ending)
+    {
+        const string completedStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f2","Node":"leaf","Parent":"f1"}""";
+        const string completed = """{"NativeStructure":1,"Kind":3,"At":1100,"Frame":"f2","Node":"leaf","Parent":"f1"}""";
+        string[] entries = [HistoryStart, completedStart, completed];
+        var journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = [.. entries.Select(entry => new JournalEntry(1, entry))] };
+        var view = Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000);
+        var reads = new SequencedReads(view)
+        {
+            PointResult = _ => view, Journal = journal,
+            Sequence = [.. entries.Select((entry, index) => new SequencedJournalEntry(index + 1, 1, index, entry, 1_200))]
+        };
+        // The run is cancelled after the reader looked it up and before it reads the journal.
+        reads.SequencePage = page =>
+        {
+            if (view.Header.Status == ActorStatus.Cancelled) return page;
+            view = view with { Header = view.Header with { Status = ActorStatus.Cancelled, EndedAt = 1_300 } };
+            reads.Cancellation = new JournalCancellation(2, 1_300);
+            journal["run-1"] = [.. journal["run-1"], new(2, ending)];
+            var end = new SequencedJournalEntry(4, 2, 0, ending, 1_310);
+            reads.Sequence.Add(end);
+            return page with { Items = [.. page.Items, end], UpperSequence = 4, ScannedThroughSequence = 4 };
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+
+        var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
+        var cancelled = page.Items[^1];
+        Assert.Equal(["ActivityStarted", "ActivityStarted", "ActivityCompleted", "RunCancelled"], page.Items.Select(item => item.Name));
+        Assert.Equal((4L, null, null), (cancelled.Sequence, cancelled.ActivityExecutionId, cancelled.ExecutableNodeId));
+        Assert.Equal(1_300L, cancelled.OccurredAt.ToUnixTimeMilliseconds());
+        Assert.Contains("RunCancelled", page.Coverage.SupportedKinds);
+        Assert.Equivalent(cancelled, (await history.ReadEventAsync("run-1", cancelled.HistoryEventId))!.Event, strict: true);
+
+        // Only an activity that the cancellation stopped has it in its own journal.
+        var stopped = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f1")))!;
+        Assert.Equal(["ActivityStarted", "RunCancelled"], stopped.Items.Select(item => item.Name));
+        var finished = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f2")))!;
+        Assert.Equal(["ActivityStarted", "ActivityCompleted"], finished.Items.Select(item => item.Name));
+    }
+
+    [Fact]
+    public async Task Standard_history_shows_no_cancellation_for_a_run_that_finished()
+    {
+        var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, "\"end\"", 1_500)] };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+
+        Assert.Equal("ActivityStarted", Assert.Single((await history.ReadAsync(new("run-1")))!.Items).Name);
+    }
+
     [Fact]
     public async Task Standard_history_refuses_an_unrepresentable_page_timestamp()
     {

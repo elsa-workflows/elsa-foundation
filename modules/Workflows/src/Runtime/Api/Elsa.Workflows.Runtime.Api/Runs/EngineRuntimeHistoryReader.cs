@@ -11,10 +11,10 @@ using Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Runtime.Api;
 
-internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRuns host, EngineHistoryCursor cursor,
-    IActivityInspectionContextAsync authorization, TimeProvider time) : IRuntimeHistoryReader
+internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRuns host, EngineActivityTimeline timeline,
+    EngineHistoryCursor cursor, IActivityInspectionContextAsync authorization, TimeProvider time) : IRuntimeHistoryReader
 {
-    private const string VocabularyLimitation = "History shows retained activity starts and outcomes with structural records.";
+    private const string VocabularyLimitation = "History shows activity starts and outcomes, and the cancellation of a run.";
 
     public async Task<RuntimeHistoryPageView?> ReadAsync(GetRuntimeHistory request, CancellationToken cancellationToken = default) =>
         (await ReadPageAsync(request, currentPermission: null, cancellationToken)).Page;
@@ -34,16 +34,28 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
         var source = run.IsolatedReads ?? host;
         var tenant = source.Tenant.Tenant;
         var position = cursor.Open(query, tenant, header.Workflow);
-        var page = EngineActivityTimeline.Supports(header)
-            ? await ReadEngineAsync(source, query, tenant, header.Workflow, position, cancellationToken)
-            : Unsupported();
-        if (page is null) return (null, null);
+        var supported = EngineActivityTimeline.Supports(header) && await ProviderAsync(request.WorkflowExecutionId,
+            "read-sequenced-journal", () => source.SupportsSequencedJournalAsync(cancellationToken), cancellationToken);
+        var snapshot = supported
+            ? await ProviderAsync(request.WorkflowExecutionId, "read-sequenced-journal",
+                () => source.ReadSequencedJournalAsync(new ActorRef(request.WorkflowExecutionId),
+                    position.AfterSequence, position.UpperSequence, query.Limit, cancellationToken), cancellationToken)
+            : null;
+        if (supported && snapshot is null) return (null, null);
 
         var verified = await ReauthorizedRunAsync(request.WorkflowExecutionId, run, access, cancellationToken);
         if (verified is null) return (null, null);
         if (currentPermission is not null && await currentPermission(verified.State) is { } revoked)
             return (null, revoked);
+        if (snapshot is null) return (Unsupported(), null);
+
+        // The run was read again after its journal, so a page with the entry that ended the run is read with the way it ended.
+        var page = Project(query, tenant, header.Workflow, position, snapshot, CancelledAt(verified));
+        if (request.ActivityExecutionId is { } activity && page.Items.Any(IsOfRun) && !await WasCancelledAsync(verified, activity, cancellationToken))
+            page = page with { Items = [.. page.Items.Where(item => !IsOfRun(item))] };
         return (page, null);
+
+        static bool IsOfRun(RuntimeHistoryEventView item) => item.ActivityExecutionId is null;
     }
 
     public async Task<RuntimeHistoryEventDetailsView?> ReadEventAsync(string workflowExecutionId, string historyEventId,
@@ -67,12 +79,11 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
             // The store refuses to read from a position after the end of the journal, so this event was never recorded.
             return null;
         }
-        if (snapshot is null || await ReauthorizedRunAsync(workflowExecutionId, run, access, cancellationToken) is null) return null;
-        if (snapshot.Items is not [{ Entry: { } content } entry]) return null;
+        if (snapshot is null || await ReauthorizedRunAsync(workflowExecutionId, run, access, cancellationToken) is not { } verified) return null;
+        if (snapshot.Items is not [{ Entry: not null } entry]) return null;
         try
         {
-            var item = EngineHistoryJournal.Project(workflowExecutionId, entry.Sequence, entry.Revision, entry.CommitOrdinal,
-                content, entry.RecordedAt);
+            var item = Project(workflowExecutionId, entry, CancelledAt(verified));
             return item?.HistoryEventId == historyEventId
                 ? new(Coverage(snapshot), item, DateTimeOffset.FromUnixTimeMilliseconds(snapshot.AsOf))
                 : null;
@@ -83,20 +94,22 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
         }
     }
 
-    private async ValueTask<RuntimeHistoryPageView?> ReadEngineAsync(EngineRuns source, RuntimeHistoryQuery query, string tenant, string workflow,
-        EngineHistoryCursor.Position position, CancellationToken cancellationToken)
+    private static long? CancelledAt(EngineRunReader.Run run) =>
+        run.View.Header is { Status: ActorStatus.Cancelled, EndedAt: { } endedAt } ? endedAt : null;
+
+    private async ValueTask<bool> WasCancelledAsync(EngineRunReader.Run run, string activity, CancellationToken cancellationToken)
     {
-        if (!await ProviderAsync(query.WorkflowExecutionId, "read-sequenced-journal",
-                () => source.SupportsSequencedJournalAsync(cancellationToken), cancellationToken))
-            return Unsupported();
-        var snapshot = await ProviderAsync(query.WorkflowExecutionId, "read-sequenced-journal",
-            () => source.ReadSequencedJournalAsync(new ActorRef(query.WorkflowExecutionId),
-                position.AfterSequence, position.UpperSequence, query.Limit, cancellationToken), cancellationToken);
-        return snapshot is null ? null : Project(query, tenant, workflow, position, snapshot);
+        var snapshot = await ProviderAsync(run.State.WorkflowExecutionId, "read-activity",
+            async () => await timeline.OpenAsync(run, null, activity, cancellationToken), cancellationToken);
+        return snapshot?.Activities.Find(activity)?.Status == ActivityExecutionStatus.Cancelled;
     }
 
+    private static RuntimeHistoryEventView? Project(string run, SequencedJournalEntry entry, long? cancelledAt) =>
+        EngineHistoryJournal.Project(run, entry.Sequence, entry.Revision, entry.CommitOrdinal, entry.Entry!, entry.RecordedAt) ??
+        (cancelledAt is { } at ? EngineHistoryJournal.ProjectCancellation(run, entry, at) : null);
+
     private RuntimeHistoryPageView Project(RuntimeHistoryQuery query, string tenant, string workflow,
-        EngineHistoryCursor.Position position, ActorSequencedJournalPage snapshot)
+        EngineHistoryCursor.Position position, ActorSequencedJournalPage snapshot, long? cancelledAt)
     {
         DateTimeOffset readAt;
         try
@@ -137,8 +150,7 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
                     omitted = true;
                     continue;
                 }
-                var item = EngineHistoryJournal.Project(query.WorkflowExecutionId, entry.Sequence, entry.Revision,
-                    entry.CommitOrdinal, entry.Entry, entry.RecordedAt);
+                var item = Project(query.WorkflowExecutionId, entry, cancelledAt);
                 if (item is not null && EngineHistoryJournal.Matches(query, item))
                     events.Add(item);
             }
@@ -164,7 +176,7 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
             scopeLimitation is null, scopeLimitation, readAt);
     }
 
-    // Recording starts with a run's first entry, so only a removed start makes it partial. Cancelling a run from outside records no event per activity.
+    // Recording starts with a run's first entry, so only a removed start makes it partial.
     private static RuntimeHistoryCoverageView Coverage(ActorSequencedJournalPage snapshot)
     {
         var purgedThrough = Math.Max(0, snapshot.RetainedFromSequence - 1);

@@ -92,7 +92,8 @@ function HistoryEventInspection({ context, workflowExecutionId, historyEventId, 
   const event = resource.value?.event;
   useEffect(() => { if (event) onReady(); }, [event, onReady]);
   const inline = variant === "inline";
-  const sameActivity = inline && event?.activityExecutionId === currentActivityExecutionId;
+  const owner = event?.activityExecutionId;
+  const sameActivity = inline && owner === currentActivityExecutionId;
   const outcomes = event?.metadata["history.outcomeNames"];
 
   return <section className={`wf-history-inspection${inline ? " wf-history-inspection-inline" : ""}`} aria-label="History event details">
@@ -132,15 +133,15 @@ function HistoryEventInspection({ context, workflowExecutionId, historyEventId, 
           <dl className="wf-history-facts">
             <HistoryFact label="Recorded position" value={event.sequence} mono />
             <HistoryFact label="Occurred" value={historyCompactInstant(event.occurredAt)} copyValue={event.occurredAt} title={historyInstant(event.occurredAt)} />
-            <HistoryFact label="Activity node" value={event.executableNodeId} mono />
+            {event.executableNodeId ? <HistoryFact label="Activity node" value={event.executableNodeId} mono /> : null}
             {outcomes ? <HistoryFact label="Recorded outcomes" value={outcomes} mono /> : null}
           </dl>
         </div>
 
-        {!sameActivity && (onActivity || onFocusTimeline) ? (
+        {owner && !sameActivity && (onActivity || onFocusTimeline) ? (
           <div className="wf-history-lifecycle-links">
-            {onActivity ? <StudioButton type="button" size="sm" className="wf-history-action-btn" onClick={() => onActivity(event.activityExecutionId)}><Compass size={14} aria-hidden="true" /><span>Inspect owning execution →</span></StudioButton> : null}
-            {onFocusTimeline ? <StudioButton type="button" size="sm" className="wf-history-action-btn" onClick={() => onFocusTimeline(event.activityExecutionId)}><ListTree size={14} aria-hidden="true" /><span>Focus this execution in timeline</span></StudioButton> : null}
+            {onActivity ? <StudioButton type="button" size="sm" className="wf-history-action-btn" onClick={() => onActivity(owner)}><Compass size={14} aria-hidden="true" /><span>Inspect owning execution →</span></StudioButton> : null}
+            {onFocusTimeline ? <StudioButton type="button" size="sm" className="wf-history-action-btn" onClick={() => onFocusTimeline(owner)}><ListTree size={14} aria-hidden="true" /><span>Focus this execution in timeline</span></StudioButton> : null}
           </div>
         ) : null}
 
@@ -151,7 +152,7 @@ function HistoryEventInspection({ context, workflowExecutionId, historyEventId, 
               <HistoryFact label="Event ID" value={event.historyEventId} mono />
               <HistoryFact label="Recorded" value={historyInstant(event.recordedAt)} />
               <HistoryFact label="Kind" value={event.name} mono />
-              <HistoryFact label="Activity execution" value={event.activityExecutionId} mono />
+              {owner ? <HistoryFact label="Activity execution" value={owner} mono /> : null}
               {event.parentActivityExecutionId ? <HistoryFact label="Parent execution" value={event.parentActivityExecutionId} mono /> : null}
               <HistoryFact label="Atomic commit group" value={event.commitId} mono />
               <HistoryFact label="Position in commit group" value={event.commitOrdinal} mono />
