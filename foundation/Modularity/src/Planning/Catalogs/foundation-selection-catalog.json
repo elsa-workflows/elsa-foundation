@@ -66,7 +66,7 @@
           "reason": "The prepared standalone source pump reads durable registrations from the workflow control store."
         }
       ],
-      "digest": "b9d245cd2fcab8a9d523cf39df777f1338a1e8c0bf7fe27655351787a1c1075f"
+      "digest": "d5bb7e1cecc6cc02dd510276bb2eca5864758deb0bb473febfb4ca72455f8ce0"
     }
   ],
   "groups": [
@@ -113,5 +113,5 @@
       ]
     }
   ],
-  "digest": "eddbf95c287536f0b479a8b0466604f477a551c3c96de629e1f60bbd2668e4b3"
+  "digest": "7dc82aa288861df109f9b4f8ebc419226f56c1d84c5555a158b1ebb3aea85df6"
 }
