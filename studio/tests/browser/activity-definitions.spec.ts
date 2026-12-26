@@ -257,6 +257,9 @@ for (const includePublishedResult of [true, false]) {
     expect(state.testRunWrites).toBe(1);
     expect(state.testRunStatusReads).toBeGreaterThan(0);
     await dialog.screenshot({ path: testInfo.outputPath(includePublishedResult ? "published-result-available.png" : "published-result-unavailable.png") });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(runButton).toBeFocused();
   });
 }
 
@@ -278,12 +281,17 @@ for (const missingRelation of ["activity-version-test-run-dispatch", "activity-v
     await mockEditorEntry(page, state);
     await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
     const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
-    await page.getByRole("button", { name: "Test run", exact: true }).click();
+    const runButton = page.getByRole("button", { name: "Test run", exact: true });
+    await runButton.focus();
+    await runButton.press("Enter");
     await expect(dialog.getByText("This server does not advertise published Test Run dispatch and receipt lookup. Restart Workbench with the current Foundation build, then reload Studio. No inputs were entered and no Runtime execution was started.")).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "Inputs" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Run test" })).toHaveCount(0);
     expect(state.testRunWrites).toBe(0);
     expect(state.draftCreationRequests).toHaveLength(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(runButton).toBeFocused();
   });
 }
 

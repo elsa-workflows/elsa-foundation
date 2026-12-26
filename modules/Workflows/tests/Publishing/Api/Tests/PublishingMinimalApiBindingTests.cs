@@ -84,6 +84,40 @@ public sealed class PublishingMinimalApiBindingTests
     }
 
     [Fact]
+    public async Task Published_activity_test_run_binds_the_version_route_and_receipt_lookup()
+    {
+        await using var host = await PublishingMinimalApiHost.StartAsync();
+        var service = host.App.Services.GetRequiredService<CaptureActivityTestRunService>();
+
+        using var dispatch = await SendAuthenticatedAsync(host.Client,
+            "/publishing/activity-versions/version-route/test-runs",
+            """
+                {
+                  "versionId": "version-body",
+                  "idempotencyKey": "run-key",
+                  "inputs": { "greeting": { "state": "Value", "value": "Hello" } }
+                }
+                """);
+
+        Assert.Equal(StatusCodes.Status202Accepted, (int)dispatch.StatusCode);
+        var run = Assert.IsType<StartActivityVersionTestRun>(service.LastStartVersion);
+        Assert.Equal("version-route", run.VersionId);
+        Assert.Equal("run-key", run.IdempotencyKey);
+        Assert.Equal("Hello", run.Inputs?["greeting"].Value?.GetString());
+        Assert.Null(service.LastStart);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            "/publishing/activity-versions/version-route/test-runs/idempotency/run-key");
+        request.Headers.TryAddWithoutValidation(PublishingCompatibilityCases.IdentityHeader, "trusted-success");
+        using var lookup = await host.Client.SendAsync(request);
+
+        Assert.Equal(StatusCodes.Status200OK, (int)lookup.StatusCode);
+        Assert.Equal(("version-route", "run-key"), service.LastVersionByIdempotencyKey);
+        using var receipt = JsonDocument.Parse(await lookup.Content.ReadAsStringAsync());
+        Assert.Equal("version-route", receipt.RootElement.GetProperty("sourceVersionId").GetString());
+    }
+
+    [Fact]
     public async Task Activity_preflight_route_identity_is_not_serialized_as_a_body_field()
     {
         var senderFactory = new RecordingRequestSenderFactory();
