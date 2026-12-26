@@ -11254,6 +11254,16 @@
         },
         {
           "type": "external",
+          "id": "Testcontainers.MsSql",
+          "version": "4.15.0"
+        },
+        {
+          "type": "external",
+          "id": "Testcontainers.MySql",
+          "version": "4.15.0"
+        },
+        {
+          "type": "external",
           "id": "Testcontainers.PostgreSql",
           "version": "4.15.0"
         },
