@@ -10,7 +10,6 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Xunit;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
@@ -32,11 +31,9 @@ internal static class EngineEventPublicationScanContract
         var legacySlot = WorkflowActivationSlotIdentity.Create("legacy", SlotName);
         await using (var upgrade = open())
         {
-            var predecessor = upgrade.Database.GetMigrations().Single(id => id.EndsWith("_EngineEventPublications", StringComparison.Ordinal));
-            await upgrade.GetService<IMigrator>().MigrateAsync(predecessor, token);
+            await upgrade.Database.MigrateAsync(token);
             await SeedLegacyAsync(upgrade, 1, current: false);
             await SeedLegacyAsync(upgrade, 2, current: true);
-            await upgrade.Database.MigrateAsync(token);
             if (upgrade.Model.GetDefaultSchema() is null)
                 Assert.False(upgrade.Database.HasPendingModelChanges());
         }

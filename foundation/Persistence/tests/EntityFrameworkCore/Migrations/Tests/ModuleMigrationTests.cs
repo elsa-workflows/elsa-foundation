@@ -4,12 +4,12 @@ using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -24,75 +24,43 @@ public sealed class ModuleMigrationTests : IDisposable
 
     public static TheoryData<string> Providers() => [.. ModuleContextCatalog.Providers];
 
+    /// <summary>
+    /// Until 4.0 ships as a stable release every context has one migration, <c>Initial</c>, which a model change
+    /// regenerates (tools/ef/README.md). From then on a change adds a migration, and this test looks at the last one.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Providers))]
-    public void Every_module_context_has_migrations_that_match_its_model(string provider)
+    public void Every_module_context_has_one_migration_that_describes_its_model(string provider)
     {
+        const string regenerate = "Regenerate it: bash tools/ef/generate-module-migrations.sh";
         var contexts = ModuleContextCatalog.Contexts(provider);
         Assert.NotEmpty(contexts);
         foreach (var type in contexts)
         {
             // Building the model never opens this placeholder connection.
             using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
-            Assert.True(context.Database.GetMigrations().Any(), $"{type.Name} has no migrations. Run tools/ef/generate-module-migrations.sh.");
-            Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name} has model changes without a migration. Run tools/ef/generate-module-migrations.sh.");
+            var migrations = context.GetService<IMigrationsAssembly>();
+            Assert.True(migrations.Migrations.Count == 1 && migrations.Migrations.Keys.Single().EndsWith("_Initial", StringComparison.Ordinal),
+                $"{type.Name} must have the one migration Initial, not [{string.Join(", ", migrations.Migrations.Keys)}]. {regenerate} {type.Name}");
+            Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name} has model changes without a migration. {regenerate} {type.Name}");
+
+            // The snapshot, the migration and the model beside it can be merged separately, so each must describe the model.
+            var migration = migrations.CreateMigration(migrations.Migrations.Values.Single(), context.Database.ProviderName!);
+            var described = context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel, designTime: true);
+            var model = context.GetService<IDesignTimeModel>().Model;
+            var differ = context.GetService<IMigrationsModelDiffer>();
+            Assert.False(differ.HasDifferences(described.GetRelationalModel(), model.GetRelationalModel()),
+                $"{type.Name}: the model beside its migration differs from its own. {regenerate} {type.Name}");
+            var expected = differ.GetDifferences(null, model.GetRelationalModel());
+            Assert.True(Sql(context, expected, model) == Sql(context, migration.UpOperations, described),
+                $"{type.Name}: its migration does not create what its model describes. {regenerate} {type.Name}");
         }
-    }
 
-    // The no-op qualified-link migration shares the issuer migration's frozen target model.
-    // Compare EF's actual initialized metadata, including provider annotations and SQL types.
-    [Theory]
-    [MemberData(nameof(Providers))]
-    public void The_latest_IAM_migration_retains_the_complete_IAM_schema(string provider)
-    {
-        var type = Assert.Single(ModuleContextCatalog.Contexts(provider),
-            context => context.Name.StartsWith("IdentityIam", StringComparison.Ordinal));
-        using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
-        var migrations = context.GetService<IMigrationsAssembly>();
-        var latest = migrations.Migrations.Last();
-        var target = migrations.CreateMigration(latest.Value, context.Database.ProviderName!).TargetModel;
-        var initialized = context.GetService<IModelRuntimeInitializer>().Initialize(target, designTime: true);
-        var current = context.GetService<IDesignTimeModel>().Model;
-        Assert.False(context.GetService<IMigrationsModelDiffer>().HasDifferences(
-                initialized.GetRelationalModel(), current.GetRelationalModel()),
-            $"{type.Name}: {latest.Key} does not describe the complete IAM schema.");
-    }
-
-    // A snapshot can merge cleanly while a concurrent incremental migration still describes the old schema.
-    // Future migration safety checks read that migration's target model, so it must retain the complete schema.
-    [Theory]
-    [MemberData(nameof(Providers))]
-    public void The_latest_runtime_migration_retains_the_complete_runtime_schema(string provider)
-    {
-        var type = Assert.Single(ModuleContextCatalog.Contexts(provider), type => typeof(RuntimeDbContext).IsAssignableFrom(type));
-        using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
-        var migrations = context.GetService<IMigrationsAssembly>();
-        var latest = migrations.Migrations.Last();
-        var target = migrations.CreateMigration(latest.Value, context.Database.ProviderName!).TargetModel;
-        var initialized = context.GetService<IModelRuntimeInitializer>().Initialize(target, designTime: true);
-        var current = context.GetService<IDesignTimeModel>().Model;
-        Assert.False(context.GetService<IMigrationsModelDiffer>().HasDifferences(initialized.GetRelationalModel(), current.GetRelationalModel()),
-            $"{type.Name}: {latest.Key} does not describe the complete runtime schema.");
-    }
-
-    /// <summary>
-    /// The Secrets migration that frees a deleted secret's name has to move the key onto the tombstone on every provider.
-    /// MySql.EntityFrameworkCore generates no SQL for DropPrimaryKey or AddPrimaryKey, so a migration relying on them
-    /// there applies, is recorded, and leaves the old key refusing every reused name. The script shows that without a
-    /// database.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(Providers))]
-    public void Secrets_name_reuse_migration_moves_the_key_onto_the_tombstone(string provider)
-    {
-        var type = ModuleContextCatalog.Contexts(provider).Single(context => context.Name.StartsWith("Secrets", StringComparison.Ordinal));
-        using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
-        var migrations = context.Database.GetMigrations().ToArray();
-        var reuse = Assert.Single(migrations, migration => migration.EndsWith("_FreeNameOnDelete", StringComparison.Ordinal));
-
-        var script = context.GetService<IMigrator>().GenerateScript(migrations[Array.IndexOf(migrations, reuse) - 1], reuse);
-
-        Assert.Matches(@"PRIMARY KEY \(\W?TenantId\W?, \W?NormalizedName\W?, \W?Tombstone\W?\)", script);
+        // MySQL's provider repeats an AUTO_INCREMENT that the column's type already names; tools/ef/strip-provider-calls.sh
+        // takes the repetition out of the migration.
+        static string Sql(DbContext context, IReadOnlyList<MigrationOperation> operations, IModel model) =>
+            string.Join("\n", context.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText))
+                .Replace("AUTO_INCREMENT NOT NULL AUTO_INCREMENT", "AUTO_INCREMENT NOT NULL", StringComparison.Ordinal);
     }
 
     /// <summary>

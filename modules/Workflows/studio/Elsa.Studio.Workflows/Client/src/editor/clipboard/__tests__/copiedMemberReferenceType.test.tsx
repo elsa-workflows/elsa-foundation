@@ -68,7 +68,7 @@ function Harness() {
   const [selected, setSelected] = React.useState("consumer"); show = setSelected;
   clipboard = useActivityClipboard({ resourceKind: "workflow", draft: doc.state.draft, frames: doc.state.frames, catalogByVersion: catalog,
     selectedNodeIds: ["producer", "consumer"], disabled: false, definitionId: doc.state.draft?.definitionId ?? "",
-    editDraft: doc.editDraft, select: doc.select, setStatus: () => {} });
+    editDraft: doc.editDraft, select: ids => doc.select(ids[0]), setStatus: () => {} });
   const host = useWorkflowActivityDataSelection({ context: backend.context, enabled: true, draft: doc.state.draft, persistedDraft: persisted,
     saving: false, catalogByVersion: catalog, validationErrors: [], revealActivity: () => {} });
   const activity = (doc.state.draft?.state.rootActivity?.structure?.payload.activities as ActivityNode[] | undefined)?.find(node => node.nodeId === selected);

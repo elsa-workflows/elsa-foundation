@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
 import { NeedsAttentionWidget, QuickActionsWidget, RecentRunsWidget, RecentWorkflowsWidget } from "../HomeListWidget";
 import { navigateStudioPath } from "../homeData";
 
@@ -25,7 +26,7 @@ function render(content: React.ReactNode) {
   document.body.append(container);
   const root = createRoot(container);
   mounted.push({ root, container });
-  flushSync(() => root.render(content));
+  flushSync(() => root.render(<AnonymousAuthProvider>{content}</AnonymousAuthProvider>));
   return container;
 }
 

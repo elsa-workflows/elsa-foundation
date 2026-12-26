@@ -103,7 +103,6 @@ const publicationReviewFixture = searchParams.get("mode") === "publication-revie
 const workflowPublishChoiceFixture = searchParams.get("mode") === "workflow-publish-choice";
 const activityGraphAuthoringFixture = searchParams.get("mode") === "activity-definition-graph-authoring";
 const activityIconsFixture = searchParams.get("mode") === "activity-icons";
-const activityDuplicateFixture = searchParams.get("mode") === "activity-duplicate";
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
 const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
@@ -1692,11 +1691,6 @@ async function renderRequestedFixture() {
   if (homeDashboardFixture) {
     const { HomeDashboardFixture } = await import("./homeDashboardFixture");
     root.render(<HomeDashboardFixture />);
-    return;
-  }
-  if (activityDuplicateFixture) {
-    const { ActivityDuplicateFixture } = await import("./activityDuplicateFixture");
-    root.render(<ActivityDuplicateFixture />);
     return;
   }
   if (searchParams.get("mode") === "workflow-templates") {

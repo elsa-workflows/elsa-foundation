@@ -348,7 +348,7 @@ describe("SequenceDesigner", () => {
     click(container.querySelector<HTMLButtonElement>("button[aria-label='Duplicate Work']")!);
 
     expect(callbacks.onMove.mock.calls).toEqual([["middle", 0], ["middle", 3]]);
-    expect(callbacks.onDelete.mock.calls).toEqual([["middle"], ["middle"], ["middle"]]);
+    expect(callbacks.onDelete.mock.calls).toEqual([[["middle"]], [["middle"]], [["middle"]]]);
     expect(callbacks.onDuplicate).toHaveBeenCalledWith("middle");
   });
 

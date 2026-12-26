@@ -180,6 +180,7 @@ export interface GraphCanvasInteractionsResult {
   setConnectMenu: React.Dispatch<React.SetStateAction<ConnectMenuState | null>>;
   edgeActions: WorkflowEdgeActions;
   queueCanvasNodeFocus(nodeId: string, intent?: CanvasFocusIntent): void;
+  toCanvasPosition(clientX: number, clientY: number): XYPosition | null;
   stampCanvasNode: GraphCanvasStamp;
   /** Canvas selection is a set; the inspector retains a distinct primary node. */
   selectNodes(nodeIds: string[], primaryNodeId?: string | null): void;
@@ -741,8 +742,7 @@ export function useGraphCanvasInteractions({
   };
 
   // Opens the "pick any activity" menu for an empty canvas. Works on slot levels too (sequence bodies,
-  // ForEach body, Switch cases): the `fromEmpty` branch of `onConnectMenuPick` commits through
-  // `commitCanvas`, which writes into whatever slot the host's current scope resolves to. An optional
+  // ForEach body, Switch cases) and without a root activity: the host places the choice as it places a drop. An optional
   // anchor lets the empty-slot picker open the menu next to its own button instead of the canvas centre.
   const openEmptyConnectMenu = (anchor?: { clientX: number; clientY: number }) => {
     if (!canAddActivities) return;
@@ -987,9 +987,8 @@ export function useGraphCanvasInteractions({
     const fallbackPosition = toCanvasPosition(menu.clientX, menu.clientY) ?? { x: 0, y: 0 };
 
     if (menu.kind === "fromEmpty") {
-      const placement = placementFactory(activity, fallbackPosition);
-      if (!placement) return;
-      placeOnCanvas(placement);
+      const added = placeActivity(activity, fallbackPosition);
+      if (added) queueCanvasNodeFocus(added.nodeId);
       return;
     }
 
@@ -1042,6 +1041,7 @@ export function useGraphCanvasInteractions({
     setConnectMenu,
     edgeActions,
     queueCanvasNodeFocus,
+    toCanvasPosition,
     stampCanvasNode,
     selectNodes,
     inspectSelectedNode,

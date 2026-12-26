@@ -13,6 +13,7 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
+using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
@@ -35,7 +36,8 @@ internal static class ModuleContextCatalog
         typeof(AssistantDbContext).Assembly,
         typeof(ClusterMembershipDbContext).Assembly,
         typeof(ConnectionsDbContext).Assembly,
-        typeof(DecisionsEfModule).Assembly,
+        typeof(DashboardResourceDbContext).Assembly,
+        typeof(DecisionsDbContext).Assembly,
         typeof(AgentDbContext).Assembly,
         typeof(DataProtectionKeysDbContext).Assembly,
         typeof(OpenTelemetryDbContext).Assembly,
@@ -49,7 +51,6 @@ internal static class ModuleContextCatalog
         typeof(RuntimeDbContext).Assembly,
         typeof(Elsa3ImportDbContext).Assembly
     ];
-
 
     /// <summary>
     /// Every first-party module's declared migrations-history table, read from the module class itself

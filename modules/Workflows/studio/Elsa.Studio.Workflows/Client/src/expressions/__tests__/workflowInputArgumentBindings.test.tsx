@@ -43,7 +43,6 @@ it("keeps an activity input selection when binding it as a JavaScript argument",
       wrapped={wrapped}
       disabled={false}
       expanded
-      bindingsId="activity-input-bindings"
       onChange={value => { changedValue = value; }}
       onExpandedChange={() => {}}
       onEscape={() => {}}

@@ -6,6 +6,7 @@ import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runRow } from "./runRow";
+import { fieldMenu } from "../fieldMenu";
 import { closeSidePanels, expectSaved, openInspector, reviewPublication } from "../workflowEditor";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -187,7 +188,11 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await contextResponses.drain();
   }
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
-  const trigger = () => page.getByRole("button", { name: "Choose data for Text", exact: true });
+  const menu = () => fieldMenu(page, "Text");
+  async function openChooser() {
+    await menu().press("Enter");
+    await page.getByRole("menuitem", { name: "Choose data…", exact: true }).press("Enter");
+  }
   const replace = () => page.getByRole("button", { name: "Replace data for Text", exact: true });
   const reference = () => page.locator(".wf-data-reference-source");
   const memberName = () => chooser().getByRole("textbox", { name: "Member name", exact: true });
@@ -353,6 +358,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       observations.push("minimal installed syntax menu and requested scripts exclude optional JavaScript/Liquid editors");
     }
   }
-  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
+  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, menu, openChooser, replace, reference, memberName, path, chooseWholeExpressionSource,
     commit, history, codeApply, publishRun, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }

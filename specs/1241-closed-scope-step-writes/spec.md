@@ -36,7 +36,7 @@ This specification applies [ADR 0090](../../docs/adr/0090-activities-change-vari
 (a step changes variables as a unit of work committed with the step) and
 [ADR 0092](../../docs/adr/0092-variable-reads-and-writes-share-one-versioned-lifecycle.md) decision D-9: the commit rule
 is the same for captures and session writes, and for frames and rows. It completes [spec 1231](../1231-step-variable-writes/spec.md)
-for closed scopes and builds on the closed-scope rows of [spec 1221](../1221-variable-lifecycle-model/spec.md) and the
+for closed scopes and builds on the closed-scope rows of [spec 1221](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/1221-variable-lifecycle-model/spec.md) and the
 write ordering of [spec 266](../266-capture-concurrency/spec.md). It needs no ADR amendment.
 
 A closed scope stays closed. A step in a body reaches the variables of its own nearest body only. It never reaches the
@@ -55,7 +55,7 @@ kernel (`Kernel.Native`). What this spec defines runs there in part:
 | In a reusable activity's body | On a kernel host |
 |---|---|
 | A step reads the body's own variable, in an expression or as a plain variable read | Publishes and runs. |
-| A Set Variable node writes the body's own variable ([spec 1244](../1244-graph-body-intrinsics/spec.md)) | Publishes and runs. |
+| A Set Variable node writes the body's own variable ([spec 1244](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/1244-graph-body-intrinsics/spec.md)) | Publishes and runs. |
 | A Run JavaScript step writes the body's own variable (`ApplyDiscount`, SC-001) | Does not run. The kernel's Run JavaScript gives its script `args` only, in a body as in a workflow ([definitions on the kernel](../../docs/architecture/definitions-on-the-kernel.md#outside-this-path)). The test `ApplyDiscount_imports_publishes_and_discounts_on_every_call` stays skipped under #6664; its skip reason records that the caller publishes and its run faults with `javascript.failed`. Not run again for this amendment. |
 | A C# activity writes a `VariableReference` input bound to the body's variable | Not tried on a kernel host: this amendment does not say whether it publishes or runs. |
 

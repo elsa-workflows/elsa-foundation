@@ -41,15 +41,18 @@ export interface ReadOnlySequenceDesignerProps extends SequenceDesignerBaseProps
   onDelete?: never;
   onDuplicate?: never;
   onSetWorkflowStart?: never;
+  onContextMenu?: never;
 }
 
 interface SequenceDesignerEditProps {
   onInsert(index: number, anchor: { clientX: number; clientY: number }): void;
   onDropActivity(activityVersionId: string, index: number): void;
   onMove(nodeId: string, boundaryIndex: number): void;
-  onDelete(nodeId: string): void;
+  onDelete(nodeIds: string[]): void;
   onDuplicate?(nodeId: string): void;
   onSetWorkflowStart?(nodeId: string, enabled: boolean): void;
+  /** A right-click on a step, or on the canvas around the steps. */
+  onContextMenu?(event: MouseEvent, nodeId: string | null): void;
 }
 
 export type EditableSequenceDesignerProps = SequenceDesignerBaseProps & SequenceDesignerEditProps & { readOnly?: false };
@@ -70,6 +73,7 @@ export function SequenceDesigner({
   onDelete,
   onDuplicate,
   onSetWorkflowStart,
+  onContextMenu,
   onOpenSlot,
   onAddCollectionItem,
   availabilityLookup,
@@ -180,7 +184,12 @@ export function SequenceDesigner({
   return (
     <div ref={canvasRef} className="wf-sequence-designer" tabIndex={-1} aria-label="Sequence canvas" onClick={event => {
       if (readOnly && event.target instanceof Element && !event.target.closest(".wf-sequence-item, button")) onSelect(null);
-    }}>
+    }} onContextMenu={onContextMenu ? event => {
+      const target = event.target as Element;
+      // The picker for a new activity is open on top of the canvas and keeps the browser's own menu.
+      if (target.closest(".wf-connect-menu")) return;
+      onContextMenu(event, target.closest(".wf-sequence-item")?.querySelector<HTMLElement>(":scope > .wf-sequence-step")?.dataset.id ?? null);
+    } : undefined}>
       <header className="wf-sequence-heading">
         <span className="wf-sequence-mode-pill">Sequence · runs top to bottom</span>
         <StudioButton type="button" className="wf-sequence-preview-setting" aria-label="Preview activities" aria-pressed={previewEnabled}
@@ -215,7 +224,8 @@ export function SequenceDesigner({
                   onExtendSelection={(targetIndex, event) => selectStep(targetIndex, event)}
                   onFocus={() => setRovingNodeId(node.id)}
                   onMove={boundaryIndex => onMove?.(node.id, boundaryIndex)}
-                  onDelete={() => onDelete?.(node.id)}
+                  onDelete={() => onDelete?.([node.id])}
+                  onDeleteSelection={() => onDelete?.(node.selected ? nodes.filter(step => step.selected).map(step => step.id) : [node.id])}
                   onDuplicate={onDuplicate ? () => onDuplicate(node.id) : undefined}
                   onSetWorkflowStart={onSetWorkflowStart ? enabled => onSetWorkflowStart(node.id, enabled) : undefined}
                   onOpenSlot={onOpenSlot}
@@ -251,6 +261,7 @@ function SequenceStep({
   onExtendSelection,
   onMove,
   onDelete,
+  onDeleteSelection,
   onDuplicate,
   onSetWorkflowStart,
   onOpenSlot,
@@ -269,6 +280,7 @@ function SequenceStep({
   onExtendSelection(index: number, event: KeyboardEvent<HTMLButtonElement>): void;
   onMove(boundaryIndex: number): void;
   onDelete(): void;
+  onDeleteSelection(): void;
   onDuplicate?: () => void;
   onSetWorkflowStart?: (enabled: boolean) => void;
   onOpenSlot?: SequenceDesignerProps["onOpenSlot"];
@@ -316,7 +328,7 @@ function SequenceStep({
     if (!readOnly && (event.key === "Delete" || event.key === "Backspace")) {
       event.preventDefault();
       event.stopPropagation();
-      onDelete();
+      onDeleteSelection();
     }
   };
 

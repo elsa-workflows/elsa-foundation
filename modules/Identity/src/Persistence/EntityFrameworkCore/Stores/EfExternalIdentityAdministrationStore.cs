@@ -12,9 +12,9 @@ internal sealed class EfExternalIdentityAdministrationStore(IdentityIamDbContext
     IdentityProviderConfigurationDbContext? providerContext = null, IIdentityEmailUniquenessPolicy? emailPolicy = null)
     : IExternalIdentityAdministrationStore
 {
-    public bool SupportsIdentityRevisionGuards => EfIamRevisionGuards.OwnsConfiguredTarget(context);
+    public bool SupportsIdentityRevisionGuards => EfSharedTransaction.OwnsTarget(context);
     public bool SupportsProviderRevisionGuards => SupportsIdentityRevisionGuards && providerContext is not null &&
-        EfIamRevisionGuards.OwnsConfiguredTarget(providerContext) && context.Database.ProviderName == providerContext.Database.ProviderName &&
+        EfSharedTransaction.OwnsTarget(providerContext) && context.Database.ProviderName == providerContext.Database.ProviderName &&
         string.Equals(context.Database.GetConnectionString(), providerContext.Database.GetConnectionString(), StringComparison.Ordinal);
 
     public ValueTask<ExternalUserAdmissionResult> AttachAsync(ExternalUserAdmission admission, IamRevisionGuard owner,

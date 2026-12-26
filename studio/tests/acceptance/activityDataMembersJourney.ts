@@ -17,7 +17,7 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
   for (const kind of ["sequence", "flowchart"]) {
     const producer: Node = { nodeId: "producer", activityVersionId: producerVersion, inputs: [], outputs: [] };
     const created = await s.seed(`Customer ${kind}`, s.root([producer, await s.observer(), s.observed()], kind), [], [], [s.observedOutput]);
-    await s.open(created); await s.trigger().press("Enter");
+    await s.open(created); await s.openChooser();
     await expect(customer()).toHaveCount(1);
     if (kind === "sequence") {
       const label = await customer().locator(".wf-data-chooser-option-label").boundingBox();
@@ -37,7 +37,7 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
       await capture(page, info, "customer-reference");
       await s.history(created, null, expected);
       await page.getByRole("button", { name: "Clear data for Text", exact: true }).press("Enter");
-      await expect(s.trigger()).toBeFocused(); await expect.poll(() => s.stored(created)).toBeNull();
+      await expect(s.menu()).toBeFocused(); await expect.poll(() => s.stored(created)).toBeNull();
       await s.history(created, expected, null);
       await page.getByRole("button", { name: "Undo", exact: true }).click();
       await expect.poll(() => s.stored(created)).toEqual(expected); await s.select();

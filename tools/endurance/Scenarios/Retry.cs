@@ -11,7 +11,7 @@ internal sealed class Retry : Scenario
 
     public override string Name => "retry";
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects));
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects), cancellationToken);
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken) =>
         (order.Start, _) = await elsa.StartAsync(_workflow, new OrderRequest(order.Id), order.Id, cancellationToken);

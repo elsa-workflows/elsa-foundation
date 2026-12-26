@@ -59,6 +59,7 @@ internal sealed partial class AdmissionStore
         }
 
         // The first control of a key has no row to hold.
+        [CrossesPartitions(CrossPartitionWork.ScheduleControl)]
         public Task LockControlAsync(string tenant, string key, CancellationToken token) =>
             store.Dialect.LockKeysAsync(store.Db, [DurableKeyJson.Write(new[] { "schedule-control", tenant, key })], token);
 

@@ -1,8 +1,9 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { StudioButton } from "../forms/Button";
 import { AnchoredPopover } from "../overlay/AnchoredPopover";
 import { enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "./menuNavigation";
+import { isAction, MenuItem } from "./MenuItem";
 import { type DisclosureControlProps, type OverflowMenuItem, type OverflowMenuAction } from "./types";
 
 export interface OverflowMenuProps extends DisclosureControlProps {
@@ -33,10 +34,6 @@ interface SplitAction {
 
 export function StudioSplitButton(props: OverflowMenuProps & { primaryAction: SplitAction; disabled?: boolean }) {
   return <ActionMenu {...props} />;
-}
-
-function isAction(item: OverflowMenuItem): item is Extract<OverflowMenuItem, { id: string }> {
-  return !("type" in item);
 }
 
 /**
@@ -191,34 +188,6 @@ function ActionMenu({
     item.onSelect();
   }
 
-  function renderItem(item: OverflowMenuItem, index: number) {
-    if (!isAction(item)) {
-      return <div key={index} className="studio-overflow-menu-separator" role="separator" />;
-    }
-    const checkable = !item.selection && item.checked !== undefined;
-    return (
-      <button key={item.id} id={`${menuId}-item-${index}`} type="button"
-        role={item.selection ? `menuitem${item.selection.type}` : checkable ? "menuitemcheckbox" : "menuitem"}
-        aria-checked={item.selection ? item.selection.checked : checkable ? item.checked : undefined} className="studio-overflow-menu-item"
-        data-checkable={checkable || undefined}
-        aria-describedby={item.describedBy} data-destructive={item.destructive || undefined} disabled={item.disabled} title={item.title}
-        tabIndex={index === activeIndex ? 0 : -1} onFocus={() => {
-          focusedItem.current = { id: item.id, index };
-          setActiveIndex(index);
-        }}
-        onClick={event => activate(item, event.currentTarget)}>
-        {checkable ? <>
-          <span className="studio-overflow-menu-check" aria-hidden="true">{item.checked ? "✓" : ""}</span>
-          <span>{item.label}</span>
-          {item.value !== undefined ? <span className="studio-overflow-menu-value">{item.value}</span> : null}
-        </> : <>
-          {item.selection ? <Check size={15} aria-hidden="true" style={{ visibility: item.selection.checked ? "visible" : "hidden" }} /> : item.icon}
-          {item.label}{item.detail && <span className="studio-menu-detail">{item.detail}</span>}
-        </>}
-      </button>
-    );
-  }
-
   return (
     <div className={primaryAction ? "studio-split-button" : "studio-overflow-menu"}
       role={primaryAction ? "group" : undefined} aria-label={primaryAction?.groupLabel}>
@@ -278,7 +247,11 @@ function ActionMenu({
             else focusMenuItem(stepEnabledIndex(actionIndexes, activeIndex, event.key === "ArrowDown" ? 1 : -1));
           }}>
           {groups.map(({ label, entries }, groupIndex) => {
-            const buttons = entries.map(({ item, index }) => renderItem(item, index));
+            const buttons = entries.map(({ item, index }) => <MenuItem key={isAction(item) ? item.id : index} id={`${menuId}-item-${index}`} item={item}
+              active={index === activeIndex} onActivate={activate} onFocus={() => {
+                if (isAction(item)) focusedItem.current = { id: item.id, index };
+                setActiveIndex(index);
+              }} />);
             return label ? <div key={groupIndex} role="group" aria-label={label}>
               <span className="studio-menu-heading" aria-hidden="true">{label}</span>{buttons}
             </div> : <React.Fragment key={groupIndex}>{buttons}</React.Fragment>;

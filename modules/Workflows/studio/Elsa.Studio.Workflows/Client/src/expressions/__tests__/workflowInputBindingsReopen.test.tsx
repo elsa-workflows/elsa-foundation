@@ -5,6 +5,7 @@ import type { StudioActivityDescriptor, StudioExpressionDescriptor } from "@elsa
 import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPropertiesPanel";
 import { readWorkflowInputExpressionArguments } from "../workflowInputArgumentBindings";
 import type { ActivityNode } from "../../workflow-model/workflowTypes";
+import { chooseFieldAction } from "../../__tests__/fieldMenu";
 
 // Its own file on purpose: every module starts unloaded here, as it does when an author reopens a workflow in a
 // fresh page. A row that loaded its bindings on demand rendered nothing for them in that first commit (#4743).
@@ -85,13 +86,9 @@ it("keeps reopened workflow input bindings collapsed and intact until requested"
   // No waiting: the section must be part of the same commit as the expression it belongs to.
   const bindings = container.querySelector<HTMLElement>(".wf-js-input-bindings");
   expect(bindings, "Workflow input bindings section").not.toBeNull();
-  const disclosure = container.querySelector<HTMLButtonElement>(".wf-input-bindings-toggle")!;
-  expect(disclosure.getAttribute("aria-label")).toBe("Workflow input bindings (1)");
-  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
   expect(bindings!.hidden).toBe(true);
   expect(bindings!.querySelector("[aria-label='Bound workflow inputs']")).toBeNull();
-  flushSync(() => disclosure.click());
-  expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+  chooseFieldAction(container, "Show workflow input bindings");
   expect(bindings!.hidden).toBe(false);
   const addInputField = bindings!.querySelector(".wf-js-input-binding-add");
   const boundInputs = bindings!.querySelector("[aria-label='Bound workflow inputs']");

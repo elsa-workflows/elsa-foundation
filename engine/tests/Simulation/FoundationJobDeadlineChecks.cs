@@ -126,6 +126,7 @@ internal static class FoundationJobDeadlineChecks
             Results(ended).SequenceEqual(["timeout"]),
             "expiry settles an ended actor's exact job without changing the terminal status");
         model.Attempts["replacement"].Finish("replacement result");
+        await ((Worker)owner).JobCompletion(Row(replaces).Id, "job", Row(replaces).Creation)!.WaitAsync(TimeSpan.FromSeconds(2));
         await Pump(owner);
         check(Results(replaces).SequenceEqual(["restarted", "replacement result"]),
             "a genuine restart cancels the prior durable timeout before the replacement result applies");

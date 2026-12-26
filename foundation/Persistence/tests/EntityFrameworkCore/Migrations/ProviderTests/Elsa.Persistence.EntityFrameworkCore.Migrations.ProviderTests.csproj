@@ -6,6 +6,7 @@
     <ProjectReference Include="..\..\..\..\..\..\engine\src\Persistence\Schema\EntityFrameworkCore\Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../modules/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../../../../modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="MySql.EntityFrameworkCore" />

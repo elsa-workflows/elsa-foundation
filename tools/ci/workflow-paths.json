@@ -53,5 +53,26 @@
     ".github/actions/install-chromium/**",
     "tools/ci/install_playwright_chromium.py",
     "tools/ci/test_install_playwright_chromium.py"
+  ],
+  "engine": [
+    "engine/**",
+    "foundation/Persistence/src/**",
+    "foundation/Tasks/src/Schedules/**",
+    "modules/Workflows/src/Runtime/Hosting/**",
+    "tools/Analyzers/**",
+    "global.json",
+    "NuGet.config",
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "Directory.Packages.props",
+    "PackageVersioning.props",
+    "PackageRanges.targets",
+    "VersionLines.props",
+    ".editorconfig",
+    "tools/ci/workflow-engine/**",
+    "tools/ci/engine_checks.py",
+    "tools/ci/mutation_gate.py",
+    "tools/architecture/check-engine-model-references.targets",
+    ".github/workflows/engine.yml"
   ]
 }

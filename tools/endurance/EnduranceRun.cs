@@ -29,7 +29,7 @@ internal static class EnduranceRun
         ];
         var orders = new OrderBook();
         await using var receiver = await EffectReceiver.StartAsync(orders, scenarios, findings);
-        foreach (var scenario in scenarios) await scenario.PublishAsync(cluster.Client, receiver.Address);
+        foreach (var scenario in scenarios) await scenario.PublishAsync(cluster.Client, receiver.Address, stop);
 
         var checks = new OrderChecks(orders, scenarios, settings, findings);
         using var resources = new ResourceMonitor(cluster, postgres, orders, settings, findings);
@@ -38,6 +38,7 @@ internal static class EnduranceRun
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(abort);
         using var stopLoad = CancellationTokenSource.CreateLinkedTokenSource(stop);
         stopLoad.CancelAfter(settings.Duration);
+        var longestRun = settings.LostAfter + scenarios.Max(scenario => scenario.PlannedWait);
         var watching = WatchAsync();
 
         log.Write($"Load and faults for {settings.Duration}, seed {settings.Seed}.");
@@ -46,12 +47,14 @@ internal static class EnduranceRun
         await load;
 
         log.Write("Load and faults stopped. Waiting for the last orders.");
-        while (orders.Open.Any(order => !order.Scenario.StartsItself)) await Task.Delay(TimeSpan.FromSeconds(1), abort);
+        var loadEndedAt = DateTimeOffset.UtcNow;
+        while (orders.Open.Any(order => order.OpenedAt < loadEndedAt)) await Task.Delay(TimeSpan.FromSeconds(1), abort);
         await faults.CheckHostsAsync(abort);
         await ended.CancelAsync();
         await watching;
         if (!stop.IsCancellationRequested) checks.CheckAmountOfWork();
         resources.FindGrowth();
+        await database.FindUnhealthyRunsAsync(longestRun, abort);
         await database.FindLeftoversAsync(abort);
 
         var kinds = findings.All.Select(finding => finding.Kind).Distinct().ToArray();
@@ -63,7 +66,6 @@ internal static class EnduranceRun
         // One loop for everything that looks at the run, so no two checks use the same collection at once.
         async Task WatchAsync()
         {
-            var longestRun = settings.LostAfter + scenarios.Max(scenario => scenario.PlannedWait);
             for (var round = 1; ; round++)
             {
                 try

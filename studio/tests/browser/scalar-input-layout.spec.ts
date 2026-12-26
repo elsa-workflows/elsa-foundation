@@ -14,16 +14,20 @@ for (const [theme, width] of [["light", 900], ["dark", 900], ["dark", 320]] as c
       const fieldBox = (await field.boundingBox())!;
       const pickerBox = (await picker.boundingBox())!;
       expect(Math.abs(fieldBox.y + fieldBox.height / 2 - pickerBox.y - pickerBox.height / 2), `${name}: ${JSON.stringify({ fieldBox, pickerBox })}`).toBeLessThanOrEqual(1);
-      expect(pickerBox.width).toBeLessThanOrEqual(40);
       expect(pickerBox.x).toBeGreaterThan(fieldBox.x);
       expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(width - 20);
       if (name !== "Policy reference") expect(pickerBox.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width - 1);
     }
 
-    const notesRow = page.locator(".wf-property-row").filter({ has: page.getByLabel("Notes", { exact: true }) });
-    await expect(notesRow.locator(".wf-expression-field")).toHaveCount(0);
-    const referencesRow = page.locator(".wf-property-row").filter({ has: page.getByText("References", { exact: true }) });
-    await expect(referencesRow.locator(".wf-expression-field")).toHaveCount(0);
+    // Whatever edits the value: the picker keeps its place at the end of the first line below the caption.
+    const places = await page.locator(".wf-property-row").evaluateAll(rows => rows.map(row => {
+      const caption = row.querySelector(".wf-property-row-header")!.getBoundingClientRect();
+      const description = row.querySelector(":scope > p")?.getBoundingClientRect();
+      const picker = row.querySelector(".wf-syntax-picker-trigger")!.getBoundingClientRect();
+      return { end: row.getBoundingClientRect().right - picker.right, below: Math.round(picker.top - (description ?? caption).bottom), size: `${picker.width}x${picker.height}` };
+    }));
+    expect(places.length).toBeGreaterThan(8);
+    expect(new Set(places.map(place => JSON.stringify(place))).size, JSON.stringify(places)).toBe(1);
   });
 }
 
@@ -42,7 +46,7 @@ test("keeps numeric validation below the input without stretching its syntax pic
   await picker.click();
   await page.getByRole("option", { name: "JavaScript", exact: true }).click();
   await expect(picker).toHaveAttribute("title", "JavaScript");
-  expect((await picker.boundingBox())!.width).toBeLessThanOrEqual(40);
+  expect(await picker.boundingBox()).toEqual(before);
   await expect(page.getByLabel("Renewal count expression", { exact: true })).toHaveValue("2");
   await expect(page.getByRole("button", { name: "Open expanded Renewal count editor" })).toBeVisible();
 });

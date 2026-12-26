@@ -12,7 +12,7 @@ internal sealed class Cancellation : Scenario
     public override string Name => "cancellation";
     public override TimeSpan PlannedWait => TimeSpan.FromMinutes(3);
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects, PlannedWait));
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects, PlannedWait), cancellationToken);
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken)
     {

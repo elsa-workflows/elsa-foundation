@@ -279,9 +279,7 @@ Not an extension point: every first-party EF module maps the finalization tables
 `modelBuilder.MapSchemaFinalization(<its history module name>)` after its own tables and before its provider
 configuration, so its own baseline migration creates them beside its history table
 ([spec 181](../../../../specs/181-schema-finalization-gate/spec.md), FR-002), and a third-party module does the
-same. Secrets is the exception: its migration chain already shipped before spec 181, so it keeps that chain and
-gets the finalization tables from an incremental `SchemaFinalization` migration instead of its baseline. The
-tables belong to their own schema family, `SchemaFinalization`, whatever module maps them;
+same. The tables belong to their own schema family, `SchemaFinalization`, whatever module maps them;
 `EfSchemaVersionMaterializationInterceptor` leaves them to `EfSchemaFinalizationStore`, which checks their stamp
 before it reads anything else. The store works on any context that maps them and holds no unsaved changes of its own.
 
@@ -443,6 +441,13 @@ connection to two opens of the same connection string that check out at once (do
 connections to `elsa.db` together fails with "unable to delete/modify user-function due to active statements". Only the
 checkout waits, not the connection's use, and the other providers do not carry the interceptor.
 The gate is removed once the fixed version is pinned (#2220); a test fails as soon as it is.
+
+## SQL Server isolation levels
+
+Not an extension point. SQL Server keeps the isolation level of the last transaction on a pooled connection (dotnet/SqlClient#96), so after a
+serializable transaction the next store would run its plain reads under SERIALIZABLE, and deadlock with writers. `EfRelationalProviderBinding`
+gives every SQL Server context an `EfSqlServerIsolationInterceptor`, which sets READ COMMITTED again before the connection returns to the pool.
+It sees only transactions that EF starts, on connections that EF closes: one begun on the `DbConnection` itself, or a `TransactionScope`, keeps its level.
 
 ## Shared transactions
 

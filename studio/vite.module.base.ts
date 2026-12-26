@@ -26,6 +26,8 @@ export function defineModuleConfig({
   // not import is harmless, so keeping this list uniform is intentional.
   const sharedExternals = [
     "react",
+    // A copy of its own has another renderer than the page, so its flushSync flushes nothing.
+    "react-dom",
     "@tanstack/react-query",
     "@elsa-workflows/studio-sdk",
     "@elsa-workflows/studio-ui",

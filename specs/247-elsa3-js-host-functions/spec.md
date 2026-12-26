@@ -293,7 +293,7 @@ reason and date. The plan records a decision about the code paths that exist onl
   names `getWorkflowInstanceId()` and workflow inputs as the Elsa 3 rewrites.
 - **FR-018**: Any use of `Date` MUST be refused with `VF-IMP-005` and guidance that names the Delay activity for
   wait loops and workflow inputs for "now" and date values.
-- **FR-019**: Replaced by [spec 1208 FR-027](../1208-explicit-outcomes/spec.md) (S-3, 2026-11): `setOutcome` / `setOutcomes` convert to `complete(result, outcomes)`.
+- **FR-019**: Replaced by [spec 1208 FR-027](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/1208-explicit-outcomes/spec.md) (S-3, 2026-11): `setOutcome` / `setOutcomes` convert to `complete(result, outcomes)`.
 - **FR-020**: All other spec 236 refusals MUST keep their codes and behavior.
 - **FR-021**: The converter documentation MUST carry an Elsa 3 JavaScript migration story: what converts, what is
   refused, and for each refused construct what the Elsa 3 author changes; and it MUST say that workflows which truly

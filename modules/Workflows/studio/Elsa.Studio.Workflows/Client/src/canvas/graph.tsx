@@ -264,8 +264,7 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const restoreFocusOnCloseRef = useRef(true);
+  const returnFocusRef = useRef(document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null);
   const listboxId = React.useId();
   const hasElements = elements.length > 0 && !!onPickElement;
 
@@ -295,14 +294,7 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
   const optionId = (item: ConnectMenuItem) => `${listboxId}-option-${item.kind === "activity" ? `activity-${item.activity.activityVersionId}` : `element-${item.element.id}`}`;
 
   useEffect(() => {
-    const returnFocus = returnFocusRef.current;
     requestAnimationFrame(() => inputRef.current?.focus());
-    return () => {
-      if (!restoreFocusOnCloseRef.current) return;
-      requestAnimationFrame(() => {
-        if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
-      });
-    };
   }, []);
 
   useEffect(() => {
@@ -310,7 +302,10 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
       if (!containerRef.current?.contains(event.target as globalThis.Node)) onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      // Before the picker goes: the editor page takes over a focus that is lost.
+      returnFocusRef.current?.focus({ preventScroll: true });
+      onClose();
     };
 
     document.addEventListener("mousedown", onMouseDown, true);
@@ -336,7 +331,6 @@ export function ConnectMenu({ clientX, clientY, activities, elements = emptyGrap
   };
 
   const pick = (item: ConnectMenuItem) => {
-    restoreFocusOnCloseRef.current = false;
     if (item.kind === "activity") onPick(item.activity);
     else onPickElement?.(item.element);
   };

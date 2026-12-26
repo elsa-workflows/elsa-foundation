@@ -2,7 +2,7 @@
 
 ## Evidence baseline
 
-The design was checked against initiative tree `18dd3aefb98bb0d3c8916ad6b71be69a9fc3699f`. Paths below are repository-relative. The existing [S-3 contract](../1208-explicit-outcomes/spec.md) deliberately leaves case bodies refused until S-12; the outcome algebra and default downstream join remain its responsibility.
+The design was checked against initiative tree `18dd3aefb98bb0d3c8916ad6b71be69a9fc3699f`. Paths below are repository-relative. The existing [S-3 contract](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/1208-explicit-outcomes/spec.md) deliberately leaves case bodies refused until S-12; the outcome algebra and default downstream join remain its responsibility.
 
 Elsa 3 reference tree: `be796b65e89a83941af78351582f988ed391d9f4` in `elsa-workflows/elsa-core`. The source was read at `main` and its blob identities were recorded: Switch `ff0ae71a4cc2765e11efbb090b395eaa3b62c6c2`, FlowSwitch `e2be725af456c0c94f2031b5307c10b3d3443915`.
 

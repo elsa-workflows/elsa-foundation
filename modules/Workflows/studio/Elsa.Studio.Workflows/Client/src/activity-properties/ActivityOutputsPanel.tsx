@@ -1,12 +1,12 @@
 import { useId, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
 import type { StudioActivityDescriptor, StudioActivityOutputDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ActivityNode, VisibleVariableView } from "../workflow-model/workflowTypes";
 import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDesignApi";
 import { formatTypeName } from "./activityProperties";
 import { conversionModeDescriptors, describeInferredSource, isDefaultConversion, readConversionMode } from "./conversionSettings";
 import { ConversionControl, useConversionProfiles } from "./ActivityPropertiesPanel";
-import { SensitiveToggle } from "./SensitiveToggle";
+import { DisclosureChip, FieldMenu } from "./FieldMenu";
+import { SensitiveBadge, sensitivityMenuItem } from "./sensitivity";
 import { getOutputPropertyName, readOutputCapture, withCaptureConversion, writeOutputCapture, type ActivityOutputCapture } from "./activityOutputCapture";
 import { makeVariableReference } from "../variables/scopedVariables";
 import { selectedOptionKey, VariableTargetSelect } from "../variables/variableTargetPicker";
@@ -86,7 +86,6 @@ function OutputCaptureRow({
   onChange(capture: ActivityOutputCapture | null): void;
 }) {
   const labelId = useId();
-  const conversionRegionId = useId();
   const [conversionOpen, setConversionOpen] = useState(false);
   const label = output.displayName || output.name;
 
@@ -110,20 +109,16 @@ function OutputCaptureRow({
         <span className="wf-output-name" id={labelId}>{label}</span>
         <div className="wf-output-row-header-meta">
           <span className="wf-output-type">{formatTypeName(output.typeName)}</span>
-          {capture ? (
-            <button
-              type="button"
-              className={conversionAuthored ? "wf-conversion-toggle authored" : "wf-conversion-toggle"}
-              aria-label={`${label} conversion: ${conversionModeDisplayName} (${conversionCaption})`}
-              title={`Conversion: ${conversionModeDisplayName} (${conversionCaption})`}
-              aria-expanded={conversionOpen}
-              aria-controls={conversionRegionId}
-              onClick={() => setConversionOpen(open => !open)}
-            >
-              <SlidersHorizontal size={13} />
-            </button>
-          ) : null}
-          {capture ? <SensitiveToggle label={label} argument={capture} onChange={next => onChange(next)} /> : null}
+          <SensitiveBadge argument={capture} />
+          {capture ? <FieldMenu label={label} items={[
+            {
+              id: "conversion",
+              label: conversionOpen ? "Hide conversion" : "Show conversion",
+              description: `${conversionModeDisplayName} · ${conversionCaption}`,
+              onSelect: () => setConversionOpen(open => !open)
+            },
+            sensitivityMenuItem(capture, false, onChange)
+          ]} /> : null}
         </div>
       </div>
       {output.description ? <p className="wf-output-description">{output.description}</p> : null}
@@ -148,7 +143,7 @@ function OutputCaptureRow({
         />
       </div>
       {capture && wrappedForConversion && (conversionOpen || conversionAuthored) ? (
-        <div id={conversionRegionId} className="wf-conversion-region">
+        <div className="wf-conversion-region">
           {conversionOpen ? (
             <ConversionControl
               inputLabel={label}
@@ -159,14 +154,12 @@ function OutputCaptureRow({
               onChange={next => onChange(withCaptureConversion(capture, next.conversion ?? null))}
             />
           ) : (
-            <button
-              type="button"
-              className="wf-conversion-chip"
-              aria-label={`Edit ${label} conversion: ${conversionModeDisplayName} (${conversionCaption})`}
-              onClick={() => setConversionOpen(true)}
+            <DisclosureChip
+              ariaLabel={`Edit ${label} conversion: ${conversionModeDisplayName} (${conversionCaption})`}
+              onOpen={() => setConversionOpen(true)}
             >
               {conversionModeDisplayName} · {conversionCaption}
-            </button>
+            </DisclosureChip>
           )}
         </div>
       ) : null}

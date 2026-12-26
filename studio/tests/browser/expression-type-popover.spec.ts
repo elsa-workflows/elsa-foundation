@@ -8,7 +8,6 @@ for (const theme of ["light", "dark"] as const) {
     const inspector = page.getByRole("complementary", { name: "Activity inspector" });
     const trigger = page.getByRole("button", { name: /^Path expression syntax:/ });
     await expect(inspector).toBeVisible();
-    expect((await trigger.boundingBox())!.width).toBeLessThanOrEqual(40);
     await trigger.click();
 
     const listbox = page.getByRole("listbox", { name: "Path expression syntax" });

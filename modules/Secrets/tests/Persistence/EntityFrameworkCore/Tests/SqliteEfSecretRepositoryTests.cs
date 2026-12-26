@@ -14,7 +14,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
@@ -393,65 +392,6 @@ public sealed class SqliteEfSecretRepositoryTests
     }
 
     /// <summary>
-    /// Secrets keeps a migration chain, so a database can hold rows written before the stamp column existed. Those
-    /// builds wrote the 1.0.0 content format, and the migration that adds the column stamps the rows it finds with
-    /// it, so a secret saved before the upgrade reads the same after it.
-    /// </summary>
-    [Fact]
-    public async Task A_row_written_before_the_stamp_existed_carries_the_version_it_was_written_in_after_the_stamp_migration()
-    {
-        await using var database = await MigrateToJustBeforeAsync("_SchemaVersionStamp");
-        await using (var preStamp = new SecretsSqliteDbContext(PreStampSecretsModel.Use(SqliteOptions(database.Connection)).Options))
-            await PreStampSecretsModel.WriteAsync(preStamp, Secret("tenant-a", "payments.api", "alpha"));
-
-        await database.Migrator.MigrateAsync();
-
-        var context = database.Context;
-        Assert.Equal("1.0.0", (await context.Secrets.AsNoTracking().SingleAsync()).SchemaVersion);
-        Assert.Equal("alpha", (await new EfSecretRepository(context).FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
-        Assert.False(await new SecretsProjectionReindex().AuditAsync(context));
-    }
-
-    /// <summary>
-    /// Rows written under the old key, one per name whatever their status, upgrade into the key that frees a deleted
-    /// secret's name: the live row keeps its name, the deleted row moves aside and keeps its history, the deleted name
-    /// takes a new secret, and the startup audit, which now pages by the whole key, reads every row as current.
-    /// </summary>
-    [Fact]
-    public async Task Rows_written_before_names_could_be_reused_upgrade_with_deleted_names_freed()
-    {
-        await using var database = await MigrateToJustBeforeAsync("_SchemaVersionStamp");
-        var deletedBeforeUpgrade = Secret("tenant-a", "deleted.before.upgrade", "deleted-value");
-        deletedBeforeUpgrade.Status = SecretStatus.Deleted;
-        await using (var preStamp = new SecretsSqliteDbContext(PreStampSecretsModel.Use(SqliteOptions(database.Connection)).Options))
-        {
-            await PreStampSecretsModel.WriteAsync(preStamp, Secret("tenant-a", "live.before.upgrade", "live-value"));
-            await PreStampSecretsModel.WriteAsync(preStamp, deletedBeforeUpgrade);
-        }
-
-        await database.Migrator.MigrateAsync();
-
-        var context = database.Context;
-        var rows = await context.Secrets.AsNoTracking().OrderBy(row => row.NormalizedName).ToListAsync();
-        Assert.Equal(["deleted.before.upgrade", "live.before.upgrade"], rows.Select(row => row.NormalizedName));
-        Assert.NotEqual("", rows[0].Tombstone);
-        Assert.Equal("", rows[1].Tombstone);
-        Assert.False(await new SecretsProjectionReindex().AuditAsync(context));
-
-        var repository = new EfSecretRepository(context);
-        Assert.Equal("live-value", (await repository.FindAsync("tenant-a", "live.before.upgrade"))!.LatestActiveVersion!.Payload.Value);
-        Assert.False(await repository.TryAddAsync(Secret("tenant-a", "live.before.upgrade", "duplicate")));
-        var successor = Secret("tenant-a", deletedBeforeUpgrade.Name, "successor-value");
-        Assert.True(await repository.TryAddAsync(successor));
-        Assert.Equal(successor.Id, (await repository.FindAsync("tenant-a", deletedBeforeUpgrade.Name))!.Id);
-        var history = Assert.Single((await repository.ListPageAsync(
-            "tenant-a",
-            new SecretRepositoryListRequest(status: SecretStatus.Deleted))).Items);
-        Assert.Equal(deletedBeforeUpgrade.Id, history.Id);
-        Assert.Equal("deleted-value", Assert.Single(history.Versions).Payload.Value);
-    }
-
-    /// <summary>
     /// A host still on a build from before <c>FreeNameOnDelete</c> knows no tombstone, so a delete it makes after the
     /// migration has been applied updates the row in place and leaves the deleted secret holding its name. The audit
     /// reports the declared reindex as required, the one answer <c>post-migrate</c> acts on, rather than calling the
@@ -638,28 +578,6 @@ public sealed class SqliteEfSecretRepositoryTests
                 .MigrationsAssembly(typeof(SecretsSqliteDbContext).Assembly.GetName().Name)
                 .MigrationsHistoryTable(SecretsEfModule.HistoryTableName));
 
-    /// <summary>
-    /// A database migrated up to the migration just before the one whose name ends with <paramref name="migrationSuffix"/>,
-    /// for a test that writes rows the way builds from before that migration did and then applies the rest.
-    /// </summary>
-    private static async Task<PartlyMigratedDatabase> MigrateToJustBeforeAsync(string migrationSuffix)
-    {
-        var database = new PartlyMigratedDatabase();
-        try
-        {
-            await database.Connection.OpenAsync();
-            var migrations = database.Context.Database.GetMigrations().ToArray();
-            var migration = Assert.Single(migrations, candidate => candidate.EndsWith(migrationSuffix, StringComparison.Ordinal));
-            await database.Migrator.MigrateAsync(migrations[Array.IndexOf(migrations, migration) - 1]);
-            return database;
-        }
-        catch
-        {
-            await database.DisposeAsync();
-            throw;
-        }
-    }
-
     private static Secret Secret(
         string tenantId,
         string name,
@@ -775,28 +693,6 @@ public sealed class SqliteEfSecretRepositoryTests
 
         private readonly TemporarySqliteDatabase? _ownedDatabase;
         private readonly IInterceptor? _interceptor;
-    }
-
-    private sealed class PartlyMigratedDatabase : IAsyncDisposable
-    {
-        private readonly TemporarySqliteDatabase _database = new("secrets-ef-upgrade");
-
-        public PartlyMigratedDatabase()
-        {
-            Connection = new SqliteConnection(_database.ConnectionString);
-            Context = new SecretsSqliteDbContext(SqliteOptions(Connection).Options);
-        }
-
-        public SqliteConnection Connection { get; }
-        public SecretsSqliteDbContext Context { get; }
-        public IMigrator Migrator => Context.GetService<IMigrator>();
-
-        public async ValueTask DisposeAsync()
-        {
-            await Context.DisposeAsync();
-            await Connection.DisposeAsync();
-            await _database.DisposeAsync();
-        }
     }
 
     private sealed class BeforeSaveInterceptor : SaveChangesInterceptor
