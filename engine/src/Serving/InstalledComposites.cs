@@ -359,7 +359,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             RequireLive();
             var node = native.Node.Children.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, child)) ??
                 throw new Refusal(new(ChildUnknownCode, $"'{composite.Activity}' scheduled '{child}', which is not one of its children."));
-            native.ScheduleChild(node, tag, variables?.ToDictionary(pair => IterationVariableNames.Store(native.Node.Id, pair.Key),
+            native.Schedule(node, tag, variables?.ToDictionary(pair => IterationVariableNames.Store(native.Node.Id, pair.Key),
                 pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal), retryable);
         }
 

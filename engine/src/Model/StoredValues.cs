@@ -221,7 +221,7 @@ internal sealed partial class Burst
                     : null, frame);
         foreach (var variable in graph.Variables.Where(variable => variable.Storage is not null))
             yield return new($"s:{scope}/{variable.Name}", variable.Storage!, variables.Values, variable.Name,
-                () => variable.Value is { } value ? EvaluateInScope(frame, value, inputs, closed: true) : null);
+                () => variable.Value is { } value ? EvaluateInScope(frame, value, inputs) : null);
         if (state[nameof(GraphState.Assigned)] is JsonObject assigned)
             foreach (var output in graph.Outputs.Where(output => output.Storage is not null))
                 yield return new($"{AssignedLocation}{frame.Id}/{output.Name}", output.Storage!, assigned, output.Name);

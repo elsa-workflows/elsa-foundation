@@ -1,9 +1,10 @@
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Model;
 
-// Literal reader and codec fixtures, apart from the schedules that write and reload them.
-internal static class ReaderWitness
+namespace Elsa.Workflows.Engine.Model.Scopes.Checks;
+
+/// <summary>Stored scopes come back as they were, and a stored state whose scopes make no sense is refused.</summary>
+internal static class StoredScopeChecks
 {
     private static NativeState Valid()
     {
@@ -18,13 +19,14 @@ internal static class ReaderWitness
         state.Agenda.Add(new Work { Frame = "f5", Node = "work", Parent = "f2", LexicalScope = "s4" });
         return state;
     }
-    private static IEnumerable<(string Name, Action Run)> Cases()
+
+    public static IEnumerable<(string Name, Action Run)> All()
     {
         yield return ("current-roundtrip", () =>
         {
             var data = Valid(); var json = Json.Write(data); var copy = Json.Read<NativeState>(json); LexicalScopes.Validate(copy);
             Check(Json.Write(copy) == json && copy.LexicalScopes!["s4"].Values["counter"]!.ToString() == "1" && copy.Frames["f2"].LexicalScope == "s3" && copy.Agenda[0].LexicalScope == "s4",
-                "private resource/owner/parent/reference codec lost data");
+                "The stored scopes changed.");
         });
         var bad = new (string Name, Action<NativeState> Change, string Expected)[]
         {
@@ -53,17 +55,11 @@ internal static class ReaderWitness
         state.Frames.Add("f6", new Frame { Id = "f6", Node = "sibling", Parent = "f1" });
         state.LexicalScopes!.Add("s6", new("f6", null, []));
     }
-    private static void Check(bool ok, string reason) { if (!ok) throw new InvalidOperationException("L10: " + reason); }
+    private static void Check(bool ok, string reason) { if (!ok) throw new InvalidOperationException(reason); }
     private static void Refuse(Action action, string expected)
     {
         try { action(); }
         catch (InvalidOperationException e) when (e.Message == expected) { return; }
-        throw new InvalidOperationException("L10: invalid lexical reader data was accepted: " + expected);
-    }
-    internal static IEnumerable<string> Names => Cases().Select(c => "lexical-reader:" + c.Name);
-    internal static void Run()
-    {
-        foreach (var c in Cases()) { c.Run(); Console.WriteLine("PASS lexical-reader:" + c.Name); }
-        Console.WriteLine($"{Names.Count()}/{Names.Count()} literal lexical readers passed.");
+        throw new InvalidOperationException("The state was accepted, instead of refused with: " + expected);
     }
 }

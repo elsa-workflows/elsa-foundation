@@ -52,11 +52,11 @@ internal sealed partial class Burst
     }
 
     /// <summary>Where a computed read of <paramref name="name"/> in a composite's lexical scope resolves, as <see cref="ReadInScope"/> reads it.</summary>
-    private string LocateInScope(Frame owner, string lexicalScope, string name, bool closed)
+    private string LocateInScope(Frame owner, string lexicalScope, string name)
     {
         foreach (var (at, values) in LexicalEntries(owner.Id, lexicalScope, new(StringComparer.Ordinal)))
             if (values.ContainsKey(name)) return at + name;
-        return closed ? $"s:{lexicalScope}/{name}" : Locate(owner, name).Location;
+        return $"s:{lexicalScope}/{name}";
     }
 
     /// <summary>A read-set location of <paramref name="from"/>'s own variables, moved to <paramref name="to"/> (a retry's successor).</summary>

@@ -3,8 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Engine.Model;
 
-internal sealed record LexicalScopeInfo(string Owner, string? Parent);
-
 internal sealed record LexicalResource(string Owner, string? Parent, Dictionary<string, JsonNode?> Values);
 
 public sealed partial class NativeState
@@ -77,11 +75,6 @@ internal static class LexicalScopes
 
 internal sealed partial class Burst
 {
-    internal LexicalScopeInfo LexicalScopeInfo(Frame owner, string id)
-    {
-        var resource = LexicalScopes.Accessible(_s, owner.Id, id);
-        return new(resource.Owner, resource.Parent);
-    }
     internal string[] OwnedLexicalScopes(Frame owner) => (_s.LexicalScopes ?? []).Where(p => p.Value.Owner == owner.Id).Select(p => p.Key).ToArray();
     internal string CreateLexicalScope(Frame owner, IReadOnlyDictionary<string, JsonNode?> values, string? parent)
     {
@@ -93,30 +86,18 @@ internal sealed partial class Burst
         (_s.LexicalScopes ??= new(StringComparer.Ordinal)).Add(id, new(owner.Id, parent, declared));
         return id;
     }
-    internal void ReleaseLexicalScope(Frame owner, string id)
-    {
-        var scope = LexicalScopes.Accessible(_s, owner.Id, id);
-        if (scope.Owner != owner.Id) throw new InvalidOperationException("Only the lexical scope owner can release it.");
-        if (_s.LexicalScopes!.Values.Any(s => s.Parent == id) || _s.Frames.Values.Any(f => f.LexicalScope == id) || _s.Agenda.Any(w => w.LexicalScope == id))
-            throw new InvalidOperationException("Lexical scope still has children or work.");
-        RemoveLexicalScope(id);
-    }
-    private void RemoveLexicalScope(string id)
-    {
-        _s.LexicalScopes!.Remove(id);
-        if (_s.LexicalScopes.Count == 0) _s.LexicalScopes = null;
-    }
     private void DisposeLexicalScopes(string owner)
     {
         if (_s.LexicalScopes is null) return;
         var owned = _s.LexicalScopes.Where(p => p.Value.Owner == owner).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
         while (owned.Count != 0)
         {
-            var leaves = owned.Where(id => !_s.LexicalScopes!.Values.Any(s => s.Parent == id)).ToArray();
+            var leaves = owned.Where(id => !_s.LexicalScopes.Values.Any(s => s.Parent == id)).ToArray();
             if (leaves.Length == 0 || leaves.Any(id => _s.Frames.Values.Any(f => f.LexicalScope == id) || _s.Agenda.Any(w => w.LexicalScope == id)))
                 throw new InvalidOperationException("Removed owner retains lexical scope consumers.");
-            foreach (var id in leaves) { RemoveLexicalScope(id); owned.Remove(id); }
+            foreach (var id in leaves) { _s.LexicalScopes.Remove(id); owned.Remove(id); }
         }
+        if (_s.LexicalScopes.Count == 0) _s.LexicalScopes = null;
     }
     private IEnumerable<Dictionary<string, JsonNode?>> VisibleScopes(Frame? frame) => VisibleScopeEntries(frame).Select(entry => entry.Values);
 
@@ -165,28 +146,28 @@ internal sealed partial class Burst
         }
     }
 
-    internal JsonNode? EvaluateInScope(Frame owner, Binding binding, string lexicalScope, bool closed = false)
+    internal JsonNode? EvaluateInScope(Frame owner, Binding binding, string lexicalScope)
     {
         // Refuse an invalid handle even if this binding never reads a variable.
         _ = LexicalScopes.Accessible(_s, owner.Id, lexicalScope);
-        return Evaluate(binding, new CompositeReadScope(this, owner, lexicalScope, closed));
+        return Evaluate(binding, new CompositeReadScope(this, owner, lexicalScope));
     }
 
-    internal JsonNode? ReadInScope(Frame owner, string lexicalScope, string name, bool closed = false)
+    internal JsonNode? ReadInScope(Frame owner, string lexicalScope, string name)
     {
         foreach (var (at, values) in LexicalEntries(owner.Id, lexicalScope, new(StringComparer.Ordinal)))
             if (values.TryGetValue(name, out var value)) { NoteRead(owner, at + name, value); return value; }
-        return closed ? null : Read(owner, name);
+        return null;
     }
 }
 
-/// <summary>What a composite reads in one of its lexical scopes; closed, nothing outside that scope's chain.</summary>
-internal sealed class CompositeReadScope(Burst burst, Frame owner, string lexicalScope, bool closed = false) : IScope, IVisibleScope
+/// <summary>What a composite reads in one of its lexical scopes: nothing outside that scope's chain.</summary>
+internal sealed class CompositeReadScope(Burst burst, Frame owner, string lexicalScope) : IScope, IVisibleScope
 {
     internal Frame Owner => owner;
 
-    public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleInScope(owner, lexicalScope, closed);
-    public JsonNode? Variable(string name) => burst.ReadInScope(owner, lexicalScope, name, closed);
+    public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleInScope(owner, lexicalScope);
+    public JsonNode? Variable(string name) => burst.ReadInScope(owner, lexicalScope, name);
     public JsonNode? Result(string node) => burst.Result(node, owner);
 }
 
@@ -200,11 +181,9 @@ internal sealed class ValuesScope(Burst burst, Frame owner, IReadOnlyDictionary<
 
 public sealed partial class CompositeContext
 {
-    internal JsonNode? EvaluateInScope(Binding binding, string lexicalScope, bool closed = false) => _burst.EvaluateInScope(_frame, binding, lexicalScope, closed);
+    internal JsonNode? EvaluateInScope(Binding binding, string lexicalScope) => _burst.EvaluateInScope(_frame, binding, lexicalScope);
     internal JsonNode? EvaluateOver(Binding binding, IReadOnlyDictionary<string, JsonNode?> values) => _burst.Evaluate(binding, new ValuesScope(_burst, _frame, values));
-    internal LexicalScopeInfo LexicalScopeInfo(string scope) => _burst.LexicalScopeInfo(_frame, scope);
     internal string[] OwnedLexicalScopes() => _burst.OwnedLexicalScopes(_frame);
     internal string CreateLexicalScope(IReadOnlyDictionary<string, JsonNode?> values, string? parent = null) => _burst.CreateLexicalScope(_frame, values, parent);
-    internal string ScheduleInScope(Node child, string scope, string? tag = null) => _burst.Schedule(_frame, child, tag, null, scope);
-    internal void ReleaseLexicalScope(string scope) => _burst.ReleaseLexicalScope(_frame, scope);
+    internal string ScheduleInScope(Node child, string scope) => _burst.Schedule(_frame, child, null, null, scope);
 }

@@ -37,7 +37,7 @@ internal static class ContainerFixtures
         {
             if (variables is null) context.Schedule(child, tag);
             else native.Schedule(native.Children.Single(node => node.Id == child), tag,
-                variables.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
+                variables.ToDictionary(pair => pair.Key, pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal), retryable: false);
         }
 
         public override string ActivityId => context.ActivityId;
