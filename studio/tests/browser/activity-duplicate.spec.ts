@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actionMessage } from "../workflowEditor";
+import { actionMessage, inspectorTitle } from "../workflowEditor";
 
 test.use({
   screenshot: "only-on-failure",
@@ -48,7 +48,7 @@ test("duplicate in the real editor undoes in a single step", async ({ page }) =>
   const startingCount = await page.locator(".wf-canvas .wf-node").count();
 
   await selectNotifyBuyer(page);
-  await expect(page.getByRole("complementary", { name: /inspector/i })).toContainText("write-one");
+  await expect(inspectorTitle(page)).toHaveText("Notify buyer");
   await dispatchCanvasShortcut(page, "d");
   await expect(actionMessage(page)).toContainText("Duplicated 1 activity.");
   await expect(page.locator(".wf-canvas .wf-node").filter({ hasText: "Notify buyer (copy)" })).toBeVisible();

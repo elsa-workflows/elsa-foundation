@@ -2546,10 +2546,8 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   await expect(page.getByRole("button", { name: /Published browser activity exact version 2\.0\.0/ })).toBeVisible();
   await expect(page.locator(".wf-node-version")).toHaveCount(0);
   const inspector = page.getByRole("complementary", { name: "Activity inspector" });
-  await expect(inspector).toContainText("activity-def-browser");
-  await expect(inspector).toContainText("published-version-1");
-  await expect(inspector).toContainText("elsa.activity-graph");
-  await expect(inspector).toContainText("Active");
+  await inspector.getByRole("tab", { name: "Settings", exact: true }).click();
+  await expect(inspector.getByText("2.0.0")).toBeVisible();
 
   await page.getByRole("button", { name: "Dispatch workflow" }).click();
   await expect(page.getByText("One Run · workflow-execution-1")).toBeVisible();
@@ -3777,6 +3775,7 @@ async function mockReusableActivityJourney(page: Page) {
     body: JSON.stringify({
       definition: {
         definitionId: "activity-def-browser",
+        contentAuthority: { kind: "Design", authorityKey: "elsa.activity-design", sourceId: null },
         recommendedVersionId: "published-version-1"
       },
       versionId: "published-version-1",

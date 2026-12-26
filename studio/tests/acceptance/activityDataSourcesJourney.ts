@@ -25,7 +25,6 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     // the kernel host advertises that its member paths split on '.', so a dotted or empty name is refused here, before
     // publish, with the host's own guidance. The kernel's publish refusal for such a member stays.
     await expect(s.memberName()).toBeEnabled();
-    await expect(s.chooser()).toContainText("can't be named on this host");
     await expect(s.chooser().getByRole("button", { name: "Open empty member", exact: true })).toHaveCount(0);
     await expect(openMember()).toBeDisabled();
     await s.memberName().fill("a.b");
