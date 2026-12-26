@@ -1110,11 +1110,12 @@ public sealed partial class GraphActivityProviderTests
 
     [Theory]
     [InlineData("[]", true)]
+    [InlineData("[]", false, "\"Hello\"")]
     [InlineData("""[{ "referenceKey": "text", "value": { "value": "", "expressionType": "Literal" } }]""", true)]
     [InlineData("""[{ "referenceKey": "text", "value": { "value": "Hello", "expressionType": "Literal" } }]""", false)]
-    public async Task Draft_validation_reports_a_step_without_a_value_for_a_required_input(string inputs, bool expected)
+    public async Task Draft_validation_reports_a_step_without_a_value_for_a_required_input(string inputs, bool expected, string? defaultValue = null)
     {
-        var text = new InputDefinition("text", "Text", new("String"), null, "Text", null, false, IsRequired: true);
+        var text = new InputDefinition("text", "Text", new("String"), null, "Text", null, false, IsRequired: true, DefaultValue: defaultValue is null ? null : ParseJson(defaultValue));
         var provider = ProviderWithCatalog(new TypeKeyActivityCatalog()
             .Add("activity-ver-complete", GraphActivityProvider.CompleteActivityTypeKey)
             .Add("activity-ver-write", "test.write", text));
