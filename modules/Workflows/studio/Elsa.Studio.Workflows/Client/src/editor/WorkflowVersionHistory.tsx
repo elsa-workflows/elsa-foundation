@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusChip, StudioButton, StudioVersionHistory, TechnicalDetails } from "@elsa-workflows/studio-ui";
@@ -8,6 +8,8 @@ import type { WorkflowAssistantController } from "../assistant/workflowAssistant
 import { countSteps, type ActivityCatalogLookup } from "../workflow-model/workflowAdapter";
 import { formatDate } from "../shared/workflowFormatting";
 import { dispatchAiAction } from "../shared/editorListHelpers";
+import type { WorkflowVersionActions } from "./useVersionActions";
+import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
 import { useWorkflowInspectionContext } from "../runs/useWorkflowInspectionContext";
 
 /** The Workflows module's assistant state for the version history: where a selected version's context goes, and its prompt. */
@@ -20,9 +22,9 @@ export interface WorkflowVersionHistoryAssistant {
 /**
  * The workflow's saved versions, newest first (spec 1193 story 8). Selecting one discloses that exact version to the assistant as
  * `workflows.version` (its identity only; the server reads the content through the owning design service) and offers to
- * explain it. Versions are immutable: nothing here changes one, and the assistant refuses to.
+ * explain it. Versions are immutable: restoring one makes a new version of its content, and the assistant changes none.
  */
-export function WorkflowVersionHistory({ definitionId, versions, latestVersionId, publishedVersionIds = [], workingDraft = false, workingDraftSourceVersion, catalog, loadVersion, assistant }: {
+export function WorkflowVersionHistory({ definitionId, versions, latestVersionId, publishedVersionIds = [], workingDraft = false, workingDraftSourceVersion, catalog, loadVersion, actions, assistant }: {
   definitionId: string;
   versions: WorkflowVersionSummary[];
   latestVersionId?: string | null;
@@ -32,6 +34,8 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   /** Finds the activities inside containers whose layout only the catalog knows. */
   catalog?: ActivityCatalogLookup;
   loadVersion(versionId: string): Promise<WorkflowDefinitionVersionDetails>;
+  /** Absent where versions can't be changed. */
+  actions?: WorkflowVersionActions;
   assistant?: WorkflowVersionHistoryAssistant;
 }) {
   useStudioTimeZone();
@@ -80,9 +84,17 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
     <header>
       <h4>Version {snapshot.version}</h4>
       {statusOf(selected.id)}
-      {assistant?.explainAction ? <div className="wf-version-actions">
-        <StudioButton size="sm" onClick={explain}><Sparkles size={14} aria-hidden="true" /> Explain</StudioButton>
-      </div> : null}
+      <div className="wf-version-actions">
+        {assistant?.explainAction ? <StudioButton size="sm" onClick={explain}><Sparkles size={14} aria-hidden="true" /> Explain</StudioButton> : null}
+        {actions && selected.id !== latestId ? <>
+          <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) actions.restore(selected); }}><RotateCcw size={14} aria-hidden="true" /> Restore this version</StudioButton>
+          {publishedVersionIds.includes(selected.id) ? null : <>
+            <KeepFocusWhenRemoved owns={focused => focused.closest(".wf-version-actions") !== null}
+              fallback={() => document.querySelector<HTMLElement>(".wf-versions-view .studio-version-history-entry")} />
+            <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) actions.remove(selected); }}><Trash2 size={14} aria-hidden="true" /> Delete version</StudioButton>
+          </>}
+        </> : null}
+      </div>
     </header>
     <dl>
       <div><dt>Saved</dt><dd>{formatDate(selected.createdAt)}</dd></div>

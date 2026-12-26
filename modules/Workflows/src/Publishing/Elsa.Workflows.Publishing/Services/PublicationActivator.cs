@@ -139,7 +139,7 @@ public sealed class PublicationActivator(
                 activation.ReplacedActivationId);
         }
 
-        // The coordinator answers AlreadyActive without minting anything when the slot already serves this artifact, and the
+        // The coordinator answers AlreadyActive without minting anything when the slot already serves this version, and the
         // activation it names may be another publication's. Marking the candidate active then would journal a second
         // active record for a reference that was never minted, and nothing would ever retire it.
         if (activation.Outcome == WorkflowActivationOutcome.AlreadyActive &&

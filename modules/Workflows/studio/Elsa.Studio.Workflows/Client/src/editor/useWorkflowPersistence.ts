@@ -64,10 +64,13 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   // Keep the latest draft addressable so flushPendingSave can persist unsaved edits without a stale closure.
   const latestDraftRef = useRef<WorkflowDraft | null>(draft);
   latestDraftRef.current = draft;
+  const hasUnsavedEdits = useCallback(() => {
+    const current = latestDraftRef.current;
+    return current !== null && getDraftSignature(current) !== lastSavedDraftSignatureRef.current;
+  }, []);
   useEffect(() => {
     const preventNavigation = (event: Event) => {
-      const current = latestDraftRef.current;
-      if (queuedSavesRef.current > 0 || current && getDraftSignature(current) !== lastSavedDraftSignatureRef.current) event.preventDefault();
+      if (queuedSavesRef.current > 0 || hasUnsavedEdits()) event.preventDefault();
     };
     window.addEventListener(studioNavigationRequestedEvent, preventNavigation);
     window.addEventListener("beforeunload", preventNavigation);
@@ -75,7 +78,7 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
       window.removeEventListener(studioNavigationRequestedEvent, preventNavigation);
       window.removeEventListener("beforeunload", preventNavigation);
     };
-  }, []);
+  }, [hasUnsavedEdits]);
 
   const markSaved = useCallback((savedDraft: WorkflowDraft | null) => {
     reviewHoldGenerationRef.current++;
@@ -154,11 +157,11 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   // Guarantees "Review & publish" acts on a consistent, saved snapshot instead of silently no-opping.
   const flushPendingSave = useCallback(async () => {
     const current = latestDraftRef.current;
-    if (current && getDraftSignature(current) !== lastSavedDraftSignatureRef.current) {
+    if (current && hasUnsavedEdits()) {
       await saveDraft(current);
     }
     await saveQueueRef.current.catch(() => undefined);
-  }, [saveDraft]);
+  }, [hasUnsavedEdits, saveDraft]);
 
   useEffect(() => {
     if (!autosaveEnabled || autosavePaused || reviewHeld || lineageHeld || !draft) return;
@@ -185,5 +188,5 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     : draft && persistedDraft && getDraftSignature(draft) !== getDraftSignature(persistedDraft) ? { state: "unsaved" }
     : { state: "saved", at: savedAt };
 
-  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
+  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, hasUnsavedEdits, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
 }

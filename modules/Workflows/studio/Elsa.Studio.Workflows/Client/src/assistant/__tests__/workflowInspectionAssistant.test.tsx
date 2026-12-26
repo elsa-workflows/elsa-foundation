@@ -213,6 +213,27 @@ describe("workflow version history context (spec 1193 FR-026)", () => {
     host.unmount();
   });
 
+  it("offers to restore an older version, and to delete it unless it is published", async () => {
+    const versions = [1, 2, 3].map(number => ({ id: `v-${number}`, version: `${number}.0.0`, createdAt: `2026-06-0${number}T00:00:00Z` }));
+    const actions = { busy: false, restore: vi.fn(), remove: vi.fn() };
+    const host = mount();
+    host.render(<WorkflowVersionHistory definitionId="d-1" versions={versions} latestVersionId="v-3" publishedVersionIds={["v-2"]} actions={actions}
+      loadVersion={async id => versionDetails(id, id, `Policy ${id}`)} />);
+    const offered = async (number: number) => {
+      await click(host.container.querySelector<HTMLButtonElement>(`button[aria-label="Select version ${number}.0.0"]`)!);
+      await vi.waitFor(() => expect(host.container.textContent).toContain(`Policy v-${number}`));
+      return [...host.container.querySelectorAll<HTMLButtonElement>(".wf-version-actions button")];
+    };
+    expect(await offered(3)).toEqual([]);
+    expect((await offered(2)).map(item => item.textContent?.trim())).toEqual(["Restore this version"]);
+    const [restore, remove] = await offered(1);
+    await click(restore);
+    await click(remove);
+    expect(actions.restore).toHaveBeenCalledWith(versions[0]);
+    expect(actions.remove).toHaveBeenCalledWith(versions[0]);
+    host.unmount();
+  });
+
   it("keeps the active version snapshot when an earlier request resolves later", async () => {
     const versions = [{ id: "v-1", version: "1.0.0", createdAt: "2026-06-01T00:00:00Z" }, { id: "v-2", version: "2.0.0", createdAt: "2026-06-02T00:00:00Z" }];
     const pending = new Map<string, (value: WorkflowDefinitionVersionDetails) => void>();
