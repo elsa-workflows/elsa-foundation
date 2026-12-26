@@ -266,20 +266,17 @@ internal static class PostgresHttpOwnerLoss
         var node = OwnerNode(Environment.ProcessId);
         await using var carrier = await LiveCarrier.OpenAsync(open, node, _ => { }, stop);
         var turns = 0;
-        var terminalPrepared = false;
         string? approvalId = null;
         var workerOptions = new WorkerOptions
         {
             Lease = Lease,
-            Transport = new ProcessLink(carrier.Relay, () => ApprovalSettledAsync().GetAwaiter().GetResult()),
+            Transport = new ProcessLink(carrier.Relay, () => ApprovalSettledAsync().GetAwaiter().GetResult(),
+                () => { if (pause == "after") Pause("landed"); }),
             OnTurn = (_, _, _) => turns++,
             OnPreparedCheckpoint = (turn, _, _) =>
             {
-                if (turn.Row is not { Revision: 2 }) return;
-                terminalPrepared = true;
-                if (pause == "before") Pause("prepared");
-            },
-            OnJournal = _ => { if (pause == "after" && terminalPrepared) Pause("landed"); }
+                if (turn.Row is { Revision: 2 } && pause == "before") Pause("prepared");
+            }
         };
         var registry = heldEvent ? (await ServeEventsAsync(Lease, stop)).Serving.Registry : new WorkflowRegistry().Add(PostgresHeldDirectChecks.Build());
         var (host, worker) = await PostgresHeldDirectChecks.PrepareAsync(store, node, registry, workerOptions, stop);
@@ -383,11 +380,12 @@ internal static class PostgresHttpOwnerLoss
 
     private static string OwnerNode(int pid) => $"http-owner-{pid}";
 
-    private sealed class ProcessLink(PostgresReplyRelay relay, Func<bool> committed) : IReplyTransport
+    private sealed class ProcessLink(PostgresReplyRelay relay, Func<bool> committed, Action landed) : IReplyTransport
     {
         public void Send(string node, Reply reply)
         {
             if (!committed()) { Console.WriteLine("reply-before-commit"); return; }
+            landed();
             relay.Send(node, reply);
             Console.WriteLine("reply-queued");
         }

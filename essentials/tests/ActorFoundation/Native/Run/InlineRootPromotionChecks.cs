@@ -67,7 +67,7 @@ internal static class InlineRootPromotionChecks
                 await CountAsync(creator, "elsa_engine_message", "Target", token) == 0 &&
                 await CountAsync(creator, "elsa_engine_prepared_start", "Actor", token) == 0 &&
                 await store.ReadRootSequencedJournalAsync(scope.Tenant, selected, 0, null, 16, token) is
-                    { CapturedFromStart: true, RetainedFromSequence: 1, Items.Count: 2 },
+                    { RetainedFromSequence: 1, Items.Count: 2 },
                 "the exact actor, revision, wait and journal commit without a replay creator");
 
             fence = fence with { Position = fence.Position + 1 };
@@ -315,7 +315,7 @@ internal static class InlineRootPromotionChecks
                     var local = firstCreator!;
                     var address = local.Target;
                     var before = await store.ReadRootSequencedJournalAsync(scope.Tenant, reference, 0, null, 64, token);
-                    Check(before is { CapturedFromStart: true, RetainedFromSequence: 1 } && owner.PositionOf(0) == firstPosition + 1 &&
+                    Check(before is { RetainedFromSequence: 1 } && owner.PositionOf(0) == firstPosition + 1 &&
                         before.Items.Count > 2 && before.Items.All(entry => entry.Revision == 3) &&
                         await CountAsync(local, "elsa_engine_journal", "Actor", token) == 1 &&
                         await CountAsync(local, "elsa_engine_message", "Target", token) == 0,
@@ -474,7 +474,7 @@ internal static class InlineRootPromotionChecks
                     Check(settled is { Status: InstanceStatus.Finished },
                         $"the cold continuation finishes (checkpoint {settled?.Status}, {observed} observed, {turns} turns, {settled?.Fault})");
                     var after = await cold.ReadRootSequencedJournalAsync(scope.Tenant, reference, before!.UpperSequence, null, 64, token);
-                    Check(after is { CapturedFromStart: true } && after.Items.Count > 0 && after.Items.All(entry => entry.Revision == 4) &&
+                    Check(after is not null && after.Items.Count > 0 && after.Items.All(entry => entry.Revision == 4) &&
                         trace.ToString().Split("volatile work", StringSplitOptions.None).Length == 2 &&
                         trace.ToString().Split("cold work", StringSplitOptions.None).Length == 2,
                         "a restarted owner appends revision four and does not replay the earlier volatile work");
@@ -701,7 +701,7 @@ internal static class InlineRootPromotionChecks
                             AND (SELECT count(*) = 1 FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Revision" = 2) AS "Value"
                         """).SingleAsync(token);
                     Check(kept && await physical.ReadRootSequencedJournalAsync(scope.Tenant, queued.Reference.Id, 0, null, 64, token) is
-                            { CapturedFromStart: true } history && history.Items.All(entry => entry.Revision == 2) &&
+                            { RetainedFromSequence: 1 } history && history.Items.All(entry => entry.Revision == 2) &&
                         trace.ToString().Split("before inline Park", StringSplitOptions.None).Length == 2,
                         "Park keeps the exact failed local timer and committed history without a replay creator or pseudo revision");
                     return queued.Reference;

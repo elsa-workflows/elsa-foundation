@@ -14,12 +14,12 @@ public sealed partial class EfStore
             throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer.");
     }
 
-    internal WorkerRoots BindSqliteWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
+    internal OwnerBinding BindSqliteWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
     {
         using var db = create();
         if (!db.Database.IsSqlite() || postgres || Engine is not null || !OwnedSetsAvailable)
             throw new NotSupportedException("A SQLite root node requires the shipped context and owned commits.");
         // Ended roots settle their physical FIFO without a model, including actors that withhold by header alone.
-        return InstallWorkerScope(new(null, [], discover: true) { AuthoredWithholds = withholds, SettlesEndedMailbox = true });
+        return BindOwner(withholds, settlesEndedMailbox: true);
     }
 }

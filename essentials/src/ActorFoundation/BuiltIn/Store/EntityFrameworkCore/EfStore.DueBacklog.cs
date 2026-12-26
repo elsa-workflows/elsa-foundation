@@ -51,7 +51,7 @@ public sealed partial class EfStore
 
     private int? _partitionCount;   // a store's number of partitions never changes
 
-    private bool SupportsDueBacklog => _ordinaryRoots is not null && OwnedCommit;
+    private bool SupportsDueBacklog => _owner is not null && OwnedCommit;
 
     bool IDueBacklogStore.MeasuresDueBacklog => SupportsDueBacklog;
 

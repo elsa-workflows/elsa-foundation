@@ -159,7 +159,7 @@ public sealed record SequencedJournalEntry(long Sequence, long Revision, int Com
 /// Times are Unix milliseconds. An empty sequence has a zero retained lower bound.
 /// </summary>
 public sealed record ActorSequencedJournalPage(IReadOnlyList<SequencedJournalEntry> Items, long RetainedFromSequence,
-    long UpperSequence, long ScannedThroughSequence, long? LastRecordedAt, bool CapturedFromStart, long AsOf);
+    long UpperSequence, long ScannedThroughSequence, long AsOf);
 
 /// <summary>The authored names as JSON, the complete UTF-8 JSON output object when requested and retained, and its commit time.</summary>
 public sealed record ActorTerminalOutput(long CapturedAt, string Names, bool Omitted, byte[]? Values);

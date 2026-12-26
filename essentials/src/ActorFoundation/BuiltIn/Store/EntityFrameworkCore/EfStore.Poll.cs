@@ -12,12 +12,12 @@ public sealed partial class EfStore
     {
         StoreBatchRules.RequireDistinct(owned);
         if (owned.Count == 0) return new([], 0);
-        if (_ordinaryRoots is not { } roots) return await PollPlainAsync(owned, horizon, limit, cancellationToken);
+        if (_owner is null) return await PollPlainAsync(owned, horizon, limit, cancellationToken);
         await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken, keepPlans: true);
-        return await PollAsync(snapshot, roots, owned, horizon, limit, cancellationToken);
+        return await PollAsync(snapshot, owned, horizon, limit, cancellationToken);
     }
 
-    bool IOwnerPollLookups.CanPollLookups => postgres && _ordinaryRoots is { Discover: true };
+    bool IOwnerPollLookups.CanPollLookups => postgres && _owner is not null;
 
     async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(
         IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,
@@ -25,14 +25,13 @@ public sealed partial class EfStore
     {
         StoreBatchRules.RequireDistinct(fences);
         if (fences.Count == 0) return (new([], 0), null);
-        var roots = _ordinaryRoots!;
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token, keepPlans: true);
-        var poll = await PollAsync(snapshot, roots, fences, horizon, limit, token);
+        var poll = await PollAsync(snapshot, fences, horizon, limit, token);
         var ids = selectLookups(poll);
         if (ids.Length is 0 or > IOwnerPollLookups.MaximumActors) return (poll, null);
         try
         {
-            return (poll, ActorLookup.Ordinal(ids, await LoadWorkerRootsAsync(snapshot.Engine, roots, ids, token)));
+            return (poll, ActorLookup.Ordinal(ids, await LoadWorkerRootsAsync(snapshot.Engine, ids, token)));
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
@@ -42,12 +41,10 @@ public sealed partial class EfStore
         }
     }
 
-    private async Task<Polled> PollAsync(StoreSnapshot snapshot, WorkerRoots roots, IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit,
-        CancellationToken token)
+    private async Task<Polled> PollAsync(StoreSnapshot snapshot, IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken token)
     {
-        if (owned.Any(fence => !roots.Includes(fence.Partition))) throw new InvalidOperationException("The root belongs to another partition.");
         var page = await new InboxPoll(snapshot, checked(snapshot.Now + (long)horizon.TotalMilliseconds), limit)
-            .ReadAsync([.. owned.Select(fence => fence.Partition)], roots.Discover ? null : roots.Actors, token);
+            .ReadAsync([.. owned.Select(fence => fence.Partition)], token);
         // Another worker can have taken a partition over. Its messages are harmless here, because this owner can't commit anything for it.
         return await ParkReader.WithParkFactsAsync(snapshot.Db, new([.. page.Select(read => Decode(snapshot.Db, read))], snapshot.Now), RootSelfIssuer, token);
     }

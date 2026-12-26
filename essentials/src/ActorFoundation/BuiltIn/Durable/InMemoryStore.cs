@@ -129,9 +129,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     /// records, before it writes its own record and locks partition rows. A store call made here lands between the two.
     /// </summary>
     public Action<string>? TakeRead { get; set; }
-    public long[] Projection { get; } = new long[partitions];
     public long[] Deleted { get; } = new long[partitions];     // journal rows removed by deletes, per partition: for the tests
-    public Dictionary<string, ViewRow> Views { get; } = new(StringComparer.Ordinal);
 
     /// <summary>A row the database refuses, every time: a value too long.</summary>
     public Func<InstanceRow, bool>? Refuses { get; set; }
@@ -216,7 +214,6 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     /// <summary>For tests: called with each fence row's partition as a commit locks it, in the order it locks them.</summary>
     public Action<int>? Locking { get; set; }
 
-    public bool SupportsCommitWindow => true;
     bool IKernelStore.SupportsCascadePages => true;
     public bool SupportsJobTrialClear => true;
 
@@ -229,7 +226,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         bool Kept(InboxKey id) => Messages.GetValueOrDefault(id) is { } row && kept.Contains(row.Message.Target.Partition);
         var turns = batch.Turns.Where(t => batch.PartitionOf(t) is var p && kept.Contains(p)).ToList();
         return CommitBatch.Owned(current, batch.Lease, batch.HandOver, turns, [.. batch.Seen.Where(Kept)], [.. batch.Trial.Where(Kept)])
-            with { Window = batch.Window, ClearJobTrials = [.. batch.ClearJobTrials.Where(Kept)], HandOverDue = batch.HandOverDue };
+            with { ClearJobTrials = [.. batch.ClearJobTrials.Where(Kept)], HandOverDue = batch.HandOverDue };
     }
 
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
@@ -464,11 +461,10 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     foreach (var id in batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))))
                         if (Messages.GetValueOrDefault(id) is { } marked && !epochs.ContainsKey(marked.Message.Target.Partition))
                             throw new StoreException(Failure.Definite, $"message {id} is outside the batch's fenced partitions");
-                if (batch.Window is not null || expiryFrom is not null || expiryUntil is not null)
+                if (expiryFrom is not null || expiryUntil is not null)
                 {
                     var atCommit = clock();
-                    if (batch.Window is { } window && (atCommit < now || atCommit < window.FromInclusive || atCommit >= window.UntilExclusive) ||
-                        atCommit < expiryFrom || atCommit >= expiryUntil)
+                    if (atCommit < expiryFrom || atCommit >= expiryUntil)
                         throw new StoreException(Failure.WindowExpired, "The database clock left the decision's authority window.");
                 }
                 foreach (var fence in fences)
@@ -1085,40 +1081,6 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default)
     {
         lock (_gate) return new(Journal.Values.Where(j => j.Partition == partition && j.Position > after).OrderBy(j => j.Position).Take(take).ToList());
-    }
-
-    public ValueTask<Projection> ProjectedAsync(int partition, CancellationToken cancellationToken = default)
-    {
-        lock (_gate) return new(new Projection(Projection[partition], Partitions[partition].Position));
-    }
-
-    public ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            if (Projection[partition] != from && !Has(Flaw.ProjectorBlindWrite)) return new(false);
-            Projection[partition] = to;
-            foreach (var change in ViewChange.From(rows))
-            {
-                if (change.Commits == 0) Views.Remove(change.Instance);
-                else
-                {
-                    int prior = change.Reset ? 0 : Views.GetValueOrDefault(change.Instance)?.Commits ?? 0;
-                    Views[change.Instance] = new(change.Instance, change.Revision, prior + change.Commits);
-                }
-            }
-            return new(true);
-        }
-    }
-
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default)
-    {
-        lock (_gate) return new(Journal.Values.Where(j => j.Partition == partition && j.Instance == instance && j.Position > after).OrderBy(j => j.Position).ToList());
-    }
-
-    public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default)
-    {
-        lock (_gate) return new(instances.Select(i => Views.GetValueOrDefault(i)).OfType<ViewRow>().ToList());
     }
 
     public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default)

@@ -268,9 +268,7 @@ if (args is [var flowClusterMode and ("pg-cluster-flowchart" or "pg-cluster-flow
 if (args is ["pg-preview-host-lifetime"]) return await PostgresPreviewLifetimeChecks.RunAsync();
 if (args is ["sqlite-host-lifetime", var sqliteFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunAsync(sqliteFence == "in-batch");
-if (args is ["sqlite-host-lifetime", var shippedSqliteFence and ("checked" or "in-batch"), "shipped"])
-    return await SqliteHostLifetimeChecks.RunFoundationAsync(shippedSqliteFence == "in-batch");
-if (args is ["sqlite-host-lifetime-peer", var sqliteMode and ("refused" or "start" or "kill" or "dispose" or "fault" or "stuck" or "recover" or "foundation-stuck" or "foundation-recover"), var sqlitePath,
+if (args is ["sqlite-host-lifetime-peer", var sqliteMode and ("refused" or "start" or "kill" or "dispose" or "fault" or "stuck" or "recover"), var sqlitePath,
     var peerFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunPeerAsync(sqliteMode, sqlitePath, peerFence == "in-batch");
 if (args is ["pg-preview-host-watchdog"]) return await PostgresPreviewHostChecks.RunAsync();
@@ -287,7 +285,7 @@ if (args is ["pg-multi-root-secondary", .. var clientArgs]) return await Postgre
 if (args is ["pg-multi-root", "owned", var fence and ("in-batch" or "checked"), .. var phaseArgs])
 {
     if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], fence == "in-batch");
-    if (phaseArgs is ["restart", var a, var b, var outside]) return await PostgresMultiRootChecks.RunAsync([a, b, outside], fence == "in-batch");
+    if (phaseArgs is ["restart", var a, var b]) return await PostgresMultiRootChecks.RunAsync([a, b], fence == "in-batch");
 }
 if (args is ["pg-tenant-start-load", var loadMode and ("limited" or "control"), .. var loadOptions] && loadOptions.Length <= 1)
     return loadOptions is [var count]
@@ -348,8 +346,8 @@ if (args is ["pg-root-then-delete", "owned", var thenFence and ("in-batch" or "c
     return await PostgresRootThenDeleteChecks.RunAsync(thenFence == "in-batch");
 if (args is ["pg-root-retirement", "owned", var retirementFence and ("in-batch" or "checked")])
     return await PostgresRootRetirementChecks.RunAsync(retirementFence == "in-batch");
-if (args is ["pg-root-terminate", "owned", var terminateFence and ("in-batch" or "checked"), .. var terminateMode] && terminateMode is ([] or ["fallback"]))
-    return await PostgresRootTerminateChecks.RunAsync(terminateFence == "in-batch", fallback: terminateMode is ["fallback"]);
+if (args is ["pg-root-terminate", "owned", var terminateFence and ("in-batch" or "checked"), .. var terminateMode] && terminateMode is ([] or ["without-model"]))
+    return await PostgresRootTerminateChecks.RunAsync(terminateFence == "in-batch", withoutModel: terminateMode is ["without-model"]);
 if (args is ["pg-root-worker", "atomic-admission"]) return await PostgresAtomicAdmissionChecks.RunAsync();
 if (args is ["deadlines"]) return await Deadlines.RunAsync();
 if (args is ["smoke"]) return await Smoke.RunAsync();

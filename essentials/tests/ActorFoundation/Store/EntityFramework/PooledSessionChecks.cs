@@ -217,11 +217,9 @@ internal static class PooledSessionChecks
         yield return ("heartbeat", 30);
         if (!(await store.CommitAsync(Batch(held, 1, Short))).Landed) throw new InvalidOperationException("The commit did not land.");
         yield return ("commit", 1);
-        if (!await store.ProjectAsync(0, 0, 1, await store.ReadJournalAsync(0, 0, 1))) throw new InvalidOperationException("The projection did not move.");
-        yield return ("projection", 10);
-        // Refused at its fence: no COMMIT, and the session goes back all the same.
+        // Refused at its fence: no COMMIT, so the limit seen last stays, and the session goes back all the same.
         if ((await store.CommitAsync(Batch(held with { Epoch = held.Epoch - 1, Position = 1 }, 2, Short))).Landed) throw new InvalidOperationException("A stale owner committed.");
-        yield return ("refused commit", 10);
+        yield return ("refused commit", 1);
         if (!(await store.CommitAsync(Batch(held with { Position = 1 }, 2, Short))).Landed) throw new InvalidOperationException("The last commit did not land.");
         yield return (LastCommit, 1);
     }

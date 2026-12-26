@@ -8,11 +8,11 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private WorkerRoots? _ordinaryRoots;
+    private OwnerBinding? _owner;
     private readonly object _workerBinding = new();
     private readonly object _creatorWitnessIssuer = new();
 
-    // An Embedded owner serves generated roots in one partition, optionally restricted to an explicit set.
+    /// <summary>A workflow that an owner serves: its tenant, its public reference and the row and partition of its actor.</summary>
     internal sealed record WorkerRoot(string Tenant, string Reference, string Actor, int Partition, string Fingerprint)
     {
         internal bool Owns(InboxKey key) => key.Match is null && key.Scope switch
@@ -28,18 +28,19 @@ public sealed partial class EfStore
 
     private sealed record StoredCreatorWitness(object Issuer, WorkerRoot Root, Message Creator) : RootCreatorWitness(Creator);
 
-    internal sealed class WorkerRoots(int? partition, IReadOnlyList<WorkerRoot> roots, bool discover = false)
+    /// <summary>What the node that this store is bound to decides about its workflows.</summary>
+    internal sealed class OwnerBinding
     {
-        internal int? FixedPartition { get; } = partition;
-        internal int Partition => FixedPartition ?? throw new InvalidOperationException("This node serves a runtime-owned set.");
-        internal bool Includes(int home) => FixedPartition is null || FixedPartition == home;
-        internal bool Discover { get; } = discover;
-        internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; set; }
-        internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; set; }
-        internal object? InlineIssuer { get; set; }
+        internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; init; }
+        internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; init; }
+        internal object? InlineIssuer { get; init; }
         internal bool SettlesEndedMailbox { get; init; }
         internal Func<Contract.ActorHeader, bool>? AuthoredWithholds { get; init; }
-        internal string[] Actors { get; } = roots.Select(r => r.Actor).ToArray();
+    }
+
+    /// <summary>The workflows that one batch touches, by actor and by reference.</summary>
+    private sealed class WorkerRoots(IReadOnlyList<WorkerRoot> roots)
+    {
         private readonly Dictionary<string, WorkerRoot> _actors = roots.ToDictionary(r => r.Actor, StringComparer.Ordinal);
         private readonly Dictionary<string, WorkerRoot> _references = roots.ToDictionary(r => r.Reference, StringComparer.Ordinal);
         internal WorkerRoot ForActor(string actor) => _actors.TryGetValue(actor, out var root) ? root : throw RootShape();
@@ -51,31 +52,26 @@ public sealed partial class EfStore
         }
     }
 
-    internal sealed class RootHeaders(WorkerRoots roots, Func<string, CreationAddress, string>? childReference = null,
+    internal sealed class RootHeaders(OwnerBinding owner, Func<string, CreationAddress, string>? childReference = null,
         Func<string, string>? childMessageHandle = null) : IRootDispatchHeaders
     {
         public (string Tenant, string Reference) Creator(Message creator)
         {
-            if (roots.Discover)
-            {
-                if (creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || !roots.Includes(creator.Target.Partition) ||
-                    creator.TargetCreation != 1 || creator.InboxKey != new InboxKey("root:" + binding.Actor))
-                    throw new InvalidOperationException("The polled creator needs its admitted root identity.");
-                return (binding.Tenant, binding.Reference);
-            }
-            var root = roots.ForActor(creator.Target.Id);
-            return root.Owns(creator.InboxKey) ? (root.Tenant, root.Reference) : throw new InvalidOperationException("Unexpected root creator.");
+            if (creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id ||
+                creator.TargetCreation != 1 || creator.InboxKey != new InboxKey("root:" + binding.Actor))
+                throw new InvalidOperationException("The polled creator needs its admitted root identity.");
+            return (binding.Tenant, binding.Reference);
         }
 
         public bool SupportsChildren => childReference is not null;
         public Func<string, string>? ChildMessageHandle => childMessageHandle;
         public string? ChildReference(string tenant, CreationAddress address) => childReference?.Invoke(tenant, address);
 
-        public bool SettlesEndedMailbox => roots.SettlesEndedMailbox;
-        public Func<StartSpec, object, bool>? ValidateInlineMaterial => roots.ValidateInlineMaterial;
+        public bool SettlesEndedMailbox => owner.SettlesEndedMailbox;
+        public Func<StartSpec, object, bool>? ValidateInlineMaterial => owner.ValidateInlineMaterial;
         public bool AllowsWriteFreeInlineCompletion(string tenant) =>
-            roots.AllowsWriteFreeInlineCompletion?.Invoke(tenant) != false;
-        public object? InlineIssuer => roots.InlineIssuer;
+            owner.AllowsWriteFreeInlineCompletion?.Invoke(tenant) != false;
+        public object? InlineIssuer => owner.InlineIssuer;
 
         public FoundationDispatchHeader Checkpoint(InstanceRow row) =>
             throw new InvalidOperationException("PostgreSQL must load the root's public header with its checkpoint.");
@@ -96,55 +92,44 @@ public sealed partial class EfStore
         throw RootShape();
     }
 
-    internal async Task<(WorkerRoots Scope, int Count)> BindWorkerPartitionAsync(int partition, CancellationToken token)
-    {
-        if (!postgres || Engine is not null || partition < 0 || await PartitionCountAsync(token) is not { } count || partition >= count)
-            throw new InvalidOperationException("A generated-root owner requires an existing PostgreSQL partition.");
-        // Like BindWorkerNode, refuse an unqualified writer before the owner marks its first inbox row.
-        RequireQualifiedRootWriter();
-        return (InstallWorkerScope(new(partition, [], discover: true)), count);
-    }
-
-    internal WorkerRoots BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
+    internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
     {
         if (!postgres || Engine is not null || !OwnedSetsAvailable)
             throw new NotSupportedException("A public root node requires PostgreSQL owned-set commits.");
-        return InstallWorkerScope(new(null, [], discover: true) { AuthoredWithholds = withholds, SettlesEndedMailbox = withholds is not null });
+        return BindOwner(withholds, settlesEndedMailbox: withholds is not null);
     }
 
-    internal RootHeaders WorkerHeaders(WorkerRoots roots) => new(roots, _rootChildReference, _rootChildMessageHandle);
+    internal RootHeaders WorkerHeaders(OwnerBinding owner) => new(owner, _rootChildReference, _rootChildMessageHandle);
 
     private bool AuthoredWithholding(WorkerRoot root, RootImage current) =>
         AuthoredWithholding(new(new(root.Reference), current.Model, root.Tenant, (Contract.ActorStatus)current.Status,
             current.Fault, null, current.TerminalAt, current.TypeData, current.Labels));
 
-    private bool AuthoredWithholding(Contract.ActorHeader header) => _ordinaryRoots?.AuthoredWithholds?.Invoke(header) == true;
+    private bool AuthoredWithholding(Contract.ActorHeader header) => _owner?.AuthoredWithholds?.Invoke(header) == true;
 
-    private WorkerRoots InstallWorkerScope(WorkerRoots scope)
+    private OwnerBinding BindOwner(Func<Contract.ActorHeader, bool>? withholds, bool settlesEndedMailbox)
     {
-        using var db = create();
         lock (_workerBinding)
         {
-            if (_ordinaryRoots is not null)
-                throw new InvalidOperationException("The PostgreSQL owner is already bound.");
+            if (_owner is not null)
+                throw new InvalidOperationException("The store is already bound to an owner.");
             if (RootSelfIssuer is null)
                 throw new StoreFormatException("An owner reads the store's issuer key before it binds.");
-            if (_inlineStarts is { } inline && scope.Discover)
+            var owner = new OwnerBinding
             {
-                scope.ValidateInlineMaterial = inline.Validate;
-                scope.AllowsWriteFreeInlineCompletion = inline.AllowsWriteFreeCompletion;
-                scope.InlineIssuer = inline;
-            }
-            Volatile.Write(ref _ordinaryRoots, scope);
-            return scope;
+                AuthoredWithholds = withholds, SettlesEndedMailbox = settlesEndedMailbox, InlineIssuer = _inlineStarts,
+                ValidateInlineMaterial = _inlineStarts?.Validate,
+                AllowsWriteFreeInlineCompletion = _inlineStarts is null ? null : _inlineStarts.AllowsWriteFreeCompletion
+            };
+            Volatile.Write(ref _owner, owner);
+            return owner;
         }
     }
 
     // Every lookup is bounded by the requested actor IDs and input keys. The host retains no index of the partition's birth history.
-    private async Task<WorkerRoots> ResolveWorkerRootsAsync(WorkerRoots scope, IEnumerable<string> actors, IEnumerable<InboxKey> inputs,
+    private async Task<WorkerRoots> ResolveWorkerRootsAsync(IEnumerable<string> actors, IEnumerable<InboxKey> inputs,
         CancellationToken token, KernelDb? pinnedDb = null)
     {
-        if (!scope.Discover) return scope;
         var actorIds = actors.ToHashSet(StringComparer.Ordinal);
         HashSet<string> references = new(StringComparer.Ordinal);
         foreach (var key in inputs)
@@ -152,53 +137,32 @@ public sealed partial class EfStore
             var (name, creator) = InputBinding(key);
             (creator ? actorIds : references).Add(name);
         }
-        if (actorIds.Count + references.Count == 0) return new(scope.FixedPartition, []);
+        if (actorIds.Count + references.Count == 0) return new([]);
         var ids = actorIds.ToArray();
         var refs = references.ToArray();
-        if (pinnedDb is not null)
-        {
-            await using var engine = EngineDialect.For(pinnedDb).Open(pinnedDb);
-            return await FindWorkerRootsAsync(engine, scope, ids, refs, token);
-        }
-        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        return await FindWorkerRootsAsync(snapshot.Engine, scope, ids, refs, token);
+        // A stored birth never changes, so this needs no snapshot. The commit that follows refuses a store of another format.
+        await using var own = pinnedDb is null ? create() : null;
+        var db = pinnedDb ?? own!;
+        await using var engine = EngineDialect.For(db).Open(db);
+        var found = await OwnedWorkflows.FindAsync(engine, ids, refs, token);
+        foreach (var root in found) RequireHome(root);
+        return new(found);
     }
 
-    private static async Task<WorkerRoots> FindWorkerRootsAsync(ActorFoundationDbContext engine, WorkerRoots scope, string[] ids, string[] refs,
+    private static void RequireHome(WorkerRoot root)
+    {
+        if (new InstanceRef(root.Actor).Partition != root.Partition) throw RootShape();
+    }
+
+    public bool CreationIdentityAvailable => _owner is not null;
+
+    private async Task<IReadOnlyList<InstanceRow>> LoadWorkerRootsAsync(ActorFoundationDbContext engine, IReadOnlyCollection<string> ids,
         CancellationToken token)
     {
-        var found = await OwnedWorkflows.FindAsync(engine, scope.FixedPartition, ids, refs, token);
-        foreach (var root in found) RequireHome(scope, root);
-        return new(scope.FixedPartition, found);
-    }
-
-    private static void RequireHome(WorkerRoots scope, WorkerRoot root)
-    {
-        if (!scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition) throw RootShape();
-    }
-
-    public bool CreationIdentityAvailable => _ordinaryRoots is not null;
-
-    internal async Task<WorkerRoots> BindWorkerRootsAsync(IReadOnlyList<(string Tenant, string Reference)> requested, CancellationToken cancellationToken)
-    {
-        if (!postgres || Engine is not null || _ordinaryRoots is not null || requested.Count == 0)
-            throw new InvalidOperationException("Bind a new PostgreSQL client to generated roots in one partition.");
-        var references = requested.Select(r => r.Reference).ToArray();
-        await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken);
-        var bindings = await OwnedWorkflows.FindAsync(snapshot.Engine, partition: null, [], references, cancellationToken);
-        if (bindings.Count != requested.Count || !requested.ToHashSet().SetEquals(bindings.Select(r => (r.Tenant, r.Reference))) ||
-            bindings.Any(r => r.Partition != bindings[0].Partition || new InstanceRef(r.Actor).Partition != r.Partition))
-            throw new InvalidOperationException("The supplied roots must resolve exactly in their tenant and share one partition.");
-        return InstallWorkerScope(new(bindings[0].Partition, bindings));
-    }
-
-    private async Task<IReadOnlyList<InstanceRow>> LoadWorkerRootsAsync(ActorFoundationDbContext engine, WorkerRoots scope, IReadOnlyCollection<string> ids,
-        CancellationToken token)
-    {
-        var loaded = await OwnedWorkflows.LoadAsync(engine, scope.FixedPartition, [.. ids.Distinct(StringComparer.Ordinal)], token);
+        var loaded = await OwnedWorkflows.LoadAsync(engine, [.. ids.Distinct(StringComparer.Ordinal)], token);
         return [.. loaded.Select(row =>
         {
-            RequireHome(scope, row.Root);
+            RequireHome(row.Root);
             return WorkerRow(row.Root, row.Image);
         })];
     }
@@ -299,7 +263,7 @@ public sealed partial class EfStore
     /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
     private sealed class RootShapeRefusal() : NotSupportedException("The PostgreSQL root owner cannot persist this batch without dropping effects.");
 
-    private sealed record PostgresMarkPreparation(EfStore Store, WorkerRoots Scope, CommitBatch Batch) : QualifiedRootCheckpoint(0)
+    private sealed record PostgresMarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
         internal async Task<(RootCheckpoints Checkpoints, bool FenceChecked, long? FenceTime)> PrepareAsync(KernelDb db, CancellationToken token)
         {
@@ -309,11 +273,11 @@ public sealed partial class EfStore
             var fences = Batch.Fenced;
             var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, fenceTime) = await PostgresFormatHold.ReadMarkBindingsAsync(db, Scope.FixedPartition,
+            var (matches, fenceTime) = await PostgresFormatHold.ReadMarkBindingsAsync(db,
                 inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
                 checkFence ? fences : null, token);
-            if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
-            var roots = new WorkerRoots(Scope.FixedPartition, matches);
+            foreach (var root in matches) RequireHome(root);
+            var roots = new WorkerRoots(matches);
             var checkpoints = new RootCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition)));
             return (checkpoints, checkFence, fenceTime);
         }
@@ -322,20 +286,20 @@ public sealed partial class EfStore
             throw new InvalidOperationException("The PostgreSQL marks were not prepared.");
     }
 
-    private async ValueTask<Committed> CommitWorkerRootAsync(WorkerRoots roots, CommitBatch batch, long sentAt, CancellationToken cancellationToken)
+    private async ValueTask<Committed> CommitWorkerRootAsync(CommitBatch batch, long sentAt, CancellationToken cancellationToken)
     {
         var fences = batch.Fenced;
-        if (fences.Count == 0 || fences.Any(f => !roots.Includes(f.Partition)) ||
+        if (fences.Count == 0 ||
             fences[0] != new PartitionFence(batch.Partition, batch.Epoch, batch.Position) || batch.ClearJobTrials.Count != 0 ||
-            batch.Window is not null || batch.PublicationReservation is not null ||
+            batch.PublicationReservation is not null ||
             batch.Turns.Select(t => t.Instance).Distinct().Count() != batch.Turns.Count) throw RootShape();
 
         if (batch.Seen.Concat(batch.Trial).Any(key =>
             key.Scope == -1 && DeadlineActor(key) is null && RootSelfIssuer is null)) throw RootShape();
         StoreBatchRules.RequireDistinct(fences);
-        if (postgres && OwnedCommit && roots.Discover && batch.Turns.Count == 0 &&
+        if (postgres && OwnedCommit && batch.Turns.Count == 0 &&
             batch.Seen.Count + batch.Trial.Count > 0)
-            return await CommitAsync(batch with { Seen = [], Trial = [] }, new PostgresMarkPreparation(this, roots, batch), sentAt, cancellationToken);
+            return await CommitAsync(batch with { Seen = [], Trial = [] }, new PostgresMarkPreparation(this, batch), sentAt, cancellationToken);
 
         // The queue spends each tenant's rate permit. Promotion reserves one node slot for the entire write batch.
         using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is InlineRootCreatorWitness)
@@ -364,14 +328,14 @@ public sealed partial class EfStore
             PinnedCommit? pinned = null;
             try
             {
-                if (OwnedCommit && PreparesInCommit(roots, batch))
+                if (OwnedCommit && PreparesInCommit(batch))
                 {
                     scope = create();
                     opened = await scope.Database.BeginTransactionAsync(cancellationToken);
                     await EngineDialect.For(scope).HoldFormatAsync(scope, cancellationToken);
                     pinned = new(opened.GetDbTransaction(), ReleaseAsync);
                 }
-                prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
+                prepared = await PrepareWorkerBatchAsync(batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
                 if (prepared is { } pending && !await ProtectPreparedChildBirthsAsync(pending.Checkpoints, cancellationToken))
                     return new(false, 0, []);
             }
@@ -419,15 +383,15 @@ public sealed partial class EfStore
 
     // Whether the batch's preparation is reads of births, prior checkpoints and inbox rows and nothing else: every turn is
     // an ordinary first turn or continuation, or a start of a shared commit, which reads nothing.
-    private bool PreparesByReading(WorkerRoots roots, CommitBatch batch) =>
-        postgres && roots.Discover && RootsFromCreatorWitnesses(roots, batch) is null &&
+    private bool PreparesByReading(CommitBatch batch) =>
+        postgres && RootsFromCreatorWitnesses(batch) is null &&
         batch.Turns.Any(turn => !SharesCommit(turn)) &&
         batch.Turns.All(turn => SharesCommit(turn) || IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
 
     // The same, and no turn starts a child. A child's birth is protected by a host callback between preparation and the
     // commit, and no Foundation transaction may be open across that callback.
-    private bool PreparesInCommit(WorkerRoots roots, CommitBatch batch) =>
-        PreparesByReading(roots, batch) && batch.Turns.All(turn => turn.FoundationRootChildSends is null or { Count: 0 });
+    private bool PreparesInCommit(CommitBatch batch) =>
+        PreparesByReading(batch) && batch.Turns.All(turn => turn.FoundationRootChildSends is null or { Count: 0 });
 
     // How many starts one shared commit takes. A batch with more commits in several.
     private const int SharedCommitStarts = 16;
@@ -615,22 +579,22 @@ public sealed partial class EfStore
     }
 
     private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)?> PrepareWorkerBatchAsync(
-        WorkerRoots roots, CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken,
+        CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken,
         KernelDb? commitScope = null)
     {
         var byPartition = batch.Fenced.ToDictionary(f => f.Partition);
         PartitionFence FenceFor(WorkerRoot root) =>
             byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw RootShape();
-        var observed = RootsFromCreatorWitnesses(roots, batch);
+        var observed = RootsFromCreatorWitnesses(batch);
         // Ordinary preparation only reads. One transaction serves the births, prior checkpoints and inbox rows of the
         // whole batch: the commit's own transaction when the caller opened it ("commitScope"), otherwise a read transaction
         // that ends with the preparation. The commit checks and locks what it writes either way.
-        var sharePreparation = commitScope is null && observed is null && PreparesByReading(roots, batch);
+        var sharePreparation = commitScope is null && observed is null && PreparesByReading(batch);
         await using var reading = sharePreparation ? create() : null;
         await using var pinned = reading is not null ? await BeginPinnedRootOperationAsync(reading, cancellationToken) : null;
         var db = commitScope ?? reading;
         var shares = commitScope is not null || pinned is not null;
-        roots = observed ?? await ResolveWorkerRootsAsync(roots, batch.Turns.Where(t => t.RootCreator is not InlineRootCreatorWitness)
+        var roots = observed ?? await ResolveWorkerRootsAsync(batch.Turns.Where(t => t.RootCreator is not InlineRootCreatorWitness)
             .Select(t => t.Instance), batch.Seen.Concat(batch.Trial), cancellationToken, db);
         var commands = PrepareWorkerMarks(roots, batch, byPartition);
         var turns = new List<TurnCommit>();
@@ -734,18 +698,18 @@ public sealed partial class EfStore
         turn is { Expected: not null, Row: not null, RootCreator: null, FoundationRootOperator: null, OpensPark: false,
             Delete: false, FoundationCascade: null } && turn.FoundationKept is null or { Count: 0 };
 
-    private WorkerRoots? RootsFromCreatorWitnesses(WorkerRoots scope, CommitBatch batch)
+    private WorkerRoots? RootsFromCreatorWitnesses(CommitBatch batch)
     {
-        if (!scope.Discover || batch.Turns.Count == 0 || batch.Seen.Count != 0 || batch.Trial.Count != 0) return null;
+        if (batch.Turns.Count == 0 || batch.Seen.Count != 0 || batch.Trial.Count != 0) return null;
         var found = new List<WorkerRoot>(batch.Turns.Count);
         foreach (var turn in batch.Turns)
         {
             if (!IsOrdinaryFirstTurn(turn) || turn.RootCreator is not StoredCreatorWitness witness ||
-                !ReferenceEquals(_creatorWitnessIssuer, witness.Issuer) || witness.Root.Actor != turn.Instance || !scope.Includes(witness.Root.Partition) ||
+                !ReferenceEquals(_creatorWitnessIssuer, witness.Issuer) || witness.Root.Actor != turn.Instance ||
                 turn.Consumed is not [var creator] || creator != witness.Creator.InboxKey) return null;
             found.Add(witness.Root);
         }
-        return new(scope.FixedPartition, found);
+        return new(found);
     }
 
     private static List<QualifiedRootCheckpoint> PrepareWorkerMarks(WorkerRoots roots, CommitBatch batch,

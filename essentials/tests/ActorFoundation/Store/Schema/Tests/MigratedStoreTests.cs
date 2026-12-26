@@ -6,6 +6,7 @@ using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Postgres;
 using Kernel.Foundation.Sqlite;
+using Kernel.Runtime;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -113,6 +114,31 @@ public sealed class MigratedStoreTests : IDisposable
             SELECT c.relname || '.' || a.attname FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_collation l ON l.oid = a.attcollation
             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0 AND l.collname <> 'C' AND c.relname NOT LIKE '\_\_%'
             """));
+    }
+
+    /// <summary>
+    /// Otherwise a host that loses power keeps its rows locked until TCP notices, and no other host can take its work over. Its snapshots lock
+    /// nothing, but keep PostgreSQL from cleaning up.
+    /// </summary>
+    [SkippableFact]
+    public async Task PostgreSql_ends_an_engine_transaction_that_idles_for_a_lease()
+    {
+        await using var container = await StartAsync();
+        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(container.GetConnectionString()).Options;
+        await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
+        await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
+        await using var snapshot = await StoreSnapshot.OpenAsync(() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant), default);
+        await using var lost = PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant);
+        await using var transaction = await EfStore.BeginPinnedRootOperationAsync(lost, default);
+        const string partition = """SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = 0 FOR UPDATE""";
+        await lost.Database.ExecuteSqlRawAsync(partition);
+
+        await using var successor = new NpgsqlConnection(container.GetConnectionString());
+        await successor.OpenAsync();
+        await using var take = new NpgsqlCommand(partition, successor) { CommandTimeout = (int)Defaults.Lease.TotalSeconds * 2 };
+
+        Assert.Equal(1, await take.ExecuteScalarAsync());
+        Assert.Equal(["0"], await RowsAsync(successor, "SELECT count(*)::text FROM pg_stat_activity WHERE state LIKE 'idle in transaction%'"));
     }
 
     /// <summary>The engine's own context maps some of the tables. The migrations must create what it expects.</summary>

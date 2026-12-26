@@ -814,7 +814,6 @@ public static class LeaseChecks
 public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
-    public bool SupportsCommitWindow => inner.SupportsCommitWindow;
     public bool SupportsCascadePages => inner.SupportsCascadePages;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
@@ -824,13 +823,13 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     public bool DelayNext, DelayTake, LoseNext, WithoutOwnedSets, DelayRetake;
     public Action? OnAbort;
     public bool AbortOnToken;       // The delayed commit aborts on its token, as a store whose connection is closed does
-    public int FailJournalReads, JournalReadsFailed;     // the next reads of the journal throw, as a broken connection would
     public TaskCompletionSource Retaken = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource RetakeReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public List<CommitBatch> Batches { get; } = [];
     public Func<CancellationToken, Task>? BeforePoll, AfterLoad;
     public Action<Polled>? BeforePollReply;
     public Action<CommitBatch>? BeforeCommit;
+    public Func<Task>? HoldNext;    // the next commit reaches the store only after this, whatever its token does
     public Func<Polled, Task>? HoldPollReply;
     public int PollCalls, LoadCalls, CommitCalls;
     public TaskCompletionSource Taken = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -842,6 +841,12 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
         CommitCalls++;
         Batches.Add(batch);
         BeforeCommit?.Invoke(batch);
+        if (HoldNext is { } hold)
+        {
+            HoldNext = null;
+            await hold();
+            cancellationToken = CancellationToken.None;
+        }
         var result = await inner.CommitAsync(batch, cancellationToken);
         using var abort = OnAbort is { } onAbort ? cancellationToken.Register(onAbort) : default;      // A3: an abort that throws or blocks
         if (DelayNext) { DelayNext = false; Landed.TrySetResult(); await (AbortOnToken ? Reply.Task.WaitAsync(cancellationToken) : Reply.Task); }
@@ -918,14 +923,8 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     public ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => inner.FindEventsAsync(keys, ct);
     public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken ct = default) => inner.PublishedMatchesAsync(published, ct);
     public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken ct = default) => inner.KeptMatchesAsync(waits, ct);
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken ct = default) =>
-        Interlocked.Decrement(ref FailJournalReads) >= 0 && Interlocked.Increment(ref JournalReadsFailed) > 0 ? throw new IOException("injected: the journal read failed")
-            : inner.ReadJournalAsync(partition, after, take, ct);
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken ct = default) => inner.ReadJournalOfAsync(partition, instance, after, ct);
-    public ValueTask<Projection> ProjectedAsync(int partition, CancellationToken ct = default) => inner.ProjectedAsync(partition, ct);
-    public ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken ct = default) => inner.ProjectAsync(partition, from, to, rows, ct);
+    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken ct = default) => inner.ReadJournalAsync(partition, after, take, ct);
     public ValueTask<int> SweepAsync(CancellationToken ct = default) => inner.SweepAsync(ct);
-    public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default) => inner.ReadViewsAsync(ids, ct);
 }
 
 // A deterministic scheduler which does not execute a queued body until the witness releases it.

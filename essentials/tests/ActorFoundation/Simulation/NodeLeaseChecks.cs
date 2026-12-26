@@ -42,16 +42,19 @@ internal static class NodeLeaseChecks
         await FixedHostAnswerJudgesOnce(check);
         await WatchdogClosesAStuckCommit(check, abortable: true);
         await WatchdogClosesAStuckCommit(check, abortable: false);
+        await LeftBehindCommitChangesNothing(check);
+        await WatchdogEndsAProcessWithABlockedCaller(check, yieldsFirst: false);
+        await WatchdogEndsAProcessWithABlockedCaller(check, yieldsFirst: true);
         await WatchdogClosesAStuckCommit(check, abortable: false, "throws", () => throw new InvalidOperationException("the abort failed"));
         await WatchdogClosesAStuckCommit(check, abortable: false, "blocks", () => Thread.Sleep(4_000));     // past the 2 s the look may take
         await WatchdogAsksAFailedPolicyAgain(check);
     }
 
     // The watchdog: p's commit is stuck on a live connection. At twice the lease since it was sent the
-    // watchdog closes that call's connection (its token); a call that aborts on it ends, and the process lives on. One whose
-    // client never resumes is still in flight a third of a lease later: then, and only then, the process ends. The commit
-    // lands and its reply is stuck, so its outcome is unknown; that the server rolls an open transaction back is K4's.
-    // A3: an abort that throws or blocks neither ends the watchdog nor holds back the end of the process.
+    // watchdog closes that call's connection (its token), and a call that aborts on it ends. One whose client never resumes is
+    // still in flight a third of a lease later: then it is left behind, so the pass ends without it. The process lives on both
+    // times. The commit lands and its reply is stuck, so its outcome is unknown; that the server rolls an open transaction back is K4's.
+    // A3: an abort that throws or blocks neither ends the watchdog nor keeps it from leaving the call behind.
     private static async Task WatchdogClosesAStuckCommit(Action<bool, string> check, bool abortable, string abort = "", Action? onAbort = null)
     {
         var (store, clock, advance) = World(1, out _);
@@ -73,17 +76,82 @@ internal static class NodeLeaseChecks
         catch (Exception e) { check(false, $"the watchdog survives an abort that {abort}: {e.GetType().Name}"); return; }
         if (abortable) await Task.WhenAny(pass, Task.Delay(TimeSpan.FromSeconds(5)));
         advance(1_000);
-        watchdog.Check();                   // within a third of a lease of the close: the process waits for the call
-        var waited = watchdog.Ended == 0;
+        watchdog.Check();                   // within a third of a lease of the close: the pass still waits for the call
+        var waited = pass.IsCompleted == abortable && watchdog.LeftBehind == 0;
         advance(2_400);
         watchdog.Check();                   // a third of a lease after the close
-        var passEnded = pass.IsCompleted;
+        var passEnded = await Task.WhenAny(pass, Task.Delay(TimeSpan.FromSeconds(5))) == pass;
         wire.Reply.TrySetResult();
         await pass.WaitAsync(TimeSpan.FromSeconds(5));
-        check(early == 0 && closed == 1 && waited && passEnded == abortable && (abortable ? ended.Count == 0 && watchdog.Ended == 0 : ended.Count == 1 && ended[0].Contains("commit", StringComparison.Ordinal)),
-            abort != "" ? $"the watchdog ends the process when the abort {abort}: closed {closed}, waited {waited}, ended {ended.Count}" :
-            abortable ? $"the watchdog closes a stuck commit's connection at twice the lease, and the process lives on: closed {closed}, pass ended {passEnded}, ended {watchdog.Ended}"
-                      : $"the watchdog ends the process only when the stuck call outlives its closed connection: closed {closed}, waited {waited}, ended [{string.Join("; ", ended)}]");
+        check(early == 0 && closed == 1 && waited && passEnded && !worker.Owns && ended.Count == 0 && watchdog.LeftBehind == (abortable ? 0 : 1),
+            $"the watchdog {(abortable ? "closes a stuck commit's connection" : $"leaves a stuck commit behind when its abort {(abort == "" ? "does nothing" : abort)}")}, and the process lives on: closed {closed}, waited {waited}, pass ended {passEnded}, owns {worker.Owns}, left behind {watchdog.LeftBehind}, ended {ended.Count}");
+    }
+
+    // The database is silent, and p's commit is stuck on its way to it. The watchdog leaves the commit behind, so p lives on. Meanwhile q takes
+    // the partition over and does the work. When p's commit arrives after all, its epoch is old: it changes nothing, and p
+    // starts and commits nothing more until it has taken the partition again.
+    private static async Task LeftBehindCommitChangesNothing(Action<bool, string> check)
+    {
+        var (store, clock, advance) = World(1, out _);
+        var (reached, arrives) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var wire = new DelayedCommit(store);
+        var watchdog = new Watchdog(Lease, static _ => { }, clock);
+        var p = Owner(watchdog.Watch(wire), [0], clock);
+        await new DurableHost([p]).ActivateAsync(0);
+        await store.AddAsync(new Message("m", InstanceRef.In(0, "x"), "add", Json.Write(new Add("m")), Start: Counter.Spec));
+        await p.WokenAsync(null);
+        wire.HoldNext = async () => { reached.SetResult(); await arrives.Task; };
+        var pass = p.RunAsync().AsTask();
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        advance(20_000);
+        watchdog.Check();
+        advance(3_400);
+        watchdog.Check();
+        await pass.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var taken = await store.TakeAsync([0], "q", Lease);
+        var q = new Worker("q", [0], store, new WorkflowInstance([new Counter()]), new WorkerOptions { Monotonic = clock, Partitions = 1 });
+        await new DurableHost([q]).ActivateAsync(0);
+        for (var i = 0; i < 10 && !store.Instances.ContainsKey("0/x"); i++) { await q.WokenAsync(null); await q.RunAsync(); }
+        var (row, commits) = (store.Instances["0/x"], wire.CommitCalls);
+
+        for (var i = 0; i < 3; i++) { await p.WokenAsync(null); await p.RunAsync(); }
+        var silent = !p.Owns && wire.CommitCalls == commits;
+        arrives.SetResult();        // the store is in memory, so the commit runs here
+        check(taken.Taken.Count == 1 && watchdog.LeftBehind == 1 && silent && store.Instances["0/x"] == row,
+            $"a commit that was left behind changes nothing when it arrives after a takeover, and its owner commits nothing until it owns again: q took {taken.Taken.Count}, silent {silent}, unchanged {store.Instances["0/x"] == row}");
+    }
+
+    // A call that blocks the thread of its caller can't be left behind: nothing gives the thread back. Then, and only then, the process ends.
+    private static async Task WatchdogEndsAProcessWithABlockedCaller(Action<bool, string> check, bool yieldsFirst)
+    {
+        var now = 0L;
+        var ended = new List<string>();
+        var watchdog = new Watchdog(Lease, ended.Add, () => now);
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        // One thread at a time, as the scheduler of a node.
+        var node = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+        var caller = Task.Factory.StartNew(async () => await watchdog.RunAsync("commit", CancellationToken.None, async _ =>
+        {
+            if (yieldsFirst) await Task.Yield();
+            entered.Set();
+            resume.Wait(CancellationToken.None);
+        }), CancellationToken.None, TaskCreationOptions.None, node).Unwrap();
+        entered.Wait();
+        now = 20_000;
+        watchdog.Check();                   // twice the lease: closed
+        now = 23_400;
+        watchdog.Check();                   // a third of a lease later: left behind, but the caller can't go on
+        var waited = ended.Count == 0;
+        now = 83_400;
+        watchdog.Check();
+        var left = watchdog.LeftBehind;
+        resume.Set();
+        await Task.WhenAny(caller);
+        check(waited && ended.Count == 1 && ended[0].Contains("commit", StringComparison.Ordinal) && left == 0,
+            $"the watchdog ends a process whose caller is blocked inside a call{(yieldsFirst ? " that yielded first" : "")}: waited {waited}, ended [{string.Join("; ", ended)}]");
     }
 
     // A policy that throws did not end the process, so the next look asks it again. Once it returns, it is not asked a third time.
@@ -91,17 +159,26 @@ internal static class NodeLeaseChecks
     {
         var (now, asked) = (0L, 0);
         var watchdog = new Watchdog(Lease, _ => { if (++asked == 1) throw new InvalidOperationException("the policy failed"); }, () => now);
-        var reply = new TaskCompletionSource();
-        var call = watchdog.RunAsync("commit", CancellationToken.None, _ => new ValueTask(reply.Task)).AsTask();
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        var call = Task.Run(async () => await watchdog.RunAsync("commit", CancellationToken.None, _ =>
+        {
+            entered.Set();
+            resume.Wait();
+            return ValueTask.CompletedTask;
+        }));
+        entered.Wait();
         now = 20_000;
         watchdog.Check();                   // twice the lease: closed
-        now = 24_000;
+        now = 23_400;
+        watchdog.Check();                   // a third of a lease later: left behind, but the caller can't go on
+        now = 83_400;
         var failed = false;
-        try { watchdog.Check(); }           // a third of a lease after the close
+        try { watchdog.Check(); }
         catch (InvalidOperationException) { failed = watchdog.Ended == 0; }
         watchdog.Check();
         watchdog.Check();
-        reply.SetResult();
+        resume.Set();
         await call;
         check(failed && asked == 2 && watchdog.Ended == 1,
             $"the watchdog asks an end-process policy that threw once more, and not after it returned: failed {failed}, asked {asked}, ended {watchdog.Ended}");

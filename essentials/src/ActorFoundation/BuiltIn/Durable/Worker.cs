@@ -98,8 +98,6 @@ public sealed record WorkerOptions
 
     /// <summary>Called when a turn starts, with the worker's idea of database time. For tests.</summary>
     public Action<InstanceRef, IReadOnlyList<Message>, long>? OnTurn { get; init; }
-    /// <summary>The partitions whose journal a landed commit moved, or that a take or gain just took (<see cref="NodeProjection.Nudge"/>).</summary>
-    public Action<IReadOnlyCollection<int>>? OnJournal { get; init; }
     /// <summary>Original stored metadata when a newly polled delivery is held; for the simulation's history oracle.</summary>
     public Action<Stored>? OnObservedDelivery { get; init; }
     /// <summary>A job dispatch or result observed an expired local window; for deterministic witnesses.</summary>
@@ -112,7 +110,7 @@ public sealed record WorkerOptions
     /// <summary>Told after a landed commit which partitions got messages this Worker does not track. It is a best-effort
     /// hint to their owners, runs inline and must not block.</summary>
     internal Action<IEnumerable<int>>? WakeInboxes { get; init; }
-    /// <summary>A store error a drain round retried (transient, unknown or an expired commit window), for the host to
+    /// <summary>A store error a drain round retried (transient, unknown or a missed Park deadline), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
     /// <summary>Told after each pass how long it took and how many stored starts it began. It runs inline and must not block.</summary>
@@ -912,7 +910,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             }
             if (installed)
             {
-                _options.OnJournal?.Invoke([partition]);
                 if (!LeaseUsable()) continue;       // an answer delayed past the safe deadline cannot authorize work, as in GainAsync
                 any = true;
             }
@@ -923,6 +920,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         return any;
     }
 
+    /// <summary>Whether this owner may still start work. Past the safe deadline it stands down here, so a caller may call it for that alone.</summary>
     private bool LeaseUsable()
     {
         if (!Owns) return false;
@@ -1030,7 +1028,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (lease is { Taken.Count: > 0 } && !Install(lease, started)) lease = null;
             _taking = false;        // after the install: ClaimedPartitions never sees neither
         }
-        if (lease is { Taken.Count: > 0 }) Installed(lease);
+        if (lease is { Taken.Count: > 0 }) LeaseUsable();
     }
 
     // A heartbeat may have renewed the node while another owner took these rows. Each take's reply has its own deadline.
@@ -1104,7 +1102,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _woken = true;      // memory went with the reset: the next pass reads the inbox at the new epochs
             }
         }
-        if (!stoodDown && taken.Count > 0) Installed(new(taken, now));
+        if (!stoodDown && taken.Count > 0) LeaseUsable();
         try
         {
             if (given.Count == 1) await _store.ReleaseAsync(given[0].Partition, given[0].Epoch, cancellationToken);
@@ -1147,14 +1145,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             foreach (var taken in lease.Taken) PublishQualifiedResultOwner(taken.Partition, taken.Epoch);
             return true;
         }
-    }
-
-    // After an install, outside _turnSync: the journal nudge (a take may find a journal not projected yet) and the guard check
-    // (an answer delayed past the safe deadline cannot authorize work).
-    private void Installed(OwnedLease lease)
-    {
-        _options.OnJournal?.Invoke([.. lease.Taken.Select(t => t.Partition)]);
-        LeaseUsable();
     }
 
     /// <summary>Stand down: drop what is in memory and give the partition up. Whoever takes it next finds no death.</summary>
@@ -1331,7 +1321,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _givenUp.ExceptWith(fresh);
                 (_taking, _gaining) = (false, []);
             }
-            if (installed.Count > 0) Installed(new(installed, lease!.Now));
+            if (installed.Count > 0) LeaseUsable();
             try
             {
                 if (returning.Count == 1) await _store.ReleaseAsync(returning[0].Partition, returning[0].Epoch, cancellationToken);
@@ -2678,7 +2668,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// gets the pass too, and one that took partitions back after a reset keeps getting it. False when this Worker lost a
     /// fence it held at the start (<paramref name="ownedAtStart"/>, <paramref name="generation"/>) or holds one that is no
     /// longer usable. A store failure that may succeed when tried again (transient, unknown such as a broken connection or a
-    /// timeout, or an expired commit window) is recorded and retried at the next round, as a pass retries it, and counts
+    /// timeout, or a missed Park deadline) is recorded and retried at the next round, as a pass retries it, and counts
     /// no pass. A definite store failure, a format error included, and any other error fault the drain.
     /// </summary>
     internal async Task<bool> KeepDrainLiveAsync(long generation, bool ownedAtStart, CancellationToken cancellationToken)
@@ -3505,9 +3495,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (trial is [var ticket] && ticket.Message.FoundationPublish is not null)
                 batch = batch with { PublicationReservation = new(ticket.Message.InboxKey, ticket.Seq, ticket.Attempts) };
         }
-        foreach (var unit in units)
-            if (unit.Window is { } window)
-                batch = batch with { Window = batch.Window?.Intersect(window) ?? window };
         if (_options.OnPreparedCheckpoint is { } prepared)
             for (var i = 0; i < units.Count; i++)
             {
@@ -3519,15 +3506,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             }
         if (_lifecycle is not null)
             for (var i = 0; i < units.Count; i++) _lifecycle.Prepare(batch.Turns[i], units[i]);
-        if (batch.Window is not null && !_store.SupportsCommitWindow)
-        {
-            Reset();
-            throw new NotSupportedException("This store cannot commit decisions conditional on database time.");
-        }
         while (true)
         {
             if (!LeaseUsable()) return Outcome.Lost;
-            List<int> journaled = [];
             Committed result;
             try
             {
@@ -3593,8 +3574,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             }
             catch (Exception)
             {
-                // Unknown outcome: the commit may have landed, so its journal may have moved. A spurious round costs two reads.
-                if (batch.Fenced.Where(f => batch.PositionsIn(f.Partition) > 0).Select(f => f.Partition).ToList() is { Count: > 0 } doubt) _options.OnJournal?.Invoke(doubt);
                 await FailAsync(units, generation, cancellationToken);     // unknown outcome
                 return Outcome.Lost;
             }
@@ -3612,13 +3591,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 foreach (var fence in batch.Fenced)
                 {
                     var moved = _held[fence.Partition];
-                    if (batch.PositionsIn(fence.Partition) > 0) journaled.Add(fence.Partition);
                     moved.Position += batch.PositionsIn(fence.Partition);
                 }
                 Observe(result.Now);
                 _backlog?.Landed(batch, _options.Monotonic());
             }
-            if (journaled.Count > 0) _options.OnJournal?.Invoke(journaled);
             if (result.InboxWrites.Count > 0) _options.WakeInboxes?.Invoke(result.InboxWrites);
             if (!LeaseUsable()) return Outcome.Lost; // a late acknowledgement cannot revive the old local deadline
             if (clearedJobs is not null)
@@ -3907,7 +3884,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     /// <summary>Decision 4: an instance kept in memory ended there, and its turn leaves nothing that is a row.</summary>
     private bool EndsInMemory(TurnOutcome unit) =>
-        unit.Slot is { Unwritten: true } && unit.Window is null && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
+        unit.Slot is { Unwritten: true } && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
         && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(InMemoryOnly);
 
     private void ForgetInMemory(string instance)

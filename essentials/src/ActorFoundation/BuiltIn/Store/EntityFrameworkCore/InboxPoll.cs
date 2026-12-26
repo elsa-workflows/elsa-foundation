@@ -18,11 +18,9 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
     /// The messages in <paramref name="partitions"/> that their owner has not read yet, in the order in which they arrived. No message is
     /// left out while a later one of the same workflow is read.
     /// </summary>
-    /// <param name="workflows">The only workflows to read for, or null for all of them.</param>
-    internal Task<List<PolledMessage>> ReadAsync(int[] partitions, string[]? workflows, CancellationToken token)
+    internal Task<List<PolledMessage>> ReadAsync(int[] partitions, CancellationToken token)
     {
-        var offered = workflows is null ? Offered : Offered.Where(row => workflows.Contains(row.Target));
-        var page = snapshot.Dialect.CanLimitPerRow ? PageOfTargets(offered, partitions) : Page(offered, partitions);
+        var page = snapshot.Dialect.CanLimitPerRow ? PageOfTargets(Offered, partitions) : Page(Offered, partitions);
         return (
             from read in page
             from birth in snapshot.Engine.Set<RootBirthEntity>().Where(birth => birth.Actor == read.Target).DefaultIfEmpty()

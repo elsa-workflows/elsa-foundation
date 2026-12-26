@@ -127,7 +127,7 @@ internal abstract class CommitDialect
     /// (Id, Epoch, Position) is what the owner believes. The result says how many rows matched (must be k) and the time.
     /// <paramref name="ignoreCount"/> is the FenceIgnoresCount mutation: a dialect whose server checks the count skips that check too.
     /// </summary>
-    public abstract void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false);
+    public abstract void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false);
 
     /// <summary>A statement that must affect exactly <paramref name="count"/> rows, else the commit did not land.</summary>
     public abstract void Checked(OwnedCommand c, string dml, int count);
@@ -329,11 +329,6 @@ internal abstract class CommitDialect
         ? c.P<MessageEntity>("Seen", epochs[0].Value)
         : $"(SELECT e.\"vSeen\" FROM {Set(c, "e", [new("Partition", c.Column<MessageEntity>("Partition")), new("Seen", c.Column<MessageEntity>("Seen"))], [.. epochs.Select(e => new object?[] { e.Key, e.Value })])} WHERE e.\"vPartition\" = t.\"Partition\")";
 
-    /// <summary>The commit window's columns, as parameters.</summary>
-    protected static string Window(OwnedCommand c, CommitWindow? window) => window is { } w
-        ? $", \"WindowStart\" = {c.P<PartitionEntity>("WindowStart", w.FromInclusive)}, \"WindowEnd\" = {c.P<PartitionEntity>("WindowEnd", w.UntilExclusive)}"
-        : "";
-
     protected static string Assignments(IReadOnlyList<(string Column, string Value)> set, string qualifier = "") =>
         string.Join(", ", set.Select(a => $"{qualifier}\"{a.Column}\" = {a.Value}"));
 }
@@ -348,21 +343,20 @@ internal abstract class ReturningDialect(string now, string @true, string @false
     public override string True => @true;
     public override string False => @false;
 
-    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
+    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
     {
         if (rows.Count == 1)
         {
             var r = rows[0];
-            var set = $"{Position(c, r.NewPosition)}{Window(c, window)}" + (r.Backlog is { } backlog ? $", \"Backlog\" = {Backlog(c, backlog)}" : "");
+            var set = Position(c, r.NewPosition) + (r.Backlog is { } backlog ? $", \"Backlog\" = {Backlog(c, backlog)}" : "");
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
             c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {set} WHERE "Id" = {Id(c, r.Id)} AND ({held}) RETURNING {Now} AS "Value" """, Expect.Fence, 1);
             return;
         }
         // k rows: locked in ascending Id order first, then one UPDATE.
         LockRows(c, rows);
-        var columns = Window(c, window);
         var backlogColumns = rows.Any(row => row.Backlog.HasValue);
-        if (backlogColumns) columns += """, "Backlog" = COALESCE(f."vBacklog", "elsa_engine_partition"."Backlog")""";
+        var columns = backlogColumns ? """, "Backlog" = COALESCE(f."vBacklog", "elsa_engine_partition"."Backlog")""" : "";
         var matched = unfenced ? "1 = 1" : """ "elsa_engine_partition"."Epoch" = f."vEpoch" AND "elsa_engine_partition"."Position" = f."vPos" """;
         c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = f."vNp"{columns} FROM {FenceSet(c, "f", rows, backlogColumns)} WHERE "elsa_engine_partition"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
     }
@@ -529,9 +523,8 @@ internal sealed class SqlServerCommitDialect : CommitDialect
             """);
     }
 
-    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
+    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
     {
-        if (window is not null) throw new NotSupportedException("Commit windows are PostgreSQL's.");
         string matched;
         if (rows.Count == 1)
         {
