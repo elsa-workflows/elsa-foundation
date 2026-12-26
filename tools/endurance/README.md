@@ -20,10 +20,11 @@ of [`EnduranceSettings`](EnduranceSettings.cs), which says what it does and what
 |---|---|
 | `--duration 3.00:00:00` | Three days. The report is replaced every minute, so you can follow a long run. |
 | `--rate 2` | Orders a second. Everything runs on one machine, so four cores carry about two with faults, and five without. A machine that can't keep up reports slow orders, which then say nothing about Elsa. |
-| `--faults none` | Load only. Such a run may not repeat a single effect. |
+| `--faults none` | Load only. Such a run may not repeat a single effect, unless it also upgrades the hosts. |
 | `--faults "postgres hangs"` | One kind of fault, as the event log names it. Use it to find the cause of a finding. |
 | `--seed 42` | The same faults, on the same machines, in the same order. The moment they hit still differs a little. |
 | `--sharedDatabase true` | The engine uses the same database as the rest of Elsa, and then starts runs in another way. Test both. |
+| `--upgradeTo <image>` | A rolling upgrade under load. Around the middle of the run the hosts get this image one by one, ten minutes apart, so faults also hit a cluster of two releases. The report counts the upgraded hosts among the faults. Three hosts need a run of at least an hour. |
 | `--retention 00:15:00` | How long finished runs stay. Growth is only judged in a run of at least four times this. |
 
 Ctrl+C ends the load early, and the run is still judged. Before the load has started there is nothing to judge. A second Ctrl+C ends it at once.
@@ -53,8 +54,9 @@ exactly once. Elsa promises this instead:
 | A waiting run can be cancelled, and no later step runs once Elsa has confirmed it. | The cancellation has to be confirmed before a wait of three minutes is over. The order stays open until after the moment at which the next step would have run. |
 | Nothing stays behind. | At the end the tables of the engine hold no run, overdue message, wait or job of an ended run that is still there a minute later. What stays is named. |
 | A host that was down or cut off takes part again, and no host ends by itself, also when PostgreSQL is silent for a minute. | A restarted host is ready within five minutes. Every ten minutes everything is repaired, and within two minutes every host must own a share of the work. A host that can't reach PostgreSQL while it starts may end, and is started again. |
+| A newer release can replace a host while the others still run the older one. | With `--upgradeTo`, all promises on this list hold for the mixed cluster too. |
 | A host that disappears does not hold up the others. | The connections of a host without power stay open in PostgreSQL. The orders of the other hosts must still finish in time. |
-| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Two tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. |
+| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Two tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. A run with an upgrade judges the tables only, because no host lives through it. |
 
 "Accepted" means a 2xx answer. A finding of the kind "test failed" is about the test itself: the run proves nothing, but Elsa may be
 fine. The reasons behind these promises are in
@@ -70,7 +72,7 @@ Each machine has faults of its own, so several things can be broken at the same 
 | Every host but the first | Killed, frozen for up to 40 seconds, stopped and started like a deployment, or without power: gone, and PostgreSQL is never told |
 | PostgreSQL | All sessions ended, restarted, killed, or frozen for up to a minute |
 
-The first host never goes down. That keeps the cluster reachable, and a leak only shows in a process that lives long.
+No fault takes the first host down. That keeps the cluster reachable, and a leak only shows in a process that lives long.
 
 ## Find your way
 

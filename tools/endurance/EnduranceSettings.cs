@@ -9,6 +9,12 @@ internal sealed record EnduranceSettings
     /// <summary>The Essentials image to test, such as <c>elsaworkflows/elsa-essentials-host:4.0.0</c>.</summary>
     public required string Image { get; init; }
 
+    /// <summary>
+    /// A newer image, for a rolling upgrade under load. Around the middle of the run the hosts get it one by one, ten minutes apart, so
+    /// that faults also hit a cluster of both releases.
+    /// </summary>
+    public string? UpgradeTo { get; init; }
+
     /// <summary>The folder for the report, the measurements and the logs of the hosts. It must be new or empty.</summary>
     public string Output { get; init; } = "endurance-output";
 

@@ -18,15 +18,18 @@ internal sealed class FaultInjector
     private readonly ElsaCluster _cluster;
     private readonly PostgresServer _postgres;
     private readonly EngineDatabase _database;
+    private readonly EnduranceSettings _settings;
     private readonly RunLog _log;
     private readonly Findings _findings;
     private readonly Machine[] _machines;
     private readonly ConcurrentDictionary<string, int> _counts = new();
 
-    /// <exception cref="ArgumentException">The settings name a fault that doesn't exist.</exception>
+    /// <exception cref="ArgumentException">The settings name a fault that doesn't exist, or the run is too short for an upgrade.</exception>
     public FaultInjector(ElsaCluster cluster, PostgresServer postgres, EngineDatabase database, EnduranceSettings settings, RunLog log, Findings findings)
     {
-        (_cluster, _postgres, _database, _log, _findings) = (cluster, postgres, database, log, findings);
+        (_cluster, _postgres, _database, _settings, _log, _findings) = (cluster, postgres, database, settings, log, findings);
+        if (settings.UpgradeTo is not null && settings.Duration < Round * cluster.Hosts.Count * 2)
+            throw new ArgumentException($"An upgrade of {cluster.Hosts.Count} hosts needs a run of at least {Round * cluster.Hosts.Count * 2}.");
         Machine[] machines =
         [
             .. cluster.Hosts.Select((host, index) => new Machine(host.Name, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(90), HostFaults(host, index), abort => ReviveAsync(host, abort))),
@@ -54,13 +57,32 @@ internal sealed class FaultInjector
     /// <param name="abort">Ends the repairs too.</param>
     public async Task RunAsync(CancellationToken stop, CancellationToken abort)
     {
+        var started = Stopwatch.StartNew();
+        var outdated = new Queue<ElsaHost>(_settings.UpgradeTo is null ? [] : _cluster.Hosts);
         while (!stop.IsCancellationRequested)
         {
+            // One round before the half, so that the last hosts of a short run get their turn too. A host that is down holds up the next upgrade.
+            if (started.Elapsed >= _settings.Duration / 2 - Round && _cluster.Hosts.All(host => host.IsRunning) && outdated.TryDequeue(out var next)) await UpgradeAsync(next, abort);
+
             using var round = CancellationTokenSource.CreateLinkedTokenSource(stop);
             round.CancelAfter(Round);
             await Task.WhenAll(_machines.Select(machine => BreakAsync(machine, round.Token, abort)));
             await CheckHostsAsync(abort);
         }
+
+        if (outdated.Count > 0) _findings.Add(Findings.TestFailed, "upgrade", $"The run ended before {string.Join(", ", outdated.Select(host => host.Name))} got the new image.");
+    }
+
+    private async Task UpgradeAsync(ElsaHost host, CancellationToken abort)
+    {
+        _log.Write($"UPGRADE {host.Name} to {_settings.UpgradeTo}");
+        await TryAsync($"{host.Name} upgrade", async () =>
+        {
+            await host.UpgradeAsync(_settings.UpgradeTo!, abort);
+            _log.Write($"      {host.Name} upgraded");
+            _counts[$"{host.Name} upgraded"] = 1;
+        }, abort);
+        await CheckHostsAsync(abort);
     }
 
     /// <summary>Checks, while nothing is broken, that every host runs and gets a share of the work.</summary>
@@ -99,7 +121,7 @@ internal sealed class FaultInjector
             })
         ];
 
-        // The first host never goes down: that keeps the cluster reachable, and one process has to live for the whole run to see a leak.
+        // No fault takes the first host down: that keeps the cluster reachable, and one process has to live for the whole run to see a leak.
         if (index == 0) return network;
         return
         [
