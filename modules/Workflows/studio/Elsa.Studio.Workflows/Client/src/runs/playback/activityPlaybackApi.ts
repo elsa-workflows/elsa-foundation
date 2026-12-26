@@ -8,7 +8,7 @@ export class ActivityPlaybackIdentityError extends Error {
   constructor() { super("The recorded activity sequence could not be verified. Refresh playback to recover."); }
 }
 export interface PlaybackCoverage {
-  state: "partial" | "unsupported"; limitation?: string | null; lastSequence: string; purgedThroughSequence: string;
+  lastSequence: string; purgedThroughSequence: string;
 }
 export interface PlaybackOccurrence {
   position: string; workflowExecutionId: string; activityExecutionId: string; historyEventId: string; sequence: string;
@@ -17,7 +17,7 @@ export interface PlaybackOccurrence {
   previousActivityExecutionId: string | null; nextActivityExecutionId: string | null;
 }
 export interface PlaybackPage {
-  state: "partial" | "unavailable" | "range-invalidated" | "target-unavailable";
+  state: "complete" | "partial" | "unavailable" | "range-invalidated" | "target-unavailable";
   reason: string | null; coverage: PlaybackCoverage; upperSequence: string; retainedAfterSequence: string;
   totalCount: string | null; selectedPosition: string | null; items: PlaybackOccurrence[];
   sequenceToken: string | null; hasNewerHistory: boolean; readAt: string;
@@ -38,7 +38,7 @@ export function playbackOrdinal(value: unknown): bigint {
   return result;
 }
 export function playbackWindow(page: PlaybackPage): PlaybackWindow | null {
-  return page.state === "partial" && page.sequenceToken
+  return page.sequenceToken
     ? { sequenceToken: page.sequenceToken, upperSequence: page.upperSequence, retainedAfterSequence: page.retainedAfterSequence, totalCount: page.totalCount }
     : null;
 }
@@ -60,19 +60,18 @@ const observationKinds = new Set(["ActivityStarted", "ActivityCompleted", "Activ
 function validatePage(value: unknown, run: string, request: PlaybackRequest): PlaybackPage {
   const invalid = () => { throw new ActivityPlaybackIdentityError(); };
   if (!record(value) || !record(value.coverage) || !Array.isArray(value.items) || value.items.length > pageSize
-    || !["partial", "unavailable", "range-invalidated", "target-unavailable"].includes(String(value.state))
+    || !["complete", "partial", "unavailable", "range-invalidated", "target-unavailable"].includes(String(value.state))
     || !optionalIdentity(value.reason) || typeof value.hasNewerHistory !== "boolean" || !instant(value.readAt)) invalid();
   const page = value as unknown as PlaybackPage;
   const upper = playbackOrdinal(page.upperSequence), retained = playbackOrdinal(page.retainedAfterSequence);
   for (const field of ["lastSequence", "purgedThroughSequence"] as const) playbackOrdinal(page.coverage[field]);
-  if (page.coverage.state !== "partial" && page.coverage.state !== "unsupported") invalid();
   if (page.totalCount !== null) playbackOrdinal(page.totalCount);
   if (page.selectedPosition !== null) playbackOrdinal(page.selectedPosition);
-  if (page.state !== "partial") {
+  if (page.state !== "complete" && page.state !== "partial") {
     if (page.items.length || page.sequenceToken !== null || page.selectedPosition !== null || page.totalCount !== null) invalid();
     return page;
   }
-  if (!identity(page.sequenceToken) || retained > upper || page.coverage.state !== "partial"
+  if (!identity(page.sequenceToken) || retained > upper || (page.state === "complete") !== (retained === 0n)
     || playbackOrdinal(page.coverage.lastSequence) < upper || page.coverage.purgedThroughSequence !== page.retainedAfterSequence
     || page.hasNewerHistory !== (playbackOrdinal(page.coverage.lastSequence) > upper)) invalid();
   if (request.window && (page.sequenceToken !== request.window.sequenceToken || page.upperSequence !== request.window.upperSequence

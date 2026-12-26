@@ -21,8 +21,7 @@ export function initialPlaybackState(key: string): ActivityPlaybackState {
 export function playbackBoundaryReason(reason?: string | null) {
   const reasons: Record<string, string> = {
     "retained-range-changed": "The retained activity range changed. Refresh playback while paused to choose a new range.",
-    "retained-prefix-purged": "Earlier history was purged. Playback covers only this retained segment.",
-    "capture-not-from-start": "Recording did not begin with this run. Playback covers the available segment only.",
+    "retained-prefix-purged": "The first part of this run was removed, so playback starts at a later step.",
     "occurrence-recording-unavailable": "Activity occurrence recording is unavailable for this run.",
     "occurrence-observation-unknown": "This recording uses an unsupported occurrence order. Playback is unavailable.",
     "occurrence-facet-unsupported": "This backend does not support recorded activity playback.",

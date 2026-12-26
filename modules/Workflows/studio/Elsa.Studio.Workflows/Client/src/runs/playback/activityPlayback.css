@@ -1,101 +1,132 @@
 .wf-activity-playback {
+  container: wf-playback / inline-size;
   flex: 0 0 auto;
   min-width: 0;
-  padding: 12px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--studio-border);
   background: var(--studio-surface);
   color: var(--studio-text);
   font-family: var(--studio-font-ui);
 }
 
-.wf-playback-heading,
-.wf-playback-transport {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.wf-playback-heading {
+/* The position has a fixed width, so that the slider keeps its size when a step has a longer name. */
+.wf-playback-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  margin-bottom: 10px;
-}
-
-.wf-playback-heading > span,
-.wf-playback-note {
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-}
-
-.wf-playback-state {
-  grid-column: 1 / -1;
-  min-height: 1.4em;
-  margin-inline-start: 0;
-}
-
-.wf-playback-transport > .studio-field {
-  min-width: 120px;
-  max-width: 100%;
-}
-
-.wf-playback-transport button {
-  display: inline-flex;
+  grid-template-columns: auto minmax(80px, 1fr) minmax(0, 20rem) auto auto;
+  grid-template-areas: "transport scrubber position notices options";
   align-items: center;
+  gap: 8px 16px;
+}
+
+.wf-playback-transport,
+.wf-playback-notices {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-playback-transport {
+  grid-area: transport;
+}
+
+.wf-playback-notices {
+  flex-wrap: wrap;
+  grid-area: notices;
+}
+
+.wf-playback-notices > span {
+  display: inline-flex;
+}
+
+.wf-playback-notices:empty {
+  display: none;
+}
+
+.wf-playback-options-trigger {
+  grid-area: options;
+}
+
+.wf-playback-play {
+  display: inline-flex;
+  min-width: 84px;
+  align-items: center;
+  justify-content: center;
   gap: 5px;
+}
+
+.wf-playback-bar .studio-icon-button {
+  width: var(--studio-control-height);
+  height: var(--studio-control-height);
+}
+
+.wf-playback-scrubber {
+  grid-area: scrubber;
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--studio-selection-mark);
+}
+
+.wf-playback-scrubber:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 3px;
 }
 
 .wf-playback-position {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 10px;
-  font-size: var(--studio-label-size);
-}
-
-.wf-playback-position span {
-  color: var(--studio-text-muted);
-}
-
-.wf-playback-observation {
+  grid-area: position;
   min-width: 0;
-  min-height: 1.4em;
-  max-width: 100%;
+  gap: 0.35em;
   overflow: hidden;
-  line-height: 1.4;
-  text-overflow: ellipsis;
+  font-size: var(--studio-label-size);
   white-space: nowrap;
 }
 
-.wf-playback-scrubber {
-  display: grid;
-  grid-template-columns: auto minmax(80px, 1fr);
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  font-size: var(--studio-label-size);
-}
-
-.wf-playback-scrubber input {
+.wf-playback-name {
   min-width: 0;
-  width: 100%;
-  accent-color: var(--studio-selection-mark);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.wf-playback-scrubber input:focus-visible {
-  outline: 2px solid var(--studio-focus);
-  outline-offset: 3px;
+.wf-playback-pending,
+.wf-playback-note {
+  color: var(--studio-text-muted);
+}
+
+/* Most steps arrive at once, and a text that flashes at every click draws the eye. */
+.wf-playback-pending {
+  animation: wf-playback-pending 0s 300ms both;
+}
+
+@keyframes wf-playback-pending {
+  from { visibility: hidden; }
 }
 
 .wf-playback-note,
 .wf-playback-error {
   margin: 8px 0 0;
+  font-size: var(--studio-label-size);
+  overflow-wrap: anywhere;
 }
 
-.wf-activity-playback p,
-.wf-playback-position {
-  overflow-wrap: anywhere;
+@container wf-playback (max-width: 760px) {
+  .wf-playback-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "transport position options"
+      "scrubber scrubber scrubber"
+      "notices notices notices";
+  }
+}
+
+@container wf-playback (max-width: 480px) {
+  .wf-playback-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "transport options"
+      "position position"
+      "scrubber scrubber"
+      "notices notices";
+  }
 }
 
 .wf-playback-selected-observation {
@@ -108,23 +139,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: start;
-}
-
-@media (max-width: 600px) {
-  .wf-activity-playback {
-    padding: 12px;
-  }
-
-  .wf-playback-scrubber {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-}
-
-.wf-playback-options-trigger {
-  min-width: var(--studio-control-height);
-  padding-inline: 0;
-  justify-content: center;
 }
 
 .wf-playback-options-trigger[aria-expanded="true"] {
@@ -286,15 +300,6 @@
   min-width: 0;
 }
 
-.wf-playback-details-warning {
-  margin: 0;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--studio-border);
-  background: var(--studio-surface-muted);
-  color: var(--studio-warning-fg);
-  line-height: 1.4;
-}
-
 .wf-playback-facts {
   display: grid;
   margin: 0;
@@ -394,41 +399,4 @@
   background: var(--studio-surface-muted);
   color: var(--studio-text-muted);
   line-height: 1.4;
-}
-
-@media (min-width: 1000px) {
-  .wf-activity-playback {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 8px 16px;
-    align-items: center;
-  }
-
-  .wf-playback-heading {
-    grid-column: 1;
-    grid-row: 1;
-    margin-bottom: 0;
-  }
-
-  .wf-playback-position {
-    grid-column: 2;
-    grid-row: 1;
-    margin-top: 0;
-  }
-
-  .wf-playback-transport {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .wf-playback-scrubber {
-    grid-column: 2;
-    grid-row: 2;
-    margin-top: 0;
-  }
-
-  .wf-activity-playback > p {
-    grid-column: 1 / -1;
-    margin-top: 0;
-  }
 }

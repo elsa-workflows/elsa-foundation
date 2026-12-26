@@ -77,6 +77,6 @@ export async function activityPlaybackJourney(page: Page, info: TestInfo, captur
   // The selected step shows the execution that recorded it.
   const details = page.locator(".wf-activity-execution-details");
   if (await details.getAttribute("open") === null) await details.locator(":scope > summary").press("Enter");
-  await expect(details.getByText(items.at(-1)!.activityExecutionId, { exact: true }).first()).toBeVisible();
+  await expect(details.getByLabel(`Activity Execution ID: ${items.at(-1)!.activityExecutionId}`, { exact: true })).toBeVisible();
   await capture(page, info, "playback-owner");
 }
