@@ -295,6 +295,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
         if (listed.Contains(Locking))
             overrides[$"{featuresPath}:{Locking}:LocksFolderPath"] = Path.Combine(folders.Root, "locks");
         // The engine keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
+        // The loop above also gave it the run's connection, and an engine takes a server or a file, not both.
         if (listed.Contains(EngineHosting))
         {
             overrides[$"{featuresPath}:{EngineHosting}:ConnectionString"] = "";
