@@ -20,8 +20,11 @@ public static partial class JsonHashInput
     /// <summary>Serializes with the declared contract type, then hashes the canonical value.</summary>
     public static string Hash(object? value, Type type) => Hash(JsonSerializer.SerializeToElement(value, type, options: OperationOptions()));
 
-    /// <summary>The hash of one contract type for code that hashes it often. The caller keeps the result, usually in a static field.</summary>
-    public static JsonHashContract<T> For<T>() => new(OperationOptions());
+    /// <summary>
+    /// Creates a reusable hash for one contract type. Each call builds new metadata and nothing is kept here, so the caller keeps
+    /// the result, usually in a static field. <see cref="JsonHashContract{T}"/> says which types may use one.
+    /// </summary>
+    public static JsonHashContract<T> CreateContract<T>() => new(OperationOptions());
 
     /// <summary>Parses a JSON document and hashes its canonical value, never its whitespace or escape spelling.</summary>
     public static string HashJson(string json)
@@ -61,9 +64,9 @@ public static partial class JsonHashInput
     /// <summary>Authenticates an explicit binary frame whose JSON components have already been canonicalized.</summary>
     public static byte[] HashKeyedFramed(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> key) => HMACSHA256.HashData(key, frame);
 
-    // The settings contract is singular and frozen. Metadata belongs to the caller, for one operation or for as long as
-    // it keeps a JsonHashContract, so an arbitrary collectible contract (also nested in a BCL generic/object slot)
-    // cannot be pinned by Core's static options.
+    // The settings are singular and frozen. Metadata belongs to the caller, for one operation or for as long as it keeps
+    // a JsonHashContract, so a collectible type (also nested in a BCL generic/object slot) cannot be pinned by Core's
+    // static options.
     private static JsonSerializerOptions OperationOptions()
     {
         var options = new JsonSerializerOptions(Options) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };

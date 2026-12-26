@@ -163,4 +163,4 @@ Elsa.Serialization.Core.JsonShapeIgnoreAttribute
 Elsa.Serialization.Core.JsonShapeIgnoreAttribute.JsonShapeIgnoreAttribute() -> void
 Elsa.Serialization.Core.JsonHashContract<T>
 Elsa.Serialization.Core.JsonHashContract<T>.Hash(T value) -> string!
-static Elsa.Serialization.Core.JsonHashInput.For<T>() -> Elsa.Serialization.Core.JsonHashContract<T>!
+static Elsa.Serialization.Core.JsonHashInput.CreateContract<T>() -> Elsa.Serialization.Core.JsonHashContract<T>!

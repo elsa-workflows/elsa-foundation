@@ -8,7 +8,7 @@ internal static class KernelSourceStamp
 {
     // Every start hashes its source, and its commit hashes the stored source again.
     private static readonly JsonHashContract<WorkflowExecutableSourceReference> SourceHash =
-        JsonHashInput.For<WorkflowExecutableSourceReference>();
+        JsonHashInput.CreateContract<WorkflowExecutableSourceReference>();
 
     internal static WorkflowPublishedStart Published(WorkflowExecutableSourceReference source, KernelServedSlot served, string? subjectId) =>
         new(source.SourceReferenceId, source.SourceKind, source.SourceId, source.SourceVersion, source.DefinitionVersionId, source.ArtifactVersion,

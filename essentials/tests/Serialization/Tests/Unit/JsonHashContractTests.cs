@@ -13,7 +13,7 @@ public sealed class JsonHashContractTests
     [Fact]
     public void A_contract_gives_the_hash_of_the_hash_input()
     {
-        var contract = JsonHashInput.For<Order>();
+        var contract = JsonHashInput.CreateContract<Order>();
         var order = new Order("A-1", OrderState.Paid, 12.50m, [new("pen", 2)], Note: null);
         var noted = order with { Note = "caf\u00e9" };
 
@@ -40,10 +40,15 @@ public sealed class JsonHashContractTests
         var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("UnloadableHashContract"), AssemblyBuilderAccess.RunAndCollect);
         var builder = assembly.DefineDynamicModule("contract").DefineType("UnloadableOrder", TypeAttributes.Public | TypeAttributes.Class);
         builder.DefineDefaultConstructor(MethodAttributes.Public);
+        var getter = builder.DefineMethod("get_Name", MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig, typeof(string), Type.EmptyTypes);
+        var body = getter.GetILGenerator();
+        body.Emit(OpCodes.Ldstr, "Ada");
+        body.Emit(OpCodes.Ret);
+        builder.DefineProperty("Name", PropertyAttributes.None, typeof(string), null).SetGetMethod(getter);
         var type = builder.CreateType();
-        var contract = typeof(JsonHashInput).GetMethod(nameof(JsonHashInput.For))!.MakeGenericMethod(type).Invoke(null, null)!;
+        var contract = typeof(JsonHashInput).GetMethod(nameof(JsonHashInput.CreateContract))!.MakeGenericMethod(type).Invoke(null, null)!;
         var hash = contract.GetType().GetMethod(nameof(JsonHashContract<object>.Hash))!.Invoke(contract, [Activator.CreateInstance(type)]);
-        Assert.Equal(JsonHashInput.HashJson("{}"), hash);
+        Assert.Equal(JsonHashInput.HashJson("""{"name":"Ada"}"""), hash);
         return new WeakReference(type);
     }
 
