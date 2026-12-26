@@ -11,6 +11,7 @@ internal sealed class DatabaseLink : IDisposable
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly int _databasePort;
     private volatile bool _cut;
+    private volatile bool _disposed;
     private volatile TaskCompletionSource _flowing = Completed();
 
     public DatabaseLink(int databasePort)
@@ -40,6 +41,7 @@ internal sealed class DatabaseLink : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _listener.Dispose();
         Cut();
         _flowing.TrySetResult();
@@ -47,11 +49,11 @@ internal sealed class DatabaseLink : IDisposable
 
     private async Task AcceptAsync()
     {
-        try
+        while (!_disposed)
         {
-            while (true) _ = ServeAsync(await _listener.AcceptSocketAsync());
+            try { _ = ServeAsync(await _listener.AcceptSocketAsync()); }
+            catch (Exception failed) when (failed is SocketException or ObjectDisposedException) { await Task.Delay(TimeSpan.FromMilliseconds(100)); }
         }
-        catch (Exception stopped) when (stopped is SocketException or ObjectDisposedException) { }
     }
 
     private async Task ServeAsync(Socket host)

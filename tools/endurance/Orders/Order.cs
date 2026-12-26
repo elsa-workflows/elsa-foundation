@@ -16,8 +16,8 @@ internal sealed class Order(string id, int number, Scenario scenario)
     /// <summary>What the cluster answered to the start, or null as long as the scenario is still asking.</summary>
     public Answer? Start { get; set; }
 
-    /// <summary>When the cluster confirmed that it cancelled the run.</summary>
-    public DateTimeOffset? CancelledAt { get; set; }
+    /// <summary>Whether the cluster confirmed that it cancelled the run.</summary>
+    public bool IsCancelled { get; set; }
 
     public IReadOnlyList<Effect> Effects
     {
@@ -35,6 +35,7 @@ internal sealed class Order(string id, int number, Scenario scenario)
             if (_effects.Find(effect => effect.Key == key) is { } known)
             {
                 known.Deliveries++;
+                known.LastSeen = DateTimeOffset.UtcNow;
                 known.ContentChanged |= known.Content != content || known.Step != step;
                 return known;
             }

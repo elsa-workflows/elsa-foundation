@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Npgsql;
 
 namespace Elsa.Endurance.Cluster;
@@ -6,6 +7,7 @@ namespace Elsa.Endurance.Cluster;
 internal sealed class PostgresServer : IAsyncDisposable
 {
     private const string Password = "endurance";
+    private const string Checks = "endurance-checks";
 
     private readonly string _container;
     private readonly string _engineDatabase;
@@ -17,11 +19,15 @@ internal sealed class PostgresServer : IAsyncDisposable
         _engineDatabase = sharedDatabase ? "elsa" : "engine";
 
         // The checks connect directly, so a fault between the hosts and the database doesn't touch them.
-        Engine = NpgsqlDataSource.Create(EngineConnection(port, "endurance-checks"));
+        Engine = NpgsqlDataSource.Create(EngineConnection(port, Checks));
+        Databases = sharedDatabase ? [Engine] : [Engine, NpgsqlDataSource.Create(ElsaConnection(port, Checks))];
     }
 
     public int Port { get; }
     public NpgsqlDataSource Engine { get; }
+
+    /// <summary>Every database that the hosts use, <see cref="Engine"/> included.</summary>
+    public IReadOnlyList<NpgsqlDataSource> Databases { get; }
 
     public static async Task<PostgresServer> StartAsync(string image, bool sharedDatabase)
     {
@@ -30,9 +36,17 @@ internal sealed class PostgresServer : IAsyncDisposable
             "--env", $"POSTGRES_PASSWORD={Password}", "--env", "POSTGRES_DB=elsa", "--shm-size", "256m",
             image, "-c", "max_connections=400", "-c", "shared_buffers=512MB");
         var server = new PostgresServer(port, sharedDatabase);
-        await server.WaitUntilReadyAsync("elsa");
-        if (!sharedDatabase) await Command.RunAsync("docker", "exec", server._container, "createdb", "--username", "postgres", server._engineDatabase);
-        return server;
+        try
+        {
+            await server.WaitUntilReadyAsync("elsa");
+            if (!sharedDatabase) await Command.RunAsync("docker", "exec", server._container, "createdb", "--username", "postgres", server._engineDatabase);
+            return server;
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>The connection of a host, through the port of its own link.</summary>
@@ -65,18 +79,12 @@ internal sealed class PostgresServer : IAsyncDisposable
     }
 
     /// <summary>Ends the connections of every host inside PostgreSQL, as a failover does.</summary>
-    public async Task EndSessionsAsync()
-    {
-        await using var command = Engine.CreateCommand("""
-            SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
-            WHERE application_name LIKE 'host-%'
-            """);
-        await command.ExecuteNonQueryAsync();
-    }
+    public Task EndSessionsAsync() => Command.RunAsync("docker", "exec", _container, "psql", "--username", "postgres", "--command",
+        "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name LIKE 'host-%'");
 
     public async ValueTask DisposeAsync()
     {
-        await Engine.DisposeAsync();
+        foreach (var database in Databases) await database.DisposeAsync();
         await Command.RunAsync("docker", "rm", "--force", "--volumes", _container);
     }
 
@@ -87,16 +95,16 @@ internal sealed class PostgresServer : IAsyncDisposable
 
     private async Task WaitUntilReadyAsync(string database)
     {
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var limit = Stopwatch.StartNew();
         while (true)
         {
             try
             {
                 await using var connection = new NpgsqlConnection(Connection(Port, database, "endurance-ready") + ";Pooling=false;Timeout=2");
-                await connection.OpenAsync(limit.Token);
+                await connection.OpenAsync();
                 return;
             }
-            catch (NpgsqlException) { await Task.Delay(250, limit.Token); }
+            catch (NpgsqlException) when (limit.Elapsed < TimeSpan.FromMinutes(5)) { await Task.Delay(250); }
         }
     }
 }

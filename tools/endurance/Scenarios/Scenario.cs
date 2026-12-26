@@ -31,6 +31,9 @@ internal abstract class Scenario
     /// <summary>What is wrong with a complete order, besides the rules that hold for every scenario.</summary>
     public virtual IEnumerable<string> Check(Order order) => [];
 
+    /// <summary>What is wrong with the scenario as a whole, judged by its open orders, or null.</summary>
+    public virtual string? CheckProgress(IReadOnlyCollection<Order> open, DateTimeOffset now) => null;
+
     /// <summary>Whether the outside world accepts this step, or answers that it is unavailable.</summary>
     public virtual bool Accepts(Order order, string step) => true;
 

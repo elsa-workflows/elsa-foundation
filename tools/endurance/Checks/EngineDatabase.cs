@@ -1,5 +1,4 @@
 using Elsa.Endurance.Cluster;
-using Npgsql;
 
 namespace Elsa.Endurance.Checks;
 
@@ -25,10 +24,19 @@ internal sealed class EngineDatabase(PostgresServer postgres, Findings findings)
         UNION ALL SELECT 'waits', count(*) FROM elsa_engine_subscription
         """;
 
+    private const string WorkingHosts = """
+        SELECT count(*) FROM elsa_engine_node node
+        WHERE "LeaseUntil" > @now AND EXISTS (SELECT 1 FROM elsa_engine_partition part WHERE part."Owner" = node."Id")
+        """;
+
+    private static readonly TimeSpan LongestAbsence = TimeSpan.FromMinutes(15);
+
+    private DateTimeOffset _allWorkedAt = DateTimeOffset.UtcNow;
+
     /// <summary>Waits until the run listens to an event, which is the moment from which it may not miss one.</summary>
     public async Task WaitForSubscriptionAsync(string runId, CancellationToken cancellationToken)
     {
-        while (await ReadAsync("""
+        while (await postgres.Engine.ReadAsync("""
                    SELECT 1 FROM elsa_engine_subscription s JOIN elsa_engine_root r ON r."Actor" = s."Actor" WHERE r."Reference" = @run
                    """, _ => true, cancellationToken, ("run", runId)) is not { Count: > 0 })
             await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
@@ -38,29 +46,27 @@ internal sealed class EngineDatabase(PostgresServer postgres, Findings findings)
     public async Task FindUnhealthyRunsAsync(TimeSpan longestRun, CancellationToken cancellationToken)
     {
         var startedBefore = (DateTimeOffset.UtcNow - longestRun).ToUnixTimeMilliseconds();
-        var unhealthy = await ReadAsync(UnhealthyRuns, row => (Run: row.GetString(0), Kind: row.GetString(1), Text: row.GetString(2)), cancellationToken, ("startedBefore", startedBefore));
+        var unhealthy = await postgres.Engine.ReadAsync(UnhealthyRuns, row => (Run: row.GetString(0), Kind: row.GetString(1), Text: row.GetString(2)), cancellationToken, ("startedBefore", startedBefore));
         foreach (var (run, kind, text) in unhealthy ?? []) findings.Add(kind, run, text);
     }
 
     /// <summary>Counts the work that is still there after every order has ended. All of it should be gone.</summary>
     public async Task FindLeftoversAsync(CancellationToken cancellationToken)
     {
-        var leftovers = await ReadAsync(Leftovers, row => (Kind: row.GetString(0), Count: row.GetInt64(1)), cancellationToken, ("before", DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds()));
-        foreach (var (kind, count) in leftovers!.Where(leftover => leftover.Count > 0)) findings.Add("leftover", kind, $"{count} left after every order ended.");
+        var leftovers = await postgres.Engine.ReadAsync(Leftovers, row => (Kind: row.GetString(0), Count: row.GetInt64(1)), cancellationToken, ("before", DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds()));
+        if (leftovers is null) findings.Add(Findings.TestFailed, "leftovers", "PostgreSQL gave no answer.");
+        foreach (var (kind, count) in (leftovers ?? []).Where(leftover => leftover.Count > 0)) findings.Add("leftover", kind, $"{count} left after every order ended.");
     }
 
-    /// <returns>The rows, or null when PostgreSQL is down because of a fault.</returns>
-    public async Task<List<T>?> ReadAsync<T>(string sql, Func<NpgsqlDataReader, T> map, CancellationToken cancellationToken, params (string Name, object Value)[] parameters)
+    /// <summary>
+    /// Looks for a host that does not take part. Some host is down or cut off most of the time, but now and then all of them have to
+    /// own a share of the work at once.
+    /// </summary>
+    public async Task FindIdleHostsAsync(int hosts, CancellationToken cancellationToken)
     {
-        try
-        {
-            await using var command = postgres.Engine.CreateCommand(sql);
-            foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            var rows = new List<T>();
-            while (await reader.ReadAsync(cancellationToken)) rows.Add(map(reader));
-            return rows;
-        }
-        catch (NpgsqlException) { return null; }
+        var working = await postgres.Engine.ReadAsync(WorkingHosts, row => row.GetInt64(0), cancellationToken, ("now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        if (working is [var count] && count >= hosts) _allWorkedAt = DateTimeOffset.UtcNow;
+        if (DateTimeOffset.UtcNow - _allWorkedAt > LongestAbsence)
+            findings.Add("host takes no part", $"since {_allWorkedAt:yyyy-MM-dd HH:mm}", $"At no moment in {LongestAbsence} did all {hosts} hosts own work.");
     }
 }

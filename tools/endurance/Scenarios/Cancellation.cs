@@ -10,7 +10,7 @@ internal sealed class Cancellation : Scenario
     private PublishedWorkflow _workflow = null!;
 
     public override string Name => "cancellation";
-    public override TimeSpan PlannedWait => TimeSpan.FromSeconds(30);
+    public override TimeSpan PlannedWait => TimeSpan.FromMinutes(3);
 
     public override async Task PublishAsync(ElsaClient elsa, Uri effects) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects, PlannedWait));
 
@@ -18,12 +18,24 @@ internal sealed class Cancellation : Scenario
     {
         (order.Start, var run) = await elsa.StartAsync(_workflow, new OrderRequest(order.Id), order.Id, cancellationToken);
         while (order["begun"] is null) await Task.Delay(100, cancellationToken);
-        if (await elsa.CancelAsync(run!, cancellationToken)) order.CancelledAt = DateTimeOffset.UtcNow;
+        while (order["continued"] is null)
+        {
+            if (await elsa.CancelAsync(run!, cancellationToken))
+            {
+                order.IsCancelled = true;
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
     }
 
-    // A fault can hold up the cancellation until the delay is over. Then the last step may have begun already.
-    public override IReadOnlyCollection<string> Steps(Order order) =>
-        order.CancelledAt is null || order["continued"] is not null && order.CancelledAt > order["begun"]!.FirstSeen + PlannedWait ? ["begun", "continued"] : ["begun"];
+    public override IReadOnlyCollection<string> Steps(Order order) => order.IsCancelled ? ["begun"] : ["begun", "continued"];
+
+    public override IEnumerable<string> Check(Order order)
+    {
+        if (!order.IsCancelled) yield return $"Elsa did not cancel the run within {PlannedWait}.";
+    }
 
     private sealed class Workflow(Uri effects, TimeSpan delay) : WorkflowDefinition<OrderRequest>
     {

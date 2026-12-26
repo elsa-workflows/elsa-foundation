@@ -1,31 +1,23 @@
 using System.Globalization;
 using Elsa.Endurance.Cluster;
 using Elsa.Endurance.Orders;
+using Npgsql;
 
 namespace Elsa.Endurance.Checks;
 
 /// <summary>Measures what has to stay flat: the memory, threads, files and connections of each host, and the size of each table.</summary>
-internal sealed class ResourceMonitor(ElsaCluster cluster, OrderBook orders, EngineDatabase database, EnduranceSettings settings, Findings findings) : IDisposable
+internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgres, OrderBook orders, EnduranceSettings settings, Findings findings) : IDisposable
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
-
-    // Below this a table or a host is too small for its growth to mean anything.
-    private const double Slack = 100;
-
     private readonly StreamWriter _file = Create(Path.Combine(settings.Output, "resources.csv"));
 
     /// <summary>The measurements by name, such as <c>host-a memory (MB)</c>.</summary>
-    public SortedDictionary<string, List<double>> Series { get; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, Series> All { get; } = new(StringComparer.Ordinal);
 
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public async Task MeasureAsync(CancellationToken cancellationToken)
     {
-        while (true)
-        {
-            foreach (var host in cluster.Hosts) await MeasureHostAsync(host);
-            await MeasureDatabaseAsync(cancellationToken);
-            Add("open orders", orders.Open.Count);
-            await Task.Delay(Interval, cancellationToken);
-        }
+        foreach (var host in cluster.Hosts) await MeasureHostAsync(host);
+        foreach (var database in postgres.Databases) await MeasureDatabaseAsync(database, cancellationToken);
+        Add("open orders", orders.Open.Count, slack: 100);
     }
 
     /// <summary>
@@ -37,12 +29,12 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, OrderBook orders, Eng
         if (settings.Duration < settings.Retention * 4) return;
 
         // Only the first host lives through the whole run.
-        foreach (var (name, values) in Series.Where(series => series.Key.StartsWith(cluster.Hosts[0].Name) || !series.Key.StartsWith("host-")))
+        foreach (var (name, series) in All.Where(series => series.Key.StartsWith(cluster.Hosts[0].Name) || !series.Key.StartsWith("host-")))
         {
-            var quarter = values.Count / 4;
-            var before = Median(values.Skip(quarter).Take(quarter));
-            var after = Median(values.TakeLast(quarter));
-            if (after > before * 1.25 + Slack) findings.Add("growth", name, $"Grew from {before:N0} to {after:N0}.");
+            var quarter = series.Values.Count / 4;
+            var before = Median(series.Values.Skip(quarter).Take(quarter));
+            var after = Median(series.Values.TakeLast(quarter));
+            if (after > before * 1.25 + series.Slack) findings.Add("growth", name, $"Grew from {before:N0} to {after:N0}.");
         }
     }
 
@@ -52,30 +44,30 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, OrderBook orders, Eng
 
     private async Task MeasureHostAsync(ElsaHost host)
     {
-        if (host.HasFailed) findings.Add("host ended by itself", host.Name, "Nobody stopped it. Its log says why.");
         if (await host.MeasureAsync() is not [var memory, var threads, var files]) return;
-        Add($"{host.Name} memory (MB)", memory / 1024);
-        Add($"{host.Name} threads", threads);
-        Add($"{host.Name} open files", files);
+        Add($"{host.Name} memory (MB)", memory / 1024, slack: 100);
+        Add($"{host.Name} threads", threads, slack: 20);
+        Add($"{host.Name} open files", files, slack: 50);
     }
 
-    private async Task MeasureDatabaseAsync(CancellationToken cancellationToken)
+    private async Task MeasureDatabaseAsync(NpgsqlDataSource database, CancellationToken cancellationToken)
     {
         var connections = await database.ReadAsync("""
-            SELECT left(application_name, 6), count(*) FROM pg_stat_activity WHERE application_name LIKE 'host-%' GROUP BY 1
-            """, row => (Host: row.GetString(0), Count: row.GetInt64(1)), cancellationToken);
-        foreach (var (host, count) in connections ?? []) Add($"{host} connections", count);
+            SELECT left(application_name, 6), datname, count(*) FROM pg_stat_activity
+            WHERE application_name LIKE 'host-%' AND datname = current_database() GROUP BY 1, 2
+            """, row => (Host: row.GetString(0), Database: row.GetString(1), Count: row.GetInt64(2)), cancellationToken);
+        foreach (var (host, name, count) in connections ?? []) Add($"{host} connections to {name}", count, slack: 15);
 
         var tables = await database.ReadAsync("""
-            SELECT relname, pg_total_relation_size(relid) / 1024.0 / 1024.0 FROM pg_stat_user_tables WHERE relname LIKE 'elsa_engine_%'
+            SELECT relname, pg_total_relation_size(relid) / 1024.0 / 1024.0 FROM pg_stat_user_tables
             """, row => (Name: row.GetString(0), Size: row.GetDouble(1)), cancellationToken);
-        foreach (var (name, size) in tables ?? []) Add($"{name} (MB)", size);
+        foreach (var (name, size) in tables ?? []) Add($"{name} (MB)", size, slack: 20);
     }
 
-    private void Add(string name, double value)
+    private void Add(string name, double value, double slack)
     {
-        if (!Series.TryGetValue(name, out var values)) Series[name] = values = [];
-        values.Add(value);
+        if (!All.TryGetValue(name, out var series)) All[name] = series = new Series(slack);
+        series.Values.Add(value);
         _file.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{DateTimeOffset.UtcNow:O},{name},{value:0.##}"));
     }
 
@@ -84,5 +76,11 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, OrderBook orders, Eng
         var file = new StreamWriter(path) { AutoFlush = true };
         file.WriteLine("time,name,value");
         return file;
+    }
+
+    /// <param name="Slack">The growth that means nothing, because it is small for this kind of measurement.</param>
+    internal sealed record Series(double Slack)
+    {
+        public List<double> Values { get; } = [];
     }
 }

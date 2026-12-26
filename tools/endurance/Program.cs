@@ -8,12 +8,23 @@ if (settings?.Image is null)
     return 2;
 }
 
+if (Directory.Exists(settings.Output) && Directory.EnumerateFileSystemEntries(settings.Output).Any())
+{
+    Console.Error.WriteLine($"The folder {settings.Output} holds an earlier run. Name another one with --output, or empty it.");
+    return 2;
+}
+
 // Ctrl+C ends the load early, and the run is still judged. A second one ends the run at once. Both ways clean up.
 using var stop = new CancellationTokenSource();
 using var abort = new CancellationTokenSource();
 using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);
 using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
-return await EnduranceRun.ExecuteAsync(settings, stop.Token, abort.Token) ? 0 : 1;
+try { return await EnduranceRun.ExecuteAsync(settings, stop.Token, abort.Token) ? 0 : 1; }
+catch (OperationCanceledException) when (stop.IsCancellationRequested)
+{
+    Console.Error.WriteLine("Ended before the run could be judged.");
+    return 2;
+}
 
 void OnSignal(PosixSignalContext signal)
 {

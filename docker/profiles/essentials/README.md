@@ -104,7 +104,7 @@ Hosts that share the two databases of the PostgreSQL preset divide the work, and
 Give every host the same settings and keys, and add:
 
 ```sh
-Elsa__Cluster__Membership__HostId=<a name that no other host has>
+Elsa__Cluster__Membership__HostId=<a name that no other host has, and that stays the same after a restart>
 Elsa__Cluster__Membership__EntityFrameworkCore__Enabled=true
 Elsa__Cluster__Membership__EntityFrameworkCore__Provider=PostgreSql
 Elsa__DataProtection__EntityFrameworkCore__Enabled=true

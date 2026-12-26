@@ -55,9 +55,11 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
     /// Starts a run through the API. The idempotency key makes it safe to ask again after an unclear answer, so this keeps asking
     /// until the cluster gives a clear one.
     /// </summary>
-    /// <returns>The answer, and the id of the run when it was accepted.</returns>
+    /// <returns>The answer, and the id of the run when it was accepted. Only a singleton that is already running is refused.</returns>
     public async Task<(Answer Answer, string? RunId)> StartAsync<TRequest>(PublishedWorkflow workflow, TRequest request, string idempotencyKey, CancellationToken cancellationToken)
     {
+        // A refusal says nothing about an earlier request that got no clear answer: that one can still start a run.
+        var refusal = Answer.Refused;
         while (true)
         {
             var (status, body) = await TryAsync($"runtime/workflows/executables/{workflow.ArtifactId}/execute",
@@ -65,34 +67,28 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
             switch (status)
             {
                 case HttpStatusCode.OK: return (Answer.Accepted, Text(body, "workflowExecutionId"));
-                case HttpStatusCode.Conflict: return (Answer.Refused, null);
-                case HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.Forbidden:
-                    throw new InvalidOperationException($"The start was answered with {(int)status}: {body}");
-                default: await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken); break;
+                case HttpStatusCode.Conflict when Text(body, "reason") == "AlreadyRunning": return (refusal, null);
+                case { } wrong when IsRefusal(wrong): throw Unexpected("The start", wrong, body);
             }
+
+            refusal = Answer.Unknown;
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
         }
     }
 
     /// <summary>Calls an HTTP endpoint of a workflow once.</summary>
     public async Task<Answer> CallAsync(string path, object content, CancellationToken cancellationToken) =>
-        (int?)(await TryAsync(EndpointBase + path, content, cancellationToken)).Status switch
+        await TryAsync(EndpointBase + path, content, cancellationToken) switch
         {
-            >= 200 and < 300 => Answer.Accepted,
-            >= 400 and < 500 => Answer.Refused,
+            (HttpStatusCode.Accepted, _) => Answer.Accepted,
+            ({ } wrong, var body) when IsRefusal(wrong) => throw Unexpected(path, wrong, body),
             _ => Answer.Unknown
         };
 
-    /// <returns>Whether the run was cancelled. A run that has already ended can't be.</returns>
-    public async Task<bool> CancelAsync(string runId, CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            var (status, _) = await TryAsync($"runtime/workflows/instances/{runId}/cancel", new { }, cancellationToken);
-            if (status is HttpStatusCode.OK) return true;
-            if (status is HttpStatusCode.Conflict) return false;
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-        }
-    }
+    /// <summary>Asks once to cancel a run.</summary>
+    /// <returns>Whether Elsa confirmed it. If not, the run has ended already, or the caller has to ask again.</returns>
+    public async Task<bool> CancelAsync(string runId, CancellationToken cancellationToken) =>
+        (await TryAsync($"runtime/workflows/instances/{runId}/cancel", new { }, cancellationToken)).Status is HttpStatusCode.OK;
 
     public void Dispose() => _http.Dispose();
 
@@ -115,13 +111,18 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
             : throw new InvalidOperationException($"{path} answered {(int)response.StatusCode}: {body}");
     }
 
-    /// <returns>The status is null when no answer came, so nobody knows whether the host did the work.</returns>
+    /// <returns>The status is null when no useful answer came, so the caller has to ask again.</returns>
     private async Task<(HttpStatusCode? Status, JsonElement Body)> TryAsync(string path, object content, CancellationToken cancellationToken)
     {
         try
         {
             using var response = await SendAsync(HttpMethod.Post, path, content, cancellationToken);
-            if (response.StatusCode is HttpStatusCode.Unauthorized) await LoginAsync(cancellationToken);
+            if (response.StatusCode is HttpStatusCode.Unauthorized)
+            {
+                await LoginAsync(cancellationToken);
+                return (null, default);
+            }
+
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             return (response.StatusCode, body.StartsWith('{') ? JsonSerializer.Deserialize<JsonElement>(body) : default);
         }
@@ -146,9 +147,15 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
             catch (HttpRequestException refused) when (refused.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
             {
                 // The host is down and never saw the request, so another host can have it.
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
             }
         }
     }
+
+    /// <summary>Whether the cluster said no. "Too many requests" only asks to come back later.</summary>
+    private static bool IsRefusal(HttpStatusCode status) => (int)status is >= 400 and < 500 and not (int)HttpStatusCode.TooManyRequests;
+
+    private static InvalidOperationException Unexpected(string request, HttpStatusCode status, JsonElement body) => new($"{request} was answered with {(int)status}: {body}");
 
     private static string Text(JsonElement element, string property) => element.GetProperty(property).GetString()!;
 }

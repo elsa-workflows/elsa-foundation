@@ -17,16 +17,26 @@ internal sealed class FaultInjector(ElsaCluster cluster, PostgresServer postgres
     /// <summary>Runs until <paramref name="stop"/>, and returns when everything is repaired.</summary>
     /// <param name="chosen">See <see cref="EnduranceSettings.Faults"/>.</param>
     /// <param name="stop">Ends the faults.</param>
-    public Task RunAsync(string chosen, CancellationToken stop)
+    /// <param name="abort">Ends the repairs too.</param>
+    public Task RunAsync(string chosen, CancellationToken stop, CancellationToken abort)
     {
-        return Task.WhenAll(
-            [.. cluster.Hosts.Select((host, index) => RepeatAsync(host.Name, index, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(90), Choose(host.Name, HostFaults(host, index)), stop)),
-             RepeatAsync("postgres", cluster.Hosts.Count, TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(150), Choose("postgres", DatabaseFaults()), stop)]);
+        Machine[] machines =
+        [
+            .. cluster.Hosts.Select((host, index) => new Machine(host.Name, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(90), HostFaults(host, index, abort), token => ReviveAsync(host, token))),
+            new Machine("postgres", TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(150), DatabaseFaults(), _ => Task.CompletedTask)
+        ];
+        var names = machines.SelectMany(machine => machine.Faults.Select(fault => $"{machine.Name} {fault.Name}")).ToArray();
+        if (chosen is not ("all" or "none") && !names.Contains(chosen))
+            throw new ArgumentException($"There is no fault '{chosen}'. Choose all, none, {string.Join(", ", names)}.");
 
-        Fault[] Choose(string machine, Fault[] faults) => chosen == "all" ? faults : [.. faults.Where(fault => $"{machine} {fault.Name}" == chosen)];
+        return Task.WhenAll(machines.Select((machine, index) =>
+        {
+            Fault[] faults = chosen == "all" ? machine.Faults : [.. machine.Faults.Where(fault => $"{machine.Name} {fault.Name}" == chosen)];
+            return RepeatAsync(machine with { Faults = faults }, index, stop, abort);
+        }));
     }
 
-    private static Fault[] HostFaults(ElsaHost host, int index)
+    private static Fault[] HostFaults(ElsaHost host, int index, CancellationToken abort)
     {
         Fault[] network =
         [
@@ -53,7 +63,7 @@ internal sealed class FaultInjector(ElsaCluster cluster, PostgresServer postgres
             {
                 await host.KillAsync();
                 await Task.Delay(duration);
-                await host.StartAsync(CancellationToken.None);
+                await host.StartAsync(abort);
             }),
             new("paused", TimeSpan.FromSeconds(40), async duration =>
             {
@@ -65,7 +75,7 @@ internal sealed class FaultInjector(ElsaCluster cluster, PostgresServer postgres
             {
                 await host.StopAsync();
                 await Task.Delay(duration);
-                await host.StartAsync(CancellationToken.None);
+                await host.StartAsync(abort);
             })
         ];
     }
@@ -78,34 +88,44 @@ internal sealed class FaultInjector(ElsaCluster cluster, PostgresServer postgres
         new("hangs", TimeSpan.FromSeconds(20), postgres.HangAsync)
     ];
 
-    private async Task RepeatAsync(string machine, int index, TimeSpan shortestPause, TimeSpan longestPause, Fault[] faults, CancellationToken stop)
+    /// <summary>Starts a host again that ended by itself, as an orchestrator does.</summary>
+    private async Task ReviveAsync(ElsaHost host, CancellationToken abort)
     {
-        if (faults.Length == 0) return;
+        if (!host.HasFailed) return;
+        findings.Add("host ended by itself", $"{host.Name} at {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm}", "Nobody stopped it. Its log says why.");
+        await host.KillAsync();
+        await host.StartAsync(abort);
+    }
 
+    private async Task RepeatAsync(Machine machine, int index, CancellationToken stop, CancellationToken abort)
+    {
         // A generator for each machine, so the faults of one don't depend on how long those of another take.
         var random = new Random(seed + index);
         while (true)
         {
-            try { await Task.Delay(shortestPause + random.NextDouble() * (longestPause - shortestPause), stop); }
+            try { await Task.Delay(machine.ShortestPause + random.NextDouble() * (machine.LongestPause - machine.ShortestPause), stop); }
             catch (OperationCanceledException) { return; }
 
-            var fault = faults[random.Next(faults.Length)];
-            var duration = random.NextDouble() * fault.Longest;
-            log.Write($"FAULT {machine} {fault.Name} for {duration.TotalSeconds:0} s");
+            var name = machine.Name;
             try
             {
-                await fault.RunAsync(duration);
-                log.Write($"      {machine} repaired");
-            }
-            catch (Exception failed) when (failed is InvalidOperationException or TimeoutException)
-            {
-                // The run goes on, and the next kill gives this host a new start.
-                findings.Add("no recovery", $"{machine} {fault.Name}", failed.Message);
-            }
+                await machine.ReviveAsync(abort);
+                if (machine.Faults.Length == 0) continue;
 
-            _counts.AddOrUpdate($"{machine} {fault.Name}", 1, (_, count) => count + 1);
+                var fault = machine.Faults[random.Next(machine.Faults.Length)];
+                var duration = random.NextDouble() * fault.Longest;
+                name = $"{machine.Name} {fault.Name}";
+                log.Write($"FAULT {name} for {duration.TotalSeconds:0} s");
+                await fault.RunAsync(duration);
+                log.Write($"      {machine.Name} repaired");
+                _counts.AddOrUpdate(name, 1, (_, count) => count + 1);
+            }
+            catch (TimeoutException late) { findings.Add("no recovery", name, late.Message); }
+            catch (Exception failed) when (!abort.IsCancellationRequested) { findings.Add(Findings.TestFailed, name, failed.ToString()); }
         }
     }
+
+    private sealed record Machine(string Name, TimeSpan ShortestPause, TimeSpan LongestPause, Fault[] Faults, Func<CancellationToken, Task> ReviveAsync);
 
     private sealed record Fault(string Name, TimeSpan Longest, Func<TimeSpan, Task> RunAsync);
 }

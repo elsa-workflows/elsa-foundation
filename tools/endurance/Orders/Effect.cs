@@ -9,5 +9,7 @@ internal sealed record Effect(string Step, string Key, string Content, string Re
 {
     public int Deliveries { get; set; } = 1;
 
+    public DateTimeOffset LastSeen { get; set; } = FirstSeen;
+
     public bool ContentChanged { get; set; }
 }

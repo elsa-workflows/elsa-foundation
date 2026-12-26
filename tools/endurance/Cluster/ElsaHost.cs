@@ -37,13 +37,14 @@ internal sealed class ElsaHost : IAsyncDisposable
     public bool HasFailed => IsReady && _process!.HasExited;
 
     /// <summary>
-    /// Starts a new container, which knows nothing of the one before it, and waits until it can work. A host that doesn't reach
+    /// Starts a new container, which has only its host id in common with the one before it, and waits until it can work. A host that doesn't reach
     /// PostgreSQL while it starts ends, and gets another try, as an orchestrator gives it.
     /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var limit = Stopwatch.StartNew();
         using var client = new HttpClient { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
+        cancellationToken.ThrowIfCancellationRequested();
         Run();
         while (!await IsHealthyAsync(client, cancellationToken))
         {
@@ -69,7 +70,7 @@ internal sealed class ElsaHost : IAsyncDisposable
         IsReady = false;
         await Command.RunAsync("docker", "stop", "--time", "60", _container);
         await _process!.WaitForExitAsync();
-        if (_process.ExitCode == Killed) throw new InvalidOperationException($"{Name} did not stop within a minute.");
+        if (_process.ExitCode == Killed) throw new TimeoutException($"{Name} did not stop within a minute.");
     }
 
     /// <summary>Freezes the host, as a paused virtual machine does. It doesn't notice that time passes.</summary>
@@ -94,21 +95,20 @@ internal sealed class ElsaHost : IAsyncDisposable
 
     private void Run()
     {
-        var id = $"{Name}-{++_starts}";
-        var elsa = _postgres.ElsaConnection(Database.Port, id);
+        var elsa = _postgres.ElsaConnection(Database.Port, Name);
         string[] run =
         [
             "docker", "run", "--rm", "--name", _container, "--network", "host",
             "--volume", $"{_configuration.ShellsFile}:/app/shells.json:ro",
             "--env-file", _configuration.EnvironmentFile,
             "--env", $"ASPNETCORE_URLS={Address}",
-            "--env", $"Elsa__Cluster__Membership__HostId={id}",
+            "--env", $"Elsa__Cluster__Membership__HostId={Name}",
             "--env", $"ConnectionStrings__Elsa={elsa}",
             "--env", $"Elsa__DataProtection__EntityFrameworkCore__ConnectionString={elsa}",
-            "--env", $"CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString={_postgres.EngineConnection(Database.Port, id)}",
+            "--env", $"CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString={_postgres.EngineConnection(Database.Port, Name)}",
             _settings.Image
         ];
-        _process = Process.Start(new ProcessStartInfo("sh", ["-c", "log=$0; exec \"$@\" > \"$log\" 2>&1", Path.Combine(_settings.Output, $"{id}.log"), .. run]))!;
+        _process = Process.Start(new ProcessStartInfo("sh", ["-c", "log=$0; exec \"$@\" > \"$log\" 2>&1", Path.Combine(_settings.Output, $"{Name}-{++_starts}.log"), .. run]))!;
     }
 
     private static async Task<bool> IsHealthyAsync(HttpClient client, CancellationToken cancellationToken)

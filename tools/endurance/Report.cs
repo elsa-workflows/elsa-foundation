@@ -9,15 +9,6 @@ internal sealed class Report(EnduranceSettings settings, OrderChecks checks, Fau
 {
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
 
-    public async Task RunAsync(CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
-            Write("running");
-        }
-    }
-
     public void Write(string state)
     {
         var all = findings.All.ToArray();
@@ -46,7 +37,7 @@ internal sealed class Report(EnduranceSettings settings, OrderChecks checks, Fau
         foreach (var (fault, count) in faults.Counts.OrderBy(fault => fault.Key)) text.AppendLine($"- {fault}: {count}");
 
         text.AppendLine().AppendLine("## Resources").AppendLine().AppendLine("| Measurement | First | Median | Highest | Last |").AppendLine("|---|---|---|---|---|");
-        foreach (var (name, values) in resources.Series.Where(series => series.Value.Max() >= 1))
+        foreach (var (name, values) in resources.All.Select(series => (series.Key, series.Value.Values)).Where(series => series.Values.Max() >= 1))
             text.AppendLine($"| {name} | {values[0]:N0} | {ResourceMonitor.Median(values):N0} | {values.Max():N0} | {values[^1]:N0} |");
 
         File.WriteAllText(Path.Combine(settings.Output, "report.md"), text.ToString());

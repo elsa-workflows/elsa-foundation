@@ -22,18 +22,24 @@ internal sealed class ScenarioResult
 /// <summary>Judges every order by what the outside world saw, and closes it.</summary>
 internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario> scenarios, EnduranceSettings settings, Findings findings)
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
-
     public IReadOnlyDictionary<Scenario, ScenarioResult> Results { get; } = scenarios.ToDictionary(scenario => scenario, _ => new ScenarioResult());
 
-    public async Task RunAsync(CancellationToken cancellationToken)
+    /// <summary>Judges the orders that are ready for it. The run calls this every few seconds.</summary>
+    public void CheckOpenOrders()
     {
-        while (true)
-        {
-            // In the order in which they came, because some checks compare an order with an earlier one.
-            foreach (var order in orders.Open.OrderBy(order => order.Number)) Check(order, DateTimeOffset.UtcNow);
-            await Task.Delay(Interval, cancellationToken);
-        }
+        var now = DateTimeOffset.UtcNow;
+        foreach (var scenario in scenarios)
+            if (scenario.CheckProgress([.. orders.Open.Where(order => order.Scenario == scenario)], now) is { } problem) findings.Add("scenario stands still", scenario.Name, problem);
+
+        // In the order in which they came, because some checks compare an order with an earlier one.
+        foreach (var order in orders.Open.OrderBy(order => order.Number)) Check(order, now);
+    }
+
+    /// <summary>A run proves something only if most of the work was really done. The run calls this when all orders are closed.</summary>
+    public void CheckAmountOfWork()
+    {
+        foreach (var (scenario, result) in Results.Where(result => result.Value.Complete <= result.Value.NeverStarted))
+            findings.Add("hardly any work", scenario.Name, $"{result.Complete} orders were completed, and {result.NeverStarted} never started.");
     }
 
     private void Check(Order order, DateTimeOffset now)
@@ -44,7 +50,7 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
         if (order.Start is not null and not Answer.Refused && steps.All(step => effects.Any(effect => effect.Step == step)))
         {
             var completedAt = steps.Max(step => order[step]!.FirstSeen);
-            if (now - completedAt < settings.Settle + order.Scenario.PlannedWait) return;
+            if (now - effects.Max(effect => effect.LastSeen) < settings.SlowAfter + order.Scenario.PlannedWait) return;
             result.Complete++;
             result.Durations.Add(completedAt - order.OpenedAt);
             CheckComplete(order, effects, steps);

@@ -5,6 +5,9 @@ namespace Elsa.Endurance.Checks;
 /// <summary>Everything that broke a promise. A run without findings passes.</summary>
 internal sealed class Findings(RunLog log)
 {
+    /// <summary>The kind for trouble of the test itself. Such a run proves nothing, but Elsa may be fine.</summary>
+    public const string TestFailed = "test failed";
+
     private readonly ConcurrentDictionary<(string Kind, string Subject), string> _all = new();
 
     public IEnumerable<(string Kind, string Subject, string Text)> All =>
