@@ -68,7 +68,7 @@ intent, the EF preparer refuses before every ordinary guard, save, catalog refre
 existing API reports the refusal as HTTP 409. The legacy feature editor remains a legacy editor: change
 resource/default/binding configuration through its authored source and reload explicitly. When no
 resource applies, existing legacy guard and save behavior continues. See the
-[runtime and management contract](../../../../specs/173-shared-persistence/contracts/runtime-management.md#mandatory-management-preparation-seam)
+[runtime and management contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/contracts/runtime-management.md#mandatory-management-preparation-seam)
 for current/candidate evaluation, refusal semantics, and limits.
 
 ## Implementable contributor interfaces

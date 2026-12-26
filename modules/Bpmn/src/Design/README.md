@@ -1,7 +1,7 @@
 # BPMN authoring
 
 This package owns the authored structure, child/outcome projection and executable lowering described by the approved
-[package boundary](../../../../specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
+[package boundary](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
 It depends on [neutral Core](../Core/README.md), Workflows Design Core and Validations Core. A BPMN process can be
 authored but not published: the workflow engine does not run BPMN yet (#2907). [Extension points](EXTENSION_POINTS.md) record
 the owning contracts and registration lifetimes.
@@ -59,7 +59,7 @@ or child source. Complete documents remain saveable through ordinary create/upda
 throw on every route in this slice; no contextual lowerer, Graph compiler or publishing override is added.
 Raw persistence paths that bypass the owning validation gate are not authorized by this contribution.
 
-This is the backend retention slice of [spec 1224](../../../../specs/1224-optional-bpmn-js-editor/delivery-slices.md).
+This is the backend retention slice of [spec 1224](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1224-optional-bpmn-js-editor/delivery-slices.md).
 Complete-source interchange/capability negotiation, semantic execution admission, lowering and actual
 editor activation belong to later slices. Public XML is not the internal editor switch transport.
 Whole-document clone/upgrade and identity transforms must inventory every configured process or refuse

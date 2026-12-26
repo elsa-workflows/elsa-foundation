@@ -25,6 +25,8 @@ Use the constitution files in `.specify/memory/` for gates, allowed exceptions, 
 - [Activity Definition authoring composition](activity-definition-authoring-composition.md) - host opt-in/opt-out guidance for provider-neutral authoring, Activity Graph design, and Activity Graph runtime features.
 - [Authentication architecture](authentication-architecture.md) - integrator guide to the auth stack: the two-plane (IAM vs protocol) architecture, the module taxonomy, OpenIddict-as-IdP vs Oidc-as-relying-party, cookies vs JWTs, the composition matrix per deployment scenario, how Studio consumes it, security posture, and per-IdP recipes.
 - [Identity configuration](identity-configuration.md) - operator-facing configuration for the first-party auth stack (features, keys, cookie/CSRF hardening, dev seeding) with a production go-live checklist.
+- [Complete activity](complete-activity.md) - what emitters write to end a graph activity with a named outcome.
+- [DMN profile](decisions-dmn-profile.md) - the DMN 1.3 subset that business decisions accept.
 - [Expression and import contract](expression-and-import-contract.md) - input-binding expressions and how Elsa 3 memory references convert.
 - [Activity input authoring](activity-input-authoring.md) - the attributes that give an activity input its editor and options.
 - [OIDC bearer normalization](oidc-bearer-normalization.md) - the opt-in claim normalization for bearer tokens.

@@ -11,7 +11,7 @@ with its version and content hash, and every project its references reach. Two t
   or removed, a `PackageReference` or `ProjectReference` added or removed. A dependency change therefore lands only as a
   reviewed lock-file diff, and a version the feed has since removed fails the restore rather than resolving to another.
 - **Generating and deriving the dependency map needs no restore.** Its pinned-transitive edges
-  ([spec 149](../../specs/149-canonical-dependency-map/spec.md) FR-012) are read from each packable project's lock file,
+  ([spec 149](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/149-canonical-dependency-map/spec.md) FR-012) are read from each packable project's lock file,
   so the versioning calculator derives the dataset from a commit's tree alone
   ([spec 259](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/259-derived-dependency-map/spec.md)), and
   `dotnet run --project tools/maps/Elsa.Maps.Generator -- dependency-map` is a scan of the checkout alone.
@@ -131,7 +131,7 @@ brings it up to date.
 ## Versioning
 
 A lock file is a file its project owns, so the version calculator counts it among the package's inputs
-([spec 150](../../specs/150-package-version-computation/spec.md) FR-002): a lock-file change advances its package. A
+([spec 150](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md) FR-002): a lock-file change advances its package. A
 pin bump that reaches a package's nuspec advances it anyway (FR-003). A lock file also changes when a bump reaches the
 package only privately, through a `PrivateAssets="all"` reference such as an analyzer or a source generator whose output
 is compiled in, and then advances a package whose nuspec is unchanged. Adding `RestorePackagesWithLockFile` to

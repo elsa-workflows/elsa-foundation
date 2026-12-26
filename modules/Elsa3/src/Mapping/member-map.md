@@ -21,7 +21,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | **R5 Narrowed contract** | Elsa 4 accepts a narrower value (literal only, string only, JSON only, int instead of enum, secret reference only) | Converted when the bound value provably fits, judged by its literal value or its declared Elsa 3 `typeName`; otherwise **unconvertible** |
 | **R6 No counterpart** | Activity, or a use of it, that Elsa 4 cannot express | **Unconvertible** |
 | **R7 Structure** | Structure Elsa 4 needs but Elsa 3 does not carry | Converted; generated deterministically |
-| **R8 Graph-level** | Outcomes, connections, joins, forks, start node | The map carries the data; graph conversion applies it ([spec 239](../../../../specs/239-elsa3-flowchart-connections/spec.md), #2705). Flowcharts convert with their connections; FlowFork, FlowJoin and Start become fan-out connections, implicit joins and the start node |
+| **R8 Graph-level** | Outcomes, connections, joins, forks, start node | The map carries the data; graph conversion applies it ([spec 239](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/239-elsa3-flowchart-connections/spec.md), #2705). Flowcharts convert with their connections; FlowFork, FlowJoin and Start become fan-out connections, implicit joins and the start node |
 | **R9 Display only** | Member with no behaviour | Removed without a diagnostic. Only the members listed under R9 below |
 | **W Runtime difference** | Converted faithfully by contract, but Elsa 4 behaves differently at run time in a way the JSON cannot reveal | Converted with a **Warning** diagnostic naming the difference (one per node per difference) |
 
@@ -213,7 +213,7 @@ covered by R2, and so is WriteLine.text (`""`, spec 248): a blank R2 default cou
 
 ## Null members (spec 267)
 
-Added by [spec 267](../../../../specs/267-elsa3-null-members/spec.md) (#3200). A JSON `null` member converts to what the Elsa 3
+Added by [spec 267](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/267-elsa3-null-members/spec.md) (#3200). A JSON `null` member converts to what the Elsa 3
 runtime ran the activity with: a null input property runs with the input's declared default, otherwise with its type's
 default (`false`, `0`, `null`). Every R1 and R5 input records its conversion (`OnNull`); an R2 default flip, and an R5
 rule with an Elsa 3 default, emit that default for a null as for an absent member, except where the rule records its own
