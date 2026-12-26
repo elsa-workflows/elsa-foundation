@@ -1,3 +1,5 @@
+using Elsa.Workflows.Design.Tests.Infrastructure;
+using Elsa.Locking.Core;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Net.Http.Json;
@@ -876,7 +878,7 @@ public sealed class EngineInstalledEventStartsTests
                         var unpublish = new UnpublishPublicationSlotRequestHandler(new SlotSnapshot(reviewed),
                             currentServices.GetRequiredService<IWorkflowActivationCoordinator>(), currentServices.GetRequiredService<IPublicationRecordStore>(),
                             currentServices.GetRequiredService<IWorkflowExecutableStore>(), currentServices.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(),
-                            TimeProvider.System);
+                            currentServices.GetRequiredService<IDistributedLockProvider>(), TimeProvider.System);
                         var refusal = await Assert.ThrowsAsync<PublicationActivationException>(() =>
                             unpublish.UnpublishAtRevisionAsync(definition, EngineServing.DefaultSlotName, reviewed.Revision, token));
                         Assert.Equal(PublicationFailureCodes.SlotRevisionConflict, refusal.Code);
@@ -1412,6 +1414,7 @@ public sealed class EngineInstalledEventStartsTests
                 services.AddSingleton<WorkflowActivationStrategies>();
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
+                services.AddSingleton<IDistributedLockProvider, InMemoryDistributedLockProvider>();
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();
                 var api = new WorkflowsRuntimeApiFeature();
                 api.ConfigureServices(services);

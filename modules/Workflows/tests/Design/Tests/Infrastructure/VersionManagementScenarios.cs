@@ -137,6 +137,17 @@ internal sealed class VersionManagementScenarios
         Assert.Empty(asked);
         await Assert.ThrowsAsync<WorkflowVersionInUseException>(() =>
             workflow.DeleteAsync(old, new Guard(version => throw new WorkflowVersionInUseException(version.Id, "in use"))));
+        // A publish that is under way finishes first, and only then is the question asked whether the version is in use.
+        var publish = await workflow._locks.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey(workflow._definitionId));
+        var question = new TaskCompletionSource();
+        var waiting = workflow.DeleteAsync(old, new Guard(version =>
+        {
+            question.TrySetResult();
+            throw new WorkflowVersionInUseException(version.Id, "in use");
+        }));
+        await Assert.ThrowsAsync<TimeoutException>(() => question.Task.WaitAsync(TimeSpan.FromMilliseconds(500)));
+        await publish.DisposeAsync();
+        await Assert.ThrowsAsync<WorkflowVersionInUseException>(() => waiting);
         // Nothing can tell whether the version is in use.
         await Assert.ThrowsAsync<WorkflowVersionDeletionUnavailableException>(() => workflow.DeleteAsync(old, guard: null));
         Assert.Equal(["1.0.0", "2.0.0"], await workflow.ListVersionsAsync());
@@ -195,7 +206,7 @@ internal sealed class VersionManagementScenarios
         var writer = new EfDesignAtomicWriter(context, _access);
         await new EfSaveWorkflowDefinitionCommand(context, _access, writer).Execute(new DesignOperationKey($"soft-delete-{Guid.NewGuid():N}"),
             new WorkflowDefinition { Id = _definitionId, Name = "Orders", DeletedAt = DateTimeOffset.UtcNow });
-        await new EfDeleteWorkflowDefinitionPermanentlyCommand(context, _access, writer, [new NeverPublishedGuard()])
+        await new EfDeleteWorkflowDefinitionPermanentlyCommand(context, _access, writer, _locks, [new NeverPublishedGuard()])
             .Execute(new DesignOperationKey($"permanent-delete-{Guid.NewGuid():N}"), _definitionId);
     }
 
@@ -251,7 +262,7 @@ internal sealed class VersionManagementScenarios
     {
         await using var context = _createContext();
         await new DeleteEndpoint(Versions(context),
-            new EfDeleteWorkflowDefinitionVersionCommand(context, _access, new EfDesignAtomicWriter(context, _access), guard),
+            new EfDeleteWorkflowDefinitionVersionCommand(context, _access, new EfDesignAtomicWriter(context, _access), _locks, guard),
             [new AllowsEveryone()]).HandleAsync(new(operationKey, versionId), CancellationToken.None);
     }
 

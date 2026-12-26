@@ -430,11 +430,36 @@ public sealed class EfDiscardDraftCommand(WorkflowsDesignDbContext db, IPersiste
     }
 }
 
-public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IEnumerable<IWorkflowDefinitionPermanentDeletionGuard>? guards = null) : EfDesignCommand(db, access, atomic), IDeleteWorkflowDefinitionPermanentlyCommand
+public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IDistributedLockProvider lockProvider, IEnumerable<IWorkflowDefinitionPermanentDeletionGuard>? guards = null) : EfDesignCommand(db, access, atomic), IDeleteWorkflowDefinitionPermanentlyCommand
 {
     public const string OperationKind = "workflow.definition.permanent-delete.v1";
 
-    public async Task Execute(DesignOperationKey key, string definitionId, CancellationToken ct = default) { ArgumentException.ThrowIfNullOrWhiteSpace(definitionId); var allGuards = (guards ?? []).ToArray(); var publicationGuards = allGuards.OfType<IWorkflowDefinitionPublicationDeletionGuard>().ToArray(); await Atomic.ExecuteAsync(key, OperationKind, new PermanentDeleteRequestMaterial(definitionId), [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.Versions, DesignPersistenceUnitNames.DraftLayouts, DesignPersistenceUnitNames.VersionLayouts], async token => { if (publicationGuards.Length == 0) throw new PermanentDeletionUnavailableException(definitionId); var idKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(definitionId)); var row = await Scoped(Db.Definitions, x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == idKey, token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), definitionId); EfDesignSupport.EnsureDefinitionIdentity(definitionId, row.Id, "workflow definition permanent deletion lookup"); if (row.DeletedAt is null) throw new WorkflowDefinitionNotSoftDeletedException(row.Id); foreach (var guard in allGuards) await guard.EnsureCanDeleteAsync(row.Id, token); await RetireReconciliationMarkersAsync(row, token); await Scoped(Db.Drafts, x => x.TenantId).Where(x => x.WorkflowDefinitionIdLookupHash == row.IdLookupHash).LoadAsync(token); Db.Definitions.Remove(row); return true; }, ct); }
+    public async Task Execute(DesignOperationKey key, string definitionId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(definitionId);
+        var allGuards = (guards ?? []).ToArray();
+        await lockProvider.RunUnderLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey(definitionId), lockToken => Atomic.ExecuteAsync(
+            key, OperationKind, new PermanentDeleteRequestMaterial(definitionId),
+            [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.Versions,
+                DesignPersistenceUnitNames.DraftLayouts, DesignPersistenceUnitNames.VersionLayouts], async token =>
+            {
+                if (!allGuards.OfType<IWorkflowDefinitionPublicationDeletionGuard>().Any())
+                    throw new PermanentDeletionUnavailableException(definitionId);
+                var idKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(definitionId));
+                var row = await Scoped(Db.Definitions, x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == idKey, token)
+                    ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), definitionId);
+                EfDesignSupport.EnsureDefinitionIdentity(definitionId, row.Id, "workflow definition permanent deletion lookup");
+                if (row.DeletedAt is null)
+                    throw new WorkflowDefinitionNotSoftDeletedException(row.Id);
+                foreach (var guard in allGuards)
+                    await guard.EnsureCanDeleteAsync(row.Id, token);
+
+                await RetireReconciliationMarkersAsync(row, token);
+                await Scoped(Db.Drafts, x => x.TenantId).Where(x => x.WorkflowDefinitionIdLookupHash == row.IdLookupHash).LoadAsync(token);
+                Db.Definitions.Remove(row);
+                return true;
+            }, lockToken), ct);
+    }
 
     private async Task RetireReconciliationMarkersAsync(WorkflowDefinition row, CancellationToken ct)
     {

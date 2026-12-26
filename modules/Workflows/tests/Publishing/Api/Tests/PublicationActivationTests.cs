@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Api.Requests;
@@ -22,6 +23,7 @@ public sealed class PublicationActivationTests
     private readonly InMemoryPublicationRecordStore _publications = new();
     private readonly InMemoryWorkflowExecutableStore _executables = new();
     private readonly InMemoryWorkflowExecutableSourceReferenceStore _references = new();
+    private readonly InMemoryDistributedLockProvider _locks = new();
 
     [Fact]
     public async Task ConcurrentCandidatesFromTheSameObservedRevisionHaveExactlyOneWinner()
@@ -49,6 +51,35 @@ public sealed class PublicationActivationTests
         Assert.Equal("slot_revision_conflict", loser.Failure?.Code);
         Assert.Equal(PublicationStatus.Retired, old!.Status);
         Assert.Equal(PublicationStatus.Failed, losing!.Status);
+    }
+
+    [Theory]
+    [InlineData(ReferenceState.Missing, 1, PublicationStatus.Failed)]
+    [InlineData(ReferenceState.RetiredByFailedActivation, 1, PublicationStatus.Failed)]
+    [InlineData(ReferenceState.Retired, 1, PublicationStatus.Retired)] // It served, and its process stopped before it was marked active.
+    [InlineData(ReferenceState.Missing, 2, PublicationStatus.Candidate)] // It expects the slot as it is now, so it can still win.
+    public async Task AnActivationClosesTheCandidatesThatCannotServeAnymore(ReferenceState reference, long expectedSlotRevision, PublicationStatus expected)
+    {
+        await SeedActivePublicationAsync("publication-current");
+        await SeedAsync("publication-interrupted", PublicationStatus.Candidate, reference, expectedSlotRevision: expectedSlotRevision);
+
+        var result = await NewActivator().ActivateAsync(await RequestAsync(Candidate("publication-next", expectedSlotRevision: 1)));
+
+        Assert.Equal((true, 2L), (result.Succeeded, result.Slot.Revision));
+        var interrupted = (await _publications.FindAsync("publication-interrupted"))!;
+        Assert.Equal((expected, expected == PublicationStatus.Failed ? PublicationFailureCodes.PublicationInterrupted : null), (interrupted.Status, interrupted.Failure?.Code));
+    }
+
+    [Fact]
+    public async Task ALosingCandidateThatTheWinnerClosedFirstIsStillReportedAsRefused()
+    {
+        await SeedActivePublicationAsync("publication-winner");
+
+        var result = await NewActivator(publications: new ClosedByTheWinnerFirst(_publications))
+            .ActivateAsync(await RequestAsync(Candidate("publication-loser", expectedSlotRevision: 0)));
+
+        Assert.Equal((false, PublicationFailureCodes.SlotRevisionConflict), (result.Succeeded, result.Failure?.Code));
+        Assert.Equal(PublicationFailureCodes.PublicationInterrupted, (await _publications.FindAsync("publication-loser"))!.Failure?.Code);
     }
 
     [Fact]
@@ -197,6 +228,7 @@ public sealed class PublicationActivationTests
             _publications,
             _executables,
             _references,
+            _locks,
             new FakeTimeProvider(_now));
 
         var slot = await handler.Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None);
@@ -222,6 +254,7 @@ public sealed class PublicationActivationTests
             _publications,
             _executables,
             _references,
+            _locks,
             new FakeTimeProvider(_now));
         var refusal = await Assert.ThrowsAsync<PublicationActivationException>(() =>
             handler.Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None));
@@ -245,6 +278,7 @@ public sealed class PublicationActivationTests
             _publications,
             _executables,
             _references,
+            _locks,
             new FakeTimeProvider(_now));
 
         var slot = await handler.Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None);
@@ -409,10 +443,10 @@ public sealed class PublicationActivationTests
     }
 
     private UnpublishPublicationSlotRequestHandler NewUnpublisher() =>
-        new(_authority, NewCoordinator(), _publications, _executables, _references, new FakeTimeProvider(_now));
+        new(_authority, NewCoordinator(), _publications, _executables, _references, _locks, new FakeTimeProvider(_now));
 
-    private PublicationActivator NewActivator(IWorkflowTriggerIndexer? indexer = null, IWorkflowActivationAuthority? authority = null) =>
-        new(NewCoordinator(indexer), _publications, authority ?? _authority, _references, new FakeTimeProvider(_now));
+    private PublicationActivator NewActivator(IWorkflowTriggerIndexer? indexer = null, IWorkflowActivationAuthority? authority = null, IPublicationRecordStore? publications = null) =>
+        new(NewCoordinator(indexer), publications ?? _publications, authority ?? _authority, _references, new FakeTimeProvider(_now));
 
     // These tests follow the journal. The switch moves the slot and references against a no-op trigger projection.
     private WorkflowActivationCoordinator NewCoordinator(IWorkflowTriggerIndexer? indexer = null) =>
@@ -449,9 +483,10 @@ public sealed class PublicationActivationTests
         PublicationStatus status,
         ReferenceState reference = ReferenceState.Live,
         bool occupiesSlot = false,
-        WorkflowActivationSource? source = null)
+        WorkflowActivationSource? source = null,
+        long expectedSlotRevision = 0)
     {
-        var record = Record(publicationId, 0, status, status is PublicationStatus.Active or PublicationStatus.Retired ? _now : null) with
+        var record = Record(publicationId, expectedSlotRevision, status, status is PublicationStatus.Active or PublicationStatus.Retired ? _now : null) with
         {
             RetiredAt = status == PublicationStatus.Retired ? _now : null
         };
@@ -478,6 +513,20 @@ public sealed class PublicationActivationTests
         var transition = await _authority.TryActivateAsync(new WorkflowActivationSlotRequest(
             "definition-1", "default", publicationId, source ?? WorkflowActivationSource.Publishing, revision, _now));
         Assert.True(transition.Succeeded);
+    }
+
+    /// <summary>The activation that won the slot closes a candidate just before its own activation does.</summary>
+    private sealed class ClosedByTheWinnerFirst(IPublicationRecordStore inner) : IPublicationRecordStore
+    {
+        public async ValueTask<bool> TryTransitionAsync(PublicationRecord publication, PublicationStatus expectedStatus, CancellationToken cancellationToken = default)
+        {
+            await inner.TryTransitionAsync(publication with { Failure = new(PublicationFailureCodes.PublicationInterrupted, "closed") }, expectedStatus, cancellationToken);
+            return await inner.TryTransitionAsync(publication, expectedStatus, cancellationToken);
+        }
+
+        public ValueTask SaveAsync(PublicationRecord publication, CancellationToken cancellationToken = default) => inner.SaveAsync(publication, cancellationToken);
+        public ValueTask<PublicationRecord?> FindAsync(string publicationId, CancellationToken cancellationToken = default) => inner.FindAsync(publicationId, cancellationToken);
+        public ValueTask<IReadOnlyCollection<PublicationRecord>> ListBySlotAsync(string slotId, CancellationToken cancellationToken = default) => inner.ListBySlotAsync(slotId, cancellationToken);
     }
 
     /// <summary>Moves the slot just before the authority's <c>readNumber</c>th read, as another node's activation would.</summary>

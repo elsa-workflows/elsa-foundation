@@ -1030,6 +1030,7 @@ const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ProjectionAc
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ProjectionPreparationFailed = "projection_preparation_failed" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationActivationFailed = "publication_activation_failed" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationActivationRefused = "publication_activation_refused" -> string!
+const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationInterrupted = "publication_interrupted" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationSnapshotStale = "publication_snapshot_stale" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.SlotOwnerConflict = "slot_owner_conflict" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.SlotRevisionConflict = "slot_revision_conflict" -> string!

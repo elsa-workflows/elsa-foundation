@@ -21,6 +21,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Persistence.Core.Services;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Commands;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Entities;
@@ -667,6 +668,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         services.AddSingleton<IPayloadSerializer, TestSerializer>();
         services.AddSingleton<IIdentityGenerator, TestIdentity>();
         services.AddSingleton<IActivityStructureService, EmptyActivityStructureService>();
+        services.AddSingleton<IDistributedLockProvider, TestLockProvider>();
         services.AddScoped<IDesignAtomicWriter, CustomDesignAtomicWriter>();
         services.AddWorkflowsDesignEntityFrameworkCore(new WorkflowsDesignEntityFrameworkCoreOptions
         {
@@ -2459,7 +2461,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         db.Definitions.Add(new WorkflowDefinition { Id = "definition-delete", TenantId = "tenant-a", Name = "Delete", DeletedAt = DateTimeOffset.UnixEpoch });
         await db.SaveChangesAsync();
 
-        await new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, atomic, [publication, other])
+        await new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, atomic, new TestLockProvider(), [publication, other])
             .Execute(new DesignOperationKey("delete-all-units"), "definition-delete");
 
         Assert.Equal("definition-delete", publication.SeenDefinitionId);
@@ -2483,12 +2485,35 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         var refusal = new WorkflowDefinitionStillPublishedException("published", ["default"]);
 
         var actual = await Assert.ThrowsAsync<WorkflowDefinitionStillPublishedException>(() =>
-            new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, new EfDesignAtomicWriter(db, access), [new RefusingPublicationGuard(refusal)])
+            new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, new EfDesignAtomicWriter(db, access), new TestLockProvider(), [new RefusingPublicationGuard(refusal)])
                 .Execute(new DesignOperationKey("delete-published"), "published"));
 
         Assert.Same(refusal, actual);
         Assert.Equal("published", (await db.Definitions.AsNoTracking().SingleAsync()).Id);
         Assert.Empty(await db.Operations.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Ef_permanent_delete_waits_for_a_publish_of_the_definition()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Create(connection);
+        await db.Database.EnsureCreatedAsync();
+        var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
+        db.Definitions.Add(new WorkflowDefinition { Id = "definition", TenantId = "tenant-a", Name = "Definition", DeletedAt = DateTimeOffset.UnixEpoch });
+        await db.SaveChangesAsync();
+        var locks = new InMemoryDistributedLockProvider();
+        var publish = await locks.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey("definition"));
+
+        var deletion = new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, new EfDesignAtomicWriter(db, access), locks, [new PermittingPublicationGuard()])
+            .Execute(new DesignOperationKey("delete-while-publishing"), "definition");
+
+        Assert.False(deletion.IsCompleted);
+        Assert.NotNull(await db.Definitions.AsNoTracking().SingleOrDefaultAsync());
+        await publish.DisposeAsync();
+        await deletion;
+        Assert.Null(await db.Definitions.AsNoTracking().SingleOrDefaultAsync());
     }
 
     [Fact]
@@ -2522,7 +2547,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         Assert.Contains(before, marker => marker.OperationKind == EfCloneDraftFromVersionCommand.OperationKind);
         Assert.Contains(before, marker => marker.OperationKind == EfDiscardDraftCommand.OperationKind);
 
-        await new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, writer, [new PermittingPublicationGuard()])
+        await new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, writer, new TestLockProvider(), [new PermittingPublicationGuard()])
             .Execute(new DesignOperationKey("delete-cloned"), "definition");
 
         var after = await db.Operations.AsNoTracking().ToListAsync();
@@ -2545,6 +2570,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
                     db,
                     access,
                     atomic,
+                    new TestLockProvider(),
                     [new RecordingDeletionGuard()])
                 .Execute(new DesignOperationKey("delete-without-publication-guard"), "missing"));
 

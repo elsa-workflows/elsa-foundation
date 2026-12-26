@@ -97,6 +97,16 @@ artifact identity as an authority exemption. Trigger extraction/cardinality belo
 `IPublicationActivator` coordinates prepared candidates, slot CAS, record lifecycle, old-authority preservation,
 and compensation. A losing or failed candidate cannot make the old publication invisible.
 
+The publish, restore and unpublish handlers hold the lock `WorkflowDesignPersistenceLockKeys.DefinitionKey`, and so does the
+deletion of a definition or a version. A publish and a restore refuse a version that is gone, and a deletion refuses what is
+published, so a workflow doesn't end up serving without its definition. Code that activates a stored definition in another
+way takes the same lock. When the lock is lost with its database connection, the work stops where it can; a commit that is
+under way at that moment can still land.
+
+A publish that stops before the runtime's switch leaves a `Candidate`. The next activation of the slot records it as `Failed`
+with `publication_interrupted`: it expects an older revision than the slot then has, so it can never serve. One that did
+serve, by the reference it left, is recorded as `Retired`.
+
 Publishing has no projection seam of its own. `PublicationActivator` hands each candidate to Runtime's
 `IWorkflowActivationCoordinator`, which moves the slot, its serving projections and the replaced publication's source
 reference in one commit; `IWorkflowActivationSwitch` in the
