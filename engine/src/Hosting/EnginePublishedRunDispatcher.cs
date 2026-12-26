@@ -65,10 +65,9 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
             // The snapshot is read before the resolution, so an entry never outlives a change made while it was resolved.
             var generation = serving.Generation;
             source = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
-            // Another host can have published it since this one last looked.
             if (FindServed(source) is null &&
                 services.GetRequiredService<IWorkflowActivationCoordinator>() is EngineActivationCoordinator { CanRefreshPeerPublications: true } coordinator)
-                await coordinator.RefreshPeerPublicationsAsync(cancellationToken);
+                await coordinator.ServePeerPublicationAsync(source, cancellationToken);
             published = atomic ? Served(source) : await ReadServedAsync(source);
             if (atomic) sourceCache?.Remember(persistence.Value, request.ArtifactId, request.SourceSelection, source, generation);
         }
