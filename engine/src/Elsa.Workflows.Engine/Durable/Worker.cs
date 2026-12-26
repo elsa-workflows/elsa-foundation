@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Workflows.Engine.Commit;
 using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -285,11 +286,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 throw new NotSupportedException("This store cannot measure due backlog.");
             _backlog = new(depths, backlog);
         }
+        _turnCommits = new(type, _options.Flaws);
         _flushLimit = _options.MaxBatch;
         _gate = Has(Flaw.TrialPerPartition) ? new TrialGate() : _options.Gate ?? new TrialGate();
     }
 
     private readonly TrialGate _gate;
+    private readonly TurnCommitBuilder _turnCommits;
 
     // How many turns, and how many marks, the next flush commits at most. A lost lease does not reset it, because the retry must be smaller.
     private int _flushLimit;
@@ -3443,14 +3446,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             foreach (var key in unit.Promoted)
                 if (_items.TryGetValue(key, out var ticket) && ticket.Key is not null)
                     ticket.AwaitingJobMark = !handOver && !Has(Flaw.RunBeforeMark);
-        var turns = units.Select(PrepareCommit).ToList();
-        if (turns.Exists(turn => turn.FoundationReleasedHolds is { Count: > 0 }))
-        {
-            var removed = turns.SelectMany(turn => turn.Consumed.Concat(turn.Done)).ToHashSet();
-            for (var index = 0; index < turns.Count; index++)
-                if (turns[index] is { FoundationReleasedHolds: { Count: > 0 } released } turn)
-                    turns[index] = turn with { FoundationReleasedHolds = released.Where(id => !removed.Contains(id)).ToArray() };
-        }
+        var turns = _turnCommits.Build(units, PendingPromotion, _items);
         List<InboxKey> seen = [.. marks.Select(i => i.Message.InboxKey)], tried = [.. trial.Select(i => i.Message.InboxKey)];
         // A store without owned sets gets only today's positional batch, one partition per batch (a worker of several
         // partitions cannot take on it). With owned sets, one partition held is that same batch, and several are one
@@ -3658,109 +3654,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     {
         if (unit.Expected is not null || unit.Row?.FoundationInlineBirth is null) return null;
         lock (_turnSync) return _pendingInlineRoots.GetValueOrDefault(unit.Instance)?.Witness;
-    }
-
-    private TurnCommit PrepareCommit(TurnOutcome unit)
-    {
-        var conversions = unit.HeldJobResults;
-        var kept = PrepareKeptInputs(unit);
-        var durable = unit.Consumed.Where(i => i.Durable);
-        bool Retained(Delivery item) => item.Message.KeepUntil is not null || kept?.ContainsKey(item.Message.InboxKey) == true ||
-            (unit.FoundationPublicationSequence is not null || item.Message.ParkCatchUp is { Starts: true }) && unit.FoundationCatchUpFailed is { } failed &&
-            failed.Attempts >= failed.Limit && failed.Key == item.Message.InboxKey;
-        var consumed = durable.Where(i => !Retained(i)).Select(i => i.Message.InboxKey);
-        var done = durable.Where(Retained).Select(i => i.Message.InboxKey);
-        var settled = conversions?.Keys.Where(i => i.Durable).Select(i => i.Message.InboxKey) ?? [];
-        var cancelled = Has(Flaw.VolatileJobTicket) ? [] : unit.Cancelled.Where(id => !InMemoryOnly(id) && unit.FoundationSelfRecalls?.Contains(id) != true);
-        var promotions = conversions?.Values.Select(result => result.InboxKey).ToHashSet();
-        if (unit.Row?.FoundationInlineBirth is not null && unit.Held.Count > 0)
-        {
-            promotions ??= [];
-            promotions.UnionWith(unit.Held.Where(i => !i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey));
-        }
-        var releases = unit.Row is { } row && _type.SupportsFoundationOperator(row) && unit.Consumed is [var stimulus] &&
-            _type.RevisitsHeld(row.Model, row, stimulus)
-            ? unit.Slot!.Inbox.Where(i => i.Held && i.Durable && !i.Taken && i.InboxOrder < stimulus.InboxOrder).Select(i => i.Message.InboxKey).ToArray()
-            : null;
-        var promotion = PendingPromotion(unit);
-        var inlinePark = PrepareInlinePark(unit, promotion);
-        return new TurnCommit(unit.Instance, unit.Row, unit.Expected,
-            Has(Flaw.KeepConsumedMessages) ? [] : [.. consumed, .. settled, .. cancelled],
-            Has(Flaw.KeepConsumedMessages) ? [] : done.ToList(),
-            inlinePark is null ? unit.Sent.Where(m => !unit.Volatile.Contains(m.InboxKey)).ToList() : [],
-            unit.Subscribed, unit.Unsubscribed, unit.Journal, unit.Unsubscribe,
-            unit.Held.Where(i => i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey).ToList(), unit.Delete)
-        {
-            Header = unit.Header,
-            RootCreator = promotion ?? (unit is { Expected: null, OpensPark: false } &&
-                unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
-                ? witness : null),
-            FoundationInlinePark = inlinePark,
-            FoundationParkedJob = unit.FoundationParkedJob,
-            FoundationRootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
-                (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
-                    unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
-                    ? qualified.Message : null,
-            FoundationRootRefusedInput = unit.FoundationRootRefusedInput,
-            FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
-                unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
-                (completed.JobDeadline is null || _type.RootTimedJobPublicationClock is not null)
-                    ? new((original with { }).AsEngineTicket(), (completed.Message with { }).AsEngineTicket(),
-                        completed.JobDeadline is null ? null : completed.CompletedAt) : null,
-            FoundationSelfRecalls = unit.FoundationSelfRecalls,
-            FoundationRootChildSends = unit.FoundationRootChildSends,
-            FoundationRootPublications = unit.FoundationRootPublications,
-            FoundationTerminalOutput = unit.FoundationTerminalOutput,
-            FoundationRecordedValues = unit.FoundationRecordedValues,
-            FoundationRetainedResponse = unit.FoundationRetainedResponse,
-            FoundationHeldPromotions = promotions,
-            FoundationReleasedHolds = releases,
-            OpensPark = unit.OpensPark,
-            FoundationKept = kept,
-            FoundationRootParkInputs = unit.Row?.FoundationDispatchHeader is not null && kept is { Count: > 0 }
-                ? unit.Consumed.Where(item => kept.ContainsKey(item.Message.InboxKey)).Select(item => item.Message).ToArray()
-                : null,
-            FoundationParkClear = unit.FoundationParkClear,
-            FoundationRecoveryPage = unit.FoundationRecoveryPage,
-            FoundationRetry = unit.FoundationRetry,
-            FoundationRecoveryTimers = unit.FoundationRecoveryTimers,
-            FoundationRootTimerRearms = unit.FoundationRootTimerRearms,
-            FoundationRecoveryJobs = unit.FoundationRecoveryJobs,
-            FoundationRecoverySubscriptions = unit.FoundationRecoverySubscriptions,
-            FoundationCatchUpStep = unit.FoundationCatchUpStep,
-            FoundationCatchUpBefore = unit.FoundationCatchUpBefore,
-            FoundationCatchUpExpected = unit.FoundationCatchUpExpected,
-            FoundationCatchUpFailed = unit.FoundationCatchUpFailed,
-            FoundationPublicationSequence = unit.FoundationPublicationSequence,
-            FoundationCascade = unit.FoundationCascade
-        };
-    }
-
-    private InlineParkWitness? PrepareInlinePark(TurnOutcome unit, RootCreatorWitness? promotion)
-    {
-        if (promotion is not InlineRootCreatorWitness creator || !unit.OpensPark || unit.Slot is not { } parked ||
-            unit.Consumed.Count == 0 || unit.Consumed.Exists(delivery => delivery.Durable || delivery.Original is not null)) return null;
-        if (parked.Row is null && unit.Consumed is [var initial] && unit.Sent.Count == 0 && ReferenceEquals(initial.Message, creator.Creator))
-            return new(null, [new(initial.Message, Failed: true)]);
-        if (!parked.Unwritten || parked.Row is null) return null;
-
-        var inputs = new List<(long Order, InlineParkInput Input)>();
-        inputs.AddRange(unit.Consumed.Select(delivery => (delivery.InboxOrder, new InlineParkInput(delivery.Message, Failed: true))));
-        foreach (var message in unit.Sent)
-        {
-            if (_items.GetValueOrDefault(message.InboxKey) is not { Durable: false, Original: null } delivery ||
-                !ReferenceEquals(delivery.Message, message)) return null;
-            inputs.Add((delivery.InboxOrder, new(message, Failed: false)));
-        }
-        return new(parked.Row, inputs.OrderBy(input => input.Order).Select(input => input.Input).ToArray());
-    }
-
-    private Dictionary<InboxKey, ParkKeepReason>? PrepareKeptInputs(TurnOutcome unit)
-    {
-        if (unit.FoundationKeep is not { } reason || unit.Row is not { } row || Has(Flaw.KeepConsumedMessages)) return null;
-        return unit.Consumed.Where(item => item.Durable && !item.DiscardedInput &&
-            item.Message.Target.Id == row.Id && item.Message.TargetCreation == row.Creation)
-            .ToDictionary(item => item.Message.InboxKey, _ => reason);
     }
 
     /// <summary>
