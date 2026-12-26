@@ -32,10 +32,11 @@ public sealed class EngineShellChildExecutableTests
     [Fact]
     public Task Sqlite_shell_pins_the_canonical_material_of_a_child() => RunAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_shell_pins_the_canonical_material_of_a_child()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(postgres: true);
     }
 
@@ -195,7 +196,7 @@ public sealed class EngineShellChildExecutableTests
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             EngineRuntimeFixture.Add(services, provider, runtime);
-            new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation }
+            new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = path, ConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsEngineFeature().ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);

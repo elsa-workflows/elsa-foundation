@@ -1,6 +1,7 @@
+using System.Data.Common;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -220,7 +221,7 @@ internal sealed class PostgresRootIngress(RootAdmission admission, string actorT
             observation.CancelAfter(allowance);
             try { return await admission.ReadStatusAsync(scope.Tenant, exact.Actor.Id, observation.Token); }
             catch (OperationCanceledException) when (observation.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { return null; }
-            catch (Exception error) when ((error is NpgsqlException or StoreFormatException || EngineDialect.IsUnavailable(error)) &&
+            catch (Exception error) when ((error is DbException or StoreFormatException || DatabaseFailures.IsTemporary(error)) &&
                 !cancellationToken.IsCancellationRequested) { return null; }
         }
     }

@@ -43,7 +43,7 @@ public sealed class EngineEphemeralStartTests
         Assert.Equal(EventReplyStatus.Replied, reply.Status);
         Assert.Contains(Secret, reply.Item!.Value.GetRawText(), StringComparison.Ordinal);
         Assert.Empty(await host.ListRunsAsync());
-        host.AssertNothingStored(Secret);
+        await host.AssertNothingStoredAsync(Secret);
     }
 
     [Fact]
@@ -62,10 +62,11 @@ public sealed class EngineEphemeralStartTests
     [Fact]
     public Task A_run_that_faults_is_saved_without_its_values_on_Sqlite() => CheckFaultRecordAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_run_that_faults_is_saved_without_its_values_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckFaultRecordAsync(postgres: true);
     }
 
@@ -79,7 +80,7 @@ public sealed class EngineEphemeralStartTests
         var run = Assert.Single(await host.ListRunsAsync());
         Assert.Equal((reply.RunId, Contract.ActorStatus.Faulted), (run.Header.Ref.Id, run.Header.Status));
         Assert.Contains("no stock", await host.ReadJournalAsync(run.Header.Ref), StringComparison.Ordinal);
-        host.AssertNothingStored(Secret);
+        await host.AssertNothingStoredAsync(Secret);
     }
 
     [Theory]
@@ -97,7 +98,7 @@ public sealed class EngineEphemeralStartTests
 
         var run = Assert.Single(await host.ListRunsAsync());
         Assert.Contains("does not save", await host.ReadJournalAsync(run.Header.Ref), StringComparison.Ordinal);
-        host.AssertNothingStored(Secret);
+        await host.AssertNothingStoredAsync(Secret);
 
         static RuntimeInputBinding Request(ValueProtectionPolicy policy) => new("message", new ValueTypeDescriptor("Object"), policy,
             RuntimeInputBindingSource.ActivityResult, activityResult: new RuntimeActivityResultReference("start", "ParsedContent", null));
@@ -116,7 +117,7 @@ public sealed class EngineEphemeralStartTests
 
         var run = Assert.Single(await host.ListRunsAsync());
         Assert.Equal(Contract.ActorStatus.Faulted, run.Header.Status);
-        host.AssertNothingStored(Secret);
+        await host.AssertNothingStoredAsync(Secret);
     }
 
     [Fact]
@@ -131,13 +132,14 @@ public sealed class EngineEphemeralStartTests
         Assert.Equal((EventReplyStatus.Ended, EventRunStatus.Faulted, null), (reply.Status, reply.RunStatus, reply.RunId));
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task The_caller_learns_of_the_fault_while_the_database_is_away()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         await using var host = await Host.StartAsync(true, Workflow(PersistenceMode.Ephemeral, Fault(Literal("message", "no stock", "String"))));
         // Every save of a run ends all connections, as a restart of the server does.
-        await using var connection = new NpgsqlConnection(host.Stores.Foundation);
+        await using var connection = ServerTestDatabase.Connect(host.Stores.Foundation);
         await ExecuteAsync(connection, """
                 CREATE FUNCTION go_away() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
                     PERFORM pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();
@@ -150,8 +152,8 @@ public sealed class EngineEphemeralStartTests
 
         Assert.Equal((EventReplyStatus.Ended, EventRunStatus.Faulted, null), (reply.Status, reply.RunStatus, reply.RunId));
         // The host still tries to save the run, and would not stop in time.
-        NpgsqlConnection.ClearPool(connection);
-        await using var restored = new NpgsqlConnection(host.Stores.Foundation);
+        NpgsqlConnection.ClearPool((NpgsqlConnection)connection);
+        await using var restored = ServerTestDatabase.Connect(host.Stores.Foundation);
         await ExecuteAsync(restored, "DROP TRIGGER go_away ON elsa_engine_actor");
     }
 
@@ -194,7 +196,7 @@ public sealed class EngineEphemeralStartTests
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             EngineRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
             new WorkflowsRuntimeHostingFeature
-                { Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation }.ConfigureServices(services);
+                { Provider = stores.Provider, SqlitePath = stores.FoundationPath, ConnectionString = stores.Foundation }.ConfigureServices(services);
             var engine = new WorkflowsEngineFeature { DefaultPersistenceMode = defaultMode };
             engine.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
@@ -252,7 +254,7 @@ public sealed class EngineEphemeralStartTests
         }
 
         /// <summary>Searches the whole engine store, so a value is found wherever it would have been written.</summary>
-        internal void AssertNothingStored(string value)
+        internal async Task AssertNothingStoredAsync(string value)
         {
             if (_stores.FoundationPath is { } path)
             {
@@ -261,11 +263,7 @@ public sealed class EngineEphemeralStartTests
                     Assert.True(Read(file).AsSpan().IndexOf(Encoding.UTF8.GetBytes(value)) < 0, $"{Path.GetFileName(file)} holds the value.");
                 return;
             }
-            using var connection = new NpgsqlConnection(_stores.Foundation);
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT database_to_xml(true, false, '')::text";
-            Assert.DoesNotContain(value, (string)command.ExecuteScalar()!, StringComparison.Ordinal);
+            Assert.Empty(await _stores.FoundationTablesHoldingAsync(value, CancellationToken.None));
 
             static byte[] Read(string file)
             {

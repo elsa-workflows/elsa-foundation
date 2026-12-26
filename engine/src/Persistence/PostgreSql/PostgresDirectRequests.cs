@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
@@ -24,7 +25,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
     private readonly EfStore _store;
     private readonly string? _startType;
     private readonly ProtectRootStartAsync? _protectRootStart;
-    private PostgresReplyRelay? _liveReplies;
+    private ReplyRelay? _liveReplies;
 
     internal PostgresDirectRequests(RootAdmission admission, EfStore store, string node, string? startType = null,
         ProtectRootStartAsync? protectRootStart = null)
@@ -36,11 +37,14 @@ public sealed class PostgresDirectRequests : IReplyTransport
         _startType = startType;
         _protectRootStart = protectRootStart;
         Node = node;
-        edge = new(new Admission(admission, store, protectRootStart, startType), node, startType);
+        edge = new(new Admission(admission, store, protectRootStart), node, startType);
     }
 
     /// <summary>The node whose callers these are: a reply addressed to another node is not this edge's.</summary>
     public string Node { get; }
+
+    /// <summary>The nodes that run in this process, by name.</summary>
+    internal ConcurrentDictionary<string, NodeSignals> LocalNodes { get; init; } = [];
 
     /// <summary>How long a start or input operation is deduplicated, for the Foundation opened with these requests.</summary>
     public TimeSpan DeduplicationWindow { get; internal init; } = TimeSpan.FromHours(1);
@@ -121,16 +125,16 @@ public sealed class PostgresDirectRequests : IReplyTransport
             Volatile.Read(ref _liveReplies)?.Send(destination, reply);
     }
 
-    internal Task<PostgresReplyRelay> OpenLiveRepliesAsync(Func<EngineDb> create, Action<Exception> onFault, CancellationToken token) =>
-        PostgresReplyRelay.OpenAsync(create, Node, reply => edge.Send(Node, reply), onFault, token);
+    internal Task<ReplyRelay> OpenLiveRepliesAsync(Func<EngineDb> create, Action<Exception> onFault, CancellationToken token) =>
+        ReplyRelay.OpenAsync(create, Node, LocalNodes, reply => edge.Send(Node, reply), () => Pending.HasOpen, onFault, token);
 
-    internal void AttachLiveReplies(PostgresReplyRelay relay)
+    internal void AttachLiveReplies(ReplyRelay relay)
     {
         if (Interlocked.CompareExchange(ref _liveReplies, relay, null) is not null)
-            throw new InvalidOperationException("The PostgreSQL reply edge already has a listening owner.");
+            throw new InvalidOperationException("The reply edge already has a listening owner.");
     }
 
-    internal void DetachLiveReplies(PostgresReplyRelay relay) => Interlocked.CompareExchange(ref _liveReplies, null, relay);
+    internal void DetachLiveReplies(ReplyRelay relay) => Interlocked.CompareExchange(ref _liveReplies, null, relay);
 
     internal Func<CancellationToken, ValueTask<long>> ReplyClock
     {
@@ -148,8 +152,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
         edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,
             async ct => (Contract.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
 
-    private sealed class Admission(RootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart,
-        string? startType) : IHeldRootAdmission
+    private sealed class Admission(RootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart) : IHeldRootAdmission
     {
         public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
             admission.PublishRequestAsync(request, key, payload, token);

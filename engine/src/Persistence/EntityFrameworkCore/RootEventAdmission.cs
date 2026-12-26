@@ -88,9 +88,7 @@ internal static partial class RootEventAdmission
     internal static async Task SendAsync(EngineDb db, EngineDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         db.InboxWrites.UnionWith(messages.Select(message => message.Partition));
-        await EngineDialect.For(db).NumberAsync(engine, messages, token);
-        engine.AddRange(messages);
-        await engine.SaveChangesAsync(token);
+        await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
     }
 
     private static RootAdmissionRefused FanoutFull() => new(Contract.RefusalReason.InboxFull, TimeSpan.FromSeconds(1));

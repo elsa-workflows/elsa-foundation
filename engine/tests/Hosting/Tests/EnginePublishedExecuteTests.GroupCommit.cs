@@ -1,10 +1,12 @@
 using System.Net;
-using CShells;
-using Elsa.Workflows.Engine.Hosting;
 using System.Net.Http.Json;
+using CShells;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
@@ -27,13 +29,14 @@ public sealed partial class EnginePublishedExecuteTests
     // they start different publications. Then the same
     // with two attempts of one idempotency key: the merged write cannot take both receipts, so the group does not land
     // and every step commits on its own. One attempt runs and the other is answered with the same run.
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_owners_group_commit_and_isolate_a_failing_step()
+    public async Task Owners_group_commit_and_isolate_a_failing_step()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("group_commit", token);
+        await using var database = await ServerTestDatabase.CreateAsync("group_commit", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners: 4);
@@ -65,11 +68,9 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(isolated[2].Receipt!.WorkflowExecutionId, isolated[3].Receipt!.WorkflowExecutionId);
             Assert.Equal(3, isolated.Select(start => start.Receipt!.WorkflowExecutionId).Distinct().Count());
             // Exactly one run per answered id: the key's second attempt created nothing.
-            await using var runtime = new EngineDbFor(shared).Open();
+            await using var engine = ServerTestDatabase.OpenEngine(shared);
             var ids = isolated.Select(start => start.Receipt!.WorkflowExecutionId!).Distinct().ToArray();
-            Assert.Equal(3, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::int AS "Value" FROM "elsa_engine_root" WHERE "Reference" = ANY({ids})
-                """).SingleAsync(token));
+            Assert.Equal(3, await engine.Set<RootBirthEntity>().CountAsync(birth => ids.Contains(birth.Reference), token));
         }
         finally { await shell.StopAsync(CancellationToken.None); }
 
@@ -79,13 +80,14 @@ public sealed partial class EnginePublishedExecuteTests
     // fences have moved, so a second attempt writes nothing), so every member hears Unknown and its owner recovers from
     // the store. Each member then has exactly one run: a retry with the same key is answered with that run, which ends
     // once, and the owners take new starts again.
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_owners_group_commit_with_a_lost_commit_acknowledgement_recovers_every_member_once()
+    public async Task Owners_group_commit_with_a_lost_commit_acknowledgement_recovers_every_member_once()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("group_lost", token);
+        await using var database = await ServerTestDatabase.CreateAsync("group_lost", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners: 4);
@@ -99,7 +101,7 @@ public sealed partial class EnginePublishedExecuteTests
             var reads = await shell.ReadAsync(token);
             var bound = EmbeddedTenant.Bind(Scope.Value);
             await WarmOwnersAsync(shell, http, simple, token);
-            await using var runtime = new EngineDbFor(shared).Open();
+            await using var engine = ServerTestDatabase.OpenEngine(shared);
             var birthsBefore = await BirthsAsync();
             var before = shell.GroupCommitCounts;
 
@@ -136,31 +138,27 @@ public sealed partial class EnginePublishedExecuteTests
             // Four births: the two held starts and one per member. No retry created a run, and each member's run wrote
             // its history once.
             Assert.Equal(birthsBefore + 4, await BirthsAsync());
-            Assert.Equal(2, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::int AS "Value" FROM "elsa_engine_journal" history JOIN "elsa_engine_root" birth
-                    ON birth."Actor" = history."Actor" AND birth."Partition" = history."Partition"
-                WHERE birth."Reference" = ANY({runs.ToArray()})
-                """).SingleAsync(token));
+            Assert.Equal(2, await HistoryOf(engine, [.. runs]).CountAsync(token));
             // And the owners take new starts inline again.
             await WarmOwnersAsync(shell, http, simple, token);
 
-            Task<int> BirthsAsync() => runtime.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "elsa_engine_root" """)
-                .SingleAsync(token);
+            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
     // Under concurrent load, starts that end in their first turn and starts that wait on a timer are grouped, and every
     // run ends once: each timer run has its two history rows and no timer left. With group commit off nothing is grouped.
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task PostgreSql_owners_group_commit_under_load_ends_every_run_once(bool groupCommit)
+    public async Task Owners_group_commit_under_load_ends_every_run_once(bool groupCommit)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("group_load", token);
+        await using var database = await ServerTestDatabase.CreateAsync("group_load", token);
         var shared = database.ConnectionString;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, owners: 4, groupCommit: groupCommit);
         var simple = await PublishGroupCommitWorkflowAsync(app, shared, "load-simple", timer: false, token);
@@ -199,21 +197,12 @@ public sealed partial class EnginePublishedExecuteTests
                         pending.Remove(reference);
                 if (pending.Count > 0) await Task.Delay(50, token);
             }
-            await using var runtime = new EngineDbFor(shared).Open();
+            await using var engine = ServerTestDatabase.OpenEngine(shared);
             var timers = all.Where(run => run.Timer).Select(run => run.Reference).ToArray();
             var simples = all.Where(run => !run.Timer).Select(run => run.Reference).ToArray();
             // Revision 2 and two history rows per timer run, one history row per simple run, and no timer row left.
-            Assert.Equal($"{timers.Length},{timers.Length * 2 + simples.Length},0", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "elsa_engine_actor" instance JOIN "elsa_engine_root" birth
-                        ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
-                        WHERE birth."Reference" = ANY({timers}) AND instance."Revision" = 2)::text
-                    || ',' || (SELECT count(*) FROM "elsa_engine_journal" history JOIN "elsa_engine_root" birth
-                        ON birth."Actor" = history."Actor" AND birth."Partition" = history."Partition"
-                        WHERE birth."Reference" = ANY({all.Select(run => run.Reference).ToArray()}))::text
-                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer JOIN "elsa_engine_root" birth
-                        ON birth."Actor" = timer."Target" AND birth."Partition" = timer."Partition"
-                        WHERE birth."Reference" = ANY({timers}))::text AS "Value"
-                """).SingleAsync(token));
+            await AssertTimersAppliedOnceAsync(engine, timers, token);
+            Assert.Equal(simples.Length, await HistoryOf(engine, simples).CountAsync(token));
             var counts = shell.GroupCommitCounts;
             if (groupCommit) Assert.True(counts.Groups > 0 && counts.GroupedSteps > counts.Groups, $"no group commit under load: {counts}");
             else Assert.True(counts.Groups == 0 && counts.AloneSteps > 0, $"grouped with group commit off: {counts}");
@@ -305,11 +294,5 @@ public sealed partial class EnginePublishedExecuteTests
         }
         release.SetResult();
         return await Task.WhenAll([.. held, .. rest]);
-    }
-
-    private sealed class EngineDbFor(string connection)
-    {
-        internal Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb Open() =>
-            new(new DbContextOptionsBuilder<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb>().UseNpgsql(connection).Options);
     }
 }

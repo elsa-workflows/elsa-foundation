@@ -160,6 +160,8 @@ public sealed class Requests
 
     public IReadOnlyCollection<Request> All { get { lock (_gate) return _open.Values.ToArray(); } }
 
+    internal bool HasOpen { get { lock (_gate) return _open.Count > 0; } }
+
     internal bool HasRegistration(string registration)
     {
         lock (_gate) return FindReplyRecipient(registration, out _) is not null;

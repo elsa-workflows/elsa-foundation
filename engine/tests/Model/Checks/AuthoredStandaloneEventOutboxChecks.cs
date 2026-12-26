@@ -32,13 +32,13 @@ internal static class AuthoredStandaloneEventOutboxChecks
         {
             var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
-            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb OpenFor(Contract.BoundScope? scope) =>
                 PostgresPreviewHosting.CreateShippedContext(options, actor.Type, scope);
             EngineDb Open() => OpenFor(publisher);
             Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
-                Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
             await Install(publisher);
 
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);

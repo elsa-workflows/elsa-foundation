@@ -27,7 +27,7 @@ internal static class RootAdmissionPressureChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
@@ -40,7 +40,7 @@ internal static class RootAdmissionPressureChecks
             await using var db = Open();
             if (postgres)
             {
-                Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
                 await ProductStore.PrepareAsync(Open, token);
             }
             else
@@ -172,12 +172,7 @@ internal static class RootAdmissionPressureChecks
                 "one-way ingress primes the published pressure list and still replays existing starts");
             if (postgres)
             {
-                var singleConnection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
-                {
-                    MaxPoolSize = 1,
-                    Timeout = 2
-                };
-                var singleOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(singleConnection.ConnectionString).Options;
+                var singleOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.WithOneConnection(db.Database.GetConnectionString()!)).Options;
                 var standalonePostgres = await PostgresPreviewHosting.OpenFoundationAsync(OpenWithOwnedConnection, actor.Type, cancellationToken: token);
                 Check(await standalonePostgres.SendAsync(scope, Start("serve"), "cold-single-connection-start", Contract.Kinds.Start, cancellationToken: token) is
                         { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },

@@ -88,7 +88,7 @@ internal static partial class PlaybackChecks
         var actor = new PlaybackObservationProbe();
         var sqlite = postgres ? null : Path.Combine(Path.GetTempPath(), $"playback-parity-{Guid.NewGuid():N}.db");
         var options = postgres
-            ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+            ? new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
@@ -101,7 +101,7 @@ internal static partial class PlaybackChecks
             if (postgres)
             {
                 await using (var empty = Open())
-                    Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
+                    Require(await ServerDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
                 await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type), token, Defaults.ServerPartitions);
             }
             else

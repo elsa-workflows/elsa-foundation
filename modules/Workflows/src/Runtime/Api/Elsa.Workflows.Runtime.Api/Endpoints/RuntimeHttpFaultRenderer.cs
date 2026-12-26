@@ -1,4 +1,5 @@
 using Elsa.Api.AspNetCore;
+using Elsa.Persistence.Core;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -43,7 +44,7 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
         }
 
         var metadata = context.GetEndpoint()?.Metadata;
-        var unavailable = exception is RuntimeHistoryUnavailableException || RuntimeStorageFailures.IsTransient(exception);
+        var unavailable = exception is RuntimeHistoryUnavailableException || DatabaseFailures.IsTemporary(exception);
 
         if (metadata?.GetMetadata<ActivityInspectionProblemShapeMetadata>() is { } inspection)
         {

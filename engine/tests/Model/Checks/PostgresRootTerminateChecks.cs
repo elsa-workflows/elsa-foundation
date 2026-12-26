@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Actors;
 using System.Data.Common;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicModel = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -25,14 +27,14 @@ internal static class PostgresRootTerminateChecks
         const int payloadLength = 16_405_000;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using var contenders = new AdmissionSchedule(stop);
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -129,18 +131,18 @@ internal static class PostgresRootTerminateChecks
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "missing, mismatched and unsupported selections leave both command queues untouched");
 
-            latePause = new CommandPause("\"ParkClearing\" IS NOT NULL");
+            latePause = new CommandPause("ParkClearing IS NOT NULL");
             var delayed = await SelectedRuntime(connection, latePause);
             lateReceipt = contenders.Start(token => delayed.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await latePause.WaitUntilPausedAsync(lateReceipt, stop);
 
             await using var db = Open();
-            var firstPause = new CommandPause("""INSERT INTO elsa_engine_message """.TrimEnd());
+            var firstPause = new CommandPause("INSERT INTO elsa_engine_message");
             var first = await SelectedRuntime(connection, firstPause);
             var original = contenders.Start(token => first.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await firstPause.WaitUntilPausedAsync(original, stop);
 
-            var otherPause = new CommandPause("""INSERT INTO elsa_engine_operator_receipt """.TrimEnd());
+            var otherPause = new CommandPause("INSERT INTO elsa_engine_operator_receipt");
             var competingRuntime = await SelectedRuntime(connection, otherPause);
             authorized = other;
             var competingOperation = contenders.Start(token => competingRuntime.TerminateAsync(tenant, operation, competing!, cancellationToken: token));
@@ -228,7 +230,7 @@ internal static class PostgresRootTerminateChecks
 
         async Task<WorkflowRuntime> SelectedRuntime(string route, IInterceptor interceptor)
         {
-            var testOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(route).AddInterceptors(interceptor).Options;
+            var testOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(route).AddInterceptors(interceptor).Options;
             var ingress = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(testOptions), PublicActor.ActorType,
                 (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized);
             return new(ingress, reads);
@@ -360,11 +362,11 @@ internal static class PostgresRootTerminateChecks
         async Task<EncodedContent> ReadEncodedContent(string id)
         {
             await using var db = Open();
-            return await db.Database.SqlQuery<EncodedContent>($"""
-                SELECT md5("State") || ':' || md5("StateWire") AS "StateHash", md5("Header") AS "HeaderHash",
-                    octet_length("State") + octet_length("Header") + octet_length("StateWire") AS "Bytes"
-                FROM "elsa_engine_actor" WHERE "Id" = {id}
-                """).SingleAsync(stop);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var row = await engine.Set<StoredActor>().AsNoTracking().SingleAsync(row => row.Id == id, stop);
+            var wire = row.StateWire ?? [];
+            return new(row.State, row.Header, Convert.ToBase64String(wire),
+                Encoding.UTF8.GetByteCount(row.State) + Encoding.UTF8.GetByteCount(row.Header ?? "") + wire.Length);
         }
 
         async Task<MessageEntity> HeldRow(InboxKey key)
@@ -421,7 +423,7 @@ internal static class PostgresRootTerminateChecks
 
         private async ValueTask<InterceptionResult<T>> WaitAsync<T>(DbCommand command, InterceptionResult<T> result, CancellationToken token)
         {
-            if (command.CommandText.Contains(statement, StringComparison.Ordinal) && Interlocked.Exchange(ref _paused, 1) == 0)
+            if (command.Plain().Contains(statement, StringComparison.Ordinal) && Interlocked.Exchange(ref _paused, 1) == 0)
             {
                 Reached.SetResult();
                 await Release.Task.WaitAsync(token);
@@ -450,7 +452,7 @@ internal static class PostgresRootTerminateChecks
         }
     }
 
-    private sealed record EncodedContent(string StateHash, string HeaderHash, int Bytes);
+    private sealed record EncodedContent(string State, string? Header, string Wire, int Bytes);
 
     private static int Version(EfStore.RootImage image) => Json.Read<JsonElement>(image.TypeData).GetProperty("Version").GetInt32();
 

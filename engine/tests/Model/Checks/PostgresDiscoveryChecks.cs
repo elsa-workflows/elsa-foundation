@@ -19,7 +19,7 @@ internal static class PostgresDiscoveryChecks
         var stop = timeout.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a dedicated preview database.");
         var meter = new Counting();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(meter).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(meter).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));

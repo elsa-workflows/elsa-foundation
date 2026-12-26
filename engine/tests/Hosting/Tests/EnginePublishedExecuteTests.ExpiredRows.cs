@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
@@ -7,6 +9,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 public sealed partial class EnginePublishedExecuteTests
 {
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_node_deletes_the_rows_whose_window_has_passed_and_no_others()
     {
@@ -14,24 +17,19 @@ public sealed partial class EnginePublishedExecuteTests
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var token = deadline.Token;
         await using var host = await OneNodeHost.StartAsync("expired_rows", atomicAdmission: true, [ExecutableOf("expired", "expired", Sequence("sequence"))],
-            token, prepareStore: async store =>
+            token, prepareStore: async engine =>
             {
-                await store.Database.ExecuteSqlAsync($"""
-                    INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                    VALUES ('run', {Scope.Value}, 'run', 0, 1, 'creator', '')
-                    """, token);
-                await store.Database.ExecuteSqlAsync($"""
-                    WITH rows AS (
-                        SELECT 'expired-' || n AS id, 1000::bigint AS until FROM generate_series(1, {expired}) n
-                        UNION ALL SELECT 'current', (extract(epoch from now() + interval '1 day') * 1000)::bigint),
-                    messages AS (
-                        INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "KeptBy")
-                        SELECT -4, id, 0, 'run', 'event', 0, 0, 0, 0, until, true, NULL FROM rows
-                        UNION ALL SELECT -4, 'kept', 0, 'run', 'event', 0, 0, 0, 0, 1000, true, 0),
-                    starts AS (INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until") SELECT {Scope.Value}, id, 'run', until FROM rows),
-                    sends AS (INSERT INTO "elsa_engine_direct_receipt" ("Reference", "Operation", "Until") SELECT 'run', id, until FROM rows)
-                    INSERT INTO "elsa_engine_operator_receipt" ("Tenant", "Operation", "Reference", "Until") SELECT {Scope.Value}, id, 'run', until FROM rows
-                    """, token);
+                var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
+                engine.Add(new RootBirthEntity { Reference = "run", Tenant = Scope.Value, Actor = "run", Creation = 1, Creator = "creator", FirstRevision = 1 });
+                await engine.SaveChangesAsync(token);
+                engine.Add(new MessageEntity { InboxScope = -4, Id = "kept", Target = "run", Kind = "event", KeepUntil = 1000, Done = true, KeptBy = 0 });
+                foreach (var (id, until) in Enumerable.Range(1, expired).Select(n => ($"expired-{n}", 1000L)).Append(("current", tomorrow)))
+                    engine.AddRange(
+                        new MessageEntity { InboxScope = -4, Id = id, Target = "run", Kind = "event", KeepUntil = until, Done = true },
+                        new StartReceiptEntity { Tenant = Scope.Value, Operation = id, Reference = "run", Until = until },
+                        new DirectReceiptEntity { Reference = "run", Operation = id, Until = until },
+                        new OperatorReceiptEntity { Tenant = Scope.Value, Operation = id, Reference = "run", Until = until });
+                await engine.SaveChangesAsync(token);
             });
 
         var left = "";
@@ -39,16 +37,20 @@ public sealed partial class EnginePublishedExecuteTests
         {
             Assert.False(token.IsCancellationRequested, "Rows left after the deadline: " + left[..Math.Min(left.Length, 500)]);
             await Task.Delay(50, CancellationToken.None);
-            left = await host.ReadAsync($"""
-                SELECT (SELECT string_agg("Id", ',' ORDER BY "Id") FROM "elsa_engine_message")
-                    || ' starts:' || (SELECT string_agg("Operation", ',' ORDER BY "Operation") FROM "elsa_engine_start_receipt")
-                    || ' sends:' || (SELECT string_agg("Operation", ',' ORDER BY "Operation") FROM "elsa_engine_direct_receipt")
-                    || ' commands:' || (SELECT string_agg("Operation", ',' ORDER BY "Operation") FROM "elsa_engine_operator_receipt") AS "Value"
-                """, CancellationToken.None);
+            left = await host.QueryAsync(ReadLeftAsync);
         }
+
+        static async Task<string> ReadLeftAsync(EngineDbContext engine) =>
+            $"{await JoinAsync(engine.Set<MessageEntity>().Select(message => message.Id))} " +
+            $"starts:{await JoinAsync(engine.Set<StartReceiptEntity>().Select(receipt => receipt.Operation))} " +
+            $"sends:{await JoinAsync(engine.Set<DirectReceiptEntity>().Select(receipt => receipt.Operation))} " +
+            $"commands:{await JoinAsync(engine.Set<OperatorReceiptEntity>().Select(receipt => receipt.Operation))}";
+
+        static async Task<string> JoinAsync(IQueryable<string> ids) => string.Join(',', (await ids.ToListAsync()).Order(StringComparer.Ordinal));
     }
 
     // A store publishes about 900 events a second at 16 callers, and this asks for 1,600.
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_node_deletes_expired_event_publications_faster_than_a_store_publishes_them()
     {
@@ -56,21 +58,26 @@ public sealed partial class EnginePublishedExecuteTests
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
         await using var host = await OneNodeHost.StartAsync("expired_events", atomicAdmission: true, [ExecutableOf("expired", "expired", Sequence("sequence"))],
-            token, prepareStore: store => store.Database.ExecuteSqlAsync($"""
-                INSERT INTO "elsa_engine_event_publication" ("Tenant", "Key", "Operation", "Incarnation", "Occurrence", "EventId", "PayloadEscaped", "ReceiptUntil", "CleanupAt")
-                SELECT {Scope.Value}, 'event', 'operation-' || n, 'incarnation', 'occurrence-' || n, 'event-' || n, false, 1000, 1000 FROM generate_series(1, {expired}) n
-                """, token));
+            token, prepareStore: engine =>
+            {
+                engine.AddRange(Enumerable.Range(1, expired).Select(n => new EventPublicationEntity
+                {
+                    Tenant = Scope.Value, Key = "event", Operation = $"operation-{n}", Incarnation = "incarnation", Occurrence = $"occurrence-{n}",
+                    EventId = $"event-{n}", ReceiptUntil = 1000, CleanupAt = 1000
+                }));
+                return engine.SaveChangesAsync(token);
+            });
 
         var started = Stopwatch.GetTimestamp();
         var left = await ReadLeftAsync();
-        Assert.NotEqual("0", left);
-        while (left != "0")
+        Assert.NotEqual(0, left);
+        while (left != 0)
         {
             Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(12.5), $"{left} of {expired} publications left after 12.5 seconds.");
             await Task.Delay(50, token);
             left = await ReadLeftAsync();
         }
 
-        Task<string> ReadLeftAsync() => host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "elsa_engine_event_publication" """, token);
+        Task<int> ReadLeftAsync() => host.QueryAsync(engine => engine.Set<EventPublicationEntity>().CountAsync(token));
     }
 }

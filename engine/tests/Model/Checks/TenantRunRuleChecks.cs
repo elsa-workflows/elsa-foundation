@@ -27,7 +27,7 @@ internal static class TenantRunRuleChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty PostgreSQL qualification database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -64,7 +64,7 @@ internal static class TenantRunRuleChecks
                 if (batch.Turns is [{ Row: not null } turn] && refused == 0)
                 {
                     try { await store.CommitAsync(batch with { Turns = [turn with { Journal = Outcome }] }, ct); }
-                    catch (NotSupportedException error) when (error.Message == "The PostgreSQL root owner cannot persist this batch without dropping effects.")
+                    catch (NotSupportedException error) when (error.Message == "The root owner cannot persist this batch without dropping effects.")
                     { refused++; }
                 }
                 return await store.CommitAsync(batch, ct);

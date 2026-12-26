@@ -60,24 +60,25 @@ public sealed partial class EnginePublishedExecuteTests
     /// (pg_stat_statements), each trigger function's own time (track_functions = all), rows and bytes written per
     /// table, WAL bytes, and, with ENGINE_DATABASE_COST_CONTAINER, the database container's CPU (cgroup v2).
     /// </summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_workflow_database_cost_report()
     {
         var file = Environment.GetEnvironmentVariable("ENGINE_DATABASE_COST");
         Skip.If(string.IsNullOrWhiteSpace(file), "Set ENGINE_DATABASE_COST to a report file to measure.");
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         var runs = int.TryParse(Environment.GetEnvironmentVariable("ENGINE_DATABASE_COST_RUNS"), out var count) ? count : 200;
         Assert.True(runs > 0, "ENGINE_DATABASE_COST_RUNS must be a positive number of measured runs.");
         var container = Environment.GetEnvironmentVariable("ENGINE_DATABASE_COST_CONTAINER");
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
         var token = deadline.Token;
-        await using var statistics = new Npgsql.NpgsqlConnection(PostgresTestDatabase.Server);
+        await using var statistics = new Npgsql.NpgsqlConnection(ServerTestDatabase.Server);
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>(statistics, """
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
             """, token), "Requires pg_stat_statements in the shared database.");
 
-        await using var database = await PostgresTestDatabase.CreateAsync("database_cost", token);
+        await using var database = await ServerTestDatabase.CreateAsync("database_cost", token);
         // The measured database's own setting decides whether its functions are tracked.
         await using (var check = new Npgsql.NpgsqlConnection(database.ConnectionString))
         {

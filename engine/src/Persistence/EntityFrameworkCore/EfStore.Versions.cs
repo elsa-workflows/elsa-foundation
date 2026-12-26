@@ -66,7 +66,7 @@ internal static class NodeAdvertisement
     private static readonly string Schema = StoreVersionEntity.StoreSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static readonly string Codec = StoreVersionEntity.JournalCodecVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    internal static object[] Arguments(string node, long? lease = null, int messageProtocol = StoreVersionEntity.MessageProtocolVersion)
+    internal static object[] Arguments(string node, int messageProtocol, long? lease = null)
     {
         var protocol = messageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return lease is { } ms ? [node, Schema, protocol, Codec, ms] : [node, Schema, protocol, Codec];

@@ -1,8 +1,8 @@
 # Elsa.Workflows.Engine.Persistence.PostgreSql
 
-Opt-in PostgreSQL node composition and Generic Host lifetime for the workflow engine.
+Node composition and Generic Host lifetime for the workflow engine on PostgreSQL, SQL Server and MySQL.
 
-- `PostgresEngineStoreProvider` starts the nodes of a host together with its job workers. Nodes cannot be started without it,
+- `ServerEngineStoreProvider` starts the nodes of a host together with its job workers. Nodes cannot be started without it,
   because their background jobs would wait forever. On a store with held replies
   (the `ReplyProtocol` capability) they take `requests`, the held callers of a Foundation opened with that node as its
   reply node, and refuse to start without them, or with another node's; on any other store they refuse them.

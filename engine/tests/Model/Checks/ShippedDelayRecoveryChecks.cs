@@ -50,7 +50,7 @@ internal static class ShippedDelayRecoveryChecks
             var path = Path.Combine(directory?.FullName ?? "", "delays.db");
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
             EngineDb Open() => OpenWith(options.Options);
@@ -62,7 +62,7 @@ internal static class ShippedDelayRecoveryChecks
             if (postgres)
             {
                 await using var database = Open();
-                Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
                 await ProductStore.PrepareAsync(Open, token);
             }
             else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);

@@ -40,7 +40,7 @@ flowchart LR
 Layers 1 and 2 are in the project `Elsa.Workflows.Engine`; the [engine overview](../engine/README.md) lists the others.
 Layer 3 uses the [engine contracts](../engine/src/Contracts/README.md)
 through the [workflow actor](../engine/src/Model/README.md).
-SQLite hosts use one process per file. PostgreSQL supplies database-backed ownership. The engine
+SQLite hosts use one process per file. Any number of hosts can share a PostgreSQL, SQL Server or MySQL database. The engine
 store and the module stores for definitions, publications and identity have separate connections
 or paths. See the [Essentials deployment settings](../docker/profiles/essentials/README.md#workflow-execution).
 
@@ -58,7 +58,7 @@ domains connect, read [seams and bridges](seams.md).
 | Pattern | In one line | Example |
 |---|---|---|
 | **Feature inheritance** | A feature builds on another when the relationship is explicit and stable. | Engine workflow hosting depends on the retained Runtime API feature. |
-| **Replacement** | A consumer selects the implementation of a contract. | An engine host selects SQLite or PostgreSQL for its store. |
+| **Replacement** | A consumer selects the implementation of a contract. | An engine host selects PostgreSQL, SQL Server, MySQL or SQLite for its store. |
 | **Contribution** | Consumers add implementations that the owner aggregates. | Module authors contribute startup tasks to the shell's task registry. |
 | **Events** | One `IEvent` concept; the delivery strategy defines how it is delivered. | A domain publishes an event without knowing who listens. |
 | **Startup tasks** | Composition and registry population that happen at start-up. | Filling a registry from contributed descriptors when the shell starts. |

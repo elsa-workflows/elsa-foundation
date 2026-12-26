@@ -8,6 +8,7 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Tests.Unit.BaselineValidatorTests;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -169,7 +170,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     private static ActivityNode Flowchart(ActivityNode[] children, IEnumerable<(string Source, string Target)> edges, string start) =>
         new("chart", "test", [], [], new("elsa.flowchart.structure", "1.0.0",
             JsonSerializer.SerializeToElement(new Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure(children,
-                edges.Select(edge => new Elsa.Activities.Flowchart.Models.FlowchartConnection(new(edge.Source), new(edge.Target))).ToList(), start), Web)));
+                edges.Select(edge => new FlowchartConnection(new(edge.Source), new(edge.Target))).ToList(), start), Web)));
 
     private static ArgumentValue ScopeFreeResult(string producer, string projection = "$result", bool optional = false) => new(
         JsonSerializer.SerializeToElement(new { producerNodeId = producer, projectionKey = projection, isOptional = optional }), "ActivityResult");

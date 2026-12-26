@@ -79,7 +79,8 @@ internal static partial class RootPublicEventPublications
         return engine.Set<EventPublicationEntity>().Where(row => row.CleanupAt < now &&
             !waits.Any(wait => wait.Tenant == row.Tenant && wait.Key == row.Key && row.KeepUntil >= wait.RetainFrom && row.CleanupAt == row.KeepUntil &&
                 row.Ordinal > wait.CatchAfter && row.Ordinal <= wait.CatchThrough) &&
-            !dispatches.Any(dispatch => dispatch.Occurrence == row.Occurrence &&
-                (dispatch.Status == pending || dispatch.Status == deadLettered && row.ReceiptUntil >= now)));
+            // Not Any: MySQL would then compare all expired events before it takes the first page.
+            dispatches.Where(dispatch => dispatch.Occurrence == row.Occurrence &&
+                (dispatch.Status == pending || dispatch.Status == deadLettered && row.ReceiptUntil >= now)).Max(dispatch => (int?)dispatch.Status) == null);
     }
 }

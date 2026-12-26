@@ -1,6 +1,8 @@
 using System.Data.Common;
 using DotNet.Testcontainers.Builders;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
+using MySql.Data.MySqlClient;
+using Npgsql;
 using Testcontainers.MsSql;
 using Testcontainers.MySql;
 using Testcontainers.PostgreSql;
@@ -41,6 +43,25 @@ public abstract class RuntimeBookmarksProviderFixture : IAsyncLifetime
     }
 
     public Task DisposeAsync() => DisposeContainerAsync();
+
+    /// <summary>
+    /// Creates an empty database on this server and returns its connection string. A case that starts whole runtime
+    /// nodes needs one: the nodes' module migrator installs the schema, and the shared database already has one.
+    /// </summary>
+    public async Task<string> CreateEmptyDatabaseAsync(string prefix)
+    {
+        var database = $"{prefix}_{Guid.NewGuid():N}";
+        await using (var admin = Connect())
+        {
+            await admin.OpenAsync();
+            await using var command = admin.CreateCommand();
+            command.CommandText = $"CREATE DATABASE {database}";
+            await command.ExecuteNonQueryAsync();
+        }
+        return new DbConnectionStringBuilder { ConnectionString = ConnectionString, ["Database"] = database }.ConnectionString;
+    }
+
+    private protected abstract DbConnection Connect();
 }
 
 public sealed class RuntimeBookmarksPostgreSqlFixture : RuntimeBookmarksProviderFixture
@@ -49,6 +70,8 @@ public sealed class RuntimeBookmarksPostgreSqlFixture : RuntimeBookmarksProvider
 
     public const string CollectionName = "runtime-bookmarks-ef-postgresql";
     protected override string EnvironmentVariable => "ELSA_RUNTIME_BOOKMARKS_EF_POSTGRESQL_TEST_CONNECTION_STRING";
+
+    private protected override DbConnection Connect() => new NpgsqlConnection(ConnectionString);
 
     protected override async Task StartContainerAsync()
     {
@@ -66,21 +89,6 @@ public sealed class RuntimeBookmarksPostgreSqlFixture : RuntimeBookmarksProvider
         if (container is not null)
             await container.DisposeAsync();
     }
-
-    /// <summary>
-    /// Creates an empty database on this server and returns its connection string. A case that starts whole runtime
-    /// nodes needs one: the nodes' module migrator installs the schema, and the shared database already has one.
-    /// </summary>
-    public async Task<string> CreateEmptyDatabaseAsync(string prefix)
-    {
-        var database = $"{prefix}_{Guid.NewGuid():N}";
-        await using (var admin = new RuntimePostgreSqlDbContext(
-                         new DbContextOptionsBuilder<RuntimePostgreSqlDbContext>().UseNpgsql(ConnectionString).Options))
-            await admin.Database.ExecuteSqlRawAsync($"CREATE DATABASE {database}");
-        var connection = new DbConnectionStringBuilder { ConnectionString = ConnectionString };
-        connection["Database"] = database;
-        return connection.ConnectionString;
-    }
 }
 
 public sealed class RuntimeBookmarksSqlServerFixture : RuntimeBookmarksProviderFixture
@@ -89,6 +97,8 @@ public sealed class RuntimeBookmarksSqlServerFixture : RuntimeBookmarksProviderF
 
     public const string CollectionName = "runtime-bookmarks-ef-sqlserver";
     protected override string EnvironmentVariable => "ELSA_RUNTIME_BOOKMARKS_EF_SQLSERVER_TEST_CONNECTION_STRING";
+
+    private protected override DbConnection Connect() => new SqlConnection(ConnectionString);
 
     protected override async Task StartContainerAsync()
     {
@@ -111,6 +121,8 @@ public sealed class RuntimeBookmarksMySqlFixture : RuntimeBookmarksProviderFixtu
 
     public const string CollectionName = "runtime-bookmarks-ef-mysql";
     protected override string EnvironmentVariable => "ELSA_RUNTIME_BOOKMARKS_EF_MYSQL_TEST_CONNECTION_STRING";
+
+    private protected override DbConnection Connect() => new MySqlConnection(ConnectionString);
 
     protected override async Task StartContainerAsync()
     {

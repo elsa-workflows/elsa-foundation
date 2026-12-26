@@ -1,3 +1,5 @@
+using System.Data;
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
@@ -5,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
@@ -41,6 +44,21 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
             $"CREATE DATABASE {database}; ALTER DATABASE {database} SET READ_COMMITTED_SNAPSHOT ON; ALTER DATABASE {database} SET ALLOW_SNAPSHOT_ISOLATION ON;";
     }
 
+    /// <summary>
+    /// Refuses a user that would look for the engine's tables in another schema than the one they are in. A connection string can't name a
+    /// schema here, as it can on PostgreSQL, so only the user's own default counts.
+    /// </summary>
+    internal async Task RequireDefaultSchemaAsync(string schema, CancellationToken cancellationToken)
+    {
+        // The migrator reports a database that is missing.
+        if (!await Database.CanConnectAsync(cancellationToken)) return;
+        var user = await Database.SqlQuery<string>($"SELECT USER_NAME() AS [Value] WHERE SCHEMA_NAME() <> {schema}").SingleOrDefaultAsync(cancellationToken);
+        if (user is null) return;
+        throw new InvalidOperationException($"The workflow engine uses the default schema of its database user, and Elsa's tables go into '{schema}'. " +
+            (user == "dbo" ? $"The user dbo can't have another one, so connect as a user of its own with default schema '{schema}'."
+                : $"Run this in the database: ALTER USER [{user.Replace("]", "]]")}] WITH DEFAULT_SCHEMA = [{schema}];"));
+    }
+
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         NumberRows(modelBuilder, "SqlServer:ValueGenerationStrategy", "bigint IDENTITY");
@@ -71,6 +89,7 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
         modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs",
             "[Jobs] IS NULL OR ISJSON([Jobs]) = 1 AND JSON_QUERY([Jobs], '$.Entries[0]') IS NOT NULL"));
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
+        modelBuilder.HasDbFunction(() => ByteCount("")).HasTranslation(text => CountBytes(text[0]));
 
         IndexBuilder Order<TRow>(params string[] columns) where TRow : class
         {
@@ -79,12 +98,23 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
         }
     }
 
+    // Text is stored as UTF-16, so it is converted to UTF-8 first.
+    private static SqlExpression CountBytes(SqlExpression text)
+    {
+        var utf8 = new SqlUnaryExpression(ExpressionType.Convert, new CollateExpression(text, Utf8Collation), typeof(string),
+            new StringTypeMapping("varchar(max)", DbType.AnsiString));
+        var count = new SqlFunctionExpression("DATALENGTH", [utf8], nullable: true, [true], typeof(long), new LongTypeMapping("bigint"));
+        return new SqlUnaryExpression(ExpressionType.Convert, count, typeof(int), new IntTypeMapping("int"));
+    }
+
+    // The binary UTF-8 collation doesn't convert a text that has a binary collation already.
+    private const string Utf8Collation = "Latin1_General_100_CI_AS_SC_UTF8";
+
     private const string Clustered = "SqlServer:Clustered";
 
     /// <summary>
     /// The model writes its constraints and filters for PostgreSQL and SQLite. SQL Server has no boolean expressions as values, its
-    /// <c>LEN</c> ignores spaces at the end, and it stores text as UTF-16. The binary UTF-8 collation doesn't convert a text that has a
-    /// binary collation already, so the measuring uses another one.
+    /// <c>LEN</c> ignores spaces at the end, and it stores text as UTF-16.
     /// </summary>
     private static string Translate(IMutableEntityType entity, string sql)
     {
@@ -96,7 +126,7 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
                 sql = Regex.Replace(sql.Replace($"NOT {name}", $"{name} = 0", StringComparison.Ordinal), $"{name}(?! (=|IN|IS) )", $"{name} = 1");
             sql = sql
                 .Replace($"octet_length({name})", text
-                    ? $"DATALENGTH(CONVERT(varchar(max), {name} COLLATE Latin1_General_100_CI_AS_SC_UTF8))" : $"DATALENGTH({name})", StringComparison.Ordinal)
+                    ? $"DATALENGTH(CONVERT(varchar(max), {name} COLLATE {Utf8Collation}))" : $"DATALENGTH({name})", StringComparison.Ordinal)
                 .Replace($"length({name})", $"DATALENGTH({name}){(text ? " / 2" : "")}", StringComparison.Ordinal);
         }
 

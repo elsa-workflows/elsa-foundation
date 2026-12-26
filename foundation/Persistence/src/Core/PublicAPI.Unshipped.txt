@@ -1,4 +1,6 @@
 #nullable enable
+Elsa.Persistence.Core.DatabaseFailures
+static Elsa.Persistence.Core.DatabaseFailures.IsTemporary(System.Exception! error) -> bool
 Elsa.Persistence.Core.ISourceRevisionReader
 Elsa.Persistence.Core.ISourceRevisionReader.FindAsync(string! sourceId, string! copyId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Persistence.Core.SourceWorkingCopy?>!
 Elsa.Persistence.Core.ISourceRevisionReader.HistoryAsync(string! sourceId, string! copyId, int skip = 0, int take = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Persistence.Core.SourceSnapshot!>!>!

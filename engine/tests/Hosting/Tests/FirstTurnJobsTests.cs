@@ -28,6 +28,7 @@ public sealed class FirstTurnJobsTests
     }
 
     /// <summary>With one database the start and its first turn share a transaction. With two they cannot.</summary>
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true, true, "a", "b")]
     [InlineData(true, true, "b", "a")]
@@ -37,10 +38,10 @@ public sealed class FirstTurnJobsTests
     [InlineData(false, false, "a", "b")]
     public async Task Jobs_run_on_PostgreSql(bool shared, bool parallel, string first, string second)
     {
-        PostgresTestDatabase.RequireServer();
-        await using var runtime = await PostgresTestDatabase.CreateAsync("first_turn_jobs", CancellationToken.None);
+        ServerTestDatabase.RequireServer();
+        await using var runtime = await ServerTestDatabase.CreateAsync("first_turn_jobs", CancellationToken.None);
         await using var engine = shared ? null
-            : await PostgresTestDatabase.CreateAsync("first_turn_jobs_engine", CancellationToken.None);
+            : await ServerTestDatabase.CreateAsync("first_turn_jobs_engine", CancellationToken.None);
         await RunAsync(new("host", runtime.ConnectionString, EngineDatabase: engine?.ConnectionString), parallel, first, second);
     }
 
@@ -62,7 +63,7 @@ public sealed class FirstTurnJobsTests
         try
         {
             await app.StartAsync(token);
-            Assert.Equal(settings is { Provider: "PostgreSql", EngineDatabase: null }, app.Services.GetRequiredService<EngineShellStorage>().AtomicFirstTurn);
+            Assert.Equal(settings is { Provider: null, EngineDatabase: null }, app.Services.GetRequiredService<EngineShellStorage>().AtomicFirstTurn);
             using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
             var receipt = await EngineWorkerClusterNode.ExecuteAsync(http, "jobs", token);
             Assert.Equal(nameof(ActorStatus.Running), receipt.ActorStatus);

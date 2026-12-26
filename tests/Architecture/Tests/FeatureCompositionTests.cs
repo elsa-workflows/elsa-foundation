@@ -437,8 +437,8 @@ public sealed class FeatureCompositionTests
                 ["JsonWorkflowReconciliation"] = new() { ["Options:SourceId"] = "composition", ["Options:FolderPath"] = workflows },
                 ["Elsa3JsonReconciliation"] = new() { ["Options:SourceId"] = "composition", ["Options:FolderPath"] = Directory.CreateDirectory(Path.Join(directory, "elsa3")).FullName },
                 ["FileSystemDistributedLocking"] = new() { ["LocksFolderPath"] = Path.Join(directory, "locks") },
-                [WorkflowsRuntimeHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "engine.db") },
-                [WorkflowsEngineHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "engine.db") },
+                [WorkflowsRuntimeHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "engine.db"), ["ConnectionString"] = "" },
+                [WorkflowsEngineHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "engine.db"), ["ConnectionString"] = "" },
                 // Medallion's providers connect when a lock is taken, not when they are constructed, and nothing takes one here.
                 ["DatabaseDistributedLocking"] = new() { ["Provider"] = "PostgreSql", ["ConnectionString"] = "Host=127.0.0.1;Database=elsa" },
                 // Activation clones the remote, so the remote is a local repository and the clone stays in the directory.

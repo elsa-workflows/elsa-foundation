@@ -69,7 +69,7 @@ class CorePreviewCompositionTests(unittest.TestCase):
         env = acceptance.engine_environment(runtime, connection)
         feature = acceptance.ENGINE_HOSTING_FEATURE
         self.assertEqual({f"{feature}__Provider": "PostgreSQL", f"{feature}__Tenant": acceptance.TENANT,
-                          f"{feature}__PostgresConnectionString": connection, f"{feature}__SqlitePath": "",
+                          f"{feature}__ConnectionString": connection, f"{feature}__SqlitePath": "",
                           "ConnectionStrings__Elsa": f"Data Source={runtime}"}, env)
 
     def test_sqlite_uses_only_its_owned_database(self):
@@ -79,7 +79,7 @@ class CorePreviewCompositionTests(unittest.TestCase):
             env = acceptance.engine_environment(runtime, sqlite_path=path)
             feature = acceptance.ENGINE_HOSTING_FEATURE
             self.assertEqual({f"{feature}__Provider": "SQLite", f"{feature}__Tenant": acceptance.TENANT,
-                              f"{feature}__SqlitePath": str(path), f"{feature}__PostgresConnectionString": "",
+                              f"{feature}__SqlitePath": str(path), f"{feature}__ConnectionString": "",
                               "ConnectionStrings__Elsa": f"Data Source={runtime}"}, env)
             with self.assertRaises(sqlite3.OperationalError):
                 acceptance.sqlite_markers(path)

@@ -30,7 +30,8 @@ internal static class ParentReferenceReadChecks
         }
         check(point?.Item.ParentReference == parent && listed?.ParentReference == parent,
             "the point and list reads project the child's exact parent reference");
-        check(plans.Plans.Count >= 2 && plans.Plans.All(plan => SeeksInstancesByKey(postgres, plan)),
+        // Only PostgreSQL and SQLite show their plans here.
+        check(postgres && !ServerDatabase.IsPostgreSql || plans.Plans.Count >= 2 && plans.Plans.All(plan => SeeksInstancesByKey(postgres, plan)),
             $"the point and list reads seek Instances by primary key ({string.Join(" || ", plans.Plans.Select(plan => string.Join(" | ", plan)))})");
     }
 

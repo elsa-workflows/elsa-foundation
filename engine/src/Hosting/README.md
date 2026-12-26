@@ -5,7 +5,7 @@ that has no web API for runs. It starts the owner of the runs, restores what was
 same process starts a workflow with the shell's `IWorkflowStartDispatcher`.
 
 The feature needs the stores of the Runtime module for executables and publications, and a store for the engine itself: a SQLite
-file or a PostgreSQL database. It prepares the engine's tables, starts the owner after the publications are loaded, and stops it
+file, or a PostgreSQL, SQL Server or MySQL database. It prepares the engine's tables, starts the owner after the publications are loaded, and stops it
 before the shell goes away.
 
 For a host with a web API, use the feature `WorkflowsRuntimeHosting` of

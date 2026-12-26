@@ -8,6 +8,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 /// <summary>Host processes in different worker pools, over one PostgreSQL database. The calls of the service belong to the pool "mail".</summary>
 public sealed class JobPoolTests(ITestOutputHelper output)
 {
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task Hosts_with_free_workers_run_only_the_jobs_of_their_own_pools()
     {
@@ -25,6 +26,7 @@ public sealed class JobPoolTests(ITestOutputHelper output)
             cluster.Receiver.Calls.Select(call => $"{call.Branch}:{call.Node}").Distinct().Order(StringComparer.Ordinal));
     }
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(CallService.Type, false)]
     [InlineData(RequestServiceCall.Type, false)]
@@ -44,6 +46,7 @@ public sealed class JobPoolTests(ITestOutputHelper output)
         await cluster.WaitForFinishedAsync(3);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task Jobs_wait_for_their_pool_while_the_workflow_uses_its_slots_elsewhere()
     {
@@ -61,6 +64,7 @@ public sealed class JobPoolTests(ITestOutputHelper output)
         Assert.Equal("mail", Assert.Single(cluster.Receiver.Calls, call => call.Branch == "service").Node);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task The_jobs_of_a_killed_host_stay_in_their_pool()
     {
@@ -71,7 +75,7 @@ public sealed class JobPoolTests(ITestOutputHelper output)
         await cluster.Receiver.WaitForAsync(calls => calls.Length == 1);
 
         mail.Kill();
-        while (await cluster.CountAsync(""" "Slot" IS NULL AND "ReceiptUntil" IS NULL AND "Pool" = 'mail' """) == 0) await Task.Delay(100, cluster.Token);
+        while (await cluster.CountJobsAsync(job => job.Slot == null && job.ReceiptUntil == null && job.Pool == "mail") == 0) await Task.Delay(100, cluster.Token);
         await Task.Delay(TimeSpan.FromSeconds(3), cluster.Token);
         Assert.Single(cluster.Receiver.Calls);
 
@@ -81,6 +85,7 @@ public sealed class JobPoolTests(ITestOutputHelper output)
         Assert.Equal(["mail", "mail-2"], cluster.Receiver.Calls.Where(call => call.Branch == "service").Select(call => call.Node));
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_workflow_keeps_its_job_limit_across_pools()
     {

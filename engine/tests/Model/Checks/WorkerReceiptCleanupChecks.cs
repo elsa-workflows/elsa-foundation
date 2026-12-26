@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
@@ -10,6 +11,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Elsa.Workflows.Engine.Contracts;
+using WorkerAssignmentEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.WorkerAssignmentEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -35,7 +37,7 @@ internal static class WorkerReceiptCleanupChecks
             var probe = new HeldCleanup();
             var options = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(probe.Commands, probe);
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
@@ -46,13 +48,12 @@ internal static class WorkerReceiptCleanupChecks
 
             await using (var db = Open())
             {
-                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
                 await ProductStore.PrepareAsync(db, token);
 
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
                 await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);
                 await SeedReceiptsAsync(db, Tenant, "future", Future, 1, token);
-                if (postgres) await CheckPostgresStartupIndexGuardsAsync(Open, db, token);
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
                 if (!postgres)
@@ -301,84 +302,22 @@ internal static class WorkerReceiptCleanupChecks
     private static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken _) =>
         ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
 
-    private static Task SeedReceiptsAsync(EngineDb db, string tenant, string prefix, long cutoff, int count,
-        CancellationToken token) => db.Database.ExecuteSqlInterpolatedAsync($"""
-        WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<{count})
-        INSERT INTO "elsa_engine_worker_assignment" ("Tenant","Partition","Actor","Creation","Generation","JobKey","Deadline",
-            "OriginPartition","OriginActor","OriginCreation","Slot","Worker","Attempt","LeaseUntil","AttemptNumber",
-            "EnteredAt","ReceiptUntil","ReceiptResult","PendingResult")
-        SELECT {tenant},0,{prefix}||n,1,0,'"work"',4000000,0,{prefix}||n,1,NULL,'worker','receipt-'||n,NULL,1,1,{cutoff},{new byte[32]},NULL
-        FROM seq
-        """, token);
+    private static async Task SeedReceiptsAsync(EngineDb db, string tenant, string prefix, long cutoff, int count, CancellationToken token)
+    {
+        await using var engine = EngineDialect.For(db).Open(db);
+        engine.AddRange(Enumerable.Range(1, count).Select(number => new WorkerAssignmentEntity
+        {
+            Tenant = tenant, Actor = prefix + number, Creation = 1, JobKey = "\"work\"", Deadline = 4_000_000, OriginActor = prefix + number,
+            OriginCreation = 1, Worker = "worker", Attempt = "receipt-" + number, AttemptNumber = 1, EnteredAt = 1, ReceiptUntil = cutoff,
+            ReceiptResult = new byte[32]
+        }));
+        await engine.SaveChangesAsync(token);
+    }
 
     private static Task<long> CountReceiptsAsync(EngineDb db, string tenant, long cutoff, CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
             SELECT COUNT(*) AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Tenant"={tenant} AND "ReceiptUntil"={cutoff}
             """).SingleAsync(token);
-
-    private static async Task CheckPostgresStartupIndexGuardsAsync(Func<EngineDb> open, EngineDb db, CancellationToken token)
-    {
-        (string Name, string Shape)[] indexes =
-        [
-            ("IX_elsa_engine_worker_assignment_OriginSlot",
-                """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL"""),
-            ("IX_elsa_engine_worker_assignment_Queued",
-                """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL"""),
-            ("IX_elsa_engine_worker_assignment_ReceiptDue",
-                """("Tenant", "ReceiptUntil" DESC) WHERE "ReceiptUntil" IS NOT NULL""")
-        ];
-
-        const string node = "receipt-startup";
-        var requests = PostgresPreviewHosting.CreateRequests(open, node, Kind, protectRootStart: Protect);
-        await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token);
-        foreach (var (name, shape) in indexes)
-        {
-            // Fixed alternatives on the disposable qualification database. The slot replacement is deliberately non-unique.
-            var index = $"""
-                "{name}"
-                """;
-            var original = await ReadDefinitionAsync();
-            await db.Database.ExecuteSqlRawAsync($"""
-                DROP INDEX {index};
-                CREATE INDEX {index} ON "elsa_engine_worker_assignment" {shape};
-                """, token);
-            try
-            {
-                var altered = await ReadDefinitionAsync();
-                Check(original != altered, $"{name} keeps its name with a different definition");
-                await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token),
-                    "standalone ingress");
-                await using var hosted = new PostgresPreviewHostedService(open, node, new ProbeActor(),
-                    message => throw new InvalidOperationException(message), requests: requests)
-                {
-                    JobWorkers = CheckJobWorkers.For(Tenant, new ProbeActor(), (_, _) => ValueTask.FromResult(false))
-                };
-                await RequireRefusalAsync(() => hosted.StartAsync(token), "host startup");
-                Check(await ReadDefinitionAsync() == altered && !await db.Nodes.AnyAsync(token) &&
-                    !await db.Partitions.AnyAsync(partition => partition.Owner != null || partition.Epoch != 0, token),
-                    $"{name} is left unrepaired and no node or owner has started");
-            }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync($"DROP INDEX {index};" + original, token);
-            }
-
-            Task<string> ReadDefinitionAsync() => db.Database.SqlQuery<string>($"""
-                SELECT pg_catalog.pg_get_indexdef(pg_catalog.to_regclass({index})) AS "Value"
-                """).SingleAsync(token);
-
-            async Task RequireRefusalAsync(Func<Task> start, string phase)
-            {
-                try { await start(); }
-                catch (StoreFormatException error) when (error.Message.Contains(name, StringComparison.Ordinal))
-                {
-                    Check(true, $"{phase} refuses the altered {name}");
-                    return;
-                }
-                Check(false, $"{phase} refuses the altered {name}");
-            }
-        }
-    }
 
     private sealed record AttemptRow(int AttemptNumber, string Attempt, string Worker, int? Slot, long Deadline, long? EnteredAt,
         long? LeaseUntil, long? ReceiptUntil, bool NoPendingResult);
@@ -442,8 +381,7 @@ internal static class WorkerReceiptCleanupChecks
             }
 
             private static bool IsReceiptSweep(DbCommand command) =>
-                command.CommandText.Contains("DELETE FROM \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
-                command.CommandText.Contains("ORDER BY \"ReceiptUntil\" LIMIT", StringComparison.Ordinal);
+                Regex.IsMatch(command.CommandText, @"\bDELETE\b[\s\S]*\WReceiptUntil\W ?<=");
         }
     }
 

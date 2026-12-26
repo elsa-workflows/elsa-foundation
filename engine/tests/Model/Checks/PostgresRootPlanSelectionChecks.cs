@@ -1,10 +1,10 @@
+using System.Data.Common;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Model.Migration.SelectionFixture;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicModel = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -21,13 +21,13 @@ internal static class PostgresRootPlanSelectionChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the plan selection fixture uses an empty store");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the plan selection fixture uses an empty store");
 
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
@@ -100,49 +100,28 @@ internal static class PostgresRootPlanSelectionChecks
             await owner.RunAsync(token);
         }
 
+        // Hides what the owner reads, and keeps the table, the identities and the journal available. The scheduler is idle meanwhile.
         async Task WithoutOwnerBody(Func<Task> select)
         {
+            await using var db = Open();
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "elsa_engine_actor" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion"
+                """, stop);
             try
             {
-                await SetOwnerBodyHidden(true, stop);
                 var ownerReadFailed = false;
                 try { await store.ReadFirstRootAsync(blue.Tenant, eligible.Id, stop); }
-                catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UndefinedColumn) { ownerReadFailed = true; }
+                catch (DbException error) when (error.Message.Contains("StateVersion", StringComparison.Ordinal)) { ownerReadFailed = true; }
                 Check(ownerReadFailed, "the real owner cannot hydrate the candidate while the selector runs");
                 await select();
             }
             finally
             {
                 using var restoration = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await SetOwnerBodyHidden(false, restoration.Token);
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion"
+                    """, restoration.Token);
             }
-        }
-
-        async Task SetOwnerBodyHidden(bool hide, CancellationToken token)
-        {
-            // Keep the relation, identity and journal available. The scheduler is idle in this window.
-            await using var db = Open();
-            await using var change = await db.Database.BeginTransactionAsync(token);
-            var visible = await CountOwnerColumns();
-            if (visible != (hide ? 0 : 2))
-            {
-                await db.Database.ExecuteSqlRawAsync(hide ? """
-                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "FixtureSelectionState";
-                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion";
-                    """ : """
-                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionState" TO "State";
-                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion";
-                    """, token);
-                visible = await CountOwnerColumns();
-            }
-            if (visible != (hide ? 0 : 2)) throw new InvalidOperationException("The owner body schema did not reach the requested state.");
-            await change.CommitAsync(token);
-
-            Task<int> CountOwnerColumns() => db.Database.SqlQueryRaw<int>("""
-                SELECT count(*)::int AS "Value" FROM pg_catalog.pg_attribute
-                WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped
-                  AND attname IN ('State', 'StateVersion')
-                """).SingleAsync(token);
         }
     }
 

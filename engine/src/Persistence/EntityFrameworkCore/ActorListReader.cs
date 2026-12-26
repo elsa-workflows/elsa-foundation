@@ -31,11 +31,7 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant)
         if (to is not null) runs = runs.Where(run => run.SortAt <= to);
         if (query.Status is { } status) runs = runs.Where(run => run.Status == (int)status);
         if (query.Parked is { } parked) runs = runs.Where(run => run.ParkAt != null == parked);
-        if (query.Type is { } name)
-        {
-            var type = snapshot.Dialect.ToDocument(DurableKeyJson.Write(name));
-            runs = runs.Where(run => run.Type == type);
-        }
+        if (query.Type is { } name) runs = runs.Where(snapshot.Dialect.HasType(name));
         foreach (var label in query.Labels ?? new Dictionary<string, string>())
         {
             // The key only lets an index find the runs. The label itself is always compared too.

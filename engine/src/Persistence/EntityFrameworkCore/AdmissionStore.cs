@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Engine.Actors;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -9,33 +10,13 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class AdmissionStore(Func<EngineDb> create, OwnerWake? wake = null)
     : IRootStartStore, IProtectedStartStore, IMessageStore, IOperatorStore, IRootScheduleStore
 {
-    private const int Attempts = 3;
-
-    /// <summary>Runs <paramref name="work"/> in one transaction and commits it.</summary>
-    /// <param name="token">Bounds the work.</param>
-    /// <param name="readOnly">Whether the work writes nothing.</param>
+    /// <inheritdoc cref="StoreTransaction.RunAsync"/>
     /// <param name="caller">
     /// Bounds the commit, when that is not up to <paramref name="token"/>. A commit that was sent can succeed after its caller stopped waiting.
     /// </param>
-    internal async Task<T> RunAsync<T>(Func<StoreTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
-        CancellationToken? caller = null)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            await using (var store = await StoreTransaction.OpenAsync(create, token, readOnly))
-                try
-                {
-                    var result = await work(store, token);
-                    token.ThrowIfCancellationRequested();
-                    await store.CommitAsync(caller ?? token);
-                    wake?.Send(store.Db.InboxWrites);
-                    return result;
-                }
-                catch (Exception error) when (attempt < Attempts && store.Dialect.IsConflict(error)) { }
-            // The other transaction may still have to end.
-            await Task.Delay(TimeSpan.FromMilliseconds(10 * attempt), token);
-        }
-    }
+    internal Task<T> RunAsync<T>(Func<StoreTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
+        CancellationToken? caller = null) =>
+        StoreTransaction.RunAsync(create, work, token, readOnly, caller, db => wake?.Send(db.InboxWrites));
 
     Task<T> IRootStartStore.RunAsync<T>(Func<IRootStartTransaction, CancellationToken, Task<T>> work, bool readOnly, CancellationToken token) =>
         RunAsync((store, ct) => work(new StartTransaction(store), ct), token, readOnly);
@@ -50,7 +31,7 @@ internal sealed partial class AdmissionStore(Func<EngineDb> create, OwnerWake? w
         CancellationToken token)
     {
         try { return await RunAsync((store, ct) => work(new StartTransaction(store), ct), token, readOnly: !writing); }
-        catch (Exception error) when (!token.IsCancellationRequested && EngineDialect.IsUnavailable(error))
+        catch (Exception error) when (!token.IsCancellationRequested && DatabaseFailures.IsTemporary(error))
         {
             throw new TimeoutException("The store could not prove a prepared start.", error);
         }

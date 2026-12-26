@@ -19,16 +19,15 @@ using Xunit;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests;
 
-/// <summary>The pin and the caller's own write become visible in one PostgreSQL transaction, or neither does.</summary>
-[Collection(RuntimeBookmarksPostgreSqlFixture.CollectionName)]
-public sealed class EngineSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPostgreSqlFixture fixture)
+/// <summary>The pin and the caller's own write become visible in one transaction, or neither does.</summary>
+public abstract class EngineSharedPinAdmissionTests(RuntimeBookmarksProviderFixture fixture, string provider)
 {
     private const string Definition = "definition-root";
     private const string SlotName = "default";
     private static readonly DateTimeOffset Now = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
 
     [SkippableFact]
-    public async Task PostgreSql_commits_the_pin_and_the_callers_write_together_or_not_at_all()
+    public async Task Commits_the_pin_and_the_callers_write_together_or_not_at_all()
     {
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "The native provider is unavailable.");
         var database = await fixture.CreateEmptyDatabaseAsync("engine_shared_pins");
@@ -42,17 +41,17 @@ public sealed class EngineSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
         WorkflowPublicationDefaults.Add(services);
         new RuntimeArtifactsEntityFrameworkCoreFeature
         {
-            Provider = "PostgreSql", ConnectionString = database, CacheWorkflowExecutables = true,
+            Provider = provider, ConnectionString = database, CacheWorkflowExecutables = true,
             RecoveryContinuationSigningKey = new string('r', 64)
         }.ConfigureServices(services);
-        services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(began));
+        Intercept(services, began);
         await using var app = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = app.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RuntimeDbContext>();
         try
         {
             await db.Database.MigrateAsync();
-            await db.Database.ExecuteSqlRawAsync("""CREATE TABLE "CallerWrites" ("Id" text PRIMARY KEY)""");
+            await db.Database.ExecuteSqlRawAsync("CREATE TABLE CallerWrites (Id varchar(64) PRIMARY KEY)");
             var material = scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>();
             // The physical authority on the pin store's own context: the transaction locks its rows.
             var slots = new EfWorkflowActivationAuthority(db, new Access(tenant));
@@ -262,11 +261,13 @@ public sealed class EngineSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             {
                 db.ChangeTracker.Clear();
                 Assert.Equal(pinned, await db.EngineExecutablePins.CountAsync());
-                Assert.Equal(written, await db.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "CallerWrites" """).SingleAsync());
+                Assert.Equal(written, await db.Database.SqlQueryRaw<string>("SELECT Id AS Value FROM CallerWrites").CountAsync());
             }
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }
+
+    private protected abstract void Intercept(IServiceCollection services, IInterceptor interceptor);
 
     private int _writes;
 
@@ -275,12 +276,13 @@ public sealed class EngineSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
         _writes++;
         await using var command = transaction.Connection!.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """INSERT INTO "CallerWrites" ("Id") VALUES (@id)""";
+        command.CommandText = "INSERT INTO CallerWrites (Id) VALUES (@id)";
         var parameter = command.CreateParameter();
         parameter.ParameterName = "id";
         parameter.Value = id;
         command.Parameters.Add(parameter);
         await command.ExecuteNonQueryAsync(token);
+        if (provider != "PostgreSql") return accept;
         // The workflow engine pins its own namespace on the borrowed transaction. The store restores the Runtime path.
         command.Parameters.Clear();
         command.CommandText = "SET LOCAL search_path TO pg_catalog";
@@ -320,4 +322,25 @@ public sealed class EngineSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
     {
         public PersistenceAccessContext Current => PersistenceAccessContext.Scoped(scope);
     }
+}
+
+[Collection(RuntimeBookmarksPostgreSqlFixture.CollectionName)]
+public sealed class EngineSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPostgreSqlFixture fixture) : EngineSharedPinAdmissionTests(fixture, "PostgreSql")
+{
+    private protected override void Intercept(IServiceCollection services, IInterceptor interceptor) =>
+        services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(interceptor));
+}
+
+[Collection(RuntimeBookmarksSqlServerFixture.CollectionName)]
+public sealed class EngineSharedPinAdmissionSqlServerTests(RuntimeBookmarksSqlServerFixture fixture) : EngineSharedPinAdmissionTests(fixture, "SqlServer")
+{
+    private protected override void Intercept(IServiceCollection services, IInterceptor interceptor) =>
+        services.ConfigureDbContext<RuntimeSqlServerDbContext>(options => options.AddInterceptors(interceptor));
+}
+
+[Collection(RuntimeBookmarksMySqlFixture.CollectionName)]
+public sealed class EngineSharedPinAdmissionMySqlTests(RuntimeBookmarksMySqlFixture fixture) : EngineSharedPinAdmissionTests(fixture, "MySql")
+{
+    private protected override void Intercept(IServiceCollection services, IInterceptor interceptor) =>
+        services.ConfigureDbContext<RuntimeMySqlDbContext>(options => options.AddInterceptors(interceptor));
 }

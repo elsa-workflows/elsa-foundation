@@ -23,13 +23,13 @@ internal static class WorkerDiscoveryBoundaries
         var probe = new ScopeProbe(sparseSweep);
         var binding = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Set a fresh private PostgreSQL database.");
-        var dbOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(binding).AddInterceptors(probe).Options;
+        var dbOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(binding).AddInterceptors(probe).Options;
         var eventHost = new RootPublicEventHost(Kind);
         EngineDb Open() => EngineDb.ForRoots(dbOptions, eventHost);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await using (var db = Open())
         {
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "fresh PostgreSQL store");
+            Check(await ServerDatabase.IsEmptyAsync(db, token), "fresh PostgreSQL store");
             await ProductStore.PrepareAsync(db, token, partitions);
         }
         await store.PrepareOwnerAsync(token);
@@ -297,7 +297,8 @@ internal static class WorkerDiscoveryBoundaries
             {
                 if (command.CommandText.Contains("jobs-in-few-partitions " + scan, StringComparison.Ordinal)) return new("sparse-" + name, []);
                 if (command.CommandText.Contains("jobs-in-partitions " + scan, StringComparison.Ordinal))
-                    return new(name, command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).OfType<int[]>().Single());
+                    return new(name, [.. command.Parameters.Cast<DbParameter>()
+                        .SelectMany(parameter => parameter.Value switch { int[] all => all, int one => [one], _ => [] }).Distinct()]);
             }
             return null;
         }

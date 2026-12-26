@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -62,6 +64,20 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
 
     /// <summary>A text built once per command, such as a list of parameters several statements of the command share.</summary>
     public string Shared(string key, Func<string> make) => _shared.TryGetValue(key, out var text) ? text : _shared[key] = make();
+
+    /// <summary>The command, ready to run on the connection and the transaction of <paramref name="db"/>.</summary>
+    public (IRelationalCommand Command, RelationalCommandParameterObject Parameters) Build(EngineDb db)
+    {
+        var (text, parameters) = Render(dialect.Prelude);
+        var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);
+        var values = new Dictionary<string, object?>();
+        foreach (var (name, value, mapping) in parameters)
+        {
+            builder.AddParameter(name, name, mapping, value is null);
+            values[name] = value;
+        }
+        return (builder.Build(), new(db.GetService<IRelationalConnection>(), values, null, db, db.GetService<IRelationalCommandDiagnosticsLogger>()));
+    }
 
     /// <summary>The command's text after <paramref name="prelude"/>, with its parameters named @p0, @p1, ... in order of appearance.</summary>
     public (string Text, List<(string Name, object? Value, RelationalTypeMapping Mapping)> Parameters) Render(string prelude)
@@ -226,6 +242,12 @@ internal abstract class CommitDialect
     /// <summary>A DELETE of the rows of <paramref name="table"/> (alias <c>t</c>) that a row set's row matches.</summary>
     public abstract string DeleteJoin(string table, string source, string on);
 
+    /// <summary>The value that <paramref name="select"/>, a query without its first word, finds in its last row by <paramref name="order"/>.</summary>
+    public virtual string Last(string select, string order) => $"(SELECT {select} ORDER BY {order} DESC LIMIT 1)";
+
+    /// <summary>An INSERT of what <paramref name="select"/> reads from <paramref name="queries"/>, which can refer to themselves.</summary>
+    public virtual string InsertRecursive(string insert, string queries, string select) => $"{insert}\nWITH RECURSIVE {queries}\n{select}";
+
     /// <summary>
     /// A DELETE of up to <paramref name="count"/> rows of <paramref name="table"/> whose <paramref name="until"/> has passed,
     /// oldest first. Several nodes may run it at once.
@@ -296,8 +318,16 @@ internal abstract class CommitDialect
     protected static string Id(OwnedCommand c, int id) => c.P<PartitionEntity>("Id", id);
     protected static string Epoch(OwnedCommand c, long epoch) => c.P<PartitionEntity>("Epoch", epoch);
     protected static string Position(OwnedCommand c, long position) => c.P<PartitionEntity>("Position", position);
-    /// <summary>A due-backlog estimate, typed as a partition id is (an int), so that the column need not be in the model.</summary>
-    protected static string Backlog(OwnedCommand c, int? backlog) => c.P<PartitionEntity>("Id", backlog);
+    /// <summary>Also writes the due-backlog estimate of one fence row, if it has one.</summary>
+    /// <remarks>It has the type of a partition id, so that the column need not be in the model.</remarks>
+    protected static string Backlog(OwnedCommand c, FenceRow row) =>
+        row.Backlog is { } backlog ? $", \"Backlog\" = {c.P<PartitionEntity>("Id", backlog)}" : "";
+
+    /// <summary>The same for the rows of <see cref="FenceSet"/> as f, joined with the partitions as <paramref name="partitions"/>.</summary>
+    protected static string Backlogs(IReadOnlyList<FenceRow> rows, string partitions) =>
+        HasBacklog(rows) ? $", \"Backlog\" = COALESCE(f.\"vBacklog\", {partitions}.\"Backlog\")" : "";
+
+    private static bool HasBacklog(IReadOnlyList<FenceRow> rows) => rows.Any(row => row.Backlog.HasValue);
 
     /// <summary>A row count the server compares with, as a parameter (an int).</summary>
     protected static string Count(OwnedCommand c, int count) => c.P<PartitionEntity>("Id", count);
@@ -306,9 +336,10 @@ internal abstract class CommitDialect
     protected string IdSet(OwnedCommand c, string alias, IEnumerable<int> ids) =>
         Set(c, alias, [new("Id", c.Column<PartitionEntity>("Id"))], [.. ids.Select(id => new object?[] { id })]);
 
-    /// <summary>Fence rows as a row set: vId, vEpoch, vPos, vNp and, when asked, vBacklog.</summary>
-    protected string FenceSet(OwnedCommand c, string alias, IReadOnlyList<FenceRow> rows, bool includeBacklog)
+    /// <summary>Fence rows as a row set: vId, vEpoch, vPos, vNp and, when a row has one, vBacklog.</summary>
+    protected string FenceSet(OwnedCommand c, string alias, IReadOnlyList<FenceRow> rows)
     {
+        var includeBacklog = HasBacklog(rows);
         var (id, epoch, position) = (c.Column<PartitionEntity>("Id"), c.Column<PartitionEntity>("Epoch"), c.Column<PartitionEntity>("Position"));
         SetColumn[] columns = includeBacklog
             ? [new("Id", id), new("Epoch", epoch), new("Pos", position), new("Np", position), new("Backlog", id)]
@@ -348,17 +379,15 @@ internal abstract class ReturningDialect(string now, string @true, string @false
         if (rows.Count == 1)
         {
             var r = rows[0];
-            var set = Position(c, r.NewPosition) + (r.Backlog is { } backlog ? $", \"Backlog\" = {Backlog(c, backlog)}" : "");
+            var set = Position(c, r.NewPosition) + Backlog(c, r);
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
             c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {set} WHERE "Id" = {Id(c, r.Id)} AND ({held}) RETURNING {Now} AS "Value" """, Expect.Fence, 1);
             return;
         }
         // k rows: locked in ascending Id order first, then one UPDATE.
         LockRows(c, rows);
-        var backlogColumns = rows.Any(row => row.Backlog.HasValue);
-        var columns = backlogColumns ? """, "Backlog" = COALESCE(f."vBacklog", "elsa_engine_partition"."Backlog")""" : "";
         var matched = unfenced ? "1 = 1" : """ "elsa_engine_partition"."Epoch" = f."vEpoch" AND "elsa_engine_partition"."Position" = f."vPos" """;
-        c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = f."vNp"{columns} FROM {FenceSet(c, "f", rows, backlogColumns)} WHERE "elsa_engine_partition"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
+        c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = f."vNp"{Backlogs(rows, "\"elsa_engine_partition\"")} FROM {FenceSet(c, "f", rows)} WHERE "elsa_engine_partition"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
     }
 
     public override void Checked(OwnedCommand c, string dml, int count) => c.Statement(dml + " RETURNING 1", Expect.Count, count);
@@ -414,8 +443,10 @@ internal sealed class PgCommitDialect() : ReturningDialect(EfStore.RootClockMill
     /// <summary>jsonb_array_elements: each element a row, its values cast to the model column's type; bytes from hexadecimal.</summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
         "SELECT (j->>0)::integer AS \"ord\"" + string.Concat(columns.Select((column, i) =>
-            $", {(Bytes(column) ? $"decode(j->>{i + 1}, 'hex')" : $"(j->>{i + 1})::{(Text(column) ? "text" : column.Column.GetColumnType())}")} AS \"v{column.Name}\""))
+            $", {(Bytes(column) ? $"decode(j->>{i + 1}, 'hex')" : $"(j->>{i + 1})::{Type(column)}")} AS \"v{column.Name}\""))
         + $" FROM jsonb_array_elements(CAST({json} AS jsonb)) AS j";
+
+    private static string Type(SetColumn column) => column.Column.GetColumnType() is var type && Text(column) && type != "jsonb" ? "text" : type;
 
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" AS t USING {source} WHERE {on}""";
 
@@ -442,6 +473,12 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override string False => "0";
     /// <summary>XACT_ABORT: any error, THROW included, ends the batch and rolls the transaction back; the client never sends COMMIT after one.</summary>
     public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON; DECLARE @engine_locked int;\n";
+
+    public override string Last(string select, string order) => $"(SELECT TOP (1) {select} ORDER BY {order} DESC)";
+
+    // The queries limit their own depth, and the limit of SQL Server is lower.
+    public override string InsertRecursive(string insert, string queries, string select) =>
+        $"WITH {queries}\n{insert}\n{select}\nOPTION (MAXRECURSION 0)";
 
     /// <summary>OPENJSON with an explicit schema: each column typed as the model column; bytes from hexadecimal (style 2).</summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
@@ -530,13 +567,13 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         {
             var r = rows[0];
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
-            matched = $"""UPDATE "elsa_engine_partition" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""";
+            matched = $"""UPDATE "elsa_engine_partition" SET "Position" = {Position(c, r.NewPosition)}{Backlog(c, r)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""";
         }
         else
         {
             // k rows: an update lock on each in ascending Id order first, then one UPDATE.
             LockRows(c, rows);
-            matched = $"""UPDATE p SET "Position" = f."vNp" FROM {FenceSet(c, "f", rows, false)} INNER LOOP JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""";
+            matched = $"""UPDATE p SET "Position" = f."vNp"{Backlogs(rows, "p")} FROM {FenceSet(c, "f", rows)} INNER LOOP JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""";
         }
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
         // FenceIgnoresCount mutation skips both, else the server's check alone would mask it.

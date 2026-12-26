@@ -9,7 +9,7 @@ internal static class PostgresSelfSetChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh dedicated database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
@@ -46,8 +46,8 @@ internal static class PostgresSelfSetChecks
             "two silent checkpoints emit scoped continuations under different epochs");
         await using var db = Open();
         Require(await db.Database.SqlQuery<bool>($"""
-            SELECT count(*) = 2 AND count(DISTINCT m.xmin::text) = 1 AND bool_and(m.xmin = i.xmin) AS "Value"
-            FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
+            SELECT count(*) = 2 AND count(DISTINCT m.xmin::text) = 1 AS "Value"
+            FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition" AND m.xmin = i.xmin
             WHERE m."InboxScope" = {EfStore.RootSelfScope} AND i."Revision" = 2
             """).SingleAsync(stop), "both continuations share one committing transaction with both checkpoints");
 

@@ -198,7 +198,7 @@ public sealed class SqlServerEngine : Engine
              WHEN MATCHED THEN UPDATE SET "SeenAt" = s."SeenAt", "LeaseUntil" = s."LeaseUntil", {NodeAdvertisement.Update}
              WHEN NOT MATCHED THEN INSERT ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) VALUES (s."Id", s."SeenAt", s."LeaseUntil", {NodeAdvertisement.Parameters})
              OUTPUT inserted."SeenAt" AS "Value";
-             """, NodeAdvertisement.Arguments(node, lease)).ToListAsync(cancellationToken);
+             """, NodeAdvertisement.Arguments(node, db.RequiredFormat.MessageProtocol, lease)).ToListAsync(cancellationToken);
         return rows[0];
     }
 
@@ -290,7 +290,7 @@ public sealed class MySqlEngine : Engine
             : $"""
              INSERT INTO "elsa_engine_node" ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) SELECT i, s, l, {NodeAdvertisement.Parameters} FROM (SELECT {"{0}"} AS i, t.now AS s, t.now + {"{4}"} AS l FROM (SELECT {Now} AS now) t) AS n ON DUPLICATE KEY UPDATE "SeenAt" = n.s, "LeaseUntil" = n.l, {NodeAdvertisement.Update};
              SELECT "SeenAt" AS "Value" FROM "elsa_engine_node" WHERE "Id" = {"{0}"}
-             """), NodeAdvertisement.Arguments(node, lease)).ToListAsync(cancellationToken);
+             """), NodeAdvertisement.Arguments(node, db.RequiredFormat.MessageProtocol, lease)).ToListAsync(cancellationToken);
         return rows[0];
     }
 
@@ -305,7 +305,7 @@ public sealed class MySqlEngine : Engine
     {
         1213 => Failure.Transient,                          // deadlock victim: InnoDB rolled the whole transaction back
         1205 => Failure.Transient,                          // lock wait time-out: the statement did not happen, and the store rolls back
-        1062 or 1406 or 1048 or 1264 => Failure.Definite,   // duplicate key, data too long, null, out of range
+        1062 or 1406 or 1048 or 1264 or 1451 or 1452 or 3819 => Failure.Definite,    // key violation, value too long, null, out of range, foreign key, check
         _ => Failure.Unknown,                               // a killed connection, a lost connection
     };
 }
