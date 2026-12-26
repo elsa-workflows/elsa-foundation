@@ -94,8 +94,8 @@ public sealed partial class EfStore
 
     internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
     {
-        if (!postgres || Engine is not null || !OwnedSetsAvailable)
-            throw new NotSupportedException("A public root node requires PostgreSQL owned-set commits.");
+        if (!postgres || !OwnedSetsAvailable)
+            throw new NotSupportedException("A public root node requires a server database and owned-set commits.");
         return BindOwner(withholds, settlesEndedMailbox: withholds is not null);
     }
 
@@ -261,25 +261,34 @@ public sealed partial class EfStore
     private static NotSupportedException RootShape() => new RootShapeRefusal();
 
     /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
-    private sealed class RootShapeRefusal() : NotSupportedException("The PostgreSQL root owner cannot persist this batch without dropping effects.");
+    private sealed class RootShapeRefusal() : NotSupportedException("The root owner cannot persist this batch without dropping effects.");
 
     private sealed record PostgresMarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
         internal async Task<(RootCheckpoints Checkpoints, bool FenceChecked, long? FenceTime)> PrepareAsync(EngineDb db, CancellationToken token)
         {
             if (db.Database.CurrentTransaction is null)
-                throw new StoreFormatException("The PostgreSQL mark plan requires the pinned owned transaction.");
+                throw new StoreFormatException("The mark plan requires the pinned owned transaction.");
             var inputs = Batch.Seen.Concat(Batch.Trial).Select(InputBinding).ToLookup(input => input.Creator, input => input.Name);
             var fences = Batch.Fenced;
-            var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
+            var checkFence = db.Database.IsNpgsql() && !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, fenceTime) = await PostgresFormatHold.ReadMarkBindingsAsync(db,
-                inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
-                checkFence ? fences : null, token);
+            var (creators, references) = (inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray());
+            var (matches, fenceTime) = db.Database.IsNpgsql()
+                ? await PostgresFormatHold.ReadMarkBindingsAsync(db, creators, references, checkFence ? fences : null, token)
+                : (await FindAsync(), null);
             foreach (var root in matches) RequireHome(root);
             var roots = new WorkerRoots(matches);
             var checkpoints = new RootCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition)));
             return (checkpoints, checkFence, fenceTime);
+
+            async Task<IReadOnlyList<WorkerRoot>> FindAsync()
+            {
+                var dialect = EngineDialect.For(db);
+                await dialect.HoldFormatAsync(db, token);
+                await using var engine = dialect.Open(db);
+                return await OwnedWorkflows.FindAsync(engine, creators, references, token);
+            }
         }
 
         internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
@@ -331,7 +340,7 @@ public sealed partial class EfStore
                 if (OwnedCommit && PreparesInCommit(batch))
                 {
                     scope = create();
-                    opened = await scope.Database.BeginTransactionAsync(cancellationToken);
+                    opened = await BeginCommitAsync(scope, cancellationToken);
                     await EngineDialect.For(scope).HoldFormatAsync(scope, cancellationToken);
                     pinned = new(opened.GetDbTransaction(), ReleaseAsync);
                 }

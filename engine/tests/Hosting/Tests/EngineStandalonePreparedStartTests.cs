@@ -36,10 +36,11 @@ public sealed partial class EngineStandalonePreparedStartTests
     [Fact]
     public Task Sqlite_reconciles_exact_standalone_birth_after_republication_and_restart() => RunAsync(false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_reconciles_exact_standalone_birth_after_republication_and_restart()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true);
     }
 
@@ -166,7 +167,7 @@ public sealed partial class EngineStandalonePreparedStartTests
             services.AddScoped<IStandaloneTriggerSourceContext<FixtureEvent>, EventContext>();
             new WorkflowsRuntimeHostingFeature
             {
-                Provider = provider, SqlitePath = path, PostgresConnectionString = foundation, PreparedStandaloneStarts = true
+                Provider = provider, SqlitePath = path, ConnectionString = foundation, PreparedStandaloneStarts = true
             }
                 .ConfigureServices(services);
             new WorkflowsEngineFeature().ConfigureServices(services);

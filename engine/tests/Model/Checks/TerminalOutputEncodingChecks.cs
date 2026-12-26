@@ -28,7 +28,7 @@ internal static class TerminalOutputEncodingChecks
         {
             var sqlite = postgres ? null : new SqliteEmbeddedFoundation(Path.Combine(folder.FullName, "engine.db"), node, actor.Type);
             var options = postgres
-                ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                ? new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
                 : null;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options!, actor.Type);

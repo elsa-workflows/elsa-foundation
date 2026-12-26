@@ -231,13 +231,13 @@ internal static partial class EngineAuthoredEventChecks
             }
         }
 
-        var pg = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+        var pg = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
         EngineDb OpenPostgres() => PostgresPreviewHosting.CreateShippedContext(pg, model.Type);
         if (!attachExisting)
         {
             await using var database = OpenPostgres();
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the PostgreSQL fixture uses a dedicated empty database");
+            Check(await ServerDatabase.IsEmptyAsync(database, token), "the PostgreSQL fixture uses a dedicated empty database");
             await ProductStore.PrepareAsync(OpenPostgres, token);
         }
         var requests = protectsStarts

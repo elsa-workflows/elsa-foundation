@@ -111,11 +111,13 @@ internal static partial class EngineAuthoredEventChecks
             }
             return 0;
 
-            Task<int> AddReceiptsAsync(EngineDb db, string publication, int count) =>
-                db.Database.ExecuteSqlInterpolatedAsync($"""
-                    WITH RECURSIVE delivery(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM delivery WHERE n < {count})
-                    INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery") SELECT {publication}, 'delivery-' || n FROM delivery
-                    """, token);
+            async Task AddReceiptsAsync(EngineDb db, string publication, int count)
+            {
+                // SQL Server inserts at most 1,000 rows at once.
+                foreach (var page in Enumerable.Range(1, count).Chunk(1_000))
+                    await db.Database.ExecuteSqlRawAsync("""INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery") VALUES """ +
+                        string.Join(", ", page.Select(number => $"({{0}}, 'delivery-{number}')")), [publication], token);
+            }
 
             async Task<bool> SweepAsync(long at)
             {

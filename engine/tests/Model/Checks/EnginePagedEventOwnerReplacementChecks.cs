@@ -24,15 +24,10 @@ internal static partial class EngineAuthoredEventChecks
         return 1;
 
         static bool IsAuthoredTicketInsert(DbCommand command) =>
-            Changes(command, "INSERT INTO", "elsa_engine_message") &&
+            command.Plain().Contains("INSERT INTO elsa_engine_message ", StringComparison.Ordinal) &&
             command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, Kinds.Publish));
 
-        static bool IsDispatchUpdate(DbCommand command) => Changes(command, "UPDATE", "elsa_engine_event_dispatch");
-
-        // Npgsql quotes only the names that need it.
-        static bool Changes(DbCommand command, string verb, string table) =>
-            command.CommandText.Contains($"{verb} {table} ", StringComparison.Ordinal) ||
-            command.CommandText.Contains($"{verb} \"{table}\" ", StringComparison.Ordinal);
+        static bool IsDispatchUpdate(DbCommand command) => command.Updates("elsa_engine_event_dispatch");
     }
 
     private static Task<InterruptedPage> InterruptPagedEventOwnerAsync(string provider, bool inBatch, string path,

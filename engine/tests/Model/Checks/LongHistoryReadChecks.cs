@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Durable;
@@ -7,9 +8,11 @@ using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.PostgreSql;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using MySql.Data.MySqlClient;
 using Npgsql;
 using SQLitePCL;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
@@ -19,12 +22,15 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>
 /// A page costs the same however long the run list, the inbox, the journal and the playback of a workflow are. Instead of plans, this
-/// compares the work that the database does: the pages that PostgreSQL touches, and the steps that SQLite takes.
+/// compares the work that the database does: the pages that PostgreSQL and SQL Server touch, the rows that MySQL touches, and the steps that
+/// SQLite takes.
 /// </summary>
 internal static class LongHistoryReadChecks
 {
     private const int Rows = 20_000;
     private const int Limit = 10;
+    // The page of the inbox starts after this number, halfway.
+    private const int Page = 2 * Rows;
     private const string Tenant = "tenant";
     private const string Actor = "0/long";
     private static readonly string Long = new('A', 64);
@@ -41,7 +47,7 @@ internal static class LongHistoryReadChecks
             var builder = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(work);
             var file = Path.Combine(folder.FullName, "engine.db");
             var options = postgres
-                ? builder.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                ? builder.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options
                 : builder.UseSqlite(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ConnectionString).Options;
             EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options, "workflow") : EngineDb.ForRoots(options);
@@ -49,7 +55,7 @@ internal static class LongHistoryReadChecks
             else await new SqliteEmbeddedFoundation(file, "long-history", "workflow").InstallAsync(token);
             await using (var db = Open()) await WriteAsync(db, postgres, token);
 
-            await CheckAsync(new EfStore(Open, postgres), work, postgres ? 100 : 5_000, token);
+            await CheckAsync(new EfStore(Open, postgres), work, !postgres ? 5_000 : ServerDatabase.IsPostgreSql ? 100 : 150, token);
             return 0;
         }
         finally { folder.Delete(recursive: true); }
@@ -65,9 +71,9 @@ internal static class LongHistoryReadChecks
         await CostsAsync("the run list until a time, newest first", Limit, async () =>
             (await store.ReadRootActorListAsync(Tenant, new(To: Rows, Order: ActorListOrder.NewestFirst), middle, Limit, token)).Items.Count);
 
-        await CostsAsync("the inbox", Limit, async () => (await store.ReadRootInboxAsync(Tenant, Long, Rows / 2, Limit, token)).Rows.Count);
+        await CostsAsync("the inbox", Limit, async () => (await store.ReadRootInboxAsync(Tenant, Long, Page, Limit, token)).Rows.Count);
         await CostsAsync("the kept inbox", Limit, async () =>
-            (await store.ReadRootParkInboxAsync(Tenant, Long, new(1, 1), 0, 2 * Rows + Rows / 2, Limit, token))!.Rows.Count);
+            (await store.ReadRootParkInboxAsync(Tenant, Long, new(1, 1), 0, Page, Limit, token))!.Rows.Count);
 
         // A reader goes on from the last commit that it saw, or from after the last one.
         foreach (var (position, expected) in new[] { (0, Limit), (Rows, Limit), (2 * Rows - 1, 1), (2 * Rows + 1, 0) })
@@ -103,9 +109,11 @@ internal static class LongHistoryReadChecks
         var type = EngineDialect.For(db).ToDocument("\"workflow\"");
         await using (var engine = EngineDialect.For(db).Open(db))
         {
+            await engine.Database.OpenConnectionAsync(token);
+            if (engine.Database.IsSqlServer()) await engine.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT elsa_engine_message ON", token);
             engine.AddRange(Workflow(Actor, Long), Workflow("0/copy", "copy"), Birth(Actor, Long), Birth("0/copy", "copy"),
                 new ActorListItemEntity { Tenant = Tenant, Reference = "copy", Status = (int)InstanceStatus.Finished, Type = type, Labels = "[]", EndedAt = 1, TerminalRevision = 1 },
-                new StoredMessage { Id = "unread", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message" },
+                new StoredMessage { Id = "unread", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message", Seq = 5 * Rows },
                 new StoredMessage
                 {
                     Id = "kept", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message", Seq = 1, Done = true, KeptBy = (short)ParkKeepReason.Consumed
@@ -117,15 +125,19 @@ internal static class LongHistoryReadChecks
             engine.AddRange(Enumerable.Range(1, Limit).Select(number => new StoredMessage
             {
                 Id = $"{Long}/{FoundationRootCreator.OperationDigest($"message-{number}")}/{Guid.NewGuid():N}", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message",
-                Seq = Rows / 2 + number, Start = RootAdmissionWire.EncodeDirect($"message-{number}", 1, "message", null, due: null, held: false).Header
+                Seq = Page + number, Start = RootAdmissionWire.EncodeDirect($"message-{number}", 1, "message", null, due: null, held: false).Header
             }));
             await engine.SaveChangesAsync(token);
 
             await CopyAsync<StoredActor>("\"Reference\" = 'copy'", ("Id", "'0/copy-' || (100000 + i)"), ("Reference", "'copy-' || (100000 + i)"));
             await CopyAsync<RootBirthEntity>("\"Reference\" = 'copy'", ("Actor", "'0/copy-' || (100000 + i)"), ("Reference", "'copy-' || (100000 + i)"));
             await CopyAsync<ActorListItemEntity>("\"Reference\" = 'copy'", ("Reference", "'copy-' || (100000 + i)"), ("SortAt", "i"));
-            await CopyAsync<StoredMessage>("\"Id\" = 'unread'", ("Id", "'unread-' || i"), ("Seq", $"CASE WHEN i < {Rows / 2} THEN 1 + i ELSE {Limit + 1} + i END"));
-            await CopyAsync<StoredMessage>("\"Id\" = 'kept'", ("Id", "'kept-' || i"), ("Seq", $"{2 * Rows} + i"), ("KeptBy", "i % 2"));
+            var around = $" + CASE WHEN 4 * i < {Page} THEN 0 ELSE {Limit + 1} END";
+            await CopyAsync<StoredMessage>("\"Id\" = 'unread'", ("Id", "'unread-' || i"), ("Seq", "4 * i" + around));
+            await CopyAsync<StoredMessage>("\"Id\" = 'kept'", ("Id", "'kept-' || i"), ("Seq", "4 * i + 1" + around), ("KeptBy", "i % 2"));
+            // A database may rightly read a whole table when one workflow has most of its rows.
+            for (var others = 5; others < 10; others++)
+                await CopyAsync<StoredMessage>("\"Id\" = 'unread'", ("Id", $"'other-{others}-' || i"), ("Target", "'0/copy'"), ("Seq", $"{others * Rows} + i"));
             await CopyAsync<JournalEntryEntity>("\"Position\" = 0", ("Position", "2 * i"), ("FirstSequence", "2 * i + 1"), ("LastSequence", "2 * i + 2"));
             await CopyAsync<PlaybackActivityEntity>("\"Ordinal\" = 0", ("Activity", "'activity-' || i"), ("Ordinal", "i"), ("Sequence", "i + 1"));
             await CopyAsync<PlaybackScopeEntity>("\"Ordinal\" = 1", ("Ordinal", "i + 1"), ("Sequence", "i + 2"));
@@ -135,15 +147,17 @@ internal static class LongHistoryReadChecks
                 var entity = engine.Model.FindEntityType(typeof(T))!;
                 var columns = entity.GetProperties().Select(property => property.GetColumnName()).ToArray();
                 var values = columns.Select(column => changes.FirstOrDefault(change => change.Column == column).Value ?? $"\"{column}\"");
+                var numbers = postgres
+                    ? $"generate_series(1, {Rows}) AS i"
+                    : $"(WITH RECURSIVE numbers(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM numbers WHERE i < {Rows}) SELECT i FROM numbers)";
                 await engine.Database.ExecuteSqlRawAsync($"""
                     INSERT INTO "{entity.GetTableName()}" ({string.Join(", ", columns.Select(column => $"\"{column}\""))})
-                    WITH RECURSIVE numbers(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM numbers WHERE i < {Rows})
-                    SELECT {string.Join(", ", values)} FROM "{entity.GetTableName()}", numbers WHERE {template}
+                    SELECT {string.Join(", ", values)} FROM "{entity.GetTableName()}", {numbers} WHERE {template}
                     """, token);
+                // A SQLite store never has statistics, so SQLite must choose the right index without them.
+                if (postgres) await engine.Database.ExecuteSqlRawAsync($"ANALYZE \"{entity.GetTableName()}\"", token);
             }
         }
-        // A SQLite store never has statistics, so SQLite must choose the right index without them.
-        if (postgres) await db.Database.ExecuteSqlRawAsync("ANALYZE", token);
 
         StoredActor Workflow(string id, string reference)
         {
@@ -175,13 +189,49 @@ internal static class LongHistoryReadChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command is not NpgsqlCommand query || !command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.Ordinal)) return result;
+            if (!command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.Ordinal)) return result;
+            Done += command switch
+            {
+                NpgsqlCommand query => await ExplainAsync(query, cancellationToken),
+                SqlCommand => await CountAsync(command, "SELECT logical_reads FROM sys.dm_exec_sessions WHERE session_id = @@SPID", cancellationToken),
+                MySqlCommand => await CountAsync(command,
+                    "SELECT SUM(VARIABLE_VALUE) FROM performance_schema.session_status WHERE VARIABLE_NAME LIKE 'Handler_read%'", cancellationToken),
+                _ => 0
+            };
+            return result;
+        }
+
+        private static async Task<long> ExplainAsync(NpgsqlCommand query, CancellationToken token)
+        {
             await using var explain = query.Clone();
             explain.CommandText = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query.CommandText;
-            using var plan = JsonDocument.Parse((string)(await explain.ExecuteScalarAsync(cancellationToken))!);
+            using var plan = JsonDocument.Parse((string)(await explain.ExecuteScalarAsync(token))!);
             var root = plan.RootElement[0].GetProperty("Plan");
-            Done += root.GetProperty("Shared Hit Blocks").GetInt64() + root.GetProperty("Shared Read Blocks").GetInt64();
-            return result;
+            return root.GetProperty("Shared Hit Blocks").GetInt64() + root.GetProperty("Shared Read Blocks").GetInt64();
+        }
+
+        // Runs the query between two reads of the session's counter. Reading the counter also counts.
+        private static async Task<long> CountAsync(DbCommand command, string counter, CancellationToken token)
+        {
+            await using var count = command.Connection!.CreateCommand();
+            count.Transaction = command.Transaction;
+            count.CommandText = counter;
+            // The first run also counts what the database reads to choose a plan.
+            await ReadAsync();
+            var before = await SoFarAsync();
+            var between = await SoFarAsync();
+            await ReadAsync();
+            var after = await SoFarAsync();
+            return after - between - (between - before);
+
+            async Task<long> SoFarAsync() => Convert.ToInt64(await count.ExecuteScalarAsync(token), CultureInfo.InvariantCulture);
+
+            async Task ReadAsync()
+            {
+                await using var query = (DbCommand)((ICloneable)command).Clone();
+                await using var reader = await query.ExecuteReaderAsync(token);
+                while (await reader.ReadAsync(token)) { }
+            }
         }
     }
 }

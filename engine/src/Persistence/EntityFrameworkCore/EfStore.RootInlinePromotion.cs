@@ -42,11 +42,11 @@ public sealed partial class EfStore : IInlineRootStore
         if (additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("The additional inline scope must name a tenant of its own.", nameof(additionalScope));
         await using var db = create();
-        var supportsAtomic = postgres && db.Database.IsNpgsql();
+        var supportsAtomic = postgres;
         if (!OwnedCommit ||
             atomicPrimary is not null && !supportsAtomic)
-            throw new NotSupportedException("Inline starts require the owned writer, and PostgreSQL for an atomic primary start.");
-        await using var transaction = await (Engine?.BeginAsync(db, token) ?? db.Database.BeginTransactionAsync(token));
+            throw new NotSupportedException("Inline starts require the owned writer, and a database server for an atomic primary start.");
+        await using var transaction = await BeginCommitAsync(db, token);
         var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
         await transaction.CommitAsync(token);
         lock (_workerBinding)
@@ -254,7 +254,7 @@ public sealed partial class EfStore : IInlineRootStore
         async Task<(PreparedRootStart, PendingRootStart, TimeSpan)?> PrepareAsync(CancellationToken ct)
         {
             await using var db = create();
-            await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
+            await using var transaction = await BeginCommitAsync(db, ct);
             var store = await EngineDialect.For(db).HoldFormatAsync(db, ct);
             var (now, issuer) = (store.Now, (store.Issuer ?? throw StoreIssuer.Missing()).Key);
             if (installed is not null && !issuer.AsSpan().SequenceEqual(installed.Key))
@@ -279,7 +279,7 @@ public sealed partial class EfStore : IInlineRootStore
         async Task DisarmAsync(PreparedRootStart preparation, string issuance, CancellationToken ct)
         {
             await using var db = create();
-            await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
+            await using var transaction = await BeginCommitAsync(db, ct);
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
             if (PreparedStartRules.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
             await using var engine = EngineDialect.For(db).Open(db);
@@ -386,7 +386,7 @@ public sealed partial class EfStore : IInlineRootStore
             }).ToArray();
             if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
                 .SequenceEqual(park.Inputs.Select(input => input.Input))) return false;
-            await MessageWriter.SaveAsync(db, engine, messages, token);
+            await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
             return true;
         }
     }

@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Model.Checks;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -68,7 +69,7 @@ internal static partial class WorkbenchChecks
             await host.StopAsync();
 
             // The provider inspection runs after Workbench releases its database file.
-            var options = postgres ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options : null;
+            var options = postgres ? new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options : null;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options!);
             var reads = postgres
                 ? await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open, postgres: true), Open, token)

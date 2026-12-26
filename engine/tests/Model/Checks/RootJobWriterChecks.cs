@@ -25,7 +25,7 @@ internal static class RootJobWriterChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -79,7 +80,7 @@ internal sealed partial class RootAdmission
             }
             catch (RootAdmissionRefused refused) { refusal = refused; }
             // Another transaction started the same operation in the meantime.
-            catch (DbUpdateException error) when (store.Dialect.IsDuplicateKey(error)) { }
+            catch (DbUpdateException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { }
             return false;
         }
 

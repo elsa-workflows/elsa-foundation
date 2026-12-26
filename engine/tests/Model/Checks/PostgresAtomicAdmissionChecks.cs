@@ -24,12 +24,12 @@ internal static class PostgresAtomicAdmissionChecks
         var stop = limit.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var db = Open();
-        Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use an empty atomic admission database.");
+        Require(await ServerDatabase.IsEmptyAsync(db, stop), "Use an empty atomic admission database.");
         await ProductStore.PrepareAsync(db, stop, Defaults.ServerPartitions);
-        await db.Database.ExecuteSqlRawAsync("""CREATE TABLE "AtomicPinFixture" ("Actor" text PRIMARY KEY)""", stop);
+        await db.Database.ExecuteSqlRawAsync($"""CREATE TABLE "elsa_engine_pin_fixture" ("Actor" {ServerDatabase.KeyType} PRIMARY KEY)""", stop);
 
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var spec = PublicActor.Start(NativeExecutionModel.Start("atomic-admission", Modes.Balanced));
@@ -71,7 +71,7 @@ internal static class PostgresAtomicAdmissionChecks
             offers.TryAdd(offer.Actor.Id, offer);
             await using var pins = Open();
             await using var transaction = await pins.Database.BeginTransactionAsync(token);
-            await pins.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO "AtomicPinFixture" VALUES ({offer.Actor.Id})""", token);
+            await pins.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO "elsa_engine_pin_fixture" VALUES ({offer.Actor.Id})""", token);
             if (!await write(new(transaction.GetDbTransaction()), token) || abort) return false;
             await transaction.CommitAsync(commit);
             return true;
@@ -79,9 +79,9 @@ internal static class PostgresAtomicAdmissionChecks
 
         // xmin is the inserting transaction. No savepoint is used here, so equal values mean one transaction.
         Task<AtomicRows> RowsAsync() => db.Database.SqlQueryRaw<AtomicRows>("""
-            SELECT (SELECT count(*) FROM "AtomicPinFixture") AS "Pins", (SELECT count(*) FROM "elsa_engine_root") AS "Births",
+            SELECT (SELECT count(*) FROM "elsa_engine_pin_fixture") AS "Pins", (SELECT count(*) FROM "elsa_engine_root") AS "Births",
                 (SELECT count(*) FROM "elsa_engine_message") AS "Creators",
-                (SELECT count(*) FROM "AtomicPinFixture" p JOIN "elsa_engine_root" b ON b."Reference" = p."Actor" AND b.xmin = p.xmin
+                (SELECT count(*) FROM "elsa_engine_pin_fixture" p JOIN "elsa_engine_root" b ON b."Reference" = p."Actor" AND b.xmin = p.xmin
                     JOIN "elsa_engine_message" m ON m."Id" = b."Creator" AND m.xmin = p.xmin) AS "Matching"
             """).SingleAsync(stop);
 

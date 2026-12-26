@@ -51,12 +51,12 @@ internal static class ShippedWriteBudget
             if (settings.Host != "127.0.0.1" || settings.SslMode != SslMode.Disable ||
                 settings.GssEncryptionMode == GssEncryptionMode.Require)
                 throw new ArgumentException("The wire meter requires a disposable plaintext loopback PostgreSQL connection.");
-            observerOptions.UseNpgsql(connection);
+            observerOptions.UseServer(connection);
             wire = Wire.Start("127.0.0.1", settings.Port);
             settings.Port = wire.LocalPort;
             settings.GssEncryptionMode = GssEncryptionMode.Disable;
             settings.Pooling = true;
-            options.UseNpgsql(settings.ConnectionString).AddInterceptors(counter, counter.Transactions);
+            options.UseServer(settings.ConnectionString).AddInterceptors(counter, counter.Transactions);
         }
         else
         {
@@ -85,7 +85,7 @@ internal static class ShippedWriteBudget
             if (postgres)
             {
                 await using var empty = Observe();
-                Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "The PostgreSQL database must be empty.");
+                Check(await ServerDatabase.IsEmptyAsync(empty, token), "The PostgreSQL database must be empty.");
                 await ProductStore.PrepareAsync(Observe, token);
                 var requests = PostgresPreviewHosting.CreateRequests(Open, Node, PublicActor.ActorType);
                 var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, PublicActor.ActorType, requests, cancellationToken: token);

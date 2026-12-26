@@ -1,15 +1,17 @@
 using System.Data;
 using System.Data.Common;
 using System.Text;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
 
@@ -36,12 +38,17 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
         return TryPinPublicationAsync([pin], slot, source, cancellationToken);
     }
 
-    string? IAtomicPublishedExecutablePins.SharedConnectionString =>
-        AdmissionRowLock.For(context).SharesEngineTransaction ? context.Database.GetConnectionString() : null;
+    string? IAtomicPublishedExecutablePins.SharedConnectionString(string provider) =>
+        AdmissionRowLock.For(context).LocksRows && context.Database.ProviderName == EfRelationalProviderBinding.ExpectedProviderName(provider)
+            ? ConnectionString : null;
 
     bool IAtomicPublishedExecutablePins.CanShareTransaction(string connectionString) =>
-        AdmissionRowLock.For(context).SharesEngineTransaction &&
-        string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);
+        AdmissionRowLock.For(context).LocksRows &&
+        string.Equals(ConnectionString, connectionString, StringComparison.Ordinal);
+
+    // As it was configured. EF Core adds an application name to the string that it opens a SQL Server connection with.
+    private string? ConnectionString =>
+        RelationalOptionsExtension.Extract(context.GetService<IDbContextOptions>()).ConnectionString;
 
     bool IAtomicPublishedExecutablePins.HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources) =>
         slots is EfWorkflowActivationAuthority authority && ReferenceEquals(authority.Context, context) &&
@@ -392,7 +399,7 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
         RuntimeExecutablePinProof proof;
         try { proof = await confirmAsync(pin, cancellationToken); }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
-            (RuntimeStorageFailures.IsTransient(error) || EfRelationalExceptionClassifier.IsTransientWriteConflict(error)))
+            (DatabaseFailures.IsTemporary(error) || EfRelationalExceptionClassifier.IsTransientWriteConflict(error)))
         {
             return false;
         }

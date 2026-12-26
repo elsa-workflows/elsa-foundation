@@ -25,7 +25,7 @@ internal static class PostgresRootParkOpeningChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!(ObserveNext && command.CommandText.Contains("octet_length(", StringComparison.Ordinal)))
+            if (!(ObserveNext && ServerDatabase.IsPostgreSql && command.CommandText.Contains("octet_length(", StringComparison.Ordinal)))
                 return result;
             await using var explain = ((NpgsqlCommand)command).Clone();
             explain.CommandText = "EXPLAIN (ANALYZE, FORMAT JSON) " + command.CommandText;
@@ -60,14 +60,14 @@ internal static class PostgresRootParkOpeningChecks
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var recoveryQuote = new RecoveryQuoteObservation();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(recoveryQuote).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(recoveryQuote).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
             { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty PostgreSQL database");
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -154,11 +154,7 @@ internal static class PostgresRootParkOpeningChecks
                 Check(await Task.WhenAny(racing, Task.Delay(TimeSpan.FromMilliseconds(500), stop)) != racing,
                     "a public admission does not complete while another transaction holds the root row for update");
                 await using (var monitor = Open())
-                    Check(await monitor.Database.SqlQueryRaw<bool>("""
-                        SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
-                            WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'
-                                AND query LIKE '%FROM "elsa_engine_actor"%' AND query LIKE '%FOR SHARE%') AS "Value"
-                        """).SingleAsync(stop), "the waiting admission is blocked on its share lock of the root row");
+                    Check(await ServerDatabase.HasWaitingSessionAsync(monitor, stop), "the waiting admission is blocked on its share lock of the root row");
                 await hold.RollbackAsync(stop);
                 Check(await racing is { Outcome: Contract.AdmissionOutcome.Accepted },
                     "public ingress accepts new input for the parked generation after the lock holder rolls back");
@@ -324,7 +320,7 @@ internal static class PostgresRootParkOpeningChecks
                     var journalBeforePark = await store.ReadJournalOfAsync(0, park.Instance, 0, stop);
                     await Refused(ownerStore, batch with { Epoch = batch.Epoch - 1 }, "a stale epoch refuses the whole Park", token);
                     await ChangedEnvelopeRefused(ownerStore, batch, failed, "the same-key changed envelope rolls Park back", token);
-                    await TriggerRefused(ownerStore, batch, KeepWrite, "RETURN NULL;", "a message that can't be kept rolls Park back", token);
+                    await SettledRefused(ownerStore, batch, failed, "a message that is settled already rolls Park back", token);
                     Check((await ReadInputs(park.Instance)).SequenceEqual(physical) &&
                         (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token)) is { Revision: 1, Status: InstanceStatus.Running, State: original } &&
                         (await store.ReadJournalOfAsync(0, park.Instance, 0, token)).SequenceEqual(journalBeforePark) &&
@@ -410,19 +406,23 @@ internal static class PostgresRootParkOpeningChecks
 
             // A kept set larger than one page is refused at the owner and leaves the Park as it was.
             await using (var db = Open())
+            {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "KeptBy")
-                    SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {InMemoryStore.ParkPageLimit}) n;
+                    SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {InMemoryStore.ParkPageLimit}) n
+                    """, stop);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "Seq")
                     SELECT 'page-pending-' || n, -4, {before.Actor.Id}, 'ordinary', 0, {long.MaxValue}, 0, 0, 0, false, 0, -n
-                    FROM generate_series(1, 8192) n;
-                    ANALYZE "elsa_engine_message";
+                    FROM generate_series(1, 8192) n
                     """, stop);
+                await db.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
+            }
             Check(await Send(actor, "recover-page", new(selection)) is { Outcome: Contract.AdmissionOutcome.Accepted }, "ingress admits a recover of the oversized Park");
             recoveryQuote.ObserveNext = true;
             await using (var pager = await Own("recover-page"))
                 await Drive(pager, row => row is { Revision: 5 });
-            Check(recoveryQuote.Quoted == InMemoryStore.ParkPageLimit + 1 && recoveryQuote.ArrivalsUseKeptIndex,
+            Check(!ServerDatabase.IsPostgreSql || recoveryQuote.Quoted == InMemoryStore.ParkPageLimit + 1 && recoveryQuote.ArrivalsUseKeptIndex,
                 $"the PostgreSQL row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index " +
                 $"(quoted {recoveryQuote.Quoted}, kept index {recoveryQuote.ArrivalsUseKeptIndex})");
             Check((await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop))[^1] is { Revision: 5, Entries: """{"Outcome":"refused","Operation":"recover-page","Reason":"page"}""" } &&
@@ -613,7 +613,7 @@ internal static class PostgresRootParkOpeningChecks
                     Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Expected = item.Expected - 1 } : item)]
                 }, $"a stale expected revision refuses the {kind}", token);
                 await ChangedEnvelopeRefused(ownerStore, batch, kept, $"the same-key changed envelope refuses the {kind}", token);
-                await TriggerRefused(ownerStore, batch, KeepWrite, "RETURN NULL;", $"a message that can't be kept refuses the {kind}", token);
+                await SettledRefused(ownerStore, batch, kept, $"a message that is settled already refuses the {kind}", token);
                 await EncodedFaultRefused(ownerStore, batch, turn.Instance, mark, $"a differently encoded stored fault refuses the {kind}", token);
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) &&
@@ -642,36 +642,27 @@ internal static class PostgresRootParkOpeningChecks
             }
         }
 
-        async Task TriggerRefused(EfStore ownerStore, CommitBatch batch, string on, string body, string message, CancellationToken token)
+        async Task SettledRefused(EfStore ownerStore, CommitBatch batch, InputImage input, string message, CancellationToken token)
         {
             await using var db = Open();
-            var table = on[(on.IndexOf(" ON ", StringComparison.Ordinal) + 4)..];
-            // The trigger text comes only from this fixture's constants.
-#pragma warning disable EF1003
-            await db.Database.ExecuteSqlRawAsync(
-                "CREATE FUNCTION park_control() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN " + body + " END$$; " +
-                "CREATE TRIGGER park_control " + on + " FOR EACH ROW EXECUTE FUNCTION park_control();", token);
+            var selected = db.Messages.Where(row => row.Id == input.Id);
+            await selected.ExecuteUpdateAsync(update => update.SetProperty(row => row.Done, true), token);
             try { await Refused(ownerStore, batch, message, token); }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER park_control ON " + table + "; DROP FUNCTION park_control();", token);
-            }
-#pragma warning restore EF1003
+            finally { await selected.ExecuteUpdateAsync(update => update.SetProperty(row => row.Done, false), token); }
         }
 
         // The control edits the stored fault in its own transaction.
         async Task EncodedFaultRefused(EfStore ownerStore, CommitBatch batch, string instance, ParkMark mark, string message, CancellationToken token)
         {
-            await Bypass($"""
-                UPDATE "elsa_engine_actor" SET "Fault" = replace("Fault", ' ', chr(92) || 'u0020') WHERE "Id" = {instance}
-                """, token);
+            await WriteFaultAsync(mark.Fault!.Replace(" ", "\\u0020", StringComparison.Ordinal));
             try { await Refused(ownerStore, batch, message, token); }
             finally
             {
-                await Bypass($"""
-                    UPDATE "elsa_engine_actor" SET "Fault" = {mark.Fault} WHERE "Id" = {instance}
-                    """, token);
+                await WriteFaultAsync(mark.Fault);
             }
+
+            Task WriteFaultAsync(string fault) =>
+                Bypass($"""UPDATE "elsa_engine_actor" SET "Fault" = {fault} WHERE "Id" = {instance}""", token);
         }
 
         async Task Bypass(FormattableString change, CancellationToken token)
@@ -723,7 +714,6 @@ internal static class PostgresRootParkOpeningChecks
 
     private sealed record ParkMark(long? At, long? Revision, string? Fault);
 
-    private const string KeepWrite = "BEFORE UPDATE OF \"KeptBy\" ON \"elsa_engine_message\"";
 
     public class ObservedCommit : DispatchProxy
     {

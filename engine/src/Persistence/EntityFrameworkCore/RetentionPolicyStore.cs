@@ -80,11 +80,11 @@ internal sealed class RetentionPolicyStore(EngineDb db, EngineDbContext engine, 
     /// <summary>How many ended workflows expire under <paramref name="proposed"/> and not yet under <paramref name="current"/>.</summary>
     private async Task<long> CountNewlyExpiredAsync(ActorRetentionWindows current, ActorRetentionWindows proposed, long now, CancellationToken token)
     {
-        var (count, type) = (0L, _dialect.ToDocument(_type));
+        var count = 0L;
         foreach (var ((status, window), (_, previous)) in ByStatus(proposed).Zip(ByStatus(current)))
         {
             if (window is null) continue;
-            var expired = Expired(engine, tenant, status, Cutoff(window.Value, now)).Where(run => run.Type == type);
+            var expired = Expired(engine, tenant, status, Cutoff(window.Value, now)).Where(_dialect.HasType(actorType));
             if (previous is not null)
             {
                 var before = Cutoff(previous.Value, now);

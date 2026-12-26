@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Api.Handlers;
@@ -150,7 +151,7 @@ internal static class EngineHistoryStream
         }
         catch (ArgumentException) { return new(null, StatusCodes.Status400BadRequest); }
         // The permission check reads the identity store, which can be away too.
-        catch (Exception error) when (error is RuntimeHistoryUnavailableException || RuntimeStorageFailures.IsTransient(error))
+        catch (Exception error) when (error is RuntimeHistoryUnavailableException || DatabaseFailures.IsTemporary(error))
         {
             RuntimeHttpFaultRenderer.LogUnavailable(context, error, "streaming the history of a run");
             return new(null, StatusCodes.Status503ServiceUnavailable);

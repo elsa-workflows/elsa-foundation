@@ -18,6 +18,8 @@ public sealed class EngineShellStoreConfigurationTests
     [InlineData("SQLite", true)]
     [InlineData("PostgreSql", false)]
     [InlineData("PostgreSql", true)]
+    [InlineData("SqlServer", false)]
+    [InlineData("MySql", false)]
     public void The_host_registers_protected_storage(string provider, bool useWebHost)
     {
         var feature = CreateFeature(provider, useWebHost);
@@ -79,7 +81,7 @@ public sealed class EngineShellStoreConfigurationTests
         var refused = Assert.Throws<InvalidOperationException>(() => feature.PostConfigureServices(services));
 
         Assert.Contains("'MongoDb'", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("SQLite, PostgreSQL, Custom", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("SQLite, PostgreSQL, SqlServer, MySQL, Custom", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -100,6 +102,8 @@ public sealed class EngineShellStoreConfigurationTests
     [Theory]
     [InlineData("SQLite")]
     [InlineData("postgresql")]
+    [InlineData("SqlServer")]
+    [InlineData("MySQL")]
     public void A_registered_provider_cannot_take_a_built_in_name(string name)
     {
         var services = new ServiceCollection();
@@ -130,8 +134,8 @@ public sealed class EngineShellStoreConfigurationTests
     [InlineData(true)]
     public void A_registered_store_for_several_hosts_gets_what_a_built_in_one_gets(bool useWebHost)
     {
-        var builtIn = Compose(new PostgresEngineStoreProvider((_, _) => Task.CompletedTask), custom: false);
-        var registered = Compose(new PostgresEngineStoreProvider((_, _) => Task.CompletedTask), custom: true);
+        var builtIn = Compose(new ServerEngineStoreProvider("PostgreSQL", (_, _) => Task.CompletedTask), custom: false);
+        var registered = Compose(new ServerEngineStoreProvider("PostgreSQL", (_, _) => Task.CompletedTask), custom: true);
 
         Assert.Equal(builtIn.Order(StringComparer.Ordinal), registered.Order(StringComparer.Ordinal));
         Assert.Contains(typeof(EnginePeerRouteGuard).FullName, registered);

@@ -407,7 +407,7 @@ internal static class Cost
     {
         var counter = new Counting();
         var builder = new DbContextOptionsBuilder<EngineDb>();
-        if (postgres) builder.UseNpgsql(connection);
+        if (postgres) builder.UseServer(connection);
         else builder.UseSqlite(connection);
         var options = builder.AddInterceptors(counter, counter.Transactions).Options;
         EngineDb Create() => new(options);

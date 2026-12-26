@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
@@ -7,50 +10,54 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Engine.Persistence.PostgreSql;
 
-/// <summary>Keeps the engine's state in a PostgreSQL database that several hosts can use.</summary>
+/// <summary>Keeps the engine's state in a database server that several hosts can use: PostgreSQL, SQL Server or MySQL.</summary>
+/// <param name="name">The database, by a name that every EF module accepts.</param>
 /// <param name="migrate">Applies or checks the engine's migrations on a connection string.</param>
-public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
+public sealed class ServerEngineStoreProvider(string name, Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
 {
-    /// <summary>The name that selects PostgreSQL.</summary>
-    public const string ProviderName = "PostgreSQL";
+    public string Name => name;
 
-    public string Name => ProviderName;
-
-    public IEngineStore Create(EngineStoreHost host) => new Store(migrate, host);
+    public IEngineStore Create(EngineStoreHost host) => new Store(name, migrate, host);
 
     private sealed class Store : ITransactionSharingEngineStore
     {
+        private readonly string _provider;
         private readonly Func<string, CancellationToken, Task> _migrate;
         private readonly EngineStoreHost _host;
         // The host's owners share its limits, so their number does not change what a tenant gets.
         private readonly RootAdmissionPressure _pressure;
-        // Until a connection is bound, contexts serve capability reads only and never connect.
-        private DbContextOptions<EngineDb> _options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql().Options;
+        // The host's owners are nodes that reach each other without the database.
+        private readonly ConcurrentDictionary<string, NodeSignals> _localNodes = [];
+        private DbContextOptions<EngineDb>? _options;
         private PostgresDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
 
-        public Store(Func<string, CancellationToken, Task> migrate, EngineStoreHost host) =>
-            (_migrate, _host, _pressure) = (migrate, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond));
+        public Store(string provider, Func<string, CancellationToken, Task> migrate, EngineStoreHost host) =>
+            (_provider, _migrate, _host, _pressure) = (provider, migrate, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond));
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
 
         public void UseConnection(string connectionString)
         {
-            if (ConnectionString is not null) throw new InvalidOperationException("The PostgreSQL engine store has a connection string already.");
+            if (ConnectionString is not null) throw new InvalidOperationException("The engine store has a connection string already.");
             ConnectionString = connectionString;
-            _options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connectionString).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>();
+            // On MySQL the engine changes the idle limit of its sessions, so they can't come from the application's pool.
+            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? MySqlSessionLimits.OwnPool(connectionString) : connectionString;
+            EfRelationalProviderBinding.Use(options, _provider, ownPool, EngineEfModule.HistoryTableName);
+            _options = options.Options;
         }
 
-        private EngineDb OpenDatabase() =>
-            PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, _host.PublisherScope);
+        private EngineDb OpenDatabase() => PostgresPreviewHosting.CreateShippedContext(
+            _options ?? throw new InvalidOperationException("The engine store has no connection string."), _host.ActorType, _host.PublisherScope);
 
         private PostgresDirectRequests Requests => _requests ??
-            throw new InvalidOperationException("Install the PostgreSQL engine store before opening it.");
+            throw new InvalidOperationException("Install the engine store before opening it.");
 
         public async Task PrepareAsync(CancellationToken token)
         {
-            await _migrate(ConnectionString ?? throw new InvalidOperationException("The PostgreSQL engine store has no connection string."), token);
+            await _migrate(ConnectionString ?? throw new InvalidOperationException("The engine store has no connection string."), token);
             await using var db = OpenDatabase();
             await EfStore.PrepareMigratedStoreAsync(db, Elsa.Workflows.Engine.Partitions.Defaults.ServerPartitions, token);
         }
@@ -63,7 +70,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         }
 
         private PostgresDirectRequests CreateRequests(string node, ProtectRootStartAsync protectRootStart) =>
-            PostgresPreviewHosting.CreateRequests(OpenDatabase, node, _host.ActorType, deduplicationWindow: null, _pressure, protectRootStart);
+            PostgresPreviewHosting.CreateRequests(OpenDatabase, node, _host.ActorType, deduplicationWindow: null, _pressure, protectRootStart, _localNodes);
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => Requests.ReadClockAsync(token);
 

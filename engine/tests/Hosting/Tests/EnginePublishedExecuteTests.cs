@@ -87,48 +87,54 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
     public Task Sqlite_held_ephemeral_http_keeps_exact_owner_completion() =>
         RunAsync(false, directTests: true, ephemeralTests: true, heldEphemeralTests: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_held_ephemeral_http_keeps_exact_owner_completion()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, directTests: true, ephemeralTests: true, heldEphemeralTests: true);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_ephemeral_test_runs_attach_the_exact_compiled_child()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, directTests: true, ephemeralTests: true, attachedTests: true);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_standard_execute_admits_published_native_and_flowchart()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_direct_test_runs_use_an_isolated_prepared_root()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, directTests: true);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_ephemeral_test_runs_always_leave_a_record()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, directTests: true, ephemeralTests: true);
     }
 
     [Fact]
     public Task Sqlite_shipped_ephemeral_execute_reports_volatile_completion_and_committed_promotion() => RunAsync(false, inline: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_shipped_ephemeral_execute_reports_volatile_completion_and_committed_promotion()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, inline: true);
     }
 
@@ -256,7 +262,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         {
             Provider = provider,
             SqlitePath = directory is null ? null : Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(directory, "foundation.db")),
-            PostgresConnectionString = foundation
+            ConnectionString = foundation
         };
         engineHosting.ConfigureServices(builder.Services);
         engine.PostConfigureServices(builder.Services);
@@ -499,7 +505,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             timing?.Mark("cancellation");
             await VerifyCancellationAsync(completedFlow);
             if (coverage != StandardExecuteCoverage.Admission) await VerifyFullRecoveryAsync(bound, reads);
-            if (provider == "PostgreSql") await VerifyReducedHistoryProjectionsAsync();
+            if (provider != "Sqlite") await VerifyReducedHistoryProjectionsAsync();
 
             async Task VerifyFullRecoveryAsync(Contract.BoundScope owner, Contract.IActorReads recoveryReads)
             {
@@ -745,7 +751,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             async Task SeedRecordedValueAsync(Contract.ActorRef actor, Contract.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
-                    ? new Npgsql.NpgsqlConnection(foundation)
+                    ? ServerTestDatabase.Connect(foundation)
                     : new SqliteConnection(new SqliteConnectionStringBuilder
                         { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
                 await db.OpenAsync(token);
@@ -772,7 +778,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             async Task<string?> BirthExecutableAsync(string reference)
             {
                 await using System.Data.Common.DbConnection db = directory is null
-                    ? new Npgsql.NpgsqlConnection(foundation)
+                    ? ServerTestDatabase.Connect(foundation)
                     : new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
                 await db.OpenAsync(token);
                 await using var command = db.CreateCommand();
@@ -786,7 +792,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             async Task<long> DurableRowCountAsync(bool birthsOnly = false)
             {
                 await using System.Data.Common.DbConnection db = directory is null
-                    ? new Npgsql.NpgsqlConnection(foundation)
+                    ? ServerTestDatabase.Connect(foundation)
                     : new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
                 await db.OpenAsync(token);
                 await using var command = db.CreateCommand();

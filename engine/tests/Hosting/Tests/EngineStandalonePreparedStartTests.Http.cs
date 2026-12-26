@@ -64,20 +64,22 @@ public sealed partial class EngineStandalonePreparedStartTests
     [Fact]
     public Task Sqlite_standalone_http_replays_the_source_owned_response_without_legacy_runtime() => QualifyStandaloneHttpAsync(false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_standalone_http_replays_the_source_owned_response_without_legacy_runtime()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return QualifyStandaloneHttpAsync(true);
     }
 
     [Fact]
     public Task Sqlite_standalone_http_hands_an_exact_actor_wait_cohort_off_before_prepared_roots() => QualifyStandaloneHttpAsync(false, actorWaits: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_standalone_http_hands_an_exact_actor_wait_cohort_off_before_prepared_roots()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return QualifyStandaloneHttpAsync(true, actorWaits: true);
     }
 
@@ -475,7 +477,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                         new HttpEndpointOptions { SyncRequestTimeout = timeout, MaxRequestBodyBytes = 9 * 1024 * 1024 })));
                 var hosting = new WorkflowsRuntimeHostingFeature
                 {
-                    Provider = provider, SqlitePath = path, PostgresConnectionString = foundation, PreparedStandaloneStarts = true,
+                    Provider = provider, SqlitePath = path, ConnectionString = foundation, PreparedStandaloneStarts = true,
                     PreparedStandaloneRequestFanOut = true, PreparedStandaloneRequestResponses = true
                 };
                 hosting.ConfigureServices(services);

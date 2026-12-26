@@ -39,10 +39,11 @@ public sealed partial class EngineStandalonePreparedStartTests
     [Fact]
     public Task Sqlite_neutral_runtime_admits_and_drains_only_prepared_standalone_sources() => RunNeutralAsync(false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_neutral_runtime_admits_and_drains_only_prepared_standalone_sources()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunNeutralAsync(true);
     }
 
@@ -167,7 +168,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 }
                 new WorkflowsRuntimeHostingFeature
                 {
-                    Provider = provider, SqlitePath = path, PostgresConnectionString = foundation, PreparedStandaloneStarts = true
+                    Provider = provider, SqlitePath = path, ConnectionString = foundation, PreparedStandaloneStarts = true
                 }.ConfigureServices(services);
                 if (relayScope is not null)
                     services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability>(new PublishedEventAvailability(relayScope));
@@ -196,8 +197,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     .FindAsync(Definition, EngineServing.DefaultSlotName, token));
                 await port.AdmitAsync(empty, token);
                 // Nothing listens, so the receipt is the only row. Its time is what a cleanup can go by.
-                Assert.Equal(clock.GetUtcNow().UtcTicks, await context.Database.SqlQuery<long>(
-                    $"""SELECT "AcceptedAtUtcTicks" AS "Value" FROM elsa_runtime_authored_event_cohort""").SingleAsync(token));
+                Assert.Equal(clock.GetUtcNow().UtcTicks, await context.AuthoredEventCohorts.Select(row => row.AcceptedAtUtcTicks).SingleAsync(token));
                 var firstWrite = TriggerWrite(slot, first, "event", new { eventName }) with { ObservedTargets = null };
                 foreach (var wrongScope in new PersistenceScope?[] { null, new("another-tenant") })
                 {
@@ -276,8 +276,8 @@ public sealed partial class EngineStandalonePreparedStartTests
                     Assert.Equal(current.Identity, Progress(delivered).Receipt?.Material);
                 }
 
-                Task<int> SetStampAsync(string version, string id) => context.Database.ExecuteSqlInterpolatedAsync(
-                    $"""UPDATE elsa_runtime_authored_event_cohort SET "SchemaVersion" = {version} WHERE "Id" = {id}""", token);
+                Task<int> SetStampAsync(string version, string id) => context.AuthoredEventCohorts.Where(row => row.Id == id)
+                    .ExecuteUpdateAsync(row => row.SetProperty(cohort => cohort.SchemaVersion, version), token);
 
                 await AssertCohortGateAsync();
 

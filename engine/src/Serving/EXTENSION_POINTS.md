@@ -100,12 +100,12 @@ module's availability reason for the pinned activity version.
 - **Signature:** `Name`, `Create(EngineStoreHost)`, which returns an `IEngineStore`. A store that can also write in the
   Runtime store's transaction returns an `ITransactionSharingEngineStore`. The store applies `EngineStoreHost.TenantRequestsPerSecond`
   once for the host, over all its owners.
-- **Implementations:** `SqliteEngineStoreProvider` and `PostgresEngineStoreProvider`. The hosting feature creates these two itself
-  from its `SqlitePath` and `PostgresConnectionString` settings.
+- **Implementations:** `SqliteEngineStoreProvider` and `ServerEngineStoreProvider`, which serves PostgreSQL, SQL Server and MySQL. The
+  hosting feature creates them itself from its `SqlitePath` and `ConnectionString` settings.
 - **Add one:** register an instance from your own shell feature with
   `services.AddSingleton<IEngineStoreProvider>(new MyProvider(...))`, and set `Provider` to its name. The feature order does not
   matter: the host selects it in `PostConfigureServices`. The provider brings its own settings and prepares its own schema. The host's
-  EF migration policy (apply or validate) reaches only the two built-in providers; yours needs a setting of its own.
+  EF migration policy (apply or validate) reaches only the built-in providers; yours needs a setting of its own.
 - **Refusals:** a name that nobody registered, a name that is registered twice, a built-in name, and a registration that is not an instance
   fail composition. `AtomicAdmission: true` is refused for a store that cannot share a transaction.
 - **Limit:** a package outside this repository can wrap a built-in provider, as the host tests do, but cannot write one from

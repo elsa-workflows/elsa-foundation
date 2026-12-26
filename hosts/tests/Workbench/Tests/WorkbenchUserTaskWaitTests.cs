@@ -29,7 +29,7 @@ public sealed class WorkbenchUserTaskWaitTests
                     "workbench-task-fixture-recovery-signing-key",
                 ["ConnectionStrings:ElsaOpenTelemetry"] = platform!,
                 ["ConnectionStrings:ElsaElsa3Import"] = platform!,
-                ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:PostgresConnectionString"] = actor!,
+                ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:ConnectionString"] = actor!,
                 ["CShells:Shells:default:Features:FoundationIdentityAspNetCoreIdentityEntityFrameworkCore:IsDevelopmentOrDemo"] = "true",
                 ["CShells:Shells:default:Features:FoundationIdentityAspNetCoreIdentityEntityFrameworkCore:SeedAdminUserName"] = "admin",
                 ["CShells:Shells:default:Features:FoundationIdentityAspNetCoreIdentityEntityFrameworkCore:SeedAdminPassword"] = "Password123!"

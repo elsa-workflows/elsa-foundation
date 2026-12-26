@@ -79,7 +79,7 @@ services:
       # Demo key for paging retained Runtime metadata. Supply your own for any other deployment.
       CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey: elsa-docker-demo-recovery-continuation-key
       # The workflow engine installer owns a dedicated database.
-      CShells__Shells__default__Features__WorkflowsRuntimeHosting__PostgresConnectionString: "Host=postgres;Port=5432;Database=elsa_engine;Username=elsa;Password=elsa"
+      CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString: "Host=postgres;Port=5432;Database=elsa_engine;Username=elsa;Password=elsa"
       # Key the Secrets module encrypts stored secret values with. The image's shells.Production.json blanks any
       # value in the mounted shells.json, so without this env var an encrypted secret cannot be stored. Demo-only;
       # change it for anything beyond local use, and read docs/secrets-key-rotation.md before replacing a key

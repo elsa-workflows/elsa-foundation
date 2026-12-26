@@ -27,7 +27,7 @@ public sealed partial class EnginePublishedExecuteTests
     public void The_engine_store_migrates_in_the_prepare_phase_with_the_other_ef_modules()
     {
         var services = new ServiceCollection();
-        new WorkflowsRuntimeHostingFeature { Provider = "PostgreSql" }.ConfigureServices(services);
+        new WorkflowsRuntimeHostingFeature { Provider = ServerTestDatabase.Provider }.ConfigureServices(services);
         var registration = Assert.Single(services.Select(descriptor => descriptor.ImplementationInstance).OfType<ShellInitializerRegistration>(),
             candidate => candidate.InitializerType == typeof(PrepareEngineStore));
         Assert.Equal(LifecyclePhase.Prepare, registration.Phase);
@@ -35,38 +35,33 @@ public sealed partial class EnginePublishedExecuteTests
         Assert.Equal(0, registration.Order);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_one_connection_string_takes_the_atomic_path_with_no_settings()
+    public async Task One_connection_string_takes_the_atomic_path_with_no_settings()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        await using var database = await PostgresTestDatabase.CreateAsync("defaults_shared", deadline.Token);
+        await using var database = await ServerTestDatabase.CreateAsync("defaults_shared", deadline.Token);
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
         // A host-owned migration (OpenIddict's, say) can create its tables before the shell starts: the engine still installs.
-        await using (var foreign = new Npgsql.NpgsqlConnection(database.ConnectionString))
-        {
-            await foreign.OpenAsync(deadline.Token);
-            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "HostOwnedBeforeTheShell" ("Id" text PRIMARY KEY)""", foreign);
-            await create.ExecuteNonQueryAsync(deadline.Token);
-        }
+        await ServerTestDatabase.ExecuteAsync(database.ConnectionString, """CREATE TABLE "HostOwnedBeforeTheShell" ("Id" int PRIMARY KEY)""", deadline.Token);
         var storage = await RunDefaultsAsync(app, deadline.Token);
         Assert.True(storage.AtomicAdmission);
         Assert.True(storage.AtomicFirstTurn);
         Assert.Equal(4, storage.AtomicFirstTurnOwners);
-        // The engine took the Runtime store's string, which carries the shared Npgsql defaults.
-        await using var runtime = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
-        var connection = runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.GetConnectionString();
-        Assert.Equal(connection, storage.AtomicAdmissionConnectionString);
-        Assert.Equal(EfPostgresConnectionDefaults.Apply(database.ConnectionString), connection);
+        // The engine took the Runtime store's string, which carries the shared Npgsql defaults on PostgreSQL.
+        Assert.Equal(ServerTestDatabase.Provider == "PostgreSql" ? EfPostgresConnectionDefaults.Apply(database.ConnectionString) : database.ConnectionString,
+            storage.AtomicAdmissionConnectionString);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_explicit_settings_override_the_defaults_on_one_connection_string()
+    public async Task Explicit_settings_override_the_defaults_on_one_connection_string()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        await using var database = await PostgresTestDatabase.CreateAsync("defaults_explicit", deadline.Token);
+        await using var database = await ServerTestDatabase.CreateAsync("defaults_explicit", deadline.Token);
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: false);
         var storage = await RunDefaultsAsync(app, deadline.Token);
@@ -75,40 +70,43 @@ public sealed partial class EnginePublishedExecuteTests
         Assert.Equal(1, storage.AtomicFirstTurnOwners);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_separate_databases_fall_back_to_the_pin_first_path()
+    public async Task Separate_databases_fall_back_to_the_pin_first_path()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        await using var foundation = await PostgresTestDatabase.CreateAsync("defaults_foundation", deadline.Token);
-        await using var runtimeDatabase = await PostgresTestDatabase.CreateAsync("defaults_runtime", deadline.Token);
+        await using var foundation = await ServerTestDatabase.CreateAsync("defaults_foundation", deadline.Token);
+        await using var runtimeDatabase = await ServerTestDatabase.CreateAsync("defaults_runtime", deadline.Token);
         await using var app = await BuildAtomicHostAsync(foundation.ConnectionString, runtimeDatabase.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
         var storage = await RunDefaultsAsync(app, deadline.Token);
         Assert.False(storage.AtomicAdmission);
         Assert.False(storage.AtomicFirstTurn);
         Assert.Equal(1, storage.AtomicFirstTurnOwners);
-        Assert.Equal(EfPostgresConnectionDefaults.Apply(foundation.ConnectionString), storage.AtomicAdmissionConnectionString);
+        Assert.Equal(ServerTestDatabase.Provider == "PostgreSql" ? EfPostgresConnectionDefaults.Apply(foundation.ConnectionString) : foundation.ConnectionString,
+            storage.AtomicAdmissionConnectionString);
     }
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task PostgreSql_a_host_that_validates_runs_workflows_without_permission_to_create_tables(bool oneDatabase)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
         var user = $"engine_app_{Guid.NewGuid():N}";
         var password = Guid.NewGuid().ToString("N");
-        await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
+        await ServerTestDatabase.ExecuteAsync(ServerTestDatabase.Server, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
         try
         {
-            await using var engine = await PostgresTestDatabase.CreateAsync("restricted_engine", token);
-            await using var runtime = await PostgresTestDatabase.CreateAsync("restricted_runtime", token);
+            await using var engine = await ServerTestDatabase.CreateAsync("restricted_engine", token);
+            await using var runtime = await ServerTestDatabase.CreateAsync("restricted_runtime", token);
             var engineOwner = oneDatabase ? runtime.ConnectionString : engine.ConnectionString;
             // A pipeline applies the migrations as the owner of the database.
-            await Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations.ApplyPostgreSqlAsync(engineOwner, new(), cancellationToken: token);
+            await Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations.ApplyAsync("PostgreSql", engineOwner, new(), cancellationToken: token);
             await using (var owner = await BuildAtomicHostAsync(null, runtime.ConnectionString, null, token))
             await using (var scope = await owner.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
@@ -123,10 +121,10 @@ public sealed partial class EnginePublishedExecuteTests
 
             Assert.Equal(oneDatabase, storage.AtomicFirstTurn);
             var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
-                PostgresTestDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
+                ServerTestDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
             Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
         }
-        finally { await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None); }
+        finally { await ServerTestDatabase.ExecuteAsync(ServerTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None); }
     }
 
     // Publishes one workflow, starts the shell, runs the workflow to its end through Execute and returns the storage.

@@ -61,8 +61,9 @@ acceptance receipt: a repeat returns its original target. These objects support 
 
 | Provider | Additional physical objects |
 |---|---|
-| PostgreSQL, SQLite, MySQL | None. |
-| SQL Server | None. The inbox primary key is nonclustered. |
+| PostgreSQL, SQLite | None. |
+| SQL Server | `elsa_engine_node_signal`: what a node must look at, for want of PostgreSQL's `NOTIFY`. The inbox primary key is nonclustered. |
+| MySQL | `elsa_engine_node_signal`, and `elsa_engine_name_lock`: a row to lock for a name that has no row yet. |
 
 The store makes the address of a started actor in C#, from a new unique identifier. Matches with one wire ID differ in
 `InboxScope`, a negative number computed from the SHA-256 of the exact match. Two inserts of one match claim the same primary key,

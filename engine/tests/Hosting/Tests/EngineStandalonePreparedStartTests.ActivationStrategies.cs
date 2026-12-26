@@ -22,10 +22,11 @@ public sealed partial class EngineStandalonePreparedStartTests
     [Fact]
     public Task Sqlite_a_trigger_does_not_start_a_singleton_that_runs() => CheckSingletonAsync(false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_a_trigger_does_not_start_a_singleton_that_runs()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckSingletonAsync(true);
     }
 

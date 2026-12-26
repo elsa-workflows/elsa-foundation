@@ -30,10 +30,10 @@ internal static class RetainedRootResponseChecks
         {
             var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
-            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
             await using (var db = Open())
-                Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
             await ProductStore.PrepareAsync(Open, token);
 
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, protectRootStart: Allow);

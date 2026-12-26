@@ -36,10 +36,10 @@ internal static class PostgresHttpPreview
         using var clientStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
-        Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
+        Require(await ServerDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -200,12 +200,7 @@ internal static class PostgresHttpPreview
                 SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {id} FOR UPDATE
                 """).SingleAsync(stop);
             var blocked = PostAsync("/approval", "Ada", 1_500);
-            while (!await db.Database.SqlQueryRaw<bool>("""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database() AND wait_event_type = 'Lock'
-                        AND query LIKE '%Reference%' AND query LIKE '%FOR SHARE%') AS "Value"
-                """).SingleAsync(stop))
+            while (!await ServerDatabase.HasWaitingSessionAsync(db, stop))
             {
                 Require(!blocked.IsCompleted, "The request must reach PostgreSQL and wait for the held row.");
                 await Task.Delay(15, stop);

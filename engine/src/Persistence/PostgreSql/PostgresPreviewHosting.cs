@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -46,7 +47,6 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(options);
         await using var db = CreateShippedContext(options, actorType, publisherScope);
-        if (!db.Database.IsNpgsql()) throw new NotSupportedException("This workflow engine store format requires PostgreSQL.");
         await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
     }
 
@@ -83,9 +83,6 @@ public static partial class PostgresPreviewHosting
             throw new ArgumentException("Held requests carry their own deduplication window.", nameof(deduplicationWindow));
         var window = requests?.DeduplicationWindow ?? deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
-        await using (var db = create())
-            if (!db.Database.IsNpgsql())
-                throw new NotSupportedException("The Foundation requires a PostgreSQL store that a workflow host can open.");
         await new RootAdmission(create, window).VerifyAsync(cancellationToken, new(actorType));
         var pressure = requests?.Pressure ?? await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
         var admission = new RootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
@@ -105,7 +102,8 @@ public static partial class PostgresPreviewHosting
         CreateRequests(create, node, actorType, deduplicationWindow, RootAdmissionPressure.CreateDefault(), protectRootStart);
 
     internal static PostgresDirectRequests CreateRequests(Func<EngineDb> create, string node, string actorType,
-        TimeSpan? deduplicationWindow, RootAdmissionPressure pressure, ProtectRootStartAsync? protectRootStart = null)
+        TimeSpan? deduplicationWindow, RootAdmissionPressure pressure, ProtectRootStartAsync? protectRootStart = null,
+        ConcurrentDictionary<string, NodeSignals>? localNodes = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         RootAdmission.RequireActorType(actorType);
@@ -115,7 +113,11 @@ public static partial class PostgresPreviewHosting
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
             throw new ArgumentException("Held requests must match the public Event host actor type.");
         var admission = new RootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
-        return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart) { DeduplicationWindow = window };
+        return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart)
+        {
+            DeduplicationWindow = window,
+            LocalNodes = localNodes ?? []
+        };
     }
 
     /// <summary>
@@ -150,7 +152,7 @@ public static partial class PostgresPreviewHosting
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(endProcess);
         if (node.Contains('\0') || !FoundationMetadataLimits.FitsName(node))
-            throw new ArgumentException("Invalid PostgreSQL node name.", nameof(node));
+            throw new ArgumentException("Invalid node name.", nameof(node));
         RootAdmission.RequireActorType(actor.Type);
         var requestEdge = replies as PostgresDirectRequests ?? localRequests;
         requestEdge?.RequireSharedStore(create, actor.Type);
@@ -171,12 +173,10 @@ public static partial class PostgresPreviewHosting
         await using (var db = create())
         {
             if (jobWorkers is not null) workerResults ??= new();
-            if (!db.Database.IsNpgsql())
-                throw new NotSupportedException("Hosting requires a PostgreSQL Core Preview format.");
             if (replies is null)
                 throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
             partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
-            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
+            if (db.Database.IsNpgsql() && requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
         var pressure = requestEdge?.Pressure;
@@ -211,10 +211,9 @@ public static partial class PostgresPreviewHosting
         var relayStopping = 0;
         var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
-        // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or
-        // another, through PostgreSQL notifications.
-        var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
-            RecordLoopError);
+        // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or another.
+        IWakeSignal? wake = requestEdge?.ProtectsRootStarts != true ? null : relay as NodeSignals
+            ?? (IWakeSignal)new PostgresWakeSignal(wakeConnection!, partitions, RecordLoopError);
         var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
@@ -257,7 +256,7 @@ public static partial class PostgresPreviewHosting
         {
             // Hints are best effort and never own durable work. A wake that fails is reported at once, and the node goes
             // on with its periodic poll.
-            var waking = wake is null ? Task.CompletedTask : RunWakeAsync(wake, stop);
+            var waking = wake is PostgresWakeSignal signal ? RunWakeAsync(signal, stop) : Task.CompletedTask;
             try
             {
                 List<Task> loops =

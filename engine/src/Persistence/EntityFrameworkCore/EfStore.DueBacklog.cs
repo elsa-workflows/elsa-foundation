@@ -62,8 +62,9 @@ public sealed partial class EfStore
         RequireDueBacklog();
         if (partitions.Length == 0) return [];
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var messages = snapshot.Dialect.MessagesByDue(snapshot.Engine);
         return await snapshot.Engine.Set<StoredPartition>().Where(partition => partitions.Contains(partition.Id))
-            .Select(partition => new DueBacklogSample(partition.Id, partition.Backlog, snapshot.Engine.Set<StoredMessage>()
+            .Select(partition => new DueBacklogSample(partition.Id, partition.Backlog, messages
                 .Where(row => row.Partition == partition.Id && !row.Done && row.Due <= snapshot.Now).Take(cap).Count()))
             .ToListAsync(token);
     }

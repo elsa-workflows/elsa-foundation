@@ -20,7 +20,7 @@ internal static class RootSelfTimedParkChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use a dedicated PostgreSQL qualification database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder

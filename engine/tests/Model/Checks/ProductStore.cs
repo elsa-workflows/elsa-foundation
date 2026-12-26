@@ -59,7 +59,7 @@ internal static class ProductStore
     internal static async Task PrepareAsync(EngineDb db, CancellationToken token, int partitions = 1)
     {
         var connection = db.Database.GetConnectionString() ?? throw new InvalidOperationException("The store has no connection string.");
-        if (db.Database.IsNpgsql()) await EngineMigrations.ApplyPostgreSqlAsync(connection, Migrate, cancellationToken: token);
+        if (!db.Database.IsSqlite()) await ServerDatabase.MigrateAsync(connection, Migrate, token);
         else await MigrateSqliteAsync(connection, token);
         await EfStore.PrepareMigratedStoreAsync(db, partitions, token);
     }
@@ -102,5 +102,5 @@ internal static class ProductStore
         SqliteEmbeddedHosting.PrepareStoreAsync(path, actorType, publisherScope: null, MigrateSqliteAsync, token);
 
     internal static Task MigrateSqliteAsync(string connection, CancellationToken token) =>
-        EngineMigrations.ApplySqliteAsync(connection, Migrate, token);
+        EngineMigrations.ApplyAsync("Sqlite", connection, Migrate, cancellationToken: token);
 }

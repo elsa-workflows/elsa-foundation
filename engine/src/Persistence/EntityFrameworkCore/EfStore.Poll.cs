@@ -90,7 +90,7 @@ public sealed partial class EfStore
     private Stored DecodePlain(PollRow row)
     {
         var key = new InboxKey(row.Id!, row.InboxScope!.Value, row.EventMatch is null ? null : System.Text.Encoding.UTF8.GetString(row.EventMatch));
-        if (Engine is null) key = IssuedMailKey.FromTextKey(key);
+        if (!HasIssuedWire) key = IssuedMailKey.FromTextKey(key);
         else if (row.IssuedWire is { Length: > 0 } wire) key = key with { Id = IssuedMailKey.Decode(wire) };
         if (OperatorEnvelope.IsOccurrence(key) || key.Match is null &&
             (CreatorRows.IsCreator(row.Start) || DirectRows.IsDirect(row.Start) ||

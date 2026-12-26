@@ -40,7 +40,7 @@ internal static class WorkerAssignmentAdmissionChecks
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+            if (postgres) options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db") }.ToString());
             var txProbe = new BeginProbe();
@@ -58,7 +58,7 @@ internal static class WorkerAssignmentAdmissionChecks
             var store = Store();
             await using (var db = Open())
             {
-                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
                 await ProductStore.PrepareAsync(db, token, partitions);
             }
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -2180,10 +2180,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     if (postgres)
                     {
                         await using var observeLock = Open();
-                        while (!await observeLock.Database.SqlQueryRaw<bool>("""
-                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
-                                AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'SELECT i."Status", i."Retired"%') AS "Value"
-                            """).SingleAsync(token))
+                        while (!await ServerDatabase.HasWaitingSessionAsync(observeLock, token))
                             await Task.Delay(20, token);
                     }
                     Check(!pending.IsCompleted, postgres ? "the competing operation waits on the PostgreSQL row lock" :
@@ -2504,10 +2501,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     {
                         await using var verify = Open();
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                        while (!await verify.Database.SqlQueryRaw<bool>("""
-                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
-                              AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'UPDATE elsa_engine_worker_assignment%') AS "Value"
-                            """).SingleAsync(timeout.Token))
+                        while (!await ServerDatabase.HasWaitingSessionAsync(verify, timeout.Token))
                             await Task.Delay(10, timeout.Token);
                     }
                     Check(!contender.IsCompleted && !challenger.IsCompleted, postgres ?
@@ -2622,7 +2616,7 @@ internal static class WorkerAssignmentAdmissionChecks
         public void OnNext(KeyValuePair<string, object?> entry)
         {
             if (entry.Value is CommandEventData { Command: var command } &&
-                command.CommandText.Contains("\"ReceiptResult\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
+                command.Plain().Contains("ReceiptResult", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
             {
                 _transaction = command.Transaction;
                 if (_loss != "kill-after") WaitAtCut();
@@ -2680,12 +2674,13 @@ internal static class WorkerAssignmentAdmissionChecks
         internal void Reset() => (GrantWritten, ReleaseGrant) = (NewSignal(), NewSignal());
         private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
             CancellationToken cancellationToken = default)
         {
-            if (!AbortAdmission || !command.AddsWorkerJob()) return ValueTask.FromResult(result);
+            if (!AbortAdmission || !command.AddsWorkerJob()) return result;
             Check(command.Transaction is not null, "the queued record is written inside the real checkpoint transaction");
             AbortAdmission = false;
+            await result.DisposeAsync();
             throw new InvalidOperationException(Injected);
         }
 
