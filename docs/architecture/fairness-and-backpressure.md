@@ -264,8 +264,10 @@ and the host then works through what it took. A quiet host keeps the pace it mea
 Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to 5 seconds.
 SQLite hosts have no brake.
 
-**Measured** with the same flood: the queue stays at 250 to 1,800 messages instead of 25,000, the host finishes 266 runs
-a second while it refuses the rest, and the quiet run's first step waits 3 to 9 seconds. On a host that just started
+**Measured** with the same flood, two alternating rounds against the build before (26 December 2026): at most 2,900
+messages wait instead of 26,900, the host finishes 291 runs a second while it refuses the rest (312 before), and the
+quiet run's first step waits 5 to 7 seconds in the middle and at most 14, instead of 38 and at most 71. A simple
+workflow on a host that keeps up costs the same as before. On a host that just started
 (`pg-tenant-start-load limited 30000`: 32 callers in the host's own process offer 30,000 starts as fast as they can) the
 host takes 4,722 starts and refuses the rest, where it took 26,991 before, and the quiet tenant's slowest start takes
 32 seconds instead of 157.
