@@ -12,7 +12,7 @@ first create. Prerequisite for git-sourced renames to propagate
 ([ADR 0034](../../docs/adr/0034-workflow-definitions-reconcile-from-and-export-to-git.md) D5), and a
 correctness fix for every reconciliation source.
 
-**Program goal**: `none/free-flow`. Unblocks [`specs/085`](../085-workflow-definition-gitops/spec.md).
+**Program goal**: `none/free-flow`. Unblocks [`specs/085`](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/085-workflow-definition-gitops/spec.md).
 
 ## Context
 
@@ -89,4 +89,4 @@ version rows** are created by the metadata change.
 - Soft-delete propagation and `definition.json` (→ `specs/085`).
 - Any change to version reconciliation / Model X dedup semantics.
 
-Prerequisite for [`specs/085`](../085-workflow-definition-gitops/spec.md) (ADR 0034 D5).
+Prerequisite for [`specs/085`](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/085-workflow-definition-gitops/spec.md) (ADR 0034 D5).

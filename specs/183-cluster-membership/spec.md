@@ -29,7 +29,7 @@ Companion specs, all drafts on [PR #2109](https://github.com/elsa-workflows/elsa
 [spec 180](../180-schema-upcaster-chain/spec.md) (B4) defines schema families and readable sets, which B3 reports.
 [Spec 181](../181-schema-finalization-gate/spec.md) (B5) is this spec's first consumer. Its "Requirements on
 membership", MR-001 to MR-007, are requirements on this spec, and "Requirements from spec 181" below maps each one.
-[Spec 182](../182-dormant-features-until-finalization/spec.md) (B6) consumes membership only through spec 181.
+[Spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md) (B6) consumes membership only through spec 181.
 
 ## Terms
 

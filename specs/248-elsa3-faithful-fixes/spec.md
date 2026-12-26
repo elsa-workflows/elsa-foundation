@@ -12,7 +12,7 @@
 refusals where Elsa 4 behaves the same as Elsa 3.
 
 **Depends on**:
-- Spec 236 (#2706, merged): the activity map, its member decisions ([member-map.md](../236-elsa3-activity-map/member-map.md)) and the coverage test.
+- Spec 236 (#2706, merged): the activity map, its member decisions ([member-map.md](../../modules/Elsa3/src/Mapping/member-map.md)) and the coverage test.
 - Spec 238 (merged): the start-path rule for flowchart triggers.
 - Spec 247 (#2717, PR #3028, merged): JavaScript host functions. Without it, JavaScript diagnostics still block some
   of the expected definitions.

@@ -4,7 +4,7 @@ The `dotnet elsa` command-line tool: `list`, `plan`, `script`, `script-check`, `
 and the schema finalization gate's `hold`, `release` and `status` ([spec 181](../../../../specs/181-schema-finalization-gate/spec.md)).
 The `composition` commands init, plan, import, accept, generate, and inspect an authored runtime selection.
 
-Designed by [spec 171](../../../../specs/171-persistence-script-cli/spec.md) and
+Designed by [spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md) and
 [ADR 0076](../../../../docs/adr/0076-persistence-tooling-runs-inside-the-host-closure.md).
 
 ## Why there are two projects
@@ -166,8 +166,8 @@ cleanup has a separate finite budget.
 A subsequent `composition plan --composition ./accepted.json` still performs file-only planning and
 reports persistence as unchecked. Inspecting does not amend the accepted document or attach a readiness
 verdict. The complete boundary and proof requirements are in
-[spec 187](../../../../specs/187-effective-persistence-preview/spec.md) and its
-[candidate-inspection contract](../../../../specs/187-effective-persistence-preview/contracts/candidate-inspection-v1.md).
+[spec 187](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/187-effective-persistence-preview/spec.md) and its
+[candidate-inspection contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/187-effective-persistence-preview/contracts/candidate-inspection-v1.md).
 
 ### Supplying intended environment values
 
@@ -196,7 +196,7 @@ other hosts refuse instead of falling back. The safe result identifies
 establish deployment, connectivity or readiness. Private file content, its path and input-derived
 fingerprints are excluded from public output, and the original file remains in place. Omitting the
 option keeps the file-only operation above. See the
-[explicit-input contract](../../../../specs/189-explicit-environment-inputs/contracts/environment-input-v1.md).
+[explicit-input contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/189-explicit-environment-inputs/contracts/environment-input-v1.md).
 
 ## Restoring a host's package set (`--restore`)
 

@@ -10,7 +10,7 @@ own or persist a parallel publication-slot authority.
 Standalone ingress amendment (2026-11-06, #3582). **Status: accepted for scoped implementation after bounded M0 design review under the owner's delivery authorization.**
 The owner authorized standalone trigger delivery on 5 November and selected serving-slot following,
 retained accepted work, configurable async HTTP admission and resource-owned invocation grants in
-the feature's [decision record](../../specs/1217-standalone-triggers/spec.md). This amendment records
+the feature's [decision record](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/spec.md). This amendment records
 the necessary authority extension; it does not accept the separate October convergence amendment below.
 
 - An independently authored trigger resource may own one normalized HTTP ingress reservation in the
@@ -40,7 +40,7 @@ contracts. In particular it does not change the agreed expression/binding/serial
 the meaning of existing saved workflow-source authority. Unknown source/model profiles refuse before
 effects, and a composition unable to commit/retain the promised work cannot advertise durable intake.
 Concrete source, recipient, cancellation and model protocols are defined by
-[spec 1217's contracts](../../specs/1217-standalone-triggers/contracts/). Implementation and acceptance
+[spec 1217's contracts](https://github.com/elsa-workflows/elsa-foundation/tree/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/contracts). Implementation and acceptance
 evidence must be recorded on #3582 and its PR; this design acceptance is not delivery evidence or
 multi-architect ratification of provisional constitution sections. The separate October amendment
 keeps its stated proposed status.
@@ -57,7 +57,7 @@ the start. The start authority of fresh starts and of literal-target dispatches 
 version 3 and commits; version 4 is published before the child start is delivered; the child starts on version 3,
 and the next run of the step selects version 4. This applies to a dispatch the rule the 2026-11-06 amendment gave to
 accepted trigger work: authority captured while it holds, kept for exactly the admitted work. Requirements are in
-[spec 1255](../../specs/1255-dispatch-computed-target/spec.md) FR-004 to FR-008.
+[spec 1255](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1255-dispatch-computed-target/spec.md) FR-004 to FR-008.
 
 Convergence amendment (2026-10-01, #2193; revised for #2230). **Status: proposed, awaiting owner acceptance.** The
 durable projection intents described under "Projection intent makes cross-store activation durable" were never wired

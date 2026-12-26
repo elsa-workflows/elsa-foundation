@@ -11,8 +11,7 @@ using Xunit;
 namespace Elsa.Expressions.JavaScript.Jint.Tests;
 
 /// <summary>
-/// The default script value bridge, row by row of the "Out of JavaScript" table in
-/// <c>specs/1228-value-model-conversion/contracts/javascript-adapter.md</c> (T008, T014a, T027 at bridge level).
+/// The default script value bridge, row by row of the "Out of JavaScript" table in <c>docs/reference/value-adapters.md</c>.
 /// </summary>
 public sealed class CopyComparePatchValueBridgeTests
 {

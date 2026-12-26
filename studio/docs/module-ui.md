@@ -533,7 +533,7 @@ The JavaScript module currently admits the same finite direct `args.<declared pa
 
 ## Standalone trigger configuration editors
 
-The Workflows module provides the [standalone trigger collection and association surfaces](../../specs/1217-standalone-triggers/ux-acceptance.md).
+The Workflows module provides the [standalone trigger collection and association surfaces](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/ux-acceptance.md).
 They discover routes and supported types through the selected backend's `elsa.api.standalone-triggers` capability.
 The backend continues to own permissions, protected configuration, revisions, invocation grants and delivery authority.
 

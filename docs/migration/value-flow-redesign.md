@@ -58,5 +58,5 @@ import code may still recognize the serialized legacy concepts at the importer b
 provable relationships to canonical bindings.
 
 For executable contracts and edge-case rules, see
-[spec 095](../../specs/095-value-flow-redesign/spec.md) and
+[spec 095](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/095-value-flow-redesign/spec.md) and
 [ADR 0045](../adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md).

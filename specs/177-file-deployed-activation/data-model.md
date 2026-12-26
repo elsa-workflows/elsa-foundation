@@ -1,6 +1,6 @@
 # Data model: File-deployed activation and recovery
 
-The [v1 contract](contracts/activation-v1.md) governs the safe handoff and outcome states. These are conceptual records; C# type names and transport are implementation choices. The [file bridge model](../176-composition-file-bridge/data-model.md) remains canonical for import, review and candidate-file generation.
+The [v1 contract](contracts/activation-v1.md) governs the safe handoff and outcome states. These are conceptual records; C# type names and transport are implementation choices. The [file bridge model](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/176-composition-file-bridge/data-model.md) remains canonical for import, review and candidate-file generation.
 
 | Entity | Fields and relationships | Authority, validation and lifetime |
 |---|---|---|
