@@ -248,10 +248,14 @@ internal abstract class CommitDialect
     /// A DELETE of up to <paramref name="count"/> rows of <paramref name="table"/> whose <paramref name="until"/> has passed,
     /// oldest first. Several nodes may run it at once.
     /// </summary>
-    public abstract string DeleteExpired(string table, string until, int count, string and = "");
+    public string DeleteExpired(string table, string until, int count, string and = "", bool inclusive = false)
+    {
+        // Read the clock once in a subquery so PostgreSQL can seek by a value fixed for the statement.
+        var comparison = inclusive ? "<=" : "<";
+        return DeletePage(table, until, count, $"""WHERE "{until}" {comparison} (SELECT {Now}){and}""");
+    }
 
-    // The clock is read once, in a subquery: PostgreSQL seeks an index only by a value that is fixed for the statement.
-    protected string Expired(string until, string and) => $"""WHERE "{until}" < (SELECT {Now}){and}""";
+    protected abstract string DeletePage(string table, string until, int count, string where);
 
     /// <summary>
     /// An insert of messages: <paramref name="rows"/> is a VALUES list or a SELECT from a row set, in send order either way;

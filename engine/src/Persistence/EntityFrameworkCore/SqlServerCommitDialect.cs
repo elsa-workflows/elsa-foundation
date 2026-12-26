@@ -115,8 +115,8 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     // While a table is small, SQL Server would read all of it, and wait for the rows that other commits have locked. It keeps that plan.
     private static string Seek(string table, string source, string on) => $"""{source} INNER LOOP JOIN "{table}" AS t WITH (FORCESEEK) ON {on}""";
 
-    public override string DeleteExpired(string table, string until, int count, string and = "") =>
-        $"""DELETE TOP ({count}) FROM "{table}" WITH (READPAST) {Expired(until, and)}""";
+    protected override string DeletePage(string table, string until, int count, string where) =>
+        $"""DELETE TOP ({count}) FROM "{table}" WITH (READPAST) {where}""";
 
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY (or a VALUES list) assigns identity values in send order; OUTPUT yields them, sorted

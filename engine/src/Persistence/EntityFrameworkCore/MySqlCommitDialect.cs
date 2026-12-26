@@ -64,8 +64,8 @@ internal sealed class MySqlCommitDialect : CommitDialect
 
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} STRAIGHT_JOIN "{table}" AS t ON {on}""";
 
-    public override string DeleteExpired(string table, string until, int count, string and = "") =>
-        $"""DELETE FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count}""";
+    protected override string DeletePage(string table, string until, int count, string where) =>
+        $"""DELETE FROM "{table}" {where} ORDER BY "{until}" LIMIT {count}""";
 
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY (or a VALUES list) inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq

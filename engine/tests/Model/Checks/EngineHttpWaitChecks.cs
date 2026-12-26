@@ -310,7 +310,7 @@ internal static class EngineHttpWaitChecks
         // Completes with the backend process of the paused publication.
         internal TaskCompletionSource<int> EnteringMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ContinueMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private static readonly Regex HoldsWorkflows = new("""elsa_engine_actor["`] (WITH \(REPEATABLEREAD, ROWLOCK\) WHERE .Id. IN|WHERE .Id. IN .*FOR SHARE)""");
+        private static readonly Regex HoldsWorkflows = new("""elsa_engine_actor["`] (WITH \(REPEATABLEREAD, ROWLOCK(?:, FORCESEEK)?\) WHERE .Id. IN|WHERE .Id. IN .*FOR SHARE)""");
 
         internal Func<int, CancellationToken, Task<bool>> IsBlockingAsync { get; set; } = null!;
 
