@@ -300,9 +300,9 @@ public sealed partial class EfStore
         await using var db = create();
         await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
         await using var engine = Database.Open(db);
-        var epochs = owned.ToDictionary(fence => fence.Partition, fence => fence.Epoch);
-        foreach (var row in await HoldPartitionsAsync(engine, epochs.Keys, cancellationToken))
-            if (row.Epoch == epochs[row.Id]) row.Owner = null;
+        var epochs = owned.ToLookup(fence => fence.Partition, fence => fence.Epoch);
+        foreach (var row in await HoldPartitionsAsync(engine, [.. epochs.Select(group => group.Key)], cancellationToken))
+            if (epochs[row.Id].Contains(row.Epoch)) row.Owner = null;
         await engine.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

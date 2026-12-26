@@ -18,6 +18,7 @@ internal static class OwnedSetChecks
         new("owned sets, the K1 witness: b of {a, b, c} moves by a release while a flush over all three is held; it is refused whole, a retakes a and c with no hole and no stranded mark, and goes on", Level.Required, c => Witness(c, release: true), Partitions),
         new("owned sets: a database created at 64 partitions refuses to open at 1,024, and opens at 64", Level.Required, ReopenAtAnotherCount, 64),
         new("owned sets: a first open cut short after 40 of 64 partition rows is finished by an open at 64, and refused at 1,024", Level.Required, ReopenAfterCut, 64),
+        new("owned sets: a repeated partition in a release is harmless and any matching epoch releases it", Level.Required, RepeatedRelease, Partitions),
         new("owned sets: a release of a subset leaves the kept rows untouched", Level.Required, SubsetRelease, Partitions),
         new("owned sets: a take of a scattered set, and one poll over it", Level.Required, ScatteredTake, Partitions),
         new("owned sets: the k-row fence locks in ascending partition id", Level.Required, LockOrder, Partitions),
@@ -215,6 +216,17 @@ internal static class OwnedSetChecks
         Context.Equal((int?)64, await c.S.PartitionCountAsync(), "the partition count after the open at 64 finished the rows");
         await c.S.AddAsync(Make.M("late", 63));
         Context.Equal("late", string.Join(" ", (await c.S.PollAsync(63, (await c.Take(63)).Epoch, TimeSpan.Zero, 10)).Messages.Select(m => m.Message.Id)), "partition 63 after the open at 64 finished the rows");
+    }
+
+    private static async Task RepeatedRelease(Context c)
+    {
+        var old = (await c.S.TakeAsync([1, 2, 3, 4], "a", Context.Long)).Taken.ToDictionary(f => f.Partition);
+        var held = (await c.S.TakeAsync([1, 2, 3, 4], "a", Context.Long)).Taken.ToDictionary(f => f.Partition);
+        await c.S.ReleaseAsync([held[1], held[1], old[2], held[2], held[3], old[3], old[4], old[4]]);
+        var taken = await c.S.TakeAsync([1, 2, 3, 4], "b", Context.Long);
+        Context.Equal("1 2 3", string.Join(" ", Ids(taken)), "only partitions released at their current epoch");
+        foreach (var fence in taken.Taken)
+            Context.Equal(held[fence.Partition].Epoch + 1, fence.Epoch, "one epoch change on the next take");
     }
 
     private static async Task SubsetRelease(Context c)

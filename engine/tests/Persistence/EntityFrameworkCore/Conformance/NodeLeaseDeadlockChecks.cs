@@ -68,9 +68,43 @@ internal static class NodeLeaseDeadlockChecks
         });
     }
 
+    // A renewal after the plain read is too late. A change of owner before the lock must still win.
+    private static async Task CheckTakeAfterReadAsync(EfDatabase database)
+    {
+        var original = await TakeAsync(database.Core, "original", [6, 7]);
+        await ExpireAsync();
+        var race = new BeforeContenderBeat(async token =>
+        {
+            var moved = await database.Core.TakeAsync([6], "winner", Lease, token);
+            Check.That(moved.Taken is [{ Partition: 6 }], "the winner takes 6 before the contender locks it");
+            var beat = await database.Core.NodeHeartbeatAsync("original", Lease, Window, token);
+            Check.That(beat.Owned is [{ Partition: 7 }], "the original owner renews 7 after the contender read its expired lease");
+        });
+        var contender = new EfStore(database.CreateWorker(race));
+        var result = await contender.TakeAsync([6, 7], "contender", Lease);
+        Check.That(result.Taken is [{ Partition: 7 } next] && next.Epoch == original.Single(f => f.Partition == 7).Epoch + 1,
+            "the contender keeps its expiry decision only for the partition whose owner did not change");
+        Check.That((await database.Core.NodeHeartbeatAsync("winner", Lease, Window)).Owned is [{ Partition: 6 }],
+            "the contender left the winner's partition alone");
+    }
+
+    private sealed class BeforeContenderBeat(Func<CancellationToken, Task> intervene) : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            var sql = command.CommandText;
+            // The take writes its own node after reading the owners and before locking the partitions.
+            if (sql.Contains("elsa_engine_node", StringComparison.Ordinal) && sql.Contains("INSERT", StringComparison.Ordinal))
+                await intervene(cancellationToken);
+            return result;
+        }
+    }
+
     /// <summary>The expired node p sends a heartbeat, a commit and a take, while q takes one of its partitions.</summary>
     internal static async Task RunHeartbeatAndTakesAsync(EfDatabase database)
     {
+        await CheckTakeAfterReadAsync(database);
         var store = database.Core;
         await TakeAsync(store, "r", [1]);
         var held = await TakeAsync(store, "p", [2, 3]);

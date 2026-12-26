@@ -115,8 +115,12 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     // While a table is small, SQL Server would read all of it, and wait for the rows that other commits have locked. It keeps that plan.
     private static string Seek(string table, string source, string on) => $"""{source} INNER LOOP JOIN "{table}" AS t WITH (FORCESEEK) ON {on}""";
 
-    protected override string DeletePage(string table, string until, int count, string where) =>
-        $"""DELETE TOP ({count}) FROM "{table}" WITH (READPAST) {where}""";
+    protected override string DeletePage(string table, string until, int count, string where)
+    {
+        // READPAST skips row locks, not page locks shared with live worker assignments.
+        var hints = table == "elsa_engine_worker_assignment" ? "ROWLOCK, READPAST" : "READPAST";
+        return $"""DELETE TOP ({count}) FROM "{table}" WITH ({hints}) {where}""";
+    }
 
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY (or a VALUES list) assigns identity values in send order; OUTPUT yields them, sorted

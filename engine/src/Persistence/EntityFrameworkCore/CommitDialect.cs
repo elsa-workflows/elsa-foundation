@@ -148,8 +148,8 @@ internal abstract class CommitDialect
     public abstract void Free(OwnedCommand c, string dml);
 
     /// <summary>
-    /// Row sets of up to this many rows are a parameterised VALUES list (<see cref="ValuesSelect"/>), padded with rows of
-    /// NULLs to the next of 1, 2, 4, 8, ... rows, so its text is one of a few. Larger sets are one JSON parameter. A small
+    /// Up to this many rows use individual parameters. One row is a SELECT, more are a VALUES list padded with rows of
+    /// NULLs to the next of 2, 4, 8, ... rows, so its text is one of a few. Larger sets are one JSON parameter. A small
     /// VALUES list costs the database less than unpacking JSON, a large one more parameters than the JSON costs to read.
     /// Each database has the number with the least CPU per commit of 1 to 16 workflows (#6350). 0: always JSON.
     /// </summary>
@@ -160,10 +160,16 @@ internal abstract class CommitDialect
     /// (1-based), and each of <paramref name="columns"/> is <c>v</c> + its name, typed as its model column. Its text depends
     /// on the columns and on the size bucket of the rows (<see cref="ValuesRows"/>), never on their values.
     /// </summary>
-    public string Set(OwnedCommand c, string alias, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows) =>
-        rows.Count > 0 && rows.Count <= ValuesRows
+    public string Set(OwnedCommand c, string alias, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        // A single row needs neither a nested VALUES table nor the filter for padding rows.
+        if (rows.Count == 1 && ValuesRows > 0)
+            return "(SELECT 1 AS \"ord\"" + string.Concat(columns.Select((column, i) =>
+                $", {c.P(column.Column, rows[0][i])} AS \"v{column.Name}\"")) + $") AS {alias}";
+        return rows.Count > 0 && rows.Count <= ValuesRows
             ? $"({ValuesSelect(ValuesList(c, columns, rows), columns)}) AS {alias}"
             : $"({SetSelect(c.P<InstanceEntity>("State", SetJson(columns, rows)), columns)}) AS {alias}";
+    }
 
     /// <summary>
     /// The rows as VALUES rows, each a parameter per value typed as its column, then rows of NULLs up to the next power of
