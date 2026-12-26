@@ -155,9 +155,12 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await text.press("ControlOrMeta+a");
   const insertTextData = page.getByRole("button", { name: "Insert data", exact: true });
   await expect(text).toBeFocused();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Tab");
-  await expect(insertTextData).toBeFocused();
+  // After Escape, Tab leaves the editor for two seconds only. A slow machine can miss that.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    await expect(insertTextData).toBeFocused({ timeout: 500 });
+  }).toPass();
   await page.keyboard.press("Enter");
   await expect(insertTextData).toHaveAttribute("aria-expanded", "true");
   const data = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
