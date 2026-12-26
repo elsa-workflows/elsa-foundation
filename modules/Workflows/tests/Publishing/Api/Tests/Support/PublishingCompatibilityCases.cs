@@ -178,7 +178,7 @@ public sealed record PublishingRoute(
         "IncidentStrategies.List" => "IncidentStrategiesResponse",
         "ValueConversionProfiles.List" => "ValueConversionProfilesResponse",
         "WorkflowPreflight" => "PublicationPreflightView",
-        "WorkflowSnapshotPreflight" => "PublicationSnapshotPreflightView",
+        "WorkflowSnapshotPreflight" => "PublicationPreflightView",
         "PublicationSlots.Unpublish" or "PublicationSlots.UnpublishReviewed" or "PublicationSlots.Restore" => "PublicationSlotView",
         "WorkflowPolicy.Get" or "WorkflowPolicy.Set" => "PublicationPolicyView",
         "WorkflowPublish" => "PublishedWorkflowView",

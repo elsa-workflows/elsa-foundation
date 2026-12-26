@@ -1,3 +1,6 @@
+using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
+using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Mediator.Core.Contracts;
@@ -204,7 +207,9 @@ public sealed class WorkflowPublicationConversionDiagnosticsTests
         var publishBody = await publishResponse.Content.ReadAsStringAsync();
 
         await using var preflight = await PublishingMinimalApiScenarioHost.StartAsync(
-            compiler: new ThrowingCompiler(Wrap(preflightConversion)));
+            compiler: new ThrowingCompiler(Wrap(preflightConversion)),
+            configureServices: services => services.AddSingleton<IWorkflowDefinitionVersionStore>(new FakeVersionStore(
+                new WorkflowDefinitionVersion("definition-1", "1.0.0") { Id = VersionId })));
         using var preflightResponse = await SendPreflightAsync(preflight);
         var preflightBody = await preflightResponse.Content.ReadAsStringAsync();
 

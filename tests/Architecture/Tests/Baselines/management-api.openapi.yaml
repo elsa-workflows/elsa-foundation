@@ -1069,7 +1069,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PublicationSnapshotPreflight'
+                $ref: '#/components/schemas/PublicationPreflight'
         '400':
           $ref: '#/components/responses/PublicationBadRequest'
         '409':
@@ -1616,6 +1616,9 @@ components:
         requestedVersion: { type: [string, 'null'] }
         resolvedVersion: { type: [string, 'null'] }
         latestVersion: { type: [string, 'null'] }
+        existingVersionId:
+          type: [string, 'null']
+          description: The version that the draft equals. A promotion returns it and saves nothing. Null when it makes a new version.
         issues:
           type: array
           items:
@@ -1851,17 +1854,23 @@ components:
           properties:
             preflightToken:
               type: [string, 'null']
-              description: Opaque token returned by a snapshot preflight (POST publishing/workflows/preflight)
+              description: Opaque token returned by a version or snapshot preflight
     PublicationPreflight:
       type: object
-      required: [definitionId, versionId, slotName, resolvedAction, triggers, canActivate]
+      required: [preflightToken, candidateHash, definitionId, slotName, resolvedAction, canActivate, claims, triggers, conflicts]
       properties:
+        preflightToken: { type: string }
+        candidateHash: { type: string }
         definitionId: { type: string }
-        versionId: { type: string }
+        versionId: { type: [string, 'null'] }
         slotName: { type: string }
         resolvedAction: { type: string, enum: [replace, sideBySide] }
         policySource: { type: string, enum: [request, workflow, host] }
         canActivate: { type: boolean }
+        claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/TriggerClaim'
         triggers:
           type: array
           items:
@@ -1906,34 +1915,6 @@ components:
       properties:
         key: { type: string }
         cardinality: { type: string, enum: [exclusive, fanOut] }
-    PublicationSnapshotPreflight:
-      type: object
-      required: [preflightToken, candidateHash, definitionId, slotName, resolvedAction, canActivate, claims, triggers, conflicts]
-      properties:
-        preflightToken: { type: string }
-        candidateHash: { type: string }
-        definitionId: { type: string }
-        versionId: { type: [string, 'null'] }
-        slotName: { type: string }
-        resolvedAction: { type: string, enum: [replace, sideBySide] }
-        policySource: { type: string, enum: [request, workflow, host] }
-        canActivate: { type: boolean }
-        claims:
-          type: array
-          items:
-            $ref: '#/components/schemas/TriggerClaim'
-        triggers:
-          type: array
-          items:
-            $ref: '#/components/schemas/TriggerChange'
-        conflicts:
-          type: array
-          items:
-            $ref: '#/components/schemas/TriggerConflict'
-        targetSlotOwner:
-          oneOf:
-            - $ref: '#/components/schemas/PublicationSlotOwner'
-            - type: 'null'
     Publication:
       type: object
       required: [publicationId, definitionId, versionId, artifactId, slotName, status, createdAt]

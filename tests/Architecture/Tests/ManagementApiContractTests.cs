@@ -109,7 +109,6 @@ public class ManagementApiContractTests
         "PublicationProblem",
         "PublicationSlot",
         "PublicationSlotOwner",
-        "PublicationSnapshotPreflight",
         "PublicationStatus",
         "PublishWorkflowRequest",
         "ReplaceWorkflowDraftRequest",

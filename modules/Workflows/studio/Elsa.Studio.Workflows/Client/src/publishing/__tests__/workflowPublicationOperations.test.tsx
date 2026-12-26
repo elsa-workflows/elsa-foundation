@@ -295,10 +295,11 @@ describe("workflow publication operations", () => {
     expect(fixture.setError).toHaveBeenLastCalledWith("");
     expect(fixture.saveDraft).not.toHaveBeenCalled();
     expect(fixture.postJson.mock.calls.map(([url]) => url)).toEqual([
-      "/publishing/workflows/preflight",
       "/design/workflows/drafts/draft-1/promotion-preflight",
+      "/publishing/workflows/version-2/preflight",
       "/publishing/workflows/version-2/publish"
     ]);
+    expect(fixture.postJson).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ preflightToken: "version-preflight-token" }));
   });
 
   it("publishes the immutable authoritative review through save, promote, and token-bound publish", async () => {
@@ -885,11 +886,10 @@ describe("workflow publication operations", () => {
     await publish(fixture);
 
     expect(fixture.saveDraft).toHaveBeenCalledTimes(1);
-    expect(fixture.postJson.mock.calls.filter(([url]) => url === "/publishing/workflows/preflight")).toHaveLength(2);
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/publish"))).toHaveLength(1);
     expect(fixture.current().publicationReview).toMatchObject({
       phase: "review",
-      preflight: { preflightToken: "preflight-token-2" }
+      preflight: { preflightToken: "version-preflight-token", versionId: "version-2" }
     });
 
     await publish(fixture);
@@ -1342,16 +1342,7 @@ function renderOperations(options: {
     }
     if (url === "/publishing/workflows/version-2/preflight") {
       mutationOrder.push("preflight");
-      return {
-        definitionId: "definition-1",
-        versionId: "version-2",
-        slotName: "default",
-        resolvedAction: "replace",
-        policySource: "request",
-        canActivate: true,
-        triggers: [],
-        conflicts: []
-      };
+      return publicationPreflight({ preflightToken: "version-preflight-token", versionId: "version-2" });
     }
     if (url === "/publishing/workflows/version-2/publish") {
       mutationOrder.push("publish");

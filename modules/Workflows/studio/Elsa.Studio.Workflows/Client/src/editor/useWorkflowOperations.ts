@@ -13,6 +13,7 @@ import {
   getPublicationPolicy,
   isPublishingActivation,
   listPublicationSlots,
+  preflightPublication,
   preflightPublicationSnapshot,
   publishVersion,
   startWorkflowDraftTestRun,
@@ -212,12 +213,7 @@ export function useWorkflowOperations({
       const requestedVersion = versionSelection.mode === "exact"
         ? versionSelection.requestedVersion.trim()
         : undefined;
-      const [preflight, versionPreflight] = await Promise.all([
-        preflightSnapshot(context, review, intent),
-        review.versionPreflightSupported
-          ? preflightDraftPromotion(context, review.draftSnapshot.id, requestedVersion)
-          : Promise.resolve(undefined)
-      ]);
+      const { preflight, versionPreflight } = await preflightReview(context, review, intent, requestedVersion);
       if (request !== publicationReviewRequest.current) return;
       setPublicationReview(current => current ? {
         ...current,
@@ -516,12 +512,7 @@ export function useWorkflowOperations({
       if (collectLocalValidation) review = withLocalValidationErrors(review, await collectLocalValidation(draftSnapshot));
       if (!review.validationErrors.length && !(review.intent.action === "sideBySide" && !review.intent.slotName)) {
         const intent = publicationIntentFor(review, review.intent.action ?? "replace", review.intent.slotName ?? review.policy.defaultSlotName);
-        const [preflight, versionPreflight] = await Promise.all([
-          preflightSnapshot(context, review, intent),
-          review.versionPreflightSupported
-            ? preflightDraftPromotion(context, review.draftSnapshot.id)
-            : Promise.resolve(undefined)
-        ]);
+        const { preflight, versionPreflight } = await preflightReview(context, review, intent);
         review = {
           ...review,
           intent,
@@ -706,17 +697,27 @@ function isExpressionValidationUnavailable(testRun: { status: string; reason?: s
     /expression validation is unavailable/i.test(testRun.reason ?? "");
 }
 
-async function preflightSnapshot(
+/** Reviews what Publish will activate: the version when there is one already, otherwise the draft. */
+async function preflightReview(
   context: StudioEndpointContext,
   review: PublicationReviewState,
-  intent: PublicationIntent
+  intent: PublicationIntent,
+  requestedVersion?: string
 ) {
-  return preflightPublicationSnapshot(context, {
-    definitionId: review.draftSnapshot.definitionId,
-    state: review.draftSnapshot.state,
-    layout: review.draftSnapshot.layout,
-    ...intent
-  });
+  const { draftSnapshot } = review;
+  const versionPreflight = review.versionPreflightSupported
+    ? await preflightDraftPromotion(context, draftSnapshot.id, requestedVersion)
+    : undefined;
+  const versionId = review.promotedVersionId ?? versionPreflight?.existingVersionId;
+  const preflight = versionId
+    ? await preflightPublication(context, versionId, intent)
+    : await preflightPublicationSnapshot(context, {
+      definitionId: draftSnapshot.definitionId,
+      state: draftSnapshot.state,
+      layout: draftSnapshot.layout,
+      ...intent
+    });
+  return { preflight, versionPreflight };
 }
 
 function isStalePreflightError(error: unknown) {
