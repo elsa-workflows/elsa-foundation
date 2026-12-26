@@ -265,4 +265,21 @@ test.describe("touch", () => {
     await expect(dock(page).getByRole("button", { name: "Approve" })).toBeVisible();
     expect(await smallest()).toBeGreaterThanOrEqual(44);
   });
+
+  test("the panel can be closed on the narrowest phone, whatever the mode is called", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page);
+    const mode = dock(page).getByRole("button", { name: "Auto-apply mode" });
+    const newConversation = dock(page).getByRole("button", { name: "New conversation" });
+    for (const name of ["Manual review", "Run read-only steps", "Autopilot"]) {
+      await mode.click();
+      await page.getByRole("menuitemradio", { name }).click();
+      await send(page, "Summarize the sample");
+      await expect(newConversation).toBeVisible();
+      await expect(mode).toHaveText(name);
+      await expect(dock(page).getByRole("button", { name: "Close assistant" })).toBeInViewport({ ratio: 1 });
+      expect(await dock(page).evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBe(0);
+      await newConversation.click();
+    }
+  });
 });

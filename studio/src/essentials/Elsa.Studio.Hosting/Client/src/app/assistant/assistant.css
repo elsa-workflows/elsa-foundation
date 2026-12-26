@@ -55,7 +55,12 @@
 
 .assistant-surface-footer p { margin: 0; }
 
-.assistant-mode-button { white-space: nowrap; }
+/* The mode's name gives way on a narrow phone, so that the panel can always be closed. Its menu shows the whole name. */
+.assistant-auto-apply { min-width: 0; }
+.assistant-mode-button { max-width: 100%; }
+.assistant-mode-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-mode-button svg,
+.assistant-surface-header > button { flex: none; }
 
 .assistant-mode-menu {
   display: grid;

@@ -85,7 +85,7 @@ function route(method: string, path: string, body: Record<string, unknown> = {})
   if (parts[0] === "sessions" && parts.length === 1 && method === "POST") {
     const session: Session = { id: `agt_${++store.next}`, owner: user, workspace: body.workspace as string | undefined, continuedFrom: body.continuedFrom as string | undefined, title: "Studio assistant", status: "active", updatedAt: new Date().toISOString(), messages: [], proposals: [] };
     store.sessions.push(session); store.log.push("create");
-    return done({ sessionId: session.id, status: "active", policy });
+    return done({ sessionId: session.id, status: "active", policy: { ...policy, autonomyMode: body.autonomyMode ?? policy.autonomyMode } });
   }
   if (parts[0] === "sessions" && parts.length === 1 && method === "GET") {
     const workspace = url.searchParams.get("workspace");
