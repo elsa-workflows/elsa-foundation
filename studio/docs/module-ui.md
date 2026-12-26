@@ -178,7 +178,7 @@ to another part, such as a folder or view, starts with an empty list. The page i
 
 | Prop | Use it for |
 |---|---|
-| `kind: "status"` on a column | The state of the item. It stays beside the name on a phone. |
+| `kind: "status"` on a column | The state of the item. It stands below the name on a phone. |
 | `kind: "number"` on a column | Amounts, aligned right. |
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
 | `detail` on the first column | A quieter second line under the name, such as a description. |
