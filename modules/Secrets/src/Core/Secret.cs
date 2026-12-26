@@ -34,7 +34,10 @@ public sealed class Secret
         Payload = payload
     };
 
-    /// <summary>Makes <paramref name="version"/> current and retires every other active version.</summary>
+    /// <summary>
+    /// Makes <paramref name="version"/> current and retires every other active version. A revoked secret is usable again
+    /// with it, while its revoked versions stay revoked.
+    /// </summary>
     public void AddVersion(SecretVersion version)
     {
         SetActiveVersions(SecretStatus.Retired);

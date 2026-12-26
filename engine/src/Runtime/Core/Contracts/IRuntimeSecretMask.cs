@@ -8,12 +8,9 @@ public sealed class RuntimeSecretMaskReplacementContractAttribute : Attribute;
 
 /// <summary>
 /// Holds the values resolved from secrets for the activity executions handled in one dependency scope, and replaces
-/// them in text produced for the execution that resolved them. The activities runtime's work
-/// handlers mask with it the message, stack trace and inner exception chain of the exception a fault boundary records,
-/// the message of an <c>ActivityFault</c> the activity returned, and the disposal failures a cancellation arm reports
-/// with the cancellation, so those reach the execution's fault, incident and <c>runtime.fault*</c> metadata masked.
-/// Not masked: fault codes, a returned fault's category and fault type, exception type names, and what the activity
-/// writes to the console or its own logger, returns as outputs, or keeps in private state or bookmarks.
+/// them in text produced for the execution that resolved them. The engine masks with it the message of the fault it
+/// records for an activity, whether the activity returned the fault or threw while it ran or was disposed. Not masked: the
+/// fault's code, a warning, and what the activity writes to the console or its own logger or returns as its result.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +23,7 @@ public sealed class RuntimeSecretMaskReplacementContractAttribute : Attribute;
 /// registration.
 /// </para>
 /// <para>
-/// Every implementation keeps these semantics, which the activities runtime relies on:
+/// Every implementation keeps these semantics, which the engine relies on:
 /// </para>
 /// <list type="bullet">
 /// <item><description>
@@ -48,13 +45,13 @@ public sealed class RuntimeSecretMaskReplacementContractAttribute : Attribute;
 /// </description></item>
 /// <item><description>
 /// <see cref="HasRegistrations"/> answers faithfully: <see langword="true"/> from the first <see cref="Register"/> of a
-/// non-empty value for the execution until <see cref="Release"/>. The fault boundaries mask only while it is
+/// non-empty value for the execution until <see cref="Release"/>. The engine masks only while it is
 /// <see langword="true"/>, so an implementation that answers <see langword="false"/> while it holds a value disables
 /// masking for that execution: the original exception and returned fault are recorded unmasked (fail-open).
 /// </description></item>
 /// <item><description>
-/// <see cref="Release"/> forgets the execution's values. The work handlers call it once they have recorded the outcome,
-/// which bounds how long a value is held by the outcome rather than by the scope's lifetime. An implementation that
+/// <see cref="Release"/> forgets the execution's values. The engine calls it when an activation ends before its
+/// dependency scope does; otherwise the end of the scope drops the values. An implementation that
 /// ignores it keeps the values until the scope ends; nothing is masked less.
 /// </description></item>
 /// </list>
@@ -69,8 +66,8 @@ public interface IRuntimeSecretMask
     void Register(string activityExecutionId, string referenceName, string value);
 
     /// <summary>
-    /// Whether any value is registered for <paramref name="activityExecutionId"/>. The fault boundaries replace an
-    /// exception only while this is <see langword="true"/>; a <see langword="false"/> answer while a value is held turns
+    /// Whether any value is registered for <paramref name="activityExecutionId"/>. The engine masks a
+    /// fault only while this is <see langword="true"/>; a <see langword="false"/> answer while a value is held turns
     /// masking off for the execution.
     /// </summary>
     bool HasRegistrations(string activityExecutionId);

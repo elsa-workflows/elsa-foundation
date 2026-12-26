@@ -10,8 +10,8 @@ public static class RuntimeMetadataKeys
 
     public const string CheckpointReason = "runtime.checkpointReason";
     /// <summary>
-    /// The node's lost-update mode (spec 1221 FR-012), pinned by the publish compiler from the activity type's
-    /// declaration or the node's own setting: <see cref="LostUpdateModeFault"/> for strict read-modify-write. Absent
+    /// The node's lost-update mode (spec 1221 FR-012), pinned by the publish compiler from the node's own
+    /// setting: <see cref="LostUpdateModeFault"/> for strict read-modify-write. Absent
     /// for the default mode (last write wins with a lost-update warning).
     /// </summary>
     public const string LostUpdateMode = "runtime.lostUpdateMode";

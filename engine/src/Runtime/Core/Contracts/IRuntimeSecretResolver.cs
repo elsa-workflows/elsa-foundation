@@ -20,13 +20,11 @@ public sealed class RuntimeSecretResolverReplacementContractAttribute : Attribut
 /// startup check fails shell activation with <see cref="Exceptions.MultipleRuntimeSecretResolversException"/>, naming
 /// every registration, whatever order they were registered in. The feature that registers an implementation (the Secrets
 /// bridge) also refuses one registered before it, as an early diagnostic. A host that composes none
-/// cannot resolve secrets at all, which activation reports as a missing capability that parks the activity, not as a
-/// resolution failure.
+/// cannot resolve secrets at all: an activity that takes one faults, with a code of its own.
 /// </para>
 /// <para>
-/// The tenant is the partition the execution runs under (<see cref="IWorkflowExecutionPartitionAccessor"/>), which is
-/// the scope the instance's own rows are stored under. When the instance records a tenant, it must match that partition,
-/// or resolution refuses with <c>TenantMismatch</c> before the resolver is called. No binding, request payload, setting
+/// The tenant is the one whose connections the run gets, the host's own. A run that does not belong to it faults before
+/// the resolver is called. No binding, request payload, setting
 /// or default selects it.
 /// </para>
 /// </remarks>
@@ -35,7 +33,8 @@ public interface IRuntimeSecretResolver
 {
     /// <summary>
     /// Resolves <paramref name="request"/>. Returns a failure for every domain outcome; throws only
-    /// <see cref="OperationCanceledException"/> when <paramref name="cancellationToken"/> is canceled.
+    /// <see cref="OperationCanceledException"/> when <paramref name="cancellationToken"/> is canceled. Anything else it
+    /// throws is dropped, and the activity faults with the failure code <c>ResolverFailed</c>.
     /// </summary>
     ValueTask<RuntimeSecretResolution> ResolveAsync(RuntimeSecretResolutionRequest request, CancellationToken cancellationToken = default);
 }
@@ -52,7 +51,7 @@ public sealed record RuntimeSecretResolutionRequest
         Reference = reference;
     }
 
-    /// <summary>The partition the execution runs under, never one a binding chose.</summary>
+    /// <summary>The tenant whose secrets the run may read, never one a binding chose.</summary>
     public string TenantId { get; }
 
     public RuntimeSecretReference Reference { get; }
