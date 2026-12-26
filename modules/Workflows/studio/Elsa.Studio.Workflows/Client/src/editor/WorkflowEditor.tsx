@@ -255,7 +255,7 @@ export function WorkflowEditor({
     }));
   }, [expressionEditorSessionScope]);
 
-  // The interdependent draft/scope/selection/test-run/artifact cluster now lives in an explicit reducer,
+  // The interdependent draft/scope/selection/test-run cluster now lives in an explicit reducer,
   // so each mutation (below) declares the transition it makes instead of cascading loose setState calls.
   const editableDoc = useWorkflowDocument();
   const { draft: editableDraft, testRun } = editableDoc.state;
