@@ -28,7 +28,7 @@ import {
   type StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { codeActivityProviderKey, type ActivityDefinitionDraftView, type ActivityDefinitionVersionView, type ActivityDefinitionWorkspaceContribution } from "./activityDefinitionTypes";
-import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinition, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, validateActivityDefinitionDraft } from "./activityDesignApi";
+import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinition, getActivityDefinitionDraft, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, validateActivityDefinitionDraft } from "./activityDesignApi";
 import { validateActivityDefinitionCandidate, validateActivityDefinitionVersionCandidate } from "./activityDesignApi";
 import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
 import {
@@ -568,21 +568,28 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     enqueueSave(currentRef.current);
   };
 
-  const createConflictCopy = async () => {
-    if (readOnlyRef.current || status !== "conflict" || conflictRevision === null || copying) return;
+  /** Opens a new draft with this content, for edits that this draft can't take anymore. */
+  const keepInNewDraft = async (content: ActivityDefinitionDraftView, expectedSourceRevision: number) => {
     setCopying(true);
     setCopyError(false);
-    const local = currentRef.current;
+    const edits = {
+      contract: content.contract,
+      provider: { providerKey: content.provider.providerKey, schemaVersion: content.provider.schemaVersion, payload: content.provider.payload },
+      layout: content.layout,
+      activityPresentation: content.activityPresentation ?? [],
+      presentationLabel: content.presentationLabel ?? null
+    };
     try {
-      const copy = await createActivityDefinitionConflictCopy(context, local.draftId, {
-        expectedSourceRevision: conflictRevision,
-        contract: local.contract,
-        provider: { providerKey: local.provider.providerKey, schemaVersion: local.provider.schemaVersion, payload: local.provider.payload },
-        layout: local.layout,
-        activityPresentation: local.activityPresentation ?? [],
-        presentationLabel: local.presentationLabel ?? null
-      });
-      recoveryStore?.clear(local);
+      let copy: ActivityDefinitionDraftView;
+      if (isActiveDraft((await getActivityDefinitionDraft(context, content.draftId)).status)) {
+        copy = await createActivityDefinitionConflictCopy(context, content.draftId, { expectedSourceRevision, ...edits });
+      } else {
+        // The server copies active drafts only. A draft that was published lives on in the latest version.
+        const { definition } = await getActivityDefinition(context, content.definitionId);
+        const created = await createActivityDefinitionDraft(context, content.definitionId, { sourceVersionId: definition.headVersionId ?? null, ...definition.headVersionId ? {} : edits });
+        copy = definition.headVersionId ? await replaceActivityDefinitionDraft(context, created.draftId, { expectedRevision: created.revision, ...edits }) : created;
+      }
+      recoveryStore?.clear(currentRef.current);
       setRecovery(null);
       onOpenDraft(copy.definitionId, copy.draftId);
     } catch {
@@ -592,9 +599,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     }
   };
 
+  const createConflictCopy = async () => {
+    if (readOnlyRef.current || status !== "conflict" || conflictRevision === null || copying) return;
+    await keepInNewDraft(currentRef.current, conflictRevision);
+  };
+
   const applyRecovery = async () => {
     if (readOnlyRef.current || !recovery || copying) return;
-    setCopyError(false);
     const restored = {
       ...currentRef.current,
       contract: recovery.contract,
@@ -604,33 +615,12 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       presentationLabel: recovery.presentationLabel ?? null
     };
     if (recovery.baseRevision === currentRef.current.revision) {
+      setCopyError(false);
       setRecovery(null);
       scheduleSave(restored);
       return;
     }
-
-    setCopying(true);
-    try {
-      const copy = await createActivityDefinitionConflictCopy(context, currentRef.current.draftId, {
-        expectedSourceRevision: currentRef.current.revision,
-        contract: recovery.contract,
-        provider: {
-          providerKey: recovery.providerKey,
-          schemaVersion: recovery.providerSchemaVersion,
-          payload: recovery.payload
-        },
-        layout: recovery.layout,
-        activityPresentation: recovery.activityPresentation ?? [],
-        presentationLabel: recovery.presentationLabel ?? null
-      });
-      recoveryStore?.clear(currentRef.current);
-      setRecovery(null);
-      onOpenDraft(copy.definitionId, copy.draftId);
-    } catch {
-      setCopyError(true);
-    } finally {
-      setCopying(false);
-    }
+    await keepInNewDraft({ ...restored, provider: { ...restored.provider, providerKey: recovery.providerKey, schemaVersion: recovery.providerSchemaVersion } }, currentRef.current.revision);
   };
 
   const flushExactSavedRevision = async () => {

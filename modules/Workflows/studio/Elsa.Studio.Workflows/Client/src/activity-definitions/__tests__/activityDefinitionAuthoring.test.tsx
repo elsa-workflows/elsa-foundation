@@ -1530,6 +1530,32 @@ describe("Activity Definition authoring", () => {
     await rendered.unmount();
   }, 12_000);
 
+  it("keeps the edits in a new draft of the latest version when someone else published this one", async () => {
+    let status = "Active";
+    const postJson = vi.fn(async () => fullDraft({ draftId: "activity-draft-2", revision: 1, payload: { edit: 0 } }));
+    const putJson = vi.fn(async (url: string, body: unknown) => {
+      if (url !== "/design/activities/drafts/activity-draft-2") throw new StudioHttpError(409, "stale", null, { errorCode: "activity.draft.stale-revision", recovery: { currentRevision: 3 } });
+      return fullDraft({ draftId: "activity-draft-2", revision: 2, payload: (body as { provider: { payload: unknown } }).provider.payload });
+    });
+    const onOpenDraft = vi.fn();
+    const rendered = renderPage({ editor: { draftId: "activity-draft-1", onOpenDraft }, contributions: [editingContribution()], postJson, putJson,
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status, payload: { edit: 0 } });
+        if (url === "/design/activities/definitions/activity-def-1") return { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
+        return publishedEditorGet()(url);
+      }
+    });
+    await waitForSaved(rendered.container);
+    status = "Published";
+    click(buttonByText(rendered.container, "Edit implementation"));
+    await waitForText(rendered.container, "Someone else changed this draft");
+    click(buttonByText(rendered.container, "Keep my changes in a new draft"));
+
+    await waitFor(() => expect(onOpenDraft).toHaveBeenCalledWith("activity-def-1", "activity-draft-2"));
+    expect(postJson.mock.calls).toEqual([["/design/activities/definitions/activity-def-1/drafts", { sourceVersionId: "activity-version-1" }]]);
+    expect(putJson).toHaveBeenLastCalledWith("/design/activities/drafts/activity-draft-2", expect.objectContaining({ expectedRevision: 1, provider: expect.objectContaining({ payload: { edit: 1 } }) }));
+  });
+
   it("preserves stale local work and creates an explicit parallel recovery draft", async () => {
     const putJson = vi.fn(async () => {
       throw new StudioHttpError(409, "stale", null, {
