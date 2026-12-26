@@ -130,7 +130,7 @@ removed. Verify actual advertised capabilities, syntax choices and loaded option
 manifest without observing the resulting host is insufficient. A language-specific context returning
 Unavailable is not proof of an independent basic data-selection route.
 
-For restart reuse the ownership pattern in [durability tests](../../e2e-tests/durability/README.md) and
+For restart reuse the ownership pattern in [durability tests](https://github.com/elsa-workflows/elsa-foundation/blob/3bffb244a42293d423fcb17d01a831d722ad0b6f/e2e-tests/durability/README.md) and
 `e2e-tests/_ServerLifecycle.ps1`: same owned store, terminate/relaunch only the process started by the
 journey, then actively resume. Record that the old process exited, the new process uses the same store,
 and the consumer completed. A successful in-process reload or completed pre-restart run is insufficient.

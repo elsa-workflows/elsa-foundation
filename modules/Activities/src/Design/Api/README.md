@@ -63,7 +63,8 @@ Each catalog input also carries `tier`: `essential`, `optional`, `setting`, or `
 ## What errors may disclose
 
 Problem Details and diagnostics never carry secrets, captured sensitive values, provider payloads, stack traces or
-another tenant's data. Clients branch on `errorCode`, not on `title` or `detail`. `404` means absent within the caller's
+another tenant's data. On the authoring routes, clients branch on `errorCode`, not on `title` or `detail`; the catalog,
+availability and authoring-capabilities routes keep an older problem body without it. `404` means absent within the caller's
 authorized scope and does not confirm that a hidden resource exists. `403` stays generic.
 
 ## Extension points

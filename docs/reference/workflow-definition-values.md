@@ -47,8 +47,7 @@ driver or encryption requirement refuses a new scalar before storage. A graph ou
 protection or lifetime its pinned public result contract cannot preserve.
 
 Expressions and completion-value forms do not universally require `return`. A Run JavaScript function body whose
-result is bound must contain a return statement; a path that produces no value still uses the undefined boundary at
-runtime. An unbound result writes nothing. Sparse array positions stay in place: holes and undefined elements become
+result is bound must contain a return statement; a path that produces no value reads null. An unbound result writes nothing. Sparse array positions stay in place: holes and undefined elements become
 null placeholders with `VF-UNDEF-003`. Computed NaN and infinity become null with `VF-NUM-001`. Existing execution
 diagnostics show the codes, severity and permitted paths; protected reads restrict paths to the root.
 

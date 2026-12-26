@@ -78,7 +78,7 @@ this metadata model and require their separately authorized future increment.
 M1 proves that reflecting `PropertyInfo.Name` is insufficient: `CustomerId` becomes `customerId`, while
 `[JsonPropertyName("display_name")]` overrides default naming. The current activity-value profile is
 defined by internal
-[ActivityValueJson](../../Essentials/src/Activities/Runtime/Elsa.Activities.Runtime/Services/ActivityValueJson.cs):
+[ActivityValueJson](https://github.com/elsa-workflows/elsa-foundation/blob/385008d6459580ecf0c4566f0e8412bf9b10cf8c/essentials/src/Activities/Runtime/Elsa.Activities.Runtime/Services/ActivityValueJson.cs):
 Web JSON defaults, camelCase property naming and strict number handling. Completion and hydration both
 use it. It is not the general `IPayloadSerializer` profile, whose null omission/converters differ.
 

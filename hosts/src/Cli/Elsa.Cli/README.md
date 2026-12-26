@@ -113,8 +113,10 @@ The separate Structured Logs/OpenTelemetry target remains pending its dedicated 
 ### Setting review file
 
 `--setting-review` names the settings a person has judged. It is strict JSON; a field matches only on the exact feature
-ID and pointer, and `portable: true` asserts that the value may be shown and exported. An unlisted, non-portable or
-differently typed setting refuses with `bridge-portable-unsafe`.
+ID and pointer, and `portable: true` asserts that the value may be shown and exported. `import` withholds the value of
+an unlisted or non-portable setting and refuses a type that differs from the source. An authored setting that is
+unlisted, non-portable or differently typed refuses with `bridge-portable-unsafe`. Provider and connection settings are
+never portable.
 
 ```json
 {"schemaVersion":"1","fields":[{"featureId":"…","pointer":"/Path/To/Setting","type":"string","portable":true}]}

@@ -29,7 +29,7 @@ This spec contains:
 
 Each later leaf gets its own spec (FR-025). The plan PR, which adds `plan.md`, also adds `contracts/privilege-policy.md` and `contracts/outcomes.md`.
 
-**Terms**: use [Studio/CONTEXT.md](../../Studio/CONTEXT.md), the [Elsa glossary](../../docs/glossary/elsa.md) and [spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md). Leaf 0 adds the new terms and links in FR-021. *Performed* means an approved action ran without a persisted change (FR-016); privilege classes and module codes follow FR-015/016. A connection-owned secret is identified by the Connections convention (FR-006); secret consumers are distinct from workflow Secret References.
+**Terms**: use [Studio/CONTEXT.md](https://github.com/elsa-workflows/elsa-foundation/blob/a400aa581feb430df0136ee7e74a8efd515be5d4/studio/CONTEXT.md), the [Elsa glossary](../../docs/glossary/elsa.md) and [spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md). Leaf 0 adds the new terms and links in FR-021. *Performed* means an approved action ran without a persisted change (FR-016); privilege classes and module codes follow FR-015/016. A connection-owned secret is identified by the Connections convention (FR-006); secret consumers are distinct from workflow Secret References.
 
 New contributor interfaces use `I<X>Extension` under ADR 0080 D5. Existing domain names, including Attention, stay unchanged until their own rename batch.
 
