@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.ExpressionEditors.Liquid.LiquidExpressionEditorStudioFeature
+Elsa.Studio.ExpressionEditors.Liquid.LiquidExpressionEditorStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.ExpressionEditors.Liquid.LiquidExpressionEditorStudioFeature.LiquidExpressionEditorStudioFeature() -> void

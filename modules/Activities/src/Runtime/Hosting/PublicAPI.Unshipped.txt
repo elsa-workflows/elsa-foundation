@@ -1,0 +1,37 @@
+#nullable enable
+Elsa.Activities.Runtime.ActivitiesRuntimeHostingFeature
+Elsa.Activities.Runtime.ActivitiesRuntimeHostingFeature.ActivitiesRuntimeHostingFeature() -> void
+Elsa.Activities.Runtime.ActivitiesRuntimeHostingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.<Clone>$() -> Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition!
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.Deconstruct(out Microsoft.Extensions.DependencyInjection.IServiceCollection! Services) -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.Equals(Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition? other) -> bool
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.RuntimeSecretMaskComposition(Microsoft.Extensions.DependencyInjection.IServiceCollection! Services) -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.Services.init -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskCompositionValidator
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskCompositionValidator.InitializeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Runtime.Services.RuntimeSecretMaskCompositionValidator.RuntimeSecretMaskCompositionValidator(Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition! composition) -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.<Clone>$() -> Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition!
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.Deconstruct(out Microsoft.Extensions.DependencyInjection.IServiceCollection! Services) -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.Equals(Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition? other) -> bool
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.RuntimeSecretResolverComposition(Microsoft.Extensions.DependencyInjection.IServiceCollection! Services) -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.Services.init -> void
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverCompositionValidator
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverCompositionValidator.InitializeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Runtime.Services.RuntimeSecretResolverCompositionValidator.RuntimeSecretResolverCompositionValidator(Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition! composition) -> void
+Elsa.Activities.Runtime.Tasks.RegisterActivityTypesStartupTask
+Elsa.Activities.Runtime.Tasks.RegisterActivityTypesStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Activities.Runtime.Tasks.RegisterActivityTypesStartupTask.RegisterActivityTypesStartupTask(Elsa.Serialization.Core.IWellKnownTypeRegistry! wellKnownTypeRegistry, Elsa.Activities.IActivityRegistry! activityRegistry, Microsoft.Extensions.Logging.ILogger<Elsa.Activities.Runtime.Tasks.RegisterActivityTypesStartupTask!>! logger) -> void
+override Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.Equals(object? obj) -> bool
+override Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.GetHashCode() -> int
+override Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.ToString() -> string!
+override Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.Equals(object? obj) -> bool
+override Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.GetHashCode() -> int
+override Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.ToString() -> string!
+static Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.operator !=(Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition? left, Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition? right) -> bool
+static Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition.operator ==(Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition? left, Elsa.Activities.Runtime.Services.RuntimeSecretMaskComposition? right) -> bool
+static Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.operator !=(Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition? left, Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition? right) -> bool
+static Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition.operator ==(Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition? left, Elsa.Activities.Runtime.Services.RuntimeSecretResolverComposition? right) -> bool

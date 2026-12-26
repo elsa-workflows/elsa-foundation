@@ -5,10 +5,10 @@ Elsa.Decisions.Persistence.Core.DecisionAsset.CreatedAt.get -> System.DateTimeOf
 Elsa.Decisions.Persistence.Core.DecisionAsset.CreatedAt.init -> void
 Elsa.Decisions.Persistence.Core.DecisionAsset.DecisionAsset(string! Id, string! Name, string? Description, string! Revision, string! Xml, string! SourceHash, bool IsSensitive, string? PublishedVersionId, System.DateTimeOffset CreatedAt, System.DateTimeOffset UpdatedAt, System.DateTimeOffset? DeletedAt = null) -> void
 Elsa.Decisions.Persistence.Core.DecisionAsset.Deconstruct(out string! Id, out string! Name, out string? Description, out string! Revision, out string! Xml, out string! SourceHash, out bool IsSensitive, out string? PublishedVersionId, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt, out System.DateTimeOffset? DeletedAt) -> void
-Elsa.Decisions.Persistence.Core.DecisionAsset.Description.get -> string?
-Elsa.Decisions.Persistence.Core.DecisionAsset.Description.init -> void
 Elsa.Decisions.Persistence.Core.DecisionAsset.DeletedAt.get -> System.DateTimeOffset?
 Elsa.Decisions.Persistence.Core.DecisionAsset.DeletedAt.init -> void
+Elsa.Decisions.Persistence.Core.DecisionAsset.Description.get -> string?
+Elsa.Decisions.Persistence.Core.DecisionAsset.Description.init -> void
 Elsa.Decisions.Persistence.Core.DecisionAsset.Equals(Elsa.Decisions.Persistence.Core.DecisionAsset? other) -> bool
 Elsa.Decisions.Persistence.Core.DecisionAsset.Id.get -> string!
 Elsa.Decisions.Persistence.Core.DecisionAsset.Id.init -> void
@@ -33,13 +33,8 @@ Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.AssetId.init -> void
 Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.DecisionAssetLifecycle(string! AssetId, string! ExpectedRevision) -> void
 Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.Deconstruct(out string! AssetId, out string! ExpectedRevision) -> void
 Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.Equals(Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? other) -> bool
-override Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.Equals(object? obj) -> bool
 Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.ExpectedRevision.get -> string!
 Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.ExpectedRevision.init -> void
-override Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.GetHashCode() -> int
-override Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.ToString() -> string!
-static Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.operator !=(Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? left, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? right) -> bool
-static Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.operator ==(Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? left, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? right) -> bool
 Elsa.Decisions.Persistence.Core.DecisionCase
 Elsa.Decisions.Persistence.Core.DecisionCase.<Clone>$() -> Elsa.Decisions.Persistence.Core.DecisionCase!
 Elsa.Decisions.Persistence.Core.DecisionCase.AssetId.get -> string!
@@ -102,9 +97,9 @@ Elsa.Decisions.Persistence.Core.DecisionCaseIdentity.Id.init -> void
 Elsa.Decisions.Persistence.Core.DecisionCaseIdentity.Revision.get -> string!
 Elsa.Decisions.Persistence.Core.DecisionCaseIdentity.Revision.init -> void
 Elsa.Decisions.Persistence.Core.DecisionDesignException
-Elsa.Decisions.Persistence.Core.DecisionDesignException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Decisions.Core.DecisionDiagnostic!>?
 Elsa.Decisions.Persistence.Core.DecisionDesignException.Code.get -> string!
 Elsa.Decisions.Persistence.Core.DecisionDesignException.DecisionDesignException(string! code, string! message, System.Exception? innerException = null, System.Collections.Generic.IReadOnlyList<Elsa.Decisions.Core.DecisionDiagnostic!>? diagnostics = null) -> void
+Elsa.Decisions.Persistence.Core.DecisionDesignException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Decisions.Core.DecisionDiagnostic!>?
 Elsa.Decisions.Persistence.Core.DecisionOperation
 Elsa.Decisions.Persistence.Core.DecisionOperation.<Clone>$() -> Elsa.Decisions.Persistence.Core.DecisionOperation!
 Elsa.Decisions.Persistence.Core.DecisionOperation.ActorId.get -> string!
@@ -137,6 +132,8 @@ Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CandidateHash.get -> string!
 Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CandidateHash.init -> void
 Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CandidateId.get -> string!
 Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CandidateId.init -> void
+Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CaseInputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Decisions.Core.DecisionValue!>!>?
+Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CaseInputs.init -> void
 Elsa.Decisions.Persistence.Core.DecisionTestReceipt.Cases.get -> System.Collections.Generic.IReadOnlyList<Elsa.Decisions.Persistence.Core.DecisionCaseIdentity!>!
 Elsa.Decisions.Persistence.Core.DecisionTestReceipt.Cases.init -> void
 Elsa.Decisions.Persistence.Core.DecisionTestReceipt.Comparisons.get -> System.Collections.Generic.IReadOnlyList<Elsa.Decisions.Persistence.Core.DecisionCaseComparison!>!
@@ -206,8 +203,8 @@ Elsa.Decisions.Persistence.Core.IDecisionReader.ListVersionsAsync(string! tenant
 Elsa.Decisions.Persistence.Core.IDecisionWriter
 Elsa.Decisions.Persistence.Core.IDecisionWriter.DeleteCaseAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, string! assetId, string! caseId, string! expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
 Elsa.Decisions.Persistence.Core.IDecisionWriter.DeleteRunAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, string! assetId, string! runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
-Elsa.Decisions.Persistence.Core.IDecisionWriter.PurgeAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
 Elsa.Decisions.Persistence.Core.IDecisionWriter.PublishAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, Elsa.Decisions.Persistence.Core.PublishDecision! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
+Elsa.Decisions.Persistence.Core.IDecisionWriter.PurgeAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
 Elsa.Decisions.Persistence.Core.IDecisionWriter.RecycleAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
 Elsa.Decisions.Persistence.Core.IDecisionWriter.RestoreAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
 Elsa.Decisions.Persistence.Core.IDecisionWriter.SaveAssetAsync(Elsa.Decisions.Persistence.Core.DecisionOperation! operation, Elsa.Decisions.Persistence.Core.SaveDecision! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Decisions.Persistence.Core.DecisionWriteConfirmation!>
@@ -268,6 +265,9 @@ Elsa.Decisions.Persistence.Core.SaveDecisionCase.SaveDecisionCase(string! AssetI
 override Elsa.Decisions.Persistence.Core.DecisionAsset.Equals(object? obj) -> bool
 override Elsa.Decisions.Persistence.Core.DecisionAsset.GetHashCode() -> int
 override Elsa.Decisions.Persistence.Core.DecisionAsset.ToString() -> string!
+override Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.Equals(object? obj) -> bool
+override Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.GetHashCode() -> int
+override Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.ToString() -> string!
 override Elsa.Decisions.Persistence.Core.DecisionCase.Equals(object? obj) -> bool
 override Elsa.Decisions.Persistence.Core.DecisionCase.GetHashCode() -> int
 override Elsa.Decisions.Persistence.Core.DecisionCase.ToString() -> string!
@@ -303,6 +303,8 @@ override Elsa.Decisions.Persistence.Core.SaveDecisionCase.GetHashCode() -> int
 override Elsa.Decisions.Persistence.Core.SaveDecisionCase.ToString() -> string!
 static Elsa.Decisions.Persistence.Core.DecisionAsset.operator !=(Elsa.Decisions.Persistence.Core.DecisionAsset? left, Elsa.Decisions.Persistence.Core.DecisionAsset? right) -> bool
 static Elsa.Decisions.Persistence.Core.DecisionAsset.operator ==(Elsa.Decisions.Persistence.Core.DecisionAsset? left, Elsa.Decisions.Persistence.Core.DecisionAsset? right) -> bool
+static Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.operator !=(Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? left, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? right) -> bool
+static Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle.operator ==(Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? left, Elsa.Decisions.Persistence.Core.DecisionAssetLifecycle? right) -> bool
 static Elsa.Decisions.Persistence.Core.DecisionCase.operator !=(Elsa.Decisions.Persistence.Core.DecisionCase? left, Elsa.Decisions.Persistence.Core.DecisionCase? right) -> bool
 static Elsa.Decisions.Persistence.Core.DecisionCase.operator ==(Elsa.Decisions.Persistence.Core.DecisionCase? left, Elsa.Decisions.Persistence.Core.DecisionCase? right) -> bool
 static Elsa.Decisions.Persistence.Core.DecisionCaseComparison.operator !=(Elsa.Decisions.Persistence.Core.DecisionCaseComparison? left, Elsa.Decisions.Persistence.Core.DecisionCaseComparison? right) -> bool
@@ -325,5 +327,3 @@ static Elsa.Decisions.Persistence.Core.SaveDecision.operator !=(Elsa.Decisions.P
 static Elsa.Decisions.Persistence.Core.SaveDecision.operator ==(Elsa.Decisions.Persistence.Core.SaveDecision? left, Elsa.Decisions.Persistence.Core.SaveDecision? right) -> bool
 static Elsa.Decisions.Persistence.Core.SaveDecisionCase.operator !=(Elsa.Decisions.Persistence.Core.SaveDecisionCase? left, Elsa.Decisions.Persistence.Core.SaveDecisionCase? right) -> bool
 static Elsa.Decisions.Persistence.Core.SaveDecisionCase.operator ==(Elsa.Decisions.Persistence.Core.SaveDecisionCase? left, Elsa.Decisions.Persistence.Core.SaveDecisionCase? right) -> bool
-Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CaseInputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Decisions.Core.DecisionValue!>!>?
-Elsa.Decisions.Persistence.Core.DecisionTestReceipt.CaseInputs.init -> void

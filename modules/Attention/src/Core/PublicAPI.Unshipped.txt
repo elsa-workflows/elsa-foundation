@@ -247,10 +247,10 @@ override Elsa.Attention.Core.AttentionThresholdDescriptor.GetHashCode() -> int
 override Elsa.Attention.Core.AttentionThresholdDescriptor.ToString() -> string!
 static Elsa.Attention.Core.AttentionAggregationResult.operator !=(Elsa.Attention.Core.AttentionAggregationResult? left, Elsa.Attention.Core.AttentionAggregationResult? right) -> bool
 static Elsa.Attention.Core.AttentionAggregationResult.operator ==(Elsa.Attention.Core.AttentionAggregationResult? left, Elsa.Attention.Core.AttentionAggregationResult? right) -> bool
-static Elsa.Attention.Core.AttentionContribution.operator !=(Elsa.Attention.Core.AttentionContribution? left, Elsa.Attention.Core.AttentionContribution? right) -> bool
-static Elsa.Attention.Core.AttentionContribution.operator ==(Elsa.Attention.Core.AttentionContribution? left, Elsa.Attention.Core.AttentionContribution? right) -> bool
 static Elsa.Attention.Core.AttentionContribution.Ready(System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionItem!>! items, int? totalCount = null, bool isTruncated = false) -> Elsa.Attention.Core.AttentionContribution!
 static Elsa.Attention.Core.AttentionContribution.Unavailable(string! errorCode, string? detail = null, Elsa.Attention.Core.AttentionDestination? diagnosticDestination = null) -> Elsa.Attention.Core.AttentionContribution!
+static Elsa.Attention.Core.AttentionContribution.operator !=(Elsa.Attention.Core.AttentionContribution? left, Elsa.Attention.Core.AttentionContribution? right) -> bool
+static Elsa.Attention.Core.AttentionContribution.operator ==(Elsa.Attention.Core.AttentionContribution? left, Elsa.Attention.Core.AttentionContribution? right) -> bool
 static Elsa.Attention.Core.AttentionContributorContext.operator !=(Elsa.Attention.Core.AttentionContributorContext? left, Elsa.Attention.Core.AttentionContributorContext? right) -> bool
 static Elsa.Attention.Core.AttentionContributorContext.operator ==(Elsa.Attention.Core.AttentionContributorContext? left, Elsa.Attention.Core.AttentionContributorContext? right) -> bool
 static Elsa.Attention.Core.AttentionContributorDescriptor.operator !=(Elsa.Attention.Core.AttentionContributorDescriptor? left, Elsa.Attention.Core.AttentionContributorDescriptor? right) -> bool

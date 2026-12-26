@@ -1,0 +1,361 @@
+#nullable enable
+Elsa.Activities.Bpmn.Interchange.ActivitiesBpmnInterchangeFeature
+Elsa.Activities.Bpmn.Interchange.ActivitiesBpmnInterchangeFeature.ActivitiesBpmnInterchangeFeature() -> void
+Elsa.Activities.Bpmn.Interchange.ActivitiesBpmnInterchangeFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Activities.Bpmn.Interchange.Authorization.BpmnInterchangePermissionContributor
+Elsa.Activities.Bpmn.Interchange.Authorization.BpmnInterchangePermissionContributor.BpmnInterchangePermissionContributor() -> void
+Elsa.Activities.Bpmn.Interchange.Authorization.BpmnInterchangePermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Activities.Bpmn.Interchange.Authorization.BpmnInterchangePermissionContributor.OwnerId.get -> string!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentExporter
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentExporter.Export(Elsa.Workflows.Design.Core.Models.ActivityNode! processNode, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? options = null) -> string!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentExporter.ExportAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! processNode, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult!>!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter.Analyze(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null) -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter.AnalyzeAsync(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!>!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter.Import(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null) -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter.ImportAsync(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult!>!
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnWorkBinder
+Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnWorkBinder.Bind(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest! request) -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult!
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest!
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.AnalyzeBpmnDocumentRequest(string! Xml, string? ProcessId = null, System.Collections.Generic.IReadOnlyList<string!>? ConfirmedBindings = null) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.ConfirmedBindings.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.ConfirmedBindings.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.Deconstruct(out string! Xml, out string? ProcessId, out System.Collections.Generic.IReadOnlyList<string!>? ConfirmedBindings) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.Equals(Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.ProcessId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.ProcessId.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.Xml.get -> string!
+Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.Xml.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities!
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.BpmnDocumentAuthoringCapabilities(string! StructureKind, string! SchemaVersion) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.Deconstruct(out string! StructureKind, out string! SchemaVersion) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.Equals(Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.SchemaVersion.get -> string!
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.SchemaVersion.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.StructureKind.get -> string!
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.StructureKind.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnInterchangeApi
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Analyze.Endpoint
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Analyze.Endpoint.Endpoint(Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter! importer) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Capabilities.Endpoint
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Capabilities.Endpoint.Endpoint(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler!>! handlers) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Export.Endpoint
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Export.Endpoint.Endpoint(Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentExporter! exporter) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Import.Endpoint
+Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Import.Endpoint.Endpoint(Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnDocumentImporter! importer) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest!
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityNode! ProcessNode, out string? ProcessId) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.Equals(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.ExportBpmnDocumentRequest(Elsa.Workflows.Design.Core.Models.ActivityNode! ProcessNode, string? ProcessId = null) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.ProcessId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.ProcessId.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.ProcessNode.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.ProcessNode.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult!
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Deconstruct(out string! Xml, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!>? Omissions) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Equals(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.ExportBpmnDocumentResult(string! Xml, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!>? Omissions = null) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Omissions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!>?
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Omissions.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Xml.get -> string!
+Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Xml.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest!
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.ConfirmedBindings.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.ConfirmedBindings.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.Deconstruct(out string! Xml, out string? ProcessId, out string? NodeIdPrefix, out System.Collections.Generic.IReadOnlyList<string!>? ConfirmedBindings) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.Equals(Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.ImportBpmnDocumentRequest(string! Xml, string? ProcessId = null, string? NodeIdPrefix = null, System.Collections.Generic.IReadOnlyList<string!>? ConfirmedBindings = null) -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.NodeIdPrefix.get -> string?
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.NodeIdPrefix.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.ProcessId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.ProcessId.init -> void
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.Xml.get -> string!
+Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.Xml.init -> void
+Elsa.Activities.Bpmn.Interchange.Exceptions.BpmnInterchangeException
+Elsa.Activities.Bpmn.Interchange.Exceptions.BpmnInterchangeException.BpmnInterchangeException(string! message) -> void
+Elsa.Activities.Bpmn.Interchange.Exceptions.BpmnInterchangeException.BpmnInterchangeException(string! message, System.Exception! innerException) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.BpmnExportOmission(string! ElementId, string! Code, string! Message, string? ReferenceKey = null) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Code.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Code.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Deconstruct(out string! ElementId, out string! Code, out string! Message, out string? ReferenceKey) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.ElementId.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.ElementId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Message.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Message.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.ReferenceKey.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.ReferenceKey.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.BpmnExportOptions() -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.ProcessId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.ProcessId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.BpmnExportResult(string! Xml, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!>! Omissions) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Deconstruct(out string! Xml, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!>! Omissions) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Omissions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Omissions.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Xml.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Xml.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.BpmnImportAnalysis(System.Collections.Generic.IReadOnlyCollection<string!>! ProcessIds, System.Collections.Generic.IReadOnlyDictionary<string!, int>! ElementCounts, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue!>! Issues) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.CanExecute.get -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Capabilities.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Capabilities.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<string!>! ProcessIds, out System.Collections.Generic.IReadOnlyDictionary<string!, int>! ElementCounts, out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue!>! Issues) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.ElementCounts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.ElementCounts.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.HostInventoryVerified.get -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.HostInventoryVerified.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Issues.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Issues.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.ProcessIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.ProcessIds.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Availability.get -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Availability.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.BindingRef.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.BindingRef.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.BpmnImportCapability(string! ElementId, string! Capability, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability Availability, string! Reason) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Capability.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Capability.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Deconstruct(out string! ElementId, out string! Capability, out Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability Availability, out string! Reason) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.ElementId.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.ElementId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Reason.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Reason.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.RetainedBinding.get -> Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.RetainedBinding.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability.Available = 1 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability.RequiresBinding = 2 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability.Unknown = 0 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability.Unsupported = 3 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.BpmnImportIssue(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity Severity, string! Message, string? ElementId = null) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Deconstruct(out Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity Severity, out string! Message, out string? ElementId) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.ElementId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.ElementId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Message.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Message.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Severity.get -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Severity.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity.Degraded = 1 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity.Dropped = 2 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity.Info = 0 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssueSeverity
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.BpmnImportOptions() -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.ConfirmedBindings.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.ConfirmedBindings.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.NodeIdPrefix.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.NodeIdPrefix.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.ProcessId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.ProcessId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.Analysis.get -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.Analysis.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.BpmnImportResult(Elsa.Workflows.Design.Core.Models.ActivityNode! ProcessNode, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis! Analysis, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess!>! ProcessNodes) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityNode! ProcessNode, out Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis! Analysis, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess!>! ProcessNodes) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.ProcessNode.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.ProcessNode.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.ProcessNodes.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.ProcessNodes.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.BpmnImportedProcess(string! ProcessId, string? ParticipantId, string? ParticipantName, Elsa.Workflows.Design.Core.Models.ActivityNode! Node) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.Deconstruct(out string! ProcessId, out string? ParticipantId, out string? ParticipantName, out Elsa.Workflows.Design.Core.Models.ActivityNode! Node) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.Node.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.Node.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ParticipantId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ParticipantId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ParticipantName.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ParticipantName.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ProcessId.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ProcessId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.ActivityVersionId.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.ActivityVersionId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.BpmnRetainedBinding(string! ActivityVersionId, System.Collections.Generic.IReadOnlyList<string!>! InputKeys) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.Deconstruct(out string! ActivityVersionId, out System.Collections.Generic.IReadOnlyList<string!>! InputKeys) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.InputKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.InputKeys.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.CallProcess = 8 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.MessagePublish = 6 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.MessageWait = 4 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.NestedProcess = 9 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.SignalPublish = 7 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.SignalWait = 5 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.TimerCycleWait = 3 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.TimerDateWait = 2 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.TimerWait = 1 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.UnboundTask = 10 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind.Unknown = 0 -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.BindingRef.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.BindingRef.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.BpmnWorkBindingRequest(string! ElementId, string! BindingRef, Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind Kind, string? Value = null, string? WorkflowDefinitionId = null, bool WaitForCompletion = true, Elsa.Workflows.Design.Core.Models.ActivityNode? NestedProcess = null) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Deconstruct(out string! ElementId, out string! BindingRef, out Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind Kind, out string? Value, out string? WorkflowDefinitionId, out bool WaitForCompletion, out Elsa.Workflows.Design.Core.Models.ActivityNode? NestedProcess) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.ElementId.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.ElementId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Kind.get -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingKind
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Kind.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.NestedProcess.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.NestedProcess.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Value.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Value.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.WaitForCompletion.get -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.WaitForCompletion.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.WorkflowDefinitionId.get -> string?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.WorkflowDefinitionId.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.<Clone>$() -> Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Activity.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Availability.get -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Availability.init -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.BpmnWorkBindingResult(Elsa.Workflows.Design.Core.Models.ActivityNode? Activity, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability Availability, string! Reason) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityNode? Activity, out Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapabilityAvailability Availability, out string! Reason) -> void
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Equals(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult? other) -> bool
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Reason.get -> string!
+Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Reason.init -> void
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentExporter
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentExporter.BpmnDocumentExporter(Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup? catalog = null) -> void
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentExporter.Export(Elsa.Workflows.Design.Core.Models.ActivityNode! processNode, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? options = null) -> string!
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentExporter.ExportAsync(Elsa.Workflows.Design.Core.Models.ActivityNode! processNode, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult!>!
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.Analyze(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null) -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.AnalyzeAsync(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!>!
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.BpmnDocumentImporter(Elsa.Activities.Bpmn.Interchange.Contracts.IBpmnWorkBinder! workBinder, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup? catalog = null) -> void
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.Import(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null) -> Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult!
+Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.ImportAsync(string! xml, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult!>!
+MinimalEndpoints.Generated.ElsaActivitiesBpmnInterchangeEndpoints
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.CalledElementPropertyKey = "bpmn.calledElement" -> string!
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.DefaultBpmnProcessActivityVersionId = "Elsa.BpmnProcess" -> string!
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.DefaultDelayActivityVersionId = "Elsa.Delay" -> string!
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.DefaultDispatchWorkflowActivityVersionId = "Elsa.DispatchWorkflow" -> string!
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.DefaultEventActivityVersionId = "Elsa.Event" -> string!
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.DefaultPublishEventActivityVersionId = "Elsa.PublishEvent" -> string!
+const Elsa.Activities.Bpmn.Interchange.Services.BpmnDocumentImporter.MessageNamePropertyKey = "bpmn.messageName" -> string!
+override Elsa.Activities.Bpmn.Interchange.ActivitiesBpmnInterchangeFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+override Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Analyze.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Analyze.Endpoint.HandleAsync(Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis!>!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Capabilities.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Capabilities.Endpoint.HandleAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities!>!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Export.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Export.Endpoint.HandleAsync(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult!>!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Import.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Activities.Bpmn.Interchange.Endpoints.Documents.Import.Endpoint.HandleAsync(Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult!>!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.ToString() -> string!
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.ToString() -> string!
+static Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.operator !=(Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest? left, Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest.operator ==(Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest? left, Elsa.Activities.Bpmn.Interchange.Endpoints.AnalyzeBpmnDocumentRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.operator !=(Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities? left, Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities.operator ==(Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities? left, Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnDocumentAuthoringCapabilities? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnInterchangeApi.MapBpmnInterchangeApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.operator !=(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest? left, Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest.operator ==(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest? left, Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.operator !=(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult? left, Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult.operator ==(Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult? left, Elsa.Activities.Bpmn.Interchange.Endpoints.ExportBpmnDocumentResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.operator !=(Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest? left, Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest.operator ==(Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest? left, Elsa.Activities.Bpmn.Interchange.Endpoints.ImportBpmnDocumentRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOmission? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportOptions? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnExportResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportAnalysis? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportCapability? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportIssue? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportOptions? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnImportedProcess? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnRetainedBinding? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingRequest? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.operator !=(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult? right) -> bool
+static Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult.operator ==(Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult? left, Elsa.Activities.Bpmn.Interchange.Models.BpmnWorkBindingResult? right) -> bool
+static MinimalEndpoints.Generated.ElsaActivitiesBpmnInterchangeEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

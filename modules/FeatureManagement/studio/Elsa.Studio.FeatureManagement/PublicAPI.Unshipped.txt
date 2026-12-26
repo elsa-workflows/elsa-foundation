@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.FeatureManagement.FeatureManagementStudioFeature
+Elsa.Studio.FeatureManagement.FeatureManagementStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.FeatureManagement.FeatureManagementStudioFeature.FeatureManagementStudioFeature() -> void

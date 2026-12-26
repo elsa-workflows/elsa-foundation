@@ -1,0 +1,46 @@
+#nullable enable
+Elsa.Activities.Design.Reconciliation.Json.Contracts.IJsonActivityCatalogReader
+Elsa.Activities.Design.Reconciliation.Json.Contracts.IJsonActivityCatalogReader.Read(string! filePath, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>!
+Elsa.Activities.Design.Reconciliation.Json.Contracts.IJsonActivityCatalogWriter
+Elsa.Activities.Design.Reconciliation.Json.Contracts.IJsonActivityCatalogWriter.Write(string! filePath, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>! models, System.Threading.CancellationToken cancellationToken) -> void
+Elsa.Activities.Design.Reconciliation.Json.Exceptions.InvalidActivityCatalogJsonException
+Elsa.Activities.Design.Reconciliation.Json.Exceptions.InvalidActivityCatalogJsonException.FilePath.get -> string!
+Elsa.Activities.Design.Reconciliation.Json.Exceptions.InvalidActivityCatalogJsonException.InvalidActivityCatalogJsonException(string! filePath, string! reason, System.Exception? innerException = null) -> void
+Elsa.Activities.Design.Reconciliation.Json.JsonActivityReconciliationFeature
+Elsa.Activities.Design.Reconciliation.Json.JsonActivityReconciliationFeature.JsonActivityReconciliationFeature() -> void
+Elsa.Activities.Design.Reconciliation.Json.JsonActivityReconciliationFeature.Options.get -> Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions!
+Elsa.Activities.Design.Reconciliation.Json.JsonActivityReconciliationFeature.Options.set -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.<Clone>$() -> Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption!
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.Deconstruct(out int Order, out string! FilePath) -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.Equals(Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption? other) -> bool
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.FilePath.get -> string!
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.FilePath.init -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.JsonActivityReconciliationFileOption(int Order, string! FilePath) -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.Order.get -> int
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.Order.init -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.FilePath.get -> string?
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.FilePath.set -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.Files.get -> System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption!>!
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.Files.set -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.JsonReconciliationOptions() -> void
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.SourceId.get -> string!
+Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions.SourceId.set -> void
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogReader
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogReader.JsonActivityCatalogReader(Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Microsoft.Extensions.Logging.ILogger<Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogReader!>! logger) -> void
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogReader.Read(string! filePath, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>!
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogWriter
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogWriter.JsonActivityCatalogWriter(Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Microsoft.Extensions.Logging.ILogger<Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogWriter!>! logger) -> void
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityCatalogWriter.Write(string! filePath, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>! models, System.Threading.CancellationToken cancellationToken) -> void
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityReconciliationSource
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityReconciliationSource.JsonActivityReconciliationSource(Elsa.Activities.Design.Reconciliation.Json.Contracts.IJsonActivityCatalogReader! reader, Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Reconciliation.Json.Options.JsonReconciliationOptions!>! options) -> void
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityReconciliationSource.Read(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>!>
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityReconciliationSource.SourceId.get -> string!
+Elsa.Activities.Design.Reconciliation.Json.Services.JsonActivityReconciliationSource.SourceKind.get -> string!
+override Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.GetHashCode() -> int
+override Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.ToString() -> string!
+static Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.operator !=(Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption? left, Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption? right) -> bool
+static Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption.operator ==(Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption? left, Elsa.Activities.Design.Reconciliation.Json.Options.JsonActivityReconciliationFileOption? right) -> bool
+virtual Elsa.Activities.Design.Reconciliation.Json.JsonActivityReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

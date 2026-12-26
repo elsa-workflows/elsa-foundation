@@ -264,6 +264,8 @@ export function describeUnavailableSource(reasonCode: string | null, projectionK
       return `This activity can run more than once before this input (for example in a loop), so Studio can't tell which run to use. ${projectionKey === "$result" ? "Use an expression for this input instead." : variableAdvice}`;
     case "NoTypedResult":
       return "This activity doesn't produce a whole output.";
+    case "ProtectedSource":
+      return "This field is marked sensitive or as a credential, so it can't be read on its own.";
     default:
       return "This output can't be used for this input.";
   }
@@ -287,6 +289,8 @@ export function describeReferenceFinding(finding: ActivityDataInputFinding): str
     case "ActivityData/UnknownProjection":
     case "ActivityData/UnknownProducerContract":
       return "The source activity no longer has this output. Replace it or clear it.";
+    case "ActivityData/ProtectedSource":
+      return "The source field is marked sensitive or as a credential, so it can't be read on its own. Replace it or clear it.";
     default:
       return finding.type.startsWith("ValueFlow/") || finding.type.startsWith("ActivityData/")
         ? "This output can't be used here. Replace it or clear it."

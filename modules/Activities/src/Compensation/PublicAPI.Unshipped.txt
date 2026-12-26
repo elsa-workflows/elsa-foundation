@@ -1,0 +1,61 @@
+#nullable enable
+Elsa.Activities.Compensation.Activities.Compensate
+Elsa.Activities.Compensation.Activities.Compensate.Compensate() -> void
+Elsa.Activities.Compensation.Activities.Compensate.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.Compensation.Activities.Compensate.Reason.get -> string?
+Elsa.Activities.Compensation.Activities.Compensate.Reason.set -> void
+Elsa.Activities.Compensation.Activities.Compensate.Scope.get -> string?
+Elsa.Activities.Compensation.Activities.Compensate.Scope.set -> void
+Elsa.Activities.Compensation.Activities.CompensationScope
+Elsa.Activities.Compensation.Activities.CompensationScope.CompensationScope() -> void
+Elsa.Activities.Compensation.Activities.CompensationScope.ConfirmOnComplete.get -> bool
+Elsa.Activities.Compensation.Activities.CompensationScope.ConfirmOnComplete.set -> void
+Elsa.Activities.Compensation.Activities.CompensationScope.FaultAfterCompensation.get -> bool
+Elsa.Activities.Compensation.Activities.CompensationScope.FaultAfterCompensation.set -> void
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerMaxAttempts.get -> int
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerMaxAttempts.set -> void
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerRetryBackoffMultiplier.get -> double?
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerRetryBackoffMultiplier.set -> void
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerRetryDelay.get -> System.TimeSpan?
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerRetryDelay.set -> void
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerRetryMaxDelay.get -> System.TimeSpan?
+Elsa.Activities.Compensation.Activities.CompensationScope.HandlerRetryMaxDelay.set -> void
+Elsa.Activities.Compensation.Activities.Confirm
+Elsa.Activities.Compensation.Activities.Confirm.Confirm() -> void
+Elsa.Activities.Compensation.Activities.Confirm.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.Compensation.Activities.Confirm.Scope.get -> string?
+Elsa.Activities.Compensation.Activities.Confirm.Scope.set -> void
+Elsa.Activities.Compensation.ActivitiesCompensationFeature
+Elsa.Activities.Compensation.ActivitiesCompensationFeature.ActivitiesCompensationFeature() -> void
+Elsa.Activities.Compensation.ActivitiesCompensationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep.Compensation.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep.CompensationScopeAuthoredStep(string! name, Elsa.Workflows.Design.Core.Models.ActivityNode? activity = null, Elsa.Workflows.Design.Core.Models.ActivityNode? compensation = null) -> void
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep.Name.get -> string!
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStructure
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStructure.CompensationScopeAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep!>? steps = null) -> void
+Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStructure.Steps.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep!>!
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.Activity.get -> string?
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.Compensation.get -> string?
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.CompensationScopeExecutableStep(string! name, string? activity = null, string? compensation = null) -> void
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.Name.get -> string!
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStructure
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStructure.CompensationScopeExecutableStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep!>? steps = null) -> void
+Elsa.Activities.Compensation.Models.CompensationScopeExecutableStructure.Steps.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep!>!
+const Elsa.Activities.Compensation.Activities.Compensate.TargetUIHint = "compensation-compensate-target" -> string!
+const Elsa.Activities.Compensation.Activities.CompensationScope.CompensatedOutcome = "Compensated" -> string!
+const Elsa.Activities.Compensation.Activities.CompensationScope.CompensationSlotPrefix = "CompensationScope.Compensation" -> string!
+const Elsa.Activities.Compensation.Activities.CompensationScope.DefaultHandlerRetryBackoffMultiplier = 2 -> double
+const Elsa.Activities.Compensation.Activities.CompensationScope.DesignerMode = "compensation" -> string!
+const Elsa.Activities.Compensation.Activities.CompensationScope.StepSlotPrefix = "CompensationScope.Step" -> string!
+const Elsa.Activities.Compensation.Activities.CompensationScope.StructureKind = "elsa.compensation-scope.structure" -> string!
+const Elsa.Activities.Compensation.Activities.CompensationScope.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.Compensation.Activities.Confirm.TargetUIHint = "compensation-confirm-target" -> string!
+override Elsa.Activities.Compensation.Activities.CompensationScope.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Compensation.Activities.CompensationScope.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+static Elsa.Activities.Compensation.Activities.CompensationScope.CompensationSlotName(string! stepName) -> string!
+static Elsa.Activities.Compensation.Activities.CompensationScope.StepSlotName(string! stepName) -> string!
+static readonly Elsa.Activities.Compensation.Activities.CompensationScope.DefaultHandlerRetryMaxDelay -> System.TimeSpan
+static readonly Elsa.Activities.Compensation.Activities.CompensationScope.MaxHandlerRetryDelay -> System.TimeSpan

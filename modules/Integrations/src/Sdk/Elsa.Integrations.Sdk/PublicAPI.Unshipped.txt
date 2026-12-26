@@ -1,0 +1,10 @@
+#nullable enable
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>.ApplyConnectionAsync(System.Net.Http.HttpRequestMessage! request, Elsa.Activities.ConnectionReference? connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>.ConnectionApplicator.get -> Elsa.Activities.Http.Connections.IHttpConnectionApplicator?
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>.ConnectorActivity() -> void
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>.ConnectorActivity(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Activities.Http.Connections.IHttpConnectionApplicator! connectionApplicator) -> void
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>.CreateHttpClient() -> System.Net.Http.HttpClient!
+Elsa.Integrations.Sdk.ConnectorActivity<TResult>.HttpClientFactory.get -> System.Net.Http.IHttpClientFactory?
+Elsa.Integrations.Sdk.DependencyInjection.IntegrationsServiceCollectionExtensions
+static Elsa.Integrations.Sdk.DependencyInjection.IntegrationsServiceCollectionExtensions.AddElsaIntegrationsRuntime(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!

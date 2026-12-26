@@ -49,9 +49,7 @@ belong in the glossary.
 5. Route any post-delivery expansion, such as active migration, explicit mapping, or Studio UX, into
    a bounded follow-up objective or another owning bucket.
 6. Complete four-provider runtime-alteration store evidence for the additive 35th Groundwork
-   coverage-ledger row without mutating the immutable all-34 composition artifact. Superseded:
-   Groundwork and its coverage ledger were deleted by #1764, and the alteration plan and job stores
-   are EF Core since #1744 (storage-unit register R11-R12).
+   coverage-ledger row without mutating the immutable all-34 composition artifact. Superseded: ADR 0099 removed runtime alterations, and no alteration plan or job store exists.
 
 ## Linked Surfaces
 

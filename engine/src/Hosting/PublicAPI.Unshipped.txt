@@ -1,0 +1,70 @@
+#nullable enable
+Elsa.Workflows.Engine.Hosting.CronosCalendar
+Elsa.Workflows.Engine.Hosting.CronosCalendar.CronosCalendar() -> void
+Elsa.Workflows.Engine.Hosting.CronosCalendar.Next(string! expression, long after) -> long?
+Elsa.Workflows.Engine.Hosting.EmbeddedTenant
+Elsa.Workflows.Engine.Hosting.JobSettings
+Elsa.Workflows.Engine.Hosting.JobSettings.FirstDelay.get -> System.TimeSpan?
+Elsa.Workflows.Engine.Hosting.JobSettings.FirstDelay.set -> void
+Elsa.Workflows.Engine.Hosting.JobSettings.JobSettings() -> void
+Elsa.Workflows.Engine.Hosting.JobSettings.MaxAttempts.get -> int?
+Elsa.Workflows.Engine.Hosting.JobSettings.MaxAttempts.set -> void
+Elsa.Workflows.Engine.Hosting.JobSettings.Pool.get -> string?
+Elsa.Workflows.Engine.Hosting.JobSettings.Pool.set -> void
+Elsa.Workflows.Engine.Hosting.PortableNativeExpressions
+Elsa.Workflows.Engine.Hosting.PortableNativeExpressions.Open(System.Threading.CancellationToken cancellationToken) -> Elsa.Workflows.Engine.Model.INativeExpressionSession!
+Elsa.Workflows.Engine.Hosting.PortableNativeExpressions.PortableNativeExpressions(System.Func<(System.IServiceProvider! Services, System.IAsyncDisposable! Lifetime)>! open, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings = null) -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicAdmission.get -> bool?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicAdmission.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicFirstTurn.get -> bool?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicFirstTurn.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicFirstTurnOwners.get -> int?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicFirstTurnOwners.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicGroupCommit.get -> bool?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.AtomicGroupCommit.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.CancelledRetentionSeconds.get -> int?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.CancelledRetentionSeconds.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.ConnectionString.get -> string?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.ConnectionString.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FaultedRetentionSeconds.get -> int?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FaultedRetentionSeconds.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FinishedRetentionSeconds.get -> int?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FinishedRetentionSeconds.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobAttempts.get -> int?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobAttempts.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobPools.get -> string![]?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobPools.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Jobs.get -> System.Collections.Generic.IDictionary<string!, Elsa.Workflows.Engine.Hosting.JobSettings!>?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Jobs.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerHost.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerHost.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerWorkflow.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.JobsPerWorkflow.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.PreparedStandaloneStarts.get -> bool
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.PreparedStandaloneStarts.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Provider.get -> string!
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Provider.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordValues.get -> bool
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordValues.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordedValueRetentionDays.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordedValueRetentionDays.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordedValueRunBytes.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordedValueRunBytes.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordedValueTurnBytes.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RecordedValueTurnBytes.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RetentionConfirmation.get -> string?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.RetentionConfirmation.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.SqlitePath.get -> string?
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.SqlitePath.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Tenant.get -> string!
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.Tenant.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSecond.get -> int
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSecond.set -> void
+Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkflowsEngineHostingFeature() -> void
+const Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FeatureName = "WorkflowsEngineHosting" -> string!
+static Elsa.Workflows.Engine.Hosting.CronosCalendar.Error(string! expression) -> string?
+static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(string! configuredTenant) -> Elsa.Workflows.Engine.Contracts.BoundScope!
+static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Isolate(Elsa.Workflows.Engine.Contracts.BoundScope! configured, string! purpose) -> Elsa.Workflows.Engine.Contracts.BoundScope!
+virtual Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

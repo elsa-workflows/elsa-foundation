@@ -1,7 +1,7 @@
 #nullable enable
+Elsa.Activities.Bpmn.Core.BpmnActivityIdentities
 Elsa.Activities.Bpmn.Core.BpmnDocumentSourceException
 Elsa.Activities.Bpmn.Core.BpmnDocumentSourceException.BpmnDocumentSourceException(string! message, System.Exception? innerException = null) -> void
-Elsa.Activities.Bpmn.Core.BpmnActivityIdentities
 Elsa.Activities.Bpmn.Models.BpmnElement
 Elsa.Activities.Bpmn.Models.BpmnElement.AttachedToRef.get -> string?
 Elsa.Activities.Bpmn.Models.BpmnElement.BpmnElement(string! elementId, string! elementType, string? name = null, string? childNodeId = null, string? laneId = null, string? defaultFlowId = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnEventDefinition!>? eventDefinitions = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, string? attachedToRef = null, bool cancelActivity = true, Elsa.Activities.Bpmn.Models.BpmnLoopCharacteristics? loopCharacteristics = null, bool isForCompensation = false, string? compensationHandlerElementId = null, bool isTransaction = false, bool triggeredByEvent = false, string? listenerNodeId = null) -> void

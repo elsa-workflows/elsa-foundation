@@ -9,6 +9,8 @@ Elsa.Activities.Primitives.Activities.Event.CorrelationId.set -> void
 Elsa.Activities.Primitives.Activities.Event.Event() -> void
 Elsa.Activities.Primitives.Activities.Event.EventName.get -> string!
 Elsa.Activities.Primitives.Activities.Event.EventName.set -> void
+Elsa.Activities.Primitives.Activities.Event.ExpiresAt.get -> System.DateTimeOffset?
+Elsa.Activities.Primitives.Activities.Event.ExpiresAt.set -> void
 Elsa.Activities.Primitives.Activities.EventReceived
 Elsa.Activities.Primitives.Activities.EventReceived.<Clone>$() -> Elsa.Activities.Primitives.Activities.EventReceived!
 Elsa.Activities.Primitives.Activities.EventReceived.Deconstruct(out System.Text.Json.JsonElement? Payload) -> void
@@ -69,6 +71,7 @@ Elsa.Activities.Primitives.Activities.PublishEvent.IsLocalEvent.get -> bool
 Elsa.Activities.Primitives.Activities.PublishEvent.IsLocalEvent.set -> void
 Elsa.Activities.Primitives.Activities.PublishEvent.Payload.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Primitives.Activities.PublishEvent.Payload.set -> void
+Elsa.Activities.Primitives.Activities.PublishEvent.PublishEvent() -> void
 Elsa.Activities.Primitives.Activities.ReadLine
 Elsa.Activities.Primitives.Activities.ReadLine.ReadLine() -> void
 Elsa.Activities.Primitives.Activities.ReadLineResult
@@ -87,13 +90,16 @@ Elsa.Activities.Primitives.Activities.WriteLines.WriteLines() -> void
 Elsa.Activities.Primitives.ActivitiesPrimitivesFeature
 Elsa.Activities.Primitives.ActivitiesPrimitivesFeature.ActivitiesPrimitivesFeature() -> void
 Elsa.Activities.Primitives.ActivitiesPrimitivesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Primitives.StandaloneTriggers.EventIngressRegistrationExtensions
+Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature
+Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature.StandaloneEventTriggerAuthoringFeature() -> void
 const Elsa.Activities.Primitives.Activities.Event.ActivityType = "Elsa.Event" -> string!
 const Elsa.Activities.Primitives.Activities.EventStimulus.StimulusType = "Event" -> string!
 const Elsa.Activities.Primitives.Activities.Fault.DefaultCode = "workflow.fault" -> string!
 const Elsa.Activities.Primitives.Activities.Fault.DefaultMessage = "The workflow faulted." -> string!
-const Elsa.Activities.Primitives.Activities.PublishEvent.ActivityType = "Elsa.PublishEvent" -> string!
 const Elsa.Activities.Primitives.Activities.Log.DefaultCategory = "Process" -> string!
 const Elsa.Activities.Primitives.Activities.Log.WorkflowInstanceIdAttribute = "WorkflowInstanceId" -> string!
+const Elsa.Activities.Primitives.Activities.PublishEvent.ActivityType = "Elsa.PublishEvent" -> string!
 override Elsa.Activities.Primitives.Activities.EventReceived.Equals(object? obj) -> bool
 override Elsa.Activities.Primitives.Activities.EventReceived.GetHashCode() -> int
 override Elsa.Activities.Primitives.Activities.EventReceived.ToString() -> string!
@@ -116,11 +122,5 @@ static Elsa.Activities.Primitives.Activities.EventWaitState.operator !=(Elsa.Act
 static Elsa.Activities.Primitives.Activities.EventWaitState.operator ==(Elsa.Activities.Primitives.Activities.EventWaitState? left, Elsa.Activities.Primitives.Activities.EventWaitState? right) -> bool
 static Elsa.Activities.Primitives.Activities.ReadLineResult.operator !=(Elsa.Activities.Primitives.Activities.ReadLineResult? left, Elsa.Activities.Primitives.Activities.ReadLineResult? right) -> bool
 static Elsa.Activities.Primitives.Activities.ReadLineResult.operator ==(Elsa.Activities.Primitives.Activities.ReadLineResult? left, Elsa.Activities.Primitives.Activities.ReadLineResult? right) -> bool
-Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature.StandaloneEventTriggerAuthoringFeature() -> void
-Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature
 static Elsa.Activities.Primitives.StandaloneTriggers.EventIngressRegistrationExtensions.AddStandaloneEventIngress<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Primitives.Models.ValueTypeDescriptor! payloadSchema, string! sourceFamily = "Elsa.Event.External") -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-Elsa.Activities.Primitives.StandaloneTriggers.EventIngressRegistrationExtensions
 virtual Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Activities.Primitives.Activities.Event.ExpiresAt.get -> System.DateTimeOffset?
-Elsa.Activities.Primitives.Activities.Event.ExpiresAt.set -> void
-Elsa.Activities.Primitives.Activities.PublishEvent.PublishEvent() -> void

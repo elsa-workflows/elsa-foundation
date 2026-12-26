@@ -1,0 +1,143 @@
+#nullable enable
+Elsa.Foundation.Identity.Authentication.DefaultAuthenticationProviderResolver
+Elsa.Foundation.Identity.Authentication.DefaultAuthenticationProviderResolver.DefaultAuthenticationProviderResolver(System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authentication.IAuthenticationProviderModule!>! modules, System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authentication.IAuthenticationProviderSource!>? sources = null) -> void
+Elsa.Foundation.Identity.Authentication.DefaultAuthenticationProviderResolver.FindAsync(string! providerId, string? tenantId = null, bool allowGlobalFallback = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.AuthenticationProviderDescriptor?>
+Elsa.Foundation.Identity.Authentication.DefaultAuthenticationProviderResolver.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Authentication.AuthenticationProviderDescriptor!>!>
+Elsa.Foundation.Identity.Authentication.UnsupportedUserTokenEligibility
+Elsa.Foundation.Identity.Authentication.UnsupportedUserTokenEligibility.IsEligibleAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Foundation.Identity.Authentication.UnsupportedUserTokenEligibility.UnsupportedUserTokenEligibility() -> void
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.<Clone>$() -> Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback!
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.AuthorizationPolicyProviderFallback(Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider! Provider) -> void
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.Deconstruct(out Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider! Provider) -> void
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.Equals(Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? other) -> bool
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.Provider.get -> Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider!
+Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.Provider.init -> void
+Elsa.Foundation.Identity.Authorization.ClaimMappingRuleEvaluator
+Elsa.Foundation.Identity.Authorization.ClaimMappingRuleEvaluator.ClaimMappingRuleEvaluator() -> void
+Elsa.Foundation.Identity.Authorization.ClaimMappingRuleEvaluator.Matches(System.Security.Claims.ClaimsPrincipal! principal, Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule! rule) -> bool
+Elsa.Foundation.Identity.Authorization.ClaimsPermissionEvaluator
+Elsa.Foundation.Identity.Authorization.ClaimsPermissionEvaluator.ClaimsPermissionEvaluator() -> void
+Elsa.Foundation.Identity.Authorization.ClaimsPermissionEvaluator.EvaluateAsync(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult!>
+Elsa.Foundation.Identity.Authorization.CompositePermissionCatalog
+Elsa.Foundation.Identity.Authorization.CompositePermissionCatalog.CompositePermissionCatalog(System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.IPermissionContributor!>! contributors) -> void
+Elsa.Foundation.Identity.Authorization.CompositePermissionCatalog.Find(string! key) -> Elsa.Foundation.Identity.Core.Authorization.Permission?
+Elsa.Foundation.Identity.Authorization.CompositePermissionCatalog.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Foundation.Identity.Authorization.DefaultClaimsNormalizer
+Elsa.Foundation.Identity.Authorization.DefaultClaimsNormalizer.DefaultClaimsNormalizer(Elsa.Foundation.Identity.Core.Authorization.IClaimMappingRuleEvaluator! evaluator) -> void
+Elsa.Foundation.Identity.Authorization.DefaultClaimsNormalizer.NormalizeAsync(Elsa.Foundation.Identity.Core.Authorization.ClaimsNormalizationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.ClaimsNormalizationResult!>
+Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog
+Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.ContributorType.get -> string!
+Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.DefaultIdentityPermissionCatalog() -> void
+Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.Find(string! key) -> Elsa.Foundation.Identity.Core.Authorization.Permission?
+Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.OwnerId.get -> string!
+Elsa.Foundation.Identity.Authorization.EndpointPermissionPolicy
+Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator
+Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator.NormalizedPrincipalValidator(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.FoundationIdentityOptions!>! options) -> void
+Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator.TryGetNormalizedPrincipal(System.Security.Claims.ClaimsPrincipal! principal, out System.Security.Claims.ClaimsPrincipal! normalizedPrincipal) -> bool
+Elsa.Foundation.Identity.Authorization.PermissionAuthorizationHandler
+Elsa.Foundation.Identity.Authorization.PermissionAuthorizationHandler.PermissionAuthorizationHandler(Elsa.Foundation.Identity.Core.Authorization.IPermissionAuthorizationService! authorization) -> void
+Elsa.Foundation.Identity.Authorization.PermissionAuthorizationService
+Elsa.Foundation.Identity.Authorization.PermissionAuthorizationService.AuthorizeAsync(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult!>
+Elsa.Foundation.Identity.Authorization.PermissionAuthorizationService.PermissionAuthorizationService(Elsa.Foundation.Identity.Core.Authorization.IPermissionEvaluator! evaluator, System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.IPermissionResourceHandler!>! resourceHandlers, Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator? validator, Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor) -> void
+Elsa.Foundation.Identity.Authorization.PermissionEndpointConventionBuilderExtensions
+Elsa.Foundation.Identity.Authorization.PermissionPolicyCodec
+Elsa.Foundation.Identity.Authorization.PermissionPolicyCodec.Format(Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyDescriptor! descriptor) -> string!
+Elsa.Foundation.Identity.Authorization.PermissionPolicyCodec.Parse(string! policyName) -> Elsa.Foundation.Identity.Core.Authorization.PermissionPolicyParseResult!
+Elsa.Foundation.Identity.Authorization.PermissionPolicyCodec.PermissionPolicyCodec() -> void
+Elsa.Foundation.Identity.Authorization.PermissionPolicyNameFormatter
+Elsa.Foundation.Identity.Authorization.PermissionPolicyNameFormatter.Format(string! permission) -> string!
+Elsa.Foundation.Identity.Authorization.PermissionPolicyNameFormatter.PermissionPolicyNameFormatter() -> void
+Elsa.Foundation.Identity.Authorization.PermissionPolicyNameFormatter.TryParse(string! policyName, out string! permission) -> bool
+Elsa.Foundation.Identity.Authorization.RequireAllPermissionsAttribute
+Elsa.Foundation.Identity.Authorization.RequireAllPermissionsAttribute.Apply(Microsoft.AspNetCore.Builder.IEndpointConventionBuilder! builder) -> void
+Elsa.Foundation.Identity.Authorization.RequireAllPermissionsAttribute.Permissions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Foundation.Identity.Authorization.RequireAllPermissionsAttribute.RequireAllPermissionsAttribute(params string![]! permissions) -> void
+Elsa.Foundation.Identity.Authorization.RequireAnyPermissionAttribute
+Elsa.Foundation.Identity.Authorization.RequireAnyPermissionAttribute.Apply(Microsoft.AspNetCore.Builder.IEndpointConventionBuilder! builder) -> void
+Elsa.Foundation.Identity.Authorization.RequireAnyPermissionAttribute.Permissions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Foundation.Identity.Authorization.RequireAnyPermissionAttribute.RequireAnyPermissionAttribute(params string![]! permissions) -> void
+Elsa.Foundation.Identity.Authorization.RequirePermissionAttribute
+Elsa.Foundation.Identity.Authorization.RequirePermissionAttribute.Apply(Microsoft.AspNetCore.Builder.IEndpointConventionBuilder! builder) -> void
+Elsa.Foundation.Identity.Authorization.RequirePermissionAttribute.Permission.get -> string!
+Elsa.Foundation.Identity.Authorization.RequirePermissionAttribute.RequirePermissionAttribute(string! permission) -> void
+Elsa.Foundation.Identity.Authorization.RequirePermissionPolicyProvider
+Elsa.Foundation.Identity.Authorization.RequirePermissionPolicyProvider.GetDefaultPolicyAsync() -> System.Threading.Tasks.Task<Microsoft.AspNetCore.Authorization.AuthorizationPolicy!>!
+Elsa.Foundation.Identity.Authorization.RequirePermissionPolicyProvider.GetFallbackPolicyAsync() -> System.Threading.Tasks.Task<Microsoft.AspNetCore.Authorization.AuthorizationPolicy?>!
+Elsa.Foundation.Identity.Authorization.RequirePermissionPolicyProvider.GetPolicyAsync(string! policyName) -> System.Threading.Tasks.Task<Microsoft.AspNetCore.Authorization.AuthorizationPolicy?>!
+Elsa.Foundation.Identity.Authorization.RequirePermissionPolicyProvider.RequirePermissionPolicyProvider(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions!>! options, Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyCodec! codec, Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyNameFormatter! formatter, Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? fallback = null) -> void
+Elsa.Foundation.Identity.Authorization.RequirePermissionPolicyProvider.RequirePermissionPolicyProvider(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions!>! options, Elsa.Foundation.Identity.Core.Authorization.IPermissionPolicyNameFormatter! formatter, Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? fallback = null) -> void
+Elsa.Foundation.Identity.Authorization.RequireTenantAttribute
+Elsa.Foundation.Identity.Authorization.RequireTenantAttribute.Apply(Microsoft.AspNetCore.Builder.IEndpointConventionBuilder! builder) -> void
+Elsa.Foundation.Identity.Authorization.RequireTenantAttribute.GetRequirements() -> System.Collections.Generic.IEnumerable<Microsoft.AspNetCore.Authorization.IAuthorizationRequirement!>!
+Elsa.Foundation.Identity.Authorization.RequireTenantAttribute.RequireTenantAttribute() -> void
+Elsa.Foundation.Identity.Authorization.TenantPrincipalExtensions
+Elsa.Foundation.Identity.Authorization.UnsupportedCurrentSubjectPermissionAuthorizer
+Elsa.Foundation.Identity.Authorization.UnsupportedCurrentSubjectPermissionAuthorizer.AuthorizeAsync(Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authorization.CurrentSubjectPermissionResult!>
+Elsa.Foundation.Identity.Authorization.UnsupportedCurrentSubjectPermissionAuthorizer.UnsupportedCurrentSubjectPermissionAuthorizer() -> void
+Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions
+Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature
+Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature.AuthorizationPolicies.get -> System.Collections.Generic.List<Microsoft.Extensions.Configuration.IConfigurationSection!>!
+Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature.AuthorizationPolicies.set -> void
+Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature.FoundationIdentityAbstractionsFeature() -> void
+Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature.Order.get -> int
+Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature.UseMiddleware(Microsoft.AspNetCore.Builder.IApplicationBuilder! app, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions
+Elsa.Foundation.Identity.FoundationIdentityOptions.FoundationIdentityOptions() -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions.NormalizedAuthenticationTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Foundation.Identity.FoundationIdentityOptions.NormalizedAuthenticationTypes.set -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions.OwnershipMode.get -> Elsa.Foundation.Identity.Core.Ownership.OwnershipMode
+Elsa.Foundation.Identity.FoundationIdentityOptions.OwnershipMode.set -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions.PermissionPropagation.get -> Elsa.Foundation.Identity.Core.Ownership.PermissionPropagationMode
+Elsa.Foundation.Identity.FoundationIdentityOptions.PermissionPropagation.set -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions.ProviderCapabilities.get -> Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities!
+Elsa.Foundation.Identity.FoundationIdentityOptions.ProviderCapabilities.set -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions.RequireUniqueEmail.get -> bool
+Elsa.Foundation.Identity.FoundationIdentityOptions.RequireUniqueEmail.set -> void
+Elsa.Foundation.Identity.FoundationIdentityOptions.SigningKey.get -> string?
+Elsa.Foundation.Identity.FoundationIdentityOptions.SigningKey.set -> void
+Elsa.Foundation.Identity.Iam.OptionsIdentityEmailUniquenessPolicy
+Elsa.Foundation.Identity.Iam.OptionsIdentityEmailUniquenessPolicy.OptionsIdentityEmailUniquenessPolicy(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.FoundationIdentityOptions!>! options) -> void
+Elsa.Foundation.Identity.Iam.OptionsIdentityEmailUniquenessPolicy.RequireUniqueEmail.get -> bool
+Elsa.Foundation.Identity.Ownership.DefaultEffectiveCapabilitiesResolver
+Elsa.Foundation.Identity.Ownership.DefaultEffectiveCapabilitiesResolver.DefaultEffectiveCapabilitiesResolver() -> void
+Elsa.Foundation.Identity.Ownership.DefaultEffectiveCapabilitiesResolver.Resolve(Elsa.Foundation.Identity.Core.Ownership.OwnershipConfiguration! ownership, Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities! providerCapabilities) -> Elsa.Foundation.Identity.Core.Ownership.EffectiveProviderCapabilities!
+Elsa.Foundation.Identity.Ownership.OptionsOwnershipModeProvider
+Elsa.Foundation.Identity.Ownership.OptionsOwnershipModeProvider.GetAsync(string? tenantId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Ownership.OwnershipConfiguration!>
+Elsa.Foundation.Identity.Ownership.OptionsOwnershipModeProvider.OptionsOwnershipModeProvider(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.FoundationIdentityOptions!>! options) -> void
+Elsa.Foundation.Identity.Security.DevelopmentOrDemoGuard
+Elsa.Foundation.Identity.Security.DevelopmentOrDemoGuard.DevelopmentOrDemoGuard(System.IServiceProvider! services, string! featureName) -> void
+Elsa.Foundation.Identity.Security.DevelopmentOrDemoGuard.InitializeAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Foundation.Identity.Security.DevelopmentOrDemoGuard.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Foundation.Identity.Security.DevelopmentOrDemoGuard.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+const Elsa.Foundation.Identity.Authorization.DefaultIdentityPermissionCatalog.DefaultOwnerId = "elsa.foundation.identity" -> string!
+const Elsa.Foundation.Identity.Authorization.PermissionPolicyCodec.Prefix = "Elsa.Permission:" -> string!
+const Elsa.Foundation.Identity.Authorization.PermissionPolicyNameFormatter.Prefix = "Elsa.Permission:" -> string!
+override Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.GetHashCode() -> int
+override Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.ToString() -> string!
+static Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.operator !=(Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? left, Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? right) -> bool
+static Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback.operator ==(Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? left, Elsa.Foundation.Identity.Authorization.AuthorizationPolicyProviderFallback? right) -> bool
+static Elsa.Foundation.Identity.Authorization.EndpointPermissionPolicy.Compose(string![]! permissions) -> string![]!
+static Elsa.Foundation.Identity.Authorization.EndpointPermissionPolicy.ComposePolicy(string![]! permissions) -> string!
+static Elsa.Foundation.Identity.Authorization.EndpointPermissionPolicy.StandardMetadata(System.Type! endpointType, string![]! permissions, string! authoringModel) -> System.Action<Microsoft.AspNetCore.Builder.RouteHandlerBuilder!>!
+static Elsa.Foundation.Identity.Authorization.PermissionEndpointConventionBuilderExtensions.RequireAllPermissions<TBuilder>(this TBuilder builder, params string![]! permissions) -> TBuilder
+static Elsa.Foundation.Identity.Authorization.PermissionEndpointConventionBuilderExtensions.RequireAnyPermission<TBuilder>(this TBuilder builder, params string![]! permissions) -> TBuilder
+static Elsa.Foundation.Identity.Authorization.PermissionEndpointConventionBuilderExtensions.RequirePermission<TBuilder>(this TBuilder builder, string! permission) -> TBuilder
+static Elsa.Foundation.Identity.Authorization.TenantPrincipalExtensions.RequireTenantId(this System.Security.Claims.ClaimsPrincipal! principal) -> string!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.AddFoundationIdentityAbstractions(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.FoundationIdentityOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.AddIdentityDevelopmentOrDemoGuard(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! featureName) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.AddNormalizedAuthenticationType(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! authenticationType) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.AddPermissionContributor<TContributor>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.EnsureIdentityAuthorityReplacementContracts<TUserStore, TRoleStore, TClaimMappingStore, TExternalIdentityStore, TTenantMembershipStore>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.EnsureReplacementContract<TContract, TDefault>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.ReplaceCurrentSubjectPermissionAuthorizer<TAuthorizer>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.ReplacePermissionAuthorizationService<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.ReplacePermissionCatalog<TCatalog>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.ReplacePermissionEvaluator<TEvaluator>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.ReplacePermissionPolicyNameFormatter<TFormatter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.ReplaceUserTokenEligibility<TEligibility>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.UseCurrentSubjectPermissionAuthorizerProvider<TAuthorizer>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Extensions.FoundationIdentityServiceCollectionExtensions.UseUserTokenEligibilityProvider<TEligibility>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.Foundation.Identity.FoundationIdentityAbstractionsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

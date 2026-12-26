@@ -2,5 +2,5 @@
 Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueriesFeature
 Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueriesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueriesFeature.WorkflowDashboardQueriesFeature() -> void
-const Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueryPermissions.Read = "workflows/dashboard-queries:read" -> string!
 Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueryPermissions
+const Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueryPermissions.Read = "workflows/dashboard-queries:read" -> string!

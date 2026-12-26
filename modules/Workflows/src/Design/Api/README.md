@@ -64,7 +64,7 @@ workflow runs can't check that and answers 501.
 
 The routes under `design/workflows/expression-tooling` authorize (workflow design read) before they read a draft or
 call a provider, and answer `no-store`. A request that cannot be served answers 200 with an outcome state other than
-`success`, carrying no symbols, source or values. Only a test run may pass
+`success`, carrying no symbols, source or values. A request that fails to bind carries no outcome state. Only a test run may pass
 `acknowledgeUnavailableExpressionValidation`, and only when validation is unavailable and no error is known;
 publication has no override.
 

@@ -1,0 +1,68 @@
+#nullable enable
+Elsa.Studio.Preferences.Api.HomeLayoutPreferenceNamespace
+Elsa.Studio.Preferences.Api.HomeLayoutPreferenceNamespace.HomeLayoutPreferenceNamespace() -> void
+Elsa.Studio.Preferences.Api.Models.GetStudioPreferenceRequest
+Elsa.Studio.Preferences.Api.Models.GetStudioPreferenceRequest.GetStudioPreferenceRequest() -> void
+Elsa.Studio.Preferences.Api.Models.GetStudioPreferenceRequest.Namespace.get -> string!
+Elsa.Studio.Preferences.Api.Models.GetStudioPreferenceRequest.Namespace.set -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.HomeLayoutDocument() -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Namespace.get -> string!
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Namespace.set -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Revision.get -> string?
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Revision.set -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.SchemaVersion.get -> int
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.SchemaVersion.set -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Source.get -> string!
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Source.set -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.UpdatedAt.get -> System.DateTimeOffset?
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.UpdatedAt.set -> void
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Value.get -> System.Text.Json.JsonElement
+Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument.Value.set -> void
+Elsa.Studio.Preferences.Api.Models.PutHomeLayoutRequest
+Elsa.Studio.Preferences.Api.Models.PutHomeLayoutRequest.PutHomeLayoutRequest() -> void
+Elsa.Studio.Preferences.Api.Models.PutHomeLayoutRequest.SchemaVersion.get -> int
+Elsa.Studio.Preferences.Api.Models.PutHomeLayoutRequest.SchemaVersion.set -> void
+Elsa.Studio.Preferences.Api.Models.PutHomeLayoutRequest.Value.get -> System.Text.Json.JsonElement
+Elsa.Studio.Preferences.Api.Models.PutHomeLayoutRequest.Value.set -> void
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.Namespace.get -> string!
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.Namespace.set -> void
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.PutStudioPreferenceRequest() -> void
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.SchemaVersion.get -> int
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.SchemaVersion.set -> void
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.Value.get -> System.Text.Json.JsonElement
+Elsa.Studio.Preferences.Api.Models.PutStudioPreferenceRequest.Value.set -> void
+Elsa.Studio.Preferences.Api.Services.StudioPreferencePreconditions
+Elsa.Studio.Preferences.Api.Services.StudioPreferenceScopeResolver
+Elsa.Studio.Preferences.Api.Services.StudioPreferenceScopeResolver.ResolveAsync(System.Security.Claims.ClaimsPrincipal! principal, string? studioHostId, string! namespace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey!>
+Elsa.Studio.Preferences.Api.Services.StudioPreferenceScopeResolver.ResolveDefaultAsync(System.Security.Claims.ClaimsPrincipal! principal, string? studioHostId, string! namespace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey!>
+Elsa.Studio.Preferences.Api.Services.StudioPreferenceScopeResolver.StudioPreferenceScopeResolver(Elsa.Foundation.Identity.Core.Authentication.IAuthSessionService! sessions) -> void
+Elsa.Studio.Preferences.Api.StudioHomeLayoutApi
+Elsa.Studio.Preferences.Api.StudioPreferencesApi
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Studio.Preferences.Api.StudioPreferencesApiFeature.StudioPreferencesApiFeature() -> void
+Elsa.Studio.Preferences.Core.StudioPreferencesFeature
+Elsa.Studio.Preferences.Core.StudioPreferencesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Preferences.Core.StudioPreferencesFeature.StudioPreferencesFeature() -> void
+Elsa.Studio.Preferences.Core.StudioPreferencesPermissionContributor
+Elsa.Studio.Preferences.Core.StudioPreferencesPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Studio.Preferences.Core.StudioPreferencesPermissionContributor.OwnerId.get -> string!
+Elsa.Studio.Preferences.Core.StudioPreferencesPermissionContributor.StudioPreferencesPermissionContributor() -> void
+Elsa.Studio.Preferences.Core.StudioPreferencesPermissions
+const Elsa.Studio.Preferences.Api.HomeLayoutPreferenceNamespace.DefaultMaxBytes = 65536 -> int
+const Elsa.Studio.Preferences.Api.Services.StudioPreferenceScopeResolver.StudioHostIdHeader = "X-Elsa-Studio-Host-Id" -> string!
+const Elsa.Studio.Preferences.Api.StudioHomeLayoutApi.DefaultRoute = "/_elsa/studio/home-layout/default" -> string!
+const Elsa.Studio.Preferences.Api.StudioHomeLayoutApi.UserRoute = "/_elsa/studio/home-layout" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferencesPermissions.ManageDefaults = "studio/preferences/defaults:manage" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferencesPermissions.OwnerId = "elsa.studio.preferences" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferencesPermissions.Read = "studio/preferences:read" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferencesPermissions.Write = "studio/preferences:write" -> string!
+override Elsa.Studio.Preferences.Api.HomeLayoutPreferenceNamespace.MaxBytes.get -> int
+override Elsa.Studio.Preferences.Api.HomeLayoutPreferenceNamespace.Name.get -> string!
+override Elsa.Studio.Preferences.Api.HomeLayoutPreferenceNamespace.Validate(System.Text.Json.JsonElement value) -> bool
+static Elsa.Studio.Preferences.Api.Services.StudioPreferencePreconditions.Parse(string? ifMatch, string? ifNoneMatch) -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition!
+static Elsa.Studio.Preferences.Api.StudioHomeLayoutApi.MapStudioHomeLayoutApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Studio.Preferences.Api.StudioPreferencesApi.MapStudioPreferencesApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void

@@ -1,0 +1,125 @@
+#nullable enable
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.<Clone>$() -> Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata!
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Deconstruct(out string? Name, out string? Description, out bool Deleted) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Deleted.get -> bool
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Deleted.init -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Description.get -> string?
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Description.init -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Equals(Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata? other) -> bool
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.GitDefinitionMetadata(string? Name, string? Description, bool Deleted) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Name.get -> string?
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Name.init -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.ToJson() -> string!
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExportStartupTask
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExportStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExportStartupTask.GitWorkflowExportStartupTask(Elsa.Workflows.Design.Reconciliation.Git.Export.IGitWorkflowExporter! exporter) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExporter
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExporter.ExportAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExporter.GitWorkflowExporter(Elsa.Workflows.Design.Reconciliation.Git.Workspace.IGitWorkspace! workspace, Elsa.Git.IGitClient! gitClient, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore! definitionStore, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore! versionStore, Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions!>! options, Elsa.Workflows.Design.Validations.Core.Contracts.ICredentialLiteralValidator! credentialLiterals, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExporter!>! logger) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Export.IGitWorkflowExporter
+Elsa.Workflows.Design.Reconciliation.Git.Export.IGitWorkflowExporter.ExportAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode
+Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode.HostDefault = 0 -> Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode
+Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode.SshKey = 1 -> Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode
+Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode.Token = 2 -> Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.Branch.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.Branch.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.GitExportOptions() -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.PushMode.get -> Elsa.Workflows.Design.Reconciliation.Git.GitPushMode
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.PushMode.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.Tag.get -> bool
+Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions.Tag.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitPushMode
+Elsa.Workflows.Design.Reconciliation.Git.GitPushMode.Immediate = 1 -> Elsa.Workflows.Design.Reconciliation.Git.GitPushMode
+Elsa.Workflows.Design.Reconciliation.Git.GitPushMode.Manual = 0 -> Elsa.Workflows.Design.Reconciliation.Git.GitPushMode
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Branch.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Branch.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.CredentialsMode.get -> Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.CredentialsMode.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Export.get -> Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Export.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.GitReconciliationOptions() -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.KeyPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.KeyPath.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.LocalCachePath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.LocalCachePath.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.RemoteUrl.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.RemoteUrl.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.ResolvedExportBranch.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.ResolvedSourceId.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Role.get -> Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Role.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Token.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.Token.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.ValidateTokenCredentials() -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.ValidateWorkflowsPath() -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.WorkflowsPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.WorkflowsPath.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole.Consumer = 0 -> Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole
+Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole.Writer = 1 -> Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole
+Elsa.Workflows.Design.Reconciliation.Git.GitWorkflowReconciliationSource
+Elsa.Workflows.Design.Reconciliation.Git.GitWorkflowReconciliationSource.GitWorkflowReconciliationSource(Elsa.Workflows.Design.Reconciliation.Git.Workspace.IGitWorkspace! workspace, Elsa.Git.IGitClient! gitClient, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions!>! options, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Git.GitWorkflowReconciliationSource!>! logger) -> void
+Elsa.Workflows.Design.Reconciliation.Git.GitWorkflowReconciliationSource.Read(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel!>!>
+Elsa.Workflows.Design.Reconciliation.Git.GitWorkflowReconciliationSource.SourceId.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.GitWorkflowReconciliationSource.SourceKind.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Branch.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Branch.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.CredentialsMode.get -> Elsa.Workflows.Design.Reconciliation.Git.GitCredentialsMode
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.CredentialsMode.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Export.get -> Elsa.Workflows.Design.Reconciliation.Git.GitExportOptions!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Export.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.KeyPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.KeyPath.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.LocalCachePath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.LocalCachePath.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.RemoteUrl.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.RemoteUrl.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Role.get -> Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationRole
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Role.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Token.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.Token.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.WorkflowsDesignGitReconciliationFeature() -> void
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.WorkflowsPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.WorkflowsPath.set -> void
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.Dispose() -> void
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.GitCloneSlot(Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions! options, string! slotsRoot) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.GitCloneSlot(Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions!>! options) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.RepositoryPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCredentials
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCredentials.Arguments.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCredentials.Environment.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitWorkspace
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitWorkspace.EnsureReadyAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitWorkspace.GitWorkspace(Elsa.Git.IGitClient! gitClient, Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions!>! options, Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot! cloneSlot, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitWorkspace!>! logger) -> void
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitWorkspace.RepositoryPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitWorkspace.RunRemoteAsync(System.Threading.CancellationToken cancellationToken, params string![]! arguments) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.IGitWorkspace
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.IGitWorkspace.EnsureReadyAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.IGitWorkspace.RepositoryPath.get -> string!
+Elsa.Workflows.Design.Reconciliation.Git.Workspace.IGitWorkspace.RunRemoteAsync(System.Threading.CancellationToken cancellationToken, params string![]! arguments) -> System.Threading.Tasks.Task<string!>!
+const Elsa.Workflows.Design.Reconciliation.Git.Export.GitWorkflowExporter.MaxPushAttempts = 3 -> int
+const Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.MaxSlots = 64 -> int
+const Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCredentials.TokenVariable = "ELSA_GIT_TOKEN" -> string!
+override Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.GetHashCode() -> int
+override Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.ToString() -> string!
+override Elsa.Workflows.Design.Reconciliation.Git.WorkflowsDesignGitReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson.CompactFromFile(string! fileText) -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson.HashFile(string! fileText) -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson.Indent(string! compact) -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson.Sha256Hex(string! compact) -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson.ToCompact(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, Elsa.Serialization.Core.IPayloadSerializer! serializer) -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.Read(string! path) -> Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata?
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.operator !=(Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata? left, Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata? right) -> bool
+static Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata.operator ==(Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata? left, Elsa.Workflows.Design.Reconciliation.Git.Export.GitDefinitionMetadata? right) -> bool
+static Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions.HttpRemote(string! remoteUrl) -> System.Uri?
+static Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.DefaultRoot() -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCloneSlot.DefaultRoot(string? runtimeDirectory, string! localApplicationData, string! tempPath) -> string!
+static Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCredentials.For(Elsa.Workflows.Design.Reconciliation.Git.GitReconciliationOptions! options) -> Elsa.Workflows.Design.Reconciliation.Git.Workspace.GitCredentials!

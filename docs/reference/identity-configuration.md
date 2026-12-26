@@ -53,7 +53,7 @@ Under `IsDevelopmentOrDemo`:
   roles, external identities, and tenant memberships survive a restart.
 - **Signing/encryption keys are ephemeral per process** — issued tokens do not survive a restart.
 - **An admin account is seeded** from the `SeedAdmin*` settings above — the committed dev defaults are
-  username `admin`, password `Password123!` (logged prominently at startup). There are no credential
+  username `admin`, password `Password123!` (startup logs the sign-in route and username, never the password). There are no credential
   constants in code; the values come entirely from configuration. The administrator role is granted the
   all-access permission (`*`), so it can reach every `ConfigurePermissions()`-secured endpoint.
 
@@ -337,6 +337,12 @@ mode. The reference Workbench registers the optional `FoundationIdentityExternal
 `FoundationIdentityExternalAuthenticationEntityFrameworkCore` assemblies. Enable the desired features explicitly
 in shell configuration and configure their IAM, Secrets, persistence and public callback settings as documented
 by the owning API; registration alone does not enable managed sign-in.
+
+Recovery and session limits:
+
+- An external sign-in path counts as administrator recovery only if a normal administrator sign-in through it succeeded within `RecoveryEvidenceLifetime` (default 1 day, allowed 1 minute to 30 days).
+- The local-account recovery scan reads at most `RecoveryScanLimit` accounts (default 1000, allowed 1 to 10000).
+- A durable session lasts `SessionLifetime` (ASP.NET Core Identity options, default 8 hours, allowed 1 minute to 30 days). Outside that range sign-in returns nothing.
 
 Durable selected-session and exact-link validation applies across ordinary cookies, access and refresh tokens.
 The [qualification runners](../../tools/identity/ExternalAuthentication.Probe/README.md) distinguish controlled

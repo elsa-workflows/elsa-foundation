@@ -1,0 +1,136 @@
+#nullable enable
+Elsa.Foundation.Identity.Api.Extensions.FoundationIdentityApiServiceCollectionExtensions
+Elsa.Foundation.Identity.Api.FoundationIdentityApi
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature.FoundationIdentityApiFeature() -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions.FoundationIdentityApiOptions() -> void
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions.InteractiveAuthSchemes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Foundation.Identity.Api.FoundationIdentityApiOptions.InteractiveAuthSchemes.set -> void
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.AccessTokenResponse!
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.AccessToken.get -> string!
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.AccessToken.init -> void
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.AccessTokenResponse(string! AccessToken, System.DateTimeOffset ExpiresAt, string? RefreshToken = null) -> void
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.Deconstruct(out string! AccessToken, out System.DateTimeOffset ExpiresAt, out string? RefreshToken) -> void
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.Equals(Elsa.Foundation.Identity.Api.Models.AccessTokenResponse? other) -> bool
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.ExpiresAt.get -> System.DateTimeOffset
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.ExpiresAt.init -> void
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.RefreshToken.get -> string?
+Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.RefreshToken.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse!
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.Deconstruct(out Elsa.Foundation.Identity.Core.Ownership.OwnershipMode OwnershipMode, out System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse!>! Providers) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.Equals(Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse? other) -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.IdentityBootstrapResponse(Elsa.Foundation.Identity.Core.Ownership.OwnershipMode OwnershipMode, System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse!>! Providers) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.OwnershipMode.get -> Elsa.Foundation.Identity.Core.Ownership.OwnershipMode
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.OwnershipMode.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.Providers.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse!>!
+Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.Providers.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse!
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Deconstruct(out Elsa.Foundation.Identity.Core.Ownership.OwnershipMode OwnershipMode, out System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse!>! Providers, out System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse!>! Permissions) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Equals(Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse? other) -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.IdentityCapabilitiesResponse(Elsa.Foundation.Identity.Core.Ownership.OwnershipMode OwnershipMode, System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse!>! Providers, System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse!>! Permissions) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.OwnershipMode.get -> Elsa.Foundation.Identity.Core.Ownership.OwnershipMode
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.OwnershipMode.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Permissions.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse!>!
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Permissions.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Providers.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse!>!
+Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Providers.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse!
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Category.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Category.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Deconstruct(out string! Key, out string! DisplayName, out string! Category, out string! Description) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Description.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Description.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.DisplayName.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.DisplayName.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Equals(Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse? other) -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.IdentityPermissionResponse(string! Key, string! DisplayName, string! Category, string! Description) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Key.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Key.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Capabilities.get -> Elsa.Foundation.Identity.Core.Ownership.EffectiveProviderCapabilities!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Capabilities.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Deconstruct(out string! Id, out string! Kind, out string! DisplayName, out bool IsDefault, out bool Enabled, out Elsa.Foundation.Identity.Core.Ownership.EffectiveProviderCapabilities! Capabilities) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.DisplayName.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.DisplayName.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Enabled.get -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Enabled.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Equals(Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse? other) -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Id.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Id.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.IdentityProviderCapabilitiesResponse(string! Id, string! Kind, string! DisplayName, bool IsDefault, bool Enabled, Elsa.Foundation.Identity.Core.Ownership.EffectiveProviderCapabilities! Capabilities) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.IsDefault.get -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.IsDefault.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Kind.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Kind.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Challenge.get -> Elsa.Foundation.Identity.Core.Authentication.AuthenticationChallengeMetadata?
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Challenge.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Deconstruct(out string! Id, out string! Kind, out string! DisplayName, out bool IsDefault, out bool Enabled, out Elsa.Foundation.Identity.Core.Authentication.AuthenticationChallengeMetadata? Challenge) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.DisplayName.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.DisplayName.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Enabled.get -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Enabled.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Equals(Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse? other) -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Id.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Id.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.IdentityProviderResponse(string! Id, string! Kind, string! DisplayName, bool IsDefault, bool Enabled, Elsa.Foundation.Identity.Core.Authentication.AuthenticationChallengeMetadata? Challenge) -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.IsDefault.get -> bool
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.IsDefault.init -> void
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Kind.get -> string!
+Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Kind.init -> void
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.<Clone>$() -> Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest!
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.Deconstruct(out string! RefreshToken) -> void
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.Equals(Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest? other) -> bool
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.RefreshToken.get -> string!
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.RefreshToken.init -> void
+Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.RefreshTokenRequest(string! RefreshToken) -> void
+Elsa.Foundation.Identity.Api.Services.ClaimsAuthSessionService
+Elsa.Foundation.Identity.Api.Services.ClaimsAuthSessionService.ClaimsAuthSessionService() -> void
+Elsa.Foundation.Identity.Api.Services.ClaimsAuthSessionService.GetAsync(System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.AuthSession!>
+override Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.ToString() -> string!
+override Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.ToString() -> string!
+override Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.ToString() -> string!
+override Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.ToString() -> string!
+override Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.ToString() -> string!
+override Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.ToString() -> string!
+override Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.GetHashCode() -> int
+override Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.ToString() -> string!
+static Elsa.Foundation.Identity.Api.Extensions.FoundationIdentityApiServiceCollectionExtensions.AddFoundationIdentityApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Api.FoundationIdentityApi.MapFoundationIdentityApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.operator !=(Elsa.Foundation.Identity.Api.Models.AccessTokenResponse? left, Elsa.Foundation.Identity.Api.Models.AccessTokenResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.AccessTokenResponse.operator ==(Elsa.Foundation.Identity.Api.Models.AccessTokenResponse? left, Elsa.Foundation.Identity.Api.Models.AccessTokenResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.operator !=(Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse.operator ==(Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityBootstrapResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.operator !=(Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse.operator ==(Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityCapabilitiesResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.operator !=(Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse.operator ==(Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityPermissionResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.operator !=(Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse.operator ==(Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityProviderCapabilitiesResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.operator !=(Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse.operator ==(Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse? left, Elsa.Foundation.Identity.Api.Models.IdentityProviderResponse? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.operator !=(Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest? left, Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest? right) -> bool
+static Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest.operator ==(Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest? left, Elsa.Foundation.Identity.Api.Models.RefreshTokenRequest? right) -> bool

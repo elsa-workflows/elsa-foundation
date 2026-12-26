@@ -1,0 +1,132 @@
+#nullable enable
+Elsa.Diagnostics.OpenTelemetry.Api.InvalidTelemetryQueryException
+Elsa.Diagnostics.OpenTelemetry.Api.InvalidTelemetryQueryException.InvalidTelemetryQueryException(string! message) -> void
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryApi
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryEndpointRouteBuilderExtensions
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseFormatter
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseFormatter.Format(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem! item) -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseFormatter.Heartbeat() -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseFormatter.OpenTelemetrySseFormatter(Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer! serializer) -> void
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseStreamWriter
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseStreamWriter.OpenTelemetrySseStreamWriter(Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseFormatter! formatter) -> void
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetrySseStreamWriter.StreamAsync(Microsoft.AspNetCore.Http.HttpResponse! response, System.Collections.Generic.IAsyncEnumerable<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem!>! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer.OpenTelemetryStreamItemSerializer() -> void
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer.Serialize(Elsa.Diagnostics.OpenTelemetry.Core.MetricPoint! point) -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer.Serialize(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary! dropped) -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer.Serialize(Elsa.Diagnostics.OpenTelemetry.Core.OtlpLogRecord! log) -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer.Serialize(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource! resource) -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryStreamItemSerializer.Serialize(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryTrace! trace) -> string!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryTraceFilterBinder
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryTraceFilterBinder.Bind(System.Collections.Generic.IReadOnlyDictionary<string!, Microsoft.Extensions.Primitives.StringValues>! query) -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter!
+Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryTraceFilterBinder.OpenTelemetryTraceFilterBinder() -> void
+Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissionContributor
+Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissionContributor.ContributorType.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissionContributor.OpenTelemetryPermissionContributor() -> void
+Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissionContributor.OwnerId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissions
+Elsa.Diagnostics.OpenTelemetry.CollectorConfigurationProvider
+Elsa.Diagnostics.OpenTelemetry.CollectorConfigurationProvider.CollectorConfigurationProvider(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.CollectorConfigurationProvider.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration!>
+Elsa.Diagnostics.OpenTelemetry.Ingestion.DefaultOtlpRequestAuthenticator
+Elsa.Diagnostics.OpenTelemetry.Ingestion.DefaultOtlpRequestAuthenticator.AuthenticateAsync(Microsoft.AspNetCore.Http.HttpContext! httpContext, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult!>
+Elsa.Diagnostics.OpenTelemetry.Ingestion.DefaultOtlpRequestAuthenticator.DefaultOtlpRequestAuthenticator(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Ingestion.HttpProtobuf.OtlpHttpProtobufParser
+Elsa.Diagnostics.OpenTelemetry.Ingestion.IOtlpRequestAuthenticator
+Elsa.Diagnostics.OpenTelemetry.Ingestion.IOtlpRequestAuthenticator.AuthenticateAsync(Microsoft.AspNetCore.Http.HttpContext! httpContext, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult!>
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryIngestor
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryIngestor.IngestAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext! ingestionContext, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryIngestor.IngestAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryIngestor.OpenTelemetryIngestor(Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryRedactor! redactor, Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore! store, Elsa.Diagnostics.OpenTelemetry.Core.Live.IOpenTelemetryLiveFeed! liveFeed) -> void
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryIngestor.OpenTelemetryIngestor(Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryRedactor! redactor, Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore! store, Elsa.Diagnostics.OpenTelemetry.Core.Live.IOpenTelemetryLiveFeed! liveFeed, System.Collections.Generic.IEnumerable<Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestionContributor!>! contributors) -> void
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryRedactor
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryRedactor.OpenTelemetryRedactor(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OpenTelemetryRedactor.Redact(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch) -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch!
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpHttpIngestionHandler
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpHttpIngestionHandler.HandleAsync(Microsoft.AspNetCore.Http.HttpContext! httpContext, Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal signal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpHttpIngestionHandler.OtlpHttpIngestionHandler(Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.IOpenTelemetryIngestor! ingestor, Elsa.Diagnostics.OpenTelemetry.Ingestion.IOtlpRequestAuthenticator! authenticator, Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpIngestionSecurity
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult.Accepted.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult.Context.get -> Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext!
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal.Logs = 2 -> Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal.Metrics = 1 -> Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal
+Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal.Traces = 0 -> Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpSignal
+Elsa.Diagnostics.OpenTelemetry.Live.InMemoryOpenTelemetryLiveFeed
+Elsa.Diagnostics.OpenTelemetry.Live.InMemoryOpenTelemetryLiveFeed.InMemoryOpenTelemetryLiveFeed(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options, Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry! sourceRegistry) -> void
+Elsa.Diagnostics.OpenTelemetry.Live.InMemoryOpenTelemetryLiveFeed.PublishAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Live.InMemoryOpenTelemetryLiveFeed.SubscribeAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryStreamItem!>!
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.AllowUnauthenticatedLoopback.get -> bool
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.AllowUnauthenticatedLoopback.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ApiKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ApiKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ApiKeyHeaderName.get -> string!
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ApiKeyHeaderName.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.LogRecordCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.LogRecordCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MaxHttpRequestBodySize.get -> long
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MaxHttpRequestBodySize.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MaxQuerySize.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MaxQuerySize.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MetricInstrumentCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MetricInstrumentCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MetricPointCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MetricPointCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.OpenTelemetryFeature() -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ResourceCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ResourceCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.SpanCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.SpanCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.SubscriberChannelCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.SubscriberChannelCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.TraceCapacity.get -> int
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.TraceCapacity.set -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource!>!
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry.MarkSeen(Elsa.Diagnostics.OpenTelemetry.Core.TelemetryResource! resource) -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry.OpenTelemetrySourceRegistry() -> void
+Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry.OpenTelemetrySourceRegistry(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.DefaultOpenTelemetryProvider(Elsa.Diagnostics.OpenTelemetry.Core.Storage.IOpenTelemetryStore! store, Elsa.Diagnostics.OpenTelemetry.Core.ICollectorConfigurationProvider! collectorConfigurationProvider) -> void
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetCollectorConfigurationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.CollectorConfiguration!>
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetLogsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult!>
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetMetricsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult!>
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetResourcesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult!>
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetStorageDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics!>
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetTraceAsync(string! traceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail?>
+Elsa.Diagnostics.OpenTelemetry.Query.DefaultOpenTelemetryProvider.GetTracesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult!>
+Elsa.Diagnostics.OpenTelemetry.ServiceCollectionExtensions
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.GetDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics!>
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.GetTraceAsync(string! traceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail?>
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.InMemoryOpenTelemetryStore(Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options, Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry! sourceRegistry) -> void
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.QueryLogsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult!>
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.QueryMetricsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult!>
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.QueryResourcesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult!>
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.QueryTracesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult!>
+Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore.WriteAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Storage.RingBuffer<T>
+Elsa.Diagnostics.OpenTelemetry.Storage.RingBuffer<T>.Add(T item) -> void
+Elsa.Diagnostics.OpenTelemetry.Storage.RingBuffer<T>.DroppedCount.get -> long
+Elsa.Diagnostics.OpenTelemetry.Storage.RingBuffer<T>.RingBuffer(int capacity) -> void
+Elsa.Diagnostics.OpenTelemetry.Storage.RingBuffer<T>.Snapshot() -> System.Collections.Generic.IReadOnlyCollection<T>!
+const Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissions.OwnerId = "Elsa.Diagnostics.OpenTelemetry" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissions.Policy = "diagnostics/opentelemetry:read" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Authorization.OpenTelemetryPermissions.Read = "diagnostics/opentelemetry:read" -> string!
+static Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryApi.MapOpenTelemetryApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Diagnostics.OpenTelemetry.Api.OpenTelemetryEndpointRouteBuilderExtensions.MapOpenTelemetryOtlpReceiver(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.HttpProtobuf.OtlpHttpProtobufParser.ParseLogs(System.ReadOnlySpan<byte> payload) -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch!
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.HttpProtobuf.OtlpHttpProtobufParser.ParseMetrics(System.ReadOnlySpan<byte> payload) -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch!
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.HttpProtobuf.OtlpHttpProtobufParser.ParseTraces(System.ReadOnlySpan<byte> payload) -> Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch!
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpIngestionSecurity.IsAuthorized(Microsoft.AspNetCore.Http.HttpContext! httpContext, Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions! options) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult.Accept(Elsa.Diagnostics.OpenTelemetry.Core.Ingestion.OpenTelemetryIngestionContext! authenticatedContext) -> Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult!
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult.AcceptedUntrusted.get -> Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult!
+static Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult.Rejected.get -> Elsa.Diagnostics.OpenTelemetry.Ingestion.OtlpRequestAuthenticationResult!
+static Elsa.Diagnostics.OpenTelemetry.ServiceCollectionExtensions.AddOpenTelemetryDiagnosticsServices(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>? configureOptions = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.OpenTelemetry.ServiceCollectionExtensions.AddOpenTelemetryIngestionContributor<TContributor>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+virtual Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

@@ -1,0 +1,16 @@
+#nullable enable
+Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionContributor
+Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionContributor.ExtensionBuilderPermissionContributor() -> void
+Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionContributor.OwnerId.get -> string!
+Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionKeys
+Elsa.ExtensionBuilder.Api.ElsaExtensionBuilderApi
+Elsa.ExtensionBuilder.Api.ExtensionBuilderServiceCollectionExtensions
+const Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionKeys.Manage = "extension-builder:manage" -> string!
+const Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionKeys.OwnerId = "elsa.extension-builder" -> string!
+const Elsa.ExtensionBuilder.Api.Authorization.ExtensionBuilderPermissionKeys.Read = "extension-builder:read" -> string!
+const Elsa.ExtensionBuilder.Api.ExtensionBuilderServiceCollectionExtensions.ConfigurationSection = "Elsa:ExtensionBuilder" -> string!
+const Elsa.ExtensionBuilder.Api.ExtensionBuilderServiceCollectionExtensions.EnabledConfigurationKey = "Elsa:ExtensionBuilder:Enabled" -> string!
+static Elsa.ExtensionBuilder.Api.ElsaExtensionBuilderApi.MapElsaExtensionBuilderApi(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.ExtensionBuilder.Api.ExtensionBuilderServiceCollectionExtensions.AddElsaExtensionBuilder(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.ExtensionBuilder.Api.ExtensionBuilderServiceCollectionExtensions.IsEnabled(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> bool

@@ -1,0 +1,13 @@
+#nullable enable
+Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature
+Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature.DispatchWorkflowDesignFeature() -> void
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.BulkDispatchWorkflowsAuthoredStructure(Elsa.Workflows.Design.Core.Models.ActivityNode? dispatch = null, Elsa.Workflows.Design.Core.Models.ActivityNode? childCompleted = null, Elsa.Workflows.Design.Core.Models.ActivityNode? childFaulted = null) -> void
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.ChildCompleted.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.ChildFaulted.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.DispatchWorkflow.Design.Models.BulkDispatchWorkflowsAuthoredStructure.Dispatch.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.DispatchWorkflow.Design.Services.WorkflowDefinitionOptionsProvider
+Elsa.Activities.DispatchWorkflow.Design.Services.WorkflowDefinitionOptionsProvider.GetOptionsAsync(Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ActivityInputOption!>!>
+Elsa.Activities.DispatchWorkflow.Design.Services.WorkflowDefinitionOptionsProvider.Key.get -> string!
+Elsa.Activities.DispatchWorkflow.Design.Services.WorkflowDefinitionOptionsProvider.WorkflowDefinitionOptionsProvider(Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore! definitionStore, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceStore! sourceReferenceStore, System.TimeProvider! timeProvider) -> void
+virtual Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

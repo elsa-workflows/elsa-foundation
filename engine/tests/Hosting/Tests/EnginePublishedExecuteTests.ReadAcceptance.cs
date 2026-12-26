@@ -146,6 +146,12 @@ public sealed partial class EnginePublishedExecuteTests
             if (phase == "history/event")
                 Assert.Equal(recorded.HistoryEventId,
                     (await ownRead.Content.ReadFromJsonAsync<RuntimeHistoryEventDetailsView>(token))?.Event.HistoryEventId);
+            if (phase == "history/occurrences")
+            {
+                // Nothing was removed from this run, so its playback is whole.
+                var playback = await ownRead.Content.ReadFromJsonAsync<RuntimeHistoryOccurrencePageView>(token);
+                Assert.Equal(("complete", null), (playback?.State, playback?.Reason));
+            }
             if (phase == "history/live")
                 Assert.Equal("application/x-ndjson", ownRead.Content.Headers.ContentType?.MediaType);
 

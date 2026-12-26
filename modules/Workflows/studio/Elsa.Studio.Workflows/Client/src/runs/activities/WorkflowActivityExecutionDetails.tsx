@@ -1,9 +1,8 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { getNotifications } from "../../shared/notifications";
 import { workflowStateEffectLabels } from "../workflowInstanceInspection";
 import { Component, lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Activity as ActivityIcon, ChevronRight, Info } from "lucide-react";
-import { StudioButton, StudioTabPanel, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
+import { CopyableIdentifier, StudioButton, StudioTabPanel, StudioTabs, StudioTimestamp, type StudioTabItem } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionSourceRendererContext } from "@elsa-workflows/studio-sdk";
 import { getActivityExecutionInspection } from "../runtimeApi";
 import type { ActivityCatalogItem, ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot, ActivityExecutionStateSummary } from "../../workflow-model/workflowTypes";
@@ -13,7 +12,6 @@ import { readPortableExpressionDefinition } from "../../activity-properties/acti
 import { isMaskedInput, readSecretReference } from "../../activity-properties/maskedInput";
 import { buildInputInspectionRows, inputRuntimeSnapshot, readDeclaredActivityInputs, type InputInspectionRow, type InputInspectionState } from "./inputInspectionRows";
 import { formatActivityVersion, formatDate, formatDuration, shortTypeName } from "../../shared/workflowFormatting";
-import { CopyValueButton } from "../../executables/executableShared";
 import { WorkflowStatusBadge } from "../../shared/WorkflowStatusBadge";
 import { formatCaptureMode, formatCapturedPayload, runtimeValueContextId, RuntimeValueEvidenceCard, RuntimeValueEvidenceContent, RuntimeValueEvidenceResolutionProvider } from "./RuntimeValueEvidence";
 import "./activityInspection.css";
@@ -41,10 +39,6 @@ type ActivityExecutionInspectionState = {
   inspection: ActivityExecutionInspection | null;
   error: string;
 };
-
-function resolveReportedCount(count: number | null | undefined, legacyIds: readonly unknown[] | null | undefined) {
-  return count !== undefined ? count : Array.isArray(legacyIds) ? legacyIds.length : null;
-}
 
 export function WorkflowActivityExecutionDetails({
   executionNavigation,
@@ -84,7 +78,6 @@ export function WorkflowActivityExecutionDetails({
   const selectedActivityExecutionId = activity?.activityExecutionId ?? null;
   const selectedWorkflowExecutionId = activity?.workflowExecutionId ?? null;
   const selectedContextIdentity = runtimeValueContextId(context);
-  const copyScope = `${selectedContextIdentity}:${selectedWorkflowExecutionId ?? ""}:${selectedActivityExecutionId ?? ""}`;
   const preparedInspection = prepared?.contextIdentity === selectedContextIdentity && prepared?.inspection?.workflowExecutionId === selectedWorkflowExecutionId
     && prepared.inspection.activityExecutionId === selectedActivityExecutionId ? prepared.inspection : null;
   const [inspectionState, setInspectionState] = useState<ActivityExecutionInspectionState>({
@@ -95,7 +88,6 @@ export function WorkflowActivityExecutionDetails({
     inspection: null,
     error: ""
   });
-  const [copyStatus, setCopyStatus] = useState("");
   const journalRefreshKey = historyRefreshKey ?? JSON.stringify([activity?.status, activity?.completedAt]);
   const historyIdentity = JSON.stringify([selectedContextIdentity, selectedWorkflowExecutionId, selectedActivityExecutionId]);
   const normalizedInitialView = normalizeInitialView(initialView);
@@ -110,7 +102,6 @@ export function WorkflowActivityExecutionDetails({
   const requestedRevision = useRef(refreshKey); requestedRevision.current = refreshKey;
   const refreshInspection = useRef<(() => void) | null>(null);
   useEffect(() => {
-    setCopyStatus("");
     if (!selectedActivityExecutionId || !selectedWorkflowExecutionId) {
       setInspectionState({ activityExecutionId: null, workflowExecutionId: null, contextIdentity: selectedContextIdentity, status: "idle", inspection: null, error: "" });
       return;
@@ -189,9 +180,7 @@ export function WorkflowActivityExecutionDetails({
     evaluations: inputEvaluations,
     authoredSourceAccess: executableNodeFacts?.authoredInputsAccess
   });
-  const outputCount = currentInspectionState.status === "ready"
-    ? (currentInspectionState.inspection?.valueSnapshots ?? []).filter(snapshot => snapshot.subject === "ActivityOutput").length
-    : 0;
+  const outputCount = currentInspectionState.inspection?.valueSnapshots?.filter(snapshot => snapshot.subject === "ActivityOutput").length;
   const incidentDetails = currentInspectionState.inspection?.incidents;
   const recordedIncidents = Array.isArray(incidentDetails) ? incidentDetails : null;
   const activityLabel = resolveActivityLabel(
@@ -203,40 +192,27 @@ export function WorkflowActivityExecutionDetails({
   const overviewVersion = formatActivityVersion(activity.activityTypeVersion);
   // The refreshed record, because the activity can have ended since it was chosen.
   const recorded = currentInspectionState.inspection ?? activity;
-  const startedLabel = formatDate(recorded.startedAt);
-  const completedLabel = formatDate(recorded.completedAt);
-  const durationLabel = formatDuration(recorded.startedAt, recorded.completedAt) || "Unknown";
-  const incidentCount = resolveReportedCount(activity.incidentCount, activity.incidentIds);
+  const outcomeNames = currentInspectionState.inspection?.outcomeNames ?? [];
   const detailTabs: StudioTabItem[] = [
     { id: "overview", label: "Overview" },
-    { id: "inputs", label: "Inputs", count: inputRows.length || undefined },
-    { id: "outputs", label: "Outputs", count: outputCount || undefined },
+    { id: "inputs", label: "Inputs", count: currentInspectionState.status === "loading" ? undefined : inputRows.length },
+    { id: "outputs", label: "Outputs", count: outputCount },
     { id: "events", label: "Events" }
   ];
   const panelFor = (tab: ActivityExecutionDetailView) => ({ baseId: detailTabsId, index: detailTabs.findIndex(item => item.id === tab), hidden: activeDetailTab !== tab });
-  const executionDetailRows = [
-    ...(compact ? [
-      { label: "Status", value: recorded.status, copiedLabel: "activity status" },
-      { label: "Outcome", value: currentInspectionState.inspection ? currentInspectionState.inspection.outcomeNames?.join(", ") || "None recorded" : "Unavailable", copiedLabel: "outcome" },
-      { label: "Started", value: startedLabel, copiedLabel: "start time" },
-      { label: "Elapsed", value: durationLabel, copiedLabel: "duration" },
-      { label: "Incidents", value: incidentCount == null ? "Unavailable" : String(incidentCount), copiedLabel: "incident count" }
-    ] : []),
-    { label: "Activity Execution ID", value: activity.activityExecutionId, copiedLabel: "activity execution ID", code: true },
-    { label: "Authored Activity ID", value: activity.authoredActivityId, copiedLabel: "authored activity ID", code: true },
-    { label: "Activity type", value: `${activity.activityType}@${activity.activityTypeVersion}`, copiedLabel: "activity type", code: true },
-    { label: "Completed", value: completedLabel, copiedLabel: "completion time" }
-  ];
-  const markCopied = (label: string) => { setCopyStatus(""); getNotifications().notify({ level: "success", title: `Copied ${label}.` }); };
-  const markCopyFailed = (label: string) => setCopyStatus(`Could not copy ${label}.`);
+  const facts = <>
+    {outcomeNames.length > 0 ? <><dt>{outcomeNames.length === 1 ? "Outcome" : "Outcomes"}</dt><dd className="wf-activity-outcomes">{outcomeNames.join(", ")}</dd></> : null}
+    <dt>Started</dt>
+    <dd><StudioTimestamp value={recorded.startedAt} format="date-time" fallback="—" /></dd>
+    <dt>Duration</dt>
+    <dd>{formatDuration(recorded.startedAt, recorded.completedAt) || "—"}</dd>
+  </>;
 
   const incidents = currentInspectionState.status === "ready" && (recordedIncidents === null || recordedIncidents.length > 0) ? <section className="wf-instance-section wf-activity-incidents" aria-label="Activity incidents">
-    <header className="wf-runtime-evidence-heading">
-      <h4>{compact ? "Why it failed" : "Incidents"}</h4>
-      {recordedIncidents && !compact ? <span className="wf-runtime-evidence-count" aria-label={`${recordedIncidents.length} incidents`}>{recordedIncidents.length}</span> : null}
-    </header>
+    <h4>Why it failed</h4>
     {recordedIncidents === null ? <p>Incident details are unavailable for this execution.</p> : <ul>{recordedIncidents.map(incident => <li key={incident.incidentId}>
-      {compact ? null : <WorkflowStatusBadge status={incident.status} />}<p>{incident.message}</p><small>{incident.failureType}</small>
+      <p>{incident.message}</p>
+      <small><span>{incident.failureType}</span> · <span>{incident.status}</span></small>
     </li>)}</ul>}
   </section> : null;
 
@@ -244,12 +220,17 @@ export function WorkflowActivityExecutionDetails({
     <summary>
       <ChevronRight size={14} aria-hidden="true" />
       <span>Execution details</span>
-      <small>{executionDetailRows.length} values</small>
     </summary>
-    <dl className="wf-activity-detail-list">
-      {executionDetailRows.map(row => (
-        <ActivityMetadataValue scope={copyScope} key={row.label} {...row} onCopied={markCopied} onCopyFailed={markCopyFailed} />
-      ))}
+    <dl className="wf-instance-meta">
+      {compact ? <><dt>Status</dt><dd>{recorded.status}</dd>{facts}</> : null}
+      <dt>Completed</dt>
+      <dd><StudioTimestamp value={recorded.completedAt} format="date-time" fallback="—" /></dd>
+      <dt>Activity Execution ID</dt>
+      <dd><CopyableIdentifier label="Activity Execution ID" labelPlacement="external" value={activity.activityExecutionId} /></dd>
+      <dt>Authored Activity ID</dt>
+      <dd><CopyableIdentifier label="Authored Activity ID" labelPlacement="external" value={activity.authoredActivityId} /></dd>
+      <dt>Activity type</dt>
+      <dd><CopyableIdentifier label="Activity type" labelPlacement="external" value={`${activity.activityType}@${activity.activityTypeVersion}`} /></dd>
     </dl>
   </details>;
   const recordingHint = compact ? undefined : valueRecordingHint;
@@ -290,40 +271,18 @@ export function WorkflowActivityExecutionDetails({
             <ActivityIcon size={18} />
           </span>
           <div className="wf-activity-overview-title">
-            <span className="wf-activity-overview-eyebrow">Selected activity</span>
-            <div className="wf-activity-copy-line">
+            <div className="wf-activity-overview-name">
               <h4 title={activityLabel}>{activityLabel}</h4>
               {currentInspectionState.status === "ready" ? <ExecutionWarningBadge warnings={currentInspectionState.inspection?.warnings} /> : null}
-              <CopyValueButton
-                scope={copyScope}
-                value={activityLabel}
-                ariaLabel="Copy activity name"
-                copiedLabel="activity name"
-                onCopied={markCopied}
-                onCopyFailed={markCopyFailed}
-              />
             </div>
             {activityDescription
               ? <p className="wf-activity-overview-description">{activityDescription}</p>
               : null}
-            <div className="wf-activity-copy-line wf-activity-overview-type">
-              <span title={activity.activityType}>{activityTypeLabel} <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>
-            </div>
+            <span className="wf-activity-overview-type" title={activity.activityType}>{activityTypeLabel} <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>
           </div>
-          <span className="wf-activity-overview-status">
-            <WorkflowStatusBadge status={activity.status} />
-            <CopyValueButton
-              scope={copyScope}
-              value={activity.status}
-              ariaLabel="Copy activity status"
-              copiedLabel="activity status"
-              onCopied={markCopied}
-              onCopyFailed={markCopyFailed}
-            />
-          </span>
+          <span className="wf-activity-overview-status"><WorkflowStatusBadge status={activity.status} /></span>
         </div>
       </section>}
-      {copyStatus ? <p className="wf-copy-status" role="status" aria-live="polite">{copyStatus}</p> : null}
       {executionNavigation}
       {childExecutions}
       <RuntimeValueEvidenceResolutionProvider scope={resolutionScope}>
@@ -358,14 +317,13 @@ export function WorkflowActivityExecutionDetails({
             compact
           />
           <StudioTabPanel {...panelFor("overview")} className="wf-activity-inspection-tab-panel">
-            <dl className="wf-activity-summary-grid">
-              <ActivityMetadataValue scope={copyScope} label="Started" value={startedLabel} copiedLabel="start time" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-              <ActivityMetadataValue scope={copyScope} label="Duration" value={durationLabel} copiedLabel="duration" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-              <ActivityMetadataValue scope={copyScope} label="Incidents" value={incidentCount == null ? "Unavailable" : String(incidentCount)} copiedLabel="incident count" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-            </dl>
             {incidents}
-            <WorkflowActivityOutcomeEvidence state={currentInspectionState} />
-            <section className="wf-instance-section">{executionDetails}</section>
+            {currentInspectionState.status === "failed" ? <div className="wf-instance-section" role="status">
+              <p>Couldn't load this activity's details.</p>
+              {currentInspectionState.error ? <p className="wf-instance-note">{currentInspectionState.error}</p> : null}
+            </div> : null}
+            <dl className="wf-instance-meta" aria-busy={currentInspectionState.status === "loading"}>{facts}</dl>
+            {executionDetails}
           </StudioTabPanel>
           <StudioTabPanel {...panelFor("inputs")} className="wf-activity-inspection-tab-panel">
             {activeDetailTab !== "events" ? inputs : null}
@@ -379,70 +337,6 @@ export function WorkflowActivityExecutionDetails({
         </>}
       </RuntimeValueEvidenceResolutionProvider>
     </>
-  );
-}
-
-function WorkflowActivityOutcomeEvidence({ state }: { state: ActivityExecutionInspectionState }) {
-
-  if (state.status === "idle") return null;
-  const outcomeNames = state.status === "ready" ? state.inspection?.outcomeNames ?? [] : [];
-  const presentation = state.status === "ready"
-    ? outcomeNames.length > 0 ? "recorded" : "empty"
-    : state.status === "loading" ? "loading" : "unavailable";
-
-  return (
-    <section className="wf-instance-section wf-activity-outcomes" data-state={presentation}>
-      <h4 className="wf-activity-outcomes-heading">Outcomes</h4>
-      {state.status === "loading" ? <p className="wf-activity-outcome-status">Loading runtime outcomes...</p>
-        : state.status === "failed" ? <>
-          <p className="wf-activity-outcome-status">Runtime outcomes are unavailable.</p>
-          {state.error ? <p className="wf-instance-note wf-activity-outcome-error">{state.error}</p> : null}
-        </>
-          : outcomeNames.length === 0 ? <p className="wf-activity-outcome-status">No runtime outcomes were recorded for this execution.</p>
-            : <div className="wf-activity-outcome-list" role="list">
-              {outcomeNames.map((outcomeName, index) => (
-                <span className="wf-activity-outcome-chip" role="listitem" key={`${outcomeName}:${index}`}>{outcomeName}</span>
-              ))}
-            </div>}
-    </section>
-  );
-}
-
-function ActivityMetadataValue({
-  scope,
-  label,
-  value,
-  copiedLabel,
-  code = false,
-  onCopied,
-  onCopyFailed
-}: {
-  scope?: object | string;
-  label: string;
-  value: string;
-  copiedLabel: string;
-  code?: boolean;
-  onCopied(label: string): void;
-  onCopyFailed(label: string): void;
-}) {
-
-  const content = code ? <code title={value}>{value}</code> : <span title={value}>{value}</span>;
-
-  return (
-    <div className="wf-activity-meta-item">
-      <dt>{label}</dt>
-      <dd>
-        <span className="wf-activity-meta-value">{content}</span>
-        <CopyValueButton
-          scope={scope}
-          value={value}
-          ariaLabel={`Copy ${copiedLabel}`}
-          copiedLabel={copiedLabel}
-          onCopied={onCopied}
-          onCopyFailed={onCopyFailed}
-        />
-      </dd>
-    </div>
   );
 }
 

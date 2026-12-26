@@ -224,21 +224,25 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 
 **Built.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
 in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
-every step of running work waits behind it: 530 expression starts a second against a host that finishes 335 made a quiet
-run's first step wait 11 to 66 seconds (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
+every step of running work waits behind it: 505 expression starts a second against a host that finishes 312 made a quiet
+run's first request leave after 38 seconds in the middle and up to 71 (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
 bounds that wait.
 
 **The measure.** A host counts the stored starts that wait for its owners: one more for each start it commits into a
 partition that one of its owners holds, fewer for those an owner begins, and the store's own count at each node
-heartbeat, which also knows what other hosts accepted. It measures its pace: the stored starts its owners begin per
-second of their own pass time. A pass counts only when starts waited for its owner, because without them the number
+heartbeat, which also knows what other hosts accepted. An owner tells of a start when the commit that began it lands,
+so the store's next count, which no longer holds that start, is not lowered by it again (the estimate below names the one
+moment when it still is). A start that was tried before
+counts on neither side: the store's count leaves it out, and so does the owner. The host measures its pace: the stored starts its owners begin per
+second of their own pass time. What an owner tells counts only while starts wait for it, because without them the number
 shows how fast starts came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
 5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never put the brake on; once it is on, only the lower level takes it off. The age of the oldest
 waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
 
-An owner tells the brake of its work when a pass ends, and a pass can take many seconds on a host whose callers leave
-its owners little processor time. A start waits at least until that pass ends. So the host is also behind once an owner
-that starts wait for has not ended a pass for 5 seconds, counted from when the first of those starts began to wait.
+An owner tells the brake of its work when a commit that began starts lands and when a pass ends. On a host whose
+callers leave its owners little processor time, or whose store is slow to answer, that can take many seconds. So the
+host is also behind once an owner that starts wait for has told nothing for 5 seconds, counted from when the first of
+those starts began to wait.
 This is the only rule that holds before a host has a pace.
 
 **What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
@@ -270,29 +274,36 @@ log lines say that this host's brake is on; the counter also counts the starts t
 of another host that is behind.
 
 **Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood
-after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
-and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
-Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to 5 seconds.
-A host judges itself when something happens: a start that it stores, a pass that ends, a heartbeat.
+after a process starts therefore gets in until an owner has told of a second of such work, or for 5 seconds when it
+tells nothing in that time, and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
+Under lasting overload the queue settles between the levels, so every message of running work waits behind it as well,
+and a step that takes several messages waits several times (the two quiet runs under Measured show both).
+A host judges itself when something happens: a start that it stores, a commit that began starts, a pass that ends, a
+heartbeat.
 
-The measure is an estimate. The pace is starts begun per second of a whole pass, so a pass that mostly runs steps of
+The measure is an estimate. The pace is starts begun per second of everything a pass does, so a pass that mostly runs steps of
 other workflows lowers it, and the brake then comes on earlier and goes off later than the host's real pace for starts
 would ask. Between
 two heartbeats the host keeps its own tally, which misses what it did not store itself: a child workflow's start and a
 start that another host accepted are subtracted when they begin but only added at the next count. The store's count at
-each heartbeat replaces the tally.
+each heartbeat replaces the tally. A count that the store takes after a commit and before the owner has told of it is
+lowered by that commit's starts once more, until the next count. A commit that lands outside a pass, when an owner
+hands partitions over, tells of its starts without the time of that commit.
 
 Two doors are not covered. Requests to standalone HTTP triggers are not held back, because the runtime accepts them
 before the engine sees them. And the route that starts a published workflow reads its executable and applies the start
 policy before it reaches the engine, so a refused start costs those reads there. A brake at the runtime's doors is not
 built.
 
-**Measured** with the same flood (26 December 2026, two rounds on each build): at most 2,750 messages wait instead of
-26,900, the host finishes 262 to 302 runs a second while it refuses the rest (310 to 314 before), and the quiet run's
-first step waits 5 to 6 seconds in the middle and at most 13, instead of 38 and at most 71. A simple workflow on a host
+**Measured** with the same flood (26 December 2026, six runs with the brake and two without): at most 2,900 messages
+wait instead of 26,900, the host finishes 262 to 309 runs a second while it refuses the rest (310 to 314 before), and the
+quiet run's first request leaves after 5 to 6 seconds in the middle and at most 13, instead of 38 and at most 71. The
+request is a background job that the run's first turn queues, so it waits behind the queue more than once; a quiet run
+that is one start and nothing else finishes in 2 to 3 seconds in the middle and at most 7. A simple workflow on a host
 that keeps up costs the same as before. On a host that just started (`server-tenant-start-load limited 30000`: 32 callers
-in the host's own process offer 30,000 starts as fast as they can) the host takes 9,229 starts and refuses the rest,
-where it took 26,991 before, and the quiet tenant's slowest start takes 52 seconds instead of 157.
+in the host's own process offer 30,000 starts as fast as they can) the host takes 5,300 to 9,200 starts in nine runs and
+refuses the rest, where it took 26,991 before, and the quiet tenant's slowest start takes 26 to 52 seconds instead of
+157.
 
 ## Fair scheduling within a pass
 

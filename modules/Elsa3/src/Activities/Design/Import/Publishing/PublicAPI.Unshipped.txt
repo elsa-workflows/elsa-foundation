@@ -1,0 +1,4 @@
+#nullable enable
+Elsa3.Activities.Design.Import.Publishing.Elsa3ImportActivitiesPublishingFeature
+Elsa3.Activities.Design.Import.Publishing.Elsa3ImportActivitiesPublishingFeature.Elsa3ImportActivitiesPublishingFeature() -> void
+virtual Elsa3.Activities.Design.Import.Publishing.Elsa3ImportActivitiesPublishingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

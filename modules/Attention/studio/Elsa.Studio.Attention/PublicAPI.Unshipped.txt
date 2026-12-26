@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Attention.AttentionStudioFeature
+Elsa.Studio.Attention.AttentionStudioFeature.AttentionStudioFeature() -> void
+Elsa.Studio.Attention.AttentionStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

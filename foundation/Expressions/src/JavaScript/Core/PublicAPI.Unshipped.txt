@@ -1,23 +1,14 @@
 #nullable enable
-Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptEvaluator
-Elsa.Expressions.JavaScript.Core.Contracts.IPortableJavaScriptEvaluator
-Elsa.Expressions.JavaScript.Core.Contracts.IPortableJavaScriptEvaluator.EvaluateAsync(Elsa.Expressions.Core.Models.ExpressionEvaluationRequest! request) -> System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement>
-Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest
-Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.Arguments.get -> System.Text.Json.JsonElement
-Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.CancellationToken.get -> System.Threading.CancellationToken
-Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.JavaScriptScriptEvaluationRequest(string! source, System.Text.Json.JsonElement arguments, System.Threading.CancellationToken cancellationToken) -> void
-Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.Source.get -> string!
-Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException
-Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException.Column.get -> int?
-Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException.JavaScriptEvaluationException(string! message, int? line, int? column, System.Exception! innerException) -> void
-Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException.Line.get -> int?
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptDotNetUsageAnalyzer
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptDotNetUsageAnalyzer.Analyze(string! source, bool scriptBody = false, Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetUsageContext? context = null) -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetUsage!>?
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptPrecisionPolicy
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptPrecisionPolicy.Decide(Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptPrecisionContext! context) -> Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptPrecisionDecision!
+Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptEvaluator
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptEvaluator.EvaluateAsync(Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest! request) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationResult!>
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer
 Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer.Analyze(string! script) -> Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptOutcomeAnalysis?
+Elsa.Expressions.JavaScript.Core.Contracts.IPortableJavaScriptEvaluator
+Elsa.Expressions.JavaScript.Core.Contracts.IPortableJavaScriptEvaluator.EvaluateAsync(Elsa.Expressions.Core.Models.ExpressionEvaluationRequest! request) -> System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement>
 Elsa.Expressions.JavaScript.Core.Contracts.IScriptVariableSession
 Elsa.Expressions.JavaScript.Core.Contracts.IScriptVariableSession.HasReadProtectedValue.get -> bool
 Elsa.Expressions.JavaScript.Core.Contracts.IScriptVariableSession.IsReadOnly(string! name) -> bool
@@ -124,6 +115,11 @@ Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptPrecisionDiagnostic.Stored.
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptPrecisionDiagnostic.Written.get -> string!
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptPrecisionDiagnostic.Written.init -> void
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptBuiltIns
+Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest
+Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.Arguments.get -> System.Text.Json.JsonElement
+Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.CancellationToken.get -> System.Threading.CancellationToken
+Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.JavaScriptScriptEvaluationRequest(string! source, System.Text.Json.JsonElement arguments, System.Threading.CancellationToken cancellationToken) -> void
+Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.Source.get -> string!
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.UndefinedAsNull.get -> bool
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.UndefinedAsNull.init -> void
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptEvaluationRequest.Variables.get -> Elsa.Expressions.JavaScript.Core.Contracts.IScriptVariableSession?
@@ -154,6 +150,10 @@ Elsa.Expressions.JavaScript.Core.Exceptions.InputExpressionWriteException.InputE
 Elsa.Expressions.JavaScript.Core.Exceptions.InputExpressionWriteException.Path.get -> string!
 Elsa.Expressions.JavaScript.Core.Exceptions.InputExpressionWriteException.ValueFreeMessage.get -> string!
 Elsa.Expressions.JavaScript.Core.Exceptions.InputExpressionWriteException.Variable.get -> string!
+Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException
+Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException.Column.get -> int?
+Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException.JavaScriptEvaluationException(string! message, int? line, int? column, System.Exception! innerException) -> void
+Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptEvaluationException.Line.get -> int?
 Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptPrecisionException
 Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptPrecisionException.Code.get -> string!
 Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptPrecisionException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptPrecisionDiagnostic!>!

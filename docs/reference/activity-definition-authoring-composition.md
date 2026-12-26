@@ -4,7 +4,7 @@ Activity Definition authoring and reusable Activity Graph execution are separate
 Compose only the features needed by the host. The canonical provider identities, schemas, constraints,
 and registered contributor implementations are documented in the
 [Activity Graph Design extension catalog](../../modules/Activities/src/Graph/Design/EXTENSION_POINTS.md)
-and [specification 220](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/spec.md).
+and [specification 221](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/spec.md).
 
 | Host role | Feature assembly in the catalog | Enabled shell feature |
 |---|---|---|

@@ -1,0 +1,56 @@
+#nullable enable
+Elsa.Foundation.Identity.OpenIddict.Extensions.OpenIddictBehaviorServiceCollectionExtensions
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule.Capabilities.get -> Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities!
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule.DescribeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.AuthenticationProviderDescriptor!>
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule.DisplayName.get -> string!
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule.Kind.get -> string!
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule.OpenIddictAuthenticationProviderModule(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions!>! options) -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictAuthenticationProviderModule.ProviderId.get -> string!
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityDefaults
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.get -> System.TimeSpan (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AutoMigrate.get -> bool (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AutoMigrate.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ConnectionString.get -> string? (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ConnectionString.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.DisplayName.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.DisplayName.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.Enabled.get -> bool (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.Enabled.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.EncryptionKey.get -> string? (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.EncryptionKey.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ExternalBearerScheme.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ExternalBearerScheme.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.InteractiveCookieName.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.InteractiveCookieName.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.InteractiveScheme.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.InteractiveScheme.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.IsDefault.get -> bool (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.IsDefault.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.IsDevelopmentOrDemo.get -> bool (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.IsDevelopmentOrDemo.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.Issuer.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.Issuer.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.OpenIddictIdentityOptions() -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ProviderId.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ProviderId.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.RefreshTokenLifetime.get -> System.TimeSpan (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.RefreshTokenLifetime.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.SigningKey.get -> string? (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.SigningKey.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.TenantId.get -> string? (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.TenantId.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
+Elsa.Foundation.Identity.OpenIddict.OpenIddictSchemeSelector
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService.IssueAsync(Elsa.Foundation.Identity.Core.Authentication.TokenIssueRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.TokenIssueResult!>
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService.OpenIddictTokenService(OpenIddict.Abstractions.IOpenIddictTokenManager! tokenManager, OpenIddict.Validation.OpenIddictValidationService! validationService, Microsoft.Extensions.Options.IOptionsMonitor<OpenIddict.Server.OpenIddictServerOptions!>! serverOptions, Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions!>! options, Elsa.Foundation.Identity.Core.Authentication.IUserTokenEligibility! userEligibility, Elsa.Foundation.Identity.Core.Authentication.IAuthenticationSessionStore? sessions = null, Elsa.Foundation.Identity.Core.Authentication.ICanonicalUserSignInService? canonical = null) -> void
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService.RefreshAsync(Elsa.Foundation.Identity.Core.Authentication.TokenRefreshRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.TokenRefreshResult!>
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService.RevokeAsync(Elsa.Foundation.Identity.Core.Authentication.TokenRevocationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService.RevokeSubjectAsync(Elsa.Foundation.Identity.Core.Authentication.TokenSubject! subject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.OpenIddict.OpenIddictTokenService.ValidateAsync(Elsa.Foundation.Identity.Core.Authentication.TokenValidationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.TokenValidationResult!>
+const Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityDefaults.FirstPartyGrantType = "urn:elsa:identity:first-party" -> string!
+const Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityDefaults.SelectorScheme = "Elsa.Identity.Selector" -> string!
+static Elsa.Foundation.Identity.OpenIddict.Extensions.OpenIddictBehaviorServiceCollectionExtensions.AddFoundationIdentityOpenIddictBehavior(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.OpenIddict.OpenIddictSchemeSelector.SelectScheme(Microsoft.AspNetCore.Http.HttpContext! context) -> string!

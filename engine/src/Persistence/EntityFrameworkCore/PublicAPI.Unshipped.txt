@@ -1,0 +1,198 @@
+#nullable enable
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.AddAsync(Elsa.Workflows.Engine.Durable.Message! message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.AddEventAsync(Elsa.Workflows.Engine.Durable.EventDelivery! delivery, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.EventAcceptance!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.CommitAsync(Elsa.Workflows.Engine.Durable.CommitBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Committed!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.CreationIdentityAvailable.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.DefiniteBeatsFence.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.DefiniteBeatsFence.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.EfStore(System.Func<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb!>! create, bool fenceInBatch = true) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FenceIgnoresCount.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FenceIgnoresCount.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FenceInBatch.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRow!>!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FoundationClock.get -> System.Func<long>?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ClusterView!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.KeyViolationsAsFence.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.InstanceRow!>!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.LockNodeRead.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.LockNodeRead.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.NodeHeartbeatAsync(string! node, System.TimeSpan lease, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.NodeBeat!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.NodeReadInUpdate.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.NodeReadInUpdate.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.OwnedSetsAvailable.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PartitionCountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int?>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PhysicalRetirementAvailable.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PollAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Polled!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PollAsync(int partition, long epoch, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Polled!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PublishAsync(Elsa.Workflows.Engine.Durable.EventRow! event, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PublishedMatchesAsync(Elsa.Workflows.Engine.Durable.EventRow! published, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.ReadJournalAsync(int partition, long after, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.JournalRow!>!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.ReleaseAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.ReleaseAsync(int partition, long epoch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RepeatableReadTake.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RepeatableReadTake.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.SubscribeAsync(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.SweepAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.OwnedLease!>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.Unfenced.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.Unfenced.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.UnorderedFenceLocks.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.UnorderedFenceLocks.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Instances.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity!>!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Journal.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity!>!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Messages.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity!>!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Nodes.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity!>!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Partitions.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity!>!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Subscriptions.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity!>!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.<Clone>$() -> Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Deconstruct(out int Id, out long Epoch, out long Position, out long NewPosition) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Epoch.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Epoch.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Equals(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow? other) -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.FenceRow(int Id, long Epoch, long Position, long NewPosition) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Id.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Id.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.NewPosition.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.NewPosition.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Position.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Position.init -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Children.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Children.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.CustomHandles.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.CustomHandles.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Definition.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Definition.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Fault.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Fault.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.History.get -> Elsa.Workflows.Engine.Durable.History
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.History.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Id.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Id.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.InstanceEntity() -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Jobs.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Jobs.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Model.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Model.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.NextJobGeneration.get -> long?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.NextJobGeneration.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Parent.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Parent.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Partition.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Partition.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Retired.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Retired.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Revision.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Revision.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.State.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.State.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.StateVersion.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.StateVersion.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Status.get -> Elsa.Workflows.Engine.Durable.InstanceStatus
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Status.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Suspended.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity.Suspended.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Actor.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Actor.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Entries.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Entries.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.JournalEntity() -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Partition.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Partition.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Position.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Position.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Revision.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity.Revision.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Attempts.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Attempts.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Done.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Done.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Due.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Due.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.EventMatch.get -> byte[]?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.EventMatch.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Id.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Id.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.InboxScope.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.InboxScope.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.JobGeneration.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.JobGeneration.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.KeepUntil.get -> long?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.KeepUntil.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Kind.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Kind.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.MessageEntity() -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Partition.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Partition.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Payload.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Payload.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.ReplyTo.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.ReplyTo.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Seen.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Seen.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Sender.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Sender.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Seq.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Seq.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Start.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Start.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Target.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Target.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Trial.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.MessageEntity.Trial.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.Id.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.Id.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.LeaseUntil.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.LeaseUntil.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.NodeEntity() -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.ReadableJournalCodec.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.ReadableJournalCodec.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.ReadableMessageProtocol.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.ReadableMessageProtocol.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.ReadableStoreSchema.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.ReadableStoreSchema.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.SeenAt.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.NodeEntity.SeenAt.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Died.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Died.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Epoch.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Epoch.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Id.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Id.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Owner.get -> string?
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Owner.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.PartitionEntity() -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Position.get -> long
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Position.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.Listen(System.Action<Elsa.Workflows.Engine.Partitions.InstanceRef>! woken) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.PostgresWakeSignal(string! connectionString, int partitions, System.Action<System.Exception!>? onError = null) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.RunAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.Send(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Actor.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Actor.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Key.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Key.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Partition.get -> int
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Partition.set -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.SubscriptionEntity() -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Wait.get -> string!
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Wait.set -> void
+override Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.GetHashCode() -> int
+override Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.ToString() -> string!
+static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.operator !=(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow? left, Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow? right) -> bool
+static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow.operator ==(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow? left, Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.FenceRow? right) -> bool

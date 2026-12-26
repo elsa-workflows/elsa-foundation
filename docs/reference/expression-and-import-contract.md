@@ -38,9 +38,8 @@ or `getVariable` used as a value, or a host function registered as reading varia
 marker** `VariableReadFallback(candidates)`: the conservative read report, every variable visible at that point,
 nearest scope first, each name once. The runtime then makes the candidates readable before evaluation and passes
 an `IExpressionVariableReader` with the request. Each read it serves is resolved nearest scope first, checked for
-protection, and recorded on the host side: a present read joins the step's input read set and input snapshot
-(`ComputedVariableReads`), a name that matches nothing reads `undefined` (nil in Liquid) and is recorded absent
-with warning `VF-READ-001`, and a withheld or transient match faults the step even if the script catches the
+protection, and recorded on the host side: a present read joins the step's read set, a name that matches nothing
+reads `undefined` (nil in Liquid) with warning `VF-READ-001`, and a withheld or transient match faults the step even if the script catches the
 error. An expression without the marker gets no reader and loads only the variables it names. A marker with an empty
 candidate list means publish could not resolve the expression's scopes (an occurrence input inside a reusable
 activity's body, compiled at placement): every read it makes, literal or computed, then goes through the recorded
@@ -154,9 +153,8 @@ It permits:
   random sequence;
 - functions implemented in .NET that are registered for this profile and exchange only JSON values with
   the expression. A call is never refused or skipped because of what it does, and the workflow designer
-  owns the idempotency of external effects (D-6). No function profile is required. A function is effect-free
-  unless its host declares it effectful at registration; only a declared call gets the commit boundary
-  (ADR 0045 §5, D-6).
+  owns the idempotency of external effects (D-6). No function profile is required. Declaring a function effectful, which would give the call a commit
+  boundary (ADR 0045 §5, D-6), is not available yet (#4831).
 
 It forbids:
 
@@ -185,9 +183,8 @@ It forbids:
 (decision D-7, accepted; implemented by spec 1222) lets `variables.X`, `variables['X']` and `getVariable('X')`
 read through publish-resolved declarations, pinned at publish. A computed name (`variables[x]`,
 `getVariable(expr)`) or a read inside an opaque host function falls back to a run-time lookup: it is
-reported conservatively at publish, and its actual reads are recorded, protection-checked and part of
-the step's input snapshot. A computed name that resolves to nothing reads `undefined` with a warning,
-and the read is marked absent (ADR 0089 amendment, R3).
+reported conservatively at publish, and its actual reads are protection-checked and join the
+step's read set. A computed name that resolves to nothing reads `undefined` with a warning (ADR 0089 amendment, R3).
 
 A result of `undefined` is an error unless the workflow selects the undefined-as-null policy (ADR 0045 §2
 amendment, D-11). Under that policy, an `undefined` result and every `undefined`-valued object property
@@ -198,8 +195,8 @@ The evaluator builds its processor/filter set from that allowlist. A global exte
 cannot silently join a capability profile.
 
 Stateful scripts, configuration-dependent scripts, or scripts with workflow-visible side effects are
-activities. They receive plain inputs, return a typed result, and use a separate graph-visible `Set`
-intrinsic when a variable must change.
+activities. They receive plain inputs, return a typed result, and change a variable through a `Set`
+intrinsic or, in Run JavaScript, by writing it directly ([variable lifecycle](../runtime-variable-lifecycle.md)).
 
 ## 4. Evaluation ordering and failures
 
@@ -290,10 +287,11 @@ Rewriting MUST use a JavaScript parser or Liquid syntax tree appropriate to the 
 regex-only semantic rewriting is forbidden. Property names, string literals, comments, and escaping
 must remain correct.
 
-The importer MUST fail rather than guess when source uses computed output or input names, dynamic
+The importer MUST fail rather than guess. In input expressions that covers computed output or input names, dynamic
 property discovery, variable assignment, setter host calls, ambient configuration/time/randomness,
 unknown host functions, multiple possible producers, or a producer outside the visible structural
-frame. A custom expression language requires an explicit importer lowering provider or fails as
+frame. Run JavaScript bodies are converted more widely; see the
+[mapping rules](../../modules/Elsa3/src/Mapping/README.md). A custom expression language requires an explicit importer lowering provider or fails as
 unsupported.
 
 ## 7. Import diagnostics

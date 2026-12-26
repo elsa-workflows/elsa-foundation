@@ -1,0 +1,6 @@
+#nullable enable
+Elsa.Connections.Workflows.ConnectionsWorkflowsServiceCollectionExtensions
+Elsa.Connections.Workflows.HttpConnectionsFeature
+Elsa.Connections.Workflows.HttpConnectionsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Connections.Workflows.HttpConnectionsFeature.HttpConnectionsFeature() -> void
+static Elsa.Connections.Workflows.ConnectionsWorkflowsServiceCollectionExtensions.AddConnectionsWorkflows(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

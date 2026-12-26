@@ -429,9 +429,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       runCases.push({ memo, request: admitted.request().postDataJSON(), started, completed: await completed(started.workflowExecutionId) });
     }
     proof.publishedRunCases = runCases;
-    const admittedNull = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", {
-      sourceReferenceId: published.sourceReferenceId, inputs: { topic: null, count: null, flag: null }
-    });
+    const admittedNull = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${backend}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId, inputs: { topic: null, count: null, flag: null } });
     proof.valueTypeNullAdmission = await completed(admittedNull.workflowExecutionId);
     proof.clientRefusalRequests = { activityBefore: beforeActivity, workflowBefore: beforeWorkflow };
 

@@ -1,0 +1,1619 @@
+#nullable enable
+Elsa.Workflows.Engine.Model.ActivityBase
+Elsa.Workflows.Engine.Model.ActivityBase.ActivityBase() -> void
+Elsa.Workflows.Engine.Model.ActivityContext
+Elsa.Workflows.Engine.Model.ActivityContext.Attempt.get -> int
+Elsa.Workflows.Engine.Model.ActivityContext.CancellationToken.get -> System.Threading.CancellationToken
+Elsa.Workflows.Engine.Model.ActivityContext.DefaultOnNull.get -> bool
+Elsa.Workflows.Engine.Model.ActivityContext.EffectKey.get -> string!
+Elsa.Workflows.Engine.Model.ActivityContext.FrameId.get -> string!
+Elsa.Workflows.Engine.Model.ActivityContext.Instance.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Model.ActivityContext.IterationPath.get -> string!
+Elsa.Workflows.Engine.Model.ActivityContext.NodeId.get -> string!
+Elsa.Workflows.Engine.Model.ActivityContext.StepState.get -> Elsa.Workflows.Engine.Model.INativeStepState?
+Elsa.Workflows.Engine.Model.ActivityContext.UndefinedAsNull.get -> bool
+Elsa.Workflows.Engine.Model.ActivityContext.Warn(Elsa.Workflows.Engine.Model.NativeWarning! warning) -> void
+Elsa.Workflows.Engine.Model.ActivityFault
+Elsa.Workflows.Engine.Model.ActivityFault.<Clone>$() -> Elsa.Workflows.Engine.Model.ActivityFault!
+Elsa.Workflows.Engine.Model.ActivityFault.ActivityFault(string! Code, string! Message) -> void
+Elsa.Workflows.Engine.Model.ActivityFault.Category.get -> string?
+Elsa.Workflows.Engine.Model.ActivityFault.Category.init -> void
+Elsa.Workflows.Engine.Model.ActivityFault.Code.get -> string!
+Elsa.Workflows.Engine.Model.ActivityFault.Code.init -> void
+Elsa.Workflows.Engine.Model.ActivityFault.Deconstruct(out string! Code, out string! Message) -> void
+Elsa.Workflows.Engine.Model.ActivityFault.Equals(Elsa.Workflows.Engine.Model.ActivityFault? other) -> bool
+Elsa.Workflows.Engine.Model.ActivityFault.FaultType.get -> string?
+Elsa.Workflows.Engine.Model.ActivityFault.FaultType.init -> void
+Elsa.Workflows.Engine.Model.ActivityFault.Message.get -> string!
+Elsa.Workflows.Engine.Model.ActivityFault.Message.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs
+Elsa.Workflows.Engine.Model.BackgroundArgs.<Clone>$() -> Elsa.Workflows.Engine.Model.BackgroundArgs!
+Elsa.Workflows.Engine.Model.BackgroundArgs.Attempt.get -> int
+Elsa.Workflows.Engine.Model.BackgroundArgs.Attempt.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.BackgroundArgs(string! Workflow, string! Node, string! Frame, System.Text.Json.Nodes.JsonObject! Inputs, string? IterationPath = null, string? EffectKey = null) -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.Deconstruct(out string! Workflow, out string! Node, out string! Frame, out System.Text.Json.Nodes.JsonObject! Inputs, out string? IterationPath, out string? EffectKey) -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.EffectKey.get -> string?
+Elsa.Workflows.Engine.Model.BackgroundArgs.EffectKey.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.Equals(Elsa.Workflows.Engine.Model.BackgroundArgs? other) -> bool
+Elsa.Workflows.Engine.Model.BackgroundArgs.ExecutableSelection.get -> string?
+Elsa.Workflows.Engine.Model.BackgroundArgs.ExecutableSelection.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.Frame.get -> string!
+Elsa.Workflows.Engine.Model.BackgroundArgs.Frame.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.Inputs.get -> System.Text.Json.Nodes.JsonObject!
+Elsa.Workflows.Engine.Model.BackgroundArgs.Inputs.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.IterationPath.get -> string?
+Elsa.Workflows.Engine.Model.BackgroundArgs.IterationPath.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.Node.get -> string!
+Elsa.Workflows.Engine.Model.BackgroundArgs.Node.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.TimeLimit.get -> long?
+Elsa.Workflows.Engine.Model.BackgroundArgs.TimeLimit.init -> void
+Elsa.Workflows.Engine.Model.BackgroundArgs.Workflow.get -> string!
+Elsa.Workflows.Engine.Model.BackgroundArgs.Workflow.init -> void
+Elsa.Workflows.Engine.Model.BackgroundResult
+Elsa.Workflows.Engine.Model.BackgroundResult.<Clone>$() -> Elsa.Workflows.Engine.Model.BackgroundResult!
+Elsa.Workflows.Engine.Model.BackgroundResult.BackgroundResult(Elsa.Workflows.Engine.Model.TransitionKind Kind, System.Text.Json.Nodes.JsonNode? Result, string! Outcome, Elsa.Workflows.Engine.Model.ActivityFault? Fault, System.Collections.Generic.IReadOnlyList<string!>? Outcomes = null) -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.Deconstruct(out Elsa.Workflows.Engine.Model.TransitionKind Kind, out System.Text.Json.Nodes.JsonNode? Result, out string! Outcome, out Elsa.Workflows.Engine.Model.ActivityFault? Fault, out System.Collections.Generic.IReadOnlyList<string!>? Outcomes) -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.Equals(Elsa.Workflows.Engine.Model.BackgroundResult? other) -> bool
+Elsa.Workflows.Engine.Model.BackgroundResult.Fault.get -> Elsa.Workflows.Engine.Model.ActivityFault?
+Elsa.Workflows.Engine.Model.BackgroundResult.Fault.init -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.Kind.get -> Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.BackgroundResult.Kind.init -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.Outcome.get -> string!
+Elsa.Workflows.Engine.Model.BackgroundResult.Outcome.init -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Engine.Model.BackgroundResult.Outcomes.init -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.Result.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.BackgroundResult.Result.init -> void
+Elsa.Workflows.Engine.Model.BackgroundResult.StartedAt.get -> long?
+Elsa.Workflows.Engine.Model.BackgroundResult.StartedAt.init -> void
+Elsa.Workflows.Engine.Model.Binding
+Elsa.Workflows.Engine.Model.Binding.Binding() -> void
+Elsa.Workflows.Engine.Model.Binding.Binding(Elsa.Workflows.Engine.Model.Binding! original) -> void
+Elsa.Workflows.Engine.Model.ChildCompleted
+Elsa.Workflows.Engine.Model.ChildCompleted.<Clone>$() -> Elsa.Workflows.Engine.Model.ChildCompleted!
+Elsa.Workflows.Engine.Model.ChildCompleted.ChildCompleted(string! Frame, string! Node, string! Outcome, System.Text.Json.Nodes.JsonNode? Result, string? Tag, System.Collections.Generic.IReadOnlyList<string!>? Outcomes = null) -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Deconstruct(out string! Frame, out string! Node, out string! Outcome, out System.Text.Json.Nodes.JsonNode? Result, out string? Tag, out System.Collections.Generic.IReadOnlyList<string!>? Outcomes) -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Equals(Elsa.Workflows.Engine.Model.ChildCompleted? other) -> bool
+Elsa.Workflows.Engine.Model.ChildCompleted.Faulted.get -> bool
+Elsa.Workflows.Engine.Model.ChildCompleted.Faulted.init -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Frame.get -> string!
+Elsa.Workflows.Engine.Model.ChildCompleted.Frame.init -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Node.get -> string!
+Elsa.Workflows.Engine.Model.ChildCompleted.Node.init -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Outcome.get -> string!
+Elsa.Workflows.Engine.Model.ChildCompleted.Outcome.init -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Engine.Model.ChildCompleted.Outcomes.init -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Result.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.ChildCompleted.Result.init -> void
+Elsa.Workflows.Engine.Model.ChildCompleted.Selection.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.ChildCompleted.Tag.get -> string?
+Elsa.Workflows.Engine.Model.ChildCompleted.Tag.init -> void
+Elsa.Workflows.Engine.Model.ChildFaulted
+Elsa.Workflows.Engine.Model.ChildFaulted.<Clone>$() -> Elsa.Workflows.Engine.Model.ChildFaulted!
+Elsa.Workflows.Engine.Model.ChildFaulted.ChildFaulted(string! Frame, string! Node, Elsa.Workflows.Engine.Model.ActivityFault! Fault, string? Tag) -> void
+Elsa.Workflows.Engine.Model.ChildFaulted.Deconstruct(out string! Frame, out string! Node, out Elsa.Workflows.Engine.Model.ActivityFault! Fault, out string? Tag) -> void
+Elsa.Workflows.Engine.Model.ChildFaulted.Equals(Elsa.Workflows.Engine.Model.ChildFaulted? other) -> bool
+Elsa.Workflows.Engine.Model.ChildFaulted.Fault.get -> Elsa.Workflows.Engine.Model.ActivityFault!
+Elsa.Workflows.Engine.Model.ChildFaulted.Fault.init -> void
+Elsa.Workflows.Engine.Model.ChildFaulted.Frame.get -> string!
+Elsa.Workflows.Engine.Model.ChildFaulted.Frame.init -> void
+Elsa.Workflows.Engine.Model.ChildFaulted.Node.get -> string!
+Elsa.Workflows.Engine.Model.ChildFaulted.Node.init -> void
+Elsa.Workflows.Engine.Model.ChildFaulted.Tag.get -> string?
+Elsa.Workflows.Engine.Model.ChildFaulted.Tag.init -> void
+Elsa.Workflows.Engine.Model.ChildTrigger
+Elsa.Workflows.Engine.Model.ChildTrigger.ChildTrigger(string! Workflow, System.Text.Json.Nodes.JsonNode? Input, string! Mode) -> void
+Elsa.Workflows.Engine.Model.ChildTrigger.CorrelationId.get -> string?
+Elsa.Workflows.Engine.Model.ChildTrigger.CorrelationId.init -> void
+Elsa.Workflows.Engine.Model.ChildTrigger.Deconstruct(out string! Workflow, out System.Text.Json.Nodes.JsonNode? Input, out string! Mode) -> void
+Elsa.Workflows.Engine.Model.ChildTrigger.Equals(Elsa.Workflows.Engine.Model.ChildTrigger? other) -> bool
+Elsa.Workflows.Engine.Model.ChildTrigger.Input.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.ChildTrigger.Input.init -> void
+Elsa.Workflows.Engine.Model.ChildTrigger.Mode.get -> string!
+Elsa.Workflows.Engine.Model.ChildTrigger.Mode.init -> void
+Elsa.Workflows.Engine.Model.ChildTrigger.Workflow.get -> string!
+Elsa.Workflows.Engine.Model.ChildTrigger.Workflow.init -> void
+Elsa.Workflows.Engine.Model.CompositeActivity
+Elsa.Workflows.Engine.Model.CompositeContext
+Elsa.Workflows.Engine.Model.CompositeContext.Cancel(string! childFrame) -> void
+Elsa.Workflows.Engine.Model.CompositeContext.Children.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Node!>!
+Elsa.Workflows.Engine.Model.CompositeContext.Complete(System.Collections.Generic.IReadOnlyList<string!>! outcomes, System.Text.Json.Nodes.JsonNode? result) -> void
+Elsa.Workflows.Engine.Model.CompositeContext.Complete(string! outcome = "Done", System.Text.Json.Nodes.JsonNode? result = null) -> void
+Elsa.Workflows.Engine.Model.CompositeContext.CompleteFaulted() -> void
+Elsa.Workflows.Engine.Model.CompositeContext.DescendantFaulted.get -> bool
+Elsa.Workflows.Engine.Model.CompositeContext.Fault(Elsa.Workflows.Engine.Model.ActivityFault! fault) -> void
+Elsa.Workflows.Engine.Model.CompositeContext.FrameId.get -> string!
+Elsa.Workflows.Engine.Model.CompositeContext.Node.get -> Elsa.Workflows.Engine.Model.Node!
+Elsa.Workflows.Engine.Model.CompositeContext.PendingTrigger.get -> string?
+Elsa.Workflows.Engine.Model.CompositeContext.ReadState<T>() -> T?
+Elsa.Workflows.Engine.Model.CompositeContext.Record(string! entry) -> void
+Elsa.Workflows.Engine.Model.CompositeContext.SetState<T>(T state) -> void
+Elsa.Workflows.Engine.Model.ComputedExit
+Elsa.Workflows.Engine.Model.ComputedExit.<Clone>$() -> Elsa.Workflows.Engine.Model.ComputedExit!
+Elsa.Workflows.Engine.Model.ComputedExit.Complete.get -> string!
+Elsa.Workflows.Engine.Model.ComputedExit.Complete.init -> void
+Elsa.Workflows.Engine.Model.ComputedExit.ComputedExit(string! Value, string! Complete) -> void
+Elsa.Workflows.Engine.Model.ComputedExit.Deconstruct(out string! Value, out string! Complete) -> void
+Elsa.Workflows.Engine.Model.ComputedExit.Equals(Elsa.Workflows.Engine.Model.ComputedExit? other) -> bool
+Elsa.Workflows.Engine.Model.ComputedExit.Value.get -> string!
+Elsa.Workflows.Engine.Model.ComputedExit.Value.init -> void
+Elsa.Workflows.Engine.Model.Conversion
+Elsa.Workflows.Engine.Model.Conversion.<Clone>$() -> Elsa.Workflows.Engine.Model.Conversion!
+Elsa.Workflows.Engine.Model.Conversion.Conversion(Elsa.Workflows.Engine.Model.ConversionKind Kind) -> void
+Elsa.Workflows.Engine.Model.Conversion.Deconstruct(out Elsa.Workflows.Engine.Model.ConversionKind Kind) -> void
+Elsa.Workflows.Engine.Model.Conversion.Equals(Elsa.Workflows.Engine.Model.Conversion? other) -> bool
+Elsa.Workflows.Engine.Model.Conversion.Formatted.get -> bool
+Elsa.Workflows.Engine.Model.Conversion.Formatted.init -> void
+Elsa.Workflows.Engine.Model.Conversion.Kind.get -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.Conversion.Kind.init -> void
+Elsa.Workflows.Engine.Model.Conversion.MaxBytes.get -> long
+Elsa.Workflows.Engine.Model.Conversion.MaxBytes.init -> void
+Elsa.Workflows.Engine.Model.Conversion.MaxDepth.get -> int
+Elsa.Workflows.Engine.Model.Conversion.MaxDepth.init -> void
+Elsa.Workflows.Engine.Model.Conversion.MaxItems.get -> int
+Elsa.Workflows.Engine.Model.Conversion.MaxItems.init -> void
+Elsa.Workflows.Engine.Model.Conversion.NumericElements.get -> bool
+Elsa.Workflows.Engine.Model.Conversion.NumericElements.init -> void
+Elsa.Workflows.Engine.Model.Conversion.Scalar.get -> string?
+Elsa.Workflows.Engine.Model.Conversion.Scalar.init -> void
+Elsa.Workflows.Engine.Model.Conversion.Shape.get -> Elsa.Workflows.Engine.Model.JsonShape
+Elsa.Workflows.Engine.Model.Conversion.Shape.init -> void
+Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.ConversionKind.Canonical = 2 -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.ConversionKind.Collection = 1 -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.ConversionKind.Json = 3 -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.ConversionKind.JsonText = 4 -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.ConversionKind.Number = 5 -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.ConversionKind.NumberToText = 0 -> Elsa.Workflows.Engine.Model.ConversionKind
+Elsa.Workflows.Engine.Model.Conversions
+Elsa.Workflows.Engine.Model.ConvertedBinding
+Elsa.Workflows.Engine.Model.ConvertedBinding.Conversion.get -> Elsa.Workflows.Engine.Model.Conversion!
+Elsa.Workflows.Engine.Model.ConvertedBinding.Conversion.init -> void
+Elsa.Workflows.Engine.Model.ConvertedBinding.ConvertedBinding(Elsa.Workflows.Engine.Model.Binding! Source, Elsa.Workflows.Engine.Model.Conversion! Conversion) -> void
+Elsa.Workflows.Engine.Model.ConvertedBinding.Deconstruct(out Elsa.Workflows.Engine.Model.Binding! Source, out Elsa.Workflows.Engine.Model.Conversion! Conversion) -> void
+Elsa.Workflows.Engine.Model.ConvertedBinding.Equals(Elsa.Workflows.Engine.Model.ConvertedBinding? other) -> bool
+Elsa.Workflows.Engine.Model.ConvertedBinding.Part.get -> string?
+Elsa.Workflows.Engine.Model.ConvertedBinding.Part.init -> void
+Elsa.Workflows.Engine.Model.ConvertedBinding.Source.get -> Elsa.Workflows.Engine.Model.Binding!
+Elsa.Workflows.Engine.Model.ConvertedBinding.Source.init -> void
+Elsa.Workflows.Engine.Model.DispatchEffect
+Elsa.Workflows.Engine.Model.DispatchEffect.CorrelationId.get -> string?
+Elsa.Workflows.Engine.Model.DispatchEffect.CorrelationId.init -> void
+Elsa.Workflows.Engine.Model.DispatchEffect.Deconstruct(out string! Workflow, out System.Text.Json.Nodes.JsonNode? Input, out string! Mode) -> void
+Elsa.Workflows.Engine.Model.DispatchEffect.DispatchEffect(string! Workflow, System.Text.Json.Nodes.JsonNode? Input, string! Mode) -> void
+Elsa.Workflows.Engine.Model.DispatchEffect.Equals(Elsa.Workflows.Engine.Model.DispatchEffect? other) -> bool
+Elsa.Workflows.Engine.Model.DispatchEffect.Input.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.DispatchEffect.Input.init -> void
+Elsa.Workflows.Engine.Model.DispatchEffect.Mode.get -> string!
+Elsa.Workflows.Engine.Model.DispatchEffect.Mode.init -> void
+Elsa.Workflows.Engine.Model.DispatchEffect.Workflow.get -> string!
+Elsa.Workflows.Engine.Model.DispatchEffect.Workflow.init -> void
+Elsa.Workflows.Engine.Model.Effect
+Elsa.Workflows.Engine.Model.Effect.Effect() -> void
+Elsa.Workflows.Engine.Model.Effect.Effect(Elsa.Workflows.Engine.Model.Effect! original) -> void
+Elsa.Workflows.Engine.Model.ExitEffect
+Elsa.Workflows.Engine.Model.ExitEffect.Computed.get -> Elsa.Workflows.Engine.Model.ComputedExit?
+Elsa.Workflows.Engine.Model.ExitEffect.Computed.init -> void
+Elsa.Workflows.Engine.Model.ExitEffect.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Outcomes, out Elsa.Workflows.Engine.Model.ComputedExit? Computed) -> void
+Elsa.Workflows.Engine.Model.ExitEffect.Equals(Elsa.Workflows.Engine.Model.ExitEffect? other) -> bool
+Elsa.Workflows.Engine.Model.ExitEffect.ExitEffect(System.Collections.Generic.IReadOnlyList<string!>! Outcomes, Elsa.Workflows.Engine.Model.ComputedExit? Computed = null) -> void
+Elsa.Workflows.Engine.Model.ExitEffect.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.ExitEffect.Outcomes.init -> void
+Elsa.Workflows.Engine.Model.Expression
+Elsa.Workflows.Engine.Model.ExpressionBinding
+Elsa.Workflows.Engine.Model.ExpressionBinding.Deconstruct(out string! Text) -> void
+Elsa.Workflows.Engine.Model.ExpressionBinding.Equals(Elsa.Workflows.Engine.Model.ExpressionBinding? other) -> bool
+Elsa.Workflows.Engine.Model.ExpressionBinding.ExpressionBinding(string! Text) -> void
+Elsa.Workflows.Engine.Model.ExpressionBinding.Text.get -> string!
+Elsa.Workflows.Engine.Model.ExpressionBinding.Text.init -> void
+Elsa.Workflows.Engine.Model.Finish
+Elsa.Workflows.Engine.Model.Finish.Finish() -> void
+Elsa.Workflows.Engine.Model.Finish.Outcome.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.Finish.Outcome.set -> void
+Elsa.Workflows.Engine.Model.Frame
+Elsa.Workflows.Engine.Model.Frame.Attempt.get -> int
+Elsa.Workflows.Engine.Model.Frame.Attempt.set -> void
+Elsa.Workflows.Engine.Model.Frame.Frame() -> void
+Elsa.Workflows.Engine.Model.Frame.Id.get -> string!
+Elsa.Workflows.Engine.Model.Frame.Id.set -> void
+Elsa.Workflows.Engine.Model.Frame.Node.get -> string!
+Elsa.Workflows.Engine.Model.Frame.Node.set -> void
+Elsa.Workflows.Engine.Model.Frame.Parent.get -> string?
+Elsa.Workflows.Engine.Model.Frame.Parent.set -> void
+Elsa.Workflows.Engine.Model.Frame.Results.get -> System.Collections.Generic.Dictionary<string!, System.Text.Json.Nodes.JsonNode?>?
+Elsa.Workflows.Engine.Model.Frame.Results.set -> void
+Elsa.Workflows.Engine.Model.Frame.Scope.get -> System.Collections.Generic.Dictionary<string!, System.Text.Json.Nodes.JsonNode?>?
+Elsa.Workflows.Engine.Model.Frame.Scope.set -> void
+Elsa.Workflows.Engine.Model.Frame.State.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.Frame.State.set -> void
+Elsa.Workflows.Engine.Model.Frame.Tag.get -> string?
+Elsa.Workflows.Engine.Model.Frame.Tag.set -> void
+Elsa.Workflows.Engine.Model.GraphActivity
+Elsa.Workflows.Engine.Model.GraphActivity.GraphActivity() -> void
+Elsa.Workflows.Engine.Model.GraphBoundary
+Elsa.Workflows.Engine.Model.GraphBoundary.<Clone>$() -> Elsa.Workflows.Engine.Model.GraphBoundary!
+Elsa.Workflows.Engine.Model.GraphBoundary.CompleteOutcomes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Engine.Model.GraphBoundary.CompleteOutcomes.init -> void
+Elsa.Workflows.Engine.Model.GraphBoundary.Equals(Elsa.Workflows.Engine.Model.GraphBoundary? other) -> bool
+Elsa.Workflows.Engine.Model.GraphBoundary.GraphBoundary() -> void
+Elsa.Workflows.Engine.Model.GraphBoundary.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.GraphInput!>!
+Elsa.Workflows.Engine.Model.GraphBoundary.Inputs.init -> void
+Elsa.Workflows.Engine.Model.GraphBoundary.OutcomeMappings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Engine.Model.GraphBoundary.OutcomeMappings.init -> void
+Elsa.Workflows.Engine.Model.GraphBoundary.Outputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.GraphOutput!>!
+Elsa.Workflows.Engine.Model.GraphBoundary.Outputs.init -> void
+Elsa.Workflows.Engine.Model.GraphBoundary.Variables.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.GraphVariable!>!
+Elsa.Workflows.Engine.Model.GraphBoundary.Variables.init -> void
+Elsa.Workflows.Engine.Model.GraphInput
+Elsa.Workflows.Engine.Model.GraphInput.<Clone>$() -> Elsa.Workflows.Engine.Model.GraphInput!
+Elsa.Workflows.Engine.Model.GraphInput.Deconstruct(out string! Name, out bool Required, out Elsa.Workflows.Engine.Model.Binding? Default, out Elsa.Workflows.Engine.Model.NativeValueStorage? Storage) -> void
+Elsa.Workflows.Engine.Model.GraphInput.Default.get -> Elsa.Workflows.Engine.Model.Binding?
+Elsa.Workflows.Engine.Model.GraphInput.Default.init -> void
+Elsa.Workflows.Engine.Model.GraphInput.Equals(Elsa.Workflows.Engine.Model.GraphInput? other) -> bool
+Elsa.Workflows.Engine.Model.GraphInput.GraphInput(string! Name, bool Required = false, Elsa.Workflows.Engine.Model.Binding? Default = null, Elsa.Workflows.Engine.Model.NativeValueStorage? Storage = null) -> void
+Elsa.Workflows.Engine.Model.GraphInput.Name.get -> string!
+Elsa.Workflows.Engine.Model.GraphInput.Name.init -> void
+Elsa.Workflows.Engine.Model.GraphInput.Required.get -> bool
+Elsa.Workflows.Engine.Model.GraphInput.Required.init -> void
+Elsa.Workflows.Engine.Model.GraphInput.Storage.get -> Elsa.Workflows.Engine.Model.NativeValueStorage?
+Elsa.Workflows.Engine.Model.GraphInput.Storage.init -> void
+Elsa.Workflows.Engine.Model.GraphOutput
+Elsa.Workflows.Engine.Model.GraphOutput.<Clone>$() -> Elsa.Workflows.Engine.Model.GraphOutput!
+Elsa.Workflows.Engine.Model.GraphOutput.Deconstruct(out string! Name, out Elsa.Workflows.Engine.Model.Binding? Value, out bool Required, out Elsa.Workflows.Engine.Model.NativeValueStorage? Storage) -> void
+Elsa.Workflows.Engine.Model.GraphOutput.Equals(Elsa.Workflows.Engine.Model.GraphOutput? other) -> bool
+Elsa.Workflows.Engine.Model.GraphOutput.GraphOutput(string! Name, Elsa.Workflows.Engine.Model.Binding? Value = null, bool Required = false, Elsa.Workflows.Engine.Model.NativeValueStorage? Storage = null) -> void
+Elsa.Workflows.Engine.Model.GraphOutput.Name.get -> string!
+Elsa.Workflows.Engine.Model.GraphOutput.Name.init -> void
+Elsa.Workflows.Engine.Model.GraphOutput.Required.get -> bool
+Elsa.Workflows.Engine.Model.GraphOutput.Required.init -> void
+Elsa.Workflows.Engine.Model.GraphOutput.Storage.get -> Elsa.Workflows.Engine.Model.NativeValueStorage?
+Elsa.Workflows.Engine.Model.GraphOutput.Storage.init -> void
+Elsa.Workflows.Engine.Model.GraphOutput.Value.get -> Elsa.Workflows.Engine.Model.Binding?
+Elsa.Workflows.Engine.Model.GraphOutput.Value.init -> void
+Elsa.Workflows.Engine.Model.GraphOutputAssignment
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.<Clone>$() -> Elsa.Workflows.Engine.Model.GraphOutputAssignment!
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.CollectionKind.get -> string!
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.CollectionKind.init -> void
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.Deconstruct(out string! TypeAlias, out string! CollectionKind) -> void
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.Equals(Elsa.Workflows.Engine.Model.GraphOutputAssignment? other) -> bool
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.GraphOutputAssignment(string! TypeAlias, string! CollectionKind) -> void
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.TypeAlias.get -> string!
+Elsa.Workflows.Engine.Model.GraphOutputAssignment.TypeAlias.init -> void
+Elsa.Workflows.Engine.Model.GraphState
+Elsa.Workflows.Engine.Model.GraphState.<Clone>$() -> Elsa.Workflows.Engine.Model.GraphState!
+Elsa.Workflows.Engine.Model.GraphState.Assigned.get -> System.Collections.Generic.Dictionary<string!, System.Text.Json.Nodes.JsonNode?>?
+Elsa.Workflows.Engine.Model.GraphState.Assigned.init -> void
+Elsa.Workflows.Engine.Model.GraphState.Deconstruct(out string! Scope) -> void
+Elsa.Workflows.Engine.Model.GraphState.Equals(Elsa.Workflows.Engine.Model.GraphState? other) -> bool
+Elsa.Workflows.Engine.Model.GraphState.GraphState(string! Scope) -> void
+Elsa.Workflows.Engine.Model.GraphState.Scope.get -> string!
+Elsa.Workflows.Engine.Model.GraphState.Scope.init -> void
+Elsa.Workflows.Engine.Model.GraphVariable
+Elsa.Workflows.Engine.Model.GraphVariable.<Clone>$() -> Elsa.Workflows.Engine.Model.GraphVariable!
+Elsa.Workflows.Engine.Model.GraphVariable.Deconstruct(out string! Name, out Elsa.Workflows.Engine.Model.Binding? Value, out Elsa.Workflows.Engine.Model.NativeValueStorage? Storage) -> void
+Elsa.Workflows.Engine.Model.GraphVariable.Equals(Elsa.Workflows.Engine.Model.GraphVariable? other) -> bool
+Elsa.Workflows.Engine.Model.GraphVariable.GraphVariable(string! Name, Elsa.Workflows.Engine.Model.Binding? Value = null, Elsa.Workflows.Engine.Model.NativeValueStorage? Storage = null) -> void
+Elsa.Workflows.Engine.Model.GraphVariable.Name.get -> string!
+Elsa.Workflows.Engine.Model.GraphVariable.Name.init -> void
+Elsa.Workflows.Engine.Model.GraphVariable.Storage.get -> Elsa.Workflows.Engine.Model.NativeValueStorage?
+Elsa.Workflows.Engine.Model.GraphVariable.Storage.init -> void
+Elsa.Workflows.Engine.Model.GraphVariable.Value.get -> Elsa.Workflows.Engine.Model.Binding?
+Elsa.Workflows.Engine.Model.GraphVariable.Value.init -> void
+Elsa.Workflows.Engine.Model.HostExpression
+Elsa.Workflows.Engine.Model.HostExpression.<Clone>$() -> Elsa.Workflows.Engine.Model.HostExpression!
+Elsa.Workflows.Engine.Model.HostExpression.BoundaryResultType.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Engine.Model.HostExpression.BoundaryResultType.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.Deconstruct(out string! Language, out string! Text, out string? ResultType, out System.Text.Json.Nodes.JsonObject? Options) -> void
+Elsa.Workflows.Engine.Model.HostExpression.Equals(Elsa.Workflows.Engine.Model.HostExpression? other) -> bool
+Elsa.Workflows.Engine.Model.HostExpression.HostExpression(string! Language, string! Text, string? ResultType, System.Text.Json.Nodes.JsonObject? Options) -> void
+Elsa.Workflows.Engine.Model.HostExpression.Language.get -> string!
+Elsa.Workflows.Engine.Model.HostExpression.Language.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.Options.get -> System.Text.Json.Nodes.JsonObject?
+Elsa.Workflows.Engine.Model.HostExpression.Options.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.ResultType.get -> string?
+Elsa.Workflows.Engine.Model.HostExpression.ResultType.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.Text.get -> string!
+Elsa.Workflows.Engine.Model.HostExpression.Text.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.UndefinedAsNull.get -> bool
+Elsa.Workflows.Engine.Model.HostExpression.UndefinedAsNull.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.VariableReads.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostVariableRead!>?
+Elsa.Workflows.Engine.Model.HostExpression.VariableReads.init -> void
+Elsa.Workflows.Engine.Model.HostExpression.Warn.get -> System.Action<Elsa.Workflows.Engine.Model.NativeWarning!>?
+Elsa.Workflows.Engine.Model.HostExpression.Warn.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding
+Elsa.Workflows.Engine.Model.HostExpressionBinding.BoundaryResultType.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Engine.Model.HostExpressionBinding.BoundaryResultType.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Deconstruct(out string! Language, out string! Text, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostParameter!>! Parameters, out string? ResultType, out System.Text.Json.Nodes.JsonObject? Options) -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Equals(Elsa.Workflows.Engine.Model.HostExpressionBinding? other) -> bool
+Elsa.Workflows.Engine.Model.HostExpressionBinding.HostExpressionBinding(string! Language, string! Text, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostParameter!>! Parameters, string? ResultType = null, System.Text.Json.Nodes.JsonObject? Options = null) -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Language.get -> string!
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Language.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Options.get -> System.Text.Json.Nodes.JsonObject?
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Options.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Parameters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostParameter!>!
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Parameters.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.ResultType.get -> string?
+Elsa.Workflows.Engine.Model.HostExpressionBinding.ResultType.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Text.get -> string!
+Elsa.Workflows.Engine.Model.HostExpressionBinding.Text.init -> void
+Elsa.Workflows.Engine.Model.HostExpressionBinding.VariableReads.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostVariableRead!>?
+Elsa.Workflows.Engine.Model.HostExpressionBinding.VariableReads.init -> void
+Elsa.Workflows.Engine.Model.HostParameter
+Elsa.Workflows.Engine.Model.HostParameter.<Clone>$() -> Elsa.Workflows.Engine.Model.HostParameter!
+Elsa.Workflows.Engine.Model.HostParameter.Deconstruct(out string! Name, out Elsa.Workflows.Engine.Model.Binding! Value) -> void
+Elsa.Workflows.Engine.Model.HostParameter.Equals(Elsa.Workflows.Engine.Model.HostParameter? other) -> bool
+Elsa.Workflows.Engine.Model.HostParameter.HostParameter(string! Name, Elsa.Workflows.Engine.Model.Binding! Value) -> void
+Elsa.Workflows.Engine.Model.HostParameter.Name.get -> string!
+Elsa.Workflows.Engine.Model.HostParameter.Name.init -> void
+Elsa.Workflows.Engine.Model.HostParameter.Value.get -> Elsa.Workflows.Engine.Model.Binding!
+Elsa.Workflows.Engine.Model.HostParameter.Value.init -> void
+Elsa.Workflows.Engine.Model.HostVariableRead
+Elsa.Workflows.Engine.Model.HostVariableRead.<Clone>$() -> Elsa.Workflows.Engine.Model.HostVariableRead!
+Elsa.Workflows.Engine.Model.HostVariableRead.Deconstruct(out string! Name, out string? Variable, out string? Refusal) -> void
+Elsa.Workflows.Engine.Model.HostVariableRead.Equals(Elsa.Workflows.Engine.Model.HostVariableRead? other) -> bool
+Elsa.Workflows.Engine.Model.HostVariableRead.HostVariableRead(string! Name, string? Variable, string? Refusal = null) -> void
+Elsa.Workflows.Engine.Model.HostVariableRead.Name.get -> string!
+Elsa.Workflows.Engine.Model.HostVariableRead.Name.init -> void
+Elsa.Workflows.Engine.Model.HostVariableRead.Refusal.get -> string?
+Elsa.Workflows.Engine.Model.HostVariableRead.Refusal.init -> void
+Elsa.Workflows.Engine.Model.HostVariableRead.Variable.get -> string?
+Elsa.Workflows.Engine.Model.HostVariableRead.Variable.init -> void
+Elsa.Workflows.Engine.Model.INativeExpressionSession
+Elsa.Workflows.Engine.Model.INativeExpressionSession.Evaluate(Elsa.Workflows.Engine.Model.HostExpression! expression, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>! parameters, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>! variables) -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.INativeExpressions
+Elsa.Workflows.Engine.Model.INativeExpressions.Open(System.Threading.CancellationToken cancellationToken) -> Elsa.Workflows.Engine.Model.INativeExpressionSession!
+Elsa.Workflows.Engine.Model.INativeHostedComposites
+Elsa.Workflows.Engine.Model.INativeHostedComposites.Execute(Elsa.Workflows.Engine.Model.NativeHostedComposite! composite, Elsa.Workflows.Engine.Model.CompositeContext! context) -> void
+Elsa.Workflows.Engine.Model.INativeHostedComposites.IterationOf(Elsa.Workflows.Engine.Model.NativeHostedComposite! composite, System.Text.Json.Nodes.JsonNode? state, Elsa.Workflows.Engine.Model.NativeChildActivation! child) -> string?
+Elsa.Workflows.Engine.Model.INativeHostedComposites.OnChildCompleted(Elsa.Workflows.Engine.Model.NativeHostedComposite! composite, Elsa.Workflows.Engine.Model.CompositeContext! context, Elsa.Workflows.Engine.Model.ChildCompleted! child) -> void
+Elsa.Workflows.Engine.Model.INativeHostedComposites.OnChildFaulted(Elsa.Workflows.Engine.Model.NativeHostedComposite! composite, Elsa.Workflows.Engine.Model.CompositeContext! context, Elsa.Workflows.Engine.Model.ChildFaulted! child) -> void
+Elsa.Workflows.Engine.Model.INativeHostedComposites.TryMigrateStructure(Elsa.Workflows.Engine.Model.NativeHostedComposite! composite, System.Text.Json.Nodes.JsonNode? before, System.Text.Json.Nodes.JsonNode? after, System.Text.Json.Nodes.JsonNode? state, out System.Text.Json.Nodes.JsonNode? prepared) -> bool
+Elsa.Workflows.Engine.Model.INativeHostedComposites.TryPrepareRetry(Elsa.Workflows.Engine.Model.NativeHostedComposite! composite, System.Text.Json.Nodes.JsonNode? state, Elsa.Workflows.Engine.Model.NativeChildActivation! child, out System.Text.Json.Nodes.JsonNode? prepared) -> bool
+Elsa.Workflows.Engine.Model.INativeStepState
+Elsa.Workflows.Engine.Model.INativeStepState.CorrelationId.get -> string?
+Elsa.Workflows.Engine.Model.INativeStepState.CorrelationId.set -> void
+Elsa.Workflows.Engine.Model.INativeStepState.InstanceName.get -> string?
+Elsa.Workflows.Engine.Model.INativeStepState.InstanceName.set -> void
+Elsa.Workflows.Engine.Model.INativeStepState.IsReadOnly(string! name) -> bool
+Elsa.Workflows.Engine.Model.INativeStepState.ReadVariable(string! name) -> Elsa.Workflows.Engine.Model.NativeVariableRead
+Elsa.Workflows.Engine.Model.INativeStepState.SetOutput(string! name, System.Text.Json.Nodes.JsonNode? value) -> void
+Elsa.Workflows.Engine.Model.INativeStepState.TryGetOutput(string! name, out System.Text.Json.Nodes.JsonNode? value) -> bool
+Elsa.Workflows.Engine.Model.INativeStepState.VariableNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.INativeStepState.WriteVariable(string! name, System.Text.Json.Nodes.JsonNode? value) -> void
+Elsa.Workflows.Engine.Model.INativeValueStorage
+Elsa.Workflows.Engine.Model.INativeValueStorage.DecodeAsync(Elsa.Workflows.Engine.Model.NativeStoredValue! source, System.Text.Json.Nodes.JsonNode! encoding, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Text.Json.Nodes.JsonNode?>
+Elsa.Workflows.Engine.Model.INativeValueStorage.EncodeAsync(Elsa.Workflows.Engine.Model.NativeStoredValue! target, System.Text.Json.Nodes.JsonNode! value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Text.Json.Nodes.JsonNode!>
+Elsa.Workflows.Engine.Model.IScope
+Elsa.Workflows.Engine.Model.IScope.Result(string! node) -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.IScope.Variable(string! name) -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.IncidentStrategy
+Elsa.Workflows.Engine.Model.IncidentStrategy.ContinueWithIncidents = 1 -> Elsa.Workflows.Engine.Model.IncidentStrategy
+Elsa.Workflows.Engine.Model.IncidentStrategy.Fault = 0 -> Elsa.Workflows.Engine.Model.IncidentStrategy
+Elsa.Workflows.Engine.Model.InputAttribute
+Elsa.Workflows.Engine.Model.InputAttribute.InputAttribute() -> void
+Elsa.Workflows.Engine.Model.InstanceBinding
+Elsa.Workflows.Engine.Model.InstanceBinding.Deconstruct(out Elsa.Workflows.Engine.Model.InstanceField Field) -> void
+Elsa.Workflows.Engine.Model.InstanceBinding.Equals(Elsa.Workflows.Engine.Model.InstanceBinding? other) -> bool
+Elsa.Workflows.Engine.Model.InstanceBinding.Field.get -> Elsa.Workflows.Engine.Model.InstanceField
+Elsa.Workflows.Engine.Model.InstanceBinding.Field.init -> void
+Elsa.Workflows.Engine.Model.InstanceBinding.InstanceBinding(Elsa.Workflows.Engine.Model.InstanceField Field) -> void
+Elsa.Workflows.Engine.Model.InstanceField
+Elsa.Workflows.Engine.Model.InstanceField.CorrelationId = 1 -> Elsa.Workflows.Engine.Model.InstanceField
+Elsa.Workflows.Engine.Model.InstanceField.Id = 0 -> Elsa.Workflows.Engine.Model.InstanceField
+Elsa.Workflows.Engine.Model.JsonShape
+Elsa.Workflows.Engine.Model.JsonShape.Any = 0 -> Elsa.Workflows.Engine.Model.JsonShape
+Elsa.Workflows.Engine.Model.JsonShape.Array = 2 -> Elsa.Workflows.Engine.Model.JsonShape
+Elsa.Workflows.Engine.Model.JsonShape.Object = 1 -> Elsa.Workflows.Engine.Model.JsonShape
+Elsa.Workflows.Engine.Model.JsonShape.Scalar = 3 -> Elsa.Workflows.Engine.Model.JsonShape
+Elsa.Workflows.Engine.Model.LiteralBinding
+Elsa.Workflows.Engine.Model.LiteralBinding.Deconstruct(out System.Text.Json.Nodes.JsonNode? Value) -> void
+Elsa.Workflows.Engine.Model.LiteralBinding.Equals(Elsa.Workflows.Engine.Model.LiteralBinding? other) -> bool
+Elsa.Workflows.Engine.Model.LiteralBinding.LiteralBinding(System.Text.Json.Nodes.JsonNode? Value) -> void
+Elsa.Workflows.Engine.Model.LiteralBinding.Value.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.LiteralBinding.Value.init -> void
+Elsa.Workflows.Engine.Model.MemberRead
+Elsa.Workflows.Engine.Model.MemberRead.<Clone>$() -> Elsa.Workflows.Engine.Model.MemberRead!
+Elsa.Workflows.Engine.Model.MemberRead.AbsentAsNull.get -> bool
+Elsa.Workflows.Engine.Model.MemberRead.AbsentAsNull.init -> void
+Elsa.Workflows.Engine.Model.MemberRead.Deconstruct(out string! Path, out bool AbsentAsNull) -> void
+Elsa.Workflows.Engine.Model.MemberRead.Equals(Elsa.Workflows.Engine.Model.MemberRead? other) -> bool
+Elsa.Workflows.Engine.Model.MemberRead.MemberRead(string! Path, bool AbsentAsNull = false) -> void
+Elsa.Workflows.Engine.Model.MemberRead.Path.get -> string!
+Elsa.Workflows.Engine.Model.MemberRead.Path.init -> void
+Elsa.Workflows.Engine.Model.Modes
+Elsa.Workflows.Engine.Model.NativeChildActivation
+Elsa.Workflows.Engine.Model.NativeChildActivation.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeChildActivation!
+Elsa.Workflows.Engine.Model.NativeChildActivation.Deconstruct(out string! Frame, out string! Node, out string? Tag, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>? Scope) -> void
+Elsa.Workflows.Engine.Model.NativeChildActivation.Equals(Elsa.Workflows.Engine.Model.NativeChildActivation? other) -> bool
+Elsa.Workflows.Engine.Model.NativeChildActivation.Frame.get -> string!
+Elsa.Workflows.Engine.Model.NativeChildActivation.Frame.init -> void
+Elsa.Workflows.Engine.Model.NativeChildActivation.NativeChildActivation(string! Frame, string! Node, string? Tag, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>? Scope) -> void
+Elsa.Workflows.Engine.Model.NativeChildActivation.Node.get -> string!
+Elsa.Workflows.Engine.Model.NativeChildActivation.Node.init -> void
+Elsa.Workflows.Engine.Model.NativeChildActivation.Scope.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>?
+Elsa.Workflows.Engine.Model.NativeChildActivation.Scope.init -> void
+Elsa.Workflows.Engine.Model.NativeChildActivation.Tag.get -> string?
+Elsa.Workflows.Engine.Model.NativeChildActivation.Tag.init -> void
+Elsa.Workflows.Engine.Model.NativeConversionException
+Elsa.Workflows.Engine.Model.NativeConversionException.NativeConversionException(string! message) -> void
+Elsa.Workflows.Engine.Model.NativeDefinitionException
+Elsa.Workflows.Engine.Model.NativeDefinitionException.NativeDefinitionException(string! node, string! message) -> void
+Elsa.Workflows.Engine.Model.NativeDefinitionException.Node.get -> string!
+Elsa.Workflows.Engine.Model.NativeExecutionModel
+Elsa.Workflows.Engine.Model.NativeExecutionModel.CaptureInlineMaterial(Elsa.Workflows.Engine.Model.Workflow! executable) -> object!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.CreateState(Elsa.Workflows.Engine.Contracts.WorkflowStart! start) -> object!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.ExecuteJobAsync(Elsa.Workflows.Engine.Contracts.IJob! job, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<object?>
+Elsa.Workflows.Engine.Model.NativeExecutionModel.Key.get -> string!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.MatchesInlineMaterial(object! material, string! workflow, string! definition, string? selection) -> bool
+Elsa.Workflows.Engine.Model.NativeExecutionModel.NativeExecutionModel(Elsa.Workflows.Engine.Model.WorkflowRegistry! registry, Elsa.Workflows.Engine.Model.NativeExecutionOptions? options = null) -> void
+Elsa.Workflows.Engine.Model.NativeExecutionModel.PrepareMigration(Elsa.Workflows.Engine.Contracts.InstanceInfo! source, object! state, string! target, out string? targetExecutableSelection, out object? preparedState) -> string?
+Elsa.Workflows.Engine.Model.NativeExecutionModel.ProtectsDeletion(object! state, long? endedAt, long now) -> bool
+Elsa.Workflows.Engine.Model.NativeExecutionModel.RestoreWaits(Elsa.Workflows.Engine.Contracts.InstanceInfo! instance, object! state) -> Elsa.Workflows.Engine.Contracts.RestorePlan!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.StateType.get -> System.Type!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.StateVersion.get -> int
+Elsa.Workflows.Engine.Model.NativeExecutionModel.TerminalGrowth(Elsa.Workflows.Engine.Contracts.InstanceInfo! instance, object! state) -> long
+Elsa.Workflows.Engine.Model.NativeExecutionModel.TerminateMetadata(object! state) -> void
+Elsa.Workflows.Engine.Model.NativeExecutionModel.TurnAsync(Elsa.Workflows.Engine.Contracts.ITurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Model.NativeExecutionModel.UpgradeState(string! state, int fromVersion) -> object!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.ValidateMigration(Elsa.Workflows.Engine.Contracts.InstanceInfo! source, object! state, string! target) -> string?
+Elsa.Workflows.Engine.Model.NativeExecutionModel.ValidateMigration(Elsa.Workflows.Engine.Contracts.InstanceInfo! source, object! state, string! target, out string? targetExecutableSelection) -> string?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.EventWindow.get -> System.TimeSpan
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.EventWindow.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.Expressions.get -> Elsa.Workflows.Engine.Model.INativeExpressions?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.Expressions.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.Flaws.get -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.Flaws.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.HostedComposites.get -> Elsa.Workflows.Engine.Model.INativeHostedComposites?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.HostedComposites.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.MaxActivitiesPerBurst.get -> int
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.MaxActivitiesPerBurst.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.MaxActivitiesPerTurn.get -> int
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.MaxActivitiesPerTurn.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.MaxBurstDuration.get -> System.TimeSpan
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.MaxBurstDuration.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.NativeExecutionOptions() -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ResolveWorkflow.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Model.Workflow?>>?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ResolveWorkflow.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.SelfSends.get -> bool
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.SelfSends.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ServedWorkflow.get -> System.Func<string!, Elsa.Workflows.Engine.Model.ServedDefinition!>?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ServedWorkflow.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.UseStructuralJournal.get -> bool
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.UseStructuralJournal.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ValidateGraphOutput.get -> System.Func<Elsa.Workflows.Engine.Model.GraphOutputAssignment!, System.Text.Json.Nodes.JsonNode!, bool>?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ValidateGraphOutput.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ValueRecording.get -> Elsa.Workflows.Engine.Model.ValueRecordingLimits?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ValueRecording.init -> void
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ValueStorage.get -> Elsa.Workflows.Engine.Model.INativeValueStorage?
+Elsa.Workflows.Engine.Model.NativeExecutionOptions.ValueStorage.init -> void
+Elsa.Workflows.Engine.Model.NativeExpressionException
+Elsa.Workflows.Engine.Model.NativeExpressionException.Code.get -> string?
+Elsa.Workflows.Engine.Model.NativeExpressionException.Code.init -> void
+Elsa.Workflows.Engine.Model.NativeExpressionException.For(string! input) -> Elsa.Workflows.Engine.Model.NativeExpressionException!
+Elsa.Workflows.Engine.Model.NativeExpressionException.Input.get -> string?
+Elsa.Workflows.Engine.Model.NativeExpressionException.Input.init -> void
+Elsa.Workflows.Engine.Model.NativeExpressionException.NativeExpressionException(string! message, System.Exception? inner = null) -> void
+Elsa.Workflows.Engine.Model.NativeExpressionsUnavailableException
+Elsa.Workflows.Engine.Model.NativeExpressionsUnavailableException.NativeExpressionsUnavailableException(string! message, System.Exception? inner = null) -> void
+Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.CancelLeavesPaths = 256 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.DeadPathRunsNode = 128 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.FreshTurnSwapsLoopKeys = 8192 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.InFlightInMemory = 1 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.JoinWithoutGuard = 2 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.NoAttemptCommit = 8 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.NoDeadPaths = 32 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.NoRoundReset = 64 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.NodelessEffectKey = 1024 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.None = 0 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.PathlessEffectKey = 2048 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.ResumeAnyChild = 4 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.ScopeInMemory = 16 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.TurnLocalJoinOrdinal = 4096 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeFlaw.UnstableEffectKey = 512 -> Elsa.Workflows.Engine.Model.NativeFlaw
+Elsa.Workflows.Engine.Model.NativeHostedCall
+Elsa.Workflows.Engine.Model.NativeHostedCall.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeHostedCall!
+Elsa.Workflows.Engine.Model.NativeHostedCall.Activity.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedCall.Activity.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Attempt.get -> int
+Elsa.Workflows.Engine.Model.NativeHostedCall.Attempt.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Deconstruct(out string! Activity, out System.Text.Json.Nodes.JsonObject! Inputs, out string! Instance, out string! Frame, out string! Node, out int Attempt, out string! EffectKey, out string! IterationPath) -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.DefaultOnNull.get -> bool
+Elsa.Workflows.Engine.Model.NativeHostedCall.DefaultOnNull.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.EffectKey.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedCall.EffectKey.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Equals(Elsa.Workflows.Engine.Model.NativeHostedCall? other) -> bool
+Elsa.Workflows.Engine.Model.NativeHostedCall.Frame.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedCall.Frame.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Inputs.get -> System.Text.Json.Nodes.JsonObject!
+Elsa.Workflows.Engine.Model.NativeHostedCall.Inputs.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Instance.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedCall.Instance.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.IterationPath.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedCall.IterationPath.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.NativeHostedCall(string! Activity, System.Text.Json.Nodes.JsonObject! Inputs, string! Instance, string! Frame, string! Node, int Attempt, string! EffectKey, string! IterationPath = "") -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Node.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedCall.Node.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.PinnedVersion.get -> string?
+Elsa.Workflows.Engine.Model.NativeHostedCall.PinnedVersion.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.ProtectedInputs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.NativeHostedCall.ProtectedInputs.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Tenant.get -> string?
+Elsa.Workflows.Engine.Model.NativeHostedCall.Tenant.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.UndefinedAsNull.get -> bool
+Elsa.Workflows.Engine.Model.NativeHostedCall.UndefinedAsNull.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedCall.Warn.get -> System.Action<Elsa.Workflows.Engine.Model.NativeWarning!>?
+Elsa.Workflows.Engine.Model.NativeHostedCall.Warn.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedComposite
+Elsa.Workflows.Engine.Model.NativeHostedComposite.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeHostedComposite!
+Elsa.Workflows.Engine.Model.NativeHostedComposite.Activity.get -> string!
+Elsa.Workflows.Engine.Model.NativeHostedComposite.Activity.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedComposite.Deconstruct(out string! Activity, out string? PinnedVersion, out System.Collections.Generic.IReadOnlyList<string!>! Outcomes) -> void
+Elsa.Workflows.Engine.Model.NativeHostedComposite.Equals(Elsa.Workflows.Engine.Model.NativeHostedComposite? other) -> bool
+Elsa.Workflows.Engine.Model.NativeHostedComposite.NativeHostedComposite(string! Activity, string? PinnedVersion, System.Collections.Generic.IReadOnlyList<string!>! Outcomes) -> void
+Elsa.Workflows.Engine.Model.NativeHostedComposite.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.NativeHostedComposite.Outcomes.init -> void
+Elsa.Workflows.Engine.Model.NativeHostedComposite.PinnedVersion.get -> string?
+Elsa.Workflows.Engine.Model.NativeHostedComposite.PinnedVersion.init -> void
+Elsa.Workflows.Engine.Model.NativeKinds
+Elsa.Workflows.Engine.Model.NativeLabels
+Elsa.Workflows.Engine.Model.NativeSchedule
+Elsa.Workflows.Engine.Model.NativeSchedule.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeSchedule!
+Elsa.Workflows.Engine.Model.NativeSchedule.Deconstruct(out string! Workflow, out string! Node, out string! Kind, out string! Value) -> void
+Elsa.Workflows.Engine.Model.NativeSchedule.Definition.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Definition.init -> void
+Elsa.Workflows.Engine.Model.NativeSchedule.Equals(Elsa.Workflows.Engine.Model.NativeSchedule? other) -> bool
+Elsa.Workflows.Engine.Model.NativeSchedule.Key.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Kind.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Kind.init -> void
+Elsa.Workflows.Engine.Model.NativeSchedule.NativeSchedule(string! Workflow, string! Node, string! Kind, string! Value) -> void
+Elsa.Workflows.Engine.Model.NativeSchedule.Node.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Node.init -> void
+Elsa.Workflows.Engine.Model.NativeSchedule.Start(string! mode = "Balanced") -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
+Elsa.Workflows.Engine.Model.NativeSchedule.StartKey.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Value.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Value.init -> void
+Elsa.Workflows.Engine.Model.NativeSchedule.Workflow.get -> string!
+Elsa.Workflows.Engine.Model.NativeSchedule.Workflow.init -> void
+Elsa.Workflows.Engine.Model.NativeScheduleException
+Elsa.Workflows.Engine.Model.NativeScheduleException.NativeScheduleException(string! message) -> void
+Elsa.Workflows.Engine.Model.NativeSchedules
+Elsa.Workflows.Engine.Model.NativeSchedules.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.NativeSchedule!>!
+Elsa.Workflows.Engine.Model.NativeStart
+Elsa.Workflows.Engine.Model.NativeStart.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeStart!
+Elsa.Workflows.Engine.Model.NativeStart.CorrelationId.get -> string?
+Elsa.Workflows.Engine.Model.NativeStart.CorrelationId.init -> void
+Elsa.Workflows.Engine.Model.NativeStart.Deconstruct(out string! Mode, out System.Text.Json.Nodes.JsonObject? Input, out string? TriggerNode, out System.Text.Json.Nodes.JsonNode? Trigger) -> void
+Elsa.Workflows.Engine.Model.NativeStart.Equals(Elsa.Workflows.Engine.Model.NativeStart? other) -> bool
+Elsa.Workflows.Engine.Model.NativeStart.Input.get -> System.Text.Json.Nodes.JsonObject?
+Elsa.Workflows.Engine.Model.NativeStart.Input.init -> void
+Elsa.Workflows.Engine.Model.NativeStart.Mode.get -> string!
+Elsa.Workflows.Engine.Model.NativeStart.Mode.init -> void
+Elsa.Workflows.Engine.Model.NativeStart.NativeStart(string! Mode = "Balanced", System.Text.Json.Nodes.JsonObject? Input = null, string? TriggerNode = null, System.Text.Json.Nodes.JsonNode? Trigger = null) -> void
+Elsa.Workflows.Engine.Model.NativeStart.Trigger.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.NativeStart.Trigger.init -> void
+Elsa.Workflows.Engine.Model.NativeStart.TriggerNode.get -> string?
+Elsa.Workflows.Engine.Model.NativeStart.TriggerNode.init -> void
+Elsa.Workflows.Engine.Model.NativeState
+Elsa.Workflows.Engine.Model.NativeState.Agenda.get -> System.Collections.Generic.List<Elsa.Workflows.Engine.Model.Work!>!
+Elsa.Workflows.Engine.Model.NativeState.Agenda.set -> void
+Elsa.Workflows.Engine.Model.NativeState.CorrelationId.get -> string?
+Elsa.Workflows.Engine.Model.NativeState.CorrelationId.set -> void
+Elsa.Workflows.Engine.Model.NativeState.EmptyEventStartPending.get -> bool
+Elsa.Workflows.Engine.Model.NativeState.EmptyEventStartPending.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Frames.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.Frame!>!
+Elsa.Workflows.Engine.Model.NativeState.Frames.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Mode.get -> string!
+Elsa.Workflows.Engine.Model.NativeState.Mode.set -> void
+Elsa.Workflows.Engine.Model.NativeState.NativeState() -> void
+Elsa.Workflows.Engine.Model.NativeState.Next.get -> long
+Elsa.Workflows.Engine.Model.NativeState.Next.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Results.get -> System.Collections.Generic.Dictionary<string!, System.Text.Json.Nodes.JsonNode?>!
+Elsa.Workflows.Engine.Model.NativeState.Results.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Started.get -> bool
+Elsa.Workflows.Engine.Model.NativeState.Started.set -> void
+Elsa.Workflows.Engine.Model.NativeState.TestRunEvents.get -> System.Collections.Generic.Dictionary<System.Guid, Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt!>?
+Elsa.Workflows.Engine.Model.NativeState.TestRunEvents.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Trigger.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.NativeState.Trigger.set -> void
+Elsa.Workflows.Engine.Model.NativeState.TriggerNode.get -> string?
+Elsa.Workflows.Engine.Model.NativeState.TriggerNode.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Variables.get -> System.Collections.Generic.Dictionary<string!, System.Text.Json.Nodes.JsonNode?>!
+Elsa.Workflows.Engine.Model.NativeState.Variables.set -> void
+Elsa.Workflows.Engine.Model.NativeState.Waits.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.WaitEntry!>!
+Elsa.Workflows.Engine.Model.NativeState.Waits.set -> void
+Elsa.Workflows.Engine.Model.NativeStepStateRefusedException
+Elsa.Workflows.Engine.Model.NativeStepStateRefusedException.NativeStepStateRefusedException(string! message) -> void
+Elsa.Workflows.Engine.Model.NativeStoredInput
+Elsa.Workflows.Engine.Model.NativeStoredInput.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeStoredInput!
+Elsa.Workflows.Engine.Model.NativeStoredInput.Deconstruct(out Elsa.Workflows.Engine.Model.NativeValueStorage! Storage, out System.Text.Json.Nodes.JsonNode? Default) -> void
+Elsa.Workflows.Engine.Model.NativeStoredInput.Default.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.NativeStoredInput.Default.init -> void
+Elsa.Workflows.Engine.Model.NativeStoredInput.Equals(Elsa.Workflows.Engine.Model.NativeStoredInput? other) -> bool
+Elsa.Workflows.Engine.Model.NativeStoredInput.NativeStoredInput(Elsa.Workflows.Engine.Model.NativeValueStorage! Storage, System.Text.Json.Nodes.JsonNode? Default) -> void
+Elsa.Workflows.Engine.Model.NativeStoredInput.Storage.get -> Elsa.Workflows.Engine.Model.NativeValueStorage!
+Elsa.Workflows.Engine.Model.NativeStoredInput.Storage.init -> void
+Elsa.Workflows.Engine.Model.NativeStoredValue
+Elsa.Workflows.Engine.Model.NativeStoredValue.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeStoredValue!
+Elsa.Workflows.Engine.Model.NativeStoredValue.Deconstruct(out string! Driver, out string! Instance, out string! Location) -> void
+Elsa.Workflows.Engine.Model.NativeStoredValue.Driver.get -> string!
+Elsa.Workflows.Engine.Model.NativeStoredValue.Driver.init -> void
+Elsa.Workflows.Engine.Model.NativeStoredValue.Equals(Elsa.Workflows.Engine.Model.NativeStoredValue? other) -> bool
+Elsa.Workflows.Engine.Model.NativeStoredValue.Instance.get -> string!
+Elsa.Workflows.Engine.Model.NativeStoredValue.Instance.init -> void
+Elsa.Workflows.Engine.Model.NativeStoredValue.Location.get -> string!
+Elsa.Workflows.Engine.Model.NativeStoredValue.Location.init -> void
+Elsa.Workflows.Engine.Model.NativeStoredValue.NativeStoredValue(string! Driver, string! Instance, string! Location) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeTestRunEvent!
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.ConfigurationDigest.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.ConfigurationDigest.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.Deconstruct(out string! ScopeId, out string! WaitId, out System.Guid DeliveryId, out string! ConfigurationDigest, out string! StimulusDigest, out System.Text.Json.JsonElement? Payload) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.DeliveryId.get -> System.Guid
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.DeliveryId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.Equals(Elsa.Workflows.Engine.Model.NativeTestRunEvent? other) -> bool
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.NativeTestRunEvent(string! ScopeId, string! WaitId, System.Guid DeliveryId, string! ConfigurationDigest, string! StimulusDigest, System.Text.Json.JsonElement? Payload) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.Payload.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.Payload.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.ScopeId.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.ScopeId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.StimulusDigest.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.StimulusDigest.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.WaitId.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEvent.WaitId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt!
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.ConfigurationDigest.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.ConfigurationDigest.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.Deconstruct(out string! WaitId, out string! ConfigurationDigest, out string! StimulusDigest) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.Equals(Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt? other) -> bool
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.NativeTestRunEventReceipt(string! WaitId, string! ConfigurationDigest, string! StimulusDigest) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.StimulusDigest.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.StimulusDigest.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.WaitId.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.WaitId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWait
+Elsa.Workflows.Engine.Model.NativeTestRunWait.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeTestRunWait!
+Elsa.Workflows.Engine.Model.NativeTestRunWait.Deconstruct(out string! WaitId, out string! FrameId, out string! NodeId, out string! Event) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWait.Equals(Elsa.Workflows.Engine.Model.NativeTestRunWait? other) -> bool
+Elsa.Workflows.Engine.Model.NativeTestRunWait.Event.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunWait.Event.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWait.FrameId.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunWait.FrameId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWait.NativeTestRunWait(string! WaitId, string! FrameId, string! NodeId, string! Event) -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWait.NodeId.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunWait.NodeId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWait.WaitId.get -> string!
+Elsa.Workflows.Engine.Model.NativeTestRunWait.WaitId.init -> void
+Elsa.Workflows.Engine.Model.NativeTestRunWaitControl
+Elsa.Workflows.Engine.Model.NativeValueStorage
+Elsa.Workflows.Engine.Model.NativeValueStorage.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeValueStorage!
+Elsa.Workflows.Engine.Model.NativeValueStorage.Driver.get -> string?
+Elsa.Workflows.Engine.Model.NativeValueStorage.Equals(Elsa.Workflows.Engine.Model.NativeValueStorage? other) -> bool
+Elsa.Workflows.Engine.Model.NativeVariableRead
+Elsa.Workflows.Engine.Model.NativeVariableRead.Deconstruct(out bool Found, out System.Text.Json.Nodes.JsonNode? Value, out string? Refusal) -> void
+Elsa.Workflows.Engine.Model.NativeVariableRead.Equals(Elsa.Workflows.Engine.Model.NativeVariableRead other) -> bool
+Elsa.Workflows.Engine.Model.NativeVariableRead.Found.get -> bool
+Elsa.Workflows.Engine.Model.NativeVariableRead.Found.init -> void
+Elsa.Workflows.Engine.Model.NativeVariableRead.NativeVariableRead() -> void
+Elsa.Workflows.Engine.Model.NativeVariableRead.NativeVariableRead(bool Found, System.Text.Json.Nodes.JsonNode? Value, string? Refusal = null) -> void
+Elsa.Workflows.Engine.Model.NativeVariableRead.Refusal.get -> string?
+Elsa.Workflows.Engine.Model.NativeVariableRead.Refusal.init -> void
+Elsa.Workflows.Engine.Model.NativeVariableRead.Value.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.NativeVariableRead.Value.init -> void
+Elsa.Workflows.Engine.Model.NativeWarning
+Elsa.Workflows.Engine.Model.NativeWarning.<Clone>$() -> Elsa.Workflows.Engine.Model.NativeWarning!
+Elsa.Workflows.Engine.Model.NativeWarning.Code.get -> string!
+Elsa.Workflows.Engine.Model.NativeWarning.Code.init -> void
+Elsa.Workflows.Engine.Model.NativeWarning.Deconstruct(out string! Code, out string! Message, out bool Information, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Details) -> void
+Elsa.Workflows.Engine.Model.NativeWarning.Details.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Workflows.Engine.Model.NativeWarning.Details.init -> void
+Elsa.Workflows.Engine.Model.NativeWarning.Equals(Elsa.Workflows.Engine.Model.NativeWarning? other) -> bool
+Elsa.Workflows.Engine.Model.NativeWarning.Information.get -> bool
+Elsa.Workflows.Engine.Model.NativeWarning.Information.init -> void
+Elsa.Workflows.Engine.Model.NativeWarning.Message.get -> string!
+Elsa.Workflows.Engine.Model.NativeWarning.Message.init -> void
+Elsa.Workflows.Engine.Model.NativeWarning.NativeWarning(string! Code, string! Message, bool Information = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Details = null) -> void
+Elsa.Workflows.Engine.Model.Node
+Elsa.Workflows.Engine.Model.Node.CaptureConversions.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.Conversion!>!
+Elsa.Workflows.Engine.Model.Node.Captures.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Elsa.Workflows.Engine.Model.Node.Children.get -> System.Collections.Generic.List<Elsa.Workflows.Engine.Model.Node!>!
+Elsa.Workflows.Engine.Model.Node.FaultsOnLostUpdate.get -> bool
+Elsa.Workflows.Engine.Model.Node.FaultsOnLostUpdate.init -> void
+Elsa.Workflows.Engine.Model.Node.Graph.get -> Elsa.Workflows.Engine.Model.GraphBoundary?
+Elsa.Workflows.Engine.Model.Node.Graph.set -> void
+Elsa.Workflows.Engine.Model.Node.Id.get -> string!
+Elsa.Workflows.Engine.Model.Node.Inputs.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.Binding!>!
+Elsa.Workflows.Engine.Model.Node.JobTimeout.get -> System.TimeSpan?
+Elsa.Workflows.Engine.Model.Node.JobTimeout.init -> void
+Elsa.Workflows.Engine.Model.Node.Node(string! id, System.Type! type) -> void
+Elsa.Workflows.Engine.Model.Node.OutputAssignment.get -> Elsa.Workflows.Engine.Model.GraphOutputAssignment?
+Elsa.Workflows.Engine.Model.Node.OutputAssignment.set -> void
+Elsa.Workflows.Engine.Model.Node.ResultStorage.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.NativeValueStorage!>!
+Elsa.Workflows.Engine.Model.Node.Script.get -> Elsa.Workflows.Engine.Model.ScriptAccess?
+Elsa.Workflows.Engine.Model.Node.Script.set -> void
+Elsa.Workflows.Engine.Model.Node.Slot.get -> string?
+Elsa.Workflows.Engine.Model.Node.Slot.set -> void
+Elsa.Workflows.Engine.Model.Node.Type.get -> System.Type!
+Elsa.Workflows.Engine.Model.NullInputCodes
+Elsa.Workflows.Engine.Model.RecordableStep
+Elsa.Workflows.Engine.Model.RecordableStep.<Clone>$() -> Elsa.Workflows.Engine.Model.RecordableStep!
+Elsa.Workflows.Engine.Model.RecordableStep.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.RecordableValue!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.RecordableValue!>! Outputs) -> void
+Elsa.Workflows.Engine.Model.RecordableStep.Equals(Elsa.Workflows.Engine.Model.RecordableStep? other) -> bool
+Elsa.Workflows.Engine.Model.RecordableStep.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.RecordableValue!>!
+Elsa.Workflows.Engine.Model.RecordableStep.Inputs.init -> void
+Elsa.Workflows.Engine.Model.RecordableStep.Outputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.RecordableValue!>!
+Elsa.Workflows.Engine.Model.RecordableStep.Outputs.init -> void
+Elsa.Workflows.Engine.Model.RecordableStep.RecordableStep(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.RecordableValue!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.RecordableValue!>! Outputs) -> void
+Elsa.Workflows.Engine.Model.RecordableValue
+Elsa.Workflows.Engine.Model.RecordableValue.<Clone>$() -> Elsa.Workflows.Engine.Model.RecordableValue!
+Elsa.Workflows.Engine.Model.RecordableValue.Deconstruct(out string! Key, out string! Source, out bool Withheld) -> void
+Elsa.Workflows.Engine.Model.RecordableValue.Equals(Elsa.Workflows.Engine.Model.RecordableValue? other) -> bool
+Elsa.Workflows.Engine.Model.RecordableValue.Key.get -> string!
+Elsa.Workflows.Engine.Model.RecordableValue.Key.init -> void
+Elsa.Workflows.Engine.Model.RecordableValue.RecordableValue(string! Key, string! Source, bool Withheld) -> void
+Elsa.Workflows.Engine.Model.RecordableValue.Source.get -> string!
+Elsa.Workflows.Engine.Model.RecordableValue.Source.init -> void
+Elsa.Workflows.Engine.Model.RecordableValue.Withheld.get -> bool
+Elsa.Workflows.Engine.Model.RecordableValue.Withheld.init -> void
+Elsa.Workflows.Engine.Model.RecordableValues
+Elsa.Workflows.Engine.Model.RecordableValues.<Clone>$() -> Elsa.Workflows.Engine.Model.RecordableValues!
+Elsa.Workflows.Engine.Model.RecordableValues.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.RecordableStep!>! Steps, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.RecordableValue!>! Variables, out System.Collections.Generic.IReadOnlySet<string!>! SensitiveVariables, out System.Collections.Generic.IReadOnlySet<string!>! SensitiveInputs, out System.Collections.Generic.IReadOnlySet<string!>! SensitiveOutputs, out bool EveryOutputSensitive) -> void
+Elsa.Workflows.Engine.Model.RecordableValues.Equals(Elsa.Workflows.Engine.Model.RecordableValues? other) -> bool
+Elsa.Workflows.Engine.Model.RecordableValues.EveryOutputSensitive.get -> bool
+Elsa.Workflows.Engine.Model.RecordableValues.EveryOutputSensitive.init -> void
+Elsa.Workflows.Engine.Model.RecordableValues.RecordableValues(System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.RecordableStep!>! Steps, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.RecordableValue!>! Variables, System.Collections.Generic.IReadOnlySet<string!>! SensitiveVariables, System.Collections.Generic.IReadOnlySet<string!>! SensitiveInputs, System.Collections.Generic.IReadOnlySet<string!>! SensitiveOutputs, bool EveryOutputSensitive) -> void
+Elsa.Workflows.Engine.Model.RecordableValues.SensitiveInputs.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Workflows.Engine.Model.RecordableValues.SensitiveInputs.init -> void
+Elsa.Workflows.Engine.Model.RecordableValues.SensitiveOutputs.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Workflows.Engine.Model.RecordableValues.SensitiveOutputs.init -> void
+Elsa.Workflows.Engine.Model.RecordableValues.SensitiveVariables.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Workflows.Engine.Model.RecordableValues.SensitiveVariables.init -> void
+Elsa.Workflows.Engine.Model.RecordableValues.Steps.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.RecordableStep!>!
+Elsa.Workflows.Engine.Model.RecordableValues.Steps.init -> void
+Elsa.Workflows.Engine.Model.RecordableValues.Variables.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.RecordableValue!>!
+Elsa.Workflows.Engine.Model.RecordableValues.Variables.init -> void
+Elsa.Workflows.Engine.Model.ResultBinding
+Elsa.Workflows.Engine.Model.ResultBinding.Deconstruct(out string! Node, out string? Path) -> void
+Elsa.Workflows.Engine.Model.ResultBinding.Equals(Elsa.Workflows.Engine.Model.ResultBinding? other) -> bool
+Elsa.Workflows.Engine.Model.ResultBinding.Member.get -> Elsa.Workflows.Engine.Model.MemberRead?
+Elsa.Workflows.Engine.Model.ResultBinding.Member.init -> void
+Elsa.Workflows.Engine.Model.ResultBinding.Node.get -> string!
+Elsa.Workflows.Engine.Model.ResultBinding.Node.init -> void
+Elsa.Workflows.Engine.Model.ResultBinding.Path.get -> string?
+Elsa.Workflows.Engine.Model.ResultBinding.Path.init -> void
+Elsa.Workflows.Engine.Model.ResultBinding.ResultBinding(string! Node, string? Path) -> void
+Elsa.Workflows.Engine.Model.ResumeStimulus
+Elsa.Workflows.Engine.Model.ResumeStimulus.<Clone>$() -> Elsa.Workflows.Engine.Model.ResumeStimulus!
+Elsa.Workflows.Engine.Model.ResumeStimulus.Deconstruct(out string! Event, out System.Text.Json.Nodes.JsonNode? Payload) -> void
+Elsa.Workflows.Engine.Model.ResumeStimulus.Equals(Elsa.Workflows.Engine.Model.ResumeStimulus? other) -> bool
+Elsa.Workflows.Engine.Model.ResumeStimulus.Event.get -> string!
+Elsa.Workflows.Engine.Model.ResumeStimulus.Event.init -> void
+Elsa.Workflows.Engine.Model.ResumeStimulus.Payload.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.ResumeStimulus.Payload.init -> void
+Elsa.Workflows.Engine.Model.ResumeStimulus.ResumeStimulus(string! Event, System.Text.Json.Nodes.JsonNode? Payload = null) -> void
+Elsa.Workflows.Engine.Model.ScriptAccess
+Elsa.Workflows.Engine.Model.ScriptAccess.<Clone>$() -> Elsa.Workflows.Engine.Model.ScriptAccess!
+Elsa.Workflows.Engine.Model.ScriptAccess.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostVariableRead!>! Variables, out System.Collections.Generic.IReadOnlyList<string!>! ReadOnly, out bool WorkflowState) -> void
+Elsa.Workflows.Engine.Model.ScriptAccess.Equals(Elsa.Workflows.Engine.Model.ScriptAccess? other) -> bool
+Elsa.Workflows.Engine.Model.ScriptAccess.ReadOnly.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.ScriptAccess.ReadOnly.init -> void
+Elsa.Workflows.Engine.Model.ScriptAccess.SameAs(Elsa.Workflows.Engine.Model.ScriptAccess? other) -> bool
+Elsa.Workflows.Engine.Model.ScriptAccess.ScriptAccess(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostVariableRead!>! Variables, System.Collections.Generic.IReadOnlyList<string!>! ReadOnly, bool WorkflowState) -> void
+Elsa.Workflows.Engine.Model.ScriptAccess.Variables.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.HostVariableRead!>!
+Elsa.Workflows.Engine.Model.ScriptAccess.Variables.init -> void
+Elsa.Workflows.Engine.Model.ScriptAccess.WorkflowState.get -> bool
+Elsa.Workflows.Engine.Model.ScriptAccess.WorkflowState.init -> void
+Elsa.Workflows.Engine.Model.ServedDefinition
+Elsa.Workflows.Engine.Model.ServedDefinition.<Clone>$() -> Elsa.Workflows.Engine.Model.ServedDefinition!
+Elsa.Workflows.Engine.Model.ServedDefinition.Equals(Elsa.Workflows.Engine.Model.ServedDefinition? other) -> bool
+Elsa.Workflows.Engine.Model.ServedDefinition.Refusal.get -> Elsa.Workflows.Engine.Model.ActivityFault?
+Elsa.Workflows.Engine.Model.ServedDefinition.Workflow.get -> Elsa.Workflows.Engine.Model.Workflow?
+Elsa.Workflows.Engine.Model.SetCorrelationId
+Elsa.Workflows.Engine.Model.SetCorrelationId.SetCorrelationId() -> void
+Elsa.Workflows.Engine.Model.SetCorrelationId.Value.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.SetCorrelationId.Value.set -> void
+Elsa.Workflows.Engine.Model.SetInstanceName
+Elsa.Workflows.Engine.Model.SetInstanceName.SetInstanceName() -> void
+Elsa.Workflows.Engine.Model.SetInstanceName.Value.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.SetInstanceName.Value.set -> void
+Elsa.Workflows.Engine.Model.SetOutput
+Elsa.Workflows.Engine.Model.SetOutput.Name.get -> string!
+Elsa.Workflows.Engine.Model.SetOutput.Name.set -> void
+Elsa.Workflows.Engine.Model.SetOutput.SetOutput() -> void
+Elsa.Workflows.Engine.Model.SetOutput.Value.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.SetOutput.Value.set -> void
+Elsa.Workflows.Engine.Model.SetVariable
+Elsa.Workflows.Engine.Model.SetVariable.Name.get -> string!
+Elsa.Workflows.Engine.Model.SetVariable.Name.set -> void
+Elsa.Workflows.Engine.Model.SetVariable.SetVariable() -> void
+Elsa.Workflows.Engine.Model.SetVariable.Value.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.SetVariable.Value.set -> void
+Elsa.Workflows.Engine.Model.TimerFired
+Elsa.Workflows.Engine.Model.TimerFired.<Clone>$() -> Elsa.Workflows.Engine.Model.TimerFired!
+Elsa.Workflows.Engine.Model.TimerFired.Deconstruct(out string! Wait) -> void
+Elsa.Workflows.Engine.Model.TimerFired.Equals(Elsa.Workflows.Engine.Model.TimerFired? other) -> bool
+Elsa.Workflows.Engine.Model.TimerFired.TimerFired(string! Wait) -> void
+Elsa.Workflows.Engine.Model.TimerFired.Wait.get -> string!
+Elsa.Workflows.Engine.Model.TimerFired.Wait.init -> void
+Elsa.Workflows.Engine.Model.TimerTrigger
+Elsa.Workflows.Engine.Model.TimerTrigger.Deconstruct(out long Milliseconds) -> void
+Elsa.Workflows.Engine.Model.TimerTrigger.Equals(Elsa.Workflows.Engine.Model.TimerTrigger? other) -> bool
+Elsa.Workflows.Engine.Model.TimerTrigger.Milliseconds.get -> long
+Elsa.Workflows.Engine.Model.TimerTrigger.Milliseconds.init -> void
+Elsa.Workflows.Engine.Model.TimerTrigger.TimerTrigger(long Milliseconds) -> void
+Elsa.Workflows.Engine.Model.Transition
+Elsa.Workflows.Engine.Model.Transition.<Clone>$() -> Elsa.Workflows.Engine.Model.Transition!
+Elsa.Workflows.Engine.Model.Transition.Deconstruct(out Elsa.Workflows.Engine.Model.TransitionKind Kind, out System.Text.Json.Nodes.JsonNode? Result, out string! Outcome, out Elsa.Workflows.Engine.Model.ActivityFault? Fault, out System.Text.Json.Nodes.JsonNode? State, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Trigger!>? Triggers, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Effect!>? Effects, out System.Collections.Generic.IReadOnlyList<string!>? Outcomes) -> void
+Elsa.Workflows.Engine.Model.Transition.Effects.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Effect!>?
+Elsa.Workflows.Engine.Model.Transition.Effects.init -> void
+Elsa.Workflows.Engine.Model.Transition.Equals(Elsa.Workflows.Engine.Model.Transition? other) -> bool
+Elsa.Workflows.Engine.Model.Transition.Fault.get -> Elsa.Workflows.Engine.Model.ActivityFault?
+Elsa.Workflows.Engine.Model.Transition.Fault.init -> void
+Elsa.Workflows.Engine.Model.Transition.Kind.get -> Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.Transition.Kind.init -> void
+Elsa.Workflows.Engine.Model.Transition.Outcome.get -> string!
+Elsa.Workflows.Engine.Model.Transition.Outcome.init -> void
+Elsa.Workflows.Engine.Model.Transition.Outcomes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Engine.Model.Transition.Outcomes.init -> void
+Elsa.Workflows.Engine.Model.Transition.Result.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.Transition.Result.init -> void
+Elsa.Workflows.Engine.Model.Transition.Selection.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Engine.Model.Transition.State.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.Transition.State.init -> void
+Elsa.Workflows.Engine.Model.Transition.Transition(Elsa.Workflows.Engine.Model.TransitionKind Kind, System.Text.Json.Nodes.JsonNode? Result = null, string! Outcome = "Done", Elsa.Workflows.Engine.Model.ActivityFault? Fault = null, System.Text.Json.Nodes.JsonNode? State = null, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Trigger!>? Triggers = null, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Effect!>? Effects = null, System.Collections.Generic.IReadOnlyList<string!>? Outcomes = null) -> void
+Elsa.Workflows.Engine.Model.Transition.Triggers.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.Trigger!>?
+Elsa.Workflows.Engine.Model.Transition.Triggers.init -> void
+Elsa.Workflows.Engine.Model.Transition.With(params Elsa.Workflows.Engine.Model.Effect![]! effects) -> Elsa.Workflows.Engine.Model.Transition!
+Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.TransitionKind.Cancel = 3 -> Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.TransitionKind.Complete = 0 -> Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.TransitionKind.Fault = 2 -> Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.TransitionKind.Suspend = 1 -> Elsa.Workflows.Engine.Model.TransitionKind
+Elsa.Workflows.Engine.Model.Trigger
+Elsa.Workflows.Engine.Model.Trigger.Trigger() -> void
+Elsa.Workflows.Engine.Model.Trigger.Trigger(Elsa.Workflows.Engine.Model.Trigger! original) -> void
+Elsa.Workflows.Engine.Model.ValueRecording
+Elsa.Workflows.Engine.Model.ValueRecording.<Clone>$() -> Elsa.Workflows.Engine.Model.ValueRecording!
+Elsa.Workflows.Engine.Model.ValueRecording.Deconstruct(out int? RetentionDays) -> void
+Elsa.Workflows.Engine.Model.ValueRecording.Equals(Elsa.Workflows.Engine.Model.ValueRecording? other) -> bool
+Elsa.Workflows.Engine.Model.ValueRecording.RetentionDays.get -> int?
+Elsa.Workflows.Engine.Model.ValueRecording.RetentionDays.init -> void
+Elsa.Workflows.Engine.Model.ValueRecording.ValueRecording(int? RetentionDays) -> void
+Elsa.Workflows.Engine.Model.ValueRecordingLimits
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.<Clone>$() -> Elsa.Workflows.Engine.Model.ValueRecordingLimits!
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.Deconstruct(out int TurnBytes, out int RunBytes, out int RetentionDays) -> void
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.Equals(Elsa.Workflows.Engine.Model.ValueRecordingLimits? other) -> bool
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.RetentionDays.get -> int
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.RetentionDays.init -> void
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.RunBytes.get -> int
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.RunBytes.init -> void
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.TurnBytes.get -> int
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.TurnBytes.init -> void
+Elsa.Workflows.Engine.Model.ValueRecordingLimits.ValueRecordingLimits(int TurnBytes, int RunBytes, int RetentionDays) -> void
+Elsa.Workflows.Engine.Model.Values
+Elsa.Workflows.Engine.Model.VariableBinding
+Elsa.Workflows.Engine.Model.VariableBinding.Deconstruct(out string! Name, out string? Path) -> void
+Elsa.Workflows.Engine.Model.VariableBinding.Equals(Elsa.Workflows.Engine.Model.VariableBinding? other) -> bool
+Elsa.Workflows.Engine.Model.VariableBinding.Member.get -> Elsa.Workflows.Engine.Model.MemberRead?
+Elsa.Workflows.Engine.Model.VariableBinding.Member.init -> void
+Elsa.Workflows.Engine.Model.VariableBinding.Name.get -> string!
+Elsa.Workflows.Engine.Model.VariableBinding.Name.init -> void
+Elsa.Workflows.Engine.Model.VariableBinding.Path.get -> string?
+Elsa.Workflows.Engine.Model.VariableBinding.Path.init -> void
+Elsa.Workflows.Engine.Model.VariableBinding.VariableBinding(string! Name, string? Path = null) -> void
+Elsa.Workflows.Engine.Model.WaitEntry
+Elsa.Workflows.Engine.Model.WaitEntry.<Clone>$() -> Elsa.Workflows.Engine.Model.WaitEntry!
+Elsa.Workflows.Engine.Model.WaitEntry.Creation.get -> long
+Elsa.Workflows.Engine.Model.WaitEntry.Creation.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Deconstruct(out string! Frame, out string! Kind, out string! Key, out long Creation) -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Due.get -> long?
+Elsa.Workflows.Engine.Model.WaitEntry.Due.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Equals(Elsa.Workflows.Engine.Model.WaitEntry? other) -> bool
+Elsa.Workflows.Engine.Model.WaitEntry.Expires.get -> long?
+Elsa.Workflows.Engine.Model.WaitEntry.Expires.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Frame.get -> string!
+Elsa.Workflows.Engine.Model.WaitEntry.Frame.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Job.get -> Elsa.Workflows.Engine.Contracts.JobSpec?
+Elsa.Workflows.Engine.Model.WaitEntry.Job.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Key.get -> string!
+Elsa.Workflows.Engine.Model.WaitEntry.Key.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.Kind.get -> string!
+Elsa.Workflows.Engine.Model.WaitEntry.Kind.init -> void
+Elsa.Workflows.Engine.Model.WaitEntry.WaitEntry(string! Frame, string! Kind, string! Key, long Creation = 0) -> void
+Elsa.Workflows.Engine.Model.Wf
+Elsa.Workflows.Engine.Model.Work
+Elsa.Workflows.Engine.Model.Work.Attempt.get -> int
+Elsa.Workflows.Engine.Model.Work.Attempt.set -> void
+Elsa.Workflows.Engine.Model.Work.Frame.get -> string!
+Elsa.Workflows.Engine.Model.Work.Frame.set -> void
+Elsa.Workflows.Engine.Model.Work.Node.get -> string?
+Elsa.Workflows.Engine.Model.Work.Node.set -> void
+Elsa.Workflows.Engine.Model.Work.Parent.get -> string?
+Elsa.Workflows.Engine.Model.Work.Parent.set -> void
+Elsa.Workflows.Engine.Model.Work.Payload.get -> System.Text.Json.Nodes.JsonNode?
+Elsa.Workflows.Engine.Model.Work.Payload.set -> void
+Elsa.Workflows.Engine.Model.Work.Resume.get -> bool
+Elsa.Workflows.Engine.Model.Work.Resume.set -> void
+Elsa.Workflows.Engine.Model.Work.Scope.get -> System.Collections.Generic.Dictionary<string!, System.Text.Json.Nodes.JsonNode?>?
+Elsa.Workflows.Engine.Model.Work.Scope.set -> void
+Elsa.Workflows.Engine.Model.Work.Tag.get -> string?
+Elsa.Workflows.Engine.Model.Work.Tag.set -> void
+Elsa.Workflows.Engine.Model.Work.Wait.get -> string?
+Elsa.Workflows.Engine.Model.Work.Wait.set -> void
+Elsa.Workflows.Engine.Model.Work.Work() -> void
+Elsa.Workflows.Engine.Model.Workflow
+Elsa.Workflows.Engine.Model.Workflow.ActivationStrategy.get -> string?
+Elsa.Workflows.Engine.Model.Workflow.ActivationStrategy.init -> void
+Elsa.Workflows.Engine.Model.Workflow.DefaultOnNull.get -> bool
+Elsa.Workflows.Engine.Model.Workflow.DefaultOnNull.init -> void
+Elsa.Workflows.Engine.Model.Workflow.Definition.get -> string!
+Elsa.Workflows.Engine.Model.Workflow.ExecutableSelection.get -> string?
+Elsa.Workflows.Engine.Model.Workflow.ExecutableSelection.init -> void
+Elsa.Workflows.Engine.Model.Workflow.Id.get -> string!
+Elsa.Workflows.Engine.Model.Workflow.IncidentStrategy.get -> Elsa.Workflows.Engine.Model.IncidentStrategy?
+Elsa.Workflows.Engine.Model.Workflow.IncidentStrategy.init -> void
+Elsa.Workflows.Engine.Model.Workflow.Nodes.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.Node!>!
+Elsa.Workflows.Engine.Model.Workflow.OutputStorage.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.NativeValueStorage!>!
+Elsa.Workflows.Engine.Model.Workflow.OutputStorage.init -> void
+Elsa.Workflows.Engine.Model.Workflow.Parents.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Model.Node!>!
+Elsa.Workflows.Engine.Model.Workflow.Recordable.get -> System.Lazy<Elsa.Workflows.Engine.Model.RecordableValues!>?
+Elsa.Workflows.Engine.Model.Workflow.Recording.get -> Elsa.Workflows.Engine.Model.ValueRecording?
+Elsa.Workflows.Engine.Model.Workflow.Recording.init -> void
+Elsa.Workflows.Engine.Model.Workflow.Root.get -> Elsa.Workflows.Engine.Model.Node!
+Elsa.Workflows.Engine.Model.Workflow.StoredInputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.NativeStoredInput!>!
+Elsa.Workflows.Engine.Model.Workflow.StoredInputs.init -> void
+Elsa.Workflows.Engine.Model.Workflow.UndefinedAsNull.get -> bool
+Elsa.Workflows.Engine.Model.Workflow.UndefinedAsNull.init -> void
+Elsa.Workflows.Engine.Model.Workflow.VariableLabels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Engine.Model.Workflow.VariableLabels.init -> void
+Elsa.Workflows.Engine.Model.Workflow.VariableStorage.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Engine.Model.NativeValueStorage!>!
+Elsa.Workflows.Engine.Model.Workflow.VariableStorage.init -> void
+Elsa.Workflows.Engine.Model.Workflow.Variables.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>!
+Elsa.Workflows.Engine.Model.Workflow.Workflow(string! id, Elsa.Workflows.Engine.Model.Node! root, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.Nodes.JsonNode?>? variables = null, string? definition = null) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ICronCalendar
+Elsa.Workflows.Engine.Model.WorkflowActors.ICronCalendar.Next(string! expression, long after) -> long?
+Elsa.Workflows.Engine.Model.WorkflowActors.IMigrationPlanReads
+Elsa.Workflows.Engine.Model.WorkflowActors.IMigrationPlanReads.ListAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef plan, int pageSize, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage!>
+Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor
+Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor.TryAcceptAsync(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence! occurrence, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor.TryAcceptAttemptAsync(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence! occurrence, long attemptDeadline, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome.Migrated = 0 -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome.NotAtSource = 2 -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome.Refused = 1 -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Actor.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Deconstruct(out Elsa.Workflows.Engine.Contracts.ActorRef Actor, out Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome? Outcome) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.MigrationPlanOutcomeRow(Elsa.Workflows.Engine.Contracts.ActorRef Actor, Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome? Outcome) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Outcome.get -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome?
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Outcome.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage!
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Closed.get -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Closed.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Deconstruct(out bool Closed, out Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>! Results) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.MigrationPlanResultPage(bool Closed, Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>! Results) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Results.get -> Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>!
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Results.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule!
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Deconstruct(out string! Kind, out string! Value) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Kind.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Kind.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.RecurringSchedule(string! Kind, string! Value) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Value.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Value.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.ExecuteJobAsync(Elsa.Workflows.Engine.Contracts.IJob! job, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<object?>
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.ProtectsDeletion(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state, long now) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.RestoreWaits(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state) -> Elsa.Workflows.Engine.Contracts.RestorePlan!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.ScheduleActor(Elsa.Workflows.Engine.Model.WorkflowActors.ICronCalendar? cron = null) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.ScheduleActor(Elsa.Workflows.Engine.Model.WorkflowActors.ICronCalendar? cron, Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor! occurrences) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.TerminalGrowth(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state) -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.TurnAsync(Elsa.Workflows.Engine.Contracts.IActorTurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.Type.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.Withholds(Elsa.Workflows.Engine.Contracts.ActorHeader! header) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Authority.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Authority.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Continuity.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Continuity.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Cutover.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Cutover.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Deconstruct(out Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule! Schedule, out string! StartKey, out long Revision) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Revision.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Revision.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Schedule.get -> Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Schedule.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.ScheduleHeader(Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule! Schedule, string! StartKey, long Revision) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.StartKey.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.StartKey.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.ArmGeneration.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.ArmGeneration.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Authority.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Authority.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Deconstruct(out string! Tenant, out Elsa.Workflows.Engine.Contracts.ActorRef Schedule, out long ArmGeneration, out string! TimerDeliveryId, out long DueAtUnixMilliseconds, out long OfferUntilUnixMilliseconds, out string! Authority) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.DueAtUnixMilliseconds.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.DueAtUnixMilliseconds.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.OfferUntilUnixMilliseconds.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.OfferUntilUnixMilliseconds.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Schedule.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Schedule.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.ScheduleOccurrence(string! Tenant, Elsa.Workflows.Engine.Contracts.ActorRef Schedule, long ArmGeneration, string! TimerDeliveryId, long DueAtUnixMilliseconds, long OfferUntilUnixMilliseconds, string! Authority) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Tenant.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Tenant.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.TimerDeliveryId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.TimerDeliveryId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop!
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Deconstruct(out long Revision) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Revision.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Revision.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.ScheduleStop(long Revision) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ExecuteJobAsync(Elsa.Workflows.Engine.Contracts.IJob! job, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<object?>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ProtectsDeletion(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state, long now) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.RestoreWaits(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state) -> Elsa.Workflows.Engine.Contracts.RestorePlan!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.TerminalGrowth(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state) -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.TurnAsync(Elsa.Workflows.Engine.Contracts.IActorTurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Type.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Withholds(Elsa.Workflows.Engine.Contracts.ActorHeader! header) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.WorkflowActor(System.Collections.Generic.IEnumerable<Elsa.Workflows.Engine.Contracts.IExecutionModel!>! models) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.ActivationId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.ActivationId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.ArtifactVersion.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.ArtifactVersion.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.Deconstruct(out string! SourceReferenceId, out string! SourceKind, out string! SourceId, out string? SourceVersion, out string! DefinitionVersionId, out string! ArtifactVersion, out string! ActivationId, out string! SlotId, out string! SlotName, out long SlotRevision, out string! SourceDigest, out string? SubjectId) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.DefinitionVersionId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.DefinitionVersionId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SlotId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SlotId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SlotName.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SlotName.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SlotRevision.get -> long
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SlotRevision.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceDigest.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceDigest.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceKind.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceKind.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceReferenceId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceReferenceId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceVersion.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SourceVersion.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SubjectId.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.SubjectId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.WorkflowPublishedStart(string! SourceReferenceId, string! SourceKind, string! SourceId, string? SourceVersion, string! DefinitionVersionId, string! ArtifactVersion, string! ActivationId, string! SlotId, string! SlotName, long SlotRevision, string! SourceDigest, string? SubjectId) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Deconstruct(out string! Workflow, out string! Definition, out bool Suspended, out string? SubStatus, out System.DateTimeOffset? StartedAt) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Definition.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Definition.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Ephemeral.get -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Ephemeral.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.History.get -> Elsa.Workflows.Engine.Contracts.History
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.History.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Model.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Model.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.PublishedStart.get -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.PublishedStart.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.StartedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.StartedAt.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.SubStatus.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.SubStatus.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Suspended.get -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Suspended.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.TestStart.get -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.TestStart.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Workflow.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Workflow.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.WorkflowRunHeader(string! Workflow, string! Definition, bool Suspended, string? SubStatus, System.DateTimeOffset? StartedAt) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.InboxAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef workflow, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.DeliveryView!>!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.ListAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorQuery! query, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.ActorView!>!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.StartAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Contracts.WorkflowStart! workflow, string? callerKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.TerminateAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Contracts.ActorView! selected, string? reason = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.TerminateThenDeleteAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Contracts.ActorView! selected, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.WorkflowRuntime(Elsa.Workflows.Engine.Contracts.IIngress! ingress, Elsa.Workflows.Engine.Contracts.IActorReads! reads) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ArtifactVersion.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ArtifactVersion.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Deconstruct(out string! ScopeId, out System.DateTimeOffset ExpiresAt, out string? Tenant, out string! Partition, out string! SourceReferenceId, out string! SourceKind, out string! SourceId, out string? SourceVersion, out string! DefinitionVersionId, out string! ArtifactVersion, out string! SourceDigest, out string? SubjectId) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.DefinitionVersionId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.DefinitionVersionId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart? other) -> bool
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ExpiresAt.get -> System.DateTimeOffset
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ExpiresAt.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Partition.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Partition.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.RootActor.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.RootActor.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ScopeId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ScopeId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceDigest.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceDigest.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceKind.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceKind.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceReferenceId.get -> string!
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceReferenceId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceVersion.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SourceVersion.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SubjectId.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.SubjectId.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Tenant.get -> string?
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Tenant.init -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.WorkflowTestStart(string! ScopeId, System.DateTimeOffset ExpiresAt, string? Tenant, string! Partition, string! SourceReferenceId, string! SourceKind, string! SourceId, string? SourceVersion, string! DefinitionVersionId, string! ArtifactVersion, string! SourceDigest, string? SubjectId) -> void
+Elsa.Workflows.Engine.Model.WorkflowRegistry
+Elsa.Workflows.Engine.Model.WorkflowRegistry.Add(Elsa.Workflows.Engine.Model.Workflow! workflow) -> Elsa.Workflows.Engine.Model.WorkflowRegistry!
+Elsa.Workflows.Engine.Model.WorkflowRegistry.All.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Engine.Model.Workflow!>!
+Elsa.Workflows.Engine.Model.WorkflowRegistry.Contains(string! id) -> bool
+Elsa.Workflows.Engine.Model.WorkflowRegistry.Get(string! id) -> Elsa.Workflows.Engine.Model.Workflow!
+Elsa.Workflows.Engine.Model.WorkflowRegistry.Remove(string! id) -> bool
+Elsa.Workflows.Engine.Model.WorkflowRegistry.TryGet(string! id, out Elsa.Workflows.Engine.Model.Workflow? workflow) -> bool
+Elsa.Workflows.Engine.Model.WorkflowRegistry.WorkflowRegistry() -> void
+abstract Elsa.Workflows.Engine.Model.Binding.<Clone>$() -> Elsa.Workflows.Engine.Model.Binding!
+abstract Elsa.Workflows.Engine.Model.Effect.<Clone>$() -> Elsa.Workflows.Engine.Model.Effect!
+abstract Elsa.Workflows.Engine.Model.Trigger.<Clone>$() -> Elsa.Workflows.Engine.Model.Trigger!
+const Elsa.Workflows.Engine.Model.Conversions.InputFaultCode = "input.conversion.failed" -> string!
+const Elsa.Workflows.Engine.Model.Conversions.MaxPinnedDepth = 256 -> int
+const Elsa.Workflows.Engine.Model.Finish.Done = "Done" -> string!
+const Elsa.Workflows.Engine.Model.Finish.OutcomeInvalidFaultCode = "finish.outcome.invalid" -> string!
+const Elsa.Workflows.Engine.Model.GraphActivity.CompleteOutcomeUnknownFaultCode = "activity.graph.complete.outcome-unknown" -> string!
+const Elsa.Workflows.Engine.Model.GraphActivity.CompleteOutsideFaultCode = "activity.graph.complete.outside" -> string!
+const Elsa.Workflows.Engine.Model.GraphActivity.EntryCompletedWithoutMappingFaultCode = "activity.graph.entry-completed-without-mapping" -> string!
+const Elsa.Workflows.Engine.Model.GraphActivity.InputRequiredFaultCode = "activity.graph.input-required" -> string!
+const Elsa.Workflows.Engine.Model.GraphActivity.OutcomeUnmappedFaultCode = "activity.graph.outcome-unmapped" -> string!
+const Elsa.Workflows.Engine.Model.GraphActivity.OutputRequiredFaultCode = "activity.graph.output-required" -> string!
+const Elsa.Workflows.Engine.Model.INativeStepState.RefusedCode = "javascript.variable.refused" -> string!
+const Elsa.Workflows.Engine.Model.MemberRead.AbsentCode = "VF-SEL-001" -> string!
+const Elsa.Workflows.Engine.Model.MemberRead.NotAnObjectCode = "VF-SEL-003" -> string!
+const Elsa.Workflows.Engine.Model.Modes.Balanced = "Balanced" -> string!
+const Elsa.Workflows.Engine.Model.Modes.Durable = "Durable" -> string!
+const Elsa.Workflows.Engine.Model.Modes.Ephemeral = "Ephemeral" -> string!
+const Elsa.Workflows.Engine.Model.NativeExecutionModel.ModelKey = "native" -> string!
+const Elsa.Workflows.Engine.Model.NativeKinds.Cancel = "native.cancel" -> string!
+const Elsa.Workflows.Engine.Model.NativeKinds.Continue = "native.continue" -> string!
+const Elsa.Workflows.Engine.Model.NativeKinds.LocalKey = "native.local-key" -> string!
+const Elsa.Workflows.Engine.Model.NativeKinds.Resume = "native.resume" -> string!
+const Elsa.Workflows.Engine.Model.NativeKinds.Timer = "native.timer" -> string!
+const Elsa.Workflows.Engine.Model.NativeLabels.AwaitsRetry = "awaitsRetry" -> string!
+const Elsa.Workflows.Engine.Model.NativeLabels.CorrelationId = "correlationId" -> string!
+const Elsa.Workflows.Engine.Model.NativeLabels.InstanceName = "instanceName" -> string!
+const Elsa.Workflows.Engine.Model.NativeLabels.MaxValueBytes = 1024 -> int
+const Elsa.Workflows.Engine.Model.NativeLabels.Yes = "yes" -> string!
+const Elsa.Workflows.Engine.Model.NativeSchedule.Cron = "cron" -> string!
+const Elsa.Workflows.Engine.Model.NativeSchedule.Interval = "interval" -> string!
+const Elsa.Workflows.Engine.Model.NativeTestRunWaitControl.Deliver = "native.test-run.deliver" -> string!
+const Elsa.Workflows.Engine.Model.NativeTestRunWaitControl.ReceiptLimit = 256 -> int
+const Elsa.Workflows.Engine.Model.NullInputCodes.Defaulted = "VF-NULL-001" -> string!
+const Elsa.Workflows.Engine.Model.NullInputCodes.Refused = "VF-ACT-004" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Cron = "cron" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Interval = "interval" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.ActorType = "elsa.schedule" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.FireKind = "schedule.fire" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.SetKind = "schedule.set" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.StopKind = "schedule.stop" -> string!
+const Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType = "workflow" -> string!
+override Elsa.Workflows.Engine.Model.ActivityFault.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ActivityFault.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ActivityFault.ToString() -> string!
+override Elsa.Workflows.Engine.Model.BackgroundArgs.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.BackgroundArgs.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.BackgroundArgs.ToString() -> string!
+override Elsa.Workflows.Engine.Model.BackgroundResult.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.BackgroundResult.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.BackgroundResult.ToString() -> string!
+override Elsa.Workflows.Engine.Model.Binding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.Binding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.Binding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ChildCompleted.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ChildCompleted.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ChildCompleted.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ChildFaulted.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ChildFaulted.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ChildFaulted.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ChildTrigger.<Clone>$() -> Elsa.Workflows.Engine.Model.ChildTrigger!
+override Elsa.Workflows.Engine.Model.ChildTrigger.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ChildTrigger.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ChildTrigger.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ComputedExit.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ComputedExit.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ComputedExit.ToString() -> string!
+override Elsa.Workflows.Engine.Model.Conversion.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.Conversion.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.Conversion.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ConvertedBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.ConvertedBinding!
+override Elsa.Workflows.Engine.Model.ConvertedBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ConvertedBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ConvertedBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.DispatchEffect.<Clone>$() -> Elsa.Workflows.Engine.Model.DispatchEffect!
+override Elsa.Workflows.Engine.Model.DispatchEffect.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.DispatchEffect.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.DispatchEffect.ToString() -> string!
+override Elsa.Workflows.Engine.Model.Effect.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.Effect.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.Effect.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ExitEffect.<Clone>$() -> Elsa.Workflows.Engine.Model.ExitEffect!
+override Elsa.Workflows.Engine.Model.ExitEffect.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ExitEffect.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ExitEffect.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ExpressionBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.ExpressionBinding!
+override Elsa.Workflows.Engine.Model.ExpressionBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ExpressionBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ExpressionBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.GraphBoundary.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.GraphBoundary.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.GraphBoundary.ToString() -> string!
+override Elsa.Workflows.Engine.Model.GraphInput.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.GraphInput.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.GraphInput.ToString() -> string!
+override Elsa.Workflows.Engine.Model.GraphOutput.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.GraphOutput.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.GraphOutput.ToString() -> string!
+override Elsa.Workflows.Engine.Model.GraphOutputAssignment.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.GraphOutputAssignment.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.GraphOutputAssignment.ToString() -> string!
+override Elsa.Workflows.Engine.Model.GraphState.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.GraphState.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.GraphState.ToString() -> string!
+override Elsa.Workflows.Engine.Model.GraphVariable.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.GraphVariable.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.GraphVariable.ToString() -> string!
+override Elsa.Workflows.Engine.Model.HostExpression.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.HostExpression.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.HostExpression.ToString() -> string!
+override Elsa.Workflows.Engine.Model.HostExpressionBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.HostExpressionBinding!
+override Elsa.Workflows.Engine.Model.HostExpressionBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.HostExpressionBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.HostExpressionBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.HostParameter.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.HostParameter.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.HostParameter.ToString() -> string!
+override Elsa.Workflows.Engine.Model.HostVariableRead.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.HostVariableRead.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.HostVariableRead.ToString() -> string!
+override Elsa.Workflows.Engine.Model.InstanceBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.InstanceBinding!
+override Elsa.Workflows.Engine.Model.InstanceBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.InstanceBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.InstanceBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.LiteralBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.LiteralBinding!
+override Elsa.Workflows.Engine.Model.LiteralBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.LiteralBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.LiteralBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.MemberRead.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.MemberRead.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.MemberRead.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeChildActivation.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeChildActivation.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeChildActivation.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeHostedCall.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeHostedCall.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeHostedCall.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeHostedComposite.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeHostedComposite.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeHostedComposite.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeSchedule.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeSchedule.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeSchedule.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeStart.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeStart.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeStart.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeStoredInput.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeStoredInput.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeStoredInput.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeStoredValue.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeStoredValue.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeStoredValue.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeTestRunEvent.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeTestRunEvent.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeTestRunEvent.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeTestRunWait.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeTestRunWait.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeTestRunWait.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeValueStorage.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeValueStorage.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeValueStorage.ToString() -> string!
+override Elsa.Workflows.Engine.Model.NativeVariableRead.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeWarning.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.NativeWarning.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.NativeWarning.ToString() -> string!
+override Elsa.Workflows.Engine.Model.RecordableStep.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.RecordableStep.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.RecordableStep.ToString() -> string!
+override Elsa.Workflows.Engine.Model.RecordableValue.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.RecordableValue.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.RecordableValue.ToString() -> string!
+override Elsa.Workflows.Engine.Model.RecordableValues.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.RecordableValues.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.RecordableValues.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ResultBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.ResultBinding!
+override Elsa.Workflows.Engine.Model.ResultBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ResultBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ResultBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ResumeStimulus.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ResumeStimulus.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ResumeStimulus.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ScriptAccess.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ScriptAccess.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ScriptAccess.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ServedDefinition.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ServedDefinition.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ServedDefinition.ToString() -> string!
+override Elsa.Workflows.Engine.Model.TimerFired.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.TimerFired.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.TimerFired.ToString() -> string!
+override Elsa.Workflows.Engine.Model.TimerTrigger.<Clone>$() -> Elsa.Workflows.Engine.Model.TimerTrigger!
+override Elsa.Workflows.Engine.Model.TimerTrigger.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.TimerTrigger.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.TimerTrigger.ToString() -> string!
+override Elsa.Workflows.Engine.Model.Transition.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.Transition.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.Transition.ToString() -> string!
+override Elsa.Workflows.Engine.Model.Trigger.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.Trigger.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.Trigger.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ValueRecording.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ValueRecording.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ValueRecording.ToString() -> string!
+override Elsa.Workflows.Engine.Model.ValueRecordingLimits.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.ValueRecordingLimits.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.ValueRecordingLimits.ToString() -> string!
+override Elsa.Workflows.Engine.Model.VariableBinding.<Clone>$() -> Elsa.Workflows.Engine.Model.VariableBinding!
+override Elsa.Workflows.Engine.Model.VariableBinding.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.VariableBinding.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.VariableBinding.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WaitEntry.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WaitEntry.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WaitEntry.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.ToString() -> string!
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.GetHashCode() -> int
+override Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ToString() -> string!
+override sealed Elsa.Workflows.Engine.Model.ChildTrigger.Equals(Elsa.Workflows.Engine.Model.Trigger? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.ConvertedBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.DispatchEffect.Equals(Elsa.Workflows.Engine.Model.Effect? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.ExitEffect.Equals(Elsa.Workflows.Engine.Model.Effect? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.ExpressionBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.HostExpressionBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.InstanceBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.LiteralBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.ResultBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.TimerTrigger.Equals(Elsa.Workflows.Engine.Model.Trigger? other) -> bool
+override sealed Elsa.Workflows.Engine.Model.VariableBinding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+static Elsa.Workflows.Engine.Model.ActivityFault.operator !=(Elsa.Workflows.Engine.Model.ActivityFault? left, Elsa.Workflows.Engine.Model.ActivityFault? right) -> bool
+static Elsa.Workflows.Engine.Model.ActivityFault.operator ==(Elsa.Workflows.Engine.Model.ActivityFault? left, Elsa.Workflows.Engine.Model.ActivityFault? right) -> bool
+static Elsa.Workflows.Engine.Model.BackgroundArgs.operator !=(Elsa.Workflows.Engine.Model.BackgroundArgs? left, Elsa.Workflows.Engine.Model.BackgroundArgs? right) -> bool
+static Elsa.Workflows.Engine.Model.BackgroundArgs.operator ==(Elsa.Workflows.Engine.Model.BackgroundArgs? left, Elsa.Workflows.Engine.Model.BackgroundArgs? right) -> bool
+static Elsa.Workflows.Engine.Model.BackgroundResult.operator !=(Elsa.Workflows.Engine.Model.BackgroundResult? left, Elsa.Workflows.Engine.Model.BackgroundResult? right) -> bool
+static Elsa.Workflows.Engine.Model.BackgroundResult.operator ==(Elsa.Workflows.Engine.Model.BackgroundResult? left, Elsa.Workflows.Engine.Model.BackgroundResult? right) -> bool
+static Elsa.Workflows.Engine.Model.Binding.Expr(string! text) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.Host(string! language, string! text, params (string! Name, Elsa.Workflows.Engine.Model.Binding! Value)[]! parameters) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.Instance(Elsa.Workflows.Engine.Model.InstanceField field) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.Literal(object? value) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.Result(string! node, string? path = null) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.Var(string! name, string? path = null) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.implicit operator Elsa.Workflows.Engine.Model.Binding!(bool literal) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.implicit operator Elsa.Workflows.Engine.Model.Binding!(int literal) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.implicit operator Elsa.Workflows.Engine.Model.Binding!(long literal) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.implicit operator Elsa.Workflows.Engine.Model.Binding!(string! literal) -> Elsa.Workflows.Engine.Model.Binding!
+static Elsa.Workflows.Engine.Model.Binding.operator !=(Elsa.Workflows.Engine.Model.Binding? left, Elsa.Workflows.Engine.Model.Binding? right) -> bool
+static Elsa.Workflows.Engine.Model.Binding.operator ==(Elsa.Workflows.Engine.Model.Binding? left, Elsa.Workflows.Engine.Model.Binding? right) -> bool
+static Elsa.Workflows.Engine.Model.ChildCompleted.operator !=(Elsa.Workflows.Engine.Model.ChildCompleted? left, Elsa.Workflows.Engine.Model.ChildCompleted? right) -> bool
+static Elsa.Workflows.Engine.Model.ChildCompleted.operator ==(Elsa.Workflows.Engine.Model.ChildCompleted? left, Elsa.Workflows.Engine.Model.ChildCompleted? right) -> bool
+static Elsa.Workflows.Engine.Model.ChildFaulted.operator !=(Elsa.Workflows.Engine.Model.ChildFaulted? left, Elsa.Workflows.Engine.Model.ChildFaulted? right) -> bool
+static Elsa.Workflows.Engine.Model.ChildFaulted.operator ==(Elsa.Workflows.Engine.Model.ChildFaulted? left, Elsa.Workflows.Engine.Model.ChildFaulted? right) -> bool
+static Elsa.Workflows.Engine.Model.ChildTrigger.operator !=(Elsa.Workflows.Engine.Model.ChildTrigger? left, Elsa.Workflows.Engine.Model.ChildTrigger? right) -> bool
+static Elsa.Workflows.Engine.Model.ChildTrigger.operator ==(Elsa.Workflows.Engine.Model.ChildTrigger? left, Elsa.Workflows.Engine.Model.ChildTrigger? right) -> bool
+static Elsa.Workflows.Engine.Model.ComputedExit.operator !=(Elsa.Workflows.Engine.Model.ComputedExit? left, Elsa.Workflows.Engine.Model.ComputedExit? right) -> bool
+static Elsa.Workflows.Engine.Model.ComputedExit.operator ==(Elsa.Workflows.Engine.Model.ComputedExit? left, Elsa.Workflows.Engine.Model.ComputedExit? right) -> bool
+static Elsa.Workflows.Engine.Model.Conversion.operator !=(Elsa.Workflows.Engine.Model.Conversion? left, Elsa.Workflows.Engine.Model.Conversion? right) -> bool
+static Elsa.Workflows.Engine.Model.Conversion.operator ==(Elsa.Workflows.Engine.Model.Conversion? left, Elsa.Workflows.Engine.Model.Conversion? right) -> bool
+static Elsa.Workflows.Engine.Model.Conversions.Apply(Elsa.Workflows.Engine.Model.Conversion! conversion, System.Text.Json.Nodes.JsonNode? value) -> System.Text.Json.Nodes.JsonNode?
+static Elsa.Workflows.Engine.Model.Conversions.Text(System.Text.Json.Nodes.JsonNode? value) -> string!
+static Elsa.Workflows.Engine.Model.ConvertedBinding.operator !=(Elsa.Workflows.Engine.Model.ConvertedBinding? left, Elsa.Workflows.Engine.Model.ConvertedBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.ConvertedBinding.operator ==(Elsa.Workflows.Engine.Model.ConvertedBinding? left, Elsa.Workflows.Engine.Model.ConvertedBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.DispatchEffect.operator !=(Elsa.Workflows.Engine.Model.DispatchEffect? left, Elsa.Workflows.Engine.Model.DispatchEffect? right) -> bool
+static Elsa.Workflows.Engine.Model.DispatchEffect.operator ==(Elsa.Workflows.Engine.Model.DispatchEffect? left, Elsa.Workflows.Engine.Model.DispatchEffect? right) -> bool
+static Elsa.Workflows.Engine.Model.Effect.operator !=(Elsa.Workflows.Engine.Model.Effect? left, Elsa.Workflows.Engine.Model.Effect? right) -> bool
+static Elsa.Workflows.Engine.Model.Effect.operator ==(Elsa.Workflows.Engine.Model.Effect? left, Elsa.Workflows.Engine.Model.Effect? right) -> bool
+static Elsa.Workflows.Engine.Model.ExitEffect.operator !=(Elsa.Workflows.Engine.Model.ExitEffect? left, Elsa.Workflows.Engine.Model.ExitEffect? right) -> bool
+static Elsa.Workflows.Engine.Model.ExitEffect.operator ==(Elsa.Workflows.Engine.Model.ExitEffect? left, Elsa.Workflows.Engine.Model.ExitEffect? right) -> bool
+static Elsa.Workflows.Engine.Model.Expression.Evaluate(string! text, Elsa.Workflows.Engine.Model.IScope! scope) -> System.Text.Json.Nodes.JsonNode?
+static Elsa.Workflows.Engine.Model.ExpressionBinding.operator !=(Elsa.Workflows.Engine.Model.ExpressionBinding? left, Elsa.Workflows.Engine.Model.ExpressionBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.ExpressionBinding.operator ==(Elsa.Workflows.Engine.Model.ExpressionBinding? left, Elsa.Workflows.Engine.Model.ExpressionBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.Finish.OutcomeOf(System.Text.Json.Nodes.JsonNode? value) -> string?
+static Elsa.Workflows.Engine.Model.GraphBoundary.operator !=(Elsa.Workflows.Engine.Model.GraphBoundary? left, Elsa.Workflows.Engine.Model.GraphBoundary? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphBoundary.operator ==(Elsa.Workflows.Engine.Model.GraphBoundary? left, Elsa.Workflows.Engine.Model.GraphBoundary? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphInput.operator !=(Elsa.Workflows.Engine.Model.GraphInput? left, Elsa.Workflows.Engine.Model.GraphInput? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphInput.operator ==(Elsa.Workflows.Engine.Model.GraphInput? left, Elsa.Workflows.Engine.Model.GraphInput? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphOutput.operator !=(Elsa.Workflows.Engine.Model.GraphOutput? left, Elsa.Workflows.Engine.Model.GraphOutput? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphOutput.operator ==(Elsa.Workflows.Engine.Model.GraphOutput? left, Elsa.Workflows.Engine.Model.GraphOutput? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphOutputAssignment.operator !=(Elsa.Workflows.Engine.Model.GraphOutputAssignment? left, Elsa.Workflows.Engine.Model.GraphOutputAssignment? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphOutputAssignment.operator ==(Elsa.Workflows.Engine.Model.GraphOutputAssignment? left, Elsa.Workflows.Engine.Model.GraphOutputAssignment? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphState.operator !=(Elsa.Workflows.Engine.Model.GraphState? left, Elsa.Workflows.Engine.Model.GraphState? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphState.operator ==(Elsa.Workflows.Engine.Model.GraphState? left, Elsa.Workflows.Engine.Model.GraphState? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphVariable.operator !=(Elsa.Workflows.Engine.Model.GraphVariable? left, Elsa.Workflows.Engine.Model.GraphVariable? right) -> bool
+static Elsa.Workflows.Engine.Model.GraphVariable.operator ==(Elsa.Workflows.Engine.Model.GraphVariable? left, Elsa.Workflows.Engine.Model.GraphVariable? right) -> bool
+static Elsa.Workflows.Engine.Model.HostExpression.operator !=(Elsa.Workflows.Engine.Model.HostExpression? left, Elsa.Workflows.Engine.Model.HostExpression? right) -> bool
+static Elsa.Workflows.Engine.Model.HostExpression.operator ==(Elsa.Workflows.Engine.Model.HostExpression? left, Elsa.Workflows.Engine.Model.HostExpression? right) -> bool
+static Elsa.Workflows.Engine.Model.HostExpressionBinding.operator !=(Elsa.Workflows.Engine.Model.HostExpressionBinding? left, Elsa.Workflows.Engine.Model.HostExpressionBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.HostExpressionBinding.operator ==(Elsa.Workflows.Engine.Model.HostExpressionBinding? left, Elsa.Workflows.Engine.Model.HostExpressionBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.HostParameter.operator !=(Elsa.Workflows.Engine.Model.HostParameter? left, Elsa.Workflows.Engine.Model.HostParameter? right) -> bool
+static Elsa.Workflows.Engine.Model.HostParameter.operator ==(Elsa.Workflows.Engine.Model.HostParameter? left, Elsa.Workflows.Engine.Model.HostParameter? right) -> bool
+static Elsa.Workflows.Engine.Model.HostVariableRead.operator !=(Elsa.Workflows.Engine.Model.HostVariableRead? left, Elsa.Workflows.Engine.Model.HostVariableRead? right) -> bool
+static Elsa.Workflows.Engine.Model.HostVariableRead.operator ==(Elsa.Workflows.Engine.Model.HostVariableRead? left, Elsa.Workflows.Engine.Model.HostVariableRead? right) -> bool
+static Elsa.Workflows.Engine.Model.InstanceBinding.operator !=(Elsa.Workflows.Engine.Model.InstanceBinding? left, Elsa.Workflows.Engine.Model.InstanceBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.InstanceBinding.operator ==(Elsa.Workflows.Engine.Model.InstanceBinding? left, Elsa.Workflows.Engine.Model.InstanceBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.LiteralBinding.operator !=(Elsa.Workflows.Engine.Model.LiteralBinding? left, Elsa.Workflows.Engine.Model.LiteralBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.LiteralBinding.operator ==(Elsa.Workflows.Engine.Model.LiteralBinding? left, Elsa.Workflows.Engine.Model.LiteralBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.MemberRead.operator !=(Elsa.Workflows.Engine.Model.MemberRead? left, Elsa.Workflows.Engine.Model.MemberRead? right) -> bool
+static Elsa.Workflows.Engine.Model.MemberRead.operator ==(Elsa.Workflows.Engine.Model.MemberRead? left, Elsa.Workflows.Engine.Model.MemberRead? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeChildActivation.operator !=(Elsa.Workflows.Engine.Model.NativeChildActivation? left, Elsa.Workflows.Engine.Model.NativeChildActivation? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeChildActivation.operator ==(Elsa.Workflows.Engine.Model.NativeChildActivation? left, Elsa.Workflows.Engine.Model.NativeChildActivation? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(Elsa.Workflows.Engine.Model.Workflow! workflow, string! mode = "Balanced", System.Text.Json.Nodes.JsonObject? input = null, string? correlationId = null) -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
+static Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(string! workflow, string! mode = "Balanced", System.Text.Json.Nodes.JsonObject? input = null, string? triggerNode = null, System.Text.Json.Nodes.JsonNode? trigger = null, string? definition = null, string? correlationId = null) -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
+static Elsa.Workflows.Engine.Model.NativeHostedCall.operator !=(Elsa.Workflows.Engine.Model.NativeHostedCall? left, Elsa.Workflows.Engine.Model.NativeHostedCall? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeHostedCall.operator ==(Elsa.Workflows.Engine.Model.NativeHostedCall? left, Elsa.Workflows.Engine.Model.NativeHostedCall? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeHostedComposite.operator !=(Elsa.Workflows.Engine.Model.NativeHostedComposite? left, Elsa.Workflows.Engine.Model.NativeHostedComposite? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeHostedComposite.operator ==(Elsa.Workflows.Engine.Model.NativeHostedComposite? left, Elsa.Workflows.Engine.Model.NativeHostedComposite? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeSchedule.operator !=(Elsa.Workflows.Engine.Model.NativeSchedule? left, Elsa.Workflows.Engine.Model.NativeSchedule? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeSchedule.operator ==(Elsa.Workflows.Engine.Model.NativeSchedule? left, Elsa.Workflows.Engine.Model.NativeSchedule? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeStart.operator !=(Elsa.Workflows.Engine.Model.NativeStart? left, Elsa.Workflows.Engine.Model.NativeStart? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeStart.operator ==(Elsa.Workflows.Engine.Model.NativeStart? left, Elsa.Workflows.Engine.Model.NativeStart? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeStoredInput.operator !=(Elsa.Workflows.Engine.Model.NativeStoredInput? left, Elsa.Workflows.Engine.Model.NativeStoredInput? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeStoredInput.operator ==(Elsa.Workflows.Engine.Model.NativeStoredInput? left, Elsa.Workflows.Engine.Model.NativeStoredInput? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeStoredValue.operator !=(Elsa.Workflows.Engine.Model.NativeStoredValue? left, Elsa.Workflows.Engine.Model.NativeStoredValue? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeStoredValue.operator ==(Elsa.Workflows.Engine.Model.NativeStoredValue? left, Elsa.Workflows.Engine.Model.NativeStoredValue? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunEvent.operator !=(Elsa.Workflows.Engine.Model.NativeTestRunEvent? left, Elsa.Workflows.Engine.Model.NativeTestRunEvent? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunEvent.operator ==(Elsa.Workflows.Engine.Model.NativeTestRunEvent? left, Elsa.Workflows.Engine.Model.NativeTestRunEvent? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.operator !=(Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt? left, Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt.operator ==(Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt? left, Elsa.Workflows.Engine.Model.NativeTestRunEventReceipt? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunWait.operator !=(Elsa.Workflows.Engine.Model.NativeTestRunWait? left, Elsa.Workflows.Engine.Model.NativeTestRunWait? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunWait.operator ==(Elsa.Workflows.Engine.Model.NativeTestRunWait? left, Elsa.Workflows.Engine.Model.NativeTestRunWait? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeTestRunWaitControl.ReadActive(Elsa.Workflows.Engine.Model.NativeState! state, long now) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Model.NativeTestRunWait!>!
+static Elsa.Workflows.Engine.Model.NativeValueStorage.In(string! driver) -> Elsa.Workflows.Engine.Model.NativeValueStorage!
+static Elsa.Workflows.Engine.Model.NativeValueStorage.Memory.get -> Elsa.Workflows.Engine.Model.NativeValueStorage!
+static Elsa.Workflows.Engine.Model.NativeValueStorage.operator !=(Elsa.Workflows.Engine.Model.NativeValueStorage? left, Elsa.Workflows.Engine.Model.NativeValueStorage? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeValueStorage.operator ==(Elsa.Workflows.Engine.Model.NativeValueStorage? left, Elsa.Workflows.Engine.Model.NativeValueStorage? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeVariableRead.Missing.get -> Elsa.Workflows.Engine.Model.NativeVariableRead
+static Elsa.Workflows.Engine.Model.NativeVariableRead.Present(System.Text.Json.Nodes.JsonNode? value) -> Elsa.Workflows.Engine.Model.NativeVariableRead
+static Elsa.Workflows.Engine.Model.NativeVariableRead.Refused(string! refusal) -> Elsa.Workflows.Engine.Model.NativeVariableRead
+static Elsa.Workflows.Engine.Model.NativeVariableRead.operator !=(Elsa.Workflows.Engine.Model.NativeVariableRead left, Elsa.Workflows.Engine.Model.NativeVariableRead right) -> bool
+static Elsa.Workflows.Engine.Model.NativeVariableRead.operator ==(Elsa.Workflows.Engine.Model.NativeVariableRead left, Elsa.Workflows.Engine.Model.NativeVariableRead right) -> bool
+static Elsa.Workflows.Engine.Model.NativeWarning.operator !=(Elsa.Workflows.Engine.Model.NativeWarning? left, Elsa.Workflows.Engine.Model.NativeWarning? right) -> bool
+static Elsa.Workflows.Engine.Model.NativeWarning.operator ==(Elsa.Workflows.Engine.Model.NativeWarning? left, Elsa.Workflows.Engine.Model.NativeWarning? right) -> bool
+static Elsa.Workflows.Engine.Model.RecordableStep.operator !=(Elsa.Workflows.Engine.Model.RecordableStep? left, Elsa.Workflows.Engine.Model.RecordableStep? right) -> bool
+static Elsa.Workflows.Engine.Model.RecordableStep.operator ==(Elsa.Workflows.Engine.Model.RecordableStep? left, Elsa.Workflows.Engine.Model.RecordableStep? right) -> bool
+static Elsa.Workflows.Engine.Model.RecordableValue.operator !=(Elsa.Workflows.Engine.Model.RecordableValue? left, Elsa.Workflows.Engine.Model.RecordableValue? right) -> bool
+static Elsa.Workflows.Engine.Model.RecordableValue.operator ==(Elsa.Workflows.Engine.Model.RecordableValue? left, Elsa.Workflows.Engine.Model.RecordableValue? right) -> bool
+static Elsa.Workflows.Engine.Model.RecordableValues.operator !=(Elsa.Workflows.Engine.Model.RecordableValues? left, Elsa.Workflows.Engine.Model.RecordableValues? right) -> bool
+static Elsa.Workflows.Engine.Model.RecordableValues.operator ==(Elsa.Workflows.Engine.Model.RecordableValues? left, Elsa.Workflows.Engine.Model.RecordableValues? right) -> bool
+static Elsa.Workflows.Engine.Model.ResultBinding.operator !=(Elsa.Workflows.Engine.Model.ResultBinding? left, Elsa.Workflows.Engine.Model.ResultBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.ResultBinding.operator ==(Elsa.Workflows.Engine.Model.ResultBinding? left, Elsa.Workflows.Engine.Model.ResultBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.ResumeStimulus.operator !=(Elsa.Workflows.Engine.Model.ResumeStimulus? left, Elsa.Workflows.Engine.Model.ResumeStimulus? right) -> bool
+static Elsa.Workflows.Engine.Model.ResumeStimulus.operator ==(Elsa.Workflows.Engine.Model.ResumeStimulus? left, Elsa.Workflows.Engine.Model.ResumeStimulus? right) -> bool
+static Elsa.Workflows.Engine.Model.ScriptAccess.operator !=(Elsa.Workflows.Engine.Model.ScriptAccess? left, Elsa.Workflows.Engine.Model.ScriptAccess? right) -> bool
+static Elsa.Workflows.Engine.Model.ScriptAccess.operator ==(Elsa.Workflows.Engine.Model.ScriptAccess? left, Elsa.Workflows.Engine.Model.ScriptAccess? right) -> bool
+static Elsa.Workflows.Engine.Model.ServedDefinition.By(Elsa.Workflows.Engine.Model.Workflow! workflow) -> Elsa.Workflows.Engine.Model.ServedDefinition!
+static Elsa.Workflows.Engine.Model.ServedDefinition.Refused(Elsa.Workflows.Engine.Model.ActivityFault! refusal) -> Elsa.Workflows.Engine.Model.ServedDefinition!
+static Elsa.Workflows.Engine.Model.ServedDefinition.operator !=(Elsa.Workflows.Engine.Model.ServedDefinition? left, Elsa.Workflows.Engine.Model.ServedDefinition? right) -> bool
+static Elsa.Workflows.Engine.Model.ServedDefinition.operator ==(Elsa.Workflows.Engine.Model.ServedDefinition? left, Elsa.Workflows.Engine.Model.ServedDefinition? right) -> bool
+static Elsa.Workflows.Engine.Model.TimerFired.operator !=(Elsa.Workflows.Engine.Model.TimerFired? left, Elsa.Workflows.Engine.Model.TimerFired? right) -> bool
+static Elsa.Workflows.Engine.Model.TimerFired.operator ==(Elsa.Workflows.Engine.Model.TimerFired? left, Elsa.Workflows.Engine.Model.TimerFired? right) -> bool
+static Elsa.Workflows.Engine.Model.TimerTrigger.operator !=(Elsa.Workflows.Engine.Model.TimerTrigger? left, Elsa.Workflows.Engine.Model.TimerTrigger? right) -> bool
+static Elsa.Workflows.Engine.Model.TimerTrigger.operator ==(Elsa.Workflows.Engine.Model.TimerTrigger? left, Elsa.Workflows.Engine.Model.TimerTrigger? right) -> bool
+static Elsa.Workflows.Engine.Model.Transition.Selecting(System.Text.Json.Nodes.JsonNode? result, System.Collections.Generic.IReadOnlyList<string!>! outcomes) -> Elsa.Workflows.Engine.Model.Transition!
+static Elsa.Workflows.Engine.Model.Transition.operator !=(Elsa.Workflows.Engine.Model.Transition? left, Elsa.Workflows.Engine.Model.Transition? right) -> bool
+static Elsa.Workflows.Engine.Model.Transition.operator ==(Elsa.Workflows.Engine.Model.Transition? left, Elsa.Workflows.Engine.Model.Transition? right) -> bool
+static Elsa.Workflows.Engine.Model.Trigger.operator !=(Elsa.Workflows.Engine.Model.Trigger? left, Elsa.Workflows.Engine.Model.Trigger? right) -> bool
+static Elsa.Workflows.Engine.Model.Trigger.operator ==(Elsa.Workflows.Engine.Model.Trigger? left, Elsa.Workflows.Engine.Model.Trigger? right) -> bool
+static Elsa.Workflows.Engine.Model.ValueRecording.operator !=(Elsa.Workflows.Engine.Model.ValueRecording? left, Elsa.Workflows.Engine.Model.ValueRecording? right) -> bool
+static Elsa.Workflows.Engine.Model.ValueRecording.operator ==(Elsa.Workflows.Engine.Model.ValueRecording? left, Elsa.Workflows.Engine.Model.ValueRecording? right) -> bool
+static Elsa.Workflows.Engine.Model.ValueRecordingLimits.operator !=(Elsa.Workflows.Engine.Model.ValueRecordingLimits? left, Elsa.Workflows.Engine.Model.ValueRecordingLimits? right) -> bool
+static Elsa.Workflows.Engine.Model.ValueRecordingLimits.operator ==(Elsa.Workflows.Engine.Model.ValueRecordingLimits? left, Elsa.Workflows.Engine.Model.ValueRecordingLimits? right) -> bool
+static Elsa.Workflows.Engine.Model.Values.From<T>(T value) -> System.Text.Json.Nodes.JsonNode?
+static Elsa.Workflows.Engine.Model.Values.Parse(string? payload) -> System.Text.Json.Nodes.JsonNode?
+static Elsa.Workflows.Engine.Model.Values.Path(System.Text.Json.Nodes.JsonNode? node, string? path) -> System.Text.Json.Nodes.JsonNode?
+static Elsa.Workflows.Engine.Model.Values.To(System.Text.Json.Nodes.JsonNode? node, System.Type! type) -> object?
+static Elsa.Workflows.Engine.Model.Values.To<T>(System.Text.Json.Nodes.JsonNode? node) -> T?
+static Elsa.Workflows.Engine.Model.Values.Truthy(System.Text.Json.Nodes.JsonNode? node) -> bool
+static Elsa.Workflows.Engine.Model.Values.TryNumber(System.Text.Json.Nodes.JsonValue! v, out double d) -> bool
+static Elsa.Workflows.Engine.Model.VariableBinding.operator !=(Elsa.Workflows.Engine.Model.VariableBinding? left, Elsa.Workflows.Engine.Model.VariableBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.VariableBinding.operator ==(Elsa.Workflows.Engine.Model.VariableBinding? left, Elsa.Workflows.Engine.Model.VariableBinding? right) -> bool
+static Elsa.Workflows.Engine.Model.WaitEntry.operator !=(Elsa.Workflows.Engine.Model.WaitEntry? left, Elsa.Workflows.Engine.Model.WaitEntry? right) -> bool
+static Elsa.Workflows.Engine.Model.WaitEntry.operator ==(Elsa.Workflows.Engine.Model.WaitEntry? left, Elsa.Workflows.Engine.Model.WaitEntry? right) -> bool
+static Elsa.Workflows.Engine.Model.Wf.Capture(this Elsa.Workflows.Engine.Model.Node! node, string! variable, string! path = "") -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.Finish(string! id, string! outcome) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.GraphActivity(string! id, Elsa.Workflows.Engine.Model.GraphBoundary! graph, Elsa.Workflows.Engine.Model.Node! body, params (string! Input, Elsa.Workflows.Engine.Model.Binding! Value)[]! inputs) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.In(this Elsa.Workflows.Engine.Model.Node! node, string! slot) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.Object(params (string! Name, object? Value)[]! fields) -> System.Text.Json.Nodes.JsonObject!
+static Elsa.Workflows.Engine.Model.Wf.Set(string! id, string! variable, Elsa.Workflows.Engine.Model.Binding! value) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.SetCorrelationId(string! id, Elsa.Workflows.Engine.Model.Binding! value) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.SetInstanceName(string! id, Elsa.Workflows.Engine.Model.Binding! value) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.SetOutput(string! id, string! name, Elsa.Workflows.Engine.Model.Binding! value) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.VersionOf(string! definition, Elsa.Workflows.Engine.Model.Workflow! workflow) -> Elsa.Workflows.Engine.Model.Workflow!
+static Elsa.Workflows.Engine.Model.Wf.With(this Elsa.Workflows.Engine.Model.Node! node, params Elsa.Workflows.Engine.Model.Node![]! children) -> Elsa.Workflows.Engine.Model.Node!
+static Elsa.Workflows.Engine.Model.Wf.Workflow(string! id, Elsa.Workflows.Engine.Model.Node! root, params (string! Name, object? Value)[]! variables) -> Elsa.Workflows.Engine.Model.Workflow!
+static Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow? left, Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow? left, Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage? left, Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage? left, Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.TryParseInterval(string? text, out System.TimeSpan interval) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule? left, Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule? left, Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(Elsa.Workflows.Engine.Contracts.ActorHeader! header) -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader?
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(Elsa.Workflows.Engine.Contracts.WorkflowStart! start) -> Elsa.Workflows.Engine.Contracts.StartSpec!
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart? right) -> bool
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart? right) -> bool
+static readonly Elsa.Workflows.Engine.Model.Conversions.Scalars -> System.Collections.Generic.IReadOnlySet<string!>!
+static readonly Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.MinInterval -> System.TimeSpan
+static readonly Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.PublicationWindow -> System.TimeSpan
+virtual Elsa.Workflows.Engine.Model.Binding.EqualityContract.get -> System.Type!
+virtual Elsa.Workflows.Engine.Model.Binding.Equals(Elsa.Workflows.Engine.Model.Binding? other) -> bool
+virtual Elsa.Workflows.Engine.Model.Binding.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Workflows.Engine.Model.Effect.EqualityContract.get -> System.Type!
+virtual Elsa.Workflows.Engine.Model.Effect.Equals(Elsa.Workflows.Engine.Model.Effect? other) -> bool
+virtual Elsa.Workflows.Engine.Model.Effect.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Workflows.Engine.Model.Trigger.EqualityContract.get -> System.Type!
+virtual Elsa.Workflows.Engine.Model.Trigger.Equals(Elsa.Workflows.Engine.Model.Trigger? other) -> bool
+virtual Elsa.Workflows.Engine.Model.Trigger.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override Elsa.Workflows.Engine.Model.NativeVariableRead.Equals(object obj) -> bool
+~override Elsa.Workflows.Engine.Model.NativeVariableRead.ToString() -> string

@@ -1,0 +1,337 @@
+#nullable enable
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.ActivityDraftTestRunEntityConfiguration
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.ActivityDraftTestRunEntityConfiguration.ActivityDraftTestRunEntityConfiguration() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.ActivityDraftTestRunEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity!>! builder) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.ActivityPublicationReceiptEntityConfiguration
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.ActivityPublicationReceiptEntityConfiguration.ActivityPublicationReceiptEntityConfiguration() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.ActivityPublicationReceiptEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity!>! builder) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationPolicyEntityConfiguration
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationPolicyEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity!>! builder) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationPolicyEntityConfiguration.PublicationPolicyEntityConfiguration() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationRecordEntityConfiguration
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationRecordEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity!>! builder) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationRecordEntityConfiguration.PublicationRecordEntityConfiguration() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationSnapshotReviewEntityConfiguration
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationSnapshotReviewEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity!>! builder) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration.PublicationSnapshotReviewEntityConfiguration.PublicationSnapshotReviewEntityConfiguration() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.PublishingEntityFrameworkCoreOptions() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreRegistration
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.ActivityDraftTestRunEntity() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Content.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Content.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Id.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Id.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.ReceiptExpiresAtOffsetMinutes.get -> int
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.ReceiptExpiresAtOffsetMinutes.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.ReceiptExpiresAtUtcTicks.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.ReceiptExpiresAtUtcTicks.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Revision.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Revision.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.SchemaVersion.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Status.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.Status.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TenantId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TenantId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TenantIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TenantIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TestRunId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TestRunId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TestRunIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TestRunIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TestRunIdOrderKey.get -> byte[]!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity.TestRunIdOrderKey.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.ActivityPublicationReceiptEntity() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.Content.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.Content.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.Id.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.Id.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.IdempotencyKey.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.IdempotencyKey.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.ReceiptKeyHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.ReceiptKeyHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.ReceiptTenantId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.ReceiptTenantId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.SchemaVersion.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.Status.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.Status.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.TenantId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.TenantId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.TenantIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity.TenantIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.DefaultAction.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.DefaultAction.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.DefaultSlotName.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.DefaultSlotName.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.Id.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.Id.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.PolicyKey.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.PolicyKey.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.PolicyKeyHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.PolicyKeyHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.PublicationPolicyEntity() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.Revision.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.Revision.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.SchemaVersion.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.TenantId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.TenantId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.TenantIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.TenantIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.UpdatedAtOffsetMinutes.get -> int
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.UpdatedAtOffsetMinutes.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.UpdatedAtUtcTicks.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.UpdatedAtUtcTicks.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.WorkflowDefinitionId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.WorkflowDefinitionId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.WorkflowDefinitionIdHash.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity.WorkflowDefinitionIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ActivatedAtOffsetMinutes.get -> int?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ActivatedAtOffsetMinutes.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ActivatedAtUtcTicks.get -> long?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ActivatedAtUtcTicks.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ArtifactId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ArtifactId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.CreatedAtOffsetMinutes.get -> int
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.CreatedAtOffsetMinutes.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.CreatedAtUtcTicks.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.CreatedAtUtcTicks.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ExpectedSlotRevision.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.ExpectedSlotRevision.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.FailureCode.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.FailureCode.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.FailureMessage.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.FailureMessage.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.Id.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.Id.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.PublicationId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.PublicationId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.PublicationIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.PublicationIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.PublicationRecordEntity() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.RetiredAtOffsetMinutes.get -> int?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.RetiredAtOffsetMinutes.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.RetiredAtUtcTicks.get -> long?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.RetiredAtUtcTicks.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.Revision.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.Revision.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SchemaVersion.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SlotId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SlotId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SlotIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SlotIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SlotName.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SlotName.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SourceReferenceId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.SourceReferenceId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.Status.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.Status.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.TenantId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.TenantId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.TenantIdHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.TenantIdHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.WorkflowDefinitionId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.WorkflowDefinitionVersionId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity.WorkflowDefinitionVersionId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.Action.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.Action.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.ActivePublicationId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.ActivePublicationId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.CandidateHash.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.CandidateHash.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.DefinitionId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.DefinitionId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.ExpiresAt.get -> System.DateTimeOffset
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.ExpiresAt.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.Incarnation.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.Incarnation.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PolicyRevision.get -> long?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PolicyRevision.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PolicySource.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PolicySource.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PreflightToken.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PreflightToken.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.PublicationSnapshotReviewEntity() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.RequestedAction.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.RequestedAction.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.RequestedExpectedPublicationId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.RequestedExpectedPublicationId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.RequestedSlotName.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.RequestedSlotName.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.SchemaVersion.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.SlotName.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.SlotName.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.SlotRevision.get -> long
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.SlotRevision.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.TenantId.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity.TenantId.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial.Initial() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.PostgreSql.Initial
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.PostgreSql.Initial.Initial() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.SqlServer.Initial
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.SqlServer.Initial.Initial() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.Sqlite.Initial
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.Sqlite.Initial.Initial() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.PublishingEntityFrameworkCoreFeature() -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.ActivityDraftTestRuns.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityDraftTestRunEntity!>!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.ActivityPublicationReceipts.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.ActivityPublicationReceiptEntity!>!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.Policies.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationPolicyEntity!>!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.PublicationRecords.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationRecordEntity!>!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.PublishingSnapshotReviewDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.SnapshotReviews.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities.PublicationSnapshotReviewEntity!>!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewMySqlDbContext
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewMySqlDbContext.PublishingSnapshotReviewMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewMySqlDbContext!>! options) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewPostgreSqlDbContext
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewPostgreSqlDbContext.PublishingSnapshotReviewPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewPostgreSqlDbContext!>! options) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqlServerDbContext
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqlServerDbContext.PublishingSnapshotReviewSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqlServerDbContext!>! options) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqliteDbContext
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqliteDbContext.PublishingSnapshotReviewSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqliteDbContext!>! options) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.ActivityPublicationReceiptPendingException
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.ActivityPublicationReceiptPendingException.ActivityPublicationReceiptPendingException(string! definitionVersionId, string! idempotencyKey, System.Exception! innerException) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.ActivityPublicationReceiptPendingException.DefinitionVersionId.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.ActivityPublicationReceiptPendingException.IdempotencyKey.get -> string!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityPublicationCommand
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityPublicationCommand.EfActivityPublicationCommand(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityPublicationReceiptStore! receipts, Elsa.Workflows.Runtime.Core.Contracts.IExecutableActivityTemplateStore! templates, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceStore! sourceReferences, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore! publications, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityPublicationCommand.EfActivityPublicationCommand(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityPublicationReceiptStore! receipts, Elsa.Workflows.Runtime.Core.Contracts.IExecutableActivityTemplateStore! templates, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceStore! sourceReferences, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore! publications, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Workflows.Publishing.Core.Contracts.IGlobalClrActivityMaterialReader? globalClrMaterials) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityPublicationCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate!, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!, Elsa.Workflows.Publishing.Core.Models.ActivityPublicationReceipt!>! commit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult!>!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityUpgradePlanStore
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityUpgradePlanStore.ApplyAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlan! plan, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityUpgradeStep!>! selectedSteps, Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt! receipt, System.DateTimeOffset appliedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyResult!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityUpgradePlanStore.DiscoverAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlanRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradeDiscovery!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityUpgradePlanStore.EfActivityUpgradePlanStore(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext! activitiesDb, Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignDbContext! workflowsDb, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structureService, Elsa.Activities.Design.Core.Contracts.IActivityProviderRegistry! activityProviders, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractValidator, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Contracts.IActivityProviderReferenceRewriter!>! activityRewriters, Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator, Elsa.Locking.Core.IDistributedLockProvider! lockProvider, Elsa.Activities.Design.Core.Contracts.IActivityUsageRefresher! usageRefresher) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfActivityUpgradePlanStore.ResolveAsync(string! publishedVersionId, string! expectedKind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePublishedDraft?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfSourceActivityPublicationCommand
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfSourceActivityPublicationCommand.EfSourceActivityPublicationCommand(Elsa.Workflows.Runtime.Core.Contracts.IExecutableActivityTemplateStore! templates, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceStore! sourceReferences, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore! publications, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfSourceActivityPublicationCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate!, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>! commit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore.DeleteExpiredAsync(System.DateTimeOffset asOf, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore.EfActivityDraftTestRunStore(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore.FindAsync(string! testRunId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore.FindByIdempotencyKeyAsync(string! operationScope, string! draftId, string! idempotencyKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore.TryCreateAsync(Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt! receipt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunCreateResult!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityDraftTestRunStore.TryUpdateAsync(Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt! receipt, long expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityPublicationReceiptStore
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityPublicationReceiptStore.EfActivityPublicationReceiptStore(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityPublicationReceiptStore.FindAsync(string? tenantId, string! idempotencyKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityPublicationReceipt?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfActivityPublicationReceiptStore.TryCreateAsync(Elsa.Workflows.Publishing.Core.Models.ActivityPublicationReceipt! receipt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationPolicyStore
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationPolicyStore.EfPublicationPolicyStore(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationPolicyStore.FindAsync(string? workflowDefinitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationPolicy?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationPolicyStore.FindByDefinitionIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! workflowDefinitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Publishing.Core.Models.PublicationPolicy!>!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationPolicyStore.SupportsBatchDefinitionLookup.get -> bool
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationPolicyStore.TrySaveAsync(Elsa.Workflows.Publishing.Core.Models.PublicationPolicy! policy, long expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.EfPublicationRecordStore(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.FindAsync(string! publicationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationRecord?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.FindByIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! publicationIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationRecord!>!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.ListBySlotAsync(string! slotId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationRecord!>!>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.SaveAsync(Elsa.Workflows.Publishing.Core.Models.PublicationRecord! publication, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.SupportsDefinitionIdLookup.get -> bool
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationRecordStore.TryTransitionAsync(Elsa.Workflows.Publishing.Core.Models.PublicationRecord! publication, Elsa.Workflows.Publishing.Core.Models.PublicationStatus expectedStatus, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationSnapshotReviewStore
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationSnapshotReviewStore.DeleteExpiredAsync(System.DateTimeOffset expiresAtOrBefore, int maxCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationSnapshotReviewStore.EfPublicationSnapshotReviewStore(Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationSnapshotReviewStore.FindAsync(string! preflightToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationSnapshotReview?>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationSnapshotReviewStore.TryAddAsync(Elsa.Workflows.Publishing.Core.Models.PublicationSnapshotReview! review, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores.EfPublicationSnapshotReviewStore.TryConsumeAsync(string! preflightToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+abstract Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.ActivityDraftTestRunByExpiryIndexName = "IX_elsa_activity_draft_test_runs_scope_expiry_testRunId" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.ActivityDraftTestRunByIdentityIndexName = "IX_elsa_activity_draft_test_runs_scope_testRunId" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.ActivityDraftTestRunTableName = "elsa_activity_draft_test_runs" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.ActivityPublicationReceiptByIdentityIndexName = "IX_elsa_activity_publication_receipts_scope_receiptKey" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.ActivityPublicationReceiptTableName = "elsa_activity_publication_receipts" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.ContentSchemaVersion = "1" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.MaximumSlotListPages = 1000000 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.PublicationRecordByIdentityIndexName = "IX_elsa_publication_records_scope_publicationId" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.PublicationRecordBySlotIndexName = "IX_elsa_publication_records_scope_slot_publication" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.PublicationRecordTableName = "elsa_publication_records" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.SchemaFamily = "PublishingLedger" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.SlotListPageSize = 256 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.TestRunIdOrderKeyMaximumLength = 902 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.EncodedIdentityMaximumLength = 1200 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.EncodedPolicyKeyMaximumLength = 1244 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.EnumMaximumLength = 32 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.HashMaximumLength = 64 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.IdentityMaximumLength = 450 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.PolicyByIdentityIndexName = "IX_elsa_publication_policies_scope_policyKey" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.PolicyKeyMaximumLength = 466 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.PolicyTableName = "elsa_publication_policies" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.SchemaFamily = "PublishingPolicy" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.SchemaVersionMaximumLength = 32 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.CandidateHashMaximumLength = 128 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.ExpiryIndexName = "IX_elsa_publication_snapshot_reviews_expiresAt_preflightToken" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.HistoryModuleName = "ElsaPublishingSnapshotReview" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.IdentityMaximumLength = 256 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.IncarnationMaximumLength = 32 -> int
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.SchemaFamily = "PublishingSnapshotReview" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.TableName = "elsa_publication_snapshot_reviews" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewMySqlDbContext.CharacterSet = "utf8mb4" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreRegistration.AddPublishingEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.DependencyInjection.PublishingEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.HistoryTableName.get -> string!
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.Align(System.DateTimeOffset now) -> System.DateTimeOffset
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.Next(System.DateTimeOffset observed, System.DateTimeOffset now) -> System.DateTimeOffset
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.Of(System.DateTimeOffset lastModifiedAt) -> long
+static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.ToInstant(long revision) -> System.DateTimeOffset
+static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+virtual Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

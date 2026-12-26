@@ -122,11 +122,9 @@ and which cancellations escape (`ShouldRethrowCancellation`; every `OperationCan
 default; override it to narrow to the worker's own token so a dependency's unrelated timeout backs off
 instead). The protected `ComputeBackoff` is reusable for per-item parking maps.
 
-The eight shipped workers live in other domains: `RuntimeResumptionPumpTask`, `DurableTimerPumpTask`,
-`RecurringTriggerPumpTask`, `WorkflowExecutableReferenceGarbageCollectionPumpTask`, `ExecutionPlacementPumpTask`,
-`WorkflowAlterationOrchestrationPumpTask` and `HttpEndpointRouteTableConvergencePumpTask` in the
-`Elsa.Workflows.Runtime.*` projects, which keep the `…PumpTask` name until that domain's rename, and
-`ExpiredImportCollectionSweepTask` in the Elsa 3 import extension.
+The shipped workers live in other domains: `RecurringTriggerPumpTask` and the prepared standalone source pump in the
+engine, `HttpEndpointRouteTableConvergencePumpTask` in the HTTP module, and `ExpiredImportCollectionSweepTask` in the
+Elsa 3 import extension.
 
 ---
 

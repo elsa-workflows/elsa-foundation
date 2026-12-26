@@ -288,8 +288,8 @@ captures apply spec 1221's commit rule: a blind write or one on a current base a
 the last write wins, and the writer records `variable.lost-update`. A node pinned to `Fault` keeps the values it read
 instead, and faults with `variable.lost-update` when the current value differs, before any of its writes applies. A
 turn runs one step at a time from its inputs to its commit, so only a step that waits between them can write on a
-stale base. The engine keeps no write history and does not keep the overwritten value; spec 1221's "On an engine host"
-section lists what is applied.
+stale base. The engine keeps no write history and does not keep the overwritten value; [ADR 0092](../adr/0092-variable-reads-and-writes-share-one-versioned-lifecycle.md)
+says what is not in 4.0.
 
 **Inputs** become Native bindings:
 

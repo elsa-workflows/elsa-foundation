@@ -1,13 +1,14 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
-import { AnchoredPopover, StudioButton } from "@elsa-workflows/studio-ui";
+import { AnchoredPopover, StatusChip, StudioButton, StudioIconButton } from "@elsa-workflows/studio-ui";
 import { playbackOrdinal, safePlaybackRange, type PlaybackOccurrence } from "./activityPlaybackApi";
 import { humanizeTypeName } from "../../shared/workflowFormatting";
 import { CopyValueButton } from "../../executables/executableShared";
 import { historyCompactInstant } from "../history/historyPresentation";
 import { playbackBoundaryReason, type PlaybackSpeed } from "./activityPlaybackModel";
 import type { ActivityPlayback } from "./useActivityPlayback";
+import { KeepFocusWhenRemoved } from "../../shared/KeepFocusWhenRemoved";
 import "./activityPlayback.css";
 
 const playbackSpeeds: readonly PlaybackSpeed[] = ["0.5", "1", "2", "4"];
@@ -61,10 +62,9 @@ function PlaybackFact({ label, value, copyValue, title, mono = false, truncate =
 }
 
 export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
-  playback: ActivityPlayback; scopeLabel: string; labelFor(entry: PlaybackOccurrence): string;
+  playback: ActivityPlayback; scopeLabel?: string; labelFor(entry: PlaybackOccurrence): string;
 }) {
   useStudioTimeZone();
-  const id = useId();
   const optionsPopoverId = useId();
   const optionsTriggerRef = useRef<HTMLButtonElement>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -75,30 +75,41 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
   const pendingPosition = playback.pending?.position;
   const safePending = pendingPosition !== undefined && playbackOrdinal(pendingPosition) <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(pendingPosition) : null;
   const value = safePending ?? (cursor && playbackOrdinal(cursor.position) <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cursor.position) : 0);
-  const positionText = cursor ? `Step ${position}${page?.totalCount !== null && page?.totalCount !== undefined ? ` of ${page.totalCount}` : " · total unknown"} · ${label}` : "No confirmed activity position";
+  const stepText = cursor ? `Step ${position}${page?.totalCount != null ? ` of ${page.totalCount}` : " · total unknown"}` : "";
   const loading = playback.phase === "loading" || playback.phase === "buffering";
-  const pendingText = playback.pending ? pendingPosition !== undefined
-    ? `${playback.phase === "failed" ? "Requested" : "Loading"} step ${playbackOrdinal(pendingPosition) + 1n}.`
-    : playback.phase === "failed" ? "Requested activity occurrence." : "Loading selected occurrence." : "";
-  const pendingStatus = pendingText ? `${pendingText}${cursor ? ` Showing confirmed step ${position}.` : ""}` : "";
-  const stateLabel = playback.playing ? loading ? "Buffering" : "Playing" : playback.phase === "ended" ? "End of available segment" : playback.phase === "unavailable" ? "Unavailable" : "Paused";
+  // Playing loads every step, so only a step that the user asked for says that it is loading.
+  const pendingText = !playback.pending || playback.playing ? ""
+    : `${playback.phase === "failed" ? "Requested" : "Loading"} ${pendingPosition !== undefined ? `step ${playbackOrdinal(pendingPosition) + 1n}` : "the selected activity"}`;
+  const partialReason = page?.state === "partial" ? playbackBoundaryReason(page.reason) : "";
+  const canRefresh = playback.newer || !!playback.outsideSelection || playback.phase === "unavailable" || !!page && !cursor;
+  const cannotStart = !cursor || !!playback.pending || !!playback.error;
   const copyScope = cursor ? `${cursor.workflowExecutionId}:${cursor.activityExecutionId}:${cursor.historyEventId}` : undefined;
   return <section className="wf-activity-playback" aria-label="Activity playback" aria-busy={loading}>
-    <div className="wf-playback-heading"><strong>Activity playback</strong><span>{scopeLabel}</span><span className="wf-playback-state">{stateLabel}</span></div>
-    <div className="wf-playback-transport" role="group" aria-label="Playback controls">
-      <StudioButton type="button" disabled={!cursor?.previousActivityExecutionId} aria-disabled={!!playback.pending || undefined} onClick={() => { if (!playback.pending) void playback.previous(); }}><ChevronLeft size={15} aria-hidden="true" />Previous</StudioButton>
-      {playback.playing ? <StudioButton type="button" aria-label="Pause playback" onClick={() => playback.pause()}><Pause size={15} aria-hidden="true" />Pause</StudioButton>
-        : playback.phase === "ended" ? <StudioButton type="button" disabled={!cursor || !!playback.pending || !!playback.error} onClick={() => { void playback.replay(); }}><RotateCcw size={15} aria-hidden="true" />Replay</StudioButton>
-          : <StudioButton type="button" disabled={!cursor || !!playback.pending || !!playback.error} onClick={playback.play}><Play size={15} aria-hidden="true" />Play</StudioButton>}
-      <StudioButton type="button" disabled={!cursor?.nextActivityExecutionId} aria-disabled={!!playback.pending || undefined} onClick={() => { if (!playback.pending) void playback.next(); }}>Next<ChevronRight size={15} aria-hidden="true" /></StudioButton>
-
-      <StudioButton type="button" disabled={playback.playing || loading} onClick={() => { void playback.refresh(); }}>{playback.newer ? "Include new history" : "Refresh playback"}</StudioButton>
-      <StudioButton
+    <div className="wf-playback-bar">
+      <div className="wf-playback-transport" role="group" aria-label="Playback controls">
+        <StudioIconButton aria-label="Previous" disabled={!cursor?.previousActivityExecutionId} aria-disabled={!!playback.pending || undefined} onClick={() => { if (!playback.pending) void playback.previous(); }}><ChevronLeft size={16} aria-hidden="true" /></StudioIconButton>
+        {playback.playing ? <StudioButton className="wf-playback-play" aria-label="Pause playback" onClick={() => playback.pause()}><Pause size={15} aria-hidden="true" />Pause</StudioButton>
+          : playback.phase === "ended" ? <StudioButton className="wf-playback-play" disabled={cannotStart} onClick={() => { void playback.replay(); }}><RotateCcw size={15} aria-hidden="true" />Replay</StudioButton>
+            : <StudioButton className="wf-playback-play" disabled={cannotStart} onClick={playback.play}><Play size={15} aria-hidden="true" />Play</StudioButton>}
+        <StudioIconButton aria-label="Next" disabled={!cursor?.nextActivityExecutionId} aria-disabled={!!playback.pending || undefined} onClick={() => { if (!playback.pending) void playback.next(); }}><ChevronRight size={16} aria-hidden="true" /></StudioIconButton>
+      </div>
+      {range && cursor ? <input className="wf-playback-scrubber" type="range" aria-label="Activity position" min={range.min} max={range.max} step={1} value={value}
+        disabled={playback.phase === "unavailable"} aria-valuetext={[pendingText, `${stepText} · ${label}`].filter(Boolean).join(". ")}
+        onChange={event => { void playback.seek(event.currentTarget.value); }} /> : null}
+      <div className="wf-playback-position" role="status" aria-live="polite" aria-atomic="true">
+        {cursor ? <><strong>{stepText}</strong>{" "}<span className="wf-playback-name" title={label}>· {label}</span></> : loading ? "Loading playback…" : null}
+        {cursor && pendingText ? <>{" "}<span className="wf-playback-pending">· {pendingText}</span></> : null}
+      </div>
+      <div className="wf-playback-notices" role="status">
+        {cursor && scopeLabel ? <StatusChip tone="neutral">{scopeLabel}</StatusChip> : null}
+        {partialReason ? <span title={partialReason}><StatusChip tone="warning">Partial recording</StatusChip></span> : null}
+        {canRefresh ? <><KeepFocusWhenRemoved owns={element => element.classList.contains("wf-playback-refresh")} fallback={() => optionsTriggerRef.current} />
+          <StudioButton className="wf-playback-refresh" onClick={() => { void playback.refresh(); }}>{playback.newer ? "Load new steps" : "Refresh playback"}</StudioButton></> : null}
+      </div>
+      <StudioIconButton
         ref={optionsTriggerRef}
-        type="button"
         className="wf-playback-options-trigger"
         aria-label="Playback options"
-        title="Playback options"
         aria-haspopup="dialog"
         aria-expanded={optionsOpen}
         aria-controls={optionsOpen ? optionsPopoverId : undefined}
@@ -109,24 +120,12 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
             setOptionsOpen(false);
           }
         }}
-      ><SlidersHorizontal size={15} aria-hidden="true" /></StudioButton>
+      ><SlidersHorizontal size={16} aria-hidden="true" /></StudioIconButton>
     </div>
-    <div className="wf-playback-position" role="status" aria-live="polite" aria-atomic="true">
-      <strong>{positionText}</strong>
-      <span className="wf-playback-observation" title={pendingStatus || undefined}>{pendingStatus}</span>
-    </div>
-    {range && cursor ? <div className="wf-playback-scrubber"><label htmlFor={id}>Activity position</label>
-      <input id={id} type="range" min={range.min} max={range.max} step={1} value={value}
-        disabled={playback.phase === "unavailable"} aria-valuetext={`${pendingText ? `${pendingText} ` : ""}${positionText}`}
-        onChange={event => { void playback.seek(event.currentTarget.value); }} />
-      </div>
-      : cursor ? <p className="wf-playback-note">Direct scrubbing is unavailable because the total or its safe numeric range is unknown. Use Previous and Next.</p> : null}
-    {playback.newer ? <p className="wf-playback-note" role="status">New history is available. Pause and include it explicitly; this playback range has not changed.</p> : null}
+    {cursor && !range ? <p className="wf-playback-note">Direct scrubbing is unavailable because the total or its safe numeric range is unknown. Use Previous and Next.</p> : null}
     {playback.note ? <p className="wf-playback-note" role="status">{playback.note}</p> : null}
     {playback.diagramLimitation ? <p className="wf-playback-note" role="status">{playback.diagramLimitation}</p> : null}
     {playback.error ? <p className="wf-playback-error" role="status">{playback.error}{playback.phase === "failed" ? <StudioButton type="button" onClick={() => { void playback.retry(); }}>Retry requested activity</StudioButton> : null}</p> : null}
-    {page && !cursor ? <p className="wf-playback-note" role="status">{page.coverage.state === "partial" ? "Only partial recorded history is available." : "Recorded history is unsupported by this host."}</p> : null}
-    {cursor && page && page.coverage.state === "partial" ? <p className="wf-playback-note" role="status">Partial playback range. {page.coverage.limitation || "Playback covers only the recorded segment."}{page.reason ? ` ${playbackBoundaryReason(page.reason)}` : ""}</p> : null}
     <AnchoredPopover
       anchorRef={optionsTriggerRef}
       open={optionsOpen}
@@ -149,6 +148,7 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
         <div className="wf-playback-options-header">
           <strong>Playback options</strong>
         </div>
+        {partialReason ? <p className="wf-playback-note">{partialReason}</p> : null}
         <div className="wf-playback-pace-row">
           <span className="wf-playback-pace-label">Presentation pace</span>
           <div className="wf-playback-pace-group" role="group" aria-label="Playback speed">
@@ -170,12 +170,10 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
         {cursor && playback.window ? <details className="wf-playback-details">
           <summary>
             <ChevronRight size={14} className="wf-playback-details-chevron" aria-hidden="true" />
-            <span>{page?.coverage.state === "partial" ? "Partial playback range" : "Recorded playback range"}</span>
+            <span>{partialReason ? "Partial playback range" : "Recorded playback range"}</span>
             <small>through #{playback.window.upperSequence}</small>
           </summary>
           <div className="wf-playback-details-body">
-            {page?.coverage.limitation ? <p className="wf-playback-details-warning">{page.coverage.limitation}</p> : null}
-            {page?.reason ? <p className="wf-playback-details-warning">{playbackBoundaryReason(page.reason)}</p> : null}
             <dl className="wf-playback-facts">
               <PlaybackFact label="Observation" value={humanizeTypeName(cursor.observationKind)} copyValue={cursor.observationKind} title={cursor.observationKind} scope={copyScope} />
               <PlaybackFact label="Occurred" value={historyCompactInstant(cursor.occurredAt)} copyValue={cursor.occurredAt} title={cursor.occurredAt} scope={copyScope} />

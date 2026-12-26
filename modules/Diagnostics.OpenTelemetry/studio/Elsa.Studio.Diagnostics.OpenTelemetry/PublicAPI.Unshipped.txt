@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Diagnostics.OpenTelemetry.DiagnosticsOpenTelemetryStudioFeature
+Elsa.Studio.Diagnostics.OpenTelemetry.DiagnosticsOpenTelemetryStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Diagnostics.OpenTelemetry.DiagnosticsOpenTelemetryStudioFeature.DiagnosticsOpenTelemetryStudioFeature() -> void

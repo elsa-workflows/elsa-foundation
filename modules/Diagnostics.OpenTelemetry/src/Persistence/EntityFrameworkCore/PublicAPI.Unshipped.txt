@@ -1,0 +1,378 @@
+#nullable enable
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.EfOpenTelemetryOptions
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.EfOpenTelemetryOptions.EfOpenTelemetryOptions() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.EfOpenTelemetryRegistration
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.OpenTelemetryEntityFrameworkCoreOptions() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.ScopeId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.ScopeId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.SourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.SourceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.TenantId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions.TenantId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.<Clone>$() -> Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.Deconstruct(out string! TenantId, out string! ScopeId, out string! SourceId) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.EfOpenTelemetryBinding(string! TenantId, string! ScopeId, string! SourceId) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.Equals(Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? other) -> bool
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.ScopeId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.ScopeId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.ScopeKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.SourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.SourceId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.TenantId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.TenantId.init -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.Validate() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryDbContext
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryDbContext.EfOpenTelemetryDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ConnectionName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ConnectionName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ConnectionString.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ConnectionString.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.EfOpenTelemetryFeature() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.Pooling.get -> bool
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.Pooling.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.Provider.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.Provider.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.Schema.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.Schema.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ScopeId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.ScopeId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.SourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.SourceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.TenantId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryFeature.TenantId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetryScopedEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetryScopedEntity.EfOpenTelemetryScopedEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetryScopedEntity.SchemaVersion.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetryScopedEntity.SchemaVersion.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetryScopedEntity.ScopeKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetryScopedEntity.ScopeKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.EfOpenTelemetrySignalEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.Id.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.IdOrderKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.IdOrderKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.IdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.IdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.PayloadJson.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.PayloadJson.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.Sequence.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.EfOpenTelemetrySignalEntity.Sequence.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.BatchId.get -> System.Guid
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.BatchId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.Fingerprint.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.Fingerprint.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.IssuedAtOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.IssuedAtOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.IssuedAtTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.IssuedAtTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.OpenTelemetryCaptureLedgerEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.Status.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity.Status.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.Body.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.Body.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.BodySearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.BodySearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.OpenTelemetryLogEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ResourceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ResourceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ResourceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ServiceName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ServiceName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ServiceNameKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.ServiceNameKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SeverityNumber.get -> int?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SeverityNumber.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SeveritySearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SeveritySearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SeverityText.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SeverityText.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SpanId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SpanIdSearchKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.SpanIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TimestampOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TimestampOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TimestampTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TimestampTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TraceId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TraceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TraceIdSearchKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity.TraceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.Id.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.IdOrderKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.IdOrderKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.IdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.IdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.LastSeenOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.LastSeenOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.LastSeenTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.LastSeenTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.Name.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.Name.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.NameSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.NameSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.OpenTelemetryMetricInstrumentEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.PayloadJson.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.PayloadJson.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.ResourceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.ResourceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity.ResourceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentName.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentNameSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.InstrumentNameSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.OpenTelemetryMetricPointEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ResourceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ResourceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ResourceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ServiceName.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ServiceName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ServiceNameKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.ServiceNameKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.TimestampOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.TimestampOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.TimestampTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity.TimestampTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.Id.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.Id.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.IdOrderKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.IdOrderKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.IdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.IdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.LastSeenOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.LastSeenOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.LastSeenTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.LastSeenTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.OpenTelemetryResourceEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.PayloadJson.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.PayloadJson.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.ServiceName.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.ServiceName.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.ServiceNameKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.ServiceNameKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.ServiceNameSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.ServiceNameSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.Status.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity.Status.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.EndTimeOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.EndTimeOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.EndTimeTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.EndTimeTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.Name.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.Name.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.NameSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.NameSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.OpenTelemetrySpanEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.ResourceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.ResourceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.ResourceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.ResourceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.SpanId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.SpanId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.SpanIdOrderKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.SpanIdOrderKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.SpanIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.SpanIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.StartTimeOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.StartTimeOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.StartTimeTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.StartTimeTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.Status.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.Status.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.TraceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.TraceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.TraceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.TraceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.TraceKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity.TraceKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.EndTimeOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.EndTimeOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.EndTimeTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.EndTimeTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.Name.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.Name.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.NameSearchKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.NameSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.OpenTelemetryTraceEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.RootSpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.RootSpanId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.SpanCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.SpanCount.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.StartTimeOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.StartTimeOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.StartTimeTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.StartTimeTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.Status.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.Status.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.TraceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.TraceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.TraceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.TraceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.TraceKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity.TraceKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.EndTimeOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.EndTimeOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.EndTimeTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.EndTimeTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.Name.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.Name.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.NameSearchKey.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.NameSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.OpenTelemetryTraceSummaryEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.PayloadJson.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.PayloadJson.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.RootSpanId.get -> string?
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.RootSpanId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.ServiceMembershipJson.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.ServiceMembershipJson.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.SpanCount.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.SpanCount.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.StartTimeOffsetMinutes.get -> short
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.StartTimeOffsetMinutes.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.StartTimeTicks.get -> long
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.StartTimeTicks.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.Status.get -> int
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.Status.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.TraceId.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.TraceId.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.TraceIdSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.TraceIdSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.TraceKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.TraceKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.Version.get -> System.Guid
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.Version.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.WorkflowMembershipJson.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity.WorkflowMembershipJson.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.Kind.get -> Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.Kind.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.OpenTelemetryTraceSummaryMembershipEntity() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.TraceKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.TraceKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.Value.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.Value.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.ValueKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.ValueKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.ValueSearchKey.get -> string!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity.ValueSearchKey.set -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind.Resource = 0 -> Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind.Service = 1 -> Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind.WorkflowInstance = 2 -> Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipKind
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.Initial() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.PostgreSql.Initial
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.PostgreSql.Initial.Initial() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.SqlServer.Initial
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.SqlServer.Initial.Initial() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.Sqlite.Initial
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.Sqlite.Initial.Initial() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.CaptureLedger.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryCaptureLedgerEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.Instruments.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricInstrumentEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.Logs.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryLogEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.MetricPoints.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryMetricPointEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.OpenTelemetryDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.Resources.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryResourceEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.Spans.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetrySpanEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.TraceSummaries.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.TraceSummaryMemberships.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceSummaryMembershipEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.Traces.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities.OpenTelemetryTraceEntity!>!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryMySqlDbContext
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryMySqlDbContext.OpenTelemetryMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryMySqlDbContext!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryPostgreSqlDbContext
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryPostgreSqlDbContext.OpenTelemetryPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryPostgreSqlDbContext!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqlServerDbContext
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqlServerDbContext.OpenTelemetrySqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqlServerDbContext!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqliteDbContext
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqliteDbContext.OpenTelemetrySqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqliteDbContext!>! options) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.ApplyPendingRetentionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.CompleteDrainingAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.Dispose() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.EfOpenTelemetryStore(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory, Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions!>! options, Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding! binding, Elsa.Diagnostics.OpenTelemetry.Core.IOpenTelemetrySourceRegistry? sourceRegistry = null, Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver? observer = null, System.TimeProvider? timeProvider = null, int keyBatchSize = 500) -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.GetDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryStorageDiagnostics!>
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.GetTraceAsync(string! traceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceDetail?>
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.QueryLogsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryLogResult!>
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.QueryMetricsAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryMetricResult!>
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.QueryResourcesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryResourceResult!>
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.QueryTracesAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryTraceResult!>
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.Start() -> void
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.WriteAsync(Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.WriteAsync(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId batchId, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores.EfOpenTelemetryStore.WriteGroupAsync(System.Collections.Generic.IReadOnlyList<(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId BatchId, Elsa.Diagnostics.OpenTelemetry.Core.Query.OpenTelemetryBatch! Batch)>! batches, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+abstract Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.DefaultConnectionName = "ElsaOpenTelemetry" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.DefaultSqliteConnectionString = "Data Source=elsa-opentelemetry.db" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.HistoryModuleName = "ElsaOpenTelemetry" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.InstrumentTable = "elsa_otel_instruments" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.LedgerTable = "elsa_otel_capture_ledger" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.LogTable = "elsa_otel_logs" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.MembershipTable = "elsa_otel_trace_summary_memberships" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.MetricPointTable = "elsa_otel_metric_points" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.ResourceTable = "elsa_otel_resources" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.SchemaFamily = "OpenTelemetry" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.SpanTable = "elsa_otel_spans" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.SummaryTable = "elsa_otel_trace_summaries" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.TraceTable = "elsa_otel_traces" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetrySqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.Equals(object? obj) -> bool
+override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.GetHashCode() -> int
+override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.ToString() -> string!
+override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.OpenTelemetryDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.EfOpenTelemetryRegistration.AddOpenTelemetryEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyInjection.OpenTelemetryEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.Default.get -> Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding!
+static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.operator !=(Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? left, Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.operator ==(Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? left, Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? right) -> bool
+static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.HistoryTableName.get -> string!
+static readonly Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

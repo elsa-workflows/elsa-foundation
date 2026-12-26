@@ -314,15 +314,17 @@ internal static class RootAdmissionPressureChecks
         var edge = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
             ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, 1_000), operatorRate: new(1, 1), clock);
         var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         edge.Brake.Elsewhere(new HashSet<int> { 0, 1, 2, 3 }, 4);   // what it read last: every owner is on a host that is behind
-        edge.RefreshOnDemand(_ =>
+        edge.RefreshOnDemand(async _ =>
         {
+            await refused.Task;                                     // the read runs on another thread and must not answer before the refusal
             edge.Brake.Elsewhere(new HashSet<int>(), 4);            // the owners have caught up since
             read.TrySetResult();
-            return Task.CompletedTask;
         });
         clock.Advance(edge.Backlog.SampleInterval);
         Check(Braked(Refusal(() => edge.BeginStart("tenant").Dispose())), "a host that only receives requests refuses a start while every owner that it read of is behind");
+        refused.TrySetResult();
         await read.Task.WaitAsync(TimeSpan.FromSeconds(30));
         Check(Refusal(() => edge.BeginStart("tenant").Dispose()) is null, "the start that it refused made it read the store again, so it opens once the owners have caught up");
     }
