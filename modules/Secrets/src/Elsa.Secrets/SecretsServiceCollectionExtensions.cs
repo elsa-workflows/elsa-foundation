@@ -1,5 +1,6 @@
 using CShells.Lifecycle;
 using Elsa.Expressions.Core.Contracts;
+using Elsa.Foundation.Identity.Authorization;
 using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
@@ -70,6 +71,8 @@ public static class SecretsServiceCollectionExtensions
             new LoggingSecretAuditSink((sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<LoggingSecretAuditSink>()));
         services.TryAddSingleton<SecretLifecyclePolicy>();
         services.TryAddSingleton<SecretModelMapper>();
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton<NormalizedPrincipalValidator>();
         // The operations consume the host-selected repository, which is scoped for durable providers.
         // Keeping them scoped prevents one request from capturing another request's access context.
         services.TryAddScoped<SecretAuditTrail>();

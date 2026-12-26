@@ -280,6 +280,45 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Fact]
+    public async Task What_a_secret_store_throws_never_reaches_the_fault()
+    {
+        var (runner, services, resolver, log) = Host();
+        resolver.Error = new InvalidOperationException("Cannot open vault.internal with password hunter2.");
+
+        var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
+
+        Assert.Equal(RegisteredLeafInvocation.SecretUnresolvedCode, transition.Fault!.Code);
+        Assert.Equal("CallPartner's credential input 'apiKey' was not resolved: ResolverFailed.", transition.Fault.Message);
+        Assert.Null(log.Seen);
+    }
+
+    [Fact]
+    public async Task What_a_secret_store_throws_while_it_is_created_never_reaches_the_fault()
+    {
+        var services = new ServiceCollection().AddSingleton(new SecretLog()).AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>()
+            .AddScoped<IRuntimeSecretResolver>(_ => throw new InvalidOperationException("Cannot open vault.internal with password hunter2."))
+            .BuildServiceProvider();
+        var runner = new FixtureLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+
+        var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
+
+        Assert.Equal("CallPartner's credential input 'apiKey' was not resolved: ResolverFailed.", transition.Fault!.Message);
+    }
+
+    [Fact]
+    public async Task A_canceled_secret_read_cancels_the_step_and_a_store_timeout_fails_it()
+    {
+        var (runner, services, resolver, _) = Host();
+        resolver.Error = new OperationCanceledException();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await runner.RunAsync(services, Call("ok"), new CancellationToken(canceled: true), secretTenant: Tenant));
+        var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
+
+        Assert.Equal("CallPartner's credential input 'apiKey' was not resolved: ResolverFailed.", transition.Fault!.Message);
+    }
+
+    [Fact]
     public async Task A_secret_for_an_input_that_is_no_credential_faults_before_it_is_resolved()
     {
         var (runner, services, resolver, _) = Host();
@@ -679,10 +718,12 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         public Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal) { [SecretName] = SecretValue };
         public List<(string Tenant, string Name)> Requests { get; } = [];
+        public Exception? Error { get; set; }
 
         public ValueTask<RuntimeSecretResolution> ResolveAsync(RuntimeSecretResolutionRequest request, CancellationToken cancellationToken = default)
         {
             Requests.Add((request.TenantId, request.Reference.Name));
+            if (Error is not null) throw Error;
             return ValueTask.FromResult(Values.TryGetValue(request.Reference.Name, out var value)
                 ? RuntimeSecretResolution.Success(value)
                 : RuntimeSecretResolution.Failure("NotFound", isRetryable: false));

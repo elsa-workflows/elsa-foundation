@@ -11,9 +11,8 @@ public record HttpEndpointOptions
     /// The base path under which inbound requests are treated as workflow HTTP endpoints. A request whose path
     /// is this prefix followed by a path segment has the remainder used as the endpoint route (the stimulus
     /// key); other requests — including sibling paths that merely share the prefix text — pass through
-    /// untouched. Defaults to <c>/workflows/http</c>. An empty or root (<c>/</c>) value disables the middleware
-    /// entirely (everything passes through): workflow endpoints require a dedicated base path so they can never
-    /// shadow the rest of the host. Configure a decoded path, without percent escapes; capability discovery
+    /// untouched. Defaults to <c>/workflows/http</c>. An empty or root (<c>/</c>) value is refused when a
+    /// host that serves workflow endpoints starts: workflow endpoints require a dedicated base path so they can never shadow the rest of the host. Configure a decoded path, without percent escapes; capability discovery
     /// rejects escaped mounts because ASP.NET decodes incoming paths before matching this option.
     /// </summary>
     public string BasePath { get; set; } = "/workflows/http";

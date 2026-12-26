@@ -25,8 +25,7 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 /// <summary>
 /// Spec 1208 publication checks through the real executable compiler: a connection on a port outside its source's
-/// pinned outcome set is refused (<c>VF-AUTH-011</c>, FR-019, FR-020), a node without <c>Done</c> must belong to an
-/// activity that selects on every completion (<c>VF-AUTH-013</c>, FR-002b), and the pinned outcome set and
+/// pinned outcome set is refused (<c>VF-AUTH-011</c>, FR-019, FR-020), and the pinned outcome set and
 /// multi-outcome flag follow the Done rule (FR-002, FR-010 to FR-014, FR-031).
 /// </summary>
 public sealed class OutcomeSelectionPublicationTests
