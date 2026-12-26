@@ -65,6 +65,10 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
             // The snapshot is read before the resolution, so an entry never outlives a change made while it was resolved.
             var generation = serving.Generation;
             source = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
+            // Another host can have published it since this one last looked.
+            if (FindServed(source) is null &&
+                services.GetRequiredService<IWorkflowActivationCoordinator>() is EngineActivationCoordinator { CanRefreshPeerPublications: true } coordinator)
+                await coordinator.RefreshPeerPublicationsAsync(cancellationToken);
             published = atomic ? Served(source) : await ReadServedAsync(source);
             if (atomic) sourceCache?.Remember(persistence.Value, request.ArtifactId, request.SourceSelection, source, generation);
         }
@@ -128,7 +132,9 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
             key is not null && receipt.Reason == RefusalReason.Conflict ? EngineStartIdempotency.ConflictReason : null);
 
         // The served slot a source selects, from the served snapshot alone.
-        EngineServedSlot Served(WorkflowExecutableSourceReference reference)
+        EngineServedSlot Served(WorkflowExecutableSourceReference reference) => FindServed(reference) ?? throw Rejected();
+
+        EngineServedSlot? FindServed(WorkflowExecutableSourceReference reference)
         {
             if (reference is not { SlotId: { } slotId, ActivationId: { } activation } ||
                 reference.SourceReferenceId != WorkflowActivationReferenceIdentity.Create(activation) ||
@@ -136,7 +142,7 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
                 served.Workflow.Definition != reference.DefinitionId || served.ActivationId != activation ||
                 served.Workflow.Id != executable.Identity.ArtifactId ||
                 NativeExecutableMapper.ReadMaterialSelection(served.Workflow.ExecutableSelection, request.ArtifactId) != executable.Identity)
-                throw Rejected();
+                return null;
             return served;
         }
 

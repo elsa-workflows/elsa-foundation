@@ -165,7 +165,7 @@ public sealed class EngineActivationCoordinator(
         var (publishStarts, refusedStart) = CheckTriggerIndexes(workflow, slotId);
         if (refusedStart is not null && CanRefreshPeerPublications && authority is IWorkflowActivationSnapshot snapshot)
         {
-            var refresh = await RefreshPeerPublicationsUnderLockAsync(snapshot, cancellationToken, retryMoves: true);
+            var refresh = await RefreshPeerPublicationsUnderLockAsync(snapshot, cancellationToken);
             if (refresh == PeerRefreshResult.Moved)
                 return PeerAuthorityMoved(await CurrentSlotAsync(definitionId, command.SlotName));
             if (refresh == PeerRefreshResult.Applied)
@@ -247,7 +247,7 @@ public sealed class EngineActivationCoordinator(
         catch (ServedTriggerConflictException) when (CanRefreshPeerPublications && authority is IWorkflowActivationSnapshot snapshot)
         {
             // A peer may have removed the conflicting slot since this node last refreshed.
-            var refresh = await RefreshPeerPublicationsUnderLockAsync(snapshot, token, retryMoves: true);
+            var refresh = await RefreshPeerPublicationsUnderLockAsync(snapshot, token);
             return refresh == PeerRefreshResult.Moved ? null : serving.Plan(candidate.SlotId, candidate);
         }
     }
@@ -746,7 +746,7 @@ public sealed class EngineActivationCoordinator(
             serving.Find(slot.SlotId) is { } local && local.Revision == slot.Revision && local.ActivationId == activation)
             return (slot, true);
 
-        var result = await RefreshPeerPublicationsUnderLockAsync(snapshot, token, retryMoves: true);
+        var result = await RefreshPeerPublicationsUnderLockAsync(snapshot, token);
         if (result == PeerRefreshResult.Moved) return (slot, false);
         var latest = await authority.FindAsync(definitionId, slotName, token);
         var stable = latest is not { ActiveActivationId: { } latestId } ||
@@ -765,11 +765,10 @@ public sealed class EngineActivationCoordinator(
         return local.Count == active.Count && active.All(slot => EnginePeerRouteGuard.Matches(local.GetValueOrDefault(slot.SlotId), slot));
     }
 
-    private async ValueTask<PeerRefreshResult> RefreshPeerPublicationsUnderLockAsync(IWorkflowActivationSnapshot snapshot, CancellationToken token,
-        bool retryMoves = false)
+    private async ValueTask<PeerRefreshResult> RefreshPeerPublicationsUnderLockAsync(IWorkflowActivationSnapshot snapshot, CancellationToken token)
     {
         var material = new EnginePeerRouteGuard(sourceReferenceStore, executableStore, serving, ActivityRegistry);
-        for (var remaining = retryMoves ? 3 : 1; remaining > 0; remaining--)
+        for (var remaining = 3; remaining > 0; remaining--)
         {
             var active = await snapshot.ListActiveAsync(token);
             if (ServesSnapshot(active))

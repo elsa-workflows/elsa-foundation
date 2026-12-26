@@ -11,6 +11,10 @@ namespace Elsa.Workflows.Engine.Serving;
 /// <summary>What one activation slot serves on an engine host: the Native workflow its activation maps to.</summary>
 /// <param name="SlotId">The slot (<c>WorkflowActivationSlotIdentity</c>).</param>
 /// <param name="Revision">The slot's revision when its workflow began to serve; schedules are set at it.</param>
+/// <remarks>
+/// Two are equal when they serve the same publication. Any other publication on the host builds the start metadata of every
+/// slot again, which changes nothing about what this one serves.
+/// </remarks>
 public sealed record EngineServedSlot(string SlotId, string DefinitionId, string SlotName, string ActivationId, Workflow Workflow, long Revision)
 {
     internal WorkflowPublishedStart? RequestPublication { get; init; }
@@ -18,6 +22,11 @@ public sealed record EngineServedSlot(string SlotId, string DefinitionId, string
     internal IReadOnlyDictionary<string, TriggerStart>? PublishStarts { get; init; }
     internal IReadOnlyDictionary<string, TriggerStart>? RequestStarts { get; init; }
     internal IReadOnlyDictionary<string, TriggerStart>? RecurrenceStarts { get; init; }
+
+    public bool Equals(EngineServedSlot? other) =>
+        other is not null && other.SlotId == SlotId && other.ActivationId == ActivationId && other.Revision == Revision;
+
+    public override int GetHashCode() => HashCode.Combine(SlotId, ActivationId, Revision);
 
     internal bool IsNamedBy(WorkflowActivationSlot? stored) =>
         stored is not null && stored.SlotId == SlotId && stored.ActiveActivationId == ActivationId && stored.Revision == Revision;

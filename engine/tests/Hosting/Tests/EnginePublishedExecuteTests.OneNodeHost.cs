@@ -85,19 +85,8 @@ public sealed partial class EnginePublishedExecuteTests
             var app = await BuildAsync(database, atomicAdmission, owners, configureHosting, configureServices, token);
             await app.Services.GetRequiredService<EngineShellRuntime>().PrepareStoreAsync(token);
             var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
-            var services = stores.ServiceProvider;
-            await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
-            foreach (var executable in executables)
-            {
-                var id = executable.Identity;
-                await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
-                var now = DateTimeOffset.UtcNow;
-                var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
-                    id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
-                var activated = await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
-                    new(executable, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
-                Assert.True(activated.Succeeded, activated.Diagnostic);
-            }
+            await stores.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+            foreach (var executable in executables) await PublishAsync(stores.ServiceProvider, executable, token);
 
             if (prepareStore is not null)
             {
@@ -108,6 +97,24 @@ public sealed partial class EnginePublishedExecuteTests
             var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId, configureServices, configureHosting);
             await host.ServeAsync(token);
             return host;
+        }
+
+        internal async Task PublishAsync(WorkflowExecutable executable, CancellationToken token)
+        {
+            await using var scope = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+            await PublishAsync(scope.ServiceProvider, executable, token);
+        }
+
+        private static async Task PublishAsync(IServiceProvider services, WorkflowExecutable executable, CancellationToken token)
+        {
+            var id = executable.Identity;
+            await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
+            var now = DateTimeOffset.UtcNow;
+            var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+                id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+            var activated = await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+                new(executable, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+            Assert.True(activated.Succeeded, activated.Diagnostic);
         }
 
         /// <summary>Another node on the same store, which serves what the first one published. Dispose it before the first one.</summary>
