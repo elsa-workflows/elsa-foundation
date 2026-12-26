@@ -31,6 +31,29 @@ default, `auto`, is what publishing uses.
 | 1 | A publish gate refused: monotonicity (FR-012), or forward-only (FR-021), which includes a latest publish missing from the repository. Nothing may be published. |
 | 2 | Invalid input: usage, an unreadable record, a stale, unknown-schema or underivable dependency map, a `--dataset` source the commit cannot serve, a record entry whose commit is missing, an import it cannot resolve, a force-advance naming no package, a package twice, a package the commit lacks, or no reason. |
 
+## Public API baselines
+
+Each library that references PublicApiAnalyzers owns a pair under
+[`eng/public-api/<MSBuildProjectName>/`](../../eng/public-api). The folder uses the project filename
+without `.csproj`, even when the package ID differs. Move it with a project rename and remove it
+when retiring the library. Moving a project without renaming it needs no baseline change.
+
+Run these commands from the repository root.
+
+```sh
+python3 tools/versioning/public_api.py foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj
+python3 tools/versioning/public_api.py --check
+```
+
+The first command creates the pair for a new library or updates its unshipped changes from compiler
+diagnostics. Review the diff before committing. Omitting project paths updates all tracked libraries.
+The read-only inventory check evaluates MSBuild without compiling and rejects missing, orphaned,
+shared or misdirected baselines. Builds still check the public signatures. Only the
+[release process](../../docs/contributing/releasing.md) promotes changes into the shipped baseline.
+
+The calculator includes the two files in the owning project's inputs, including when a tool carries
+that library. It still reads project-local files in historical commits.
+
 ## What it reads
 
 Only git objects: the commit being built, the commit each record entry names, and the

@@ -114,15 +114,16 @@ internal sealed class MsBuildFile
     }
 
     /// <summary>
-    /// True when this file names <paramref name="file"/> for a project in <paramref name="projectDirectory"/>: an item
+    /// True when this file names <paramref name="file"/> for <paramref name="projectPath"/>: an item
     /// include or update matching it, or a property value spelling its name or its path within the project.
     /// </summary>
     /// <param name="definedIn">The repository-relative path of this file, for <c>$(MSBuildThisFileDirectory)</c>.</param>
-    public bool Names(string file, string projectDirectory, string definedIn)
+    public bool Names(string file, string projectPath, string definedIn)
     {
         if (NamesEveryFile)
             return true;
 
+        var projectDirectory = RepositoryPath.DirectoryOf(projectPath);
         var inProject = file.StartsWith(projectDirectory, StringComparison.Ordinal) ? file[projectDirectory.Length..] : null;
         var name = file[(file.LastIndexOf('/') + 1)..];
         if (PropertyValues.Select(value => value.Replace('\\', '/')).Any(value =>
@@ -130,8 +131,10 @@ internal sealed class MsBuildFile
             return true;
 
         // Items resolve against the project's directory, wherever they are declared.
+        var projectName = Path.GetFileNameWithoutExtension(projectPath);
         return ItemPatterns.Any(pattern =>
-            RepositoryPath.Expand(pattern, projectDirectory, RepositoryPath.DirectoryOf(definedIn), projectDirectory) is not { } resolved ||
+            RepositoryPath.Expand(pattern.Replace("$(MSBuildProjectName)", projectName, StringComparison.OrdinalIgnoreCase),
+                projectDirectory, RepositoryPath.DirectoryOf(definedIn), projectDirectory) is not { } resolved ||
             RepositoryPath.Glob(resolved).IsMatch(file));
     }
 

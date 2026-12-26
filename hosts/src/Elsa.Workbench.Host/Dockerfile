@@ -95,6 +95,7 @@ COPY foundation/ ./foundation/
 COPY engine/ ./engine/
 COPY modules/ ./modules/
 COPY hosts/ ./hosts/
+COPY eng/public-api/ ./eng/public-api/
 COPY tools/Analyzers/ ./tools/Analyzers/
 
 # Package versions (ADR 0067, spec 150, #2084). docs/docker.md shows how to pass

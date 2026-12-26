@@ -26,11 +26,11 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);Client\**;StudioSdk\**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <!-- Public API tracking, as in the root Directory.Build.props. -->
+  <!-- Resolve from this file even for projects importing it from modules/*/studio/. -->
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
-    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
-    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../eng/public-api/$(MSBuildProjectName)/PublicAPI.Shipped.txt" Visible="false" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../eng/public-api/$(MSBuildProjectName)/PublicAPI.Unshipped.txt" Visible="false" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">

@@ -125,7 +125,18 @@ def changed_paths(event_name: str, event: dict, head: str, push_base: str | None
     if diff.returncode:
         print('::warning::Cannot read the change scope; matching every path filter.')
         return None
-    return [path for path in diff.stdout.split('\0') if path]
+    paths = [path for path in diff.stdout.split('\0') if path]
+    # Route a baseline edit through its project's existing filters. A move or deletion
+    # still includes the old project path in the diff, and unknown owners widen scope.
+    names = {Path(path).parent.name for path in paths if path.startswith('eng/public-api/')}
+    if names:
+        tree = subprocess.run(['git', 'ls-tree', '-r', '--name-only', '-z', head],
+                              cwd=ROOT, capture_output=True, text=True)
+        owners = [path for path in tree.stdout.split('\0') if path.endswith('.csproj') and Path(path).stem in names]
+        if tree.returncode or {Path(path).stem for path in owners} != names:
+            return None
+        paths.extend(owners)
+    return paths
 
 
 def main() -> None:
