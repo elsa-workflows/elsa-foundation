@@ -3,14 +3,15 @@ using System.Data.Common;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;
@@ -42,10 +43,11 @@ public sealed class EngineShellHeldExecutableTests
     public Task Sqlite_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement(PersistenceMode? mode) =>
         RunAsync(postgres: false, mode);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(postgres: true);
     }
 
@@ -224,9 +226,9 @@ public sealed class EngineShellHeldExecutableTests
                 var protection = Assert.IsType<EngineExecutableProtection>(shell.Protection);
                 await protection.ReleaseProtectionsAsync(token, sweepNow: true);
                 Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
-                await stores.GetRequiredService<RuntimeDbContext>().Database.ExecuteSqlRawAsync(
-                    """UPDATE elsa_runtime_executable_protection SET "SupersededAtUtcTicks" = {0}""",
-                    [(DateTimeOffset.UtcNow - EngineExecutableProtection.ReleaseGrace - TimeSpan.FromMinutes(1)).UtcTicks], token);
+                var superseded = (DateTimeOffset.UtcNow - EngineExecutableProtection.ReleaseGrace - TimeSpan.FromMinutes(1)).UtcTicks;
+                await stores.GetRequiredService<RuntimeDbContext>().Set<RuntimeExecutableProtectionEntity>()
+                    .ExecuteUpdateAsync(change => change.SetProperty(row => row.SupersededAtUtcTicks, superseded), token);
                 await protection.ReleaseProtectionsAsync(token, sweepNow: true);
                 Assert.False(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
             }
@@ -239,15 +241,15 @@ public sealed class EngineShellHeldExecutableTests
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             EngineRuntimeFixture.Add(services, provider, runtime);
-            if (provider == "PostgreSql")
-                services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(sourceReads));
+            if (provider != "Sqlite")
+                EngineRuntimeFixture.Intercept(services, sourceReads);
             else
                 services.ConfigureDbContext<RuntimeSqliteDbContext>(options => options.AddInterceptors(sourceReads));
             var pinStore = services.Last(item => item.ServiceType == typeof(IRuntimeExecutablePinStore));
             services.Remove(pinStore);
             services.AddScoped<IRuntimeExecutablePinStore>(sp => new TestPins(
                 (IRuntimeExecutablePinStore)ActivatorUtilities.CreateInstance(sp, pinStore.ImplementationType!), unavailable));
-            new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = foundationPath, PostgresConnectionString = foundation }
+            new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = foundationPath, ConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsEngineFeature().ConfigureServices(services);
             ShellHttp.Add(services, RequestTimeout);

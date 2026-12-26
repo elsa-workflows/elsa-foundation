@@ -18,13 +18,13 @@ internal static class PostgresRootThenDeleteChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -173,13 +173,8 @@ internal static class PostgresRootThenDeleteChecks
             try
             {
                 await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE FUNCTION fixture_refuse_deletion_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                    BEGIN RAISE EXCEPTION 'fixture refused deletion marker' USING ERRCODE = '23514'; END
-                    $fn$;
-                    CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
-                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker();
-                    """, stop);
+                await db.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "elsa_engine_journal" ADD CONSTRAINT fixture_no_deletion_marker CHECK ("Revision" <> -1)""", stop);
                 var stopped = false;
                 try { await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop); }
                 catch (StoreException error) when (error.Failure == Failure.Definite) { stopped = true; }
@@ -196,10 +191,7 @@ internal static class PostgresRootThenDeleteChecks
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_refuse_deletion_marker ON "elsa_engine_journal";
-                    DROP FUNCTION IF EXISTS fixture_refuse_deletion_marker();
-                    """, cleanup.Token);
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_journal" DROP CONSTRAINT fixture_no_deletion_marker""", cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
             }
         }

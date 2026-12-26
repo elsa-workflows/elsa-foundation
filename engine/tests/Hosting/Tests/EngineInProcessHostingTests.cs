@@ -28,8 +28,8 @@ public sealed class EngineInProcessHostingTests
             var actorPath = Path.Join(directory.FullName, "actor.db");
             var connection = $"Data Source={Path.Join(directory.FullName, "runtime.db")}";
             await PrepareRuntimeStoreAsync(connection, token);
-            await Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations.ApplySqliteAsync(
-                $"Data Source={actorPath}", new(), token);
+            await Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations.ApplyAsync("Sqlite",
+                $"Data Source={actorPath}", new(), cancellationToken: token);
 
             await using var app = InProcessShellHost.Build(directory.FullName, "Sqlite", connection, shell => _ = storeFromAnotherFeature
                 // The host comes first, so it cannot see the provider yet when it configures its own services.

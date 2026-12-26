@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net;
 using System.Data.Common;
 using System.Text.Json;
@@ -229,19 +230,16 @@ internal static class EngineHttpWaitChecks
         if (provider == "postgres")
         {
             var race = new PostgresEventRace();
-            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType);
             race.IsBlockingAsync = async (pid, ct) =>
             {
                 await using var db = Open();
-                return await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
-                        WHERE datname = pg_catalog.current_database() AND {pid} = ANY(pg_catalog.pg_blocking_pids(pid))) AS "Value"
-                    """).SingleAsync(ct);
+                return await ServerDatabase.HasWaitingSessionAsync(db, ct, pid);
             };
             await using var database = Open();
-            Require(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the PostgreSQL event fixture uses a dedicated empty database");
+            Require(await ServerDatabase.IsEmptyAsync(database, token), "the PostgreSQL event fixture uses a dedicated empty database");
             var cold = new EfStore(Open, postgres: true);
             await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequests(Open, node, model.Type);
@@ -315,6 +313,8 @@ internal static class EngineHttpWaitChecks
         // Completes with the backend process of the paused publication.
         internal TaskCompletionSource<int> EnteringMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ContinueMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private static readonly Regex HoldsWorkflows = new("""elsa_engine_actor["`] (WITH \(REPEATABLEREAD, ROWLOCK\) WHERE .Id. IN|WHERE .Id. IN .*FOR SHARE)""");
+
         internal Func<int, CancellationToken, Task<bool>> IsBlockingAsync { get; set; } = null!;
 
         internal void PauseNextMatch() => Volatile.Write(ref _pause, 1);
@@ -322,10 +322,9 @@ internal static class EngineHttpWaitChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data,
             InterceptionResult<DbDataReader> result, CancellationToken token = default)
         {
-            if (command.CommandText.Contains("\"elsa_engine_actor\" WHERE \"Id\" IN", StringComparison.Ordinal) &&
-                command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal) && Interlocked.Exchange(ref _pause, 0) == 1)
+            if (HoldsWorkflows.IsMatch(command.CommandText) && Interlocked.Exchange(ref _pause, 0) == 1)
             {
-                EnteringMatch.TrySetResult(((Npgsql.NpgsqlConnection)command.Connection!).ProcessID);
+                EnteringMatch.TrySetResult(ServerDatabase.SessionId(command.Connection!));
                 await ContinueMatch.Task.WaitAsync(token);
             }
             return result;

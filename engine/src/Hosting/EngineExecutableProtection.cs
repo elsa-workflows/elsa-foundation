@@ -1,7 +1,8 @@
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -89,7 +90,7 @@ internal sealed class EngineExecutableProtection(IServiceScopeFactory scopes, Pe
             return ChildBirthProtectionOutcome.Retry;
         }
         catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
-            RuntimeStorageFailures.IsTransient(error))
+            DatabaseFailures.IsTemporary(error))
         {
             logger.LogWarning(error, "Child executable protection will retry for tenant {Tenant}.", actors.Tenant);
             return ChildBirthProtectionOutcome.Retry;
@@ -140,7 +141,7 @@ internal sealed class EngineExecutableProtection(IServiceScopeFactory scopes, Pe
                 return false;
             }
             catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException or OperationCanceledException ||
-                RuntimeStorageFailures.IsTransient(error))
+                DatabaseFailures.IsTemporary(error))
             {
                 token.ThrowIfCancellationRequested();
                 logger.LogDebug(error, "Held executable protection will retry for tenant {Tenant}.", actors.Tenant);
@@ -226,7 +227,7 @@ internal sealed class EngineExecutableProtection(IServiceScopeFactory scopes, Pe
                 return false;
             }
             catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException or OperationCanceledException ||
-                RuntimeStorageFailures.IsTransient(error))
+                DatabaseFailures.IsTemporary(error))
             {
                 // Lease failures and a budget that ran out happen before COMMIT, which observes the caller's token.
                 if (error is not (WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException) &&

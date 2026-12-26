@@ -46,17 +46,18 @@ public sealed partial class EnginePublishedExecuteTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public async Task PostgreSql_registered_child_uses_its_own_persistence_mode(bool wait, bool testRun)
+    public async Task Registered_child_uses_its_own_persistence_mode(bool wait, bool testRun)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await using var foundation = await PostgresTestDatabase.CreateAsync("child_mode_foundation", budget.Token);
-        await using var runtime = await PostgresTestDatabase.CreateAsync("child_mode_runtime", budget.Token);
-        await CheckRegisteredChildModesAsync("PostgreSql", null, foundation.ConnectionString, runtime.ConnectionString, wait, testRun);
+        await using var foundation = await ServerTestDatabase.CreateAsync("child_mode_foundation", budget.Token);
+        await using var runtime = await ServerTestDatabase.CreateAsync("child_mode_runtime", budget.Token);
+        await CheckRegisteredChildModesAsync(ServerTestDatabase.Provider, null, foundation.ConnectionString, runtime.ConnectionString, wait, testRun);
     }
 
     private static async Task CheckRegisteredChildModesAsync(string provider, string? sqlitePath,
@@ -236,7 +237,7 @@ public sealed partial class EnginePublishedExecuteTests
             if (useResolver) services.AddSingleton<IRuntimePersistenceModeResolver, RegisteredChildModeResolver>();
             EngineRuntimeFixture.Add(services, provider, runtime);
             new WorkflowsRuntimeHostingFeature
-                { Provider = provider, SqlitePath = sqlitePath, PostgresConnectionString = sqlitePath is null ? foundation : null }
+                { Provider = provider, SqlitePath = sqlitePath, ConnectionString = sqlitePath is null ? foundation : null }
                 .ConfigureServices(services);
             new WorkflowsEngineFeature { DefaultPersistenceMode = defaultMode }.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
@@ -265,7 +266,7 @@ public sealed partial class EnginePublishedExecuteTests
 
         async Task<long> CountBirthsAsync()
         {
-            await using DbConnection db = sqlitePath is null ? new NpgsqlConnection(foundation) : new SqliteConnection(foundation);
+            await using DbConnection db = sqlitePath is null ? ServerTestDatabase.Connect(foundation) : new SqliteConnection(foundation);
             await db.OpenAsync(token);
             await using var command = db.CreateCommand();
             command.CommandText = """SELECT count(*) FROM "elsa_engine_root" """;

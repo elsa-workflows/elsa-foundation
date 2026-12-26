@@ -20,7 +20,7 @@ internal static class PostgresDelayPreview
             throw new ArgumentOutOfRangeException(nameof(restart), "Restart requires a positive prior epoch.");
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));

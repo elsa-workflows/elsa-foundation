@@ -1,14 +1,18 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
@@ -16,9 +20,10 @@ using Xunit.Abstractions;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>Concurrent background jobs on several Elsa processes over one PostgreSQL database (#6993).</summary>
+/// <summary>Concurrent background jobs on several Elsa processes over one database (#6993).</summary>
 public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 {
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_free_host_runs_jobs_that_the_owner_has_no_capacity_for()
     {
@@ -33,6 +38,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         Assert.Equal(16, cluster.Receiver.Calls.Length);
     }
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(PersistenceMode.Ephemeral)]
     [InlineData(PersistenceMode.Balanced)]
@@ -59,6 +65,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     /// The first host owns the workflows and has no capacity left, so the second host runs their jobs. Losing the worker repeats
     /// its unfinished jobs. Losing the owner repeats none of them: an attempt outlives the owner of its workflow.
     /// </summary>
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData("two")]
     [InlineData("one")]
@@ -70,8 +77,13 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         await cluster.Receiver.WaitForAsync(calls => calls.Length == 2);
         var two = await cluster.StartNodeAsync("two", hostCapacity: 10, owners: 1);
         Assert.True(await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 12, TimeSpan.FromSeconds(12)), "The free host left jobs waiting.");
-        var owners = await cluster.QueryAsync("""SELECT "Owner", count(*) FROM "elsa_engine_partition" p WHERE EXISTS (SELECT 1 FROM "elsa_engine_worker_assignment" a WHERE a."Partition" = p."Id") GROUP BY 1""");
-        output.WriteLine("  workflow owners: " + string.Join(", ", owners.Select(row => $"{row[0]} {row[1]}")));
+        await using (var engine = cluster.OpenEngine())
+        {
+            var owners = await engine.Set<PartitionEntity>()
+                .Where(partition => engine.Set<WorkerAssignmentEntity>().Any(job => job.Partition == partition.Id))
+                .GroupBy(partition => partition.Owner).Select(owned => $"{owned.Key} {owned.Count()}").ToListAsync(cluster.Token);
+            output.WriteLine("  workflow owners: " + string.Join(", ", owners));
+        }
         var first = cluster.Receiver.Calls;
         (lost == "one" ? one : two).Kill();
         cluster.Mark($"host {lost} killed");
@@ -87,6 +99,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     }
 
     /// <summary>A host that is paused past its leases, and answers after another host took its workflow over.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_late_result_from_a_paused_host_is_applied_once()
     {
@@ -112,6 +125,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         Assert.Equal(5, cluster.Receiver.Calls.Length);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_workflow_keeps_its_job_limit_across_hosts()
     {
@@ -131,6 +145,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     }
 
     /// <summary>A Test Run keeps its jobs under a tenant of its own.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_test_run_executes_its_background_jobs()
     {
@@ -146,8 +161,9 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
             if (run.Status != "Accepted") await Task.Delay(200, cluster.Token);
         } while (run.Status != "Accepted");
         await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 3, TimeSpan.FromSeconds(10));
-        foreach (var row in await cluster.QueryAsync("""SELECT "Tenant", "JobKey", "Slot", "AttemptNumber" FROM "elsa_engine_worker_assignment" """))
-            output.WriteLine("  assignment tenant {0} key {1} slot {2} attempt {3}", row);
+        await using (var engine = cluster.OpenEngine())
+            foreach (var job in await engine.Set<WorkerAssignmentEntity>().ToListAsync(cluster.Token))
+                output.WriteLine($"  assignment tenant {job.Tenant} key {job.JobKey} slot {job.Slot} attempt {job.AttemptNumber}");
         EngineWorkerClusterNode.TestRun state;
         do
         {
@@ -161,6 +177,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     }
 
     /// <summary>A host that stops lets its jobs finish. No other host runs them again.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_stopping_host_finishes_its_jobs()
     {
@@ -182,6 +199,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     }
 
     /// <summary>A job that outlasts the stop goes to another host at once, not when its lease runs out.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_stopping_host_gives_back_the_jobs_it_cannot_finish()
     {
@@ -200,6 +218,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         Assert.Equal(5, cluster.Receiver.Calls.Length);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_dropped_connection_does_not_repeat_finished_jobs()
     {
@@ -212,7 +231,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         // The host saves the results while its connections are cut.
         for (var cut = 0; cut < 10; cut++)
         {
-            await cluster.QueryAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()");
+            await cluster.CutConnectionsAsync();
             await Task.Delay(5, cluster.Token);
         }
         await cluster.WaitForFinishedAsync(workflows);
@@ -221,6 +240,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     }
 
     /// <summary>Workflows wait before they add jobs to a full queue. The wait outlives its host.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_full_queue_slows_new_work()
     {
@@ -235,7 +255,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         for (var i = first; i < workflows; i++) await cluster.ExecuteAsync(i % 2 == 0 ? one : two, i);
         await Task.Delay(TimeSpan.FromSeconds(3), cluster.Token);
         await cluster.ReportAsync("all started");
-        Assert.Equal(2 * first, await cluster.CountAsync("true"));
+        Assert.Equal(2 * first, await cluster.CountJobsAsync(_ => true));
         one.Kill();
         cluster.Receiver.ReleaseAll();
         await cluster.WaitForFinishedAsync(workflows);
@@ -245,6 +265,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     }
 
     /// <summary>The first host dies while a failed job waits for its next attempt. The other host goes on counting.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task Another_host_retries_the_failed_job_of_a_killed_host()
     {
@@ -256,11 +277,11 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         // Long enough to kill the first host before it starts the second attempt itself.
         var one = await cluster.StartNodeAsync("one", serviceRetryDelay: TimeSpan.FromSeconds(3));
         await cluster.ExecuteAsync(one, 0);
-        while (await cluster.CountAsync(""" "FailedAttempts" = 1 AND "AvailableAt" IS NOT NULL """) == 0) await Task.Delay(10, cluster.Token);
+        while (await cluster.CountJobsAsync(job => job.FailedAttempts == 1 && job.AvailableAt != null) == 0) await Task.Delay(10, cluster.Token);
         one.Kill();
         cluster.Mark("host one killed");
         await cluster.StartNodeAsync("two");
-        while (await cluster.CountAsync(""" "ReceiptUntil" IS NULL """) > 0) await Task.Delay(50, cluster.Token);
+        while (await cluster.CountJobsAsync(job => job.ReceiptUntil == null) > 0) await Task.Delay(50, cluster.Token);
         await cluster.ReportAsync("failed for good");
         Assert.Equal(["one", "two", "two"], cluster.Receiver.Calls.Select(call => call.Node));
         Assert.Single(cluster.Receiver.Calls.Select(call => call.EffectKey).Distinct());
@@ -342,6 +363,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     internal sealed class HostProcess(Process process, string name, ConcurrentQueue<string> log) : IDisposable
     {
         internal string Name => name;
+        internal int ProcessId => process.Id;
         internal HttpClient Http { get; } = new();
         internal string[] Log => [.. log];
 
@@ -405,7 +427,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
     internal sealed class Cluster : IAsyncDisposable
     {
         private readonly ITestOutputHelper _output;
-        private readonly PostgresTestDatabase _database;
+        private readonly ServerTestDatabase _database;
         private readonly CancellationTokenSource _deadline;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly List<HostProcess> _hosts = [];
@@ -413,7 +435,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         internal CancellationToken Token => _deadline.Token;
         internal string Database => _database.ConnectionString;
 
-        private Cluster(ITestOutputHelper output, PostgresTestDatabase database, TimeSpan limit) =>
+        private Cluster(ITestOutputHelper output, ServerTestDatabase database, TimeSpan limit) =>
             (_output, _database, _deadline) = (output, database, new(limit));
 
         internal static Task<Cluster> CreateAsync(ITestOutputHelper output, TimeSpan limit, int workflows, PersistenceMode mode, params string[] branches) =>
@@ -421,8 +443,8 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 
         internal static async Task<Cluster> CreateAsync(ITestOutputHelper output, TimeSpan limit, int workflows, Func<string, string, WorkflowExecutable> build)
         {
-            PostgresTestDatabase.RequireServer();
-            var database = await PostgresTestDatabase.CreateAsync("worker_cluster", CancellationToken.None);
+            ServerTestDatabase.RequireServer();
+            var database = await ServerTestDatabase.CreateAsync("worker_cluster", CancellationToken.None);
             var cluster = new Cluster(output, database, limit);
             try
             {
@@ -446,7 +468,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         internal async Task<HostProcess> StartNodeAsync(EngineWorkerClusterNode.Settings settings)
         {
             var name = settings.Name;
-            settings = settings with { Database = $"{settings.Database};Application Name={name}" };
+            settings = settings with { Database = ServerTestDatabase.NameConnections(settings.Database, name) };
             var host = await HostProcess.StartAsync(settings, () => _clock.Elapsed, Token);
             _hosts.Add(host);
             Mark($"host {name} ready");
@@ -457,7 +479,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         internal async Task PauseAsync(HostProcess host)
         {
             host.Pause();
-            while ((await QueryAsync($"SELECT 1 FROM pg_stat_activity WHERE application_name = '{host.Name}' AND datname = current_database() AND xact_start IS NOT NULL")).Count > 0)
+            while (await _database.HasOpenTransactionAsync(host.Name, host.ProcessId, Token))
             {
                 host.Resume();
                 await Task.Delay(20, Token);
@@ -467,44 +489,35 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
 
         internal Task ExecuteAsync(HostProcess host, int workflow) => EngineWorkerClusterNode.ExecuteAsync(host.Http, "jobs-" + workflow, Token);
 
-        internal async Task<long> CountAsync(string predicate) =>
-            Convert.ToInt64((await QueryAsync($"""SELECT count(*) FROM "elsa_engine_worker_assignment" WHERE {predicate}""")).Single()[0]);
+        internal async Task<int> CountJobsAsync(Expression<Func<WorkerAssignmentEntity, bool>> jobs)
+        {
+            await using var engine = OpenEngine();
+            return await engine.Set<WorkerAssignmentEntity>().CountAsync(jobs, Token);
+        }
 
         internal async Task WaitForFinishedAsync(int workflows)
         {
             // The root row stays until retention removes it.
-            while ((await QueryAsync("""SELECT "Reference", "Status" FROM "elsa_engine_actor_list" """)) is var rows &&
-                rows.Count(row => Convert.ToInt32(row[1]) == (int)Elsa.Workflows.Engine.Contracts.ActorStatus.Finished) < workflows)
+            await using var engine = OpenEngine();
+            while (await engine.Set<ActorListItemEntity>().CountAsync(run => run.Status == (int)Elsa.Workflows.Engine.Contracts.ActorStatus.Finished, Token) < workflows)
                 await Task.Delay(50, Token);
         }
 
-        internal async Task<List<object[]>> QueryAsync(string sql)
-        {
-            await using var connection = new NpgsqlConnection(Database);
-            await connection.OpenAsync(Token);
-            await using var command = new NpgsqlCommand(sql, connection);
-            await using var reader = await command.ExecuteReaderAsync(Token);
-            var rows = new List<object[]>();
-            while (await reader.ReadAsync(Token))
-            {
-                var row = new object[reader.FieldCount];
-                reader.GetValues(row);
-                rows.Add(row);
-            }
-            return rows;
-        }
+        internal EngineDbContext OpenEngine() => ServerTestDatabase.OpenEngine(Database);
+
+        internal Task CutConnectionsAsync() => _database.CutConnectionsAsync(Token);
 
         internal async Task ReportAsync(string title)
         {
             Mark("--- " + title);
             foreach (var call in Receiver.Calls) _output.WriteLine($"  call {call.At.TotalSeconds,7:0.000} {call.Workflow}/{call.Branch} from {call.Node}");
-            foreach (var row in (await QueryAsync("""
-                SELECT "Partition", left("Actor", 12), "JobKey", "Slot", right("Worker", 6), "AttemptNumber", "EnteredAt" IS NOT NULL,
-                    "PendingResult" IS NOT NULL, "ReceiptUntil" IS NOT NULL FROM "elsa_engine_worker_assignment" ORDER BY "Slot" NULLS LAST, "Partition" LIMIT 24
-                """)))
-                _output.WriteLine("  job partition {0} actor {1} key {2} slot {3} worker {4} attempt {5} entered {6} staged {7} accepted {8}", row);
-            foreach (var row in await QueryAsync("""SELECT right("Owner", 12), count(*), max("Epoch") FROM "elsa_engine_partition" GROUP BY "Owner" ORDER BY 1"""))
-                _output.WriteLine("  owner {0} holds {1} partitions, highest epoch {2}", row);
+            await using var engine = OpenEngine();
+            foreach (var job in await engine.Set<WorkerAssignmentEntity>().AsNoTracking().OrderBy(job => job.Slot == null).ThenBy(job => job.Slot).ThenBy(job => job.Partition).Take(24).ToListAsync(Token))
+                _output.WriteLine($"  job partition {job.Partition} actor {job.Actor} key {job.JobKey} slot {job.Slot} worker {job.Worker} attempt {job.AttemptNumber} " +
+                    $"entered {job.EnteredAt != null} staged {job.PendingResult != null} accepted {job.ReceiptUntil != null}");
+            foreach (var owner in await engine.Set<PartitionEntity>().GroupBy(partition => partition.Owner)
+                .Select(owned => new { owned.Key, Count = owned.Count(), Epoch = owned.Max(partition => partition.Epoch) }).ToListAsync(Token))
+                _output.WriteLine($"  owner {owner.Key} holds {owner.Count} partitions, highest epoch {owner.Epoch}");
         }
 
         public async ValueTask DisposeAsync()

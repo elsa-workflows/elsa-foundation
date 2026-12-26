@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Model.Checks;
 using System.Diagnostics;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -51,7 +52,7 @@ internal static partial class WorkbenchChecks
                 Require((actor.Host, actor.Port, actor.Database) != (runtime.Host, runtime.Port, runtime.Database),
                     "the Workbench check requires distinct disposable Actor and workflow-control databases");
                 settings[engine + "Provider"] = "PostgreSql";
-                settings[engine + "PostgresConnectionString"] = actor.ConnectionString;
+                settings[engine + "ConnectionString"] = actor.ConnectionString;
                 foreach (var feature in new[]
                 {
                     "ActivitiesDesignEntityFrameworkCore", "WorkflowsDesignEntityFrameworkCore", "WorkflowsPublishingEntityFrameworkCore",
@@ -74,7 +75,7 @@ internal static partial class WorkbenchChecks
         internal static async Task CheckPostgresStoresAsync(string publishedActor, string testActor, CancellationToken token)
         {
             var actorDatabase = PostgresDatabase("ENGINE_WORKBENCH_ACTOR_POSTGRES");
-            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(actorDatabase.ConnectionString).Options;
             var published = EmbeddedTenant.Bind("default");
             var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType, publisherScope: published);

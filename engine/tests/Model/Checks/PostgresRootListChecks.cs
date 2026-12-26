@@ -24,7 +24,7 @@ internal static class PostgresRootListChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -36,7 +36,7 @@ internal static class PostgresRootListChecks
         await using var db = Open();
         if (saved is null)
         {
-            var empty = await PostgresFixtureDatabase.IsEmptyAsync(db, ct);
+            var empty = await ServerDatabase.IsEmptyAsync(db, ct);
             Check(empty, "Use an empty PostgreSQL database dedicated to the actor-list fixture.");
             await ProductStore.PrepareAsync(Open, ct);
         }

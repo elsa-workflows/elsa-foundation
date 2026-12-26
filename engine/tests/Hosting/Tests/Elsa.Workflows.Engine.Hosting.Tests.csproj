@@ -3,7 +3,6 @@
        model and through published Actor runs. Coordinator cases use the in-memory publication stores. -->
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <InvariantGlobalization>true</InvariantGlobalization>
     <!-- EngineWorkerClusterTests starts this assembly as a process per host. -->
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>

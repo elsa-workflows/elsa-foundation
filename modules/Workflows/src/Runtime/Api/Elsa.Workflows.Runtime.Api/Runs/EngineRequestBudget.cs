@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Microsoft.AspNetCore.Http;
@@ -17,7 +18,7 @@ internal static class EngineRequestBudget
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, deadline.Token);
         try { return await work(budget.Token); }
         catch (Exception error) when (!context.RequestAborted.IsCancellationRequested &&
-            (RuntimeStorageFailures.IsTransient(error) || error is OperationCanceledException && deadline.IsCancellationRequested))
+            (DatabaseFailures.IsTemporary(error) || error is OperationCanceledException && deadline.IsCancellationRequested))
         {
             RuntimeHttpFaultRenderer.InviteRetry(context, error, $"answering {context.GetEndpoint()?.DisplayName}");
             return unavailable?.Invoke() ?? Results.StatusCode(StatusCodes.Status503ServiceUnavailable);

@@ -71,9 +71,10 @@ public sealed partial class EfStore
         db.Database.AutoSavepointsEnabled = false;
         await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = joined is null
-            ? await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken))
+            ? await BeginCommitAsync(db, cancellationToken)
             : await db.Database.UseTransactionAsync(joined, cancellationToken)
                 ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
+        if (borrowed is not null) EngineDialect.For(db).Borrow(db.Database.GetDbConnection());
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         long? checkedMarkTime = null;
         if (root is PostgresMarkPreparation marks)
@@ -88,7 +89,7 @@ public sealed partial class EfStore
             }
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
-        else if (pinned is null && db.Database.IsNpgsql() && (db.HoldsRoots || root is not null))
+        else if (pinned is null && !db.Database.IsSqlite() && (db.HoldsRoots || root is not null))
             await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
         var publications = (root as RootCheckpoints)?.Publications;
         var keeping = db.HoldsRoots && root is RootCheckpoints
@@ -127,7 +128,7 @@ public sealed partial class EfStore
         int Home(string instance) => owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition;
         if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
-        var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
+        var exact = HasIssuedWire;
         var rows = new RowGroups(dialect, db.Model, exact)
         {
             KeepsTenantRuns = KeepsTenantRuns(db)
@@ -236,7 +237,7 @@ public sealed partial class EfStore
                 if (publication.Root.Tenant == bridgeTenant) RootAuthoredStandaloneEvents.Capture(engine, publication.Root, ticket);
             }
             db.InboxWrites.UnionWith(tickets.Select(ticket => ticket.Partition));
-            await MessageWriter.SaveAsync(db, engine, tickets, cancellationToken);
+            await EngineDialect.For(db).SaveMessagesAsync(engine, tickets, cancellationToken);
         }
         if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
@@ -263,7 +264,7 @@ public sealed partial class EfStore
     /// <summary>After a refused owned batch: whether one of its bound keys names a message row outside the fenced partitions (rows never change partition).</summary>
     private async Task<bool> OutsideAsync(EngineDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
     {
-        var exact = Engine is SqlServerEngine or MySqlEngine;
+        var exact = HasIssuedWire;
         var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).Select(k => MailKey(k)).ToList();
         foreach (var chunk in keys.Chunk(300))
         {
@@ -286,20 +287,12 @@ public sealed partial class EfStore
     /// <summary>Runs one command and reads its result sets in order. Not landed when a count did not match.</summary>
     private async Task<Ran> RunAsync(EngineDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
     {
-        var (text, parameters) = command.Render(dialect.Prelude);
-        var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);
-        var values = new Dictionary<string, object?>();
-        foreach (var (name, value, mapping) in parameters)
-        {
-            builder.AddParameter(name, name, mapping, value is null);
-            values[name] = value;
-        }
+        var (relational, parameters) = command.Build(db);
         var (now, seqs, landed, held) = (0L, new List<long>(), true, !command.HasFence);
         RelationalDataReader? reader = null;
         try
         {
-            reader = await builder.Build().ExecuteReaderAsync(
-                new RelationalCommandParameterObject(db.GetService<IRelationalConnection>(), values, null, db, db.GetService<IRelationalCommandDiagnosticsLogger>()), cancellationToken);
+            reader = await relational.ExecuteReaderAsync(parameters, cancellationToken);
             var data = reader.DbDataReader;
             var first = true;
             foreach (var (kind, count) in command.Results)
@@ -555,7 +548,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                         break;
                     }
                     SetColumn[] sequenced = [.. columns, C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
-                    dialect.Checked(c, EfStore.JournalRows(dialect.Set(c, "r", sequenced, rows), dialect.Now), rows.Count);
+                    dialect.Checked(c, EfStore.JournalRows(dialect, dialect.Set(c, "r", sequenced, rows)), rows.Count);
                     WritePlayback(c, rows);
                     break;
                 }
@@ -698,8 +691,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 C<JournalEntity>("Actor", "Activity"), C<JournalEntity>("Entries", "Observation"), C<JournalEntity>("Actor", "Parent")];
             object?[][] values = [.. candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent })];
             var source = dialect.Set(c, "f", columns, values);
-            dialect.Free(c, EfStore.PlaybackRows(source));
-            dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(source));
+            dialect.Free(c, EfStore.PlaybackRows(dialect, source));
+            dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(dialect, source));
         }
         var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
         if (invalid.Length != 0)

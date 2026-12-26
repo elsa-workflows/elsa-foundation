@@ -32,12 +32,12 @@ internal sealed partial class EfRuntimeExecutablePinStore
             pin.InsertionOrdinal = state.LastOrdinal = checked(state.LastOrdinal + 1);
     }
 
-    // Shared admission already holds its Foundation and publication authority. Extend the retention
-    // tail and publish its pins together near the commit boundary.
+    // Shared admission already holds its Foundation and publication authority. On PostgreSQL one statement extends the retention
+    // tail and publishes its pins near the commit boundary. Null when the caller has to write them itself.
     private async Task<int?> TryInsertSharedPinsAsync(PersistenceScope scope, RuntimeExecutablePinEntity[] pins, CancellationToken token)
     {
         var version = pins[0].SchemaVersion;
-        if (version != RuntimeExecutablePinEfModule.Chain.CurrentVersion) return null;
+        if (version != RuntimeExecutablePinEfModule.Chain.CurrentVersion || context.Database.ProviderName != EfProviderNames.PostgreSql) return null;
 
         var quote = context.GetService<ISqlGenerationHelper>();
         var scan = context.Model.FindEntityType(typeof(RuntimeExecutablePinScanEntity))!;

@@ -63,7 +63,7 @@ internal static class MigratedWorkerPairChecks
         var host = new RootPublicEventHost(Kind);
         if (provider == "postgres")
         {
-            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
             return () => EngineDb.ForRoots(options.Options, host);
         }
@@ -81,7 +81,7 @@ internal static class MigratedWorkerPairChecks
         {
             if (postgres)
             {
-                Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
                 await ProductStore.PrepareAsync(db, token);
             }
             else await ProductStore.InstallSqliteAsync(path, Kind, token);

@@ -29,10 +29,11 @@ public sealed partial class EfStore
             return null;
         }
         if (!db.HoldsRoots) return null;
-        var transaction = await db.Database.BeginTransactionAsync(token);
+        var dialect = EngineDialect.For(db);
+        var transaction = await dialect.BeginAsync(db, readOnly: false, token);
         try
         {
-            await EngineDialect.For(db).HoldFormatAsync(db, token);
+            await dialect.HoldFormatAsync(db, token);
             return transaction;
         }
         catch

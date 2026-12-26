@@ -61,15 +61,16 @@ public sealed partial class EnginePublishedExecuteTests
     /// page, the whole Playback window, and every activity's own and descendant Playback windows. Clock values and run
     /// identities are replaced by placeholders.
     /// </summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_history_reads_snapshot()
     {
         var file = Environment.GetEnvironmentVariable("ENGINE_HISTORY_SNAPSHOT");
         Skip.If(string.IsNullOrWhiteSpace(file), "Set ENGINE_HISTORY_SNAPSHOT to a file to record the history reads.");
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("history_snapshot", token);
+        await using var database = await ServerTestDatabase.CreateAsync("history_snapshot", token);
         await using var app = await BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, firstTurn: true);
         WorkflowExecutable[] shapes =
         [

@@ -418,7 +418,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     private IReadOnlyDictionary<string, string> EnginePostgreSql(IReadOnlyDictionary<string, string> settings) => new Dictionary<string, string>(settings)
     {
         ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:Provider"] = "PostgreSql",
-        ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:PostgresConnectionString"] = targets.EngineConnectionString
+        ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:ConnectionString"] = targets.EngineConnectionString
     };
 
     private static void AssertCompletedRun(JsonNode details, WorkflowJourney journey)

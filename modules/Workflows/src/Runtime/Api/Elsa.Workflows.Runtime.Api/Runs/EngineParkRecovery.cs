@@ -6,6 +6,7 @@ using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Persistence.Core;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -215,7 +216,7 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
                 ? iterationPaths.Project(run, checkpoint.State, retries)
                 : retries;
         }
-        catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
+        catch (Exception error) when (DatabaseFailures.IsTemporary(error))
         {
             token.ThrowIfCancellationRequested();
             return retries;

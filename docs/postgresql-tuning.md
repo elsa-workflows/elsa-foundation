@@ -48,7 +48,7 @@ While a shell uses a resource, Studio's feature editor refuses to change its fea
 
 ## A separate engine database
 
-Set `WorkflowsRuntimeHosting:PostgresConnectionString` to a different database and the engine uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_engine` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the engine database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup. To migrate the engine from a pipeline, run `dotnet elsa persistence apply --modules Engine` with its connection, separate or shared; `--all` leaves it out.
+Set `WorkflowsRuntimeHosting:ConnectionString` to a different database and the engine uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_engine` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the engine database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup. To migrate the engine from a pipeline, run `dotnet elsa persistence apply --modules Engine` with its connection, separate or shared; `--all` leaves it out.
 
 ## Defaults
 

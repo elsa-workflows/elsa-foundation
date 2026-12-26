@@ -155,6 +155,7 @@ public sealed class JobDispatcherTests
     }
 
     /// <summary>The host that takes a job from the database is not the one on which the scheduler starts it.</summary>
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_scheduler_runs_a_job_on_another_host()
     {
@@ -170,6 +171,7 @@ public sealed class JobDispatcherTests
         Assert.Equal("Elsa.SendHttpRequest", (await hosts.Scheduler.NextAsync()).JobName);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task A_scheduler_cannot_run_a_job_on_a_host_outside_its_pool()
     {
@@ -185,7 +187,7 @@ public sealed class JobDispatcherTests
     }
 
     /// <summary>Host one offers the call of the service to the scheduler. Host two starts later, and is in the default pool alone.</summary>
-    private sealed class TwoHosts(PostgresTestDatabase database, EngineWorkerClusterTests.HeldReceiver receiver, CancellationTokenSource deadline) : IAsyncDisposable
+    private sealed class TwoHosts(ServerTestDatabase database, EngineWorkerClusterTests.HeldReceiver receiver, CancellationTokenSource deadline) : IAsyncDisposable
     {
         private readonly List<WebApplication> _hosts = [];
         internal Scheduler Scheduler { get; } = new();
@@ -194,9 +196,9 @@ public sealed class JobDispatcherTests
         /// <param name="pools">The pools of host one. When it names some, the service has the pool "mail".</param>
         internal static async Task<TwoHosts> StartAsync(string[]? pools)
         {
-            PostgresTestDatabase.RequireServer();
+            ServerTestDatabase.RequireServer();
             var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var hosts = new TwoHosts(await PostgresTestDatabase.CreateAsync("job_dispatcher", deadline.Token),
+            var hosts = new TwoHosts(await ServerTestDatabase.CreateAsync("job_dispatcher", deadline.Token),
                 await EngineWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, deadline.Token), deadline);
             hosts.Receiver.ReleaseAll();
             await hosts.StartOneAsync(new("one", hosts.Database, Pools: pools, ServicePool: pools is null ? null : "mail"));

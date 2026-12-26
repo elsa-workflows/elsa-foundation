@@ -40,11 +40,11 @@ internal static class PostgresPreviewHostChecks
             }
         }
 
-        var data = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var data = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open(DbContextOptions<EngineDb> options) => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using (var db = Open(data))
         {
-            if (!await PostgresFixtureDatabase.IsEmptyAsync(db, stop))
+            if (!await ServerDatabase.IsEmptyAsync(db, stop))
                 throw new InvalidOperationException("The watchdog fixture requires an empty PostgreSQL database.");
             await ProductStore.PrepareAsync(db, stop);
         }

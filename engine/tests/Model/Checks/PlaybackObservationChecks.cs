@@ -32,7 +32,7 @@ internal static partial class PlaybackChecks
         {
         var sqlite = postgres ? null : Path.Combine(folder.FullName, "engine.db");
         var options = postgres
-            ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+            ? new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;

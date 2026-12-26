@@ -1,19 +1,20 @@
-using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Persistence;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
-using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Diagnostics;
+using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.HostMigration;
+using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
+using Elsa.Workflows.Runtime.Persistence;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
@@ -495,7 +496,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
                         return;
                     await coordinator.RefreshPeerPublicationsAsync(token);
                 }
-                catch (Exception error) when (error is ArgumentException or InvalidOperationException || RuntimeStorageFailures.IsTransient(error))
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException || DatabaseFailures.IsTemporary(error))
                 {
                     logger.LogWarning(error, "Engine publication refresh failed for tenant {Tenant}. The next pass will retry.", tenant.Tenant);
                 }
@@ -587,7 +588,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
                     : null;
             }
             // An error would set the run aside, and after a lost answer it would hold its key until someone cancels it.
-            catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
+            catch (Exception error) when (DatabaseFailures.IsTemporary(error))
             {
                 logs.CreateLogger<EngineShellRuntime>().LogWarning(error, "The activation strategy of run {Run} will be checked again.", run.Id);
                 await Task.Delay(ActivationRetryDelay, clock, token);

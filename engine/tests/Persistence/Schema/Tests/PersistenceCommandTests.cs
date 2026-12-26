@@ -229,6 +229,29 @@ public sealed class PersistenceCommandTests(TestServers servers)
         Assert.Empty(await database.DescribeAsync());
     }
 
+    /// <summary>The engine names no schema in its statements, so on SQL Server the default schema of its user must be the configured one.</summary>
+    [SkippableFact]
+    public async Task SQL_Server_refuses_a_host_whose_user_looks_in_another_schema()
+    {
+        const string schema = "elsa";
+        var database = await servers.CreateAsync("SqlServer");
+        var asOwner = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(database));
+        Assert.Contains("connect as a user of its own with default schema 'elsa'", asOwner.Message, StringComparison.Ordinal);
+
+        var user = "host_" + Guid.NewGuid().ToString("N");
+        await database.ExecuteAsync($"CREATE LOGIN {user} WITH PASSWORD = '{database.Secret}'; CREATE USER {user} FOR LOGIN {user}; ALTER ROLE db_owner ADD MEMBER {user};");
+        var host = database with { ConnectionString = new SqlConnectionStringBuilder(database.ConnectionString) { UserID = user }.ConnectionString };
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(host));
+        Assert.Empty(await database.DescribeAsync());
+
+        await database.ExecuteAsync(refused.Message[refused.Message.IndexOf("ALTER USER", StringComparison.Ordinal)..]);
+        await StartAsync(host);
+
+        Assert.Contains("elsa_engine_store_version", await database.RowsAsync($"SELECT name FROM sys.tables WHERE SCHEMA_NAME(schema_id) = '{schema}'"));
+
+        static Task StartAsync(TestDatabase database) => EngineMigrations.ApplyAsync(database.Provider, database.ConnectionString, new(), schema);
+    }
+
     /// <summary>EF would create the database without one of the settings, and the next command would refuse it.</summary>
     [SkippableFact]
     public async Task SQL_Server_without_the_database_is_refused_with_the_commands_that_create_it()

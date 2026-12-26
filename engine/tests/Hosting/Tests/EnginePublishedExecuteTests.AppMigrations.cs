@@ -13,29 +13,30 @@ public sealed partial class EnginePublishedExecuteTests
 {
     private const int AppReplicas = 4;
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task PostgreSql_replicas_that_migrate_at_once_then_start_at_once_as_a_user_that_may_not_change_the_schema(bool oneDatabase)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         var user = $"elsa_app_{Guid.NewGuid():N}";
         var password = Guid.NewGuid().ToString("N");
         var directory = Directory.CreateTempSubdirectory("elsa-app-migrations-");
-        await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
+        await ServerTestDatabase.ExecuteAsync(ServerTestDatabase.Server, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
         try
         {
-            await using var engine = await PostgresTestDatabase.CreateAsync("app_engine", token);
-            await using var runtime = await PostgresTestDatabase.CreateAsync("app_runtime", token);
+            await using var engine = await ServerTestDatabase.CreateAsync("app_engine", token);
+            await using var runtime = await ServerTestDatabase.CreateAsync("app_runtime", token);
             string As(string connection) => new Npgsql.NpgsqlConnectionStringBuilder(connection) { Username = user, Password = password }.ToString();
             WebApplication BuildReplica(Func<string, string> connect) => InProcessShellHost.Build(directory.FullName, "PostgreSql",
                 connect(runtime.ConnectionString),
                 shell => shell.WithFeature<WorkflowsEngineHostingFeature>(feature =>
                 {
                     feature.Provider = "PostgreSql";
-                    feature.PostgresConnectionString = oneDatabase ? null : connect(engine.ConnectionString);
+                    feature.ConnectionString = oneDatabase ? null : connect(engine.ConnectionString);
                 }),
                 services => services.AddElsaMigrations());
 
@@ -74,29 +75,30 @@ public sealed partial class EnginePublishedExecuteTests
         }
         finally
         {
-            await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None);
+            await ServerTestDatabase.ExecuteAsync(ServerTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None);
             directory.Delete(recursive: true);
         }
     }
 
     /// <summary>The app keeps its own tables in the default schema, so none of Elsa's may land there, the engine's included (#7187).</summary>
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task PostgreSql_an_app_keeps_every_Elsa_table_in_the_configured_schema(bool oneConnection)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         var directory = Directory.CreateTempSubdirectory("elsa-app-schema-");
         try
         {
-            await using var database = await PostgresTestDatabase.CreateAsync("app_schema", token);
+            await using var database = await ServerTestDatabase.CreateAsync("app_schema", token);
             WebApplication BuildApp() => InProcessShellHost.Build(directory.FullName, "PostgreSql", database.ConnectionString,
                 shell => shell.WithFeature<WorkflowsEngineHostingFeature>(feature =>
                 {
                     feature.Provider = "PostgreSql";
-                    feature.PostgresConnectionString = oneConnection ? null : database.ConnectionString + ";Application Name=engine;Search Path=public";
+                    feature.ConnectionString = oneConnection ? null : database.ConnectionString + ";Application Name=engine;Search Path=public";
                 }),
                 services => services.AddElsaMigrations(), schema: "Elsa");
 
@@ -111,7 +113,7 @@ public sealed partial class EnginePublishedExecuteTests
                 await DrainAsync(app, shell, token);
             }
 
-            await PostgresTestDatabase.ExecuteAsync(database.ConnectionString, """
+            await ServerTestDatabase.ExecuteAsync(database.ConnectionString, """
                 SELECT 1 FROM "Elsa"."elsa_engine_store_version";
                 DO $$ BEGIN
                     IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN RAISE EXCEPTION 'Elsa has a table in the default schema.'; END IF;

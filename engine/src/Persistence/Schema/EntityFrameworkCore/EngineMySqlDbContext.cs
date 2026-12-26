@@ -37,8 +37,12 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
         SELECT EXISTS (SELECT * FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{EngineStorePrecondition.MarkerTable}') AS `Value`
         """, cancellationToken);
 
+    /// <summary>Whether a JSON document contains another one.</summary>
+    internal static bool JsonContains(string document, string part) => throw new NotSupportedException("Only a query can call this.");
+
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(() => JsonContains("", "")).HasName("json_contains").IsBuiltIn();
         NumberRows(modelBuilder, "MySQL:ValueGenerationStrategy", "bigint AUTO_INCREMENT");
         AddNodeSignals(modelBuilder, "bigint AUTO_INCREMENT");
         modelBuilder.Entity<NameLockEntity>(b =>

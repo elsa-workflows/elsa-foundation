@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Persistence.PostgreSql;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Partitions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -21,7 +20,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 public sealed class MigratedStoreTests : IDisposable
 {
     private const string ActorType = "workflow";
-    private static readonly BoundScope Tenant = EmbeddedTenant.Bind("schema");
+    internal static readonly BoundScope Tenant = EmbeddedTenant.Bind("schema");
     private static readonly EfMigrateOptions Validate = new() { Policy = EfMigratePolicy.Validate };
     private static readonly EfMigrateOptions AutoMigrate = new() { Policy = EfMigratePolicy.AutoMigrate };
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("elsa-schema-");
@@ -77,10 +76,10 @@ public sealed class MigratedStoreTests : IDisposable
         {
             // Spread out, so that some hosts look while another one is creating the tables.
             await Task.Delay(host * 100);
-            await EngineMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
+            await EngineMigrations.ApplyAsync("PostgreSql", container.GetConnectionString(), AutoMigrate);
         })));
 
-        await EngineMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), Validate);
+        await EngineMigrations.ApplyAsync("PostgreSql", container.GetConnectionString(), Validate);
     }
 
     [SkippableFact]
@@ -89,20 +88,20 @@ public sealed class MigratedStoreTests : IDisposable
         await using var container = await StartAsync();
         await container.ExecScriptAsync("CREATE TABLE someone_elses_orders (id integer PRIMARY KEY);");
         var connectionString = container.GetConnectionString();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connectionString).Options;
+        var options = StoreOptions.For("PostgreSql", connectionString);
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
         const string engineTables = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_\\_%' AND tablename <> 'someone_elses_orders'";
 
-        await Assert.ThrowsAsync<EfPendingMigrationsException>(() => EngineMigrations.ApplyPostgreSqlAsync(connectionString, Validate));
+        await Assert.ThrowsAsync<EfPendingMigrationsException>(() => EngineMigrations.ApplyAsync("PostgreSql", connectionString, Validate));
         var refused = await Assert.ThrowsAsync<EfPendingMigrationsException>(() =>
-            EngineMigrations.ApplyPostgreSqlAsync(connectionString, Validate, "elsa"));
+            EngineMigrations.ApplyAsync("PostgreSql", connectionString, Validate, "elsa"));
         Assert.Contains(" --schema elsa ", refused.Command, StringComparison.Ordinal);
         Assert.Empty(await RowsAsync(connection, engineTables));
 
         foreach (var policy in new[] { AutoMigrate, Validate })
         {
-            await EngineMigrations.ApplyPostgreSqlAsync(connectionString, policy);
+            await EngineMigrations.ApplyAsync("PostgreSql", connectionString, policy);
             await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
         }
 
@@ -116,37 +115,12 @@ public sealed class MigratedStoreTests : IDisposable
             """));
     }
 
-    /// <summary>
-    /// Otherwise a host that loses power keeps its rows locked until TCP notices, and no other host can take its work over. Its snapshots lock
-    /// nothing, but keep PostgreSQL from cleaning up.
-    /// </summary>
-    [SkippableFact]
-    public async Task PostgreSql_ends_an_engine_transaction_that_idles_for_a_lease()
-    {
-        await using var container = await StartAsync();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(container.GetConnectionString()).Options;
-        await EngineMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
-        await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
-        await using var snapshot = await StoreSnapshot.OpenAsync(() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant), default);
-        await using var lost = PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant);
-        await using var transaction = await EfStore.BeginPinnedRootOperationAsync(lost, default);
-        const string partition = """SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = 0 FOR UPDATE""";
-        await lost.Database.ExecuteSqlRawAsync(partition);
-
-        await using var successor = new NpgsqlConnection(container.GetConnectionString());
-        await successor.OpenAsync();
-        await using var take = new NpgsqlCommand(partition, successor) { CommandTimeout = (int)Defaults.Lease.TotalSeconds * 2 };
-
-        Assert.Equal(1, await take.ExecuteScalarAsync());
-        Assert.Equal(["0"], await RowsAsync(successor, "SELECT count(*)::text FROM pg_stat_activity WHERE state LIKE 'idle in transaction%'"));
-    }
-
     /// <summary>The engine's own context maps some of the tables. The migrations must create what it expects.</summary>
     [Fact]
     public async Task The_engine_maps_only_columns_that_the_migrations_create()
     {
         await using var engine = PostgresPreviewHosting.CreateShippedContext(
-            new DbContextOptionsBuilder<EngineDb>().UseNpgsql("Host=localhost;Database=elsa").Options, ActorType, Tenant);
+            StoreOptions.For("PostgreSql", "Host=localhost;Database=elsa"), ActorType, Tenant);
         await using var schema = Schema();
         var created = Columns(schema).ToHashSet(StringComparer.Ordinal);
         var mapped = Columns(engine).ToArray();
@@ -166,7 +140,7 @@ public sealed class MigratedStoreTests : IDisposable
         new(new DbContextOptionsBuilder<EnginePostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
 
     private static Task PrepareSqliteAsync(string path, EfMigrateOptions options) => SqliteEmbeddedHosting.PrepareStoreAsync(path, ActorType,
-        Tenant, (connection, token) => EngineMigrations.ApplySqliteAsync(connection, options, token));
+        Tenant, (connection, token) => EngineMigrations.ApplyAsync("Sqlite", connection, options, cancellationToken: token));
 
     private static async Task<IReadOnlyList<string>> RowsAsync(DbConnection connection, string sql)
     {

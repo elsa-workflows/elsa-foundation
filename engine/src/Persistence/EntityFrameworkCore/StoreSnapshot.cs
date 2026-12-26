@@ -45,7 +45,7 @@ internal sealed class StoreSnapshot : IAsyncDisposable
         }
         catch
         {
-            if (transaction is not null) await transaction.DisposeAsync();
+            if (transaction is not null) await EngineDialect.For(db).EndSnapshotAsync(db.Database.GetDbConnection(), transaction);
             await db.DisposeAsync();
             throw;
         }
@@ -54,7 +54,7 @@ internal sealed class StoreSnapshot : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Engine.DisposeAsync();
-        await _transaction.DisposeAsync();
+        await Dialect.EndSnapshotAsync(Db.Database.GetDbConnection(), _transaction);
         await Db.DisposeAsync();
     }
 

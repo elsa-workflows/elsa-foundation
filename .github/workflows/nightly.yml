@@ -464,7 +464,7 @@ jobs:
             "$PWD/hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
           # Background jobs of the first turn, with one database for the Runtime store and the engine and with two.
-          ENGINE_HOST_TEST_POSTGRES="$connection;Database=postgres" \
+          ENGINE_HOST_TEST_SERVER="$connection;Database=postgres" \
             dotnet test engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj \
               --configuration Debug --no-restore --filter 'FullyQualifiedName~FirstTurnJobsTests.Jobs_run_on_PostgreSql' \
               --results-directory "$RUNNER_TEMP/worker-pickup" --logger 'trx;LogFileName=jobs.trx'

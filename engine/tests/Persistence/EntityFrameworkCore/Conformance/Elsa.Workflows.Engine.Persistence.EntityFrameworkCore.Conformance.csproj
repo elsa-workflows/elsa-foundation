@@ -9,7 +9,6 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../../Model/Checks/PostgresFixtureDatabase.cs" Link="PostgresFixtureDatabase.cs" />
     <ProjectReference Include="../../../../src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
   </ItemGroup>

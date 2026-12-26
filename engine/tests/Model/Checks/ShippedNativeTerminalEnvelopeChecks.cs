@@ -176,10 +176,10 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var database = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
+        Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
         await ProductStore.PrepareAsync(Open, token);
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,

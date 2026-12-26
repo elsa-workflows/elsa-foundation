@@ -34,7 +34,16 @@ public sealed class ElsaBuilder
     public ElsaBuilder UseSqlite(string connectionString) => UseDatabase(SqliteDatabase.Configure(connectionString));
 
     /// <summary>Keeps workflows in a PostgreSQL database, which any number of instances of this app can share.</summary>
-    public ElsaBuilder UsePostgreSql(string connectionString) => UseDatabase(PostgreSqlDatabase.Configure(connectionString));
+    public ElsaBuilder UsePostgreSql(string connectionString) => UseDatabase(ServerDatabase.Configure("PostgreSql", connectionString));
+
+    /// <summary>
+    /// Keeps workflows in a SQL Server database, which any number of instances of this app can share. The database needs the settings
+    /// <c>READ_COMMITTED_SNAPSHOT</c> and <c>ALLOW_SNAPSHOT_ISOLATION</c>. Without them the app does not start, and says how to turn them on.
+    /// </summary>
+    public ElsaBuilder UseSqlServer(string connectionString) => UseDatabase(ServerDatabase.Configure("SqlServer", connectionString));
+
+    /// <summary>Keeps workflows in a MySQL database, which any number of instances of this app can share.</summary>
+    public ElsaBuilder UseMySql(string connectionString) => UseDatabase(ServerDatabase.Configure("MySql", connectionString));
 
     /// <summary>
     /// Adds a workflow written in C#. It is published when the app starts, so its triggers work from then on and
@@ -66,7 +75,7 @@ public sealed class ElsaBuilder
     internal Action<ShellBuilder> BuildShell()
     {
         if (_database is not { } database)
-            throw new InvalidOperationException("AddElsa needs a database. Call UseSqlite(...) or UsePostgreSql(...).");
+            throw new InvalidOperationException("AddElsa needs a database. Call UseSqlite(...), UsePostgreSql(...), UseSqlServer(...) or UseMySql(...).");
 
         _services.Configure<EfMigrateOptions>(options => options.Policy = _migratePolicy);
         return shell =>
@@ -79,7 +88,7 @@ public sealed class ElsaBuilder
     private ElsaBuilder UseDatabase(Action<ShellBuilder> database)
     {
         if (_database is not null)
-            throw new InvalidOperationException("AddElsa already has a database. Call UseSqlite(...) or UsePostgreSql(...) once.");
+            throw new InvalidOperationException("AddElsa already has a database. Choose one, once.");
         _database = database;
         return this;
     }

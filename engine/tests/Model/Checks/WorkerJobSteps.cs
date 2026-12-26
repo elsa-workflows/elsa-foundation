@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
 using System.Data.Common;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
+using Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>Single steps of a background job, for checks that drive a job themselves instead of running <see cref="JobWorkers"/>.</summary>
 internal static class WorkerJobSteps
@@ -40,14 +42,15 @@ internal static class WorkerJobSteps
 
     /// <summary>Whether the command stores a new job.</summary>
     internal static bool AddsWorkerJob(this DbCommand command) =>
-        command.CommandText.Replace("\"", "").Contains("INSERT INTO elsa_engine_worker_assignment ", StringComparison.Ordinal);
+        command.Plain().Contains("INSERT INTO elsa_engine_worker_assignment ", StringComparison.Ordinal);
 
     /// <summary>Whether the command changes <paramref name="column"/> of a stored job.</summary>
     internal static bool UpdatesWorkerJob(this DbCommand command, string column)
     {
-        var text = command.CommandText.Replace("\"", "");
-        return text.StartsWith("UPDATE elsa_engine_worker_assignment ", StringComparison.Ordinal) &&
-            text[..text.IndexOf("WHERE", StringComparison.Ordinal)].Contains(column + " =", StringComparison.Ordinal);
+        // SQL Server names the table after the values.
+        var update = Regex.Match(command.Plain(), @"^UPDATE (?:elsa_engine_worker_assignment\b.*?\sSET\s(.*?)|\w+\s+SET\s(.*?)\sFROM elsa_engine_worker_assignment\b.*?)\sWHERE",
+            RegexOptions.Singleline);
+        return (update.Groups[1].Value + update.Groups[2].Value).Contains(column + " =", StringComparison.Ordinal);
     }
 
     internal static async Task<WorkerResultDisposition> CommitWorkerJobResultAsync(this EfStore store, WorkerJobGrant grant, JobFinished outcome,

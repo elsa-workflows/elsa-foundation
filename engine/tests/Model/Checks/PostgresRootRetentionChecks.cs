@@ -23,13 +23,13 @@ internal static class PostgresRootRetentionChecks
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var beforeLock = new BeforeLock();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(beforeLock).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(beforeLock).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retention fixture uses an empty store");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the retention fixture uses an empty store");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var reads = await ProductStore.OpenReadsAsync(cold, Open, stop);
@@ -134,7 +134,7 @@ internal static class PostgresRootRetentionChecks
             await using var db = Open();
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "elsa_engine_recorded_value" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution", "RecordedAt", "Status", "Size", "ExpiresAt", "Payload")
-                SELECT {blue.Tenant}, 'values', 1, number, 1, 'key', 'activity', 1, {(int)Contract.ActorRecordedValueStatus.Recorded}, 1, number, '\x01'::bytea
+                SELECT {blue.Tenant}, 'values', 1, number, 1, 'key', 'activity', 1, {(int)Contract.ActorRecordedValueStatus.Recorded}, 1, number, {new byte[] { 1 }}
                 FROM generate_series(1, {count}) number
                 """, stop);
             var expired = await Task.WhenAll(ExpireAllAsync(), ExpireAllAsync());
@@ -202,7 +202,7 @@ internal static class PostgresRootRetentionChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (Run is { } run && command.CommandText.Contains("SKIP LOCKED", StringComparison.Ordinal) &&
+            if (Run is { } run && command.SkipsHeld() &&
                 command.CommandText.Contains("elsa_engine_actor", StringComparison.Ordinal))
             {
                 Run = null;

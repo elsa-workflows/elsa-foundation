@@ -1,5 +1,6 @@
+using System.Data.Common;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Actors;
-using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -32,8 +33,8 @@ internal static class SharedStartWriter
             PreparedStarts.AddBirth(engine, start.Stage, StartLabels.Executable(start.First.Creator.Start));
             FirstTurnWriter.AddWorkflow(db, engine, start.First);
         }
-        try { await engine.SaveChangesAsync(token); }
-        catch (DbUpdateException error) when (dialect.IsDuplicateKey(error)) { return false; }
+        try { await AddedRows.SaveAsync(db, engine, token); }
+        catch (DbException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { return false; }
         return !starts.Any(HasLostLease);
     }
 

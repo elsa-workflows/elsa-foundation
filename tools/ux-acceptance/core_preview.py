@@ -77,7 +77,7 @@ def inventory(journeys=None):
 def engine_environment(runtime_path, connection=None, *, sqlite_path=None):
     """Use the stock engine hosting feature with separate, owned engine and platform stores."""
     engine_settings = dict(SqlitePath=str(sqlite_path) if sqlite_path is not None else '',
-                           PostgresConnectionString=connection or '',
+                           ConnectionString=connection or '',
                            Provider='SQLite' if sqlite_path is not None else 'PostgreSQL', Tenant=TENANT)
     return dict({f'{ENGINE_HOSTING_FEATURE}__{key}': value for key, value in engine_settings.items()},
                 ConnectionStrings__Elsa=f'Data Source={runtime_path}')

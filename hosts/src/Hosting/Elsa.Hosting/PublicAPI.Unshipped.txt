@@ -4,7 +4,9 @@ Elsa.Hosting.ElsaBuilder.AddActivationStrategy<TStrategy>() -> Elsa.Hosting.Elsa
 Elsa.Hosting.ElsaBuilder.AddActivity<TActivity>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddWorkflow<TWorkflow>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.ApplyMigrationsAtStart() -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.UseMySql(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UsePostgreSql(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.UseSqlServer(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UseSqlite(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaServiceCollectionExtensions
 Elsa.Hosting.EmbeddedWorkflowsFeature

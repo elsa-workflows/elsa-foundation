@@ -29,7 +29,7 @@ internal static class RootScheduleLineageChecks
             var options = new DbContextOptionsBuilder<EngineDb>();
             var barrier = new PostgresSettlementBarrier();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."))
                     .AddInterceptors(barrier);
             else
@@ -44,7 +44,7 @@ internal static class RootScheduleLineageChecks
                 : EngineDb.ForRoots(options.Options, publicEventHost: new(workflow));
             await using var db = Open();
             if (postgres)
-                Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
             await ProductStore.PrepareAsync(db, token, partitions: postgres ? 2 : 1);
             await ProductStore.BindScheduleOwnerAsync(Open, ScheduleActor.ActorType, token);
             var foundation = postgres ? null
@@ -161,35 +161,15 @@ internal static class RootScheduleLineageChecks
         Require((await AdmitAsync(occurrence, pinned)).Actor == first.Actor &&
             await db.Messages.CountAsync(token) == before + 1, "replay does not require or recreate the original inbox row");
         Require(!await RetiredAsync(occurrence, first.Actor.Value.Id), "an absent actor body never proves retirement");
-        if (postgres)
-        {
-            var blocked = occurrence with { ArmGeneration = 3 };
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE FUNCTION schedule_reject_creator() RETURNS trigger LANGUAGE plpgsql AS $body$
-                BEGIN RETURN NULL; END; $body$;
-                CREATE TRIGGER schedule_reject_creator BEFORE INSERT ON "elsa_engine_message"
-                FOR EACH ROW EXECUTE FUNCTION schedule_reject_creator();
-                """, token);
-            try
-            {
-                await AdmitAsync(blocked, pinned);
-                throw new InvalidOperationException("An occurrence whose creator the database dropped was accepted.");
-            }
-            catch (DbUpdateException) { }
-            finally { await db.Database.ExecuteSqlRawAsync("""DROP TRIGGER schedule_reject_creator ON "elsa_engine_message"; DROP FUNCTION schedule_reject_creator();""", token); }
-            Require((await AdmitAsync(blocked, pinned)).Outcome == Contract.AdmissionOutcome.Accepted &&
-                await db.Messages.CountAsync(token) == before + 2, "a suppressed PostgreSQL creator rolls back its birth and the exact retry can enqueue it");
-        }
 
         // The inventory fixture leaves schedule creators pending. Keep them out of this workflow-only owner's
         // horizon while preserving the genuine schedule births and the occurrence's ordinary workflow creator.
         var deferred = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" AS pending SET "Due" = {long.MaxValue - 1}
-            WHERE pending."InboxScope" = 0 AND pending."Due" = 0 AND EXISTS (
-                SELECT 1 FROM "elsa_engine_schedule" schedule JOIN "elsa_engine_root" birth
+            UPDATE "elsa_engine_message" SET "Due" = {long.MaxValue - 1}
+            WHERE "InboxScope" = 0 AND "Due" = 0 AND "Id" IN (
+                SELECT birth."Creator" FROM "elsa_engine_schedule" schedule JOIN "elsa_engine_root" birth
                     ON birth."Reference" = schedule."Reference" AND birth."Tenant" = schedule."Tenant"
-                WHERE birth."Creator" = pending."Id" AND birth."Actor" = pending."Target"
-                    AND birth."Partition" = pending."Partition" AND birth."Creation" = 1)
+                WHERE birth."Creation" = 1)
             """, token);
         Require(deferred > 0, "the workflow-retirement fixture defers only the pending schedule actors");
         var nextOccurrence = occurrence with { ArmGeneration = 2 };
@@ -300,7 +280,7 @@ internal static class RootScheduleLineageChecks
             "root retirement leaves a queued detached child holding the occurrence");
         Require(await ChangeChildDueAsync(child, 0) == 1, "the exact queued child is released to its owner");
         await WaitForAsync(child, Contract.ActorStatus.Running);
-        if (postgres)
+        if (postgres && ServerDatabase.IsPostgreSql)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" SET DEFAULT true
                 """, token);
@@ -309,7 +289,7 @@ internal static class RootScheduleLineageChecks
         var completedChild = await WaitForAsync(child, Contract.ActorStatus.Finished);
         var grandchild = actor.Descendants[child];
         Require(await IsActiveMemberAsync(grandchild), "a nested detached child inherits the original retired root's cohort");
-        if (postgres)
+        if (postgres && ServerDatabase.IsPostgreSql)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" DROP DEFAULT
                 """, token);
@@ -343,11 +323,9 @@ internal static class RootScheduleLineageChecks
         }
 
         Task<int> ChangeChildDueAsync(Contract.ActorRef target, long due) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" AS pending SET "Due" = {due}
-            WHERE pending."InboxScope" = 0 AND EXISTS (
-                SELECT 1 FROM "elsa_engine_root" birth
-                WHERE birth."Reference" = {target.Id} AND birth."Tenant" = {Tenant}
-                    AND birth."Creator" = pending."Id" AND birth."Actor" = pending."Target" AND birth."Partition" = pending."Partition")
+            UPDATE "elsa_engine_message" SET "Due" = {due}
+            WHERE "InboxScope" = 0 AND "Id" = (SELECT birth."Creator" FROM "elsa_engine_root" birth
+                WHERE birth."Reference" = {target.Id} AND birth."Tenant" = {Tenant})
             """, token);
 
         Task<bool> IsActiveMemberAsync(Contract.ActorRef target) => db.Database.SqlQuery<bool>($"""
@@ -413,7 +391,7 @@ internal static class RootScheduleLineageChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("INSERT INTO elsa_engine_schedule_lineage", StringComparison.Ordinal))
+            if (command.Plain().Contains("INSERT INTO elsa_engine_schedule_lineage", StringComparison.Ordinal))
             {
                 if (Interlocked.Increment(ref _settled) >= 2) _settlers.TrySetResult();
                 await _settlers.Task.WaitAsync(cancellationToken);

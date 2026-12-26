@@ -9,6 +9,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed partial class EnginePublishedExecuteTests
 {
     // One database admits a start in the commit of its publication, two databases in a transaction of the engine's own.
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
