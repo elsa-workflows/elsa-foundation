@@ -82,11 +82,11 @@ public sealed class PublicationManagementEndpointTests
     }
 
     [Fact]
-    public void Snapshot_preflight_and_publish_expose_the_review_token_contract()
+    public void Preflight_and_publish_expose_the_review_token_contract()
     {
         AssertProperties(typeof(PreflightWorkflowPublicationSnapshot),
             "DefinitionId", "State", "Layout", "Action", "SlotName", "ExpectedPublicationId");
-        AssertProperties(typeof(PublicationSnapshotPreflightView),
+        AssertProperties(typeof(PublicationPreflightView),
             "PreflightToken", "CandidateHash", "DefinitionId", "VersionId", "SlotName", "ResolvedAction",
             "PolicySource", "PolicyRevision", "CanActivate", "Claims", "Triggers", "Conflicts", "TargetSlotOwner");
         Assert.NotNull(typeof(PublishWorkflowRequest).GetProperty("PreflightToken"));

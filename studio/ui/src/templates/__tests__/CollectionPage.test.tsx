@@ -137,6 +137,15 @@ describe("StudioCollectionPage", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("has a menu only on rows with actions, and no column for them when no row has any", () => {
+    const actionsOf = (...names: string[]) => ({ getLabel: (secret: Secret) => secret.name, getItems: (secret: Secret) => names.includes(secret.name) ? [{ id: "test", label: "Test", onSelect() {} }] : [] });
+    const host = render({ items: secrets, rowActions: actionsOf("smtp") });
+    expect([...host.querySelectorAll("button[aria-label^='Actions for']")].map(item => item.getAttribute("aria-label"))).toEqual(["Actions for smtp"]);
+    expect(host.querySelectorAll("[data-kind=actions]")).toHaveLength(3);
+    update({ rowActions: actionsOf() });
+    expect(host.querySelectorAll("[data-kind=actions]")).toHaveLength(0);
+  });
+
   it("lists the optional columns in a menu, and leaves out those the user didn't choose", () => {
     const onChange = vi.fn();
     const host = render({ items: secrets, columns: [

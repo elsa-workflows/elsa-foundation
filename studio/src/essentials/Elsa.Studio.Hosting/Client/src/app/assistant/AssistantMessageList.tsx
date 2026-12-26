@@ -42,6 +42,7 @@ export function AssistantMessageList({
   streaming,
   onFeedback,
   canStart = false,
+  changePending = false,
   pendingActionIds,
   onStart,
   onWithdraw
@@ -51,18 +52,14 @@ export function AssistantMessageList({
   onFeedback?(messageId: string, rating: "positive" | "negative"): void;
   /** Preview (#3441): whether a recorded prompt may be started now; nothing ever starts on its own. */
   canStart?: boolean;
+  /** Whether a proposed change waits for the user. The server keeps its prompt paused, and the change says what to do. */
+  changePending?: boolean;
   pendingActionIds?: ReadonlySet<string>;
   onStart?(messageId: string): void;
   onWithdraw?(messageId: string): void;
 }) {
   if (messages.length === 0) {
-    return (
-      <div className="assistant-empty">
-        <Bot size={24} />
-        <strong>Ask the assistant about the current Studio context.</strong>
-        <span>The assistant can read context, run tools, and propose reviewable changes in the current Studio context.</span>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -92,7 +89,7 @@ export function AssistantMessageList({
                   : `Accepted under policy revision ${message.acceptedPolicy.revision}`}
               </small>
             ) : null}
-            <AssistantMessageOutcome message={message} streaming={streaming} canStart={canStart} pending={pendingActionIds?.has(`withdraw:${message.id}`) ?? false} onStart={onStart} onWithdraw={onWithdraw} />
+            {changePending && message.role === "user" && message.status === "streaming" ? null : <AssistantMessageOutcome message={message} streaming={streaming} canStart={canStart} pending={pendingActionIds?.has(`withdraw:${message.id}`) ?? false} onStart={onStart} onWithdraw={onWithdraw} />}
             {message.role === "assistant" && message.status === "completed" && onFeedback ? (
               <div className="assistant-feedback" aria-label="Message feedback">
                 <StudioIconButton type="button" aria-label="Helpful response" onClick={() => onFeedback(message.id, "positive")}>

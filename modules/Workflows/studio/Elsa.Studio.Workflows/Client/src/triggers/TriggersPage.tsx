@@ -16,6 +16,7 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
   const [search, setSearch] = useStudioListSearch();
   const [createOpen, setCreateOpen] = useState(initialCreateOpen);
   const { result: actor, reload: reloadActor } = useTriggerLoad(signal => client.actor(signal), "actor");
+  const canManage = actor.state === "loaded" && actor.value.canManage;
   const term = search.trim();
   const triggers = useStudioPagedCollection(["triggers", api.backend.baseUrl, term], async (cursor, signal) => {
     let page = await client.list({ search: term, after: cursor }, signal);
@@ -33,14 +34,14 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
     <StudioCollectionPage title="Triggers" description="Shared entry points and the workflows they start. A trigger inside a workflow is shown in that workflow only."
       resource={{ singular: "trigger", plural: "triggers" }} getKey={trigger => trigger.id} {...triggers}
       search={{ value: search, onChange: setSearch }}
-      create={actor.state === "loaded" && actor.value.canManage ? { onCreate: () => setCreateOpen(true) } : undefined}
+      create={canManage ? { onCreate: () => setCreateOpen(true) } : undefined}
       onOpen={trigger => navigate(triggerPath(trigger.id))}
       rowActions={{ getLabel: trigger => trigger.name, getItems: trigger => [{
         id: "edit", label: "Edit configuration", disabled: !allowed(trigger.actions, "SaveConfiguration"), title: actionReason(trigger.actions, "SaveConfiguration"),
         onSelect: () => navigate(`${triggerPath(trigger.id)}?edit=configuration`)
       }] }}
       incomplete={actor.state === "error" && !triggers.error ? { message: `What you may do here could not be checked. ${errorMessage(actor.error)}`, onRetry: reloadActor } : undefined}
-      empty={{ icon: <Zap size={20} />, description: "This page lists triggers that are set up here, not the HTTP, event or schedule activities inside your workflows. Create one to start several workflows from the same trigger." }}
+      empty={{ icon: <Zap size={20} />, description: `This page lists triggers that are set up here, not the HTTP, event or schedule activities inside your workflows.${canManage ? " Create one to start several workflows from the same trigger." : ""}` }}
       columns={[
         { id: "name", header: "Name", render: trigger => <StudioLink className="studio-row-link" href={triggerPath(trigger.id)} navigateToStudioPath={navigate}>{trigger.name}</StudioLink>,
           detail: trigger => trigger.origin.configurationReadOnly || trigger.findings.length > 0 ? <>

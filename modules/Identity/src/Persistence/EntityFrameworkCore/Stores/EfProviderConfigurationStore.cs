@@ -21,10 +21,9 @@ public sealed class EfProviderConfigurationStore(
     public EfProviderConfigurationStore(IdentityProviderConfigurationDbContext context, IPersistenceAccessContextAccessor accessContextAccessor)
         : this(context, accessContextAccessor, null) { }
 
-    public bool SupportsIdentityRevisionGuards => iamContext is not null && context.Database.IsRelational() && iamContext.Database.IsRelational() &&
-        EfIamRevisionGuards.OwnsConfiguredTarget(context) && EfIamRevisionGuards.OwnsConfiguredTarget(iamContext) &&
+    public bool SupportsIdentityRevisionGuards => iamContext is not null &&
+        EfSharedTransaction.OwnsTarget(context) && EfSharedTransaction.OwnsTarget(iamContext) &&
         context.Database.ProviderName == iamContext.Database.ProviderName &&
-        !string.IsNullOrEmpty(context.Database.GetConnectionString()) &&
         string.Equals(context.Database.GetConnectionString(), iamContext.Database.GetConnectionString(), StringComparison.Ordinal);
 
     /// <summary>Atomically saves a global provider configuration with the expected IAM revisions.</summary>

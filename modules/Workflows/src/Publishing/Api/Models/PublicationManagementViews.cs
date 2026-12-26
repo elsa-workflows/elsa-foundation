@@ -1,4 +1,5 @@
 using Elsa.Workflows.Publishing.Core.Models;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Models;
@@ -215,31 +216,18 @@ public sealed record PublicationSlotOwnerView(string SourceKind, string? SourceI
         source is null ? null : new(source.Kind, source.SourceId);
 }
 
-/// <param name="CanActivate">False when <paramref name="Conflicts"/> is non-empty or <paramref name="TargetSlotOwner"/> is set.</param>
-/// <param name="Conflicts">Trigger-claim conflicts only; a foreign slot owner is reported through <paramref name="TargetSlotOwner"/>.</param>
-/// <param name="TargetSlotOwner">The non-publishing owner of the resolved target slot, or <c>null</c> when publishing may take it.</param>
-public sealed record PublicationPreflightView(
-    string DefinitionId,
-    string VersionId,
-    string SlotName,
-    PublicationActionView ResolvedAction,
-    PublicationPolicySourceView PolicySource,
-    long? PolicyRevision,
-    bool CanActivate,
-    IReadOnlyCollection<PublicationTriggerChangeView> Triggers,
-    IReadOnlyCollection<PublicationTriggerConflictView> Conflicts,
-    PublicationSlotOwnerView? TargetSlotOwner);
-
 public sealed record PublicationTriggerClaimView(string Key, PublicationTriggerCardinalityView Cardinality)
 {
     public static PublicationTriggerClaimView From(PublicationTriggerClaim claim) =>
         new(PublicationContract.TriggerKey(claim.StimulusType, claim.StimulusHash), PublicationContract.ToView(claim.Cardinality));
 }
 
+/// <param name="PreflightToken">Binds a publish request to the reviewed content, policy and slot. Valid once, for a short time.</param>
+/// <param name="VersionId">The reviewed version, or <c>null</c> when a snapshot that is not a version yet was reviewed.</param>
 /// <param name="CanActivate">False when <paramref name="Conflicts"/> is non-empty or <paramref name="TargetSlotOwner"/> is set.</param>
 /// <param name="Conflicts">Trigger-claim conflicts only; a foreign slot owner is reported through <paramref name="TargetSlotOwner"/>.</param>
 /// <param name="TargetSlotOwner">The non-publishing owner of the resolved target slot, or <c>null</c> when publishing may take it.</param>
-public sealed record PublicationSnapshotPreflightView(
+public sealed record PublicationPreflightView(
     string PreflightToken,
     string CandidateHash,
     string DefinitionId,
@@ -252,4 +240,24 @@ public sealed record PublicationSnapshotPreflightView(
     IReadOnlyCollection<PublicationTriggerClaimView> Claims,
     IReadOnlyCollection<PublicationTriggerChangeView> Triggers,
     IReadOnlyCollection<PublicationTriggerConflictView> Conflicts,
-    PublicationSlotOwnerView? TargetSlotOwner);
+    PublicationSlotOwnerView? TargetSlotOwner)
+{
+    internal static PublicationPreflightView From(PublicationSnapshotReviewIssued issued, WorkflowPublicationPreflightPlan plan, string? versionId)
+    {
+        var resolved = plan.ResolvedAction;
+        return new(
+            issued.PreflightToken,
+            issued.CandidateHash,
+            resolved.WorkflowDefinitionId,
+            versionId,
+            resolved.SlotName,
+            PublicationContract.ToView(resolved.Action),
+            PublicationContract.ToView(resolved.PolicySource),
+            resolved.PolicyRevision,
+            plan.CanActivate,
+            plan.CandidateClaims.Select(PublicationTriggerClaimView.From).ToArray(),
+            plan.Result.Changes.Select(PublicationTriggerChangeView.From).ToArray(),
+            plan.Result.Conflicts.Select(PublicationTriggerConflictView.From).ToArray(),
+            PublicationSlotOwnerView.From(plan.TargetSlotOwner));
+    }
+}

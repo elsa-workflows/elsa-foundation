@@ -131,6 +131,20 @@ describe("AssistantSurface", () => {
     } finally { unmount(); }
   });
 
+  it("says why a conversation can't continue on a screen without abilities", async () => {
+    const api = readyApi(["/sample"]); const client = readyClient();
+    const subscribeStream = ((_context, _url, emit) => { emit({ type: "message-completed", messageId: "msg_1" }); return { close() {} }; }) as typeof import("../assistantStream").subscribeAssistantSessionStream;
+    const element = (route: string) => <AssistantSurface api={api} surface={{ route }} variant="dock" client={client} subscribeStream={subscribeStream} incomingPrompt={{ id: "moved", requestId: "moved", message: "Inspect" }} />;
+    const { container, rerender, unmount } = render(element("/sample"));
+    try {
+      await flushPromises();
+      expect(container.querySelector(".assistant-message")).not.toBeNull();
+      expect(container.textContent).not.toContain("Nothing to ask on this screen");
+      rerender(element("/other")); await flushPromises();
+      expect(container.querySelector("footer")!.textContent).toContain("Nothing to ask on this screen");
+    } finally { unmount(); }
+  });
+
   it("shows only server-admitted evidence after a candidate is replaced during admission", async () => {
     const api = readyApi(); const client = readyClient();
     const candidate = { id: "candidate", source: "Sample", label: "Unadmitted local candidate", contentType: "sample", sensitivity: "internal" as const, scope: "screen", content: { privateField: "not admitted" } };
@@ -506,7 +520,7 @@ describe("AssistantSurface", () => {
     await flushPromises();
 
     // The turn is parked awaiting sendMessage; stop, then let the send resolve.
-    flushSync(() => container.querySelector<HTMLButtonElement>(".assistant-stop")?.click());
+    flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label='Stop the assistant']")?.click());
     typeAndSend(container, "Fresh request"); await flushPromises();
     resolveSend?.({ messageId: "msg_1", status: "completed", streamUrl: "/_elsa/assistant/sessions/stopped-session/stream", warnings: [{ code: "assistant.message.duplicate", message: "Already completed." }] });
     await flushPromises();
@@ -534,7 +548,7 @@ describe("AssistantSurface", () => {
     await flushPromises();
 
     // Stream is open but no turn-started yet: stop, then let the turn identify itself.
-    flushSync(() => container.querySelector<HTMLButtonElement>(".assistant-stop")?.click());
+    flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label='Stop the assistant']")?.click());
     const stoppedEmit = emit;
     typeAndSend(container, "A fresh request"); await flushPromises();
     flushSync(() => stoppedEmit?.({ type: "turn-started", turnId: "turn_9", maxSteps: 8 }));
@@ -568,7 +582,7 @@ describe("AssistantSurface", () => {
       .map(option => option.textContent ?? "");
     expect(options).toHaveLength(2);
     expect(options[0]).toContain("Manual review");
-    expect(options[1]).toContain("Auto-apply low-risk");
+    expect(options[1]).toContain("Run read-only steps");
     expect(options.join(" ")).not.toContain("Autopilot");
 
     unmount();
@@ -765,14 +779,14 @@ describe("AssistantSurface acknowledged autonomy (#3440)", () => {
       expect(modeButton(container).textContent).toBe("Autopilot"); expect(autonomyState(container)).toBe("requested");
       await establish(container);
       expect(client.createSession).toHaveBeenCalledWith(expect.objectContaining({ autonomyMode: "full-auto" }));
-      expect(modeButton(container).textContent).toBe("Auto-apply low-risk");
-      expect(statusText(container)).toContain("The server applied Auto-apply low-risk instead of Autopilot");
-      expect(menuOptions(container)).toEqual(["Manual review", "Auto-apply low-risk"]);
+      expect(modeButton(container).textContent).toBe("Run read-only steps");
+      expect(statusText(container)).toContain("The server applied Run read-only steps instead of Autopilot");
+      expect(menuOptions(container)).toEqual(["Manual review", "Run read-only steps"]);
       selectMode(container, "Manual review"); await flushPromises();
       // Only the autonomy intent and its precondition travel; the owner keeps every other policy field.
       expect(vi.mocked(client.updateAutonomy).mock.calls).toEqual([["agt_1", { autonomyMode: "manual", expectedRevision: 4 }]]);
       expect(modeButton(container).textContent).toBe("Manual review");
-      expect(menuOptions(container)).toEqual(["Manual review", "Auto-apply low-risk"]);
+      expect(menuOptions(container)).toEqual(["Manual review", "Run read-only steps"]);
     } finally { unmount(); }
   });
 
@@ -783,9 +797,9 @@ describe("AssistantSurface acknowledged autonomy (#3440)", () => {
     try {
       await flushPromises(); await establish(container);
       selectMode(container, "Autopilot"); await flushPromises();
-      expect(modeButton(container).textContent).toBe("Auto-apply low-risk");
-      expect(statusText(container)).toContain("The server applied Auto-apply low-risk instead of Autopilot");
-      expect(menuOptions(container)).toEqual(["Manual review", "Auto-apply low-risk"]);
+      expect(modeButton(container).textContent).toBe("Run read-only steps");
+      expect(statusText(container)).toContain("The server applied Run read-only steps instead of Autopilot");
+      expect(menuOptions(container)).toEqual(["Manual review", "Run read-only steps"]);
     } finally { unmount(); }
   });
 
@@ -850,9 +864,9 @@ describe("AssistantSurface acknowledged autonomy (#3440)", () => {
         ["agt_1", { autonomyMode: "full-auto", expectedRevision: 1 }]
       ]);
       expect(client.getSession).toHaveBeenCalledWith("agt_1");
-      expect(modeButton(container).textContent).toBe("Auto-apply low-risk");
+      expect(modeButton(container).textContent).toBe("Run read-only steps");
       expect(autonomyState(container)).toBe("acknowledged");
-      expect(statusText(container)).toContain("The server's current mode is Auto-apply low-risk");
+      expect(statusText(container)).toContain("The server's current mode is Run read-only steps");
       expect(statusText(container)).not.toContain("Autopilot");
       expect(container.querySelector("textarea")!.disabled).toBe(false); expect(client.createSession).toHaveBeenCalledTimes(1);
     } finally { unmount(); }
@@ -1105,7 +1119,7 @@ function buttonByText(container: HTMLElement, text: string) {
     .find(button => button.textContent?.includes(text)) ?? null;
 }
 
-function readyApi() {
+function readyApi(surfaces = ["*"]) {
   const api = createStudioRegistry({
     hostVersion: "1.0.0",
     sdkVersion: "1.0.0",
@@ -1117,7 +1131,7 @@ function readyApi() {
     description: "Test capability.",
     kind: "answer",
     risk: "read-only",
-    surfaces: ["*"]
+    surfaces
   });
   return api;
 }

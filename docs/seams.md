@@ -205,6 +205,6 @@ These are sections of the Elsa constitution (`.specify/memory/constitution.md`):
 - The worked bridge: `modules/Workflows/src/Publishing/Api/`
 - The registry and its registrations: `engine/src/Activities/Contracts/`
 - Consumer keys: `ActivityRegistry.CatalogConsumer` (`elsa.activity-registry`) and `WellKnownRuntimeActivityConsumers.GraphActivity`
-- Current value-flow design: [`specs/095-value-flow-redesign/`](../specs/095-value-flow-redesign) and [ADR 0045](adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md)
+- Current value-flow design: [`specs/095-value-flow-redesign/`](https://github.com/elsa-workflows/elsa-foundation/tree/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/095-value-flow-redesign) and [ADR 0045](adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md)
 
 Related: [Elsa glossary](glossary/elsa.md) · [Architecture tour](architecture-tour.md) · [How a workflow executes](how-a-workflow-executes.md)

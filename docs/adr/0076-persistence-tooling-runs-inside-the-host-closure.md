@@ -24,7 +24,7 @@ specification #1967 under program [#1959](https://github.com/elsa-workflows/elsa
 Tracking:
 
 - [#1861](https://github.com/elsa-workflows/elsa-foundation/issues/1861)
-- [Spec 171](../../specs/171-persistence-script-cli/spec.md)
+- [Spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md)
 - related: [#1667](https://github.com/elsa-workflows/elsa-foundation/issues/1667), the epic that
   delivered the shared EF foundation and independent module migrations; [#1629](https://github.com/elsa-workflows/elsa-foundation/issues/1629),
   the Secrets EF pilot phase that delivered runtime and CI/CD migration modes
@@ -588,7 +588,8 @@ one reports as required, migration fails closed and the error names `dotnet elsa
 post-migrate`. The action itself never runs automatically. `SecretsProjectionReindex` (proposed),
 wrapping `SecretsProjectionContract`, is the first instance; `SecretsEfMigrationHostedService` and the
 Secrets-only `MigratePolicy` setting are retired, because the seam this decision adds is general
-rather than Secrets-specific.
+rather than Secrets-specific. That first action was removed before 4.0, because every 4.0 database is
+created from the current schema; the seam stays for later versions.
 
 `SecretsEntityFrameworkCoreFeature.MigratePolicy` (`:54`) is a per-feature setting independent of the
 host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy` (`EfMigrateOptions.SectionName`).

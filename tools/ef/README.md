@@ -23,7 +23,7 @@ bash tools/ef/module-migrate.sh script-check db/migrations       # CI-safe: fail
 ```
 
 `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`
-CLI (`hosts/src/Cli`, [spec 171](../../specs/171-persistence-script-cli/spec.md)) rather than a second
+CLI (`hosts/src/Cli`, [spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md)) rather than a second
 implementation of the same behavior; they no longer drive `dotnet ef` themselves. `pending` alone still does,
 because it needs no host closure, only this tooling project's own compiled model. `[modules]` selects by the
 CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated — not the context-name

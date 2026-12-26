@@ -411,7 +411,7 @@ select option:disabled {
 .bottom-panel {
   --bottom-panel-bar-height: 40px;
   --bottom-panel-default-height: clamp(140px, calc(100dvh - 280px), 260px);
-  grid-column: 1 / -1;
+  grid-column: 1 / 3;
   height: var(--bottom-panel-height, var(--bottom-panel-default-height));
   min-height: 140px;
   display: grid;

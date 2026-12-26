@@ -4,7 +4,7 @@ using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 namespace Elsa3.Mapping.ActivityMap;
 
 /// <summary>
-/// The table. Each section mirrors a section of <c>specs/236-elsa3-activity-map/member-map.md</c>; member names are the
+/// The table. Each section mirrors a section of <c>member-map.md</c>; member names are the
 /// Elsa 3 C# member names (JSON is camelCase and matched case-insensitively), keys are the exact Elsa 4 keys.
 /// </summary>
 internal sealed partial class Elsa3BuiltInActivityMap

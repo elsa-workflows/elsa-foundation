@@ -49,6 +49,10 @@ public sealed class WorkflowsDesignPostgreSqlSmokeTests(WorkflowsDesignPostgreSq
         WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.RestoreAsync);
 
     [SkippableFact]
+    public Task PostgreSql_promoting_a_draft_that_equals_the_latest_version_saves_nothing() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.PromoteAsync);
+
+    [SkippableFact]
     public Task PostgreSql_deleting_a_version_keeps_the_latest_and_what_is_in_use() =>
         WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.DeleteAsync);
 
@@ -103,6 +107,10 @@ public sealed class WorkflowsDesignSqlServerSmokeTests(WorkflowsDesignSqlServerF
         WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.RestoreAsync);
 
     [SkippableFact]
+    public Task SqlServer_promoting_a_draft_that_equals_the_latest_version_saves_nothing() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.PromoteAsync);
+
+    [SkippableFact]
     public Task SqlServer_deleting_a_version_keeps_the_latest_and_what_is_in_use() =>
         WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.DeleteAsync);
 
@@ -149,6 +157,10 @@ public sealed class WorkflowsDesignMySqlSmokeTests(WorkflowsDesignMySqlFixture f
     [SkippableFact]
     public Task MySql_restoring_a_version_adds_its_content_as_a_new_version() =>
         WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.RestoreAsync);
+
+    [SkippableFact]
+    public Task MySql_promoting_a_draft_that_equals_the_latest_version_saves_nothing() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.PromoteAsync);
 
     [SkippableFact]
     public Task MySql_deleting_a_version_keeps_the_latest_and_what_is_in_use() =>

@@ -16,7 +16,7 @@ outcome mappings. Nothing deeper in the graph body can end the graph activity wi
 the usual entry, completes only with `Done` or `Break`, and an unconnected outcome ends its path without bubbling
 up. The `control` intrinsic completes only its own node, and `finish` ends the whole workflow execution.
 
-Specs [138](../138-reusable-boundary-outcomes/spec.md) and [221](../221-reusable-activity-definitions/spec.md)
+Specs [138](../138-reusable-boundary-outcomes/spec.md) and [221](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/spec.md)
 deferred "explicit return and arbitrary descendant completion" on purpose. Spec 221 FR-038 requires that, when it
 arrives, it is scoped to the **nearest** graph boundary. Spec 221 FR-036 denies graph descendants workflow-root
 mutation, so `finish` is not the answer inside a graph.

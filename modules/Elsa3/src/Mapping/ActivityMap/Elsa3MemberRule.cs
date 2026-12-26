@@ -4,7 +4,7 @@ namespace Elsa3.Mapping.ActivityMap;
 
 /// <summary>
 /// The classification of one Elsa 3 member (input, output, port or serialized property) by a rule of the decision
-/// record <c>specs/236-elsa3-activity-map/member-map.md</c>.
+/// record <c>member-map.md</c>.
 /// </summary>
 /// <param name="Elsa3Name">The Elsa 3 member name, matched case-insensitively against the camelCase JSON property.</param>
 /// <param name="Kind">What kind of member it is.</param>

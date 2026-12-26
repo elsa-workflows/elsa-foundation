@@ -25,11 +25,12 @@ public sealed class PublishingApiContractCompatibilityTests
         // Moving slot reads to Runtime.Api retired the three publishing read contracts while
         // keeping PublicationSlotView for the unpublish/restore lifecycle commands. #1625 then added
         // GetPublicationRecord, the request for the Publishing-owned read of one journal record, and #1659 added
-        // PublicationSlotOwnerView, the nullable targetSlotOwner both workflow preflight views now carry.
+        // PublicationSlotOwnerView, the nullable targetSlotOwner the workflow preflight view carries.
         // #2862 adds module-neutral Test Drive discovery, selection, status, stop and wait delivery contracts.
         // Reviewed publication-slot unpublish adds a path-bound command contract with a mandatory slot revision.
         // Published activity-version Test Runs add the version start request and its path-bound idempotency lookup.
-        Assert.Equal(82, ContractTypes.Length);
+        // Both workflow preflights answer with the same PublicationPreflightView, so the snapshot view is gone.
+        Assert.Equal(81, ContractTypes.Length);
 
         var apiAssembly = typeof(WorkflowsPublishingApiFeature).Assembly;
 
@@ -61,7 +62,7 @@ public sealed class PublishingApiContractCompatibilityTests
         // catch accidental constructor/property/method drift even when the type list still compiles.
         // They moved once when the contracts left the Api.Core assembly: a constructed generic type's
         // FullName embeds its arguments' assembly-qualified names, so the strings changed while the
-        // JSON wire shape did not. #1659 moved both on purpose: the two workflow preflight views gained the
+        // JSON wire shape did not. #1659 moved both on purpose: the workflow preflight view gained the
         // trailing nullable TargetSlotOwner and PublicationSlotOwnerView joined the surface, an additive wire change.
         // #2862 adds optional start selection/action fields and twelve Test Drive wire contracts.
         // Draft Test Runs add optional Layout coordinates to the unshipped request constructor; executable behavior stays unchanged.
@@ -71,6 +72,7 @@ public sealed class PublishingApiContractCompatibilityTests
         // #6002 adds ReservedVersion to activity preflight. It is omitted for ordinary activity drafts.
         // #6507 adds the optional result status, declared outputs and outcome for published graph Test Runs.
         // The constructed activity view lost DescriptorType, which no writer ever filled.
+        // The version preflight issues a review token too, so both workflow preflights share one view.
         var legacyTypes = ContractTypes.Where(type => type != typeof(ActivityPublishingDiagnosticView) &&
                                                        type != typeof(ActivityPublishingProblemDetails) &&
                                                        type != typeof(ExpressionPublicationValidationDiagnosticView) &&
@@ -82,10 +84,10 @@ public sealed class PublishingApiContractCompatibilityTests
         var legacyHash = PublicShapeHash(legacyTypes);
         var actualHash = PublicShapeHash(ContractTypes);
         Assert.True(
-            legacyHash == "011d62028940c13fbd1ca32d6e44e0f55abc348f4c2335402e42665f370ccb01",
+            legacyHash == "a22be52ba5df1b7c3dde1eae0ff355db5d2d7c758eb7a3e5a3aeff1974517f1c",
             $"The Publishing API legacy public-shape hash changed to {legacyHash}; complete surface {actualHash}.");
         Assert.True(
-            actualHash == "c70e022d2820fcb5fc3d1fd8e22be00e841864cce3a2497d40bbd9b086c9f155",
+            actualHash == "b2b2bfdc3ad0240cc4065fe061d021800f454c3099ad1f0444caabf3fe87dc40",
             $"The Publishing API public-shape hash changed to {actualHash}.");
     }
 

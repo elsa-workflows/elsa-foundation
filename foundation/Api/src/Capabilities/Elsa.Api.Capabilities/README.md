@@ -39,7 +39,7 @@ mutate static feature metadata. See [the extension-point catalog](EXTENSION_POIN
 compatibility obligations.
 
 A capability whose feature is dormant, waiting for a persisted-schema version to be finalized
-([spec 182](../../../../../specs/182-dormant-features-until-finalization/spec.md), FR-007), is still advertised: its
+([spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md), FR-007), is still advertised: its
 source sets `DormantReason` on the declaration from the shared dormancy check's caller-neutral reason, and the
 document carries `status: "dormant"` and that `reason` for it, so a client can explain a disabled control rather
 than hide it. One dormant contribution marks the whole capability dormant. An available capability carries

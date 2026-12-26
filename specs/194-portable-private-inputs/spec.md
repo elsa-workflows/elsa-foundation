@@ -100,7 +100,7 @@ A developer keeps using the existing local file bridge without a forced upgrade.
 
 ## Assumptions
 
-- The supported carrier is the existing Workbench-style host JSON bundle from [Spec176](../176-composition-file-bridge/spec.md), not arbitrary third-party configuration or process environment. Shell/environment are explicit, fixed context; changing them requires a fresh import.
+- The supported carrier is the existing Workbench-style host JSON bundle from [Spec176](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/176-composition-file-bridge/spec.md), not arbitrary third-party configuration or process environment. Shell/environment are explicit, fixed context; changing them requires a fresh import.
 - Operators own private transport and can supply an origin bundle or explicitly reviewed complete replacement. The tool performs local integrity checks, not cryptographic ownership authentication or secure credential delivery.
 - Fresh-directory generation is the smallest coexistence rule: it never merges into an existing destination. Operator-prepared replacement bundles provide destination-specific configuration; partial merge/override tooling is separate future work.
 - Settings classification remains deferred under framework §2.12 / Elsa §E4. This specification does not ratify that taxonomy. [Discovery report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/portable-unknown-settings.md) supplies current source/evidence boundaries.

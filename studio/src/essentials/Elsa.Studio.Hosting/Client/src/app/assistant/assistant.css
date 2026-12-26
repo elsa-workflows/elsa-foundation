@@ -1,74 +1,66 @@
 .assistant-surface {
   display: flex;
-  flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  flex-direction: column;
   background: var(--studio-surface);
   color: var(--studio-text);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-lg);
-  overflow: hidden;
 }
+
+/* It takes the focus when it opens, as a place to start from, not as a control. */
+.assistant-surface:focus,
+.assistant-proposal:focus { outline: none; }
 
 .assistant-surface[data-variant="dock"] {
-  position: fixed;
-  top: 4.5rem;
-  right: 1rem;
-  bottom: 1rem;
-  width: min(30rem, calc(100vw - 2rem));
-  z-index: 40;
-  box-shadow: var(--studio-shadow-sm);
+  grid-area: 1 / 3 / -1;
+  width: var(--shell-assistant-width);
+  border-inline-start: 1px solid var(--studio-border);
 }
 
-.assistant-surface[data-variant="full"] {
-  height: 100%;
-  width: 100%;
+/* The page needs its width here, so the panel covers it. */
+@media (max-width: 1280px) {
+  .assistant-surface[data-variant="dock"] {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 40;
+    box-shadow: var(--studio-shadow-sm);
+  }
+}
+
+@media (max-width: 640px) {
+  .assistant-surface[data-variant="dock"] { width: 100%; }
 }
 
 .assistant-surface-header {
   display: flex;
+  min-height: 48px;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  gap: var(--studio-space-2);
   border-bottom: 1px solid var(--studio-border);
+  padding: 0 var(--studio-space-4);
 }
 
-.assistant-surface-title { display: flex; flex-direction: column; line-height: 1.2; }
-.assistant-surface-title span { font-size: var(--studio-label-size); letter-spacing: 0.08em; color: var(--studio-text-muted); }
-.assistant-surface-title strong { font-size: var(--studio-section-title-size); }
-
-.assistant-surface-actions { display: flex; align-items: center; gap: 0.5rem; }
-
-.assistant-auto-apply {
-  position: relative;
-}
-
-.assistant-mode-button {
-  display: inline-flex;
-  min-width: 10.5rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.45rem;
-  background: var(--studio-surface-raised);
-  color: var(--studio-text);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  padding: 0.35rem 0.5rem;
-  font-size: var(--studio-label-size);
+.assistant-surface-header h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--studio-section-title-size);
   font-weight: 600;
-  cursor: pointer;
 }
 
-.assistant-mode-button:hover,
-.assistant-mode-button[aria-expanded="true"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 46%, var(--studio-border));
-  background: var(--studio-surface);
+.assistant-surface-footer {
+  display: grid;
+  gap: var(--studio-space-2);
+  border-top: 1px solid var(--studio-border);
+  padding: var(--studio-space-3) var(--studio-space-4);
 }
 
-.assistant-mode-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
+.assistant-surface-footer p { margin: 0; }
+
+/* The mode's name gives way on a narrow phone, so that the panel can always be closed. Its menu shows the whole name. */
+.assistant-auto-apply { min-width: 0; }
+.assistant-mode-button { max-width: 100%; }
+.assistant-mode-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-mode-button svg,
+.assistant-surface-header > button { flex: none; }
 
 .assistant-mode-menu {
   display: grid;
@@ -134,53 +126,15 @@
   line-height: 1.25;
 }
 
-.assistant-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--studio-text-muted);
-  border: none;
-  border-radius: var(--studio-radius-sm);
-  padding: 0.25rem;
-  cursor: pointer;
-}
-.assistant-close:hover { background: var(--studio-surface-raised); color: var(--studio-text); }
-
-.assistant-status {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.5rem 1rem;
-  font-size: var(--studio-label-size);
-  border-bottom: 1px solid var(--studio-border);
-}
-.assistant-status small { color: var(--studio-text-muted); margin-left: auto; }
-.assistant-status[data-tone="success"] { color: var(--studio-success-fg); }
-.assistant-status[data-tone="warning"] { color: var(--studio-warning-fg); }
-
 .assistant-mode-status {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.4rem 1rem;
-  border-bottom: 1px solid var(--studio-border);
   font-size: var(--studio-label-size);
   color: var(--studio-text-muted);
 }
 
 .assistant-mode-status[data-autonomy-state="unresolved"] { color: var(--studio-warning-fg); }
-
-.assistant-mode-retry {
-  margin-left: auto;
-  background: var(--studio-surface-raised);
-  color: var(--studio-text);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  padding: 0.2rem 0.45rem;
-  font-size: var(--studio-label-size);
-  cursor: pointer;
-}
 
 .assistant-mode-option:disabled { cursor: not-allowed; opacity: 0.55; }
 
@@ -191,36 +145,15 @@
   color: var(--studio-text-muted);
 }
 
-.assistant-alert {
-  margin: 0.5rem 1rem 0;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--studio-radius-sm);
-  background: color-mix(in srgb, var(--studio-danger) 18%, transparent);
-  color: var(--studio-danger-fg);
-  font-size: var(--studio-label-size);
-}
-
 .assistant-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 0.75rem 1rem;
+  padding: var(--studio-space-4);
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--studio-space-3);
 }
-
-.assistant-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  text-align: center;
-  color: var(--studio-text-muted);
-  padding: 2rem 1rem;
-}
-.assistant-empty strong { color: var(--studio-text); font-size: var(--studio-body-size); }
-.assistant-empty span { font-size: var(--studio-label-size); max-width: 24rem; }
 
 .assistant-messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 .assistant-message { display: flex; gap: 0.6rem; }
@@ -269,16 +202,6 @@
 @keyframes assistant-blink { to { visibility: hidden; } }
 
 .assistant-feedback { display: flex; gap: 0.25rem; margin-top: 0.3rem; }
-.assistant-feedback button {
-  background: transparent;
-  border: none;
-  color: var(--studio-text-muted);
-  cursor: pointer;
-  padding: 0.15rem;
-  border-radius: var(--studio-radius-sm);
-}
-.assistant-feedback button:hover { color: var(--studio-text); background: var(--studio-surface-raised); }
-
 .assistant-timeline { display: flex; flex-direction: column; gap: 0.3rem; }
 .assistant-plan { list-style: none; margin: 0 0 0.3rem; padding: 0.5rem 0.65rem; border: 1px dashed var(--studio-border); border-radius: var(--studio-radius-sm); display: flex; flex-direction: column; gap: 0.25rem; }
 .assistant-plan li { display: flex; align-items: center; gap: 0.4rem; font-size: var(--studio-label-size); color: var(--studio-text-muted); }
@@ -293,8 +216,6 @@
 @keyframes assistant-spin { to { transform: rotate(360deg); } }
 
 .assistant-composer {
-  border-top: 1px solid var(--studio-border);
-  padding: 0.6rem 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -312,8 +233,6 @@
   max-width: 16rem;
 }
 .assistant-followup-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.assistant-followup-chip button { background: transparent; border: none; color: var(--studio-text-muted); cursor: pointer; display: inline-flex; }
-
 .assistant-composer-input { display: flex; gap: 0.5rem; align-items: flex-end; }
 .assistant-composer-input textarea {
   flex: 1 1 auto;
@@ -327,55 +246,23 @@
   font-size: var(--studio-body-size);
 }
 .assistant-composer-input textarea:disabled { opacity: 0.6; }
-.assistant-send, .assistant-stop {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  border: none;
-  border-radius: var(--studio-radius-sm);
-  padding: 0.5rem 0.7rem;
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--studio-body-size);
-}
-.assistant-send { background: var(--studio-accent); color: var(--studio-accent-text); }
-.assistant-send:disabled { opacity: 0.5; cursor: not-allowed; }
-.assistant-stop { background: color-mix(in srgb, var(--studio-danger) 20%, transparent); color: var(--studio-danger-fg); }
-
-.assistant-surface .sr-only {
-  position: absolute;
-  width: 1px; height: 1px;
-  padding: 0; margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
+.assistant-send { width: var(--studio-control-height); height: var(--studio-control-height); }
+.assistant-send:not(:disabled) { border-color: var(--studio-accent); background: var(--studio-accent); color: var(--studio-accent-text); }
 
 /* Recovery (#3441): recent sessions, reopen notices and recorded message outcomes. */
-.assistant-recovery {
-  display: grid;
-  gap: 0.4rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--studio-border);
-  font-size: var(--studio-label-size);
-  color: var(--studio-text-muted);
-}
-
-.assistant-recovery p { margin: 0; }
-
 .assistant-recovery-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  color: var(--studio-text);
+  font-size: var(--studio-label-size);
 }
 
 .assistant-recovery-notice[data-kind="owned-elsewhere"],
 .assistant-recovery-notice[data-kind="unavailable"],
 .assistant-recovery-notice[data-kind="lost"] { color: var(--studio-warning-fg); }
+
+.assistant-recent-sessions { font-size: var(--studio-label-size); }
 
 .assistant-recent-sessions strong {
   display: inline-flex;
@@ -392,27 +279,13 @@
   list-style: none;
 }
 
-.assistant-recovery button,
-.assistant-message-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  max-width: 100%;
-  background: var(--studio-surface-raised);
-  color: var(--studio-text);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  padding: 0.25rem 0.5rem;
-  font-size: var(--studio-label-size);
-  text-align: left;
-  cursor: pointer;
+.assistant-recent-sessions .studio-button[data-size="sm"] {
+  width: 100%;
+  padding-block: var(--studio-space-1);
+  justify-content: start;
+  text-align: start;
   overflow-wrap: anywhere;
 }
-
-.assistant-recovery button:disabled,
-.assistant-message-actions button:disabled { cursor: not-allowed; opacity: 0.55; }
-
-.assistant-new-conversation { justify-self: start; }
 
 .assistant-message-outcome {
   display: grid;
@@ -429,8 +302,190 @@
 }
 
 /* Preview (#3441): what a server restart does to this backend's conversations, when they are not recovered. */
-.assistant-recovery-scope {
+.assistant-composer-note {
   margin: 0;
   font-size: var(--studio-label-size);
   color: var(--studio-text-muted);
+}
+
+.assistant-context-chips,
+.assistant-prompt-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.assistant-context-chip,
+.assistant-proposal-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
+  background: var(--studio-surface-muted);
+  color: var(--studio-text-muted);
+  padding: 0.25rem 0.55rem;
+  font-size: var(--studio-label-size);
+}
+
+/*
+ * Assistant risk chip — tone by severity.
+ *
+ * `data-risk` is set on the parent `.assistant-proposal` article; the actual values are the
+ * StudioAssistantRisk levels (`review-required` | `destructive` | `admin`). We also accept the
+ * generic low/medium/high/critical aliases in case a provider emits those. Text uses the
+ * WCAG-AA `--studio-*-fg` foreground tokens (same fix as the status chip: the saturated
+ * tone colour fails AA as small text on its own tint).
+ */
+.assistant-proposal[data-risk="review-required"] .assistant-proposal-risk,
+.assistant-proposal[data-risk="medium"] .assistant-proposal-risk {
+  border-color: color-mix(in srgb, var(--studio-warning) 48%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-warning) 13%, var(--studio-surface));
+  color: var(--studio-warning-fg);
+}
+
+.assistant-proposal[data-risk="destructive"] .assistant-proposal-risk,
+.assistant-proposal[data-risk="high"] .assistant-proposal-risk {
+  border-color: color-mix(in srgb, var(--studio-danger) 48%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-danger) 10%, var(--studio-surface));
+  color: var(--studio-danger-fg);
+}
+
+/* Admin/critical: strongest emphasis — solid danger fill with its AA foreground. */
+.assistant-proposal[data-risk="admin"] .assistant-proposal-risk,
+.assistant-proposal[data-risk="critical"] .assistant-proposal-risk {
+  border-color: var(--studio-danger);
+  background: color-mix(in srgb, var(--studio-danger) 18%, var(--studio-surface));
+  color: var(--studio-danger-fg);
+  font-weight: 600;
+}
+
+/* Low risk stays neutral-informational using the success tone. */
+.assistant-proposal[data-risk="low"] .assistant-proposal-risk {
+  border-color: color-mix(in srgb, var(--studio-success) 42%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-success) 12%, var(--studio-surface));
+  color: var(--studio-success-fg);
+}
+
+.assistant-context-chip em {
+  color: var(--studio-warning-fg);
+  font-style: normal;
+}
+
+.assistant-proposals {
+  display: grid;
+  gap: var(--studio-space-3);
+}
+
+.assistant-proposal {
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface);
+  padding: 0.75rem;
+}
+
+.assistant-proposal header {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.assistant-proposal-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal p {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-body-size);
+}
+
+.assistant-proposal-details {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.65rem 0;
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal-details div {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.5rem;
+}
+
+.assistant-proposal-details dt {
+  color: var(--studio-text-muted);
+}
+
+.assistant-proposal-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistant-proposal-error,
+.assistant-proposal-disabled,
+.assistant-proposal-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.assistant-proposal-error {
+  color: var(--studio-danger-fg);
+}
+
+.assistant-proposal-disabled {
+  color: var(--studio-text-muted);
+}
+
+.assistant-proposal-result {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.65rem 0;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-sm);
+  background: var(--studio-surface-muted);
+  padding: 0.55rem;
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal-result > span {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
+.assistant-proposal-result pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--studio-text);
+  font: inherit;
+}
+
+.assistant-proposal footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* Recovery (#3441): the owner's statement about an uncertain client operation. */
+.assistant-proposal-resolution { color: var(--studio-text-muted); }
+
+.assistant-proposal-resolve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.assistant-proposal-resolve small { flex-basis: 100%; }
+
+@media (pointer: coarse) {
+  .assistant-surface button:is(.studio-button, .studio-icon-button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
