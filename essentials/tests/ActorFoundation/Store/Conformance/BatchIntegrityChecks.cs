@@ -17,7 +17,7 @@ internal static class BatchIntegrityChecks
             await c.Refused(()=>c.Commit(0,lease.Epoch,3,[Make.New("0/unrelated"),..turns]));
             Context.That((await c.S.LoadAsync(["0/unrelated"])).Count==0,"partial unrelated row after malformed mixed batch");
             Context.That(original.SequenceEqual(await c.S.ReadJournalAsync(0,0,100)),"malformed batch changed history");
-            Context.Equal(3L,(await c.S.ProjectedAsync(0)).Written,"malformed batch changed position");
+            await c.IsAt(0,lease.Epoch,3,"after a malformed batch");
             Context.Equal(Row(a),(await c.S.LoadAsync([a])).Single(),"malformed batch changed A");
             Context.Equal(Row(b),(await c.S.LoadAsync([b])).Single(),"malformed batch changed B");
         }

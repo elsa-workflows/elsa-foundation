@@ -40,7 +40,7 @@ internal static class PostgresDelayPreview
         using var trace = new System.Diagnostics.Activity("postgres.delay.preview").Start();
         var applications = new List<(Message Input, long Now)>();
         var ordinary = new List<(Message Input, long Now)>();
-        var host = await PostgresNativeRootOwner.PreparePartitionAsync(store, "timer-" + Environment.ProcessId, 0, registry, 2, stop,
+        var host = await PostgresNativeRootOwner.PrepareAsync(store, "timer-" + Environment.ProcessId, 0, registry, 2, stop,
             (_, inputs, now) =>
             {
                 foreach (var input in inputs.Where(m => m.Kind == NativeKinds.Timer))

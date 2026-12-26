@@ -139,7 +139,7 @@ public sealed partial class KernelPublishedExecuteTests
                 var page = await journal.ReadSequencedJournalAsync(bound, actor, 0, null, 500, token);
                 report.AppendLine("journal " + Normal(page is null ? "null" : JsonSerializer.Serialize(new
                 {
-                    page.RetainedFromSequence, page.UpperSequence, page.ScannedThroughSequence, page.CapturedFromStart,
+                    page.RetainedFromSequence, page.UpperSequence, page.ScannedThroughSequence,
                     Items = page.Items.Select(item => new { item.Sequence, item.Revision, item.CommitOrdinal, item.Entry })
                 })));
                 var whole = await playback.ReadPlaybackAsync(bound, actor, new(100, 0, null, null), token);

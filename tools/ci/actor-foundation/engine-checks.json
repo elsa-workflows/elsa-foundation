@@ -98,6 +98,7 @@
     "pg-root-plan-selection owned in-batch",
     "pg-root-then-delete owned in-batch",
     "pg-root-terminate owned in-batch",
+    "pg-root-terminate owned in-batch without-model",
     "pg-root-self-set owned in-batch",
     "pg-cluster-roots 4",
     "pg-cluster-crash 4",

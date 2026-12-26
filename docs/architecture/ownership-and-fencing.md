@@ -205,31 +205,31 @@ COMMIT. The server bounds a holder whose client is gone or silent: PostgreSQL's 
 which the store sets to the lease in the first round trip of each transaction, and statement timeout, MongoDB's
 `transactionLifetimeLimitSeconds`, MySQL's `wait_timeout`, and on SQL Server the end of the dead client's session by
 connection keepalive. MySQL support requires that idle limit: the store sets it on its own session, to the lease in
-whole seconds and at least one, before the transaction takes its first lock (a projection, which has no lease, uses 10
-seconds). The limit does not reach an application that uses the same connection string: the store opens those sessions
-in a connection pool of its own, which has the same maximum size as the application's pool and counts separately against
-the server's `max_connections`. On a connection that the host opened itself, or whose password it can no longer read,
-the store reads the session's limits first and puts them back afterwards. A take waits at most its own lock timeout
-(`LOCK_TIMEOUT`, `innodb_lock_wait_timeout`, PostgreSQL's `lock_timeout`), no longer than the lease and set for the take
-alone: after it, the pooled connection's lock timeout reads back at the engine's default; past it the take fails as a
-transient error, its transaction is rolled back, and it is retried at the next balancing round. A client that is stuck
-and never resumes, while its connection stays open, is ended by its host's watchdog: when an owner-path store call
-(commit, take, poll, load or heartbeat) has outlasted twice the lease, the watchdog first closes that call's connection
-from another thread, which closes the socket and makes the server roll the transaction back. A driver can fail to return
-even then: Npgsql waits without a limit for the answer to its cancel request while the server is silent. So when the
-call is still in flight a grace of a third of the lease after the close, the watchdog leaves it behind: the Worker gets
-an unknown outcome, drops what it had in memory and must take its partitions again at a new epoch. A commit that was
-already on its way lands before that take, which then reads it, or its old epoch refuses it. A host therefore outlives a
-silent database, and writes and answers nothing until it owns partitions again. When the caller still has not gone on
-six leases later, the call blocks its thread, and the watchdog ends the process. That can wait so long because the lease
-of the host has expired by then, and a busy host may be slow to go on. The watchdog looks every third of a lease, so it
-closes a stuck call between 2 and 2⅓ leases after the call was sent, and leaves it behind ⅓ to ⅔ of a lease after that
-close: about 3 leases after the send in the worst case. In the Embedded profile, where the host process is the
-application, the end of the process is the application's policy. A batch's command timeout is at most the lease. This is
-the bound on SQL Server, where `LOCK_TIMEOUT` cancels only the waiting take and keepalive detects only a dead peer. K4
-qualifies these bounds on each provider, including the server-side heartbeat timeout and a stuck holder on a live
-connection. With one Worker per node (D1), that Worker is the node's. A fixed host with a Worker per partition stops
-renewing when any of its Workers is wedged, and so gives up all its partitions.
+whole seconds and at least one, before the transaction takes its first lock. The limit does not reach an application
+that uses the same connection string: the store opens those sessions in a connection pool of its own, which has the same
+maximum size as the application's pool and counts separately against the server's `max_connections`. On a connection
+that the host opened itself, or whose password it can no longer read, the store reads the session's limits first and
+puts them back afterwards. A take waits at most its own lock timeout (`LOCK_TIMEOUT`, `innodb_lock_wait_timeout`,
+PostgreSQL's `lock_timeout`), no longer than the lease and set for the take alone: after it, the pooled connection's
+lock timeout reads back at the engine's default; past it the take fails as a transient error, its transaction is rolled
+back, and it is retried at the next balancing round. A client that is stuck and never resumes, while its connection
+stays open, is ended by its host's watchdog: when an owner-path store call (commit, take, poll, load or heartbeat) has
+outlasted twice the lease, the watchdog first closes that call's connection from another thread, which closes the socket
+and makes the server roll the transaction back. A driver can fail to return even then: Npgsql waits without a limit for
+the answer to its cancel request while the server is silent. So when the call is still in flight a grace of a third of
+the lease after the close, the watchdog leaves it behind: the Worker gets an unknown outcome, drops what it had in
+memory and must take its partitions again at a new epoch. A commit that was already on its way lands before that take,
+which then reads it, or its old epoch refuses it. A host therefore outlives a silent database, and writes and answers
+nothing until it owns partitions again. When the caller still has not gone on six leases later, the call blocks its
+thread, and the watchdog ends the process. That can wait so long because the lease of the host has expired by then, and
+a busy host may be slow to go on. The watchdog looks every third of a lease, so it closes a stuck call between 2 and 2⅓
+leases after the call was sent, and leaves it behind ⅓ to ⅔ of a lease after that close: about 3 leases after the send
+in the worst case. In the Embedded profile, where the host process is the application, the end of the process is the
+application's policy. A batch's command timeout is at most the lease. This is the bound on SQL Server, where
+`LOCK_TIMEOUT` cancels only the waiting take and keepalive detects only a dead peer. K4 qualifies these bounds on each
+provider, including the server-side heartbeat timeout and a stuck holder on a live connection. With one Worker per node
+(D1), that Worker is the node's. A fixed host with a Worker per partition stops renewing when any of its Workers is
+wedged, and so gives up all its partitions.
 
 A turn whose body loops runs off the pass, so passes keep completing; that was so under the per-partition beat too, and
 it is not a lease matter. The operator's forced take ([observability](observability.md)) or a model-level turn timeout
@@ -275,12 +275,6 @@ Both commit paths offer two forms:
 | Separate checked fence | Send the conditional update, read its result, then send the data-writing batch and commit. | The check is its own round trip. The same PostgreSQL checkpoint takes three. The default for SQL Server's EF reference path; selectable everywhere. |
 
 These are measured checkpoint shapes, not universal counts for every provider or operation. Transaction setup, polling, loading, sent messages, parameter limits and exceptional paths can add work. SQLite counts calls into its engine rather than network round trips. The provider must preserve the atomic fence contract even when its wire protocol groups commands differently.
-
-An explicitly requested [commit window](storage-model.md#optional-commit-window) is an additional conditional
-capability, separate from ownership and immutable commit-time facts. The opt-in PostgreSQL batch path checks its
-interval with a deferred database constraint; other physical providers refuse it. It does not replace epoch/position
-fencing or make external effects exactly once. Its schema and check cost must be qualified separately from the
-ordinary checkpoint shapes above.
 
 ## Side effects
 

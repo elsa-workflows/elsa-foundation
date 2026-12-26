@@ -14,6 +14,7 @@
     <ProjectReference Include="../Conformance/Elsa.ActorFoundation.Store.Conformance.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="Elsa.ActorFoundation.TestSupport" />
     <Using Include="Kernel.Runtime" />
     <Using Include="Kernel.Durable" />
     <Using Include="Kernel.Workflows" />

@@ -10,11 +10,13 @@
   <ItemGroup>
     <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
     <Compile Include="../../Simulation/Correlation.cs" Link="Correlation.cs" />
+    <ProjectReference Include="../../TestSupport/Elsa.ActorFoundation.TestSupport.csproj" />
     <ProjectReference Include="../../../../src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../Legacy/Workflows/Elsa.ActorFoundation.Legacy.Workflows.csproj" />
     <ProjectReference Include="../../../../src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="Elsa.ActorFoundation.TestSupport" />
     <Using Include="Kernel.Runtime" />
     <Using Include="Kernel.Durable" />
     <Using Include="Kernel.Workflows" />

@@ -25,14 +25,14 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "park.db");
             if (fenceInBatch)
             {
-                await using var utf16 = OpenFoundationDb(file, publicEventHost: new(ParkKind));
+                await using var utf16 = OpenDb(file, publicEventHost: new(ParkKind));
                 await utf16.Database.OpenConnectionAsync(token);
                 await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'; CREATE TABLE kept (id); DROP TABLE kept", token);
                 await ProductStore.PrepareAsync(utf16, token);
                 Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
                     .SingleAsync(token) == "UTF-16le", "the in-batch inspection fixture uses a UTF-16 SQLite file");
             }
-            else await InstallFoundationAsync(file, ParkKind, token);
+            else await InstallAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind("sqlite-park-inspection");
             var other = ContractScopes.Bind("sqlite-park-inspection-other");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(file, ParkKind, cancellationToken: token);
@@ -41,10 +41,10 @@ internal static partial class SqliteHostLifetimeChecks
             var actor = (await ingress.SendAsync(scope, start, "actor", Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var sibling = (await ingress.SendAsync(scope, start, "sibling", Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var target = new Contract.Target.Ref(actor);
-            await using var db = OpenFoundationDb(file);
+            await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var probe = new ParkOpeningActor();
-            var raw = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
+            var raw = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
             Contract.ActorView park;
             Contract.Page<Contract.DeliveryView> first;
             long earlierEpoch;
@@ -57,7 +57,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new SnapshotPause();
-                var observing = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch);
+                var observing = new EfStore(() => OpenDb(file, observation), postgres: false, fenceInBatch);
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = HostClock.Now + 60_000;
@@ -86,9 +86,9 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await reads.InboxAsync(scope, actor, first.Next, token) is
                     { Items: [{ Id: "later", Kind: "continue", State: Contract.DeliveryState.Pending, Due: var due }], Next: null } && due == later,
                     "the next page reports the still-pending delivery with its original due time");
-                await ExpectFoundationFailureAsync<ArgumentException>(() => reads.InboxAsync(other, actor, first.Next, token).AsTask(),
+                await ExpectFailureAsync<ArgumentException>(() => reads.InboxAsync(other, actor, first.Next, token).AsTask(),
                     "an inbox cursor cannot be reused under another tenant");
-                await ExpectFoundationFailureAsync<ArgumentException>(() => reads.InboxAsync(scope, sibling, first.Next, token).AsTask(),
+                await ExpectFailureAsync<ArgumentException>(() => reads.InboxAsync(scope, sibling, first.Next, token).AsTask(),
                     "an inbox cursor cannot be reused for another reference");
                 await owner.StopAsync(token);
                 Require(owner.LastError is null, "inspection leaves the first owner able to stop cleanly");
@@ -119,7 +119,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!OperatingSystem.IsWindows())
             {
                 var alternate = Path.Combine(directory.FullName, "alternate.db");
-                await InstallFoundationAsync(alternate, ParkKind, token);
+                await InstallAsync(alternate, ParkKind, token);
                 var link = Path.Combine(directory.FullName, "view.db");
                 File.CreateSymbolicLink(link, file);
                 var throughLink = SqliteEmbeddedHosting.CreateFoundationReads(link);
@@ -142,7 +142,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "a large held route and payload leave only their bounded delivery metadata in the page");
             }
 
-            SqliteEmbeddedHostedService Host(string node, ParkOpeningActor executor) => SqliteEmbeddedHostedService.ForFoundation(file,
+            SqliteEmbeddedHostedService Host(string node, ParkOpeningActor executor) => SqliteNode.Over(file,
                 node, executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
         }
         finally { directory.Delete(recursive: true); }

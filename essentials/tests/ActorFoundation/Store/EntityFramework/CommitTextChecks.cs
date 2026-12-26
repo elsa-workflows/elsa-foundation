@@ -83,19 +83,17 @@ internal static class CommitTextChecks
         // lock and the marks over them must stay within every engine's parameter limit.
         await using (var wide = await provider.CreateAsync(1024, new StoreSetup(), []))
         {
-            var all = (Kernel.EntityFramework.EfStore)wide.Store;
-            var everything = await all.TakeAsync([.. Enumerable.Range(0, 1024)], "text-wide", TimeSpan.FromHours(1));
+            var everything = await wide.Store.TakeAsync([.. Enumerable.Range(0, 1024)], "text-wide", TimeSpan.FromHours(1));
             var mark = new Message("wide-mark", InstanceRef.In(1023, "wide"), "ping");
             await wide.Store.AddAsync(mark);
             var empty = await wide.Store.CommitAsync(CommitBatch.Owned(everything.Taken, TimeSpan.FromHours(1), false, [], [], []));
             var marking = await wide.Store.CommitAsync(CommitBatch.Owned(everything.Taken, TimeSpan.FromHours(1), false, [], [mark.InboxKey], []));
-            var fenced = await all.FenceAsync([.. everything.Taken.Select(f => new FenceRow(f.Partition, f.Epoch, f.Position, f.Position))]);
-            if (everything.Taken.Count != 1024 || !empty.Landed || !marking.Landed || fenced is null)
+            if (everything.Taken.Count != 1024 || !empty.Landed || !marking.Landed)
             {
-                Console.WriteLine($"FAIL a fence over all 1,024 partitions: taken {everything.Taken.Count}, empty {empty.Landed}, marking {marking.Landed}, fence {fenced is not null}");
+                Console.WriteLine($"FAIL a fence over all 1,024 partitions: taken {everything.Taken.Count}, empty {empty.Landed}, marking {marking.Landed}");
                 return 1;
             }
-            Console.WriteLine("ok a commit and a fence over all 1,024 partitions land");
+            Console.WriteLine("ok an empty and a marking commit over all 1,024 partitions land");
         }
         var counted = texts.Read();
         // An actor id longer than SQL Server's (450) and MySQL's (255) key column: the column must refuse it, as it refused a

@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.TestSupport;
 using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using System.Text.Json;
@@ -17,13 +18,12 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresRootTerminateChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch, bool fallback = false)
+    internal static async Task<int> RunAsync(bool inBatch, bool withoutModel = false)
     {
         const string operation = "terminate-copy";
         const string definition = "before-upgraded-turn";
         const string instantDefinition = "instant\\u0000\0";
         const int payloadLength = 16_405_000;
-        const string neighborApproval = "held for the normal owner";
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
@@ -49,7 +49,7 @@ internal static class PostgresRootTerminateChecks
             .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry, new NativeOptions());
         var writer = new ObservedNative(native, native.StateVersion);
-        var reader = new ObservedNative(native, native.StateVersion + 1, fallback ? 400_000 : 0);
+        var reader = new ObservedNative(native, native.StateVersion + 1, withoutModel ? 400_000 : 0);
         var upgradedActor = new PublicActor([reader]);
         var actor = (await runtime.StartAsync(tenant, "start", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
         var authorized = actor;
@@ -62,15 +62,10 @@ internal static class PostgresRootTerminateChecks
         CommandPause? latePause = null;
         Task<Contract.Admission>? lateReceipt = null;
         var secondActor = (await runtime.StartAsync(tenant, "other-selection", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
-        Contract.ActorRef? neighbor = fallback
-            ? (await runtime.StartAsync(tenant, "neighbor", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value
-            : null;
-        EfStore.RootImage? neighborBefore = null;
         EfStore.RootImage prior;
         Message held;
         long priorEpoch;
         EncodedContent before;
-        var recoveryTargets = new HashSet<string>(StringComparer.Ordinal);
         var declaredGrowth = new Dictionary<long, long>();
         await using (var owner = await Own("writer", new PublicActor([writer])))
         {
@@ -97,21 +92,9 @@ internal static class PostgresRootTerminateChecks
                 Gate.Open(DirectApprovalWorkflow.Second, "Grace"), cancellationToken: stop)).Outcome ==
                 Contract.AdmissionOutcome.Accepted, "a following approval is durably accepted while the root is suspended");
             held = (await admission.ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop)).Single();
-            if (neighbor is { } other)
-            {
-                neighborBefore = await Drive(owner, image => image is { Revision: 1 }, other);
-                Check((await basic.SendAsync(tenant, new Contract.Target.Ref(other), "neighbor-input", NativeKinds.Resume,
-                    Gate.Open(DirectApprovalWorkflow.First, neighborApproval), cancellationToken: stop)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, "the neighboring actor has its own pending input");
-            }
             await Drive(owner, image => image is { Revision: 1 }, secondActor);
             competing = await reads.GetAsync(tenant, secondActor, stop);
         }
-
-        var adjacentInput = neighbor is { } adjacent
-            ? (await admission.ReadPendingDirectAsync(tenant.Tenant, adjacent.Id, stop)).Single()
-            : null;
-        var adjacentWire = adjacentInput is null ? null : Json.Write(await HeldRow(adjacentInput.InboxKey));
 
         Check(await admission.AdmitRootOperatorAsync("other", actor.Id, operation, Contract.Kinds.Terminate, null, null, stop) is null &&
             (await basic.SendAsync(tenant, new Contract.Target.Ref(actor), operation, Contract.Kinds.Terminate,
@@ -180,9 +163,9 @@ internal static class PostgresRootTerminateChecks
                 "repeated selected admissions return the accepted receipt and leave one command");
         }
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop))!;
-        if (fallback) priorEpoch = await ProveExpandedWriteRefused();
-        var successor = fallback ? new PublicActor([]) : upgradedActor;
-        await using (var owner = await Own("reader", successor, selected: fallback))
+        if (withoutModel) priorEpoch = await ProveExpandedWriteRefused();
+        var successor = withoutModel ? new PublicActor([]) : upgradedActor;
+        await using (var owner = await Own("reader", successor))
         {
             Check(((Worker)owner).Epoch > priorEpoch, "the successor acquired a later fence");
             var ended = await Drive(owner, image => image?.Status == InstanceStatus.Cancelled);
@@ -196,11 +179,11 @@ internal static class PostgresRootTerminateChecks
                     "a retry suspended before the checkpoint read still gets its receipt after delivery");
             }
             var encoded = await ReadEncodedContent(ended.Actor.Id);
-            if (fallback)
+            if (withoutModel)
             {
                 Check(Version(ended) == writer.StateVersion && ended.State == prior.State && ended.TypeData == prior.TypeData &&
                     ended.Labels.OrderBy(label => label.Key).SequenceEqual(prior.Labels.OrderBy(label => label.Key)) && encoded == before,
-                    "the explicitly selected unavailable-model owner preserves the stored state and headers byte for byte");
+                    "an owner without the model preserves the stored state and headers byte for byte");
             }
             else
             {
@@ -240,27 +223,6 @@ internal static class PostgresRootTerminateChecks
             Check(history.Last() is { Revision: 4, Entries: """["end"]""" } && history.Count(row => row.Revision == 4) == 1 &&
                 entries.Count(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.First) == 1 && !entries.Any(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.Second),
                 "the journal records the original approval once and the exact ending entry");
-            if (neighbor is { } other && neighborBefore is { } neighborImage && adjacentInput is { } originalInput)
-            {
-                var unchanged = (await cold.ReadFirstRootAsync(tenant.Tenant, other.Id, stop))!;
-                Check(unchanged.Status == neighborImage.Status && unchanged.Revision == neighborImage.Revision &&
-                    unchanged.TypeData == neighborImage.TypeData && unchanged.State == neighborImage.State &&
-                    Json.Write(await HeldRow(originalInput.InboxKey)) == adjacentWire &&
-                    recoveryTargets.SetEquals([prior.Actor.Id]),
-                    "the selected fallback owner leaves the adjacent actor and its input untouched");
-            }
-        }
-        if (neighbor is { } remaining)
-        {
-            await using var normal = await Own("normal-owner", new PublicActor([new ObservedNative(native, native.StateVersion)]));
-            var advanced = await Drive(normal, image => image is { Revision: 2 }, remaining);
-            var results = Json.Read<NativeState>(advanced.State!).Results;
-            Check(advanced.Status == InstanceStatus.Running && results.Count == 1 &&
-                results[DirectApprovalWorkflow.First]!.GetValue<string>() == neighborApproval &&
-                (await admission.ReadPendingDirectAsync(tenant.Tenant, remaining.Id, stop)).Count == 0 &&
-                (await cold.ReadJournalOfAsync(0, advanced.Actor.Id, 0, stop)).SelectMany(row => Json.Read<string[]>(row.Entries))
-                    .Count(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.First) == 1,
-                "releasing the selected owner lets the neighboring actor resume exactly once");
         }
         await CheckTerminalSelections();
         return 0;
@@ -316,9 +278,9 @@ internal static class PostgresRootTerminateChecks
                 expandedState.AsSpan().IndexOfAnyExceptInRange((char)1, (char)127) < 0,
                 "the actual upgraded terminal state alone exceeds PostgreSQL's encoded content budget");
             var probe = Store();
-            await using var probeOwner = await Own("size-probe", upgradedActor, probe, selected: true);
+            await using var probeOwner = await Own("size-probe", upgradedActor, probe);
             var fence = ((Worker)probeOwner).Fences.Single();
-            Check(fence.Epoch > priorEpoch, "the oversized candidate uses a current selected fence");
+            Check(fence.Epoch > priorEpoch, "the oversized candidate uses a current fence");
             var stored = (await probe.LoadAsync([prior.Actor.Id], stop)).Single();
             var header = JsonNode.Parse(prior.TypeData)!.AsObject();
             header["Version"] = reader.StateVersion;
@@ -371,21 +333,14 @@ internal static class PostgresRootTerminateChecks
                 ? selectedRuntime.TerminateAsync(scope, id, chosen!, cancellationToken: stop)
                 : api.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, cancellationToken: stop);
 
-        async Task<IScopeActivation> Own(string node, PublicActor model, EfStore? existingStore = null, bool selected = false)
+        async Task<IScopeActivation> Own(string node, PublicActor model, EfStore? existingStore = null)
         {
             var store = existingStore ?? Store();
             await store.PrepareOwnerAsync(stop);
-            var roots = selected ? await store.BindWorkerRootsAsync([(tenant.Tenant, actor.Id)], stop)
-                : (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            IActorType adapter = ProductStore.Adapter(store, roots, model);
+            IActorType adapter = ProductStore.Adapter(store, store.BindWorkerNode(), model);
             if (node == "writer")
                 adapter = new ObserveGrowth(adapter, actor.Id, declaredGrowth);
-            var workerOptions = new WorkerOptions
-            {
-                Partitions = 1,
-                OnObservedDelivery = fallback && node == "reader" ? item => recoveryTargets.Add(item.Message.Target.Id) : null
-            };
-            var host = new DurableHost([new Worker(node, 0, store, adapter, workerOptions)]);
+            var host = new DurableHost([new Worker(node, 0, store, adapter, new() { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("Expected the partition owner.");
         }

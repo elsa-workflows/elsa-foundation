@@ -32,7 +32,7 @@ public sealed partial class EfStore
         pressure.Refresh(depths);
     }
 
-    private bool SupportsDueBacklog => _ordinaryRoots is not null && OwnedCommit;
+    private bool SupportsDueBacklog => _owner is not null && OwnedCommit;
 
     bool IDueBacklogStore.MeasuresDueBacklog => SupportsDueBacklog;
 

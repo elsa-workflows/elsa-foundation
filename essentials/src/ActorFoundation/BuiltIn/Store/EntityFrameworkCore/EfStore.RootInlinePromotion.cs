@@ -51,7 +51,7 @@ public sealed partial class EfStore : IInlineRootStore
         await transaction.CommitAsync(token);
         lock (_workerBinding)
         {
-            if (_ordinaryRoots is not null || _inlineStarts is not null)
+            if (_owner is not null || _inlineStarts is not null)
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
             _inlineStarts = new(scope, issuer, validate, protect, receiptWindow,
                 additionalScope, atomicPrimary,
@@ -67,7 +67,7 @@ public sealed partial class EfStore : IInlineRootStore
     internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
         StartSpec start, object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope = null, HeldRootRequest? held = null)
     {
-        if (_inlineStarts is not { } inline || !ReferenceEquals(_ordinaryRoots?.InlineIssuer, inline)) return null;
+        if (_inlineStarts is not { } inline || !ReferenceEquals(_owner?.InlineIssuer, inline)) return null;
         var scope = selectedScope ?? inline.Scope;
         if (!ReferenceEquals(inline.ScopeFor(scope.Tenant), scope) ||
             held is not null && held.Tenant != scope.Tenant) return null;

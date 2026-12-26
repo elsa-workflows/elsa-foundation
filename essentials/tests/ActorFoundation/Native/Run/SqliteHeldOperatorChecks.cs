@@ -18,16 +18,16 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(folder.FullName, "held-operators.db");
-            await InstallFoundationAsync(file, RetirementKind, token);
+            await InstallAsync(file, RetirementKind, token);
             var scope = EmbeddedTenant.Bind("sqlite-held-operators");
             await CheckOperatorObservationBudgetAsync(token);
             var replies = SqliteEmbeddedHosting.CreateRequests(file, "held-operators", RetirementKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: replies, cancellationToken: token);
             var noOperator = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(file, RetirementKind, replies, token);
-            var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
             var executor = new RetirementActor();
-            await using var db = OpenFoundationDb(file);
+            await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var plain = await StartAsync("plain");
             var compound = await StartAsync("compound");
@@ -135,7 +135,7 @@ internal static partial class SqliteHostLifetimeChecks
                 Command(capacity), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "one-way operators can still be admitted at held reply capacity");
             waiting.Cancel();
-            await ExpectFoundationFailureAsync<OperationCanceledException>(() => Task.WhenAll(many),
+            await ExpectFailureAsync<OperationCanceledException>(() => Task.WhenAll(many),
                 "the held capacity fixture disconnects each cancelled caller");
 
             await using var successor = OpenHost();
@@ -178,7 +178,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(successor.LastError is null, "the held operator owner stops cleanly");
             return 0;
 
-            SqliteEmbeddedHostedService OpenHost() => SqliteEmbeddedHostedService.ForFoundation(file, "held-operators",
+            SqliteEmbeddedHostedService OpenHost() => SqliteNode.Over(file, "held-operators",
                 executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies);
 
             async Task<Contract.ActorRef> StartAsync(string id, string definition = "running")

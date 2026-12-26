@@ -68,42 +68,6 @@ public abstract class Engine
     /// <summary>Insert a subscription of kind start; one that exists already is left as it is.</summary>
     public abstract ValueTask SubscribeAsync(KernelDb db, SubscriptionRow subscription, CancellationToken cancellationToken);
 
-    /// <summary>Inside the projector's transaction: the view row of an instance, created or moved on by <paramref name="commits"/>.</summary>
-    public virtual async ValueTask ViewAsync(KernelDb db, string instance, int partition, long revision, int commits, bool reset, CancellationToken cancellationToken) =>
-        await db.Database.ExecuteSqlRawAsync(Sql(ViewStatement), [instance, partition, revision, commits, reset ? 1 : 0], cancellationToken);
-
-    protected abstract string ViewStatement { get; }
-
-    /// <summary>
-    /// Apply journal events in position order, using the Views column's actual equality for every delete/upsert.
-    /// Grouping strings in .NET can split one database key (case, accents or trailing spaces) and reorder its reset.
-    /// At most 200 statements / 1,000 parameters per command, inside the caller's guarded projection transaction.
-    /// </summary>
-    public async ValueTask ProjectViewsAsync(KernelDb db, int partition, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken)
-    {
-        foreach (var chunk in rows.Where(r => r.Revision != 0).OrderBy(r => r.Position).Chunk(200))
-        {
-            var sql = new System.Text.StringBuilder();
-            var arguments = new List<object>();
-            foreach (var row in chunk)
-            {
-                if (row.Revision < 0)
-                {
-                    sql.AppendLine(Sql($"DELETE FROM \"Views\" WHERE \"Actor\" = {{{arguments.Count}}};"));
-                    arguments.Add(row.Instance);
-                }
-                else
-                {
-                    var slots = Enumerable.Range(arguments.Count, 5).Select(i => (object)$"{{{i}}}").ToArray();
-                    sql.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        Sql(ViewStatement).TrimEnd().TrimEnd(';') + ";", slots));
-                    arguments.AddRange([row.Instance, partition, row.Revision, 1, 0]);
-                }
-            }
-            await db.Database.ExecuteSqlRawAsync(sql.ToString(), arguments, cancellationToken);
-        }
-    }
-
     /// <summary>What one of this engine's own exceptions means; null when the exception is not this engine's.</summary>
     public abstract Failure? Classify(Exception exception);
 
@@ -249,13 +213,6 @@ public sealed class SqlServerEngine : Engine
         catch (SqlException x) when (x.Number is 2627 or 2601) { }
     }
 
-    protected override string ViewStatement =>
-            """
-            MERGE "Views" WITH (HOLDLOCK) AS t USING (SELECT {0} AS "Actor", {1} AS "Partition", {2} AS "Revision", {3} AS "Commits") AS s ON t."Actor" = s."Actor"
-            WHEN MATCHED THEN UPDATE SET "Revision" = s."Revision", "Commits" = CASE WHEN {4} = 1 THEN s."Commits" ELSE t."Commits" + s."Commits" END
-            WHEN NOT MATCHED THEN INSERT ("Actor", "Partition", "Revision", "Commits") VALUES (s."Actor", s."Partition", s."Revision", s."Commits");
-            """;
-
     private static SqlParameter Text(string name, string? value) => new(name, System.Data.SqlDbType.NVarChar, -1) { Value = Value(value) };
 
     public override Failure? Classify(Exception exception) => exception is not SqlException e ? null : e.Number switch
@@ -343,9 +300,6 @@ public sealed class MySqlEngine : Engine
     public override async ValueTask SubscribeAsync(KernelDb db, SubscriptionRow s, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Start") VALUES (@key, @instance, @wait, 0, @start)"""),
             [new MySqlParameter("@key", s.Key), new MySqlParameter("@instance", s.Instance), new MySqlParameter("@wait", s.Wait), new MySqlParameter("@start", Value(Json.Write(s.Start)))], cancellationToken);
-
-    protected override string ViewStatement =>
-        """INSERT INTO "Views" ("Actor", "Partition", "Revision", "Commits") VALUES ({0}, {1}, {2}, {3}) AS v ON DUPLICATE KEY UPDATE "Revision" = v."Revision", "Commits" = CASE WHEN {4} = 1 THEN v."Commits" ELSE "Views"."Commits" + v."Commits" END """;
 
     public override Failure? Classify(Exception exception) => exception is not MySqlException e ? null : e.Number switch
     {

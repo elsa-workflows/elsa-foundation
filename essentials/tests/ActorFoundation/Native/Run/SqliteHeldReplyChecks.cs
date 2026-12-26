@@ -23,28 +23,28 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var path = Path.Combine(folder.FullName, "held.db");
-            await InstallFoundationAsync(path, HeldReplyKind, token);
+            await InstallAsync(path, HeldReplyKind, token);
             var scope = EmbeddedTenant.Bind(HeldReplyKind);
             var other = ContractScopes.Bind("other-tenant");
             var replies = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
             var start = new Contract.Target.Start(new(HeldReplyKind, "held"));
             var actor = new HeldReplyActor();
-            var reader = new EfStore(() => OpenFoundationDb(path), postgres: false);
-            await using var db = OpenFoundationDb(path);
+            var reader = new EfStore(() => OpenDb(path), postgres: false);
+            await using var db = OpenDb(path);
 
-            await ExpectFoundationFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",
+            await ExpectFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",
                 actor, _ => { }, cancellationToken: token, requests: replies), "the owner refuses an edge bound to another node");
             var secondPath = Path.Combine(folder.FullName, "other.db");
-            await InstallFoundationAsync(secondPath, HeldReplyKind, token);
-            await ExpectFoundationFailureAsync<ArgumentException>(() =>
+            await InstallAsync(secondPath, HeldReplyKind, token);
+            await ExpectFailureAsync<ArgumentException>(() =>
                 SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(secondPath, HeldReplyKind, replies, token),
                 "ingress refuses an edge bound to another SQLite file");
 
             await using var service = OpenHost("held", actor, replies);
             await service.StartAsync(token);
             var duplicateEdge = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
-            await ExpectFoundationFailureAsync<ArgumentException>(() =>
+            await ExpectFailureAsync<ArgumentException>(() =>
                 SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, duplicateEdge, token),
                 "the live owner refuses a different reply registry with the same configuration");
             var pendingStart = RequestAsync(scope, start, "start", Contract.Kinds.Start, 20_000);
@@ -60,7 +60,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(duplicateStart is { Error: "timeout", Status: null } && !pendingStart.IsCompleted &&
                 await db.Messages.CountAsync(token) == 1, "a repeated start waits independently and admits no extra creator");
 
-            await using var contender = OpenFoundationDb(path);
+            await using var contender = OpenDb(path);
             await contender.Database.OpenConnectionAsync(token);
             var connection = (SqliteConnection)contender.Database.GetDbConnection();
             await using (var writer = connection.BeginTransaction(deferred: false))
@@ -149,7 +149,7 @@ internal static partial class SqliteHostLifetimeChecks
             await recovery.StartAsync(token);
             Require(!waitingDuplicate.IsCompleted, "a long-lived duplicate caller does not keep the stopped owner's file lease");
             duplicateLifetime.Cancel();
-            await ExpectFoundationFailureAsync<OperationCanceledException>(() => waitingDuplicate,
+            await ExpectFailureAsync<OperationCanceledException>(() => waitingDuplicate,
                 "the disconnected duplicate remains separately cancellable");
             var recovered = await replacement.StartEntered.Task.WaitAsync(token);
             await WaitForRootAsync(reader, scope.Tenant, recovered, 1, token);
@@ -167,14 +167,14 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 Require(await beforePeer.WaitAsync(TimeSpan.FromSeconds(5), token) is { Error: "lost" },
                     "an outstanding caller receives a loss reply when a peer process takes the file");
-                await ExpectFoundationFailureAsync<SqliteHostLockException>(() =>
+                await ExpectFailureAsync<SqliteHostLockException>(() =>
                     ingress.RequestAsync(scope, exact, "new", "complete", null, null, new(null, peerDeadline), token).AsTask(),
                     "new held admission still refuses a file owned by a peer process");
             });
             return 0;
 
             SqliteEmbeddedHostedService OpenHost(string node, HeldReplyActor executor, SqliteEmbeddedHosting.SqliteDirectRequests? edge) =>
-                SqliteEmbeddedHostedService.ForFoundation(path, node, executor, reason => throw new InvalidOperationException(reason),
+                SqliteNode.Over(path, node, executor, reason => throw new InvalidOperationException(reason),
                     Loops, fenceInBatch, requests: edge);
 
             async Task<Contract.Reply> RequestAsync(Contract.BoundScope tenant, Contract.Target target, string id, string kind, long remaining,
@@ -223,7 +223,7 @@ internal static partial class SqliteHostLifetimeChecks
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = budget.Token;
-        await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "reply-peer", new HeldReplyActor(),
+        await using var service = SqliteNode.Over(path, "reply-peer", new HeldReplyActor(),
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
         await service.StartAsync(token);
         Console.WriteLine("ready");

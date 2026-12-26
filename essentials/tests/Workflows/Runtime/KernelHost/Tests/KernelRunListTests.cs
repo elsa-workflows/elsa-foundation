@@ -131,8 +131,7 @@ public sealed class KernelRunListTests
             if (afterSequence > upper) throw new ArgumentException("The requested journal range is no longer retained.", nameof(upperSequence));
             var items = Sequence.Where(entry => entry.Sequence > afterSequence && entry.Sequence <= upper).Take(limit).ToArray();
             var page = new ActorSequencedJournalPage(items, upper == 0 ? 0 : 1, upper,
-                items.LastOrDefault()?.Sequence ?? afterSequence, Sequence.LastOrDefault(entry => entry.Sequence == upper)?.RecordedAt,
-                CapturedFromStart: true, AsOf: 3_000);
+                items.LastOrDefault()?.Sequence ?? afterSequence, AsOf: 3_000);
             return ValueTask.FromResult<ActorSequencedJournalPage?>(SequencePage is { } project ? project(page) : page);
         }
     }

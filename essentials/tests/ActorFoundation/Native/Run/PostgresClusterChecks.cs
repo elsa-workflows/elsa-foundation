@@ -44,19 +44,12 @@ internal static class PostgresClusterChecks
         {
             registry.Add(PurchaseFlowchart.Build());
             await store.PrepareOwnerAsync(stop);
-            int? emitting = null;
             worker = worker with
             {
                 OnPreparedCheckpoint = (turn, _, _) =>
                 {
-                    if (!peer) return;
-                    if (turn.Row is { Revision: 1 } && turn.Sent.Any(m => m.InboxKey.Scope == -1))
-                        emitting = new InstanceRef(turn.Instance).Partition;
-                },
-                OnJournal = written =>
-                {
-                    // Pause the fixture peer after its selected commit lands. The driver stops the peer process.
-                    if (peer && emitting is { } home && written.Contains(home)) stop.WaitHandle.WaitOne();
+                    // Pause the fixture peer with the first commit landed and its continuation not. The driver stops the peer process.
+                    if (peer && turn.Row is { Revision: 2 }) stop.WaitHandle.WaitOne();
                 },
                 OnTurn = (_, messages, _) =>
                 {
