@@ -193,6 +193,18 @@ public sealed class PublicationSlotOwnerEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Publish_accepts_the_review_token_of_the_version_preflight_once()
+    {
+        var body = JsonSerializer.Serialize(new { preflightToken = (await PreflightAsync(VersionPreflightRoute)).GetProperty("preflightToken").GetString() });
+
+        using var published = await PostAsync(PublishRoute, body);
+        using var repeated = await PostAsync(PublishRoute, body);
+
+        Assert.True(published.IsSuccessStatusCode, await published.Content.ReadAsStringAsync());
+        AssertCodedProblem(repeated, await repeated.Content.ReadAsStringAsync(), HttpStatusCode.Conflict, "publication_snapshot_stale");
+    }
+
+    [Fact]
     public async Task Publish_to_a_slot_owned_by_an_imported_artifact_keeps_its_409_but_writes_nothing()
     {
         await ActivateAsync("default", "import:artifact-1", ImportOwner);

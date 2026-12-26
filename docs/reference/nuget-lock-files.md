@@ -13,7 +13,7 @@ with its version and content hash, and every project its references reach. Two t
 - **Generating and deriving the dependency map needs no restore.** Its pinned-transitive edges
   ([spec 149](../../specs/149-canonical-dependency-map/spec.md) FR-012) are read from each packable project's lock file,
   so the versioning calculator derives the dataset from a commit's tree alone
-  ([spec 259](../../specs/259-derived-dependency-map/spec.md)), and
+  ([spec 259](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/259-derived-dependency-map/spec.md)), and
   `dotnet run --project tools/maps/Elsa.Maps.Generator -- dependency-map` is a scan of the checkout alone.
 
 ## Updating lock files on a package bump

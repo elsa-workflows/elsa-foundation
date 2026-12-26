@@ -18,7 +18,7 @@ Run `dotnet run --project tools/maps/Elsa.Maps.Generator -- check` before relyin
 
 ## Disposable handoff fixture for the first implementation story
 
-Use the two-shell base/Production overlay fixture from [file bridge v1](../176-composition-file-bridge/contracts/file-bridge-v1.md). Keep its connection and unknown-setting canaries. Generate a fresh reviewed candidate as that contract describes. The new handoff test must:
+Use the two-shell base/Production overlay fixture from [file bridge v1](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/176-composition-file-bridge/contracts/file-bridge-v1.md). Keep its connection and unknown-setting canaries. Generate a fresh reviewed candidate as that contract describes. The new handoff test must:
 
 To request the safe handoff from the CLI, add `--handoff-host workbench-a` to the existing `composition generate` command. The alias is explicit and contains no path. The command still requires typing `generate` after reviewing its diff. On success it prints one compact `handoff` JSON line with an opaque ID and role inventory; save that line alongside the externally managed artifact if needed. The line is not a deployment receipt or proof that Workbench loaded those files. Without `--handoff-host`, generation retains its prior file-only behavior.
 

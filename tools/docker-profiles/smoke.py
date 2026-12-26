@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urlencode
@@ -505,6 +506,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                     subprocess.run(["docker", "cp", f"{container}:/app/.nuplane/store-state.json",
                                     str(args.log.with_suffix(".nuplane-state.json"))],
                                    capture_output=True, text=True, check=False)
+            elif not completed:
+                print(logs.stdout + logs.stderr, file=sys.stderr)
         finally:
             docker("rm", "-f", container)
 

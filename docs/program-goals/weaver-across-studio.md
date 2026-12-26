@@ -88,7 +88,7 @@ is verified Done under [spec1189](../../specs/1189-weaver-recovery/spec.md). It 
 in four rounds. Main's own CI requalified it, including a fresh complete package witness with 20 restart
 cases on both actual adapters against the packaged EF store. M2 #3431 is verified complete.
 [Workflow journeys #3442](https://github.com/elsa-workflows/elsa-foundation/issues/3442) is complete under
-[spec1193](../../specs/1193-weaver-workflow-journeys/spec.md), which is now Implemented, and
+[spec1193](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1193-weaver-workflow-journeys/spec.md), which is now Implemented, and
 [M3 #3432 is verified complete](https://github.com/elsa-workflows/elsa-foundation/issues/3432#issuecomment-6616867867);
 the closeout links its slices and its resulting-main evidence. The slices merged after converged self-review
 loops under the owner's [standing delivery and merge authorization of 3 November](https://github.com/elsa-workflows/elsa-foundation/issues/3428#issuecomment-6615643669),

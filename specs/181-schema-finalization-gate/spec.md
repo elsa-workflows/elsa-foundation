@@ -17,11 +17,11 @@ actor provider must preserve") and
 composes with runtime module installation", "Known gap"). Both are accepted with these decisions through B0
 ([#2096](https://github.com/elsa-workflows/elsa-foundation/issues/2096), PR #2118). The refusal paths this spec
 reuses are decided in [ADR 0076](../../docs/adr/0076-persistence-tooling-runs-inside-the-host-closure.md), D9 and D13,
-and specified in [spec 171](../171-persistence-script-cli/spec.md).
+and specified in [spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md).
 
 Companion specs: [spec 180](../180-schema-upcaster-chain/spec.md) (B4,
 [#2100](https://github.com/elsa-workflows/elsa-foundation/issues/2100)) defines schema families, stamps, readable
-sets and the write path that stamps only what this spec finalizes. [Spec 182](../182-dormant-features-until-finalization/spec.md)
+sets and the write path that stamps only what this spec finalizes. [Spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md)
 (B6, [#2102](https://github.com/elsa-workflows/elsa-foundation/issues/2102)) keeps features that need new-version
 data dormant until this gate finalizes, and carries the gate's status to operators. [Spec 183](../183-cluster-membership/spec.md)
 (B1 to B3) supplies the fleet view and readability report this spec's "Requirements on membership" depends on.
@@ -442,7 +442,7 @@ design of membership.
 - **B2** ([#2098](https://github.com/elsa-workflows/elsa-foundation/issues/2098)), the durable membership provider,
   for any clustered test or deployment.
 - **Spec 180** (B4, #2100), for the family declaration, readable sets and the write path.
-- [**Spec 171**](../171-persistence-script-cli/spec.md) (persistence CLI), whose FR-068 and FR-069 are narrowed, by
+- [**Spec 171**](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md) (persistence CLI), whose FR-068 and FR-069 are narrowed, by
   this program (#2093), so `EfPendingMigrationActivationGuard` reads the finalization record under both `AutoMigrate`
   and `Validate` (FR-016; Decisions, Q10). That narrowing is recorded in spec 171's own text; this spec's FR-015 and
   FR-016 are what it defers to for the check.

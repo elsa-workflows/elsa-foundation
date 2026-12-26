@@ -499,6 +499,12 @@ describe("review regression cases", () => {
     expect(container.querySelector("footer")?.textContent).toBe("1 trigger");
     expect(button(container, "New trigger")).toBeUndefined();
   });
+  it.each([true, false])("suggests creating a trigger only to a user who may manage them: %s", async canManage => {
+    const context = { baseUrl: "https://backend.example/shell/", http: { getJson: vi.fn(async (path: string) => path.includes("trigger-identity") ? { ...actor, canManage } : { items: [] }) } } as unknown as StudioEndpointContext;
+    const { container } = mount(<TriggersRoute api={apiStub(context)} view="list" navigate={vi.fn()} />);
+    await vi.waitFor(() => expect(container.textContent).toContain("No triggers yet"));
+    await vi.waitFor(() => expect(container.textContent!.includes("Create one to start several workflows")).toBe(canManage));
+  });
   it("returns preview field reasons to the preserved configuration editor", async () => {
     const cancel = vi.fn();
     const client = { preview: vi.fn(async () => { throw new StudioHttpError(400, "Correct the trigger configuration.", { amount: ["Amount must be positive."] }); }) } as unknown as TriggerClient;

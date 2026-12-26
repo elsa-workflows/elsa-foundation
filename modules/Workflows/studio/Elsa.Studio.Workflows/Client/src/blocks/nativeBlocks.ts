@@ -1,4 +1,5 @@
 import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, DesignMetadataRecord, VariableDefinition } from "../workflow-model/workflowTypes";
+import { normalizeOutcome } from "../workflow-model/outcomes";
 import { createActivityNode, getChildSlots, resolveScope, sequenceStructureKind, flowchartStructureKind, updateScopeOwner, type ScopeFrame } from "../workflow-model/workflowAdapter";
 import { compensationScopeStructureKind, compensationStepsSlotId } from "../compensation/compensationScope";
 import { transferNativeBlockResults } from "./nativeBlockResultTransfers";
@@ -74,7 +75,6 @@ export const nativeBlockTypeKeys = {
 const record = (value: unknown): value is RecordValue => value !== null && typeof value === "object" && !Array.isArray(value);
 const empty = (value: unknown) => value == null || (Array.isArray(value) ? value.length === 0 : record(value) && Object.keys(value).length === 0);
 const signature = (value: unknown) => JSON.stringify(value);
-const port = (endpoint: Endpoint) => endpoint.port?.trim() || "Done";
 
 class Refusal extends Error {
   constructor(readonly diagnostic: NativeBlockDiagnostic) { super(diagnostic.message); }
@@ -340,7 +340,7 @@ function readConnections(owner: ActivityNode): Connection[] {
 
 // Same fallback identity used by the native FlowchartGraph, not a new authored connection ID.
 function connectionKey(connection: Connection) {
-  return connection.id?.trim() || `${connection.source.nodeId}:${port(connection.source)}->${connection.target.nodeId}`;
+  return connection.id?.trim() || `${connection.source.nodeId}:${normalizeOutcome(connection.source.port)}->${connection.target.nodeId}`;
 }
 
 function metadata(value: unknown, path: string): RecordValue {
@@ -420,7 +420,7 @@ function linearRegion(owner: ActivityNode, selected: Set<string>, catalog: Activ
     assertPlainPolicy(nodes[node.nodeId], `scope.nodeMetadata.${node.nodeId}`);
   }
   for (const connection of [...internal, ...incoming, ...outgoing]) {
-    if ((selected.has(connection.source.nodeId) && port(connection.source) !== "Done") || port(connection.target) !== "Done")
+    if ((selected.has(connection.source.nodeId) && normalizeOutcome(connection.source.port) !== "Done") || normalizeOutcome(connection.target.port) !== "Done")
       refuse("conditional-route", `connections.${connectionKey(connection)}`, "Only unconditional Done routing is supported inside or out of the region.");
     assertPlainPolicy(connections[connectionKey(connection)], `scope.connectionMetadata.${connectionKey(connection)}`, true);
   }

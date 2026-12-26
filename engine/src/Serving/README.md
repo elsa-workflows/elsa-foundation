@@ -92,7 +92,7 @@ Each is refused with the node and input named, and the refusal says what to chan
 
 A Publish Event with a correlation id resumes only the Event waits that hold that correlation id, and gives it to every
 run it starts. For that, an Event start listens on a second key beside its event's own
-([spec 1259](../../../specs/1259-kernel-event-inputs/spec.md)). An event from outside a workflow (the event
+([spec 1259](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1259-kernel-event-inputs/spec.md)). An event from outside a workflow (the event
 ingress or the operator resume) carries no correlation id, so it reaches every Event wait of its name.
 
 ## Serving
@@ -103,7 +103,7 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
   one version its definition's slots serve when the step runs, in a published run and in a Test Run alike. The host's answer
   is read once per child start. The step faults with `dispatch.target-not-eligible` before a child is minted when no slot
   serves the definition (`not-published`), or when its slots serve different versions, the `default` slot among them or not
-  (`ambiguous`). [Spec 1255](../../../specs/1255-dispatch-computed-target/spec.md) FR-008 lists the reasons.
+  (`ambiguous`). [Spec 1255](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1255-dispatch-computed-target/spec.md) FR-008 lists the reasons.
   A Dispatch never reaches a stored artifact by its own id: the registry and `ResolveWorkflow` serve turns and jobs of
   instances that exist.
 - The old core refuses to publish a workflow whose Dispatch names a definition that is not published. An engine host

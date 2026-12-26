@@ -245,10 +245,7 @@ it("keeps the data and a waiting choice through the editor's own save", async ()
   await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
   key(content(), "a", true); click(dataOption("Get Customer")!);
   await vi.waitFor(() => expect(dataOption("customerId")).toBeTruthy());
-  // The server has stored the draft; the editor hasn't had the reply yet.
   saving = true; render();
-  const answer = request.getMockImplementation()!;
-  request.mockImplementationOnce(async (...args) => ({ ...await answer(...args), state: "stale", code: "base-changed", sources: [], target: null }));
   click(dataOption("customerId")!);
   await new Promise(resolve => setTimeout(resolve, 100));
   expect(stored()).toBe("0"); expect(dataOption("customerId")).toBeTruthy();

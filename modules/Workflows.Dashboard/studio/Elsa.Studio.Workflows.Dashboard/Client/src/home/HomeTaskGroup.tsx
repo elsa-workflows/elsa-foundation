@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowRight, CircleAlert, LoaderCircle, Plus, Workflow } from "lucide-react";
-import { evaluateBackendRequirements, hasEffectivePermission, isHomeWidgetFeatureEnabled, useAuthSession, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { evaluateBackendRequirements, isHomeWidgetFeatureEnabled, useAuthSession, useMay, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { StudioButton, StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
 import { loadRecentWorkflows, navigateStudioPath, type HomeWorkflowSummary } from "./homeData";
 import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
@@ -20,12 +20,12 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
   const session = useAuthSession();
   const workflowsEnabled = isHomeWidgetFeatureEnabled({ requiresFeature: "workflows" }, api.runtime.enabledFeatures)
     && evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.workflow-design",contractVersion:"1"}]).state === "available";
-  const authenticated = session.status === "authenticated";
-  const canRead = !authenticated || hasEffectivePermission(session.permissions, designRead);
+  const may = useMay();
+  const canRead = may(designRead);
   const canCreate = useMayCreateWorkflows();
-  const canReadRuntime = (!authenticated || hasEffectivePermission(session.permissions, runtimeRead))
+  const canReadRuntime = may(runtimeRead)
     && evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.runtime",contractVersion:"1"}]).state === "available";
-  const accessLimited = authenticated && (!canRead || !canCreate);
+  const accessLimited = !canRead || !canCreate;
   const authorityKey = useMemo(() => JSON.stringify([
     api.backend.baseUrl,
     api.runtime.hostId,
@@ -140,7 +140,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
             <span className="home-task-card-copy"><strong>New workflow</strong><span>Requires workflow design access.</span></span>
           </div>
         )}
-        <button ref={continueButtonRef} className="home-task-card" type="button" onClick={startDiscovery} disabled={!canRead} aria-describedby={authenticated && !canRead ? "home-task-access" : undefined}>
+        <button ref={continueButtonRef} className="home-task-card" type="button" onClick={startDiscovery} disabled={!canRead} aria-describedby={!canRead ? "home-task-access" : undefined}>
           <span className="home-task-card-icon"><Workflow size={19} aria-hidden="true" /></span>
           <span className="home-task-card-copy"><strong>Continue editing</strong><span>Open the current draft for a workflow.</span></span>
           <ArrowRight size={16} aria-hidden="true" />

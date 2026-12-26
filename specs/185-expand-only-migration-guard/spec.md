@@ -28,7 +28,7 @@ Companion specs: [spec 180](../180-schema-upcaster-chain/spec.md) (B4) relies on
 column is nullable, so a predecessor's writes leave it unset ("Writing the predecessor format"), and owns the matching
 rule for JSON content (FR-022, FR-027). [Spec 181](../181-schema-finalization-gate/spec.md) (B5) assumes the build-time
 guard (Assumptions) and supplies the finalization record the apply-time refusal reads (FR-023 to FR-025). [Spec
-186](../186-post-finalization-backfill/spec.md) (B9) is where rows are upgraded after finalization, which is why a
+186](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/186-post-finalization-backfill/spec.md) (B9) is where rows are upgraded after finalization, which is why a
 migration here never rewrites data.
 
 ## Terms
