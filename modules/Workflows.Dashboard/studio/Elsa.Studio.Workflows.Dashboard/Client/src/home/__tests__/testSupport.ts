@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import type { AuthProviderManager, AuthSession, ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 
 export function stubApi(): ElsaStudioModuleApi {
   const makeRegistry = <T,>() => {
@@ -33,4 +33,19 @@ export async function waitUntil(predicate: () => boolean) {
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   throw new Error("Condition was not met before the test timeout.");
+}
+
+export function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProviderManager {
+  const session: AuthSession = { status: "authenticated", subject: "alice", tenantId: "tenant-a", roles: [], permissions: [], ...overrides };
+  return {
+    getSession: () => session,
+    subscribe: () => () => undefined,
+    getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
+    initialize: async () => session,
+    login: async () => undefined,
+    handleCallback: async () => session,
+    logout: async () => undefined,
+    getAccessToken: async () => "token",
+    refresh: async () => session
+  };
 }

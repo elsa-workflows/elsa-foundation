@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tooling;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -214,18 +215,34 @@ public sealed class PersistenceCommandTests(TestServers servers)
     }
 
     [SkippableTheory]
-    [InlineData("apply")]
-    [InlineData("validate")]
-    public async Task SQL_Server_without_read_committed_snapshot_is_refused_with_the_command_that_turns_it_on(string command)
+    [InlineData("apply", "READ_COMMITTED_SNAPSHOT")]
+    [InlineData("validate", "ALLOW_SNAPSHOT_ISOLATION")]
+    public async Task SQL_Server_without_a_setting_is_refused_with_the_command_that_turns_it_on(string command, string setting)
     {
         var database = await servers.CreateAsync("SqlServer");
-        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF");
+        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET {setting} OFF");
 
         var (exitCode, response) = await RunAsync(command, database);
 
         Assert.NotEqual(EfToolingExitCode.Success, exitCode);
-        Assert.Contains($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT ON;", response.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains($"ALTER DATABASE [{database.Name}] SET {setting} ON;", response.GetRawText(), StringComparison.Ordinal);
         Assert.Empty(await database.DescribeAsync());
+    }
+
+    /// <summary>EF would create the database without one of the settings, and the next command would refuse it.</summary>
+    [SkippableFact]
+    public async Task SQL_Server_without_the_database_is_refused_with_the_commands_that_create_it()
+    {
+        var database = await servers.CreateAsync("SqlServer");
+        var server = database with { ConnectionString = new SqlConnectionStringBuilder(database.ConnectionString) { InitialCatalog = "master" }.ConnectionString };
+        await server.ExecuteAsync($"DROP DATABASE [{database.Name}]");
+
+        var (_, refused) = await RunAsync("apply", database);
+
+        var message = refused.GetProperty("error").GetProperty("message").GetString()!;
+        await server.ExecuteAsync(message[message.IndexOf("CREATE DATABASE", StringComparison.Ordinal)..]);
+        var (exitCode, _) = await RunAsync("apply", database);
+        Assert.Equal(EfToolingExitCode.Success, exitCode);
     }
 
     /// <summary>PostgreSQL creates tables in the first schema of the search path, and finds existing ones in any of them.</summary>

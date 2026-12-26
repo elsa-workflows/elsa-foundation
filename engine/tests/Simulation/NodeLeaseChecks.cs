@@ -119,7 +119,7 @@ internal static class NodeLeaseChecks
         for (var i = 0; i < 3; i++) { await p.WokenAsync(null); await p.RunAsync(); }
         var silent = !p.Owns && wire.CommitCalls == commits;
         arrives.SetResult();        // the store is in memory, so the commit runs here
-        check(taken.Taken.Count == 1 && watchdog.LeftBehind == 1 && silent && store.Instances["0/x"] == row,
+        check(taken.Taken.Count == 1 && watchdog.LeftBehind == 1 && silent && wire.Held is { Landed: false } && store.Instances["0/x"] == row,
             $"a commit that was left behind changes nothing when it arrives after a takeover, and its owner commits nothing until it owns again: q took {taken.Taken.Count}, silent {silent}, unchanged {store.Instances["0/x"] == row}");
     }
 

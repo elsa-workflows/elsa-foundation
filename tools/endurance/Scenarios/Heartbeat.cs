@@ -18,10 +18,10 @@ internal sealed class Heartbeat : Scenario
     public override string Name => "heartbeat";
     public override bool StartsItself => true;
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects)
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken)
     {
         _publishedAt = _heardAt = DateTimeOffset.UtcNow;
-        await elsa.PublishAsync(Name, new Workflow(effects, Name));
+        await elsa.PublishAsync(Name, new Workflow(effects, Name), cancellationToken);
     }
 
     public override Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -38,7 +38,7 @@ internal sealed class Heartbeat : Scenario
     {
         _count++;
         if (order.OpenedAt > _latestChecked) _latestChecked = order.OpenedAt;
-        var due = (int)((_latestChecked - _publishedAt) / Interval) + 1;
+        var due = (int)((_latestChecked - _publishedAt) / Interval);
         if (_count > due) yield return $"The timer started {_count} runs, but was due only {due} times.";
     }
 

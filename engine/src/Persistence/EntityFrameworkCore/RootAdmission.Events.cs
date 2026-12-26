@@ -54,6 +54,7 @@ internal sealed partial class RootAdmission
     /// <summary>
     /// Runs <paramref name="publish"/> while no other transaction publishes for <paramref name="keys"/> or starts to wait for them.
     /// </summary>
+    [CrossesPartitions(CrossPartitionWork.EventPublication)]
     private Task<T> PublishAsync<T>(string[] keys, RootAdmissionPressure.Attempt? attempt, Func<StoreTransaction, long, CancellationToken, Task<T>> publish,
         CancellationToken token) => _store.RunAsync(async (store, ct) =>
         {
@@ -63,6 +64,7 @@ internal sealed partial class RootAdmission
         }, token, readOnly: attempt?.IsBusy == true);
 
     /// <summary>Does one step of the work that published events need in the background. False when there was nothing to do.</summary>
+    [CrossesPartitions(CrossPartitionWork.EventPublication)]
     internal async Task<bool> MaintainPublicEventsAsync(RootPublicEventMaintenance.Work work, CancellationToken token)
     {
         if (work == RootPublicEventMaintenance.Work.Cleanup)

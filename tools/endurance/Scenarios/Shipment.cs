@@ -14,10 +14,10 @@ internal sealed class Shipment : Scenario
     public override string Name => "shipment";
     public override TimeSpan PlannedWait => TimeSpan.FromSeconds(2);
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects)
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken)
     {
-        var child = await elsa.PublishAsync("parcel", new ParcelWorkflow(effects, PlannedWait));
-        _workflow = await elsa.PublishAsync(Name, new Workflow(effects, child.DefinitionId));
+        var child = await elsa.PublishAsync("parcel", new ParcelWorkflow(effects, PlannedWait), cancellationToken);
+        _workflow = await elsa.PublishAsync(Name, new Workflow(effects, child.DefinitionId), cancellationToken);
     }
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken) =>

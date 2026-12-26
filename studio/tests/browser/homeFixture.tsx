@@ -141,7 +141,7 @@ function createHomeApi(): ElsaStudioModuleApi {
   api.dashboardWidgets.add(widget({
     id: "home.quick-actions",
     title: "Quick actions",
-    description: "Create a workflow or open the designer.",
+    description: "Shortcuts for your workflows.",
     core: true,
     requiresFeature: "workflows",
     component: () => (

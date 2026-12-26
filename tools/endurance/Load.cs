@@ -2,6 +2,7 @@ using Elsa.Endurance.Checks;
 using Elsa.Endurance.Cluster;
 using Elsa.Endurance.Orders;
 using Elsa.Endurance.Scenarios;
+using Npgsql;
 
 namespace Elsa.Endurance;
 
@@ -26,6 +27,7 @@ internal sealed class Load(IReadOnlyCollection<Scenario> scenarios, OrderBook or
     {
         try { await order.Scenario.DriveAsync(order, elsa, abandon); }
         catch (OperationCanceledException) when (abandon.IsCancellationRequested) { }
+        catch (PostgresException wrongQuery) { findings.Add(Findings.TestFailed, order.Id, wrongQuery.ToString()); }
         catch (Exception failed) { findings.Add("unexpected answer", order.Id, failed.ToString()); }
     }
 

@@ -2,13 +2,13 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
-import { homeWidgetIds } from "@elsa-workflows/studio-sdk";
+import { AnonymousAuthProvider, AuthProvider, homeWidgetIds } from "@elsa-workflows/studio-sdk";
 import { GetStartedWidget, homeDocsLinks } from "../GetStartedWidget";
 import { QuickActionsWidget, RecentRunsWidget, RecentWorkflowsWidget, TasksWidget } from "../HomeListWidget";
 import { runStatusTone } from "../homeData";
 import { registerWorkflowHome } from "../registerWorkflowHome";
 import { register } from "../../module";
-import { stubApi } from "./testSupport";
+import { authenticatedManager, stubApi } from "./testSupport";
 
 describe("Home default landing", () => {
   it("registers the workflow task group and the core workflow widgets with the module", () => {
@@ -93,15 +93,33 @@ describe("Home default landing", () => {
     expect(host.textContent).toContain("Open tasks");
     host.unmount();
   });
+
+  it.each([
+    [["*:read"], false],
+    [["workflows/design:*"], true]
+  ])("offers creating a workflow with %j only when that allows it: %s", (permissions, offered) => {
+    const host = mount(
+      <AuthProvider manager={authenticatedManager({ permissions })}>
+        <GetStartedWidget snapshot={{ definitionExists: false, runExists: false, runDetailOpened: false }} settings={undefined} size="full" />
+        <QuickActionsWidget />
+        <RecentWorkflowsWidget snapshot={[]} settings={undefined} size="medium" />
+      </AuthProvider>
+    );
+    expect(host.linkTexts.filter(text => text.startsWith("Create a workflow"))).toHaveLength(offered ? 3 : 0);
+    expect(host.textContent?.includes("Creating a workflow requires workflow design access.")).toBe(!offered);
+    expect(host.textContent).toContain("Open the designer");
+    host.unmount();
+  });
 });
 
 function mount(node: React.ReactElement) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  flushSync(() => root.render(node));
+  flushSync(() => root.render(<AnonymousAuthProvider>{node}</AnonymousAuthProvider>));
   return {
     textContent: container.textContent,
+    linkTexts: [...container.querySelectorAll("a")].map(link => link.textContent ?? ""),
     querySelector: (selector: string) => container.querySelector(selector),
     unmount() {
       flushSync(() => root.unmount());
