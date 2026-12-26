@@ -1,4 +1,5 @@
 import type { ActivityCatalogItem, ActivityNode, DesignMetadataRecord, WorkflowDraft } from "../workflow-model/workflowTypes";
+import { normalizeOutcome } from "../workflow-model/outcomes";
 import { createActivityNode, findActivityNode, flowchartStructureKind, getChildSlots, replaceSlotActivities, updateActivity, type ChildSlot } from "../workflow-model/workflowAdapter";
 import { collectOwnedNodeIds } from "../bpmn/bpmnAdapter";
 import { updateActivityPresentation } from "../activities/activityPresentation";
@@ -398,7 +399,7 @@ function withoutConnections(owner: ActivityNode, removed: Set<string>): Activity
 function connectionMatches(connection: FlowConnection, source: string, target: string, port: string) {
   const from = isPlainRecord(connection.source) ? connection.source : null;
   const to = isPlainRecord(connection.target) ? connection.target : null;
-  return !!from && from.nodeId === source && to?.nodeId === target && (typeof from.port === "string" && from.port ? from.port : "Done") === port;
+  return !!from && from.nodeId === source && to?.nodeId === target && normalizeOutcome(from.port) === normalizeOutcome(port);
 }
 
 function upsertLayout(layout: DesignMetadataRecord[], nodeId: string, point: FrozenPoint) {
