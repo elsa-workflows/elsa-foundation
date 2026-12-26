@@ -8,11 +8,11 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerMultiRootChecks
 {
-    internal static async Task<int> RunAsync(string[] references, bool inBatch)
+    internal static async Task<int> RunAsync(string[] references)
     {
         var birth = references.Length == 0;
         var open = Database();
-        var store = new EfStore(open, fenceInBatch: inBatch);
+        var store = new EfStore(open);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;

@@ -18,7 +18,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch: true, token, protectsStarts: true,
+                Path.Combine(directory.FullName, "store.db"), token, protectsStarts: true,
                 deduplicationWindow: TimeSpan.FromSeconds(5),
                 authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
             await using var first = owner;

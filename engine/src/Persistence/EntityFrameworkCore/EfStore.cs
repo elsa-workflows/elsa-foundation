@@ -61,18 +61,16 @@ public class EngineDb : DbContext
 /// The store of a host. A commit is the store's own SQL (EfStore.Owned.cs): the fence first, then every row with its count checked.
 /// </summary>
 /// <param name="create">Opens the store.</param>
-/// <param name="fenceInBatch">Whether a commit sends its rows together with the fence, or waits until the fence holds.</param>
-public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = true) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups
+public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => null;
 
     public bool PhysicalRetirementAvailable => true;
-    public bool FenceInBatch => fenceInBatch;
 
     /// <summary>MUTATION, for the stress test only: the fence statement loses its epoch and position conditions.</summary>
     public bool Unfenced { get; init; }
 
-    /// <summary>MUTATION: a definite error is reported as definite even when the fence in the batch did not match.</summary>
+    /// <summary>MUTATION: a definite error is reported as definite even when the fence did not match.</summary>
     public bool DefiniteBeatsFence { get; init; }
 
     /// <summary>How often the store turned a key violation into "the fence matched nothing". For the stress test's report.</summary>
@@ -93,7 +91,7 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
     public async ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var pinned = await Database.BeginHoldingFormatAsync(db, readOnly: true, cancellationToken);
         return await db.Partitions.CountAsync(cancellationToken);
     }
 
@@ -103,10 +101,10 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
     public async ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
         var now = await Database.BeatAsync(db, node, lease: null, cancellationToken);
         var membership = await MembershipAsync(db, now, window, cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return membership;
     }
 
@@ -122,9 +120,9 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
     public async ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
         await db.Database.ExecuteSqlRawAsync(Database.Sql("""UPDATE "elsa_engine_partition" SET "Owner" = NULL WHERE "Id" = {0} AND "Epoch" = {1}"""), [partition, epoch], cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
@@ -139,11 +137,11 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
     private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken,
         PinnedCommit? pinned = null)
     {
-        if (Database.IsServer && (batch.Seen.Concat(batch.Trial)
+        if (batch.Seen.Concat(batch.Trial)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
             .Any(key => key.Match is null && (key.Scope is InboxKey.FoundationOccurrenceScope or RootSelfScope or RootTimedJobScope)) ||
             batch.Turns.Any(turn => turn.Sent.Any(message => message.InboxKey is { Match: null } key &&
-                (key.Scope == InboxKey.FoundationOccurrenceScope || root is null && (key.Scope is RootSelfScope or RootTimedJobScope))))))
+                (key.Scope == InboxKey.FoundationOccurrenceScope || root is null && (key.Scope is RootSelfScope or RootTimedJobScope)))))
             throw new StoreException(Failure.Definite, "Qualified inputs require their root checkpoint writer.");
         if (batch.Turns.Any(turn => turn.FoundationRootPublications is not null))
             throw new StoreException(Failure.Definite, "Generated-root event publication requires its qualified writer.");
@@ -179,14 +177,14 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
         catch (Exception e)
         {
             var failure = Classify(e);
-            // With the fence in the batch the rows are sent before the fence is checked, so an
+            // The rows are sent together with the fence, before it is checked, so an
             // owner that is behind collides with its successor's rows first and is told "duplicate key" (PK_elsa_engine_journal, or a
             // derived message id). A fence that did not match wins over every other error of the batch: a failure that
             // says the batch did not happen (definite, or a deadlock victim) is reported as such only while the fence
             // still holds, and is "not landed" otherwise. Epoch and position never return to old values, so a fence
             // that holds now held when the batch ran. An unknown outcome stays unknown: the batch may have landed and
             // moved the position itself.
-            if (FenceInBatch && !DefiniteBeatsFence && failure.Failure is Failure.Definite or Failure.Transient &&
+            if (!DefiniteBeatsFence && failure.Failure is Failure.Definite or Failure.Transient &&
                 !await HoldsAfterFailureAsync(batch, cancellationToken))
             {
                 Interlocked.Increment(ref _keyViolationsAsFence);
@@ -270,7 +268,7 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
     private async Task<bool> HoldsAsync(CommitBatch batch, CancellationToken cancellationToken)
     {
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var pinned = await Database.BeginHoldingFormatAsync(db, readOnly: true, cancellationToken);
         var fenced = batch.Fenced;
         var ids = fenced.Select(f => f.Partition).ToList();
         var rows = await db.Partitions.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new PartitionFence(p.Id, p.Epoch, p.Position)).ToListAsync(cancellationToken);
@@ -333,9 +331,9 @@ public sealed partial class EfStore(Func<EngineDb> create, bool fenceInBatch = t
 
         async Task<int> DeleteAsync(params string[] statements)
         {
-            await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+            await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
             var rows = await db.Database.ExecuteSqlRawAsync(Database.Sql(string.Join(";\n", statements)), cancellationToken);
-            if (pinned is not null) await pinned.CommitAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return rows;
         }
 

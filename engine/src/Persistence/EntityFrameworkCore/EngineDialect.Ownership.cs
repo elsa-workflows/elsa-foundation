@@ -5,9 +5,6 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// <summary>What each database writes in its own way to keep who owns which partition, and what its errors mean.</summary>
 internal abstract partial class EngineDialect
 {
-    /// <summary>Whether several hosts can use the database at the same time.</summary>
-    internal virtual bool IsServer => true;
-
     /// <summary>The statements of a commit.</summary>
     internal abstract CommitDialect Commit { get; }
 

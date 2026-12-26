@@ -26,7 +26,7 @@ internal static partial class EngineAuthoredEventChecks
     private static readonly string[] Sb7Names = Enumerable.Range(0, Sb7WaitsPerActor)
         .Select(index => "wait-" + index.ToString("D4", CultureInfo.InvariantCulture)).ToArray();
 
-    internal static async Task<int> RunSb7BroadcastAsync(string provider, bool inBatch, bool authored)
+    internal static async Task<int> RunSb7BroadcastAsync(string provider, bool authored)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         var token = deadline.Token;
@@ -38,7 +38,7 @@ internal static partial class EngineAuthoredEventChecks
             var qualified = scope.Tenant + "_" + Sb7Key;
             var model = new Sb7Actor(authored);
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token);
+                Path.Combine(directory.FullName, "store.db"), token);
             await using var initialOwner = owner;
 
             var subscribers = new List<Contract.ActorRef>(Sb7Actors);
@@ -124,7 +124,7 @@ internal static partial class EngineAuthoredEventChecks
                     "the post-match replay returns Matched with the original outside incarnation");
             }
 
-            Console.WriteLine($"SB-7 {provider} {(inBatch ? "in-batch" : "checked")} {(authored ? "authored" : "outside")}: " +
+            Console.WriteLine($"SB-7 {provider} {(authored ? "authored" : "outside")}: " +
                 $"{Sb7Waits:N0} exact deliveries, {Sb7FullPages + 1} matching pages ({Sb7FullPages}×{Sb7Page} + {Sb7FinalPage})" +
                 $"{(authored ? ", after one insert-only step" : "")}. Publication and consumption took {(clock.Elapsed - broadcastStart).TotalSeconds:F2}s.");
             return 0;

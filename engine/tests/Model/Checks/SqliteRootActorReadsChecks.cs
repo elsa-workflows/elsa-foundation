@@ -13,7 +13,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string ActorReadsKind = "sqlite-root-actor-reads";
 
-    internal static async Task<int> RunActorReadsAsync(bool fenceInBatch)
+    internal static async Task<int> RunActorReadsAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -28,20 +28,20 @@ internal static partial class SqliteHostLifetimeChecks
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
                 (_, _, kind) => kind == Contract.Kinds.Delete, cancellationToken: token);
-            var reader = new EfStore(() => OpenDb(file), fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file));
             var first = await AdmitAsync(tenant, "first", "nul");
             var escaped = await AdmitAsync(tenant, "escaped", "escaped");
             var parked = await AdmitAsync(tenant, "parked", "park");
             var hidden = await AdmitAsync(other, "hidden", "nul");
             await reader.PrepareOwnerAsync(token);
             reader.BindWorkerNode();
-            var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, fenceInBatch, token);
+            var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, token);
             Require((await reader.LoadAsync([pending, pending], token)).Count == 0,
                 "the batched SQLite load recognizes an admitted birth before its first checkpoint");
             Require((await reader.LoadAsync([pending, InstanceRef.In(0, "unadmitted").Id], token)).Count == 0,
                 "the batched SQLite load reads an actor without a birth as absent");
             await using var host = SqliteNode.Over(file, ActorReadsKind, new ActorReadsProbe(),
-                reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+                reason => throw new InvalidOperationException(reason), Loops);
             await host.StartAsync(token);
             foreach (var root in new[] { first, escaped, parked })
                 await WaitForRootAsync(reader, tenant.Tenant, root, 1, token);
@@ -154,8 +154,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task<string> CheckCreatorRollbackAsync(string file, string tenant, Contract.ActorRef actor,
-        bool fenceInBatch, CancellationToken token)
+    private static async Task<string> CheckCreatorRollbackAsync(string file, string tenant, Contract.ActorRef actor, CancellationToken token)
     {
         await using var db = OpenDb(file);
         var admitted = await db.Messages.FromSqlInterpolated($"""
@@ -166,7 +165,7 @@ internal static partial class SqliteHostLifetimeChecks
         var creator = CreatorRows.Decode(admitted);
         var start = creator.Start!;
         var drift = new CreatorRouteDrift(admitted.Target);
-        var store = new EfStore(() => OpenDb(file, drift), fenceInBatch);
+        var store = new EfStore(() => OpenDb(file, drift));
         await store.PrepareOwnerAsync(token);
         store.BindWorkerNode();
 
@@ -198,17 +197,18 @@ internal static partial class SqliteHostLifetimeChecks
     /// Changes the start's reply address after the turn is prepared, inside the commit's transaction. The fingerprint doesn't
     /// include that address, so only the comparison of the whole message can refuse the turn.
     /// </summary>
-    private sealed class CreatorRouteDrift(string actor) : DbTransactionInterceptor
+    private sealed class CreatorRouteDrift(string actor) : DbCommandInterceptor
     {
         internal bool Armed { private get; set; }
         internal bool Altered { get; private set; }
 
-        public override async ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData,
-            DbTransaction result, CancellationToken cancellationToken = default)
+        // The commit prepares with reads in its own transaction, so its first command that updates is the commit itself.
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!Armed) return result;
-            using var change = ((SqliteConnection)connection).CreateCommand();
-            change.Transaction = (SqliteTransaction)result;
+            if (!Armed || Altered || !command.CommandText.Contains("UPDATE", StringComparison.Ordinal)) return result;
+            using var change = ((SqliteConnection)command.Connection!).CreateCommand();
+            change.Transaction = (SqliteTransaction)command.Transaction!;
             change.CommandText = """UPDATE "elsa_engine_message" SET "ReplyTo" = $route WHERE "Target" = $actor AND "InboxScope" = 0""";
             change.Parameters.AddWithValue("$actor", actor);
             change.Parameters.AddWithValue("$route", ReplyTo.Of("creator-bind-probe", "another-registration", long.MaxValue));

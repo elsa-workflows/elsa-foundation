@@ -34,7 +34,6 @@ public sealed partial class EfStore
         internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; init; }
         internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; init; }
         internal object? InlineIssuer { get; init; }
-        internal bool SettlesEndedMailbox { get; init; }
         internal Func<Contract.ActorHeader, bool>? AuthoredWithholds { get; init; }
     }
 
@@ -67,7 +66,6 @@ public sealed partial class EfStore
         public Func<string, string>? ChildMessageHandle => childMessageHandle;
         public string? ChildReference(string tenant, CreationAddress address) => childReference?.Invoke(tenant, address);
 
-        public bool SettlesEndedMailbox => owner.SettlesEndedMailbox;
         public Func<StartSpec, object, bool>? ValidateInlineMaterial => owner.ValidateInlineMaterial;
         public bool AllowsWriteFreeInlineCompletion(string tenant) =>
             owner.AllowsWriteFreeInlineCompletion?.Invoke(tenant) != false;
@@ -94,8 +92,6 @@ public sealed partial class EfStore
 
     internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
     {
-        // On SQLite ended workflows settle their messages without a model, also those that withhold by their header alone.
-        var settlesEndedMailbox = !Database.IsServer || withholds is not null;
         lock (_workerBinding)
         {
             if (_owner is not null)
@@ -104,7 +100,7 @@ public sealed partial class EfStore
                 throw new StoreFormatException("An owner reads the store's issuer key before it binds.");
             var owner = new OwnerBinding
             {
-                AuthoredWithholds = withholds, SettlesEndedMailbox = settlesEndedMailbox, InlineIssuer = _inlineStarts,
+                AuthoredWithholds = withholds, InlineIssuer = _inlineStarts,
                 ValidateInlineMaterial = _inlineStarts?.Validate,
                 AllowsWriteFreeInlineCompletion = _inlineStarts is null ? null : _inlineStarts.AllowsWriteFreeCompletion
             };
@@ -258,36 +254,22 @@ public sealed partial class EfStore
     /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
     private sealed class RootShapeRefusal() : NotSupportedException("The root owner cannot persist this batch without dropping effects.");
 
-    private sealed record MarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
+    private sealed record MarkPreparation(CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
-        internal async Task<(RootCheckpoints Checkpoints, bool FenceChecked, long? FenceTime)> PrepareAsync(EngineDb db, CancellationToken token)
+        internal async Task<RootCheckpoints> PrepareAsync(EngineDb db, CancellationToken token)
         {
             if (db.Database.CurrentTransaction is null)
                 throw new StoreFormatException("The mark plan requires the pinned owned transaction.");
             var inputs = Batch.Seen.Concat(Batch.Trial).Select(InputBinding).ToLookup(input => input.Creator, input => input.Name);
-            var fences = Batch.Fenced;
-            var checkFence = db.Database.IsNpgsql() && !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
-                Batch.DueBacklog is null;
             var (creators, references) = (inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray());
-            var (matches, fenceTime) = db.Database.IsNpgsql()
-                ? await PostgresFormatHold.ReadMarkBindingsAsync(db, creators, references, checkFence ? fences : null, token)
-                : (await FindAsync(), null);
+            var matches = await EngineDialect.For(db).HoldFormatAndFindAsync(db, creators, references, token);
             foreach (var root in matches) RequireHome(root);
             var roots = new WorkerRoots(matches);
-            var checkpoints = new RootCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition)));
-            return (checkpoints, checkFence, fenceTime);
-
-            async Task<IReadOnlyList<WorkerRoot>> FindAsync()
-            {
-                var dialect = EngineDialect.For(db);
-                await dialect.HoldFormatAsync(db, token);
-                await using var engine = dialect.Open(db);
-                return await OwnedWorkflows.FindAsync(engine, creators, references, token);
-            }
+            return new RootCheckpoints(PrepareWorkerMarks(roots, Batch, Batch.Fenced.ToDictionary(fence => fence.Partition)));
         }
 
         internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("The PostgreSQL marks were not prepared.");
+            throw new InvalidOperationException("The marks were not prepared.");
     }
 
     private async ValueTask<Committed> CommitWorkerRootAsync(CommitBatch batch, long sentAt, CancellationToken cancellationToken)
@@ -301,9 +283,9 @@ public sealed partial class EfStore
         if (batch.Seen.Concat(batch.Trial).Any(key =>
             key.Scope == -1 && DeadlineActor(key) is null && RootSelfIssuer is null)) throw RootShape();
         StoreBatchRules.RequireDistinct(fences);
-        if (Database.IsServer && batch.Turns.Count == 0 &&
+        if (batch.Turns.Count == 0 &&
             batch.Seen.Count + batch.Trial.Count > 0)
-            return await CommitAsync(batch with { Seen = [], Trial = [] }, new MarkPreparation(this, batch), sentAt, cancellationToken);
+            return await CommitAsync(batch with { Seen = [], Trial = [] }, new MarkPreparation(batch), sentAt, cancellationToken);
 
         // The queue spends each tenant's rate permit. Promotion reserves one node slot for the entire write batch.
         using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is InlineRootCreatorWitness)
@@ -335,8 +317,7 @@ public sealed partial class EfStore
                 if (PreparesInCommit(batch))
                 {
                     scope = create();
-                    opened = await Database.BeginAsync(scope, readOnly: false, cancellationToken);
-                    await Database.HoldFormatAsync(scope, cancellationToken);
+                    opened = await Database.BeginHoldingFormatAsync(scope, readOnly: false, cancellationToken);
                     pinned = new(opened.GetDbTransaction(), ReleaseAsync);
                 }
                 prepared = await PrepareWorkerBatchAsync(batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
@@ -355,7 +336,7 @@ public sealed partial class EfStore
             catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
                 Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
             {
-                // Preparation reads inputs before either transactional fence mode has run. The fence is read on another
+                // Preparation reads inputs before the commit tests the fence. The fence is read on another
                 // connection, so this one is given back first.
                 await ReleaseAsync();
                 if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
@@ -388,7 +369,7 @@ public sealed partial class EfStore
     // Whether the batch's preparation is reads of births, prior checkpoints and inbox rows and nothing else: every turn is
     // an ordinary first turn or continuation, or a start of a shared commit, which reads nothing.
     private bool PreparesByReading(CommitBatch batch) =>
-        Database.IsServer && RootsFromCreatorWitnesses(batch) is null &&
+        RootsFromCreatorWitnesses(batch) is null &&
         batch.Turns.Any(turn => !SharesCommit(turn)) &&
         batch.Turns.All(turn => SharesCommit(turn) || IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
 
@@ -410,7 +391,7 @@ public sealed partial class EfStore
         // that ends with the preparation. The commit checks and locks what it writes either way.
         var sharePreparation = commitScope is null && observed is null && PreparesByReading(batch);
         await using var reading = sharePreparation ? create() : null;
-        await using var pinned = reading is not null ? await BeginPinnedRootOperationAsync(reading, cancellationToken) : null;
+        await using var pinned = reading is not null ? await Database.BeginHoldingFormatAsync(reading, readOnly: true, cancellationToken) : null;
         var db = commitScope ?? reading;
         var shares = commitScope is not null || pinned is not null;
         var roots = observed ?? await ResolveWorkerRootsAsync(batch.Turns.Where(t => t.RootCreator is not InlineRootCreatorWitness)
@@ -588,9 +569,6 @@ public sealed partial class EfStore
         if (turn.FoundationTerminalOutput is not null &&
             (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
             throw RootShape();
-        if (!Database.IsServer && (turn.FoundationRootOperator is { Kind: not (Kinds.Terminate or Kinds.Delete) } sqliteOperator &&
-            (sqliteOperator.Kind != Kinds.Recover)))
-            throw new NotSupportedException("This SQLite root writer supports ordinary checkpoints, timed jobs, Park opening and selected Terminate and Delete.");
         if (turn is { Row.Status: InstanceStatus.Running, FoundationRootOperator: { Kind: Kinds.Terminate or Kinds.Delete,
                 Operator: { RootParkMark: not null, RootParkClear: false } } stale })
             return await PrepareRecoveredParkRefusalAsync(root, turn, stale, cancellationToken);
@@ -756,7 +734,7 @@ public sealed partial class EfStore
         }
         await using var owned = pinnedScope is null ? create() : null;
         var db = pinnedScope ?? owned!;
-        await using var pinned = owned is null ? null : await BeginPinnedRootOperationAsync(owned, cancellationToken);
+        await using var pinned = owned is null ? null : await Database.BeginHoldingFormatAsync(owned, readOnly: true, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
         var records = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);

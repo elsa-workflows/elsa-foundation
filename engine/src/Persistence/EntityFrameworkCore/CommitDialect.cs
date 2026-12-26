@@ -35,7 +35,6 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
     public readonly System.Text.StringBuilder Text = new();
     public readonly List<(string Name, object? Value, RelationalTypeMapping Mapping)> Parameters = [];
     public readonly List<(Expect Kind, int Count)> Results = [];
-    public bool HasFence;
     private readonly Dictionary<string, string> _shared = new(StringComparer.Ordinal);
 
     private static readonly System.Text.RegularExpressions.Regex Placeholders = new("@\\u001f([0-9]+)\\u001f",

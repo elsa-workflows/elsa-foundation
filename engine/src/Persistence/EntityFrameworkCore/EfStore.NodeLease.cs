@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using StoredNode = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -8,17 +9,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 public sealed partial class EfStore
 {
-    /// <summary>
-    /// MUTATION, for NL-9: the take reads the owners' node records as a subquery of its update, after it has locked
-    /// partition rows. On MySQL that is a locking read.
-    /// </summary>
-    public bool NodeReadInUpdate { get; init; }
-
-    /// <summary>MUTATION, for NL-9: the take's transaction runs at REPEATABLE READ, so its read of a node record holds until it ends.</summary>
-    public bool RepeatableReadTake { get; init; }
-
-    /// <summary>MUTATION: the PostgreSQL take locks every other owner's node record with FOR SHARE.</summary>
-    public bool LockNodeRead { get; init; }
+    /// <summary>MUTATION, for NL-9: the take holds the other owners' node records that it reads until it ends.</summary>
+    public bool HoldsNodeRead { get; init; }
 
     private delegate Task<List<EngineDialect.TakenPartition>> Take(EngineDb db, MySqlSessionAbort? abort, CancellationToken token);
 
@@ -38,9 +30,7 @@ public sealed partial class EfStore
             var db = lifetime.Database;
             await using var cover = abort is null ? null : await abort.CoverAsync(db, token);
             db.Database.SetCommandTimeout(Math.Max(1, (int)lease.TotalSeconds));
-            await using var transaction = RepeatableReadTake && Database.IsServer
-                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token)      // MUTATION
-                : await Database.BeginAsync(db, readOnly: false, token);
+            await using var transaction = await Database.BeginAsync(db, readOnly: false, token);
             await using var limit = new LockWaitLimit(db, Database.ResetLockWait);       // ends before the transaction, on its open connection
             if (Database.LimitLockWait(lease) is { } statement) await db.Database.ExecuteSqlRawAsync(statement, token);
             var taken = await take(db, abort, token);
@@ -107,11 +97,12 @@ public sealed partial class EfStore
                 if (owners.Count > 0)
                 {
                     var slots = string.Join(", ", owners.Select((_, i) => $"{{{i}}}"));
-                    // Under the PostgreSQL mutation, lock even an expired owner's row before testing its lease.
-                    var ownerRows = $"""SELECT "Id", "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" IN ({slots})""";
-                    var sql = LockNodeRead && db.Database.IsNpgsql()
-                        ? $"""WITH locked AS MATERIALIZED ({ownerRows} FOR SHARE) SELECT "Id" AS "Value" FROM locked WHERE "LeaseUntil" >= {Database.Clock}"""
-                        : $"""SELECT "Id" AS "Value" FROM "elsa_engine_node" WHERE "Id" IN ({slots}) AND "LeaseUntil" >= {Database.Clock}""";
+                    if (HoldsNodeRead)
+                    {
+                        await using var engine = Database.Open(db);
+                        await Database.HoldShared<StoredNode>(engine, $"\"Id\" IN ({slots})", [.. owners]).LoadAsync(deadline.Token);
+                    }
+                    var sql = $"""SELECT "Id" AS "Value" FROM "elsa_engine_node" WHERE "Id" IN ({slots}) AND "LeaseUntil" >= {Database.Clock}""";
                     var live = await db.Database.SqlQueryRaw<string>(Database.Sql(sql), [.. owners]).ToListAsync(deadline.Token);
                     expired = [.. owners.Except(live, StringComparer.Ordinal)];
                 }
@@ -187,7 +178,7 @@ public sealed partial class EfStore
             }
         }
         await using var read = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(read, cancellationToken);
+        await using var pinned = await Database.BeginHoldingFormatAsync(read, readOnly: true, cancellationToken);
         var cluster = await MembershipAsync(read, now, window, cancellationToken);
         await RefreshAdmissionPressureAsync(read, (node, owned, now), cancellationToken);
         return new NodeBeat(owned, now, cluster);

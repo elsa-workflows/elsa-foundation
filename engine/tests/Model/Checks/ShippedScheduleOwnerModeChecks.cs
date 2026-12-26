@@ -127,8 +127,7 @@ internal static class ShippedScheduleOwnerModeChecks
                 }
             }
             var transport = ownerNode == node ? requests! : ServerHosting.CreateRequests(Open, ownerNode, primary.Type);
-            return await ServerHosting.StartAsync(Open, ownerNode, primary, Escalate, null, token, null, transport,
-                fenceInBatch: true, auxiliaryActor: wantsManaged ? schedule : null);
+            return await ServerHosting.StartAsync(Open, ownerNode, primary, Escalate, null, token, null, transport, auxiliaryActor: wantsManaged ? schedule : null);
         }
 
         ValueTask<Contract.ScheduleControlResult> SetAsync() => controls.ApplyScheduleControlAsync(bound, definition, key,

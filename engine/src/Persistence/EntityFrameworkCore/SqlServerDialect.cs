@@ -119,5 +119,14 @@ internal sealed class SqlServerDialect : EngineDialect
         DELETE TOP ({2}) FROM "elsa_engine_worker_assignment" WITH (ROWLOCK, READPAST) WHERE "Tenant" = {0} AND "ReceiptUntil" <= {1}
         """;
 
+    internal override string WorkerAssignmentIndexes => """
+        SELECT i.name AS "Name", i.is_unique AS "Unique", CONCAT(
+            (SELECT STRING_AGG(CONCAT(c.name, IIF(k.is_descending_key = 1, ' DESC', '')), ', ') WITHIN GROUP (ORDER BY k.key_ordinal)
+                FROM sys.index_columns k JOIN sys.columns c ON c.object_id = k.object_id AND c.column_id = k.column_id
+                WHERE k.object_id = i.object_id AND k.index_id = i.index_id AND k.is_included_column = 0),
+            ' WHERE ' + i.filter_definition) AS "Columns"
+        FROM sys.indexes i WHERE i.object_id = OBJECT_ID('elsa_engine_worker_assignment') AND i.is_disabled = 0 AND i.name IS NOT NULL
+        """;
+
     protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineSqlServerDbContext(_options.For(host));
 }

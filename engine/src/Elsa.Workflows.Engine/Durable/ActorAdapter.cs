@@ -117,7 +117,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     {
         if (roots is not null)
             return IsRootParked(row) ||
-                (!roots.SettlesEndedMailbox || row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running) && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
+                row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
         if (row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
         var checkpoint = store.FoundationTurnHeader(row);
         if (row.ParkRecovery is not null)

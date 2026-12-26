@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class SqliteHostLifetimeChecks
 {
-    internal static async Task<int> RunParkInspectionAsync(bool fenceInBatch)
+    internal static async Task<int> RunParkInspectionAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = budget.Token;
@@ -21,16 +21,12 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(directory.FullName, "park.db");
-            if (fenceInBatch)
-            {
-                await using var utf16 = OpenDb(file, publicEventHost: new(ParkKind));
-                await utf16.Database.OpenConnectionAsync(token);
-                await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'; CREATE TABLE kept (id); DROP TABLE kept", token);
-                await ProductStore.PrepareAsync(utf16, token);
-                Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
-                    .SingleAsync(token) == "UTF-16le", "the in-batch inspection fixture uses a UTF-16 SQLite file");
-            }
-            else await InstallAsync(file, ParkKind, token);
+            await using var utf16 = OpenDb(file, publicEventHost: new(ParkKind));
+            await utf16.Database.OpenConnectionAsync(token);
+            await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'; CREATE TABLE kept (id); DROP TABLE kept", token);
+            await ProductStore.PrepareAsync(utf16, token);
+            Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
+                .SingleAsync(token) == "UTF-16le", "the inspection fixture uses a UTF-16 SQLite file");
             var scope = EmbeddedTenant.Bind("sqlite-park-inspection");
             var other = ContractScopes.Bind("sqlite-park-inspection-other");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(file, ParkKind, cancellationToken: token);
@@ -42,7 +38,7 @@ internal static partial class SqliteHostLifetimeChecks
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var probe = new ParkOpeningActor();
-            var raw = new EfStore(() => OpenDb(file), fenceInBatch);
+            var raw = new EfStore(() => OpenDb(file));
             Contract.ActorView park;
             Contract.Page<Contract.DeliveryView> first;
             long earlierEpoch;
@@ -55,7 +51,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new SnapshotPause();
-                var observing = new EfStore(() => OpenDb(file, observation), fenceInBatch);
+                var observing = new EfStore(() => OpenDb(file, observation));
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = HostClock.Now + 60_000;
@@ -141,7 +137,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             SqliteEmbeddedHostedService Host(string node, ParkOpeningActor executor) => SqliteNode.Over(file,
-                node, executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+                node, executor, reason => throw new InvalidOperationException(reason), Loops);
         }
         finally { directory.Delete(recursive: true); }
     }

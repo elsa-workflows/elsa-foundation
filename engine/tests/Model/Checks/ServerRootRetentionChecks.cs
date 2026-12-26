@@ -18,13 +18,13 @@ internal static class ServerRootRetentionChecks
     private const string Done = "done";
     private const string Wait = "wait";
 
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var beforeLock = new BeforeLock();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(beforeLock).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())

@@ -16,12 +16,12 @@ internal static class ServerRootPlanSelectionChecks
     private const string Source = "selection-source";
     private const string Target = "selection-target";
 
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())

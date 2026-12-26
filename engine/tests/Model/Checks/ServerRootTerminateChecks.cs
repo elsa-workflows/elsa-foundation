@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerRootTerminateChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch, bool withoutModel = false)
+    internal static async Task<int> RunAsync(bool withoutModel = false)
     {
         const string operation = "terminate-copy";
         const string definition = "before-upgraded-turn";
@@ -28,7 +28,7 @@ internal static class ServerRootTerminateChecks
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using var contenders = new AdmissionSchedule(stop);

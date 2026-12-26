@@ -10,7 +10,7 @@ internal static class ServerDiscoveryChecks
 {
     private sealed record Sample(string Tenant, Contract.ActorRef Reference, InstanceRef Actor);
 
-    internal static async Task<int> RunAsync(int partition, bool birth, bool inBatch = true)
+    internal static async Task<int> RunAsync(int partition, bool birth)
     {
         var limit = TimeSpan.FromSeconds(60);
         using var timeout = new CancellationTokenSource(limit);
@@ -19,7 +19,7 @@ internal static class ServerDiscoveryChecks
         var meter = new Counting();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(meter).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (birth)
         {

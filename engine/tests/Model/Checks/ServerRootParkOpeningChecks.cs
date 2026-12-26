@@ -49,7 +49,7 @@ internal static class ServerRootParkOpeningChecks
         }
     }
 
-    internal static async Task<int> RunAsync(bool inBatch, bool recovery)
+    internal static async Task<int> RunAsync(bool recovery)
     {
         const string fault = "deliberate actor failure";
         const string original = "{\"before\":true}";
@@ -58,7 +58,7 @@ internal static class ServerRootParkOpeningChecks
         var recoveryQuote = new RecoveryQuoteObservation();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(recoveryQuote).Options;
         EngineDb Open() => ServerHosting.CreateContext(options, Probe.ActorType);
-        EfStore Store() => new(Open, fenceInBatch: inBatch) ;
+        EfStore Store() => new(Open) ;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         await using (var db = Open())

@@ -26,7 +26,7 @@ internal static class ServerShippedFormatChecks
     private const long RequestTimeout = 20_000;
     private static readonly string[] Outcomes = ["200", SendHttpRequest.TimeoutOutcome, SendHttpRequest.DoneOutcome, SendHttpRequest.FailedOutcome];
 
-    internal static async Task<int> RunAsync(bool inBatch = false)
+    internal static async Task<int> RunAsync()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var stop = deadline.Token;
@@ -36,7 +36,7 @@ internal static class ServerShippedFormatChecks
         await using (var db = Open())
             Require(await ServerDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty database");
         if (ServerDatabase.IsPostgreSql) await CheckStartupWithActiveReadersAsync(connection, stop);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
         await ProductStore.PrepareAsync(Open, stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
@@ -146,7 +146,7 @@ internal static class ServerShippedFormatChecks
         {
             await service.StopAsync(CancellationToken.None);
         }
-        await CheckQueuedCreatorRecoveryAsync(Open, store, inBatch, stop);
+        await CheckQueuedCreatorRecoveryAsync(Open, store, stop);
         await CheckLargeStartsAsync(Open, scope, foundation, stop);
         return 0;
 
@@ -269,7 +269,7 @@ internal static class ServerShippedFormatChecks
         }
     }
 
-    private static async Task CheckQueuedCreatorRecoveryAsync(Func<EngineDb> open, EfStore store, bool inBatch, CancellationToken token)
+    private static async Task CheckQueuedCreatorRecoveryAsync(Func<EngineDb> open, EfStore store, CancellationToken token)
     {
         var actor = new QueuedCreatorActor();
         var scope = EmbeddedTenant.Bind("shipped");
@@ -279,7 +279,7 @@ internal static class ServerShippedFormatChecks
             (bound, _, kind) => ReferenceEquals(bound, scope) && kind == Contract.Kinds.Recover, requests, cancellationToken: token);
         await using var owner = await ServerHosting.StartAsync(open, node, actor,
             reason => throw new InvalidOperationException(reason), new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) },
-            token, onFault: null, replies: requests, fenceInBatch: inBatch,
+            token, onFault: null, replies: requests,
             jobWorkers: CheckJobWorkers.For(scope.Tenant, actor));
 
         async Task<Contract.Admission> StartAsync(string id) =>
@@ -427,7 +427,7 @@ internal static class ServerShippedFormatChecks
         await using var migrating = open();
         await using (var migration = await migrating.Database.BeginTransactionAsync(token))
         {
-            await using (var held = await EfStore.BeginPinnedRootOperationAsync(working, token))
+            await using (var held = await EngineDialect.For(working).BeginHoldingFormatAsync(working, readOnly: true, token))
             {
                 Require(await working.Database.SqlQueryRaw<bool>(
                         """SELECT pg_catalog.txid_current_if_assigned() IS NULL AS "Value" """).SingleAsync(token),
@@ -435,7 +435,7 @@ internal static class ServerShippedFormatChecks
                 var locking = ServerDatabase.HoldFormatAsync(migrating, token);
                 await BlockedByAsync(locking, working);
                 Require(!locking.IsCompleted, "a migration waits for a pinned operation in flight");
-                await held!.CommitAsync(token);
+                await held.CommitAsync(token);
                 await locking;
             }
             await using var next = open();

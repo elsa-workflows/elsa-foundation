@@ -28,7 +28,7 @@ internal static partial class EngineAuthoredEventChecks
         internal readonly TaskCompletionSource ReleaseSecondWait = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    internal static async Task<int> RunPublicEventRepliesAsync(string provider, bool inBatch)
+    internal static async Task<int> RunPublicEventRepliesAsync(string provider)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = stop.Token;
@@ -39,7 +39,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, _, _) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token);
+                Path.Combine(directory.FullName, "store.db"), token);
             await using var owned = owner;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live", "arm")),
                 "arm", Contract.Kinds.Start, null, cancellationToken: token);
@@ -144,7 +144,7 @@ internal static partial class EngineAuthoredEventChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    internal static async Task<int> RunRemotePublicEventReplyAsync(bool inBatch, bool protectedObserver = false)
+    internal static async Task<int> RunRemotePublicEventReplyAsync(bool protectedObserver = false)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = stop.Token;
@@ -163,7 +163,7 @@ internal static partial class EngineAuthoredEventChecks
         var ingress = await ServerHosting.OpenFoundationAsync(Open, local.Type, localEdge, cancellationToken: token);
         await using var localOwner = await StartLocalOwnerAsync();
         await using var remoteOwner = await ServerHosting.StartAsync(Open, RemoteReplyNode, remote, Fatal, loops, token,
-            Console.Error.WriteLine, remoteEdge, fenceInBatch: inBatch);
+            Console.Error.WriteLine, remoteEdge);
         await UntilReplyAsync(async () => await db.Partitions.AsNoTracking().CountAsync(p => p.Owner == LocalReplyNode, token) == 1 &&
             await db.Partitions.AsNoTracking().CountAsync(p => p.Owner == RemoteReplyNode, token) == 1, token);
 
@@ -207,7 +207,7 @@ internal static partial class EngineAuthoredEventChecks
         {
             if (!protectedObserver)
                 return await ServerHosting.StartAsync(Open, LocalReplyNode, local, Fatal, loops, token,
-                    Console.Error.WriteLine, localEdge, fenceInBatch: inBatch);
+                    Console.Error.WriteLine, localEdge);
             var host = new ServerHostedService(Open, LocalReplyNode, local, Fatal, loops, requests: localEdge)
                 { ObserveReplies = edge => new EventReplyObserver(edge) };
             await host.StartAsync(token);

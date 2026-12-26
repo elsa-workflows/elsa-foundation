@@ -23,7 +23,7 @@ internal static class ServerHttpOwnerLoss
     private static readonly TimeSpan Lease = TimeSpan.FromSeconds(12);
     private sealed record LeaseImage(string Owner, long Epoch, long Position, long Until, long Now);
 
-    internal static async Task<int> RunAsync(string fence, string loss, bool heldEvent = false)
+    internal static async Task<int> RunAsync(string loss, bool heldEvent = false)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var stop = limit.Token;
@@ -31,7 +31,7 @@ internal static class ServerHttpOwnerLoss
         var open = OpenDatabase(options);
         await using var db = open();
         Require(await ServerDatabase.IsEmptyAsync(db, stop), "Use a fresh database for the owner-loss fixture.");
-        var store = CreateStore(open, fence);
+        var store = new EfStore(open);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
@@ -51,7 +51,7 @@ internal static class ServerHttpOwnerLoss
         var actor = await StartAsync("order");
 
         var (databaseTime, observedAt) = await ServerHttpPreview.SampleClockAsync(admission, false, stop);
-        await using var original = OwnerProcess.Start(fence, after ? "after" : "before", actor, heldEvent);
+        await using var original = OwnerProcess.Start(after ? "after" : "before", actor, heldEvent);
         var firstEpoch = await original.ReadEpochAsync(stop);
         await original.SendAsync("birth", stop);
         await original.ExpectAsync("checkpoint 1 1", stop);
@@ -104,7 +104,7 @@ internal static class ServerHttpOwnerLoss
                 (await PendingAsync()).SequenceEqual([pending]) && suffixAtLoss.Items.Count == 0,
                 "The original owner must still have the unchanged checkpoint and exact unconsumed input.");
 
-        await using var standby = OwnerProcess.Start(fence, "resume", actor, heldEvent);
+        await using var standby = OwnerProcess.Start("resume", actor, heldEvent);
         await standby.ExpectAsync("waiting", stop);
         var lease = await ReadLeaseAsync();
         Require(lease.Owner == OwnerNode(original.Id) && lease.Epoch == firstEpoch && lease.Until > lease.Now,
@@ -171,7 +171,7 @@ internal static class ServerHttpOwnerLoss
         await standby.ExpectExitAsync(stop);
         if (http is not null && timely) await CheckReceiverResetAsync(http.Serving);
         carrier.RequireHealthy();
-        Console.WriteLine($"ok HTTP {(heldEvent ? "event " : "")}owner loss {fence} {loss}: processes {original.Id}->{standby.Id}, epochs {firstEpoch}->{secondEpoch}, HTTP {(timely ? 202 : (int)timeoutStatus)}, one approval revision.");
+        Console.WriteLine($"ok HTTP {(heldEvent ? "event " : "")}owner loss {loss}: processes {original.Id}->{standby.Id}, epochs {firstEpoch}->{secondEpoch}, HTTP {(timely ? 202 : (int)timeoutStatus)}, one approval revision.");
         return 0;
 
         async Task<(HttpResponseMessage Response, long CompletedAt)> ObserveResponseAsync()
@@ -242,7 +242,7 @@ internal static class ServerHttpOwnerLoss
             Require(await store.ReadFirstRootAsync(Tenant, local.Id, stop) is { Revision: 1, Status: InstanceStatus.Running } &&
                 (await admission.ReadPendingDirectAsync(Tenant, local.Id, stop)).SequenceEqual([pending]),
                 "The local reset must leave the checkpoint and exact durable event unchanged.");
-            Console.WriteLine($"ok HTTP event receiver-local reset {fence}: HTTP 503, durable event remains pending.");
+            Console.WriteLine($"ok HTTP event receiver-local reset: HTTP 503, durable event remains pending.");
         }
 
         async Task<EfStore.RootImage> ImageAsync() => await store.ReadFirstRootAsync(Tenant, actor.Id, stop)
@@ -255,12 +255,12 @@ internal static class ServerHttpOwnerLoss
             """).SingleAsync(stop);
     }
 
-    internal static async Task<int> RunOwnerAsync(string fence, string pause, Contract.ActorRef actor, bool heldEvent = false)
+    internal static async Task<int> RunOwnerAsync(string pause, Contract.ActorRef actor, bool heldEvent = false)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = limit.Token;
         var open = OpenDatabase(DatabaseOptions());
-        var store = CreateStore(open, fence);
+        var store = new EfStore(open);
         var node = OwnerNode(Environment.ProcessId);
         await using var carrier = await LiveCarrier.OpenAsync(open, node, _ => { }, stop);
         var turns = 0;
@@ -372,9 +372,6 @@ internal static class ServerHttpOwnerLoss
             [Literal("Path", path), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", start, "Boolean")];
     }
 
-    private static EfStore CreateStore(Func<EngineDb> open, string fence) =>
-        new(open, fenceInBatch: fence == "in-batch");
-
     private static string OwnerNode(int pid) => $"http-owner-{pid}";
 
     private sealed class ProcessLink(ReplyRelay relay, Func<bool> committed, Action landed) : IReplyTransport
@@ -422,11 +419,11 @@ internal static class ServerHttpOwnerLoss
     {
         internal int Id => process.Id;
 
-        internal static OwnerProcess Start(string fence, string pause, Contract.ActorRef actor, bool heldEvent)
+        internal static OwnerProcess Start(string pause, Contract.ActorRef actor, bool heldEvent)
         {
             var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
             var fixture = heldEvent ? "server-http-event-owner-process" : "server-http-owner-process";
-            foreach (var argument in new[] { typeof(ServerHttpOwnerLoss).Assembly.Location, fixture, fence, pause, actor.Id })
+            foreach (var argument in new[] { typeof(ServerHttpOwnerLoss).Assembly.Location, fixture, pause, actor.Id })
                 info.ArgumentList.Add(argument);
             return new(Process.Start(info) ?? throw new InvalidOperationException("The fixture owner process did not start."));
         }

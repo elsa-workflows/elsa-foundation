@@ -22,7 +22,7 @@ internal static partial class EngineAuthoredEventChecks
         Func<Contract.BoundScope, CancellationToken, Task<long>> ReadTail,
         Func<Contract.BoundScope, long, long, int, CancellationToken, Task<IReadOnlyList<EventStartScanItem>>> ReadPage);
 
-    internal static async Task<int> RunStartsAsync(string provider, bool inBatch)
+    internal static async Task<int> RunStartsAsync(string provider)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = stop.Token;
@@ -48,8 +48,7 @@ internal static partial class EngineAuthoredEventChecks
         var directory = Directory.CreateTempSubdirectory("event-starts");
         try
         {
-            var (open, ingress, reads, owner, eventPort, _) = await OpenAsync(model, provider, Path.Combine(directory.FullName, "store.db"),
-                inBatch, token, eventStarts: true, protectsStarts: true);
+            var (open, ingress, reads, owner, eventPort, _) = await OpenAsync(model, provider, Path.Combine(directory.FullName, "store.db"), token, eventStarts: true, protectsStarts: true);
             await using var owned = owner;
             var events = eventPort ?? throw new InvalidOperationException("The event start port is missing.");
             Check(await events.Apply(scope, slot, 5, [old], token) == EventRegistrationResult.Applied &&

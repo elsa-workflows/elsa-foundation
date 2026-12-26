@@ -10,7 +10,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string OperatorKind = "sqlite-root-terminate";
 
-    internal static async Task<int> RunTerminateAsync(bool fenceInBatch)
+    internal static async Task<int> RunTerminateAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -25,7 +25,7 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
             var unauthorized = await SqliteEmbeddedHosting.OpenFoundationAsync(path, OperatorKind, cancellationToken: token);
             var actor = new TerminationActor();
-            var store = new EfStore(() => OpenDb(path), fenceInBatch);
+            var store = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
@@ -120,7 +120,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost(string node) =>
                 SqliteNode.Over(path, node, actor, reason => throw new InvalidOperationException(reason),
-                    Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
+                    Loops).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {

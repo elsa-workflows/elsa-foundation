@@ -13,14 +13,14 @@ internal static class ServerDelayPreview
 
     internal sealed record Restart(string Reference, long Epoch, long Due, string Handle, string Cursor);
 
-    internal static async Task<int> RunAsync(bool inBatch, string mode, Restart? restart, bool recall = false)
+    internal static async Task<int> RunAsync(string mode, Restart? restart, bool recall = false)
     {
         if (restart is { Epoch: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(restart), "Restart requires a positive prior epoch.");
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;

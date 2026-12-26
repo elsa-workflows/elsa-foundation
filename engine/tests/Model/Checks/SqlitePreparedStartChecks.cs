@@ -14,7 +14,7 @@ internal static class SqlitePreparedStartChecks
 {
     private const string ActorType = "held-root-material-fixture";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch)
+    internal static async Task<int> RunAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -133,8 +133,7 @@ internal static class SqlitePreparedStartChecks
             Require(!Json.Write(new StartSpec("model", "definition")).Contains("Labels", StringComparison.Ordinal),
                 "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
-            await using var owner = foundation.CreateHostedService(new TerminalActor(), reason => throw new InvalidOperationException(reason),
-                fenceInBatch: fenceInBatch, auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
+            await using var owner = foundation.CreateHostedService(new TerminalActor(), reason => throw new InvalidOperationException(reason), auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
             await owner.StartAsync(token);
 
             var request = CallAsync("same-operation", "workflow", 20_000);

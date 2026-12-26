@@ -21,7 +21,7 @@ internal static class QualifiedParkedWorkerResultChecks
     private const string B = "reporting-job";
     private const string JournalMarker = "profile148-b-applied";
 
-    internal static async Task<int> RunAsync(bool server, bool inBatch, string scenario)
+    internal static async Task<int> RunAsync(bool server, string scenario)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -35,7 +35,7 @@ internal static class QualifiedParkedWorkerResultChecks
 
             var eventHost = new RootPublicEventHost(Kind);
             EngineDb Open() => new EngineDb(options.Options, eventHost);
-            var store = new EfStore(Open, inBatch);
+            var store = new EfStore(Open);
             await using (var db = Open())
             {
                 if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
@@ -240,14 +240,14 @@ internal static class QualifiedParkedWorkerResultChecks
                     var requests = ServerHosting.CreateRequests(Open, name, Kind);
                     var ingress = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, Kind, Authorize, requests, cancellationToken: token);
                     var node = await ServerHosting.StartAsync(Open, name, actor, Hung, loop, token, onFault: null,
-                        replies: requests, fenceInBatch: inBatch, workerResults: binding);
+                        replies: requests, workerResults: binding);
                     return (node, ingress, ingress);
                 }
                 else
                 {
                     var requests = SqliteEmbeddedHosting.CreateRequests(path!, name, Kind);
                     var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path!, Kind, Authorize, requests, token);
-                    var node = await SqliteEmbeddedHosting.StartFoundationAsync(path!, name, actor, Hung, loop, inBatch, token, null,
+                    var node = await SqliteEmbeddedHosting.StartFoundationAsync(path!, name, actor, Hung, loop, token, null,
                         requests, workerResults: binding);
                     return (node, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path!));
                 }

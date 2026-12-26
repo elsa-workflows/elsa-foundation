@@ -19,7 +19,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     private const string TerminalOperation = "terminate";
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
 
-    internal static async Task<int> RunAsync(bool server, bool inBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(Lease);
         var token = timeout.Token;
@@ -123,7 +123,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
             async Task<Worker> OwnAsync(string name, PublicActor actor)
             {
-                var store = new EfStore(open, inBatch);
+                var store = new EfStore(open);
                 await store.PrepareOwnerAsync(token);
                 var roots = store.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,

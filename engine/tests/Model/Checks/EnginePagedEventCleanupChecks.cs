@@ -20,7 +20,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var (open, _, _, owner, _, _) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch: false, token);
+                Path.Combine(directory.FullName, "store.db"), token);
             await owner.DisposeAsync();
 
             var now = HostClock.Now;

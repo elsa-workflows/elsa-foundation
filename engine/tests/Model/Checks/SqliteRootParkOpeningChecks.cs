@@ -14,7 +14,7 @@ internal static partial class SqliteHostLifetimeChecks
     private const string JobResultFault = "deliberate result application failure";
     private const string ParkState = "\"last committed state\"";
 
-    internal static async Task<int> RunParkOpeningAsync(bool fenceInBatch)
+    internal static async Task<int> RunParkOpeningAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -24,7 +24,7 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "park.db");
             await InstallAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind(ParkKind);
-            var store = new EfStore(() => OpenDb(file), fenceInBatch);
+            var store = new EfStore(() => OpenDb(file));
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-first", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind == Contract.Kinds.Terminate, requests: requests, cancellationToken: token);
@@ -133,7 +133,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService Host(string node, ParkOpeningActor actor, SqliteEmbeddedHosting.SqliteDirectRequests? replies) =>
                 SqliteNode.Over(file, node, actor,
-                    reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies).WithJobs(scope.Tenant, actor);
+                    reason => throw new InvalidOperationException(reason), Loops, requests: replies).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> StartAsync(string definition)
             {

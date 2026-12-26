@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
@@ -18,28 +17,6 @@ public sealed partial class EfStore
         return await engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
             .Select(birth => (bool?)(birth.Tenant == tenant && engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Retired)))
             .SingleOrDefaultAsync(token) ?? true;
-    }
-
-    // Holds the store's format for the whole operation.
-    internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(EngineDb db, CancellationToken token)
-    {
-        if (db.Database.IsSqlite())
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            return null;
-        }
-        var dialect = EngineDialect.For(db);
-        var transaction = await dialect.BeginAsync(db, readOnly: false, token);
-        try
-        {
-            await dialect.HoldFormatAsync(db, token);
-            return transaction;
-        }
-        catch
-        {
-            await transaction.DisposeAsync();
-            throw;
-        }
     }
 
     internal sealed record LiveCompoundRoot(long Revision, bool Suspended, string Jobs, long? NextJobGeneration, string Header, string? Fault);

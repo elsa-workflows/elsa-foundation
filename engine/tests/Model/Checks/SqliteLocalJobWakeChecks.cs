@@ -13,7 +13,7 @@ internal static class SqliteLocalJobWakeChecks
 {
     private const string Kind = "local-job-wake";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch)
+    internal static async Task<int> RunAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = budget.Token;
@@ -30,7 +30,7 @@ internal static class SqliteLocalJobWakeChecks
             var actor = new Probe();
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
-                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, fenceInBatch, token, requests: requests, jobWorkers: CheckJobWorkers.For(scope.Tenant, actor),
+                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, token, requests: requests, jobWorkers: CheckJobWorkers.For(scope.Tenant, actor),
                 auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
             try
             {

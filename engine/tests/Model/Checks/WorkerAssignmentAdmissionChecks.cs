@@ -30,7 +30,7 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
+    internal static async Task<int> RunAsync(bool server, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
         int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal", bool stagedCompletion = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -48,7 +48,7 @@ internal static class WorkerAssignmentAdmissionChecks
             EngineDb Open() => new EngineDb(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
-            EfStore Store() => new(Open, fenceInBatch)
+            EfStore Store() => new(Open)
             {
                 SharesWorkerJobOrigin = (type, data) => type == Kind && data == "carrier"
             };
@@ -134,12 +134,12 @@ internal static class WorkerAssignmentAdmissionChecks
                     {
                         var edge = Elsa.Workflows.Engine.Persistence.Server.ServerHosting.CreateRequests(Open, node, Kind);
                         return await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.StartAsync(Open, node, actor, OwnerHung,
-                            loopOptions, token, onFault: null, replies: edge, fenceInBatch: fenceInBatch, workerResults: results);
+                            loopOptions, token, onFault: null, replies: edge, workerResults: results);
                     }
                     var path = Path.Combine(directory!.FullName, "assignments.db");
                     var requests = Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedHosting.CreateRequests(path, node, Kind);
                     return await Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, OwnerHung,
-                        loopOptions, fenceInBatch, token, onFault: null, requests, workerResults: results);
+                        loopOptions, token, onFault: null, requests, workerResults: results);
                 }
 
                 async Task VerifyAuthorityLossAsync()

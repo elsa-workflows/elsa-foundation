@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerChildWorkflowChecks
 {
-    internal static async Task<int> RunAsync(bool? fenceInBatch = null, bool protectBirths = false)
+    internal static async Task<int> RunAsync(bool protectBirths = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
@@ -263,16 +263,8 @@ internal static class ServerChildWorkflowChecks
         ServerHostedService StartService(string name, ServerDirectRequests? requests)
         {
             var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(15) };
-            if (protection is not null && fenceInBatch is null)
-                return new ServerHostedService(Open, name, actor, Escalate, loop, requests: requests,
-                    protectChildBirths: protection.ProtectAsync).WithJobs(scope.Tenant, actor);
-            return new ServerHostedService(Open, name, actor, Escalate, loop, requests: requests)
-            {
-                StartNode = fenceInBatch is null ? null : (onFault, stop) =>
-                    ServerHosting.StartAsync(Open, name, actor, Escalate, loop, stop, onFault,
-                        (IReplyTransport?)requests, fenceInBatch.Value, protectChildBirths: protection is null ? null : protection.ProtectAsync,
-                        jobWorkers: CheckJobWorkers.For(scope.Tenant, actor))
-            }.WithJobs(scope.Tenant, actor);
+            return new ServerHostedService(Open, name, actor, Escalate, loop, requests: requests,
+                protectChildBirths: protection is null ? null : protection.ProtectAsync).WithJobs(scope.Tenant, actor);
 
             static void Escalate(string message) => throw new InvalidOperationException(message);
         }

@@ -13,12 +13,12 @@ internal static class ServerRootOperatorChecks
     internal const string SuspendId = "pause/\0once";
     private const string ResumeId = "resume-after-restart";
 
-    internal static async Task<int> RunAsync(string[]? previous, bool inBatch = false, bool resume = false)
+    internal static async Task<int> RunAsync(string[]? previous, bool resume = false)
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore NewStore() => new(Open, fenceInBatch: inBatch);
+        EfStore NewStore() => new(Open);
         var store = NewStore();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));

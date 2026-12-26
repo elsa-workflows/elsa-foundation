@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunPublicEventRecoverAsync(string provider, bool inBatch)
+    internal static async Task<int> RunPublicEventRecoverAsync(string provider)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(85));
         var token = stop.Token;
@@ -19,7 +19,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var (open, ingress, reads, host, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token,
+                Path.Combine(directory.FullName, "store.db"), token,
                 authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
             await using var owner = host;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "recover-fixture", null)),

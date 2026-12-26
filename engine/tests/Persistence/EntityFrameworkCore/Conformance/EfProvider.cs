@@ -13,9 +13,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 /// <summary>The suite's plug for <see cref="EfStore"/>: SQLite in a file; PostgreSQL, SQL Server or MySQL in a database of its own per store.</summary>
 internal sealed class EfProvider(string engine, string? server, string[] flags) : IStoreProvider
 {
-    private bool FenceInBatch => !flags.Contains("--checked-fence");
-
-    public string Name => $"entity framework, {engine}, {(FenceInBatch ? "fence in batch" : "checked fence")}"
+    public string Name => $"entity framework, {engine}"
         + (flags.Contains("--m5") ? ", M5 MUTATION" : "") + (flags.Contains("--fence-ignores-count") ? ", FENCE-COUNT MUTATION" : "");
 
     private bool Pg => engine == "postgresql";
@@ -35,7 +33,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         return () => new EngineDb(options, new("workflow"));
     }
 
-    internal EfStore Store(Func<EngineDb> create, bool unfenced = false) => new(create, FenceInBatch)
+    internal EfStore Store(Func<EngineDb> create, bool unfenced = false) => new(create)
     {
         Unfenced = unfenced,
         DefiniteBeatsFence = flags.Contains("--m5"),
@@ -100,7 +98,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         await using var database = await CreateAsync(8);
         await (overlap switch
         {
-            "mutual-takes" => NodeLeaseDeadlockChecks.RunMutualTakesAsync(engine, database, broken),
+            "mutual-takes" => NodeLeaseDeadlockChecks.RunMutualTakesAsync(database, broken),
             "heartbeats" => NodeLeaseDeadlockChecks.RunHeartbeatsAsync(database),
             "heartbeat-and-takes" => NodeLeaseDeadlockChecks.RunHeartbeatAndTakesAsync(database),
             _ => throw new ArgumentException("node-leases mutual-takes [broken] | heartbeats | heartbeat-and-takes")

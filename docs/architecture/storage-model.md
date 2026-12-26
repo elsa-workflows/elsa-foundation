@@ -273,10 +273,9 @@ Clock-bearing writes add the optional metadata validation/stamping described abo
 there is no separate clock writer or transaction. EF/Mongo refuse those writes rather than silently omit the facts.
 Exact inbox identities do not grant those unsupported clock/creation capabilities.
 
-The separate checked fence runs before the data writes. The batch path includes the partition update among the writes. In the PostgreSQL trace, the subscription insert followed the fence. Both paths check the affected-row count before COMMIT.
-SQL Server defaults to a checked fence; PostgreSQL, SQLite and MySQL default to the batch fence.
-MongoDB supports both; its batch path uses the partition clock remembered from its own take and falls back to
-checked fencing when that local knowledge is absent. A stale fence cannot authorize partial checkpoint writes.
+The fence is the first statement of the commit's one command, on every database, and its affected-row count is checked
+before COMMIT. MongoDB's batch path uses the partition clock remembered from its own take, and sends the fence on its own first
+when that local knowledge is absent. A stale fence cannot authorize partial checkpoint writes.
 The [engine findings](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md) and
 [MongoDB findings](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/MONGO.md) qualify provider behavior and failure handling.
 

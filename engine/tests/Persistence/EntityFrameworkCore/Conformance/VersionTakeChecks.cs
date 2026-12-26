@@ -89,7 +89,7 @@ internal static class VersionTakeChecks
             catch (StoreException error) when (error is { Failure: Failure.Unknown, InnerException: StoreFormatException refusal } &&
                 refusal.Message.Contains(reason, StringComparison.Ordinal))
             {
-                // The in-batch retry classifier tries to reread the fence and meets the same format refusal.
+                // After a failure the store reads the fence again and meets the same format refusal.
                 Console.WriteLine($"ok the owned SQLite commit refused with {reason}");
             }
             Check.That(before.Same(await Snapshot()), "the refused owned commit changes nothing");

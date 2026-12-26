@@ -78,13 +78,13 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     /// <param name="auxiliaryActor">A second, distinct actor that the same node owns.</param>
     /// <param name="protectChildBirths">Protects every prepared child birth before its parent's checkpoint commits.</param>
     public SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,
-        LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null,
+        LoopOptions? options = null, ILogger<SqliteEmbeddedHostedService>? logger = null,
         Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
         if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, fenceInBatch, logger,
+        return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, logger,
             () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths);
     }
 

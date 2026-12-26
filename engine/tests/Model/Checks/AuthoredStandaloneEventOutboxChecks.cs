@@ -20,7 +20,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
     private static readonly Contract.BoundScope Foreign = ContractScopes.Bind("foreign");
     private static readonly Contract.BoundScope Isolated = EmbeddedTenant.Isolate(Scope, "test-run");
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool relayEnabled)
+    internal static async Task<int> RunAsync(bool server, bool relayEnabled)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
@@ -44,7 +44,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
             var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
+                    fault, requests, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             };
             IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => ServerHosting.BindAuthoredStandaloneEvents(Open, scope);
             await using (hosted)
@@ -65,7 +65,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                     SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond, scope);
                 var foundation = OpenFor(Node, publisher);
                 await foundation.InstallAsync(token);
-                var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                var hosted = foundation.CreateHostedService(actor, Refused, loop,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),

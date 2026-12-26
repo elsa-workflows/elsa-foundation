@@ -18,12 +18,12 @@ internal static class ServerRootListChecks
         new Dictionary<string, string> { ["definition"] = DirectApprovalWorkflow.Definition, [NativeLabels.CorrelationId] = CorrelationId },
         Parked: false);
 
-    internal static async Task<int> RunAsync(bool inBatch, PageToken? saved)
+    internal static async Task<int> RunAsync(PageToken? saved)
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
@@ -119,7 +119,7 @@ internal static class ServerRootListChecks
         await Send(blue, unusual, "odd-labels", "unused");
         var image = (await store.ReadFirstRootAsync(blue.Tenant, unusual.Id, ct))!;
         var input = (await admission.ReadPendingDirectAsync(blue.Tenant, unusual.Id, ct)).Single();
-        var writer = new EfStore(Open, fenceInBatch: inBatch);
+        var writer = new EfStore(Open);
         await writer.PrepareOwnerAsync(ct);
         writer.BindWorkerNode();
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);

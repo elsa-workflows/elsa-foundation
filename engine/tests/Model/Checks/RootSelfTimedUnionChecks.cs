@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootSelfTimedUnionChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = budget.Token;
@@ -24,7 +24,7 @@ internal static class RootSelfTimedUnionChecks
                     DataSource = Path.Combine(directory!.FullName, "union.db")
                 }.ConnectionString);
             EngineDb Open() => new EngineDb(options.Options, new(Probe.ActorType));
-            var store = new EfStore(Open, fenceInBatch);
+            var store = new EfStore(Open);
             await using var db = Open();
             const string tenant = "mixed-sends";
             var admission = new RootAdmission(Open, TimeSpan.Zero);

@@ -69,7 +69,7 @@ internal static class ServerRootParkedOperatorChecks
     // The product store, bound to this fixture's actor type.
     private static EngineDb OpenStore(DbContextOptions<EngineDb> options) => ServerHosting.CreateContext(options, Probe.Type);
 
-    internal static async Task<int> RunAsync(bool inBatch, string? only = null)
+    internal static async Task<int> RunAsync(string? only = null)
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
@@ -109,7 +109,7 @@ internal static class ServerRootParkedOperatorChecks
 
         async Task OperatorsAsync()
         {
-        await using var main = new Set("parked", Open, inBatch, tenant, stop);
+        await using var main = new Set("parked", Open, tenant, stop);
         await main.InstallAsync();
         await main.OwnAsync();
         var probe = main.Probe;
@@ -416,7 +416,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "park_resolution");
             var projectionOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenProjection() => OpenStore(projectionOptions);
-            await using var set = new Set("park-resolution", OpenProjection, inBatch, tenant, stop);
+            await using var set = new Set("park-resolution", OpenProjection, tenant, stop);
             await set.InstallAsync();
             var reads = await set.OpenReadsAsync();
             Contract.ActorRef root = default;
@@ -507,7 +507,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "authored_withholding");
             var ownOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenAuthored() => OpenStore(ownOptions);
-            await using var set = new Set("authored-withholding", OpenAuthored, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("authored-withholding", OpenAuthored, tenant, stop) { UsesAuthoredWithholding = true };
             const string operation = "terminate-author-withheld";
             const string ordinaryOperation = "terminate-deliverable";
             const string compoundOperation = "compound-author-withheld";
@@ -605,7 +605,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "hosted_authored_withholding");
             var hostOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenHosted() => ServerHosting.CreateContext(hostOptions, Probe.Type);
-            await using var set = new Set("hosted-authored", OpenHosted, inBatch, tenant, stop);
+            await using var set = new Set("hosted-authored", OpenHosted, tenant, stop);
             await set.InstallAsync();
 
             const string name = "authored-host";
@@ -637,7 +637,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "live_compound_refusal");
             var ownOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenLive() => OpenStore(ownOptions);
-            await using var set = new Set("live-compound", OpenLive, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("live-compound", OpenLive, tenant, stop) { UsesAuthoredWithholding = true };
             const string operation = "compound-after-job";
             Contract.ActorRef root = default;
             EfStore.RootImage? before = null;
@@ -698,7 +698,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, schema);
             var resultOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenResult() => OpenStore(resultOptions);
-            await using var set = new Set(schema, OpenResult, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set(schema, OpenResult, tenant, stop) { UsesAuthoredWithholding = true };
             EfStore.RootImage? before = null;
             set.Write = async (writer, batch, token) =>
             {
@@ -785,7 +785,7 @@ internal static class ServerRootParkedOperatorChecks
             var gate = new LiveJobCommitGate();
             var jobOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).AddInterceptors(gate).Options;
             EngineDb OpenJob() => OpenStore(jobOptions);
-            await using var set = new Set(schema, OpenJob, inBatch, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
+            await using var set = new Set(schema, OpenJob, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
             await set.InstallAsync();
             var actor = "";
             await set.OwnAsync();
@@ -849,7 +849,7 @@ internal static class ServerRootParkedOperatorChecks
                     // The second writer holds the same lease and position, read before the Park commits, and wants the same row.
                     var contenderOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
                     EngineDb OpenContender() => OpenStore(contenderOptions);
-                    var contender = new EfStore(OpenContender, fenceInBatch: inBatch);
+                    var contender = new EfStore(OpenContender);
                     PartitionEntity fence;
                     await using (var read = OpenContender()) fence = await read.Partitions.AsNoTracking().SingleAsync(stop);
                     var deadline = RootJobTicket.Deadline(actor, Probe.LiveJob, 0, 1).InboxKey;
@@ -881,7 +881,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "joint_park_recovery");
             var jointOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenJoint() => OpenStore(jointOptions);
-            await using var set = new Set("joint-park-recovery", OpenJoint, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("joint-park-recovery", OpenJoint, tenant, stop) { UsesAuthoredWithholding = true };
             await set.InstallAsync();
             var ingress = await ServerHosting.OpenFoundationWithOperatorsAsync(OpenJoint, Probe.Type,
                 (caller, _, kind) => ReferenceEquals(caller, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover,
@@ -1112,7 +1112,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "withheld_arrival");
             var withheldOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenWithheld() => OpenStore(withheldOptions);
-            await using var set = new Set("withheld-arrival", OpenWithheld, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await using var set = new Set("withheld-arrival", OpenWithheld, tenant, stop) { UsesAuthoredWithholding = true };
             await set.InstallAsync();
             var first = (Worker)await set.OwnAsync();
             var root = await set.StartAsync("withheld-released", Probe.WithheldBody);
@@ -1149,7 +1149,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "withheld_progress");
             var progressOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenProgress() => OpenStore(progressOptions);
-            await using var set = new Set("withheld-progress", OpenProgress, inBatch, tenant, stop)
+            await using var set = new Set("withheld-progress", OpenProgress, tenant, stop)
             {
                 UsesAuthoredWithholding = true, PollLimit = 1, PartitionCount = 2
             };
@@ -1306,7 +1306,7 @@ internal static class ServerRootParkedOperatorChecks
             // The commit observer reads the large root, so it is assigned before the observer is installed.
             Contract.ActorRef large = default;
             (string Actor, long Due)? holdAfterOpen = null;
-            await using var set = new Set("parked-clearing", OpenClearing, inBatch, tenant, stop);
+            await using var set = new Set("parked-clearing", OpenClearing, tenant, stop);
             set.Write = Write;
             await set.InstallAsync();
             await set.OwnAsync();
@@ -1596,7 +1596,7 @@ internal static class ServerRootParkedOperatorChecks
             var pageSeen = false;
             var arrivals = new[] { "td-during-1", "td-during-2" };
             Contract.ActorRef large = default;
-            await using var set = new Set("parked-then-delete", OpenThenDelete, inBatch, tenant, stop);
+            await using var set = new Set("parked-then-delete", OpenThenDelete, tenant, stop);
             set.Write = Write;
             await set.InstallAsync();
             await set.OwnAsync();
@@ -1763,7 +1763,7 @@ internal static class ServerRootParkedOperatorChecks
             var opened = new Dictionary<string, Action>();
             var retries = new List<(string Entry, Set.ClearingRow Clearing, int Kept, long Delay, bool Admitted)>();
             string? parkUnreadableShared = null;
-            await using var set = new Set("parked-delete", OpenDelete, inBatch, tenant, stop);
+            await using var set = new Set("parked-delete", OpenDelete, tenant, stop);
             set.Write = Write;
             await set.InstallAsync();
             await set.OwnAsync();
@@ -2060,7 +2060,7 @@ internal static class ServerRootParkedOperatorChecks
             var hold = new RaceHook(schemaConnection);
             var schemaOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(schemaConnection).AddInterceptors(hold).Options;
             EngineDb OpenRecovery() => OpenStore(schemaOptions);
-            await using var set = new Set("parked-" + schema, OpenRecovery, inBatch, tenant, stop);
+            await using var set = new Set("parked-" + schema, OpenRecovery, tenant, stop);
             await set.InstallAsync();
             await set.OwnAsync();
             var root = await set.StartAsync(schema + "-root");
@@ -2085,7 +2085,7 @@ internal static class ServerRootParkedOperatorChecks
             var settings = ServerDatabase.Separate(connection, "stale_park_selection");
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
             EngineDb OpenComposed() => OpenStore(options);
-            await using var set = new Set("stale-park-selection", OpenComposed, inBatch, tenant, stop);
+            await using var set = new Set("stale-park-selection", OpenComposed, tenant, stop);
             await set.InstallAsync();
             await set.OwnAsync();
             var root = await set.StartAsync("recover-before-terminate");
@@ -2136,7 +2136,7 @@ internal static class ServerRootParkedOperatorChecks
             var race = new RaceHook(arrivalConnection);
             var arrivalOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(arrivalConnection).AddInterceptors(race).Options;
             EngineDb OpenArrivals() => OpenStore(arrivalOptions);
-            await using var set = new Set("parked-arrivals", OpenArrivals, inBatch, tenant, stop);
+            await using var set = new Set("parked-arrivals", OpenArrivals, tenant, stop);
             await set.InstallAsync();
             await set.OwnAsync();
             var plain = await set.StartAsync("arrivals-plain");
@@ -2313,7 +2313,7 @@ internal static class ServerRootParkedOperatorChecks
         public void Send(string node, Reply reply) { lock (_sent) _sent.Add((node, reply)); }
     }
 
-    private sealed class Set(string name, Func<EngineDb> open, bool inBatch, Contract.BoundScope tenant, CancellationToken stop)
+    private sealed class Set(string name, Func<EngineDb> open, Contract.BoundScope tenant, CancellationToken stop)
         : IAsyncDisposable
     {
         private Contract.IIngress _ingress = null!;
@@ -2332,7 +2332,7 @@ internal static class ServerRootParkedOperatorChecks
         internal Dictionary<Contract.ActorRef, string> Selections { get; } = [];
         private readonly Dictionary<Contract.ActorRef, EfStore.RootImage> _running = [];
 
-        private EfStore Store() => new(open, fenceInBatch: inBatch);
+        private EfStore Store() => new(open);
 
         internal Task<RootReads> OpenReadsAsync() => ProductStore.OpenReadsAsync(Cold, open, stop);
 

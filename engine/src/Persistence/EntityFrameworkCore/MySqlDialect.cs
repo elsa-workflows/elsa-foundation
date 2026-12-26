@@ -134,5 +134,13 @@ internal sealed class MySqlDialect : EngineDialect
         return run => EngineMySqlDbContext.JsonContains(run.Labels, labels);
     }
 
+    internal override string WorkerAssignmentIndexes => """
+        SELECT INDEX_NAME AS `Name`, MAX(NON_UNIQUE) = 0 AS `Unique`,
+            GROUP_CONCAT(COLUMN_NAME, IF(COLLATION = 'D', ' DESC', '') ORDER BY SEQ_IN_INDEX SEPARATOR ', ') AS `Columns`
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'elsa_engine_worker_assignment' AND IS_VISIBLE = 'YES'
+        GROUP BY INDEX_NAME
+        """;
+
     protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineMySqlDbContext(_options.For(host));
 }

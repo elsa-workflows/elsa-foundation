@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -25,10 +24,10 @@ internal abstract class ReplyRelay(Action<Exception>? onFault)
     internal static async Task<ReplyRelay> OpenAsync(Func<EngineDb> create, string node, ConcurrentDictionary<string, NodeSignals> local,
         Action<Reply> receive, Func<bool> awaitsReply, Action<Exception>? onFault, CancellationToken token)
     {
-        bool notifies;
-        await using (var db = create()) notifies = db.Database.IsNpgsql();
-        return notifies ? await PostgresReplyRelay.OpenAsync(create, node, receive, onFault, token)
-            : new NodeSignals(create, node, local, receive, awaitsReply, onFault);
+        bool throughTable;
+        await using (var db = create()) throughTable = EngineDialect.For(db).HasNodeSignals;
+        return throughTable ? new NodeSignals(create, node, local, receive, awaitsReply, onFault)
+            : await PostgresReplyRelay.OpenAsync(create, node, receive, onFault, token);
     }
 
     /// <summary>Completes when the relay receives the replies to this node.</summary>

@@ -15,7 +15,7 @@ internal static class RootJobWriterChecks
     private const string Second = "B";
     private const string AdmitSecond = "admit-b";
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = budget.Token;
@@ -33,7 +33,7 @@ internal static class RootJobWriterChecks
             EngineDb Open() => new EngineDb(options.Options, new(JobStarter.ActorType));
             await ProductStore.PrepareAsync(Open, token);
 
-            var store = new EfStore(Open, fenceInBatch);
+            var store = new EfStore(Open);
             var admission = new RootAdmission(Open, TimeSpan.Zero);
             var spec = new StartSpec(JobStarter.ActorType, "root");
             var reference = (await admission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference;

@@ -13,12 +13,12 @@ internal static partial class EngineAuthoredEventChecks
     private const string PagedFirstOwner = "paged-event-interrupted-owner";
     private const string OwnerBoundaryCommitted = "paged-event-boundary-committed";
 
-    internal static async Task<int> RunPausedPagedEventOwnerAsync(string provider, bool inBatch, string path, bool afterProducer)
+    internal static async Task<int> RunPausedPagedEventOwnerAsync(string provider, string path, bool afterProducer)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         using var barrier = new PageCommitBarrier(timeout.Token, afterProducer ? IsAuthoredTicketInsert : IsDispatchUpdate);
         Contract.IActorType model = afterProducer ? new ProtectedSnapshotActor() : new PagedEventActor();
-        await using var owner = (await OpenAsync(model, provider, path, inBatch, timeout.Token,
+        await using var owner = (await OpenAsync(model, provider, path, timeout.Token,
             node: PagedFirstOwner, attachExisting: true)).Owner;
         await Task.Delay(Timeout.InfiniteTimeSpan, timeout.Token);
         return 1;
@@ -30,9 +30,9 @@ internal static partial class EngineAuthoredEventChecks
         static bool IsDispatchUpdate(DbCommand command) => command.Updates("elsa_engine_event_dispatch");
     }
 
-    private static Task<InterruptedPage> InterruptPagedEventOwnerAsync(string provider, bool inBatch, string path,
+    private static Task<InterruptedPage> InterruptPagedEventOwnerAsync(string provider, string path,
         Func<EngineDb> open, string tenant, string publicationId, CancellationToken token) =>
-        InterruptPagedEventOwnerAtAsync(provider, inBatch, path, afterProducer: false, async () =>
+        InterruptPagedEventOwnerAtAsync(provider, path, afterProducer: false, async () =>
         {
             var snapshot = await ReadReplacementStateAsync(open, tenant, publicationId, token);
             Check(snapshot.Page is { Owner: PagedFirstOwner, Status: (int)Contract.PublicationStatus.Pending, Done: false,
@@ -43,12 +43,12 @@ internal static partial class EngineAuthoredEventChecks
             return snapshot;
         }, token);
 
-    private static async Task<T> InterruptPagedEventOwnerAtAsync<T>(string provider, bool inBatch, string path, bool afterProducer,
+    private static async Task<T> InterruptPagedEventOwnerAtAsync<T>(string provider, string path, bool afterProducer,
         Func<Task<T>> readBeforeTermination, CancellationToken token)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true };
         foreach (var arg in new[] { typeof(EngineAuthoredEventChecks).Assembly.Location, "engine-paged-event-paused-owner",
-                     provider, inBatch ? "in-batch" : "checked", path, afterProducer ? "producer" : "first-page" })
+                     provider, path, afterProducer ? "producer" : "first-page" })
             start.ArgumentList.Add(arg);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the first Event owner.");
         try

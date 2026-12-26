@@ -58,7 +58,7 @@ public static partial class SqliteEmbeddedHosting
     /// must end the process: the watchdog calls it when it cannot clear a stuck owner call. A clean stop releases the file for another host.
     /// </summary>
     internal static async Task<RuntimeNode> StartFoundationAsync(string databasePath, string node, Contract.IActorType actor,
-        Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true,
+        Action<string> endProcess, LoopOptions? options = null,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
         Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
@@ -90,7 +90,7 @@ public static partial class SqliteEmbeddedHosting
             await using (var db = Open()) await UseWalAsync(db, cancellationToken);
 
             var pressure = requests?.Pressure;
-            var store = new EfStore(Open, fenceInBatch: fenceInBatch)
+            var store = new EfStore(Open)
                 { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
             await store.PrepareOwnerAsync(cancellationToken);
             if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);

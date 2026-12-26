@@ -10,7 +10,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string RetirementKind = "sqlite-root-retirement";
 
-    internal static async Task<int> RunRetirementAsync(bool fenceInBatch)
+    internal static async Task<int> RunRetirementAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -26,7 +26,7 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: replies, cancellationToken: token);
             var terminateOnly = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
-            var reader = new EfStore(() => OpenDb(file), fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file));
             var executor = new RetirementActor();
             var sweeps = new RetentionSweepChecks(foundation, executor, scope, () => OpenDb(file), token);
             await using var db = OpenDb(file);
@@ -143,7 +143,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost() =>
                 SqliteNode.Over(file, "retirement-owner",
-                    executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies).WithJobs(scope.Tenant, executor);
+                    executor, reason => throw new InvalidOperationException(reason), Loops, requests: replies).WithJobs(scope.Tenant, executor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {
