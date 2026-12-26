@@ -63,8 +63,6 @@ public sealed class RetryAfterUpgradeTests
                     "Slot": "Items",
                     "Background": false,
                     "Children": [],
-                    "Connections": [],
-                    "Gateways": [],
                     "Captures": [],
                     "Inputs": [{"Key": "Number", "Kind": "LiteralBinding", "Value": {"Value": 42}}],
                     "Hosted": {
@@ -79,8 +77,6 @@ public sealed class RetryAfterUpgradeTests
                     "Slot": null,
                     "Background": false,
                     "Children": ["item"],
-                    "Connections": [],
-                    "Gateways": [],
                     "Captures": [],
                     "Inputs": [],
                     "Hosted": {

@@ -324,13 +324,13 @@ public sealed class KernelCoordinatorTests
             };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
-            KernelActivationCoordinator? coordinator = null)
+            KernelActivationCoordinator? coordinator = null, string? versionId = null)
         {
             await Executables.SaveAsync(executable);
             var current = await Authority.FindAsync(executable.Identity.DefinitionId, slot);
             var identity = executable.Identity;
             var reference = new WorkflowExecutableSourceReference("candidate", identity.ArtifactId, "definition", identity.DefinitionId, "1",
-                identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion, Clock.GetUtcNow(), Clock.GetUtcNow(), WorkflowExecutableReferenceScope.Published);
+                identity.DefinitionId, versionId ?? identity.DefinitionVersionId, identity.ArtifactVersion, Clock.GetUtcNow(), Clock.GetUtcNow(), WorkflowExecutableReferenceScope.Published);
             return await (coordinator ?? Coordinator).ActivateAsync(new WorkflowActivationCommand(executable, reference, slot, activationId, WorkflowActivationSource.Publishing,
                 current?.Revision ?? 0));
         }
@@ -607,6 +607,20 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
+    public async Task Another_version_with_the_same_artifact_replaces_the_active_one()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(Orders("orders@1"), "orders-1");
+
+        var restored = await host.ActivateAsync(Orders("orders@1"), "orders-2", versionId: "restored");
+
+        Assert.Equal((WorkflowActivationOutcome.Activated, "orders-1"), (restored.Outcome, restored.ReplacedActivationId));
+        Assert.Equal("orders-2", restored.Slot.ActiveActivationId);
+        Assert.NotNull((await host.ReferenceAsync("orders-1"))!.DeletedAt);
+        Assert.NotNull(host.Serving.HttpStart("POST", "orders"));
+    }
+
+    [Fact]
     public async Task A_channel_the_shell_does_not_declare_is_refused()
     {
         using var host = new Host(new ActivationChannelOptions { AllowAdHocChannels = false, Channels = [new() { Name = KernelServing.DefaultSlotName }] });
@@ -702,13 +716,11 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
-    public async Task Peer_refresh_replaces_the_committed_route_and_preserves_older_artifacts_and_local_routes()
+    public async Task Peer_refresh_replaces_the_committed_route_and_preserves_older_artifacts()
     {
         using var host = new Host();
         var serving = InstalledServing(protectsRequestStarts: true);
         var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
-        var local = MapShipped(ExecutableOf("local@1", "local", HttpWorkflow("local", "local")));
-        await serving.ServeHostWorkflowAsync(local);
 
         var first = await host.ActivateAsync(Orders("orders@1"), "orders-1");
         Assert.True(first.Succeeded);
@@ -731,7 +743,6 @@ public sealed class KernelCoordinatorTests
         Assert.True((await host.DeactivateAsync(replacement)).Succeeded);
         Assert.True(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
         Assert.Null(serving.HttpStart("POST", "ordered"));
-        Assert.NotNull(serving.HttpStart("POST", "local"));
         Assert.True(serving.Registry.Contains("orders@2"));
     }
 
@@ -1602,33 +1613,5 @@ public sealed class KernelCoordinatorTests
         Assert.False(refused.Succeeded);
         Assert.Contains("are a start and a wait", refused.Diagnostic, StringComparison.Ordinal);
         AssertStarts(host.Serving, "approvals/{id}", "approvals@1", "in");
-    }
-
-    [Fact]
-    public async Task A_host_workflow_that_waits_at_an_http_endpoint_is_refused_on_an_edge_without_wait_routes()
-    {
-        using var host = new Host(capabilities: StartRoutesOnly);
-        var waits = MapShipped(Decisions("decisions@1"));
-
-        var refused = await Assert.ThrowsAsync<ServedTriggerConflictException>(() => host.Serving.ServeHostWorkflowAsync(waits).AsTask());
-
-        Assert.Contains(WaitUnavailable, refused.Message, StringComparison.Ordinal);
-        Assert.Contains("endpoint 'wait'", refused.Message, StringComparison.Ordinal);
-        Assert.Null(host.Serving.HttpStart("POST", "approvals/{id}"));
-    }
-
-    [Fact]
-    public async Task A_host_workflow_serves_beside_the_publications_and_its_route_conflicts_are_refused()
-    {
-        using var host = new Host();
-        await host.ActivateAsync(Orders("orders@1"), "orders-1");
-        var probe = MapShipped(ExecutableOf("probe", "probe", HttpWorkflow("probe", "ok")));
-        var clash = MapShipped(ExecutableOf("clash", "clash", HttpWorkflow("orders", "no")));
-
-        await host.Serving.ServeHostWorkflowAsync(probe);
-
-        AssertStarts(host.Serving, "probe", "probe", "in");
-        AssertStarts(host.Serving, "orders", "orders@1", "in");
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => host.Serving.ServeHostWorkflowAsync(clash).AsTask());
     }
 }

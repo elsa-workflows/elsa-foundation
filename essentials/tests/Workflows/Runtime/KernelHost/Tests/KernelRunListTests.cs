@@ -29,6 +29,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Recovery;
@@ -325,6 +326,24 @@ public sealed class KernelRunListTests
                 scopeId, testScope.ExpiresAt, Tenant, testScope.Partition.Value, scopeId, "test", "draft", null, "1", "1", "digest", null));
             return view with { Header = view.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } };
         }
+    }
+
+    /// <summary>What the check before a version is deleted reads: every run of the workflow that can still go on, on all pages.</summary>
+    [Fact]
+    public async Task Unfinished_runs_of_one_workflow_name_the_version_they_started_from()
+    {
+        Kernel.WorkflowActor.WorkflowPublishedStart published = new("reference", "WorkflowDefinition", "orders", "1", "orders-v1", "1",
+            "activation", "slot", "default", 1, "digest", null);
+        var reads = new Reads([.. Views,
+            Run("run-6", ActorStatus.Running, "orders@2", "orders", 6_000, suspended: true, published: published),
+            Run("run-7", ActorStatus.Running, "invoices@2", "invoices", 7_000)]);
+        var runs = new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads));
+
+        Assert.Equal([new("orders@1", null), new("orders@1", null), new("orders@2", "orders-v1")],
+            await new KernelUnfinishedWorkflowRunReader(runs, new Access(HostTenant)).ListAsync("orders").ToArrayAsync());
+        // Another tenant's runs are not here, and an empty list would say that there are none.
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await new KernelUnfinishedWorkflowRunReader(runs,
+            new Access(PersistenceAccessContext.Scoped(new PersistenceScope("foreign")))).ListAsync("orders").ToArrayAsync());
     }
 
     private sealed class RetainedTestScopeStore(WorkflowTestScopeRecord scope) : IWorkflowTestScopeStore

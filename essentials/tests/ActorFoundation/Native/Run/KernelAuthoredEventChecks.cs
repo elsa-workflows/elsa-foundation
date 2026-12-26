@@ -203,7 +203,7 @@ internal static partial class KernelAuthoredEventChecks
 
         if (provider == "sqlite")
         {
-            var sqlite = protectsStarts ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect)
+            var sqlite = protectsStarts ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect, RootAdmissionPressure.DefaultTenantRequestsPerSecond)
                 : new SqliteEmbeddedFoundation(path, node, model.Type);
             await sqlite.InstallAsync(token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder

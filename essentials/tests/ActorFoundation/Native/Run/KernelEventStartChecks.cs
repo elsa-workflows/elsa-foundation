@@ -118,12 +118,12 @@ internal static partial class KernelAuthoredEventChecks
                 requests.Wake!.Attach(signal);
                 await using var db = open();
                 var keys = await db.Partitions.Select(partition => partition.Id).ToArrayAsync(token);
-                pressure.Refresh(keys.ToDictionary(partition => partition, _ => pressure.Backlog.HighWater + 1), 1);
+                pressure.Refresh(keys.ToDictionary(partition => partition, _ => pressure.Backlog.HighWater + 1));
                 var full = await pressureRelay.AdmitAsync(selectedNew.Id, Compose, UnexpectedProtect, token);
                 Check(full is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null } &&
                     (await pressureRelay.ListAsync(null, token)).Contains(selectedNew),
                     "the PostgreSQL Event relay observes owner pressure and retains the exact pending target");
-                pressure.Refresh(keys.ToDictionary(partition => partition, _ => 0), 1);
+                pressure.Refresh(keys.ToDictionary(partition => partition, _ => 0));
             }
             Check((await events.Start(other, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == Contract.RefusalReason.TargetMismatch,
                 "another tenant cannot read or admit a captured target by its opaque ID");

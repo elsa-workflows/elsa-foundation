@@ -51,8 +51,6 @@ the Native model's definitions.
     same however loaded the host is). `MaxBurstDuration` (30 s) is a backstop that keeps one turn from holding its node,
     not a correctness bound. Past either the workflow faults with `native.burst.limit`, saying what it ran and what to
     change. The 1,000-item ForEach cap stands. The built-in PostgreSQL and SQLite stores take self-sends.
-- `KernelServing.ServeHostWorkflowAsync` serves a workflow the host defines itself beside the publications, its routes
-  checked against the serving set (the Workbench's opt-in HTTP probe is one).
 - `KernelActivitiesHttp` hosts the standalone HTTP trigger and isolated TestRun middleware. Standalone requests are
   matched in the shell pipeline before the kernel edge serves authored routes. Both use the shell's HTTP options.
 - `InstalledActivities` runs the .NET activities a host or module installs, and refuses at publish the ones it does not run

@@ -81,7 +81,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             if (storage.ServesStandaloneSources)
                 _ = runtime.ServiceProvider.GetRequiredService<IRuntimeAuthoredStandaloneEventIngress>();
         }
-        _protection = new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
+        _protection = new KernelExecutableProtection(scopes, persistenceScope, tenant, storage, clock,
             logs.CreateLogger<KernelExecutableProtection>(), testTenant);
         await storage.InstallAsync(_protection.ProtectHeldStartAsync, token);
         _foundation = await storage.OpenAsync(token);
@@ -145,7 +145,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync, jobs.Settings.PoolOf,
             (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        var handlers = new KernelJobHandlers(jobs, persistenceScope, tenant, serving, model, actor, auxiliary);
+        var handlers = new KernelJobHandlers(jobs, persistenceScope, tenant, model, actor, auxiliary);
         var jobDispatcher = findJobDispatcher();
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
             new(handlers, [tenant, testTenant], jobs.Settings.Pools, jobs.Settings.OtherPools, jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed,

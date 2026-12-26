@@ -51,7 +51,7 @@ coordinator does the rest, as the old one does:
 - mints or resumes the activation's source reference;
 - runs each sequence under a root-write lease, which fences the artifact's closure from reference garbage collection;
 - enforces the activation channel policy (`ChannelNotAllowed`);
-- answers the publish of the artifact a slot already serves as `AlreadyActive`;
+- answers the publish of the version and layout a slot already serves as `AlreadyActive`;
 - checks serving and repairs it (`EnsureServingAsync`, which the activator calls before every activation);
 - discards an activation that fails before the switch (`TryDiscardAsync`), and reverts one that fails after it
   (`TryRevertAsync`);

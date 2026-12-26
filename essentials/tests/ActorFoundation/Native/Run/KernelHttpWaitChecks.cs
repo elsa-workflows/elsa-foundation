@@ -43,7 +43,7 @@ internal static class KernelHttpWaitChecks
                     startNodeId = "start",
                     connections = new[] { Edge("start", "accepted"), Edge("accepted", "wait"), Edge("wait", "cancelled") }
                 }), slots: [Slot("Flowchart.Activities", steps)]);
-            await serving.ServeHostWorkflowAsync(MapShipped(ExecutableOf($"{kind}-orders@1", $"{kind}-orders", root), serving.Capabilities), token);
+            await http.ServeAsync(ExecutableOf($"{kind}-orders@1", $"{kind}-orders", root), token);
         }
 
         var scope = ContractScopes.Bind("kernel-http-waits");

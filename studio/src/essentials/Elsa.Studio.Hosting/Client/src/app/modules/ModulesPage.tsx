@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Boxes } from "lucide-react";
 import { useStudioRouteLocation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StudioCollectionPage } from "@elsa-workflows/studio-ui";
+import { StudioCollectionPage, useStudioListSearch } from "@elsa-workflows/studio-ui";
 import { settingsPathFor } from "../settings/settingsPaths";
 import { ModuleDetailPage } from "./ModuleDetailPage";
 import { hostIdOf, hostViews, notConnected, problemsOf } from "./moduleManagementApi";
@@ -18,7 +18,7 @@ export function ModulesPage({ api, navigate }: { api: ElsaStudioModuleApi; navig
   const [hostSegment, moduleSegment] = pathname.startsWith(`${modulesPath}/`) ? pathname.slice(modulesPath.length + 1).split("/") : [];
   const hostId = hostIdOf(hostSegment ?? searchParams.get("host"));
   const { registry, notConnected: unconnected, error, loading, refresh } = useHostRegistry(api, hostId);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useStudioListSearch();
   const [source, setSource] = useState("");
 
   const modules = registry?.modules ?? [];
@@ -36,7 +36,7 @@ export function ModulesPage({ api, navigate }: { api: ElsaStudioModuleApi; navig
 
   return <StudioCollectionPage title="Modules" description="What is installed on the server and in Studio. New packages come in through Package feeds."
     resource={{ singular: "module", plural: "modules" }} items={shown} getKey={module => module.id} loading={loading} error={error} onRefresh={refresh}
-    views={{ value: hostId, options: hostViews, onChange: next => { setSource(""); navigate(`${modulesPath}?host=${next}`); } }}
+    views={{ value: hostId, options: hostViews, onChange: next => { setSource(""); navigate(`${modulesPath}?${new URLSearchParams({ host: next, ...(search && { search }) })}`); } }}
     search={{ value: search, onChange: setSearch }}
     filters={sources.length > 1 ? [{ label: "Source", value: source, onChange: setSource, options: sources.map(value => ({ value, label: value })) }] : []}
     onOpen={module => navigate(`${modulesPath}/${hostId}/${encodeURIComponent(module.id)}`)}

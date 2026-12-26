@@ -39,6 +39,7 @@ internal sealed class WorkflowDesignExceptionTranslator : IEndpointExceptionTran
             WorkflowLibraryConflictException =>
             EndpointProblem.General(StatusCodes.Status409Conflict, exception.Message),
         Templates.WorkflowTemplatesUnavailableException => EndpointProblem.General(StatusCodes.Status501NotImplemented, exception.Message),
+        WorkflowVersionDeletionUnavailableException => EndpointProblem.General(StatusCodes.Status501NotImplemented, exception.Message),
         PermanentDeletionUnavailableException => EndpointProblem.General(StatusCodes.Status501NotImplemented, exception.Message),
         WorkflowLibraryUnavailableException => EndpointProblem.General(StatusCodes.Status501NotImplemented, exception.Message),
         // A keyed create against a store without operation-key support is unavailable, never silently non-idempotent.

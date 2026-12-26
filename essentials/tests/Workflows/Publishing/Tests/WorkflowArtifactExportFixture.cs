@@ -239,7 +239,7 @@ internal sealed class WorkflowArtifactExportFixture
         return await TriggerBindings.SaveAsync(binding);
     }
 
-    private static WorkflowExecutable Build(
+    public static WorkflowExecutable Build(
         WorkflowExecutableIdentity identity,
         ExecutableNode rootActivity,
         WorkflowExecutableInputContract inputContract,

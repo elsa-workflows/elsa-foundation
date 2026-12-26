@@ -23,7 +23,8 @@ public static class WorkflowDesignApiCapabilities
             new("workflow-draft-validations", "design/workflows/drafts/{draftId}/validations", templated: true),
             new("workflow-draft-promote-version-preflight", "design/workflows/drafts/{draftId}/promotion-preflight", templated: true),
             new("workflow-draft-promote-exact-version", "design/workflows/drafts/{draftId}/promote", templated: true),
-            new("workflow-versions", "design/workflows/versions/{versionId}", templated: true)
+            new("workflow-versions", "design/workflows/versions/{versionId}", templated: true),
+            new("workflow-version-restore", "design/workflows/versions/{versionId}/restore", templated: true)
         ],
         SourceFeatureId);
 }

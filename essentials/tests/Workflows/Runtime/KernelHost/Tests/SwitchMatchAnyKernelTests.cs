@@ -124,6 +124,41 @@ public sealed class SwitchMatchAnyKernelTests
         Assert.False(Ran(turn, "dead"));
     }
 
+    [Fact]
+    public void Two_cases_with_one_label_are_refused()
+    {
+        var structure = Structure("elsa.switch.structure",
+            new { cases = new[] { new { match = "a", conditionInputKey = "Case:1" }, new { match = "a", conditionInputKey = "Case:2" } } }, "2.0.0");
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(Node("switch", Types.Switch,
+            [Literal("Case:1", true, "Boolean"), Literal("Case:2", true, "Boolean")], structure))));
+
+        Assert.Contains("Switch case labels must be unique", refused.Message);
+    }
+
+    [Fact]
+    public async Task Cases_with_an_empty_label_and_Done_start_their_shared_connection_once()
+    {
+        var @switch = Node("switch", Types.Switch, [Literal("first", true, "Boolean"), Literal("second", true, "Boolean")],
+            Structure("elsa.switch.structure", new
+            {
+                cases = new[] { new { match = "", conditionInputKey = "first" }, new { match = "Done", conditionInputKey = "second" } },
+                mode = "MatchAny"
+            }, "2.0.0"));
+        var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "switch",
+            connections = new[] { new { source = new { nodeId = "switch", port = "" }, target = new { nodeId = "next" } } }
+        }), slots: [Slot("Flowchart.Activities", [@switch, WriteLine("next", Literal("text", "n"))])]);
+
+        Assert.Single(Completions(await NativeTurn.StartAsync(MapShipped(Executable(flow))), "next"));
+    }
+
+    [Fact]
+    public void A_case_declares_its_trimmed_label_or_done() =>
+        Assert.Equal(["Done", "a"], ActivityOutcomeProjection.ForStructure(
+            Structure("elsa.switch.structure", new { cases = new[] { new { match = "" }, new { match = " a " } } }, "2.0.0")));
+
     private static readonly string[] Labels = ["Approved", "Audit", "Notify", "Default"];
 
     private static void AssertSelected(NativeTurn turn, params string[] expected)

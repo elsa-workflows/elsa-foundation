@@ -2,6 +2,8 @@
   <PropertyGroup>
     <Description>In-process Actor Foundation hosting for published Elsa workflows.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- This project hosts the engine store, whose contract is experimental (docs/architecture/storage-model.md). -->
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Cronos" />

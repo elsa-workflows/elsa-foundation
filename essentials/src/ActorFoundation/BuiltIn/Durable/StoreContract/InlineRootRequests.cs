@@ -61,7 +61,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
 
     internal Task PrepareAsync(IInlineRootStore store, CancellationToken token)
     {
-        if (store.AdmissionPressure is null) throw new InvalidOperationException("Inline starts require the owner's node admission pressure.");
+        if (store.AdmissionPressure is null) throw new InvalidOperationException("Inline starts require the host's admission pressure.");
         return store.EnableInlineRootsAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
@@ -300,7 +300,8 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
                 for (var offset = 0; offset < _owners.Count; offset++)
                 {
                     var outcome = OfferTo(_owners[(startAt + offset) % _owners.Count]);
-                    if (outcome.Receipt is not null) return outcome;
+                    // The owners share the host's limits, so another owner would refuse for the same reason.
+                    if (outcome.Receipt is not null || outcome.Unqueued.RefusalReason is not null) return outcome;
                 }
                 return new(new(InlineStartDisposition.Unavailable));
             }

@@ -6,13 +6,15 @@ using Elsa.Activities.Switch.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Switch.Activities;
 
 /// <summary>
 /// Runs the first or every case whose pinned Boolean condition is true, or the default branch when none match.
 /// A case without a condition compares the pinned Value ordinally with its label. Each case owns one
-/// named child slot and completes with its authored label; a selected empty case completes directly.
+/// named child slot and completes with its authored label, or with Done when the label is blank; a selected empty case
+/// completes directly.
 /// </summary>
 /// <remarks>
 /// Conditions are structure-owned inputs pinned before activation. Cases are evaluated in order (all cases for
@@ -68,8 +70,8 @@ public sealed class Switch : CompositeActivity, ICompositePublicationValidation
         if (SwitchCaseRules.DuplicateMatches(compiled.Cases.Select(item => item.Match)).Any())
             throw new CompositeStructureException("Switch case labels must be unique. Rename the repeated labels.");
         if (compiled.MatchesAny && compiled.Cases.Any(item => item.Activity is not null) &&
-            compiled.Cases.Any(item => item.Match == ActivityOutcomes.Done))
-            throw new CompositeStructureException("A MatchAny Switch with case activities cannot use the reserved case label 'Done'. Choose another label.");
+            compiled.Cases.Any(item => ActivityOutcomeProjection.ForCase(item.Match) == ActivityOutcomes.Done))
+            throw new CompositeStructureException("A MatchAny Switch with case activities cannot use the reserved case label 'Done' or a blank one. Choose another label.");
         return [];
     }
 
@@ -113,7 +115,7 @@ public sealed class Switch : CompositeActivity, ICompositePublicationValidation
             if (!matches) continue;
             if (!structure.MatchesAny)
             {
-                StartSelected(context, [(item.Match, item.Activity, CaseSlotName(item.Match))]);
+                StartSelected(context, [(ActivityOutcomeProjection.ForCase(item.Match), item.Activity, CaseSlotName(item.Match))]);
                 return;
             }
             cases.Add(item);
@@ -121,7 +123,7 @@ public sealed class Switch : CompositeActivity, ICompositePublicationValidation
         if (cases.Count == 0)
             StartSelected(context, [(ActivityOutcomes.Default, structure.Default, DefaultSlotName)]);
         else
-            StartSelected(context, [.. cases.Select(item => (item.Match, item.Activity, CaseSlotName(item.Match)))]);
+            StartSelected(context, [.. cases.Select(item => (ActivityOutcomeProjection.ForCase(item.Match), item.Activity, CaseSlotName(item.Match)))]);
     }
 
     public override void OnChildCompleted(CompositeContext context, ChildCompleted child)

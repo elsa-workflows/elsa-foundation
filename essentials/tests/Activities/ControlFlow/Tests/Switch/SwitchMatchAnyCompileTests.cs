@@ -32,13 +32,15 @@ public sealed class SwitchMatchAnyCompileTests
     }
 
 
-    [Fact]
-    public void MatchAny_bodies_reject_reserved_Done_before_publication()
+    [Theory]
+    [InlineData("Done")]
+    [InlineData("")]
+    public void MatchAny_bodies_reject_reserved_Done_before_publication(string label)
     {
         using var provider = StructureProvider();
         var handler = provider.GetServices<Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler>()
             .Single(item => item.Kind == SwitchActivity.StructureKind && item.SchemaVersion == SwitchActivity.StructureSchemaVersion);
-        var node = AuthoredSwitch(SwitchModes.MatchAny, new SwitchAuthoredCase("Done", new ActivityNode("branch", "av", [], [])) { CaseId = "a" });
+        var node = AuthoredSwitch(SwitchModes.MatchAny, new SwitchAuthoredCase(label, new ActivityNode("branch", "av", [], [])) { CaseId = "a" });
         Assert.Contains("reserved case label 'Done'", Assert.Throws<ArgumentException>(() => handler.CompileExecutableStructure(node)).Message);
     }
 

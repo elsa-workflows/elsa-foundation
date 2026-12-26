@@ -216,7 +216,7 @@ public sealed class PublishWorkflowRequestHandler(
             : null;
         return reference is { DeletedAt: null } &&
                StringComparer.Ordinal.Equals(reference.TenantId, tenantId) &&
-               (candidateReference is null || WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(reference, candidateReference))
+               (candidateReference is null || WorkflowExecutableSourceReferenceComparer.SameVersionAndSidecars(reference, candidateReference))
             ? PublishedWorkflowView.From(
                 executable,
                 reference,

@@ -12,6 +12,7 @@ public sealed class NativeOptions : NativeExecutionOptions
     {
         RunRegisteredLeaf = (call, cancellationToken) => TestActivity.RunAsync(call, Http, cancellationToken);
         ReadBackgroundTimeout = TestWf.ReadTimeout;
+        HostedComposites = ContainerFixtures.Run(this);
     }
 
     public NativeHttpOptions? Http { get; init; }

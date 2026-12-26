@@ -1325,6 +1325,23 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     [Fact]
+    public async Task Publishing_another_version_with_the_same_content_replaces_the_publication()
+    {
+        // A restored version has the content of an older one, so both compile to the same artifact.
+        var published = WorkflowVersion(Node("write-one", Text("one")), definitionId: "definition-1", versionId: "version-1", version: "1.0.0");
+        var restored = WorkflowVersion(Node("write-one", Text("one")), definitionId: "definition-1", versionId: "version-2", version: "2.0.0");
+
+        var first = await Handler(published).Handle(new PublishWorkflow(published.Id), CancellationToken.None);
+        var second = await Handler(restored).Handle(new PublishWorkflow(restored.Id), CancellationToken.None);
+
+        Assert.True(second.WasCreated);
+        Assert.Equal(first.ArtifactId, second.ArtifactId);
+        var active = Assert.Single(await _publicationStore.ListBySlotAsync(DefaultSlotId), record => record.Status == PublicationStatus.Active);
+        Assert.Equal((second.PublicationId, restored.Id), (active.PublicationId, active.WorkflowDefinitionVersionId));
+        Assert.Equal(second.PublicationId, (await _activationAuthority.FindAsync("definition-1", "default"))!.ActiveActivationId);
+    }
+
+    [Fact]
     public async Task RepublishingSameArtifactToSameSlotWithUpdatedActivityPresentationReplacesActiveReference()
     {
         var firstVersion = WorkflowVersion(Node("write-one", Text("one")), definitionId: "definition-1", versionId: "version-1", version: "1.0.0");

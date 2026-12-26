@@ -97,10 +97,6 @@ public sealed class KernelShellChildExecutableTests
                 var start = Assert.IsType<TriggerStart>(trigger.Start);
                 Assert.Equal(TriggerReach.Request, start.Reach);
                 Assert.NotNull(trigger.ServedStart);
-                var plainStart = KernelWorkflowActor.Start(NativeExecutionModel.Start("host-plan"));
-                Check(!plainStart.TypeData.Contains("ExecutableSelection", StringComparison.Ordinal) &&
-                    KernelExecutableSelection.Read(plainStart.Type, plainStart.TypeData) is { Executable: null, Workflow: "host-plan" },
-                    "a historical start without selection retains the same header shape");
                 var admitted = await services.GetRequiredService<IWorkflowEvents>().RequestAsync(start.Key,
                     JsonSerializer.SerializeToElement(new { method = "POST", path = "dispatch-parent" }),
                     new RequestOptions("protected-parent", DateTimeOffset.UtcNow.AddSeconds(5), ServedStart: trigger.ServedStart)
@@ -233,9 +229,12 @@ public sealed class KernelShellChildExecutableTests
             var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(MapShipped(old)));
             Check(await material.DeleteAsync(old.Identity.ArtifactId, token), "old unreferenced material was removed before protection");
             await material.SaveAsync(replacement, token);
-            var protector = new KernelExecutableProtection(shellServices.GetRequiredService<IServiceScopeFactory>(), Scope, scope, serving,
+            var protector = new KernelExecutableProtection(shellServices.GetRequiredService<IServiceScopeFactory>(), Scope, scope,
                 shellServices.GetRequiredService<KernelShellStorage>(), TimeProvider.System,
                 shellServices.GetRequiredService<ILogger<KernelExecutableProtection>>());
+            var unpublished = KernelWorkflowActor.Start(NativeExecutionModel.Start("unpublished"));
+            Check(await protector.ProtectAsync([new(scope.Tenant, new(new string('B', 64)), unpublished.Type, unpublished.TypeData, "fixture-issuance")], token)
+                == ChildBirthProtectionOutcome.Refused, "a child that names no published executable is refused");
             var decision = await protector.ProtectAsync([new(scope.Tenant, new(new string('A', 64)), selectedStart.Type,
                 selectedStart.TypeData, "fixture-issuance")], token);
             Check(decision == ChildBirthProtectionOutcome.Refused &&

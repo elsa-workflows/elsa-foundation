@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, PersistenceScope scope, BoundScope actors,
-    KernelServing serving, KernelShellStorage foundation, TimeProvider clock, ILogger<KernelExecutableProtection> logger,
+    KernelShellStorage foundation, TimeProvider clock, ILogger<KernelExecutableProtection> logger,
     BoundScope? testActors = null)
 {
     private const int PageSize = 32;
@@ -61,21 +61,18 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             if (selected.TestStart is { } test)
             {
                 if (testActors is not { IsHostIsolated: true } isolated || birth.Tenant != isolated.Tenant ||
-                    birth.Parent is not { } parent || selected.Executable is not { } child ||
+                    birth.Parent is not { } parent ||
                     KernelExecutableSelection.Read(parent.Type, parent.TypeData) is not
-                        { Executable: not null, TestStart: { } parentTest } parentSelection ||
+                        { TestStart: { } parentTest } parentSelection ||
                     parent.IsRoot != (parentTest.RootActor is null) ||
                     test != (parentTest with { RootActor = parentTest.RootActor ?? parent.Actor.Id }))
                     return ChildBirthProtectionOutcome.Refused;
-                attached.Add((new(scope, actors.Tenant, birth.Actor.Id, child, birth.Issuance) { IsolatedTenant = isolated.Tenant },
+                attached.Add((new(scope, actors.Tenant, birth.Actor.Id, selected.Executable, birth.Issuance) { IsolatedTenant = isolated.Tenant },
                     test, parent, parentSelection));
                 continue;
             }
             if (birth.Tenant != actors.Tenant) return ChildBirthProtectionOutcome.Refused;
-            if (selected.Executable is { } exact)
-                pins.Add(new(scope, actors.Tenant, birth.Actor.Id, exact, birth.Issuance));
-            else if (!serving.IsHostWorkflow(selected.Workflow, selected.Definition))
-                return ChildBirthProtectionOutcome.Refused;
+            pins.Add(new(scope, actors.Tenant, birth.Actor.Id, selected.Executable, birth.Issuance));
         }
 
         try
@@ -129,8 +126,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         var selectedTenant = selected.TestStart is null ? actors : testActors;
         if (selectedTenant is null || selectedTenant.Tenant != start.Tenant) return false;
 
-        if (selected.Executable is not { } expected) return serving.IsHostWorkflow(selected.Workflow, selected.Definition);
-        RuntimeKernelExecutablePin[] pins = [new(scope, actors.Tenant, start.Actor.Id, expected, start.Issuance)
+        RuntimeKernelExecutablePin[] pins = [new(scope, actors.Tenant, start.Actor.Id, selected.Executable, start.Issuance)
         {
             IsolatedTenant = selected.TestStart is null ? null : selectedTenant.Tenant
         }];
@@ -179,7 +175,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         {
             if (group.Any(start => start.Tenant != actors.Tenant) ||
                 KernelExecutableSelection.Read(group.Key.Type, group.Key.TypeData) is not
-                    { Executable: { } exact, PublishedStart: { } publication } selected ||
+                    { Executable: var exact, PublishedStart: { } publication } selected ||
                 publication is not { SourceReferenceId.Length: > 0, SlotName.Length: > 0, ActivationId.Length: > 0, SlotRevision: > 0 } ||
                 publication.SubjectId is not null && string.IsNullOrWhiteSpace(publication.SubjectId))
                 return false;
@@ -207,10 +203,10 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
     {
         if (starts.Count == 0 || scope.Value != actors.Tenant ||
-            KernelExecutableSelection.Read(starts[0].Type, starts[0].TypeData) is not { Executable: { } exact, PublishedStart: not null } selected ||
+            KernelExecutableSelection.Read(starts[0].Type, starts[0].TypeData) is not { PublishedStart: not null } selected ||
             starts.Any(start => start.Tenant != actors.Tenant || start.Type != starts[0].Type || start.TypeData != starts[0].TypeData))
             return false;
-        var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance)).ToArray();
+        var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, selected.Executable, start.Issuance)).ToArray();
         var shared = new SharedAdmission(write, canCommit, caller);
         // A storage failure can follow a COMMIT that landed, when the store could not read its pins back either.
         // Only a later attempt that finds the pins settles it, with true. Until then the outcome is unknown: running
@@ -262,7 +258,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         if (start.Tenant != actors.Tenant || target.Tenant != actors.Tenant || scope.Value != actors.Tenant ||
             start.Type != authority.Template.Type || start.TypeData != authority.Template.TypeData ||
             KernelExecutableSelection.Read(start.Type, start.TypeData) is not
-                { Executable: { } exact, PublishedStart: { } publication } ||
+                { Executable: var exact, PublishedStart: { } publication } ||
             exact.ArtifactId != authority.ArtifactId || publication.ActivationId != authority.ActivationId ||
             publication.SourceReferenceId != authority.SourceReferenceId || publication.SlotId != target.Slot ||
             publication.SlotRevision != target.Revision)

@@ -69,6 +69,10 @@ public static partial class Compiled
             [.. modules.GetKeyedServices<Activities.ITriggerIndex>(Activities.TriggerReach.Recurrence)]) { ProtectsRequestStarts = protectsRequestStarts };
     }
 
+    /// <summary>Serves <paramref name="workflow"/> in the slot of its id, without the stored publication that a host starts from.</summary>
+    public static void Serve(this KernelServing serving, Kernel.Native.Workflow workflow) =>
+        serving.Apply(serving.Plan(workflow.Id, new(workflow.Id, workflow.Definition, KernelServing.DefaultSlotName, Guid.NewGuid().ToString("N"), workflow, 1)));
+
     /// <summary>The slot and endpoint that a request to this route starts, or null when none does.</summary>
     public static (KernelServedSlot Slot, string Node)? HttpStart(this KernelServing serving, string method, string path) =>
         serving.Slots.SelectMany(slot => (slot.RequestStarts ?? new Dictionary<string, Activities.TriggerStart>())

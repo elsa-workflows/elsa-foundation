@@ -1,4 +1,6 @@
+using Elsa.Workflows.Design.Api.Endpoints.Versions.Restore;
 using Elsa.Workflows.Design.Core.Exceptions;
+using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -20,15 +22,21 @@ internal sealed class WorkflowDesignFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
-        if (exception is not WorkflowDefinitionAuthorizationException unavailable)
+        (int Status, string Code)? fault = exception switch
+        {
+            WorkflowDefinitionAuthorizationException => (StatusCodes.Status503ServiceUnavailable, WorkflowDefinitionAuthorizationException.UnavailableCode),
+            WorkflowVersionInUseException => (StatusCodes.Status409Conflict, "version-in-use"),
+            DraftHasChangesException => (StatusCodes.Status409Conflict, "draft-has-changes"),
+            _ => null
+        };
+        if (fault is not { } known)
             return false;
 
-        context.RequestServices.GetService<ILoggerFactory>()?
-            .CreateLogger(WorkflowsDesignApi.OwnerId)
-            .LogWarning(unavailable, "Workflow definition authorization for the {Operation} operation could not be completed.", unavailable.Operation);
-        await WorkflowDesignProblemWriter.WriteAsync(context,
-            EndpointProblem.General(StatusCodes.Status503ServiceUnavailable, unavailable.Message),
-            WorkflowDefinitionAuthorizationException.UnavailableCode);
+        if (exception is WorkflowDefinitionAuthorizationException unavailable)
+            context.RequestServices.GetService<ILoggerFactory>()?
+                .CreateLogger(WorkflowsDesignApi.OwnerId)
+                .LogWarning(unavailable, "Workflow definition authorization for the {Operation} operation could not be completed.", unavailable.Operation);
+        await WorkflowDesignProblemWriter.WriteAsync(context, EndpointProblem.General(known.Status, exception.Message), known.Code);
         return true;
     }
 }

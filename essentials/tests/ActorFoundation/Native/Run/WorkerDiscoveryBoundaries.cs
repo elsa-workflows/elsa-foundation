@@ -194,7 +194,7 @@ internal static class WorkerDiscoveryBoundaries
         {
             var pressure = RootAdmissionPressure.CreateDefault();
             pressure.Refresh(Enumerable.Range(0, partitions).Where(scope => scope != target)
-                .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1), nodes: 1);
+                .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1));
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(10), pressure);
             var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
             var started = await ingress.StartProtectedAsync(new(Tenant, data, spec), Protect, token, token);

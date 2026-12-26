@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { Tags } from "lucide-react";
-import { StatusChip, StudioCollectionPage, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioCollectionPage, StudioShellBreadcrumbs, useStudioListSearch } from "@elsa-workflows/studio-ui";
 import { useStudioPagedCollection, useStudioRouteLocation, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { listWorkflowTags } from "../definitions/workflowOrganizationApi";
 import { StudioLink } from "../shared/StudioLink";
@@ -17,7 +16,7 @@ export function WorkflowTagsRoute({ view, ...props }: Props & { view: "list" | "
 }
 
 function WorkflowTagsPage({ context, navigate }: Props) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useStudioListSearch();
   const term = search.trim();
   const { pages, ...tags } = useStudioPagedCollection(["workflow-tags", context.baseUrl, term], async (cursor, signal) => {
     const page = await listWorkflowTags(context, term, cursor, signal);

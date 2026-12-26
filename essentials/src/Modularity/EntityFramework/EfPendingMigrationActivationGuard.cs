@@ -69,7 +69,9 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
             return FeatureActivationDecision.Allowed;
 
         var modules = EfModuleCatalog.Discover(loaded);
-        var policy = ResolveMigratePolicy(context.Shell);
+        var shellConfiguration = BuildShellConfiguration(context.Shell.Configuration);
+        var policy = ResolveMigratePolicy(shellConfiguration);
+        var hostProvider = EfHostProvider.Read(shellConfiguration) ?? EfHostProvider.Read(HostConfiguration);
         var probed = new Dictionary<string, Probe>(StringComparer.Ordinal);
         var refusals = new List<FeatureActivationRefusal>();
 
@@ -89,7 +91,7 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
             foreach (var source in Sources(feature, usage, module, enabled, usages))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var settings = Settings.From(source.Configuration);
+                var settings = Settings.From(source.Configuration, source.FollowsHostProvider ? hostProvider : null);
                 var key = settings.Key(descriptor, policy);
                 if (!probed.TryGetValue(key, out var probe))
                 {
@@ -111,19 +113,20 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
     /// <c>ModularityEntityFrameworkServiceCollectionExtensions</c>), so <c>services.GetService&lt;IConfiguration&gt;</c>
     /// is the host's configuration only. <c>EfMigrateOptions</c> documents the real contract — in a CShells
     /// host, a shell's own <c>Configuration</c> node wins over the host's whenever it defines the section at
-    /// all — so this asks <paramref name="shell"/> for that node and applies the same rule: if the shell's
+    /// all — so this applies the same rule to <paramref name="shellConfiguration"/>, that node: if the shell's
     /// <c>Migrate</c> section exists, it decides the policy on its own; otherwise the host's does. Both are
     /// parsed through <see cref="EfMigrateOptions.Resolve"/>, so an unparseable value refuses identically
     /// whichever layer it came from.
     /// </summary>
-    private EfMigratePolicy ResolveMigratePolicy(ShellFeatureConfigurationSnapshot shell)
+    private EfMigratePolicy ResolveMigratePolicy(IConfiguration? shellConfiguration)
     {
-        var shellConfiguration = BuildShellConfiguration(shell.Configuration);
         if (shellConfiguration is not null && shellConfiguration.GetSection(EfMigrateOptions.SectionName).Exists())
             return EfMigrateOptions.Resolve(shellConfiguration);
 
-        return EfMigrateOptions.Resolve((IConfiguration?)services.GetService(typeof(IConfiguration)));
+        return EfMigrateOptions.Resolve(HostConfiguration);
     }
+
+    private IConfiguration? HostConfiguration => (IConfiguration?)services.GetService(typeof(IConfiguration));
 
     /// <summary>
     /// An <see cref="IConfiguration"/> over the shell's own <c>Configuration</c> node, or <see langword="null"/>
@@ -148,7 +151,7 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
     /// for that module: the feature's own startup check is what refuses a dashboard whose backends are not
     /// EF-owned, and it can say so with the shell's whole composition in view.
     /// </summary>
-    private static IEnumerable<(string Feature, JsonElement Configuration)> Sources(
+    private static IEnumerable<(string Feature, JsonElement Configuration, bool FollowsHostProvider)> Sources(
         FeatureApplyItem feature,
         EfFeatureModuleUsage usage,
         string module,
@@ -156,14 +159,14 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
         IReadOnlyList<EfFeatureModuleUsage> usages)
     {
         if (usage.DeclaresProvider)
-            return [(feature.Id, feature.Configuration)];
+            return [(feature.Id, feature.Configuration, usage.FollowsHostProvider)];
 
         return enabled
             .Select(candidate => (Candidate: candidate, Usage: Find(usages, candidate.Id)))
             .Where(other =>
                 other.Usage is { DeclaresProvider: true } &&
                 other.Usage.Modules.Contains(module, StringComparer.OrdinalIgnoreCase))
-            .Select(other => (other.Candidate.Id, other.Candidate.Configuration));
+            .Select(other => (other.Candidate.Id, other.Candidate.Configuration, other.Usage!.FollowsHostProvider));
     }
 
     private async Task<Probe> ProbeAsync(
@@ -366,12 +369,11 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
     /// <summary>The four settings every mapped feature carries, as the request spells them.</summary>
     private sealed record Settings(string Provider, string? ConnectionString, string? ConnectionName, string? Schema)
     {
-        public static Settings From(JsonElement configuration) =>
+        public static Settings From(JsonElement configuration, string? hostProvider) =>
             new(
-                // A feature that declares the setting and leaves it unset is its own default, Sqlite.
                 Read(configuration, ProviderSetting) is { } provider && !string.IsNullOrWhiteSpace(provider)
                     ? provider
-                    : EfProviderAgreement.UnsetProvider,
+                    : hostProvider ?? EfProviderAgreement.UnsetProvider,
                 Read(configuration, ConnectionStringSetting),
                 Read(configuration, ConnectionNameSetting),
                 Read(configuration, SchemaSetting));

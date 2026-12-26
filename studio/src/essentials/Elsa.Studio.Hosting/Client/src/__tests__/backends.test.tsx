@@ -189,13 +189,13 @@ describe("personal backends of a signed-in user",()=>{
       {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
     expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
   });
-  it("shows them without a way to change them to a user who may only read, and asks for none without permission",async()=>{
-    for (const [permissions,names] of [[["studio/preferences:read"],["a","b","mine"]],[["studio/*:*"],["a","b"]],[[],["a","b"]]]) {
-      const {connections} = controller(undefined,{...user,permissions});
+  it("offers changes only to a user who may write, and asks for none without permission",async()=>{
+    for (const [permissions,names,mayChange] of [[["studio/*:*"],["a","b","mine"],true],[["studio/preferences:read"],["a","b","mine"],false],[["workflows/*:*"],["a","b"],false]] as const) {
+      const {connections} = controller(undefined,{...user,permissions:[...permissions]});
       connections.hostContext.http.getJson = vi.fn().mockResolvedValue({revision:"1",value:{profiles:[stored(mine("mine"))]}});
       await connections.reloadProfiles();
       expect(connections.getSnapshot()).toMatchObject({profiles:names.map(id=>({id})),profileError:null});
-      expect(connections.canChangePersonal).toBe(false);
+      expect(connections.canChangePersonal).toBe(mayChange);
     }
   });
   it("drops an earlier connection error once a backend is saved",async()=>{

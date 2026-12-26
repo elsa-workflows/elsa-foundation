@@ -717,6 +717,9 @@ public sealed class WorkflowExecutableRootWriteLeaseManagerTests
         public ValueTask SaveAsync(WorkflowExecutable executable, CancellationToken cancellationToken = default) =>
             inner.SaveAsync(executable, cancellationToken);
 
+        public ValueTask<IReadOnlyList<string>> ListCallersAsync(string artifactId, CancellationToken cancellationToken = default) =>
+            inner.ListCallersAsync(artifactId, cancellationToken);
+
         public ValueTask<bool> DeleteAsync(string artifactId, CancellationToken cancellationToken = default) =>
             inner.DeleteAsync(artifactId, cancellationToken);
 

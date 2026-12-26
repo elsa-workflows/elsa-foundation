@@ -45,6 +45,14 @@ public sealed class WorkflowsDesignPostgreSqlSmokeTests(WorkflowsDesignPostgreSq
         WorkflowsDesignPostgreSqlDbContext.ExpectedProviderName);
 
     [SkippableFact]
+    public Task PostgreSql_restoring_a_version_adds_its_content_as_a_new_version() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.RestoreAsync);
+
+    [SkippableFact]
+    public Task PostgreSql_deleting_a_version_keeps_the_latest_and_what_is_in_use() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.DeleteAsync);
+
+    [SkippableFact]
     public Task PostgreSql_permanently_deleted_definition_is_imported_again() =>
         WorkflowsDesignNativeProviderSmoke.RunPermanentDeleteReimportAsync(fixture, CreateContext);
 
@@ -91,6 +99,14 @@ public sealed class WorkflowsDesignSqlServerSmokeTests(WorkflowsDesignSqlServerF
         WorkflowsDesignSqlServerDbContext.ExpectedProviderName);
 
     [SkippableFact]
+    public Task SqlServer_restoring_a_version_adds_its_content_as_a_new_version() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.RestoreAsync);
+
+    [SkippableFact]
+    public Task SqlServer_deleting_a_version_keeps_the_latest_and_what_is_in_use() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.DeleteAsync);
+
+    [SkippableFact]
     public Task SqlServer_permanently_deleted_definition_is_imported_again() =>
         WorkflowsDesignNativeProviderSmoke.RunPermanentDeleteReimportAsync(fixture, CreateContext);
 
@@ -129,6 +145,14 @@ public sealed class WorkflowsDesignMySqlSmokeTests(WorkflowsDesignMySqlFixture f
         fixture,
         CreateContext,
         WorkflowsDesignMySqlDbContext.ExpectedProviderName);
+
+    [SkippableFact]
+    public Task MySql_restoring_a_version_adds_its_content_as_a_new_version() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.RestoreAsync);
+
+    [SkippableFact]
+    public Task MySql_deleting_a_version_keeps_the_latest_and_what_is_in_use() =>
+        WorkflowsDesignNativeProviderSmoke.RunScenarioAsync(fixture, CreateContext, VersionManagementScenarios.DeleteAsync);
 
     [SkippableFact]
     public Task MySql_permanently_deleted_definition_is_imported_again() =>
@@ -438,10 +462,16 @@ internal static class WorkflowsDesignNativeProviderSmoke
         WorkflowsDesignProviderFixture fixture,
         Func<string, WorkflowsDesignDbContext> createContext,
         Func<Func<WorkflowsDesignDbContext>, bool, Task> scenario,
-        bool sameScope)
+        bool sameScope) => RunScenarioAsync(fixture, createContext, create => scenario(create, sameScope));
+
+    /// <summary>Runs one of the shared scenarios against the provider's database.</summary>
+    public static Task RunScenarioAsync(
+        WorkflowsDesignProviderFixture fixture,
+        Func<string, WorkflowsDesignDbContext> createContext,
+        Func<Func<WorkflowsDesignDbContext>, Task> scenario)
     {
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker/native provider is unavailable.");
-        return scenario(() => createContext(fixture.ConnectionString), sameScope);
+        return scenario(() => createContext(fixture.ConnectionString));
     }
 
     /// <summary>

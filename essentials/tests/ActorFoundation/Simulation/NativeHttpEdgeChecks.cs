@@ -5,12 +5,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kernel.Foundation.InMemory;
 using Kernel.Native;
+using Kernel.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 using Contract = Kernel.Foundation.Contracts;
+using PublicModel = Kernel.Model.Contracts;
 using PublicWorkflow = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Kernel.Sim;
@@ -58,8 +60,7 @@ internal static partial class NativeHttpEdgeChecks
                 PrototypeHttp.Respond("late-response", "late"))))
             .Add(Wf.Workflow("fault", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "fault"),
-                PrototypeHttp.Respond("held-response", "should not reach the caller", 201),
-                TestWf.Node<Fails>("fail"))))
+                PrototypeHttp.Respond("held-response", "should not reach the caller", 201))))
             .Add(Wf.Workflow("hello", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "hello", "GET"),
                 PrototypeHttp.Respond("greeting", Binding.Expr("'hello ' + $start.Query.name"), headers: Binding.Literal(new JsonObject
@@ -93,7 +94,7 @@ internal static partial class NativeHttpEdgeChecks
                 PrototypeHttp.HttpEndpoint("start", "bad-headers"),
                 PrototypeHttp.Respond("refused", "never sent", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/html" })))));
         var routes = new HttpRoutes(registry);
-        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (requests, node)),
+        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new FaultingModel(new NativeExecutionModel(registry, new NativeOptions()))]), (requests, node)),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(2), Monotonic = () => Now() - initial, Transport = transport, Flaws = flaws });
         await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The Embedded owner could not activate.");
@@ -522,9 +523,13 @@ internal static partial class NativeHttpEdgeChecks
         }
     }
 
-    public sealed class Fails : Activity
+    /// <summary>The Native model, except that a turn of the workflow "fault" fails after its steps. A step that throws ends the workflow as faulted, but does not park it.</summary>
+    private sealed class FaultingModel(NativeExecutionModel native) : NativeTerminalFixture.ReceiptModel(native, _ => false)
     {
-        protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
-            throw new InvalidOperationException("The authored response turn fails.");
+        public override async ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
+        {
+            await base.TurnAsync(turn, cancellationToken);
+            if (turn.Instance.Workflow == "fault") throw new InvalidOperationException("The authored response turn fails.");
+        }
     }
 }

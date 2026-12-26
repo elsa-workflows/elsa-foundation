@@ -10,9 +10,11 @@ import {
   StudioButton,
   StudioPage,
   StudioPageHeader,
+  StudioShellBreadcrumbs,
   StudioTabPanel,
   StudioTabs
 } from "@elsa-workflows/studio-ui";
+import { StudioLink } from "../shared/StudioLink";
 import { triggerClient, type TriggerClient } from "./api";
 import { serializeTriggerPayload } from "./json";
 import { ChangeReviewDialog } from "./ChangeReview";
@@ -102,6 +104,8 @@ function TriggerDetails({
     <StudioPage className="wf-trigger-page">
       <StudioPageHeader
         title={trigger?.name || "Trigger details"}
+        breadcrumbs={<StudioShellBreadcrumbs items={[{ href: triggersPath, label: "Triggers" }]} current={trigger?.name || "Trigger details"}
+          renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />}
         compact
         description={trigger?.description || undefined}
         refresh={{
@@ -114,7 +118,6 @@ function TriggerDetails({
         }}
         actions={
           <>
-            <StudioButton onClick={() => navigate(triggersPath)}>Back to triggers</StudioButton>
             {trigger ? (
               <>
                 <StudioButton

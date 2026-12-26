@@ -162,8 +162,9 @@ public sealed class EfToolingConfigurationContext : IDisposable
                 .ToArray();
             var providers = usages.Where(usage => usage.DeclaresProvider)
                 .ToDictionary(usage => usage.Feature,
-                    usage => settings.ConfigurationData.FirstOrDefault(entry =>
-                        StringComparer.OrdinalIgnoreCase.Equals(entry.Key, $"{usage.Feature}:Provider")).Value?.ToString(),
+                    usage => EfPersistenceResourceValidator.Get(result.Patch.ConfigurationData, $"{usage.Feature}:Provider") ??
+                        settings.ConfigurationData.FirstOrDefault(entry =>
+                            StringComparer.OrdinalIgnoreCase.Equals(entry.Key, $"{usage.Feature}:Provider")).Value?.ToString(),
                     StringComparer.OrdinalIgnoreCase);
             cancellationToken.ThrowIfCancellationRequested();
             return result with { HostFeatureUsages = usages, ConfiguredProviders = providers };

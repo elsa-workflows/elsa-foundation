@@ -12,7 +12,7 @@ same node. This page proposes four mechanisms, each at the layer that owns the r
 
 | Mechanism | Layer | Protects | Release 1 |
 |---|---|---|---|
-| Admission at the edge: per-tenant rates, per-node limits | 2, ingress | Every partition, from work that enters from outside | Yes |
+| Admission at the edge: per-tenant rates, per-host limits | 2, ingress | Every partition, from work that enters from outside | Yes |
 | An ingress threshold on due inbox depth per virtual partition | 2 | Queueing delay inside one virtual partition, from outside work | Yes |
 | Fair turn selection and a turn budget per pass | 2, with a hint to 1 | The node's passes, and tenants inside one pass | Yes |
 | Credits between instances, and caps on sends per turn | 3, with a kernel guard | Inbox growth that turns cause | Caps yes; credits with ETL |
@@ -97,8 +97,8 @@ An inline Ephemeral start that writes no row passes the tenant rate check only.
 
 | Limit | Scope | State | Exact or approximate |
 |---|---|---|---|
-| Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per node | In memory | Exact per node. Cluster-wide it is the configured rate divided by the node count from membership, so approximate while nodes join or leave, and below the configured rate when ingress traffic is uneven across nodes |
-| Admissions in flight | Per node | In memory | Exact |
+| Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per host; the owners of a host share it | In memory | Exact per host. The cluster admits this rate once per host, so every host adds capacity |
+| Admissions in flight | Per host; the owners of a host share it | In memory | Exact |
 | Due depth of the target's virtual partition | Per virtual partition | The pressure list, below | Approximate by up to one refresh interval of arrivals (plus one heartbeat interval under the node lease amendment) |
 
 Background jobs are limited in a different way: a host runs a number of jobs at once, a workflow runs a number of jobs at
@@ -270,8 +270,9 @@ tenant: a later option, if measurements show the need.
   one pass. The turn budget and the round robin span the set; the capped count runs per behind virtual partition of
   the set.
 - **Embedded.** One node: admission is exact, and the pressure list is local memory.
-- **Cluster.** Each node runs its own limiters. The rate per node is the configured cluster rate divided by the node
-  count the membership reports. The balancer counts nodes and does not see load; with a fence row per virtual
+- **Cluster.** Each host runs its own limiters, which its local owners share. The rate is not divided by the number of nodes,
+  so a tenant can start more when a host is added. What protects the shared database is the backlog limit per partition,
+  which all hosts see. The balancer counts nodes and does not see load; with a fence row per virtual
   partition, moving one hot virtual partition is one release and one take (PARTITIONS.md), so load-aware rebalancing is
   cheap to add later. Placing a tenant's unkeyed starts on a subset of virtual partitions (shuffle sharding) would
   limit a burst's reach. It conflicts with inline execution, which places a start in a partition the receiving node
@@ -302,7 +303,7 @@ The kernel does not implement credits; ETL ships them as part of its model.
 
 The sketch's release 1 scope names "admission control with bounded inboxes". Proposed contents:
 
-- `IAdmission` on every ingress path, with per-tenant token buckets per node and an in-flight limit per node.
+- `IAdmission` on every ingress path, with per-tenant token buckets and an in-flight limit per host.
 - The tenant from the bound scope and a tenant column on every tenant-keyed record, as [tenancy](tenancy.md) defines;
   the instance row's column, which the sketch's data model already lists, is the one turn selection reads.
 - Limits on the background jobs of a host and of a workflow, and a pause for workflows while the job queue is full. Built.

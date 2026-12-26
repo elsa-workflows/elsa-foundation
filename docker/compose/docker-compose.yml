@@ -128,11 +128,10 @@ services:
       # keys live in the container and are lost with it. A deployment also encrypts them at rest with a certificate
       # (Elsa__DataProtection__Certificate__Path and __Password); see docs/docker.md, "Data Protection keys".
       Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"
-      Elsa__DataProtection__EntityFrameworkCore__Provider: PostgreSql
     ports:
       - "13000:8080"
     volumes:
-      # Curated demo composition (explicit Postgres provider and lanes). Read-only.
+      # Curated demo composition (PostgreSQL for every module). Read-only.
       - ./elsa-workbench.shells.json:/app/shells.json:ro
       # Nuplane directory feed: drop .nupkg activity/extension packages here to load them.
       - server-packages:/app/packages

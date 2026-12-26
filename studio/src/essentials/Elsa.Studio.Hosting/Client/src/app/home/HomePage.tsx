@@ -45,7 +45,7 @@ export function HomePage({ api }: { api: ElsaStudioModuleApi }) {
   const cacheScopeKey = useMemo(() => JSON.stringify(scope), [scope]);
   const store = useMemo(() => new HomeLayoutStore(api, scope), [api, scope]);
   const pinnedWidgetIds = useMemo(() => api.runtime.dashboard?.pinnedWidgetIds ?? [], [api]);
-  const canSaveDefault = permissions.has(homeLayoutPermissions.manageDefaults) || permissions.has("*");
+  const canSaveDefault = permissions.has(homeLayoutPermissions.manageDefaults);
   const [document, setDocument] = useState<HomeLayoutDocument | null>(null);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);

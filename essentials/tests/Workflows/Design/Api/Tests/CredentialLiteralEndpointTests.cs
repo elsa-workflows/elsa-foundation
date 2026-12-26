@@ -22,7 +22,7 @@ namespace Elsa.Workflows.Design.Api.Tests;
 /// </summary>
 public sealed class CredentialLiteralEndpointTests
 {
-    public static TheoryData<string> Routes => new() { "DefinitionsAdd", "DraftsReplace", "VersionsAdd", "DefinitionsSubmit", "DraftsPromote" };
+    public static TheoryData<string> Routes => new() { "DefinitionsAdd", "DraftsReplace", "VersionsAdd", "DefinitionsSubmit", "DraftsPromote", "VersionsRestore" };
 
     [Theory]
     [MemberData(nameof(Routes))]
@@ -52,7 +52,7 @@ public sealed class CredentialLiteralEndpointTests
         using var response = await SendAsync(host, "DraftsPromote", State(ActivityVersionId, Bind(CredentialKey, "Secret")));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("changed after it was read for promotion", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("changed after it was read", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -117,24 +117,25 @@ public sealed class CredentialLiteralEndpointTests
     }
 
     /// <summary>
-    /// Sends <paramref name="state"/> to <paramref name="route"/>. Each route names the state the draft store serves:
-    /// promote carries no state, because it reads the draft, so its store serves <paramref name="state"/>; every other
-    /// route's store serves the empty state it serves by default.
+    /// Sends <paramref name="state"/> to <paramref name="route"/>. Each route names the state the draft and version stores
+    /// serve: promote and restore carry no state, because they read the draft or the version, so the stores serve
+    /// <paramref name="state"/>; for every other route they serve the empty state they serve by default.
     /// </summary>
     private static async Task<HttpResponseMessage> SendAsync(AuthorizationHost host, string route, WorkflowDefinitionState state)
     {
         var view = state.ToStateView();
         var empty = WorkflowDefinitionState.Empty;
-        var (method, path, body, storedDraft) = route switch
+        var (method, path, body, stored) = route switch
         {
             "DefinitionsAdd" => (HttpMethod.Post, "/design/workflows/definitions", (object)new { name = "Definition", initialState = view }, empty),
             "DraftsReplace" => (HttpMethod.Put, "/design/workflows/drafts/route-draft", new { state = view }, empty),
             "VersionsAdd" => (HttpMethod.Post, "/design/workflows/versions/ingest", new { definitionId = "sample-definition", state = view }, empty),
             "DefinitionsSubmit" => (HttpMethod.Post, "/design/workflows/definitions/submit", new { name = "Submitted", state = view }, empty),
             "DraftsPromote" => (HttpMethod.Post, "/design/workflows/drafts/route-draft/promote", new { }, state),
+            "VersionsRestore" => (HttpMethod.Post, "/design/workflows/versions/route-version/restore", new { }, state),
             _ => throw new ArgumentOutOfRangeException(nameof(route), route, null)
         };
-        host.Domain.DraftState = storedDraft;
+        host.Domain.DraftState = host.Domain.VersionState = stored;
 
         using var request = new HttpRequestMessage(method, path)
         {

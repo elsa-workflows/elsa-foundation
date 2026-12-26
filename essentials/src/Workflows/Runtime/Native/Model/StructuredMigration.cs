@@ -11,8 +11,6 @@ internal enum StructuredMigrationFinding
     LiveNode,
     LiveParent,
     AuthoredNode,
-    SequencePrefix,
-    ChildLayout,
 }
 
 /// <summary>Checks the structured Native subset against a committed checkpoint without making a turn.</summary>
@@ -20,9 +18,6 @@ internal static class StructuredMigration
 {
     // The caller verifies that the actor is running or suspended, its bound definition is source,
     // and the checkpoint is at a readable model and activity version.
-    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state) =>
-        Validate(source, target, state, null, out _);
-
     internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state,
         INativeHostedComposites? hostedComposites, out Dictionary<string, JsonNode?> migratedStates)
     {
@@ -75,36 +70,20 @@ internal static class StructuredMigration
         }
 
         var framesByNode = state.Frames.Values.ToLookup(frame => frame.Node, StringComparer.Ordinal);
-        var starts = state.Agenda.Where(work => !work.Resume && !work.Gone && work.Node is not null)
-            .Select(work => work.Node!).ToHashSet(StringComparer.Ordinal);
-        var children = state.Frames.Values.Select(frame => (frame.Parent, Node: (string?)frame.Node))
-            .Concat(state.Agenda.Where(work => work.Node is not null).Select(work => (work.Parent, work.Node)))
-            .ToLookup(child => child.Parent, child => child.Node!, StringComparer.Ordinal);
         foreach (var (before, after) in comparisons)
         {
             if (!typeof(CompositeActivity).IsAssignableFrom(before.Type)) continue;
-            if (before.Type == typeof(HostedComposite))
+            if (before.Type != typeof(HostedComposite)) return StructuredMigrationFinding.UnsupportedCheckpoint;
+            // A scheduled start has no composite state to transform; the target gets its own fresh callback.
+            foreach (var frame in framesByNode[before.Id])
             {
-                // A scheduled start has no composite state to transform; the target gets its own fresh callback.
-                foreach (var frame in framesByNode[before.Id])
-                {
-                    if (hostedComposites is null || after.Hosted is not { } registration)
-                        return StructuredMigrationFinding.UnsupportedCheckpoint;
-                    var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
-                    if (!hostedComposites.TryMigrateStructure(composite, before.Structure, after.Structure, frame.State, out var prepared))
-                        return StructuredMigrationFinding.UnsupportedCheckpoint;
-                    if (!JsonNode.DeepEquals(frame.State, prepared)) migratedStates.Add(frame.Id, prepared);
-                }
-                continue;
+                if (hostedComposites is null || after.Hosted is not { } registration)
+                    return StructuredMigrationFinding.UnsupportedCheckpoint;
+                var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
+                if (!hostedComposites.TryMigrateStructure(composite, before.Structure, after.Structure, frame.State, out var prepared))
+                    return StructuredMigrationFinding.UnsupportedCheckpoint;
+                if (!JsonNode.DeepEquals(frame.State, prepared)) migratedStates.Add(frame.Id, prepared);
             }
-
-            // The standalone Native simulator has its own authored nodes. Each opt-in supplies its own rule.
-            if (!typeof(IPrototypeStructureMigration).IsAssignableFrom(before.Type))
-                return StructuredMigrationFinding.UnsupportedCheckpoint;
-            var prototype = (IPrototypeStructureMigration)Activator.CreateInstance(before.Type)!;
-            var selections = framesByNode[before.Id].Select(frame => children[frame.Id].ToArray()).ToArray();
-            var scheduledOnly = !framesByNode.Contains(before.Id) && starts.Contains(before.Id);
-            if (prototype.ValidateStructure(before, after, selections, scheduledOnly) is { } refusal) return refusal;
         }
 
         return null;
@@ -119,9 +98,6 @@ internal static class StructuredMigration
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
         SameEntries(before.CaptureConversions, after.CaptureConversions, (left, right) => left == right) &&
         SameEntries(before.ResultStorage, after.ResultStorage, (left, right) => left == right) &&
-        before.Connections.SequenceEqual(after.Connections) &&
-        SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
-        JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeGraph(before), NativeRecoveryMaterial.DescribeGraph(after));
 
     private static bool SameCompositeVariables(IReadOnlyDictionary<string, NativeCompositeVariable>? before,

@@ -38,6 +38,12 @@
       "hosting_required": true
     },
     {
+      "id": "Elsa.Foundation.Identity.Core",
+      "project": "essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj",
+      "api_required": true,
+      "hosting_required": true
+    },
+    {
       "id": "Elsa.Pipelines.Core",
       "project": "essentials/src/Pipelines/Core/Elsa.Pipelines.Core.csproj",
       "api_required": true,

@@ -87,12 +87,19 @@ module's availability reason for the pinned activity version.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
   the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
 
+### `IUnfinishedWorkflowRunReader` *(Core contract — `Elsa.Workflows.Runtime.Core`; implemented by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
+- **Kind:** Replacement. Lists the runs of a workflow that have not ended, with the executable and version each started from.
+- **Implementation:** `KernelUnfinishedWorkflowRunReader`, scoped. It refuses a tenant whose runs this host does not hold,
+  because an empty answer would say that nothing runs.
+- **Depends on it:** Publishing's `WorkflowVersionDeletionGuard`, which keeps a version that an unfinished run started from.
+
 ## Selected providers
 
 ### `IEngineStoreProvider` *(Contract — `Elsa.ActorFoundation.BuiltIn.Hosting`, namespace `Kernel.Foundation.Hosting`; selected by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
 - **Kind:** Named provider. A shell can register several and uses exactly one, chosen by the hosting feature's `Provider` setting.
 - **Signature:** `Name`, `Create(EngineStoreHost)`, which returns an `IEngineStore`. A store that can also write in the
-  Runtime store's transaction returns an `ITransactionSharingEngineStore`.
+  Runtime store's transaction returns an `ITransactionSharingEngineStore`. The store applies `EngineStoreHost.TenantRequestsPerSecond`
+  once for the host, over all its owners.
 - **Implementations:** `SqliteEngineStoreProvider` and `PostgresEngineStoreProvider`. The hosting feature creates these two itself
   from its `SqlitePath` and `PostgresConnectionString` settings.
 - **Add one:** register an instance from your own shell feature with

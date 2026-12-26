@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
-using StoredNode = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.NodeEntity;
 using StoredPartition = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Kernel.EntityFramework;
@@ -21,17 +20,16 @@ public sealed partial class EfStore
     internal async Task PrimeAdmissionPressureAsync(CancellationToken cancellationToken)
     {
         if (AdmissionPressure is null) return;
-        await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken);
-        var nodes = await snapshot.Engine.Set<StoredNode>().CountAsync(node => node.LeaseUntil >= snapshot.Now, cancellationToken);
-        await RefreshAdmissionPressureAsync(snapshot.Db, nodes, cancellationToken);
+        await using var db = create();
+        await RefreshAdmissionPressureAsync(db, cancellationToken);
     }
 
-    private async Task RefreshAdmissionPressureAsync(KernelDb db, int nodes, CancellationToken cancellationToken)
+    private async Task RefreshAdmissionPressureAsync(KernelDb db, CancellationToken cancellationToken)
     {
         if (AdmissionPressure is not { } pressure) return;
         var depths = await db.Partitions.Where(partition => partition.Backlog >= pressure.Backlog.LowWater)
             .ToDictionaryAsync(partition => partition.Id, partition => partition.Backlog, cancellationToken);
-        pressure.Refresh(depths, nodes);
+        pressure.Refresh(depths);
     }
 
     private bool SupportsDueBacklog => _ordinaryRoots is not null && OwnedCommit;

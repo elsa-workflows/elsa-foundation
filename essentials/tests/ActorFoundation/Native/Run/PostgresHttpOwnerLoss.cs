@@ -370,7 +370,7 @@ internal static class PostgresHttpOwnerLoss
                 Node("open", Types.HttpEndpoint, EndpointInputs("approval/start", true)),
                 Node("approve", Types.HttpEndpoint, EndpointInputs("approval/wait", false)),
                 Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "approved")]))]));
-        await http.Serving.ServeHostWorkflowAsync(MapShipped(chart, http.Serving.Capabilities), stop);
+        await http.ServeAsync(chart, stop);
         return http;
 
         static object Edge(string from, string to) => new { source = new { nodeId = from, port = "Done" }, target = new { nodeId = to } };

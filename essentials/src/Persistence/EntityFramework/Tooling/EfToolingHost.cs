@@ -454,7 +454,7 @@ public static class EfToolingHost
         var offenders = shells is null
             ? []
             : EfProviderAgreement.Check(
-                shells.Select(entry => (Shell: entry.Shell ?? "", Feature: entry.Feature ?? "", entry.Provider)),
+                shells.Select(entry => (Shell: entry.Shell ?? "", Feature: entry.Feature ?? "", Provider: Provider(entry))),
                 features,
                 modules.Select(descriptor => descriptor.Name),
                 provider);
@@ -464,6 +464,12 @@ public static class EfToolingHost
         throw ProviderDisagreement(
             provider,
             [.. offenders.Select(offender => offender.ToString()), .. capability is null ? [] : new[] { capability.ToString() }]);
+
+        string? Provider(EfToolingShellFeature entry) =>
+            string.IsNullOrWhiteSpace(entry.Provider) && features.Any(usage =>
+                usage.FollowsHostProvider && string.Equals(usage.Feature, entry.Feature, StringComparison.OrdinalIgnoreCase))
+                ? entry.HostProvider
+                : entry.Provider;
     }
 
     /// <summary>

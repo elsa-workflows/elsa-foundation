@@ -149,7 +149,7 @@ internal static class GraphChecks
 
         check(Refused(() => Workflow("two", TestWf.Node<GraphActivity>("g").With(Set("a", "x", 1), Set("b", "x", 2)))) &&
               Refused(() => Workflow("bare", TestWf.Node<GraphActivity>("g").With(Set("a", "x", 1)))) &&
-              Refused(() => Workflow("stray", TestWf.Node<Sequence>("seq").Declaring(Approval))) &&
+              Refused(() => Workflow("stray", TestWf.Sequence("seq").Declaring(Approval))) &&
               Refused(() => Workflow("clash", GraphActivity("g", new GraphBoundary { Inputs = [new("x")], Variables = [new("x")] }, Set("a", "x", 1)))),
             "a GraphActivity without a declaration, with other than one body, or with an input and a variable of one name, and a declaration on another node, are refused");
         check(Refused(() => Workflow("typo", GraphActivity("g", Pricing, Set("s", "x", 1), ("amout", 5)))) &&

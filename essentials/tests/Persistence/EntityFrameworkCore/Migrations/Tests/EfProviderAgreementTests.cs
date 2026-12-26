@@ -130,6 +130,31 @@ public sealed class EfProviderAgreementTests
         Assert.Contains("its Provider setting is unset", unset, StringComparison.Ordinal);
     }
 
+    /// <summary>A feature that names no provider is compared by the one it takes from the host.</summary>
+    [Theory]
+    [InlineData(null, EfToolingExitCode.Success)]
+    [InlineData("Sqlite", EfToolingExitCode.ResolutionFailure)]
+    public async Task A_feature_without_a_provider_is_compared_by_the_hosts(string? own, int expected)
+    {
+        var run = await PlanAsync("PostgreSql", ["Workflows.Runtime"],
+            [new() { Shell = "default", Feature = Runtime, Provider = own, HostProvider = "PostgreSql" }]);
+
+        Assert.Equal(expected, run.ExitCode);
+    }
+
+    /// <summary>
+    /// Every module that connects by name follows the host, so a new one does too; a feature that names a provider and no
+    /// connection finds its own database.
+    /// </summary>
+    [Fact]
+    public void Every_module_with_a_provider_setting_follows_the_host()
+    {
+        var usages = EfProviderAgreement.Discover(Closure).Where(usage => usage.DeclaresProvider).ToArray();
+
+        Assert.NotEmpty(usages);
+        Assert.All(usages, usage => Assert.True(usage.FollowsHostProvider, usage.Feature));
+    }
+
     /// <summary>
     /// The no-<c>Provider</c>-setting edge case. The dashboard feature is mapped to two selected modules and
     /// is still skipped entirely — neither compared nor defaulted to <c>Sqlite</c> — because the provider of
@@ -409,5 +434,6 @@ public sealed class EfProviderAgreementTests
         public string? Shell { get; init; }
         public string? Feature { get; init; }
         public string? Provider { get; init; }
+        public string? HostProvider { get; init; }
     }
 }

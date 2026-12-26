@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cable } from "lucide-react";
 import { StudioHttpError, useStudioWorkspaceRetainedEffect, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
-import { StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { StudioAlert, StudioCollectionPage, StudioTimestamp, useStudioListSearch } from "@elsa-workflows/studio-ui";
 import { connectionListLimit, deleteConnection, getConnectionDescriptors, listConnections, revokeConnection, testConnection } from "./connectionsApi";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "./connectionTypes";
 import { ConnectionCreateDialog } from "./ConnectionCreateDialog";
@@ -11,8 +11,9 @@ import { connectionSchemeLabel, ConnectionStatusBadge, connectionTypeLabel } fro
 type Notice = { message: string; error?: boolean };
 
 export function ConnectionsPage({ context, dialogs, notifications }: { context: StudioEndpointContext; dialogs: StudioDialogApi; notifications?: StudioNotificationApi }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useStudioListSearch();
   const searchRef = useRef(search); searchRef.current = search;
+  const requestedSearch = useRef<string | null>(null);
   const [items, setItems] = useState<ConnectionMetadata[]>([]);
   // Held apart from the items, because a search can leave out the connection whose details are open.
   const [selectedItem, setSelected] = useState<ConnectionMetadata | null>(null);
@@ -40,6 +41,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   const load = useCallback(async (query: string, knownDescriptors?: ConnectionDescriptorsResponse | null) => {
     const requestContext = context;
     const requestId = ++loadRequestRef.current;
+    requestedSearch.current = query;
     setLoading(true);
     setLoadError(null);
     try {
@@ -74,11 +76,15 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
     setEditing(null);
     setNotice(null);
     setBusy(null);
-    setSearch("");
     operationRef.current = null;
-    void load("");
+    void load(searchRef.current);
     return () => { loadRequestRef.current++; operationRef.current = null; };
   }, [load], () => { if (!creating && !editing) void load(searchRef.current); });
+
+  // The address can change the search too, and the effect above already loads the first one.
+  useEffect(() => {
+    if (requestedSearch.current !== search) void load(search, visibleDescriptors);
+  }, [search, load, visibleDescriptors]);
 
   useEffect(() => {
     if (!creating && focusAfterCreate.current) {
@@ -144,7 +150,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       resource={{ singular: "connection", plural: "connections" }} items={visibleItems} getKey={item => item.name}
       loading={loading || !contextIsLoaded} error={contextIsLoaded ? loadError : null} onRefresh={() => load(searchRef.current)}
       create={{ onCreate: openCreate, disabled: !visibleDescriptors }}
-      search={{ value: search, onChange: value => { setSearch(value); setNotice(null); void load(value, visibleDescriptors); } }}
+      search={{ value: search, onChange: value => { setSearch(value); setNotice(null); } }}
       onOpen={item => { setNotice(null); setSelected(item); }}
       empty={{ icon: <Cable size={20} />, description: "Connect a service to use it in your workflows." }}
       truncated={visibleItems.length === connectionListLimit}

@@ -235,7 +235,7 @@ public sealed class KernelShellManagedScheduleTests
 
         ServiceProvider OpenShell(SqliteScheduleStopLog? stopLog = null, RefuseScheduleCommit? rollback = null)
         {
-            var storage = KernelShellStorage.Create(provider, path, foundation);
+            var storage = KernelShellStorage.Create(provider, path, foundation, tenantRequestsPerSecond: 1000);
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddSingleton<TimeProvider>(new SkewedRuntimeClock());

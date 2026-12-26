@@ -12,21 +12,18 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class KernelHttpServedRequestTests
 {
     [Fact]
-    public async Task Replacing_host_owned_same_id_does_not_accept_old_binding()
+    public async Task Replacing_a_served_workflow_does_not_accept_a_request_for_the_old_one()
     {
         using var services = ModuleServices();
         var index = services.GetRequiredService<ITriggerIndex>();
         var serving = new KernelServing(null, null, [index]);
-        var old = Workflow("host-flow", "orders", 1_000);
-        var replacement = Workflow("host-flow", "orders", 2_000);
-        Assert.Null(old.ExecutableSelection);
-        Assert.Null(replacement.ExecutableSelection);
-        await serving.ServeHostWorkflowAsync(old);
-        var (token, key) = Binding(serving, index, "host:host-flow");
+        var old = Workflow("flow", "orders", 1_000);
+        var replacement = Workflow("flow", "orders", 2_000);
+        serving.Serve(old);
+        var (token, key) = Binding(serving, index, "flow");
         Assert.Same(old, serving.ResolveRequestStart(token, key)!.Value.Slot.Workflow);
-        await serving.ServeHostWorkflowAsync(replacement);
-        var (next, _) = Binding(serving, index, "host:host-flow");
-        Assert.Equal(0, serving.Find("host:host-flow")!.Revision);
+        serving.Serve(replacement);
+        var (next, _) = Binding(serving, index, "flow");
         Assert.NotEqual(token, next);
         var stale = serving.ResolveRequestStart(token, key);
         Assert.Same(replacement, serving.ResolveRequestStart(next, key)!.Value.Slot.Workflow);
@@ -69,14 +66,14 @@ public sealed class KernelHttpServedRequestTests
     }
 
     [Fact]
-    public async Task Revision_zero_host_slot_conflicts_with_a_new_route_on_the_same_key()
+    public void A_new_slot_cannot_claim_a_route_that_another_one_serves()
     {
         using var services = ModuleServices();
         var index = services.GetRequiredService<ITriggerIndex>();
         var serving = new KernelServing(null, null, [index]);
-        var old = Workflow("host-flow", "orders", 1_000);
-        await serving.ServeHostWorkflowAsync(old);
-        var (token, key) = Binding(serving, index, "host:host-flow");
+        var old = Workflow("flow", "orders", 1_000);
+        serving.Serve(old);
+        var (token, key) = Binding(serving, index, "flow");
         var next = Workflow("publication", "orders", 2_000);
 
         Assert.Throws<ServedTriggerConflictException>(() =>

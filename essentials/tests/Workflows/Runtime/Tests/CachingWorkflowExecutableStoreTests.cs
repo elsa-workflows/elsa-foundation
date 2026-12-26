@@ -747,6 +747,9 @@ public sealed class CachingWorkflowExecutableStoreTests
             return ValueTask.CompletedTask;
         }
 
+        public ValueTask<IReadOnlyList<string>> ListCallersAsync(string artifactId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public ValueTask<bool> DeleteAsync(string artifactId, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _deleteCalls);
