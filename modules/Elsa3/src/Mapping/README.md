@@ -554,7 +554,7 @@ variables it reads by name (`variables`, spec 1222). It has the native `Date`, `
 are JSON, so no live .NET object reaches a script. The converter therefore converts an Elsa 3 construct only when Elsa 4
 gives the same result. Anything else refuses the whole definition with a stable code. The guidance in each refusal says
 what to change in the Elsa 3 workflow so that it converts. Specs 236, 247 and 1223 hold the details (spec 247:
-[JavaScript conversion](javascript-conversion.md); spec 1223:
+[JavaScript conversion](https://github.com/elsa-workflows/elsa-foundation/blob/2e9945791/specs/247-elsa3-js-host-functions/contracts/javascript-conversion.md); spec 1223:
 [conversion and diagnostics](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1223-expression-capabilities/contracts/conversion-and-diagnostics.md)).
 
 **Date interpretation.** Elsa 3 evaluated script dates in its server's time zone and culture. The `Elsa3Mapping` feature's
