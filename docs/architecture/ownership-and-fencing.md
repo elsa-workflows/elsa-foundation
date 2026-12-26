@@ -201,8 +201,8 @@ A commit that stalls on a live connection holds its partition row locks until it
 them whatever the lease says (as it did under the per-partition lease). Two bounds keep that wait finite. The store rolls back instead of
 sending COMMIT when the monotonic time since its batch was sent has passed the lease, the guard's deadline checked at
 the commit step, on every engine; this covers a client that pauses between the batch's answer and COMMIT. The server
-bounds a holder whose client is gone or silent: PostgreSQL's `idle_in_transaction_session_timeout` and statement
-timeout, MongoDB's `transactionLifetimeLimitSeconds`, MySQL's `wait_timeout`, and on SQL Server the end of the dead
+bounds a holder whose client is gone or silent: PostgreSQL's `idle_in_transaction_session_timeout`, which the store sets to
+the lease in the first round trip of each transaction, and statement timeout, MongoDB's `transactionLifetimeLimitSeconds`, MySQL's `wait_timeout`, and on SQL Server the end of the dead
 client's session by connection keepalive. MySQL support requires that idle limit: the store sets it on its own session, to
 the lease in whole seconds and at least one, before the transaction takes its first lock (a projection, which has no
 lease, uses 10 seconds). The limit does not reach an application that uses the same connection string: the store opens
@@ -215,11 +215,15 @@ lock timeout reads back at the engine's default; past it the take fails as a tra
 rolled back, and it is retried at the next balancing round. A client that is stuck and never resumes, while its
 connection stays open, is ended by its host's watchdog: when an owner-path store call (commit, take, poll, load or
 heartbeat) has outlasted twice the lease, the watchdog first closes that call's connection from another thread, which
-closes the socket and makes the server roll the transaction back; it ends the process only when the connection cannot
-be closed, that is when the call is still in flight a grace of a third of the lease after the close. The watchdog looks
-every third of a lease, so it closes a stuck call between 2 and 2⅓ leases after the call was sent, and ends the process
+closes the socket and makes the server roll the transaction back. A driver can fail to return even then: Npgsql waits
+without a limit for the answer to its cancel request while the server is silent. So when the call is still in flight a grace of
+a third of the lease after the close, the watchdog leaves it behind: the Worker gets an unknown outcome, drops what it
+had in memory and must take its partitions again at a new epoch. If the commit still arrives later, its old epoch refuses it.
+A host therefore outlives a database that is silent for minutes, and writes and answers nothing until it owns partitions again. Only a call
+that blocks the thread of its caller can't be left behind, and then the watchdog ends the process. The watchdog looks
+every third of a lease, so it closes a stuck call between 2 and 2⅓ leases after the call was sent, and leaves it behind
 ⅓ to ⅔ of a lease after that close: about 3 leases after the send in the worst case. In the Embedded profile, where
-the host process is the application, that last step is the application's policy. A batch's command timeout is at most the lease. This is the bound on SQL Server,
+the host process is the application, the end of the process is the application's policy. A batch's command timeout is at most the lease. This is the bound on SQL Server,
 where `LOCK_TIMEOUT` cancels only the waiting take and keepalive detects only a dead peer. K4 qualifies these bounds on
 each provider, including the server-side heartbeat timeout and a stuck holder on a live connection. With one Worker per
 node (D1), that Worker is the node's. A fixed host with a Worker per

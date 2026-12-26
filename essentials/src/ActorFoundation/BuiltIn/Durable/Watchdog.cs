@@ -3,18 +3,18 @@ using Kernel.Runtime;
 namespace Kernel.Durable;
 
 /// <summary>
-/// The host's watchdog (ownership-and-fencing, "Liveness follows the Worker's passes"). A client that is
-/// stuck and never resumes, while its connection stays open, holds its rows' locks however the leases run; the watchdog
-/// ends that. When an owner-path store call (commit, take, poll, load or heartbeat) has outlasted twice the lease, it
-/// first closes that call's connection from its own thread: it cancels the call's token, and the store aborts the call
-/// on it, which closes the connection so that the server rolls the transaction back. Only when the call has still not
-/// ended a third of a lease after that does it end the process, through <c>endProcess</c>: in the Embedded profile, where
-/// the host process is the application, that last step is the application's policy.
-/// <para>
-/// Every store aborts a call on its token in the prototype; whether that closes the socket on each provider (SQL
-/// Server's attention, MySQL's <c>KILL QUERY</c>, PostgreSQL's cancel request, MongoDB's operation cancel) is K4's to
-/// qualify. The host wraps its store with <see cref="Watch"/> and runs <see cref="RunAsync"/> beside its loops.
-/// </para>
+/// The host's watchdog (ownership-and-fencing, "Liveness follows the Worker's passes"). It guards the owner-path store calls: commit, take,
+/// poll, load and heartbeat. A call that has outlasted twice the lease is cancelled. The store then closes its connection, and the server
+/// rolls the transaction back. For a call that has still not ended a third of a lease later, one of two things happens:
+/// <list type="bullet">
+/// <item>Its caller awaits it, but the driver does not return: Npgsql waits without a limit for the answer to its cancel request while the
+/// server is silent. The watchdog leaves the call behind. The caller gets <see cref="Failure.Unknown"/>, as for any lost answer, so it drops
+/// what it had in memory and must take its partitions again under a new epoch. A commit that still arrives then changes nothing, because it
+/// carries the old epoch.</item>
+/// <item>The call blocks the thread of its caller, which nothing can take back. The watchdog ends the process, through <c>endProcess</c>: in
+/// the Embedded profile, where the host process is the application, that is the application's policy.</item>
+/// </list>
+/// The host wraps its store with <see cref="Watch"/> and runs <see cref="RunAsync(Action{Exception}, CancellationToken)"/> beside its loops.
 /// </summary>
 public sealed class Watchdog
 {
@@ -26,34 +26,39 @@ public sealed class Watchdog
     public Watchdog(TimeSpan lease, Action<string> endProcess, Func<long>? monotonic = null) =>
         (_lease, _endProcess, _monotonic) = (lease, endProcess, monotonic ?? (static () => Environment.TickCount64));
 
-    /// <summary>Calls whose connection the watchdog closed, and the times it ended the process because one stayed stuck.</summary>
+    /// <summary>The calls that the watchdog cancelled, those of them that it left behind, and the times it ended the process.</summary>
     public long Closed => Interlocked.Read(ref _closed);
+    public long LeftBehind => Interlocked.Read(ref _leftBehind);
     public long Ended => Interlocked.Read(ref _ended);
-    private long _closed, _ended;
+    private long _closed, _leftBehind, _ended;
 
     /// <summary>The store as the host's Workers use it: its owner-path calls are watched; every other call goes through as it is.</summary>
     public IKernelStore Watch(IKernelStore store) => new WatchedStore(this, store);
 
-    private sealed class Call(string what, long started, CancellationTokenSource close)
+    private sealed class Call(string what, long started)
     {
         public string What => what;
         public long Started => started;
-        public CancellationTokenSource Close => close;
         public long? ClosedAt;
         public bool Ended;
+        public volatile bool Awaited;       // the caller has its thread back
+        public readonly CancellationTokenSource Close = new();
+        public readonly TaskCompletionSource Leave = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     internal async ValueTask<T> RunAsync<T>(string what, CancellationToken cancellationToken, Func<CancellationToken, ValueTask<T>> call)
     {
-        using var close = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var entry = new Call(what, _monotonic(), close);
+        var entry = new Call(what, _monotonic());
         lock (_calls) _calls.Add(entry);
-        try { return await call(close.Token); }
-        // The link is this watchdog's own: a cancellation of its caller reached the call through it, so it is reported on
-        // the caller's token, and the caller can tell its own cancellation by token (RuntimeNode tells a kill so).
-        catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested && error.CancellationToken != cancellationToken)
+        try
         {
-            throw new OperationCanceledException(error.Message, error, cancellationToken);
+            var running = RunAsync(entry, cancellationToken, call);
+            entry.Awaited = true;
+            if (await Task.WhenAny(running, entry.Leave.Task) == running) return await running;
+
+            // Nobody waits for the call anymore, so nobody else looks at its error.
+            _ = running.ContinueWith(static left => left.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            throw new StoreException(Failure.Unknown, $"The {what} call did not end when it was cancelled. It was left behind, so its outcome is unknown.");
         }
         finally
         {
@@ -61,18 +66,31 @@ public sealed class Watchdog
         }
     }
 
+    // Keeps the token alive until the call itself ends, which can be long after its caller has gone on.
+    private static async Task<T> RunAsync<T>(Call entry, CancellationToken cancellationToken, Func<CancellationToken, ValueTask<T>> call)
+    {
+        using var close = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, entry.Close.Token);
+        try { return await call(close.Token); }
+        // The link is this watchdog's own: a cancellation of its caller reached the call through it, so it is reported on
+        // the caller's token, and the caller can tell its own cancellation by token (RuntimeNode tells a kill so).
+        catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested && error.CancellationToken != cancellationToken)
+        {
+            throw new OperationCanceledException(error.Message, error, cancellationToken);
+        }
+    }
+
     internal async ValueTask RunAsync(string what, CancellationToken cancellationToken, Func<CancellationToken, ValueTask> call) =>
         await RunAsync(what, cancellationToken, async token => { await call(token); return true; });
 
     /// <summary>
-    /// One look at the calls in flight: close the connection of each that has outlasted twice the lease, and end the
-    /// process for one still in flight a third of a lease after its close. Returns how many it closed in this look.
+    /// One look at the calls in flight: cancels each that has outlasted twice the lease, and a third of a lease later leaves it behind or, when it
+    /// blocks its caller, ends the process. Returns how many it cancelled in this look.
     /// </summary>
     public int Check()
     {
         var now = _monotonic();
         var (twice, grace) = ((long)(_lease.TotalMilliseconds * 2), (long)(_lease.TotalMilliseconds / 3));
-        List<Call> closing = [], stuck = [];
+        List<Call> closing = [], blocking = [];
         lock (_calls)
             foreach (var call in _calls)
                 if (call.ClosedAt is null && now - call.Started >= twice)
@@ -80,18 +98,27 @@ public sealed class Watchdog
                     call.ClosedAt = now;
                     closing.Add(call);
                 }
-                else if (call.ClosedAt is { } at && !call.Ended && now - at >= grace) stuck.Add(call);
+                else if (call.ClosedAt is { } at && now - at >= grace)
+                {
+                    if (!call.Awaited)
+                    {
+                        if (!call.Ended) blocking.Add(call);
+                    }
+                    else if (call.Leave.TrySetResult()) Interlocked.Increment(ref _leftBehind);
+                }
         foreach (var call in closing)
         {
             Interlocked.Increment(ref _closed);
-            // Off this loop: an abort that throws or blocks neither ends the watchdog nor holds back the end-process look.
-            _ = Task.Run(() => { try { call.Close.Cancel(); } catch (Exception) { /* the call ended meanwhile, or the grace covers it */ } });
+            // On a thread of its own: an abort that throws or blocks neither ends the watchdog nor holds back its next look, and the blocked
+            // aborts of an outage don't use up the thread pool.
+            _ = Task.Factory.StartNew(() => { try { call.Close.Cancel(); } catch (Exception) { /* the grace covers it */ } },
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
-        if (stuck.Count > 0)
+        if (blocking.Count > 0)
         {
-            _endProcess($"the {stuck[0].What} call has outlasted twice the lease and its connection could not be closed: the process ends");
+            _endProcess($"the {blocking[0].What} call has blocked its caller for more than twice the lease and could not be cancelled: the process ends");
             // A policy that throws did not end the process, so the next look asks it again.
-            foreach (var call in stuck) call.Ended = true;
+            foreach (var call in blocking) call.Ended = true;
             Interlocked.Increment(ref _ended);
         }
         return closing.Count;

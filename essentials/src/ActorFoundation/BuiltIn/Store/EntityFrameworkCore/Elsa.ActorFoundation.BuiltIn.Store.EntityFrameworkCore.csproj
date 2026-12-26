@@ -25,6 +25,7 @@
     <ProjectReference Include="../Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.ActorFoundation.Store.Schema.Tests" />
     <InternalsVisibleTo Include="Kernel.Ef.Conformance" />
     <InternalsVisibleTo Include="Kernel.Foundation.Postgres" />
     <InternalsVisibleTo Include="Kernel.Foundation.Sqlite" />

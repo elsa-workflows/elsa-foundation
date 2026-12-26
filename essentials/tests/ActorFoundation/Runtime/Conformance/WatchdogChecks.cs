@@ -54,8 +54,8 @@ public static class WatchdogChecks
         using var end = new CancellationTokenSource();
         var loop = watchdog.RunAsync(error => reported.TrySetResult(error), end.Token);
         var store = DispatchProxy.Create<IKernelStore, HangingStore>();
-        ((HangingStore)(object)store).IgnoresClose = true;
-        _ = watchdog.Watch(store).LoadAsync([]).AsTask();
+        ((HangingStore)(object)store).BlocksCaller = true;
+        new Thread(() => _ = watchdog.Watch(store).LoadAsync([])) { IsBackground = true }.Start();
         await Until(() => reported.Task.IsCompleted);
         var atOnce = reported.Task.IsCompletedSuccessfully && reported.Task.Result == failure && !loop.IsCompleted;
         var later = watchdog.Watch(DispatchProxy.Create<IKernelStore, HangingStore>()).LoadAsync([]).AsTask();
@@ -96,12 +96,13 @@ public static class WatchdogChecks
     /// <summary>A store whose every call hangs until its token is cancelled, as a call on a stuck connection that aborts on a close.</summary>
     public class HangingStore : DispatchProxy
     {
-        /// <summary>The connection cannot be closed: the call outlives its token too.</summary>
-        public bool IgnoresClose { get; set; }
+        /// <summary>The call never gives its caller the thread back.</summary>
+        public bool BlocksCaller { get; set; }
 
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            var hang = Task.Delay(Timeout.Infinite, IgnoresClose ? default : args?.OfType<CancellationToken>().FirstOrDefault() ?? default);
+            if (BlocksCaller) Thread.Sleep(Timeout.Infinite);
+            var hang = Task.Delay(Timeout.Infinite, args?.OfType<CancellationToken>().FirstOrDefault() ?? default);
             if (method!.ReturnType == typeof(ValueTask)) return new ValueTask(hang);
             return typeof(HangingStore).GetMethod(nameof(Hang), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(method.ReturnType.GetGenericArguments()[0]).Invoke(null, [hang]);
         }
