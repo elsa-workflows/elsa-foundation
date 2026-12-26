@@ -48,6 +48,27 @@ public sealed class S13IntegrationHashGoldenTests
         }
     }
 
+    [Fact]
+    public void A_contract_that_declares_everything_keeps_its_fingerprint()
+    {
+        var sensitive = new ActivityValuePolicy(true, true, true, "mask", ActivityValueLifecycle.Audit, ActivityValueStorage.External, "s3", "30d");
+        var contract = new ActivityContract("test.activity", "2", "test", Json("{\"x\":1.0}"),
+            [
+                new("b", "B", new("String"), true, false, true, Json("\"é\""), sensitive, new Dictionary<string, string> { ["hint"] = "text" },
+                    isCredential: true, connectionType: "smtp") { IsStructureInput = true },
+                new("a", "A", new(ActivityInputVariableReference.TypeAlias), false, true, false, null, ActivityValuePolicy.Default)
+                    { VariableReference = new(ActivityVariableAccess.ReadWrite, new("Int32")) }
+            ],
+            new ActivityResultContract(new("Order", CollectionKind.Array, Json("{\"type\":\"array\"}"), 3), true, sensitive,
+                [
+                    new("total", "$.total", new("Double"), true, ActivityValuePolicy.Default, ValueRepresentation.StructuredValue),
+                    new("id", "$.id", new("String"), false, sensitive)
+                ], ValueRepresentation.StructuredValue),
+            ["Done", "Alternative"], new ActivityActivationRequirement("test", "execute"), SideEffectProfile.ReplaySafe, true, true, true);
+
+        Pin("sha256:eba0432f31e87d7dee21fa162f745d57f185e25a53727bfa11bfdb8d00977aba", contract.SchemaFingerprint);
+    }
+
     private static void Pin(string? expected, string actual) => Assert.True(expected == actual,
         $"First-stable hash freeze: an identity change requires an explicit migration decision. Expected={expected}; actual={actual}");
 

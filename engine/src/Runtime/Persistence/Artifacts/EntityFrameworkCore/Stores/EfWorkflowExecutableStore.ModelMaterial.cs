@@ -22,8 +22,7 @@ public sealed partial class EfWorkflowExecutableStore
         var scope = RequireScope();
         try
         {
-            var pair = await LoadPairAsync(scope, artifactId, cancellationToken);
-            return pair is null ? null : ReadMaterial(pair.Value.Artifact, scope, artifactId, CreateId(scope, artifactId));
+            return (await ReadPairAsync(context, scope, artifactId, cancellationToken))?.Material;
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException)
         {
@@ -88,34 +87,6 @@ public sealed partial class EfWorkflowExecutableStore
             var existing = ReadMaterial(row, scope, artifactId, id);
             if (existing.Model is null || existing.Identity.ArtifactHash != material.Identity.ArtifactHash)
                 throw new InvalidOperationException($"Artifact '{artifactId}' is already bound to different material.");
-        }
-    }
-
-    /// <inheritdoc />
-    /// <exception cref="RuntimeArtifactEntityFrameworkPersistenceException">The material store failed; its original infrastructure cause and context are retained.</exception>
-    async ValueTask<RuntimeStorePage<RuntimeExecutionMaterial>> IWorkflowExecutableStore.ListMaterialPageAsync(
-        RuntimeStorePageRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        var cursor = Decode(request.ContinuationToken, scope);
-        try
-        {
-            var rows = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(context, "listing model/native material", scope,
-                () => context.WorkflowExecutables.AsNoTracking()
-                    .Where(x => x.ScopeKeyHash == Hash(scope) && x.ScopeKey == Encode(scope) && (cursor == null || x.ArtifactIdOrderKey.CompareTo(cursor) > 0))
-                    .OrderBy(x => x.ArtifactIdOrderKey).Take(request.Limit + 1).ToArrayAsync(cancellationToken));
-            var more = rows.Length > request.Limit;
-            if (more) rows = rows[..request.Limit];
-            var items = rows.Select(row => ReadMaterial(row, scope, Decode(row.ArtifactId), CreateId(scope, Decode(row.ArtifactId)))).ToArray();
-            return new(request, items, more ? Encode(rows[^1].ArtifactIdOrderKey, scope) : null);
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
-        {
-            context.ChangeTracker.Clear();
-            cancellationToken.ThrowIfCancellationRequested();
-            throw NormalizeProviderFailure("listing model/native material", scope, exception, scope);
         }
     }
 
