@@ -64,7 +64,6 @@ public abstract class WorkflowsDesignDbContext(DbContextOptions options) : DbCon
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         EfSchemaVersionMaterializationInterceptor.EnsureAdded(optionsBuilder);
-        EfMigrationsHistory.EnsureAdded(optionsBuilder);
     }
 
     /// <summary>

@@ -71,7 +71,8 @@ When a host supplies actions around an opaque scalar editor that owns one shared
 adornment area. This keeps them beside the value when captions wrap or validation appears.
 Editor-owned trailing actions are retained; the supplied actions do not propagate into nested
 fields or popovers. Collection editors and contributors without field ownership retain their
-existing host action placement.
+existing host action placement. With `labelHidden` the host shows the label itself, and the field
+keeps it for assistive technology only.
 Registered host editors also import their field from `@elsa-workflows/studio-ui`, externalized
 through the host import map, so host and module editors share the same action context at runtime.
 
@@ -338,6 +339,10 @@ whole-row hover, keyboard focus and activation with Enter or Space. Keep native
 links and buttons for distinct actions. Once the whole row opens with a pointer and
 with Enter or Space, remove name and Details buttons that duplicate that action. Tables used for display and rows with no default
 destination can keep their existing controls.
+
+Show a menu for a right-click with `ContextMenu`, rendered only while it is open. Give it the
+element or the place of the pointer. Listen to `contextmenu`, which a browser also sends for
+the Menu key and Shift+F10, and offer each action in a visible place too.
 
 ## States and behavior
 

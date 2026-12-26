@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { chooseFieldAction, fieldMenu } from "../fieldMenu";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
@@ -79,14 +80,18 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await target().press("s"); await target().press("Enter");
   await expect(target()).toHaveValue("Sum");
   const value = page.getByRole("group", { name: "Value property", exact: true });
-  const conversion = value.getByRole("button", { name: /^Value conversion:.*→ Double\)$/ });
-  await expect(conversion).toBeVisible();
+  const expectConversionToDouble = async () => {
+    await fieldMenu(page, "Value").click();
+    await expect(page.getByRole("menuitem", { name: "Show conversion", exact: true })).toContainText("→ Double");
+    await page.keyboard.press("Escape");
+  };
+  await expectConversionToDouble();
   await value.getByRole("button", { name: /^Value expression syntax:/ }).click();
   await page.getByRole("listbox", { name: "Value expression syntax" }).getByRole("option", { name: "JavaScript", exact: true }).click();
   const expression = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
   await expect(expression).toBeFocused();
   await expression.fill("args.A + args.B");
-  await value.getByRole("button", { name: "Activity input bindings", exact: true }).click();
+  await chooseFieldAction(page, "Value", "Show activity input bindings");
   const inputBindings = value.getByRole("combobox", { name: "Bind as JavaScript argument", exact: true });
   await inputBindings.selectOption("A"); await inputBindings.selectOption("B");
   await expect(value.getByRole("list", { name: "Bound activity inputs", exact: true })).toContainText("args.A");
@@ -97,7 +102,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await expect(target()).toHaveValue("Sum");
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   await expect(expression).toHaveText("args.A + args.B");
-  await expect(conversion).toBeVisible();
+  await expectConversionToDouble();
   await views.getByRole("tab", { name: /^Outputs/ }).click();
   const outputTechnicalName = page.locator("tr[data-contract-row-kind='output'] input[data-contract-field='name']");
   await outputTechnicalName.fill("RenamedSum");

@@ -42,37 +42,28 @@ export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLA
   onPositioned?(): void;
 }
 
-const defaultOptions: Required<AnchoredPopoverOptions> = {
-  gap: 6,
-  viewportPadding: 8,
-  maxHeight: Infinity,
-  minWidth: 0,
-  keepAnchorVisible: false
-};
-
 export function calculateAnchoredPopoverPosition(
   anchor: DOMRect,
   popover: Pick<DOMRect, "width" | "height">,
   viewport: { width: number; height: number },
-  options: AnchoredPopoverOptions = {}
+  { gap = 6, viewportPadding = 8, maxHeight: highest = Infinity, minWidth = 0, keepAnchorVisible = false }: AnchoredPopoverOptions = {}
 ): AnchoredPopoverPosition {
-  const settings = { ...defaultOptions, ...options };
-  const availableBelow = Math.max(0, viewport.height - settings.viewportPadding - anchor.bottom - settings.gap);
-  const availableAbove = Math.max(0, anchor.top - settings.viewportPadding - settings.gap);
-  const desiredHeight = Math.min(popover.height, settings.maxHeight);
+  const availableBelow = Math.max(0, viewport.height - viewportPadding - anchor.bottom - gap);
+  const availableAbove = Math.max(0, anchor.top - viewportPadding - gap);
+  const desiredHeight = Math.min(popover.height, highest);
   const placement = availableBelow >= desiredHeight || availableBelow >= availableAbove ? "bottom" : "top";
-  const windowHeight = Math.max(0, viewport.height - settings.viewportPadding * 2);
-  const availableHeight = !settings.keepAnchorVisible ? windowHeight
+  const windowHeight = Math.max(0, viewport.height - viewportPadding * 2);
+  const availableHeight = !keepAnchorVisible ? windowHeight
     : placement === "bottom" ? availableBelow : availableAbove;
-  const maxHeight = Math.min(settings.maxHeight, availableHeight);
-  const maxWidth = Math.max(0, viewport.width - settings.viewportPadding * 2);
-  const width = Math.min(maxWidth, Math.max(settings.minWidth, anchor.width, popover.width));
-  const left = clamp(anchor.left, settings.viewportPadding, Math.max(settings.viewportPadding, viewport.width - settings.viewportPadding - width));
+  const maxHeight = Math.min(highest, availableHeight);
+  const maxWidth = Math.max(0, viewport.width - viewportPadding * 2);
+  const width = Math.min(maxWidth, Math.max(minWidth, anchor.width, popover.width));
+  const left = clamp(anchor.left, viewportPadding, Math.max(viewportPadding, viewport.width - viewportPadding - width));
   const renderedHeight = Math.min(popover.height, maxHeight);
   const top = clamp(
-    placement === "bottom" ? anchor.bottom + settings.gap : anchor.top - settings.gap - renderedHeight,
-    settings.viewportPadding,
-    settings.viewportPadding + windowHeight - renderedHeight
+    placement === "bottom" ? anchor.bottom + gap : anchor.top - gap - renderedHeight,
+    viewportPadding,
+    viewportPadding + windowHeight - renderedHeight
   );
 
   return { placement, top, left, width, maxHeight };

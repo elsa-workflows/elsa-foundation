@@ -129,7 +129,8 @@ export function planActivityDuplicate(options: {
   frames: ScopeFrame[];
   catalog: ActivityCatalogLookup;
   allocateId?: (prefix: string, usedIds: Set<string>) => string;
-  offset?: { x: number; y: number };
+  /** Where the top left copy goes. Without it, the copies go next to their originals. */
+  at?: { x: number; y: number };
 }): ActivityDuplicatePlan | null {
   const scope = resolveScope(options.draft.state.rootActivity, options.frames, options.catalog);
   if (!scope || !canAddCopies(scope.slot, options.snapshot.activities.length)) return null;
@@ -145,7 +146,6 @@ export function planActivityDuplicate(options: {
   collectStructureIdentityIds(options.draft.state.rootActivity, options.catalog, usedIds);
 
   const allocateId = options.allocateId ?? allocateActivityNodeId;
-  const offset = options.offset ?? duplicatePositionOffset;
   const topLevelIds = new Set(options.snapshot.activities.map(activity => activity.nodeId));
   // Allocate the complete selected forest before rewriting any reference, including sibling reads.
   // Structural identities must not authorize a producer or lexical-scope remap.
@@ -189,11 +189,21 @@ export function planActivityDuplicate(options: {
   }
 
   const layoutBySource = new Map(options.snapshot.layout.map(record => [record.nodeId, record]));
+  const originals = options.snapshot.layout.filter(record => topLevelIds.has(record.nodeId));
+  const offset = options.at
+    ? { x: options.at.x - Math.min(...originals.map(record => record.x)), y: options.at.y - Math.min(...originals.map(record => record.y)) }
+    : { ...duplicatePositionOffset };
+  // The next copy of the same activity must not hide the previous one.
+  while (!options.at && originals.some(record => options.draft.layout.some(other => other.x === Math.round(record.x + offset.x) && other.y === Math.round(record.y + offset.y)))) {
+    offset.x += duplicatePositionOffset.x;
+    offset.y += duplicatePositionOffset.y;
+  }
   const layout = [...idMap.entries()].flatMap(([from, to]) => {
-    const source = layoutBySource.get(from);
-    if (!source) return [];
     const isTopLevel = topLevelIds.has(from);
     if (scope.slot.mode === "sequence" && isTopLevel) return [];
+    const source = layoutBySource.get(from);
+    // An activity that was never placed has no record to move.
+    if (!source) return isTopLevel && options.at ? [{ nodeId: to, x: Math.round(options.at.x), y: Math.round(options.at.y) }] : [];
     return [{
       ...source,
       nodeId: to,
@@ -269,7 +279,8 @@ export function pasteActivitiesIntoDraft(options: {
   resourceKind: ActivityReferenceResourceKind;
   catalog: ActivityCatalogLookup;
   allocateId?: (prefix: string, usedIds: Set<string>) => string;
-  offset?: { x: number; y: number };
+  /** Where the top left copy goes. Without it, the copies go next to their originals. */
+  at?: { x: number; y: number };
   insertAfterNodeId?: string;
 }) {
   const plan = planActivityDuplicate(options);

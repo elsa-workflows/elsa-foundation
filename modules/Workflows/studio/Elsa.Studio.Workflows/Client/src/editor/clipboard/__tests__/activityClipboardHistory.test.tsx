@@ -60,7 +60,7 @@ function Probe() {
   history = useDraftHistory({ draft: doc.state.draft, restoreDraft: snapshot => doc.editDraft(() => snapshot) });
   clipboard = useClipboard({ resourceKind: "workflow", draft: doc.state.draft, frames: doc.state.frames, catalogByVersion: catalog,
     selectedNodeIds: ["producer", "consumer"], disabled, definitionId: doc.state.draft?.definitionId ?? "",
-    editDraft: recipe => { editCount++; doc.editDraft(recipe); }, select: doc.select, setStatus: value => { status = value; }, storageScope: scope });
+    editDraft: recipe => { editCount++; doc.editDraft(recipe); }, select: ids => doc.select(ids[0]), setStatus: value => { status = value; }, storageScope: scope });
   return null;
 }
 function nodes() { return doc.state.draft!.state.rootActivity!.structure!.payload.activities as ActivityNode[]; }

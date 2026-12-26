@@ -101,6 +101,7 @@ Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFr
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.Schema.set -> void
 virtual Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule
+static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.HistoryTableName.get -> string!
 static readonly Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
 const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.HistoryModuleName = "ElsaStudioDashboard" -> string!
 const Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.SchemaVersion = "1.0.0" -> string!

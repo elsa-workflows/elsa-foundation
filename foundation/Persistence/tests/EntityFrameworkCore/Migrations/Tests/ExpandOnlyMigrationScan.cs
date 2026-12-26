@@ -41,8 +41,8 @@ internal sealed class FreezeManifestMissingException(string message) : InvalidOp
 internal static class FreezeManifestReader
 {
     /// <summary>
-    /// Repo-relative path #1976 is expected to add its manifest at, beside the generator expected to
-    /// grow an "add" mode for post-freeze migrations
+    /// Repo-relative path #1976 is expected to add its manifest at, beside the generator, whose
+    /// <c>--add</c> mode makes post-freeze migrations
     /// (<c>tools/ef/generate-module-migrations.sh</c>). Not fixed yet; #1976 may choose otherwise, in
     /// which case only this constant moves.
     /// </summary>

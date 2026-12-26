@@ -176,7 +176,7 @@ export function StudioCodeEditor({
             if (!isMultilinePreview) activateCompactSession(compactSession);
           }}
         >
-          <code>{previewValue(document.value)}</code>
+          {document.value ? <code>{document.value.replace(/\n/g, " ↵ ")}</code> : <span className="studio-code-editor-placeholder">Write an expression</span>}
           {document.value.includes("\n") ? <span aria-hidden="true">↗</span> : null}
         </button>
       ) : RichCodeEditor ? (
@@ -218,10 +218,6 @@ function StudioCodeDiagnostics({ diagnostics, profile }: { diagnostics: StudioCo
       })}
     </div>
   );
-}
-
-function previewValue(value: string) {
-  return value.replace(/\n/g, " ↵ ") || "Expression";
 }
 
 function highestPriorityDiagnostic(diagnostics: StudioCodeDiagnostic[]) {
