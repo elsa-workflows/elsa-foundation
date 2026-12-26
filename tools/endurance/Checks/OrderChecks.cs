@@ -51,12 +51,11 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
         if (order.Start is not null and not Answer.Refused && steps.All(step => effects.Any(effect => effect.Step == step)))
         {
             var completedAt = steps.Max(step => order[step]!.FirstSeen);
-            if (now - effects.Max(effect => effect.LastSeen) < settings.SlowAfter + order.Scenario.PlannedWait)
-            {
-                if (now - completedAt < settings.LostAfter + order.Scenario.PlannedWait) return;
-                findings.Add("repeats without end", order.Id, History(order, effects));
-            }
+            var isRepeating = now - effects.Max(effect => effect.LastSeen) < settings.SlowAfter + order.Scenario.PlannedWait;
+            if (isRepeating && now - completedAt < settings.LostAfter + order.Scenario.PlannedWait) return;
 
+            effects = orders.Close(order);
+            if (isRepeating) findings.Add("repeats without end", order.Id, History(order, effects));
             result.Complete++;
             result.Durations.Add(completedAt - order.OpenedAt);
             CheckComplete(order, effects, steps);
@@ -66,13 +65,13 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
         {
             var limit = order.Start is Answer.Refused || order.Start is Answer.Unknown && effects.Count == 0 ? settings.SlowAfter : settings.LostAfter;
             if (now - order.OpenedAt < limit + order.Scenario.PlannedWait) return;
+            effects = orders.Close(order);
             CheckIncomplete(order, effects, result);
         }
 
         var repeated = effects.Sum(effect => effect.Deliveries - 1);
         if (repeated > 0 && settings.Faults == EnduranceSettings.NoFaults) findings.Add("repeated without a fault", order.Id, History(order, effects));
         result.RepeatedEffects += repeated;
-        orders.Close(order);
     }
 
     private void CheckComplete(Order order, IReadOnlyList<Effect> effects, IReadOnlyCollection<string> steps)

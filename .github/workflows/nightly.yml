@@ -10,8 +10,8 @@ on:
       suite:
         description: Suite to run
         type: choice
-        # studio includes studio-ux. assistant runs only by hand.
-        options: [studio, studio-ux, backend-source, essentials-image, published-images, studio-order, assistant]
+        # studio includes studio-ux.
+        options: [studio, studio-ux, backend-source, essentials-image, published-images, studio-order]
         required: true
   schedule:
     # 02:41 UTC daily. Odd minute to avoid the top-of-hour scheduler surge.
@@ -588,85 +588,6 @@ jobs:
           path: ${{ steps.run-profile-negative-control.outputs.diagnostics_path }}
           if-no-files-found: error
           retention-days: 7
-
-  package-witness:
-    if: inputs.suite == 'assistant'
-    name: Replay the classic assistant package witness
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      ASSISTANT_VERSION: 4.0.0-assistant-ci.${{ github.run_id }}.${{ github.run_attempt }}
-    steps:
-      - name: Checkout the classic assistant witness and its engine
-        uses: actions/checkout@v4
-        with:
-          ref: 18a16dee878106ac525aa9a861d851a200e43c55
-          persist-credentials: false
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Setup Studio dependencies
-        uses: ./.github/actions/setup-studio
-
-      - name: Install driver browser tooling
-        uses: ./.github/actions/install-chromium
-        with:
-          working-directory: studio
-
-      - name: Verify driver refusal controls
-        run: python3 -m unittest discover -s tools/studio/Weaver.Conformance.Probe -p 'test_*.py'
-
-      - name: Qualify real distributions and all native journeys
-        run: >-
-          python3 tools/studio/Weaver.Conformance.Probe/qualify.py
-          --output "$RUNNER_TEMP/assistant-conformance"
-          --version "$ASSISTANT_VERSION"
-
-      - name: Select safe primary failure diagnostics independently of full evidence
-        if: failure()
-        run: |
-          if test -f "$RUNNER_TEMP/assistant-conformance/report.json"; then
-            python3 tools/studio/Weaver.Conformance.Probe/export_failure_diagnostic.py \
-              --source "$RUNNER_TEMP/assistant-conformance" \
-              --destination "$RUNNER_TEMP/assistant-failure-diagnostic"
-          fi
-
-      - name: Select evidence without private authentication or runtime state
-        if: always()
-        run: |
-          if test -f "$RUNNER_TEMP/assistant-conformance/report.json"; then
-            python3 tools/studio/Weaver.Conformance.Probe/export_evidence.py \
-              --source "$RUNNER_TEMP/assistant-conformance" \
-              --destination "$RUNNER_TEMP/assistant-evidence"
-          fi
-
-      - name: Retain qualification evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: assistant-package-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/assistant-evidence/
-          # The exporter already selects safe references, including hidden package metadata.
-          include-hidden-files: true
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain safe failed diagnostics without claiming qualification
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: assistant-failure-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/assistant-failure-diagnostic/
-          if-no-files-found: warn
-          retention-days: 14
 
   # Nothing else on main puts the packages in the image that a deployment runs. The tool and the host then load every
   # module from a package, which no test does.

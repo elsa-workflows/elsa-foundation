@@ -53,6 +53,7 @@ public sealed partial class EfStore
             return new(fence, key, sequence, attempts, turn.Instance, deadline, null);
         }
 
+        [CrossesPartitions(CrossPartitionWork.EventPublication)]
         internal async Task PrepareAsync(EngineDb db, CancellationToken token)
         {
             var source = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == Key.Id &&

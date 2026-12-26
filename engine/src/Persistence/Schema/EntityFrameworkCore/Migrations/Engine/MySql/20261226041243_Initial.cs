@@ -417,6 +417,18 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
+                name: "elsa_engine_name_lock",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_elsa_engine_name_lock", x => x.Id);
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
+
+            migrationBuilder.CreateTable(
                 name: "elsa_engine_node",
                 columns: table => new
                 {
@@ -430,6 +442,21 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_node", x => x.Id);
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
+
+            migrationBuilder.CreateTable(
+                name: "elsa_engine_node_signal",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint AUTO_INCREMENT", nullable: false),
+                    Node = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Partition = table.Column<int>(type: "int", nullable: true),
+                    Reply = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin")
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_elsa_engine_node_signal", x => x.Id);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
@@ -1080,6 +1107,11 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 columns: new[] { "InboxScope", "Partition", "Target", "Id" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_node_signal_Node",
+                table: "elsa_engine_node_signal",
+                columns: new[] { "Node", "Id" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_operator_receipt_Until",
                 table: "elsa_engine_operator_receipt",
                 column: "Until");
@@ -1236,7 +1268,13 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 name: "elsa_engine_message");
 
             migrationBuilder.DropTable(
+                name: "elsa_engine_name_lock");
+
+            migrationBuilder.DropTable(
                 name: "elsa_engine_node");
+
+            migrationBuilder.DropTable(
+                name: "elsa_engine_node_signal");
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_operator_receipt");
