@@ -9,6 +9,7 @@ public static class ActivityContractInventory
     [
         typeof(Bpmn.Activities.BpmnProcess),
         typeof(Compensation.Activities.CompensationScope),
+        typeof(Decisions.Workflows.EvaluateDecision),
         typeof(If.Activities.If),
         typeof(DispatchWorkflow.Runtime.Activities.DispatchWorkflow),
         typeof(Flowchart.Activities.Flowchart),

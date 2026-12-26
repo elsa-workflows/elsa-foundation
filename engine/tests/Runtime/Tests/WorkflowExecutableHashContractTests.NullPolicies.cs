@@ -31,8 +31,8 @@ public sealed partial class WorkflowExecutableHashContractTests
             bindings, new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>());
         WorkflowExecutable Artifact(string hash, WorkflowValuePolicies? policies = null) => new(
             new("artifact", "definition", "version", "1", hash), root, DateTimeOffset.UnixEpoch,
-            new Dictionary<string, string>(), new(1, [new("input", new TypeReference(member ? "Any" : "String"), false)]), [], null, null,
-            IncidentStrategyBuiltIns.FaultReference, null, null, policies);
+            new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference, new(1, [new("input", new TypeReference(member ? "Any" : "String"), false)]), [], null,
+            null, null, null, policies);
         var old = Artifact("sha256:" + oldPin);
         Assert.False(_hasher.MatchesHash(old), CurrentInputHashFreeze);
         Assert.False(_hasher.MatchesHash(Artifact(old.Identity.ArtifactHash, new(true, false))), CurrentInputHashFreeze);

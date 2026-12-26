@@ -60,12 +60,12 @@ public sealed partial class EngineStandalonePreparedStartTests
             var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
             var model = ExecutableOf("standalone-neutral-native", Definition, SetOutput("set-result", "result", Literal("value", "runner-free")));
             var material = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
-                model.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
+                model.CompatibilityMetadata, model.IncidentStrategy, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies);
             var nextModel = ExecutableOf("standalone-neutral-replacement", Definition,
                 SetOutput("set-result", "result", Literal("value", "replacement")));
             var current = new WorkflowExecutable(nextModel.Identity with { ArtifactVersion = "2", DefinitionVersionId = "version-2" },
                 nextModel.RootActivity, nextModel.CreatedAt, nextModel.CompatibilityMetadata,
-                material.InputContract!, nextModel.Dependencies, nextModel.IncidentStrategy);
+                nextModel.IncidentStrategy, material.InputContract!, nextModel.Dependencies);
             var signal = Signal("neutral-prepared-event");
             var waitsSignal = Signal("unqualified-waits");
             string sourceId;
@@ -246,7 +246,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     SetOutput("set-result", "result", Literal("value", "third")));
                 var third = new WorkflowExecutable(thirdModel.Identity with { ArtifactVersion = "3", DefinitionVersionId = "version-3" },
                     thirdModel.RootActivity, thirdModel.CreatedAt, thirdModel.CompatibilityMetadata,
-                    current.InputContract!, thirdModel.Dependencies, thirdModel.IncidentStrategy);
+                    thirdModel.IncidentStrategy, current.InputContract!, thirdModel.Dependencies);
                 var republished = await PublishAsync(services, third, slot.Revision, clock.GetUtcNow(), token);
                 await CommitAuthoredTriggerAsync(TriggerWrite(republished, later, "event", new { eventName }) with { ObservedTargets = null });
                 await using (var fresh = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence))

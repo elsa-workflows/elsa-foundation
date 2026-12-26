@@ -169,8 +169,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
             [new("message", new TypeReference("String"), isRequired: false, JsonSerializer.SerializeToElement("authored-input"))]);
         canonical = new(canonical.Identity, canonical.RootActivity, canonical.CreatedAt,
-            canonical.CompatibilityMetadata, contract, canonical.Dependencies, canonical.RuntimeRequirements, canonical.StorageDriverRequirements,
-            canonical.IncidentStrategy, workflowVariables: canonical.WorkflowVariables);
+            canonical.CompatibilityMetadata, canonical.IncidentStrategy, contract, canonical.Dependencies, canonical.RuntimeRequirements,
+            canonical.StorageDriverRequirements, workflowVariables: canonical.WorkflowVariables);
         var alias = PublishedAs(canonical, "native-blue", "2");
         var sibling = PublishedAs(canonical, "native-sibling", "3");
         var flowchart = ExecutableOf("execute-flowchart", "flowchart", Node("flow", Types.Flowchart,
@@ -1980,8 +1980,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
     }
 
     private static WorkflowExecutable Ephemeral(WorkflowExecutable executable) => new(executable.Identity, executable.RootActivity,
-        executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
-        executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
+        executable.CreatedAt, executable.CompatibilityMetadata, executable.IncidentStrategy, executable.InputContract,
+        executable.Dependencies, executable.RuntimeRequirements, executable.StorageDriverRequirements,
         persistenceMode: PersistenceMode.Ephemeral, workflowVariables: executable.WorkflowVariables);
 
     private static WorkflowExecutable HeldExecutable(string id, params ExecutableNode[] afterEndpoint) => Ephemeral(ExecutableOf(id, id,
@@ -1999,8 +1999,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
     private static WorkflowExecutable WithInputContract(WorkflowExecutable executable, WorkflowExecutableInputContract? contract = null) =>
         new(executable.Identity, executable.RootActivity, executable.CreatedAt,
-            executable.CompatibilityMetadata, contract ?? new(WorkflowExecutableInputContract.CurrentVersion, []), executable.Dependencies,
-            executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy, workflowVariables: executable.WorkflowVariables);
+            executable.CompatibilityMetadata, executable.IncidentStrategy, contract ?? new(WorkflowExecutableInputContract.CurrentVersion, []),
+            executable.Dependencies, executable.RuntimeRequirements, executable.StorageDriverRequirements, workflowVariables: executable.WorkflowVariables);
 
     private static WorkflowExecutable AttachedParent(string id, WorkflowExecutable child, string? logicalDefinition = null,
         bool waitFirst = false, bool detached = false, bool dynamicInputs = false, bool computed = false)
@@ -2024,14 +2024,14 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             [Literal("EventName", "continue", "String"), Literal("CanStartWorkflow", false, "Boolean")]), start) : Sequence("root", start);
         var executable = ExecutableOf(id, id, root);
         return new(executable.Identity, root, executable.CreatedAt, executable.CompatibilityMetadata,
-            executable.InputContract, computed ? [] : [new(identity.ArtifactId, identity.ArtifactHash, [dispatch])], executable.RuntimeRequirements,
-            executable.StorageDriverRequirements, executable.IncidentStrategy, persistenceMode: PersistenceMode.Ephemeral);
+            executable.IncidentStrategy, executable.InputContract, computed ? [] : [new(identity.ArtifactId, identity.ArtifactHash, [dispatch])],
+            executable.RuntimeRequirements, executable.StorageDriverRequirements, persistenceMode: PersistenceMode.Ephemeral);
     }
 
     private static WorkflowExecutable PublishedAs(WorkflowExecutable canonical, string definition, string version) =>
         new(canonical.Identity with { DefinitionId = definition, DefinitionVersionId = definition + "-v" + version, ArtifactVersion = version },
             canonical.RootActivity, canonical.CreatedAt, canonical.CompatibilityMetadata,
-            canonical.InputContract, canonical.Dependencies, canonical.RuntimeRequirements, canonical.StorageDriverRequirements, canonical.IncidentStrategy,
+            canonical.IncidentStrategy, canonical.InputContract, canonical.Dependencies, canonical.RuntimeRequirements, canonical.StorageDriverRequirements,
             workflowVariables: canonical.WorkflowVariables);
 
     internal sealed class FixtureAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

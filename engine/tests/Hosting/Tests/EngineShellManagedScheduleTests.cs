@@ -285,8 +285,8 @@ public sealed class EngineShellManagedScheduleTests
 
     private static WorkflowExecutable WithMode(WorkflowExecutable material, PersistenceMode? mode, WorkflowExecutableIdentity? identity = null) =>
         new(identity ?? material.Identity, material.RootActivity, material.CreatedAt, material.CompatibilityMetadata,
-            material.InputContract, material.Dependencies, material.RuntimeRequirements, material.StorageDriverRequirements,
-            material.IncidentStrategy, mode, material.WorkflowVariables, material.ValuePolicies);
+            material.IncidentStrategy, material.InputContract, material.Dependencies, material.RuntimeRequirements,
+            material.StorageDriverRequirements, mode, material.WorkflowVariables, material.ValuePolicies);
 
     private sealed class RefuseScheduleCommit(string artifact) : DbTransactionInterceptor
     {

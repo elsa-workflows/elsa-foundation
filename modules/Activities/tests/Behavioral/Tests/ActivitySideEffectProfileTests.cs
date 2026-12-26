@@ -18,6 +18,8 @@ public sealed class ActivitySideEffectProfileTests
         // Spec 1242 plan: the bulk node performs no effect itself; each Dispatch execution carries its own profile.
         typeof(DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows),
         typeof(Do.Activities.Do),
+        // It reads the one published decision version the workflow was published with.
+        typeof(Decisions.Workflows.EvaluateDecision),
         typeof(Flowchart.Activities.Flowchart),
         typeof(For.Activities.For),
         typeof(ForEach.Activities.ForEach),

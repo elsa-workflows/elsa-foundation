@@ -185,6 +185,6 @@ public sealed class WorkflowExecutableSourceRootWriteTests
         root.Identity.DefinitionId, root.Identity.DefinitionVersionId, root.Identity.ArtifactVersion, Now, Now, WorkflowExecutableReferenceScope.TestRun, ExpiresAt: Now.AddHours(1));
     private static WorkflowExecutable Material(string id, params WorkflowExecutable[] children) => new(new(id, "definition", "version", "1", "hash-" + id),
         new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-        Now, new Dictionary<string, string>(), null,
-        children.Select(child => new WorkflowExecutableDependency(child.Identity.ArtifactId, child.Identity.ArtifactHash, ["node"])).ToArray(), [], [], IncidentStrategyBuiltIns.FaultReference);
+        Now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference,
+        null, children.Select(child => new WorkflowExecutableDependency(child.Identity.ArtifactId, child.Identity.ArtifactHash, ["node"])).ToArray(), [], []);
 }
