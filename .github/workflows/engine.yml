@@ -449,7 +449,8 @@ jobs:
             image: postgres:17
             port: 5432
             options: --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U postgres"
-            server: Host=127.0.0.1;Username=postgres;Port=
+            # The round-trip meter reads the wire, so no encryption. Three checks at once share the server's 100 connections.
+            server: Host=127.0.0.1;Username=postgres;SSL Mode=Disable;GSS Encryption Mode=Disable;Maximum Pool Size=30;Port=
           - database: SqlServer
             image: mcr.microsoft.com/mssql/server:2022-CU18-ubuntu-22.04
             port: 1433

@@ -75,7 +75,13 @@ internal sealed class ServerTestDatabase : IAsyncDisposable
     {
         if (Provider == "SqlServer") return new SqlConnection(connectionString);
         if (Provider != "MySql") return new NpgsqlConnection(connectionString);
-        var connection = new MySqlConnection(new MySqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
+        // Without TLS, because Connector/NET ends the process when a test's deadline passes during the TLS handshake (https://bugs.mysql.com/bug.php?id=115572).
+        var connection = new MySqlConnection(new MySqlConnectionStringBuilder(connectionString)
+        {
+            Pooling = false,
+            SslMode = MySqlSslMode.Disabled,
+            AllowPublicKeyRetrieval = true
+        }.ConnectionString);
         connection.StateChange += (_, change) =>
         {
             if (change.CurrentState != ConnectionState.Open) return;
