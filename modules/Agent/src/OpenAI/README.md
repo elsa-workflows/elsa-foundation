@@ -15,7 +15,7 @@ Model access, billing and real inference need separate live verification.
 
 [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-4.1-mini).
 
-Follow the [Studio example](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/openai-provider/quickstart.md) to author a typed copywriter.
+Follow the [Studio example](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/openai-provider/quickstart.md) to author a typed copywriter. There is no agent runtime yet, so publication is refused.
 
 ## Cross-domain contributions
 

@@ -1,10 +1,9 @@
 # Elsa.Secrets.Workflows
 
-In the classic workflow runtime, the Secrets adapter resolves an activity input bound to a
-`Secret` reference through the Secrets module's `ISecretValueResolver`, each time the activity is activated, for the
-tenant the runtime hands over: the execution partition read at activation. On the background drain path that is the
-host's persistence scope, so the two-tenant scenario is proven with one host per tenant over one secret store; a drain
-whose dispatch options carry ambient services was not verified for several tenants (research R2). The design is [spec 188](https://github.com/elsa-workflows/elsa-foundation/tree/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety), research R1, R2
+The Secrets adapter resolves an installed activity's credential input that is bound to a `Secret` reference, through the
+Secrets module's `ISecretValueResolver`, each time the activity runs. The tenant is the shell's, and only for a run of
+that tenant or its Test Run namespace; [definitions on the engine](../../../../docs/architecture/definitions-on-the-engine.md)
+describes the refusals. The design is [spec 188](https://github.com/elsa-workflows/elsa-foundation/tree/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety), research R1
 and R4, and [the resolution contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety/contracts/runtime-secret-resolution.md).
 
 ## What it registers
@@ -22,12 +21,11 @@ where it already registered the bridge adds nothing. A resolver registered after
 registration; the activities runtime's startup check refuses it instead: shell activation fails with
 `MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `SecretsWorkflows`.
 
-In a classic shell without a resolver, a secret-bound activity waits with an activation-failure incident
-(`MissingSecretResolver`) until the resolver is composed.
+Without a resolver or a secret mask, the step faults with `hosted.secret-unavailable`.
 
 ## What a resolution does
 
-- **Passes through.** The tenant is the one the runtime hands over, the execution partition read at activation, and the
+- **Passes through.** The tenant is the one the runtime hands over, and the
   reference's name, type name and scope reach `ISecretValueResolver` unchanged. The bridge chooses no tenant and no
   default.
 - **Classifies.** A success returns the value. A failure returns the Secrets failure code by name, one mapping arm per
@@ -43,16 +41,16 @@ In a classic shell without a resolver, a secret-bound activity waits with an act
   this mapping is what FR-003's rule rests on; the compiler does not catch a member added later, the mapping test does.
 - **Never the store's text.** `ResolvedSecret.Error` is dropped. The default resolver reports a fixed error for a failed
   read, but a replacement `ISecretValueResolver` can put a store's message there, which can name a connection target or
-  a credential. What `ISecretValueResolver` throws is not caught; the activation drops it and faults the activity with
-  `ResolverFailed`, permanent.
+  a credential. What `ISecretValueResolver` throws is not caught, and the fault records the exception's type and message, so a
+  replacement must never put secret or connection material in it.
 
 ## Cross-domain contributions
 
 This feature implements a replacement contract from another domain:
 
 - **`IRuntimeSecretResolver`** *(Core, `Elsa.Workflows.Runtime.Core`)*: `SecretValueRuntimeResolver` resolves a
-  workflow activity's secret reference over the Secrets module's `ISecretValueResolver`. Called by `ActivityActivator`,
-  through `ActivitySecretInputResolver`, in `Elsa.Activities.Runtime`.
+  workflow activity's secret reference over the Secrets module's `ISecretValueResolver`. Called by the engine's
+  `RegisteredLeafInvocation`.
   - Known impl: `SecretValueRuntimeResolver`.
   - Catalog: [Runtime secret resolver contract](../../../../engine/src/Runtime/Core/Contracts/IRuntimeSecretResolver.cs)
 

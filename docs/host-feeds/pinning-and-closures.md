@@ -348,13 +348,10 @@ Roots do not need a hand-maintained feature-to-package table. Packages that expo
 `elsa-package.json` manifest at the archive root, with `package: { id, version }` and a `features` array whose
 entries carry settings, dependencies and required capabilities. A feature id is
 `<PackageId>.<FeatureName>`, so the name you write in `shells.json` is the id with the package prefix
-removed. `Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore` declares eight, including the umbrella
-`WorkflowsRuntimeEntityFrameworkCore`:
+removed. For example:
 
 ```
-Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.WorkflowsRuntimeEntityFrameworkCore
-Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.WorkflowsRuntimeBookmarksEntityFrameworkCorePersistence
-…
+Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence
 ```
 
 So "which package provides feature X" is answerable from the feed itself, and a generator can keep

@@ -119,13 +119,12 @@ for the authored shape, precedence, and refusal rules.
 
 The first-slice shared layout assigns enabled enrolled Runtime, Workflows Design, Activities Design, and
 Publishing consumers to one target. The current Workbench live receipt exercises the enabled default-shell
-module set across those four groups. All eight enrolled Runtime feature identities use one
+module set across those four groups. The enrolled Runtime feature identities use one
 `RuntimeDbContext`; selecting a Runtime feature does not create a separate Runtime store, and all enabled
 Runtime participants must agree on its provider and context options. The four-module Workbench journey
 proves the default-shell workflow path. Opt-in Runtime identities have activation and migration-placement
 evidence, but that does not establish each one's data behavior. The separate diagnostics layout for
-Structured Logs and OpenTelemetry is enrolled and modeled, but its two-target host/database proof remains
-pending; do not treat it as a verified layout yet. Decisions is enrolled as well and has its own context.
+Structured Logs and OpenTelemetry is enrolled and proven on two PostgreSQL targets (see the [diagnostics EF group](../../../../docs/reference/diagnostics-ef-group.md)). Decisions is enrolled as well and has its own context.
 
 Resource selection supplies only provider and connection-name patches. It does not set schema, pooling,
 migration policy, or migration permission. Without applicable resource selection, legacy configuration

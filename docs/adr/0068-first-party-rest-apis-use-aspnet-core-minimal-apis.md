@@ -96,7 +96,7 @@ shared streaming helper needs three consumers. REST with JSON is not reopened he
 - First-party REST modules are therefore **not unloadable**: API Explorer retains contract types for
   the host's lifetime. Enabling and disabling a feature still adds and retires routes and OpenAPI
   operations through `AddDynamicEndpointApiExplorerRefresh()`.
-- Mappers that call `RequireStableOpenApi()` keep it; its checks on metadata objects, delegates,
+- Mappers that call `RequireStableEndpointMetadata()` keep it; its checks on metadata objects, delegates,
   transformers and serializer artifacts still apply.
 - A module's contract tests list its wire contracts and its other public types in the contract
   namespaces, so every new public type is classified on purpose.

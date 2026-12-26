@@ -120,9 +120,11 @@ All routes are relative to the host's Elsa API base path.
 | `POST` | `design/activities/drafts/{draftId}/publish` | `workflows/publishing:manage` | Recheck and atomically apply an idempotent reviewed activity publication. |
 | `GET` | `design/activities/publications/{idempotencyKey}` | `workflows/publishing:read` | Read the durable activity publication receipt and terminal outcome. |
 | `POST` | `publishing/activity-drafts/{draftId}/test-runs` | `workflows/publishing:manage` | Start an activity draft test run. |
-| `GET` | `publishing/activity-test-runs/{testRunId}` | `workflows/publishing:manage` | Read an activity draft test run. |
+| `POST` | `publishing/activity-versions/{versionId}/test-runs` | `workflows/publishing:manage` | Start an activity version test run. |
+| `GET` | `publishing/activity-versions/{versionId}/test-runs/idempotency/{idempotencyKey}` | `workflows/publishing:manage` | Resolve a version test run by its idempotency key. |
+| `GET` | `publishing/activity-test-runs/{testRunId}` | `workflows/publishing:manage` | Read an activity test run. |
 | `GET` | `publishing/activity-drafts/{draftId}/test-runs/idempotency/{idempotencyKey}` | `workflows/publishing:manage` | Resolve an activity test run by its draft-scoped idempotency key. |
-| `POST` | `publishing/activity-test-runs/{testRunId}/cancel` | `workflows/publishing:manage` | Request cancellation of an activity draft test run. |
+| `POST` | `publishing/activity-test-runs/{testRunId}/cancel` | `workflows/publishing:manage` | Request cancellation of an activity test run. |
 
 The version route excludes the reserved literal `drafts`, so the two test-run routes cannot overlap.
 

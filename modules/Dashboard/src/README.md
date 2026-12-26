@@ -8,7 +8,7 @@ Dashboard defines validated module-owned queries and saved definition resources 
 
 A host must supply its trusted actor context, audience directory and durable resource store for the native API. [StudioDashboardApi](Api/README.md) diagnoses missing or duplicate required registrations. An absent dependency does not grant access. A source authorizes records, fields and aggregate operations before computation, ordering or pagination. Missing or duplicate dataset ownership fails closed.
 
-No module source or HTTP route is enabled by adding this package alone. Home keeps its existing widgets and layout preferences. Native queries do not invoke a provider; the optional authoring implementation will delegate to the assistant through the SDK-free Core contract.
+No module source or HTTP route is enabled by adding this package alone. Home keeps its existing widgets and layout preferences. Native queries do not invoke a provider; the optional authoring implementation delegates to the assistant through the SDK-free Core contract.
 
 ## Qualification
 

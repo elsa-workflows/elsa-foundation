@@ -19,5 +19,4 @@ git -c core.fsmonitor=false worktree add --detach "$archive/source" 0866f6556068
 
 The provider replay can start disposable PostgreSQL, SQL Server and MySQL
 containers. The first project runs the matching SQLite coverage. The current
-test project keeps authored structures and validators, the journal's stored
-state projection and its value-disclosure checks.
+test project keeps the authored structure and validator tests.

@@ -5,6 +5,9 @@
 Active. Reactivated on 14 October 2026 as a named owner exception to
 [ADR 0080 D0](../adr/0080-elsa-4-simplification-decisions.md#d0--focus).
 
+Elsa 4.0 does not run BPMN ([ADR 0099](../adr/0099-workflow-runtime-is-built-on-an-actor-foundation.md)); the delivery history below
+describes the removed runtime.
+
 ## Area
 
 Executable BPMN 2.0 support: the `BpmnProcess` composite activity, BPMN XML and BPMNDI interchange, the runtime

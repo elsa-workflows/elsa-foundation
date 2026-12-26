@@ -18,7 +18,7 @@ Install the following features in the shell that owns the resources. Feature nam
 | Timer/Cron intake on the workflow engine | `PreparedStandaloneScheduleTriggers`, with `WorkflowsRuntimePreparedStandaloneRecurringTriggers` and the selected prepared Actor persistence |
 | Workflow-origin broadcast Events | `ActivitiesPrimitives` and the ordinary durable `PublishEvent`/Runtime delivery composition |
 | Application-origin Event producer | `AddStandaloneEventIngress<TSource>` plus the application's trusted scoped source context; see the [Event module example](../modules/Activities/src/Primitives/StandaloneTriggers/README.md#application-owned-event-producer) |
-| Restart-surviving storage candidate | The complete `WorkflowsRuntimeEntityFrameworkCore` provider, including its resource, ingress, publication, material, queue and checkpoint participants |
+| Restart-surviving storage candidate | `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence`, `WorkflowsRuntimeWorkflowTestScopeEntityFrameworkCorePersistence` and `WorkflowsRuntimePublicationEntityFrameworkCorePersistence`, as composed by the Foundation host |
 
 Authoring metadata does not install intake. `StandaloneTriggersApi` deliberately does not start Runtime, an HTTP listener or a schedule pump. A Design-only host can manage never-activated paused resources only when a resource store, target discovery and input mapper have been supplied. Its default authoring committer refuses enabled associations, activation and changes to previously activated resources. Installing the API feature alone supplies none of those three replacement services.
 
@@ -171,7 +171,7 @@ For a schedule workflow declaring a string `DueAt` input, use:
 
 An absent source property omits that input; explicit JSON `null` remains a value. The ordinary target input validator applies defaults, requiredness, nullability and type validation. Unknown or duplicate destinations fail validation. Preview a representative envelope through `mapping-preview` with `expectedRevision`, `target`, `mappings`, `sample` and, when available, `contractRevision`. The `sample` is the envelope, for example `{ "payload": { "orderId": "A-42" }, "metadata": {} }`, rather than the body alone. Preview is advisory and performs no admission or execution.
 
-The Core binding model includes pure `Expression` templates with detached literal/source parameters. `mapping-context` lists the languages supplied by installed portable handlers and reports each language's evaluator availability. An empty list means no handler is installed; an unavailable entry includes a reason. Literal and SourceField mappings above require no expression language. Any supplied expression still needs the composed portable evaluator and a binding-pure capability profile; discovery is not proof that an arbitrary language/profile/template will evaluate.
+The Core binding model includes pure `Expression` templates with detached literal/source parameters. `mapping-context` lists the languages supplied by installed portable handlers and reports each language's evaluator availability. An empty list means no handler is installed; an unavailable entry includes a reason. Literal and SourceField mappings above require no expression language. Any supplied expression still needs the composed portable evaluator and the `binding-readonly-v1` capability profile; discovery is not proof that an arbitrary language/profile/template will evaluate.
 
 ## Grants and publication changes
 

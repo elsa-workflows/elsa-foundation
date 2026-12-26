@@ -22,7 +22,7 @@ when Tasks runs, once per shell activation as an `IStartupTask`; it registers no
 analyzer's separate Prepare-phase check requires exactly one scoped authority. See
 [EXTENSION_POINTS.md](EXTENSION_POINTS.md) for ownership, lifetimes and replacement rules.
 
-API-visible request and response types live in `Elsa.Activities.Design.Api.Core`. The implementation package forwards the former public type names, supplies owner-local source-generated JSON metadata, and keeps providers, stores, handlers, and transport adapters outside endpoint/OpenAPI contract metadata. This separation lets a retired feature generation release its endpoint, DI, serializer, and API-description state.
+API-visible request and response types live in `Elsa.Activities.Design.Core` and the Design API project. The project supplies owner-local source-generated JSON metadata, and keeps providers, stores, handlers, and transport adapters outside endpoint/OpenAPI contract metadata. This separation lets a retired feature generation release its endpoint, DI, serializer, and API-description state.
 
 Complete unsaved graph proposals use `POST /design/activities/drafts/{draftId}/candidate-validation`
 (`activity-draft-candidate-validation`). This request runs the normal contract/provider and shared

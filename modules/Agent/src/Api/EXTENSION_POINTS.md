@@ -3,7 +3,7 @@
 Owner project: `Elsa.Agent.Api`
 Domain: `Elsa.Agent`
 
-Two MinimalEndpoints endpoints for the Studio agent editor, with capability `elsa.api.agent` v1.
+Two MinimalEndpoints groups. The agent editor endpoints below have capability `elsa.api.agent` v1.
 Both need `activities/design:author` or `activities/design:manage`; reading activity designs alone does not grant them.
 
 | Route | Answer |
@@ -21,4 +21,5 @@ existing Connections picker, which returns no secret values.
 ## Cross-domain contributions
 
 The feature declares its API capability with `AddApiCapability` and keys its fault renderer by the endpoint group
-owner. It contributes no permission: it reuses the Activities Design authoring permissions.
+owner. The editor endpoints reuse the Activities Design authoring permissions. The agent source endpoints (`Sources/`, capability
+`elsa.api.agent-definitions`) need `agent/definitions:read` or `agent/definitions:manage`, which this module contributes.
