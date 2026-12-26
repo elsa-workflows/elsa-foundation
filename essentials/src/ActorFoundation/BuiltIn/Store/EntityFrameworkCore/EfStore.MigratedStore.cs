@@ -17,6 +17,7 @@ public sealed partial class EfStore
     internal static async Task PrepareMigratedStoreAsync(KernelDb db, int partitions, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(partitions, FoundationRootCreator.MaxPartitions);
         await db.Database.OpenConnectionAsync(token);
         try
         {

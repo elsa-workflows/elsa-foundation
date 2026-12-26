@@ -13,6 +13,19 @@ internal static class FoundationReferenceChecks
             Start: new StartSpec("reference-probe", "probe", Creation: new(1, 0, "first")), TargetCreation: 1);
 
         var proposed = store.ReferenceFor(tenant, new(target.Id, 1));
+        string RefOf(InstanceRef actor) => store.ReferenceFor(tenant, new(actor.Id, 1));
+        bool Refused(InstanceRef actor)
+        {
+            try { RefOf(actor); return false; }
+            catch (ArgumentOutOfRangeException) { return true; }
+        }
+        check(FoundationRootCreator.IsGeneratedReference(proposed) && proposed.StartsWith("000", StringComparison.Ordinal) &&
+              new[] { InstanceRef.In(0xABC, "acme_order"), InstanceRef.ForEvent(0xABC, "start"), InstanceRef.ForChild(0xABC, 0, 1, 1) }
+                  .Select(RefOf).All(reference => FoundationRootCreator.IsGeneratedReference(reference) && reference.StartsWith("ABC", StringComparison.Ordinal)),
+            "a ref begins with its actor's partition in three hexadecimal digits");
+        check(RefOf(InstanceRef.In(FoundationRootCreator.MaxPartitions - 1, "acme_order")).StartsWith("FFF", StringComparison.Ordinal) &&
+              Refused(InstanceRef.In(FoundationRootCreator.MaxPartitions, "acme_order")),
+            "the last partition a ref can name is 4,095, and an actor in a later one gets no ref");
         check(store.AddFoundationMessage(tenant, proposed, "uncommitted", "signal") is null && store.Messages.Count == 0,
             "a prospective ref cannot route before the durable creator is admitted");
 
