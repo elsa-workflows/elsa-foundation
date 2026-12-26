@@ -93,14 +93,14 @@ its `appsettings.Production.json`: the committed file plus a `Nuplane:HostProvid
 share. `Elsa.Foundation.Host` shares Line A's contracts (`Elsa.Primitives`, `Elsa.Events.Core` and the rest),
 the two host-composed ones, `Elsa.Cluster.Core` and `Elsa.Persistence.Schema`, and what it carries for its EF cluster
 membership provider, `Elsa.Persistence.EntityFramework`, EF Core's `Microsoft.EntityFrameworkCore`, `.Abstractions`
-and `.Relational`, and the SQL Server, PostgreSQL and MySQL engines (see [Cluster membership and EF module packages](#cluster-membership-and-ef-module-packages)),
+and `.Relational`, and the four provider engines (see [Cluster membership and EF module packages](#cluster-membership-and-ef-module-packages)),
 beside its three `CShells.*.Abstractions` ones; `Elsa.Workbench` shares those and the two plus the domain `.Core`
 packages its own features need, `Elsa.Workflows.Runtime.Core` among them. So each image refuses a feed
 package that needs a newer shared Elsa package than it carries. A host built from source records its Elsa
 packages at their line's dev version (`4.0.0-dev` today), which every Elsa feed package's range excludes, so
 declaring them would refuse every Elsa feed package that depends on one. A source build therefore keeps the
 committed `appsettings.Production.json`, declares only its CShells/Nuplane shares (and, on `Elsa.Foundation.Host`, EF
-Core's, whose versions are real in any build), and carries a named exemption for the Elsa ones, which it leaves
+Core's and the engines', whose versions are real in any build), and carries a named exemption for the Elsa ones, which it leaves
 unchecked: the late-failure shape this section describes. That covers
 `dotnet run`, the Docker image built locally and the source-built compose stack alike. The exemption lives in the
 guard with its reason beside each entry, and applies to source builds only; the guard fails if an exempted assembly
@@ -132,7 +132,7 @@ the host's own `deps.json` (rule 2) or the host explicitly adds the `Microsoft.E
 covered by the old prefix rule either way, so EF and its provider have always arrived through the feed
 normally — until `Elsa.Foundation.Host` began carrying them for its cluster membership
 ([#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151)). On that host EF Core, Abstractions,
-Relational and the engines it shares are declared (rule 1) and the engines' closures are in its `deps.json` (rule 2), so a module's
+Relational and the four engines are declared (rule 1) and the engines' closures are in its `deps.json` (rule 2), so a module's
 dependency on any of them is never acquired, and binds the host's copy.
 
 ### Cluster membership and EF module packages
@@ -154,9 +154,8 @@ is refused as not observed. `SharedAssemblyClosureGuardTests` fails the build wh
 `Elsa.Cluster.EntityFrameworkCore`, the Data Protection key store `Elsa.Foundation.DataProtection.EntityFrameworkCore`,
 `Elsa.Persistence.EntityFramework`, EF Core and the four engines, and nothing else of EF
 ([ADR 0076](../adr/0076-persistence-tooling-runs-inside-the-host-closure.md), amended 2026-09-29 and 2026-10-01). It shares
-`Elsa.Persistence.EntityFramework`, EF Core's three assemblies and the engines of SQL Server, PostgreSQL and MySQL. It
-declares all but the first host-provided in every build,
-and `Elsa.Persistence.EntityFramework` in a build with computed versions. So a feed-loaded EF module's dependency on any
+`Elsa.Persistence.EntityFramework`, EF Core's three assemblies and the four engines. It declares all
+but the first host-provided in every build, and `Elsa.Persistence.EntityFramework` in a build with computed versions. So a feed-loaded EF module's dependency on any
 of them is never acquired, and the module binds the host's copy: the one `dotnet elsa persistence` discovers modules
 through, since it runs through the host's own `Elsa.Persistence.EntityFramework` and matches `[EfModule]` by type. A
 module that needs a newer EF Core or engine than the host carries is refused (`host-version-unsatisfied`); on a computed build
@@ -180,7 +179,7 @@ than the dev build carries fails late, at a missing member, instead of being ref
 
 **Naming a shared assembly as a feed root is harmless; naming a driver is not.** A root is always acquired. Since
 Nuplane `0.0.11-preview.94` ([#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)) the copy of
-`Elsa.Persistence.EntityFramework`, EF Core (`Microsoft.EntityFrameworkCore`, `.Abstractions`, `.Relational`) or a shared
+`Elsa.Persistence.EntityFramework`, EF Core (`Microsoft.EntityFrameworkCore`, `.Abstractions`, `.Relational`) or a provider
 engine that a root brings is skipped, and the module binds the host's, so those need not be kept out of your roots, though nothing is gained
 by naming them. The engines' driver closures (`Microsoft.Data.Sqlite*`, `SQLitePCLRaw.*`, `Npgsql`, `MySql.Data`,
 `MySqlConnector`, `Microsoft.Data.SqlClient*`) are carried by the host but not shared, so a root for one brings a second copy of it: leave
@@ -291,9 +290,9 @@ The fixture leaves endpoint metadata validation enabled.
 
 ### Selecting the EF provider engine
 
-No Elsa package depends on an EF Core provider engine: `EfRelationalProviderBinding` binds it
-reflectively by assembly-qualified type name, so no nuspec edge names it and the dependency walk never
-acquires it. Every EF persistence module package therefore declares the choice instead, as a capability
+No EF persistence module depends on an EF Core provider engine: `EfRelationalProviderBinding` binds it
+reflectively by assembly-qualified type name, so no nuspec edge of the module names it. Every EF persistence
+module package therefore declares the choice instead, as a capability
 in its package-root `nuplane.json` — one option per engine it can bind, each carrying that engine's
 package id and the exact version Elsa built against. The host makes the choice with one key:
 
@@ -334,8 +333,7 @@ cycle reconciles the previous engine out of the desired set and the new one in.
 membership. A module binds its engine by name through the host's `Elsa.Persistence.EntityFramework`, and the workflow
 engine's packages also reference the engines directly. Both have to reach the same copy, so the host shares its engines.
 The selection still has to be made, because a module that declares the capability is refused without one. The package it
-injects is still acquired as a root, but its copy of the engine assembly is skipped. SQLite's package has none, so it
-needs no share.
+injects is still acquired as a root, but its copy of the engine assembly is skipped.
 
 **`--provider` stays authoritative** (ADR 0076 D4). `dotnet elsa persistence` reads this key out of the
 host's own `appsettings.json` plus its `--environment` overlay, and when the selection does not contain

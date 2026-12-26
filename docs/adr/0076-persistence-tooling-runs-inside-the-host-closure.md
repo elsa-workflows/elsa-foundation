@@ -96,8 +96,8 @@ longer describes the host. Features still arrive from feeds: no EF module, EF fe
 - **The engines are shared too.** `EfRelationalProviderBinding` binds an engine by name through the host's
   `Elsa.Persistence.EntityFramework`, so it binds the host's, and the workflow engine's packages reference the engines
   directly, so they must see the same copy. The `ef-provider` capability still has to be selected, because Nuplane
-  refuses a module that declares it while nothing selects it. The package the selection injects is acquired as a root;
-  for SQLite it carries no assembly, so there is nothing to share, and for the other three its copy is skipped.
+  refuses a module that declares it while nothing selects it. The package the selection injects is acquired as a root,
+  but its copy of the engine assembly is skipped.
 - **Where Nuplane enforces it.** Since Nuplane `0.0.11-preview.94`
   ([#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)) a share entry is honoured inside a
   host-integrated package graph too: a package's own copy of a shared assembly is skipped, whether it arrived as a
