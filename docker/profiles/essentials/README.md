@@ -103,6 +103,37 @@ An Actor Foundation database created by an earlier preview cannot be upgraded, a
 Start with an empty one. See the
 [release notes](../../../docs/release-notes/4.0-preview.md#the-workflow-engine-uses-ef-migrations-7095).
 
+## Run several hosts
+
+Hosts that share the two databases of the PostgreSQL preset divide the work, and take over from each other when one stops.
+Give every host the same settings and keys, and add:
+
+```sh
+Elsa__Cluster__Membership__HostId=<a name that no other host has, and that stays the same after a restart>
+Elsa__Cluster__Membership__EntityFrameworkCore__Enabled=true
+Elsa__Cluster__Membership__EntityFrameworkCore__Provider=PostgreSql
+Elsa__DataProtection__EntityFrameworkCore__Enabled=true
+Elsa__DataProtection__EntityFrameworkCore__Provider=PostgreSql
+```
+
+The baked shell keeps its locks on the disk of the container, where other hosts don't see them, so a host of a cluster refuses to
+start with it. Mount a copy of [`shells.json`](shells.json) at `/app/shells.json` that keeps them in the database: replace
+`"FileSystemDistributedLocking": {}` with `"DatabaseDistributedLocking": { "Provider": "PostgreSql" }`.
+
+A host that can't reach the database while it starts ends with an error. Let Docker or your orchestrator start it again, for example
+with `--restart unless-stopped`. A host that already runs waits for the database by itself.
+
+A host that loses power, or a network that drops everything, never tells the other side that a connection is over. Both sides then
+keep it for two hours, which is the default of TCP, and PostgreSQL also keeps the lock that the host held while it published a
+workflow. The engine frees its own rows after ten seconds. For that lock, and for the rows of the other modules, make both sides ask
+after a minute whether the other one still lives:
+
+- PostgreSQL: `tcp_keepalives_idle = 60`, `tcp_keepalives_interval = 10`, `tcp_keepalives_count = 6`.
+- Both connection strings: `Tcp Keepalive=true;Tcp Keepalive Time=60;Tcp Keepalive Interval=10`.
+
+[Running several hosts as a cluster](../../../docs/host-feeds/clustering.md) explains these settings and how to roll out a new
+version. The [endurance test](../../../tools/endurance/README.md) runs this setup and breaks it.
+
 ## Build
 
 [Build the image from your checkout](../README.md#build-essentials-from-your-checkout). `settings/appsettings.json` and `settings/appsettings.Production.json` layer onto the

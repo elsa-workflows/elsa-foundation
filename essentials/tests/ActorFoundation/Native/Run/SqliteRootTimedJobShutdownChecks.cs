@@ -11,15 +11,15 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task CheckGatedJobShutdownAsync(string path, Contract.BoundScope scope, bool fenceInBatch,
         bool stopFirst, CancellationToken token)
     {
-        await InstallFoundationAsync(path, TimedJobKind, token);
+        await InstallAsync(path, TimedJobKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
-        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
-        await using var db = OpenFoundationDb(path);
+        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        await using var db = OpenDb(path);
         using var releaseJob = new ManualResetEventSlim();
         var actor = new GatedJobActor(releaseJob);
         var log = new LifetimeLog();
         var escalations = 0;
-        await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "gated-job-node", actor,
+        await using var service = SqliteNode.Over(path, "gated-job-node", actor,
             _ => Interlocked.Increment(ref escalations), Loops, fenceInBatch, log).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
 

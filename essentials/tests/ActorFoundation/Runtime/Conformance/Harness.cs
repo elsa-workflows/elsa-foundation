@@ -18,7 +18,6 @@ public sealed class Harness : IAsyncDisposable
     private readonly ProvidedStore _provided;
     private readonly ConcurrentDictionary<string, NodeStore> _stores = new();
     private readonly ConcurrentDictionary<string, DurableHost> _hosts = new();
-    private readonly ConcurrentDictionary<string, NodeProjection> _projections = new();
     private bool _oneWorkerPerNode;
     private readonly List<IRuntimeNode> _nodes = [];
     private readonly HashSet<string> _gone = [];
@@ -83,9 +82,6 @@ public sealed class Harness : IAsyncDisposable
     /// <summary>The node's one worker, or null when the runtime gets a worker per scope.</summary>
     public Worker? WorkerOf(string node) => _hosts[node].NodeWorker;
 
-    /// <summary>The node's projection rounds (per virtual partition, nudged by its commits), or null with a worker per scope.</summary>
-    public NodeProjection? ProjectionOf(string node) => _projections.GetValueOrDefault(node);
-
     /// <summary>What the nodes' workers did, in order: a row read for the first time ("seen", with its seq) and a turn ("turn").</summary>
     public ConcurrentQueue<(string Node, string What, string Actor, long Seq)> Log { get; } = new();
 
@@ -105,7 +101,7 @@ public sealed class Harness : IAsyncDisposable
         };
         // One worker per node: its trial gate is the node's. A worker per scope gets no shared gate: a runtime may run the
         // passes of a node's scopes at the same time, and the gate is not safe for that.
-        var host = _oneWorkerPerNode ? DurableHost.ForNode(name, store, new WorkflowInstance(Stress.Models()), Setup.WorkerPartitions ?? Partitions, options, _projections[name] = new NodeProjection(store, take: 2))
+        var host = _oneWorkerPerNode ? DurableHost.ForNode(name, store, new WorkflowInstance(Stress.Models()), Setup.WorkerPartitions ?? Partitions, options)
             : new DurableHost(Enumerable.Range(0, Partitions).Select(p => new Worker(name, p, store, new WorkflowInstance(Stress.Models()), options)));
         _hosts[name] = host;
         return new NodeServices(Watcher.Wrap(name, host), store);

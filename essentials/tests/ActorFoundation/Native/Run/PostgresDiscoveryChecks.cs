@@ -33,7 +33,7 @@ internal static class PostgresDiscoveryChecks
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var turns = new List<(string Actor, string Input)>();
         // The owner makes no pass while the second tenant's processes run, so nothing would renew a shorter lease.
-        var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "discover-" + Environment.ProcessId, partition, registry, 1, stop,
+        var prepared = await PostgresNativeRootOwner.PrepareAsync(store, "discover-" + Environment.ProcessId, partition, registry, 1, stop,
             (actor, inputs, _) => turns.Add((actor.Id, inputs.Single().Id)), lease: limit);
         await using var owner = await prepared.TryActivateAsync(stop) ?? throw new InvalidOperationException("Partition already owned.");
         Check(!store.SupportsJobTrialClear, "discovery retains the qualified writer capabilities");
@@ -75,13 +75,6 @@ internal static class PostgresDiscoveryChecks
         while (locals.Count == 0 || samples.All(s => s.Actor.Partition == partition)) await SampleAsync();
         if (birth)
         {
-            var fixedClient = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-            await fixedClient.PrepareOwnerAsync(stop);
-            await fixedClient.BindWorkerRootsAsync([(future!.Tenant, future.Reference.Id),
-                (locals[0].Tenant, locals[0].Reference.Id)], stop);
-            var fixedPage = await fixedClient.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
-            Check(fixedPage.Messages is [var ready] && ready.Message.Target == locals[0].Actor,
-                "a fixed owner can poll the independent ready creator ahead of the pending root's direct input");
             meter.Reset(); meter.Trace = [];
             var poll = await store.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
             var sent = meter.Trace;

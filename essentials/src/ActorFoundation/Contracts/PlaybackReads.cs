@@ -21,5 +21,5 @@ public sealed record ActorPlaybackEntry(long Position, long Sequence, long Revis
     string Observation, long RecordedAt, string? PreviousActivity, string? NextActivity);
 
 public sealed record ActorPlaybackPage(ActorPlaybackAvailability Availability, string? Reason,
-    long LatestSequence, long UpperSequence, long RetainedAfterSequence, long? LastRecordedAt,
+    long LatestSequence, long UpperSequence, long RetainedAfterSequence,
     long? Count, long? SelectedPosition, IReadOnlyList<ActorPlaybackEntry> Items, long AsOf);

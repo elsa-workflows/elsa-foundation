@@ -271,7 +271,6 @@ internal static partial class ShortWaitChecks
 
         private string? _mode; private int _remaining;
         public int Failures, AfterFailureAttempts;
-        public bool SupportsCommitWindow => inner.SupportsCommitWindow;
         public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken token = default) => inner.AddEventAsync(delivery, token);
         public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken token = default) => inner.PublishedMatchesAsync(published, token);
         public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken token = default) => inner.KeptMatchesAsync(waits, token);
@@ -301,10 +300,6 @@ internal static partial class ShortWaitChecks
         public ValueTask<IReadOnlyList<SubscriptionRow>> FindSubscriptionsAsync(string key, CancellationToken ct = default) => inner.FindSubscriptionsAsync(key, ct);
         public ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default) => inner.FindEventsAsync(keys, ct);
         public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int p, long after, int take, CancellationToken ct = default) => inner.ReadJournalAsync(p, after, take, ct);
-        public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int p, string instance, long after, CancellationToken ct = default) => inner.ReadJournalOfAsync(p, instance, after, ct);
-        public ValueTask<Projection> ProjectedAsync(int p, CancellationToken ct = default) => inner.ProjectedAsync(p, ct);
-        public ValueTask<bool> ProjectAsync(int p, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken ct = default) => inner.ProjectAsync(p, from, to, rows, ct);
         public ValueTask<int> SweepAsync(CancellationToken ct = default) => inner.SweepAsync(ct);
-        public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> ids, CancellationToken ct = default) => inner.ReadViewsAsync(ids, ct);
     }
 }

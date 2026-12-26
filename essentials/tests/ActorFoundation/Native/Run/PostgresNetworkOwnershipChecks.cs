@@ -26,8 +26,6 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     private const int CrashBoundMs = 2 * LeaseMs + RoundMs;
     private const int WedgeBoundMs = 10 * LeaseMs / 3 + RoundMs;
     private const int ObservationAllowanceMs = 1_000;
-    private const int WatchdogBoundMs = 3 * LeaseMs;
-    private const int WatchdogExitCode = 35;
     private const string Survivor = "k12-survivor", Victim = "k12-victim";
     private const string Tenant = "network-ownership", Second = "approval-2";
     private const string Clock = "floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint";
@@ -42,7 +40,6 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         long? LeaseUntil, long At, string Transaction);
     private record Target(string Reference, string Actor, int Partition);
     private record WedgeSample(int Backend, long Revision, long SeenAt, long LeaseUntil);
-    private record WatchdogSample(string Reason, long CancelMs, long EndMs);
 
     internal static async Task<int> RunAsync(Guid run, string scenario, string role, bool local)
     {
@@ -72,7 +69,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Shipped.MessageProtocol,
             model = NativeExecutionModel.ModelKey, postgres = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
-            observationMs = ObservationAllowanceMs, watchdogMs = WatchdogBoundMs });
+            observationMs = ObservationAllowanceMs });
         var identity = await ReadIdentityAsync(anchor, Survivor);
         await WriteSignalAsync("configuration", $"{run:N}/{scenario}/{local}");
         var requests = PostgresPreviewHosting.CreateRequests(Open, Survivor, WorkflowActor.WorkflowActor.ActorType);
@@ -148,20 +145,18 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             Require(row.Epoch == split[row.Id].Epoch + (split[row.Id].Owner == Victim ? 1 : 0), "Takeover changed an unrelated epoch.");
         if (wedge is not null)
         {
-            var escalation = Decode<WatchdogSample>((await WaitSignalAsync("watchdog")).Detail);
-            Require(escalation.Reason.Contains("the commit call", StringComparison.Ordinal) && escalation.CancelMs >= 0 &&
-                    escalation.EndMs >= escalation.CancelMs && escalation.EndMs <= WatchdogBoundMs + ObservationAllowanceMs,
-                "The product watchdog did not cancel and then escalate the locked worker commit within its bound.");
+            // PostgreSQL ended the idle transaction while its client was still alive.
+            Require(await BackendExistsAsync(peer.Backend, "anchor-victim"), "The victim must outlive the takeover.");
+            await WriteSignalAsync("crash", target.Reference);
             await WaitAsync(async () => !await BackendExistsAsync(peer.Backend, "anchor-victim"));
-            Log("watchdog", escalation);
         }
         Log("takeover", new { start, epochBefore = original.Epoch, epochAfter = taken[target.Partition].Epoch, moved = Share,
             transaction = deaths[0].Transaction, firstMs = deaths.Min(row => row.At) - start, lastMs = deaths.Max(row => row.At) - start });
 
         // Give the stale epoch the CURRENT position. Matching position alone must never let it write.
         var current = (await OwnersAsync())[target.Partition];
-        Require(await store.FenceAsync([new(current.Id, original.Epoch, current.Position, current.Position)], stop) is null,
-            "The old owner epoch accepted a physical fence with the current position.");
+        Require(!(await store.CommitAsync(new(current.Id, original.Epoch, current.Position, TimeSpan.FromSeconds(10), false, [], [], []), stop)).Landed,
+            "The old owner epoch accepted a commit with the current position.");
         // The replay names the gate that is still closed: applied, it would be the second approval.
         await PostgresMultiRootClient.Send(foundation, scope, reference, "approval-1",
             Gate.Open(DirectApprovalWorkflow.Second, "replacement"), Contract.AdmissionOutcome.Duplicate, stop);
@@ -219,8 +214,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<KernelDb>(_options).AddInterceptors(wedge).Options;
         KernelDb OpenOwner() => KernelDb.ForRoots(ownerOptions);
         var requests = PostgresPreviewHosting.CreateRequests(OpenOwner, Victim, WorkflowActor.WorkflowActor.ActorType);
-        await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests,
-            wedge is null ? UnexpectedWatchdog : wedge.Escalate, stop);
+        await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests, UnexpectedWatchdog, stop);
         await WriteSignalAsync(revived ? "victim-revived" : "victim-started", Encode(identity));
         if (revived)
         {
@@ -229,14 +223,14 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             Require(owner.LastError is null, "The revived owner recorded a runtime error.");
             await WriteSignalAsync("revived-stopped", "complete");
         }
-        else if (wedge is not null)
-        {
-            wedge.Arm(Decode<Target>((await WaitSignalAsync("arm")).Detail));
-            await WriteSignalAsync("armed", "ready");
-            await Task.Delay(Timeout.InfiniteTimeSpan, stop);
-        }
         else
         {
+            if (wedge is not null)
+            {
+                wedge.Arm(Decode<Target>((await WaitSignalAsync("arm")).Detail));
+                await WriteSignalAsync("armed", "ready");
+            }
+
             await WaitSignalAsync("crash");
             Process.GetCurrentProcess().Kill();
             throw new InvalidOperationException("The disposable victim did not terminate.");
@@ -433,8 +427,6 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     {
         private readonly TaskCompletionSource _never = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Target? _target;
-        private long _entry;
-        private long _cancel = -1;
 
         internal void Arm(Target target) => Volatile.Write(ref _target, target);
 
@@ -448,8 +440,6 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             command.Parameters.AddWithValue("actor", target.Actor);
             if (await command.ExecuteScalarAsync(cancellationToken) is not 3L || Interlocked.Exchange(ref _target, null) is null)
                 return result;
-            Volatile.Write(ref _entry, Stopwatch.GetTimestamp());
-            using var observeCancellation = cancellationToken.Register(() => Volatile.Write(ref _cancel, ElapsedMs()));
             var backend = command.Connection!.ProcessID;
             var sample = (await fixture.QueryAsync<WedgeSample>($"""
                 SELECT {backend} AS "Backend", 3::bigint AS "Revision", "SeenAt", "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" = {Victim}
@@ -459,20 +449,6 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             await _never.Task;
             return result;
         }
-
-        internal void Escalate(string reason)
-        {
-            var sample = new WatchdogSample(reason, Volatile.Read(ref _cancel), ElapsedMs());
-            Log("watchdog-exit", sample);
-            try
-            {
-                using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-                fixture.WriteSignalAsync("watchdog", Encode(sample), budget.Token).GetAwaiter().GetResult();
-            }
-            finally { Environment.Exit(WatchdogExitCode); }
-        }
-
-        private long ElapsedMs() => (long)Stopwatch.GetElapsedTime(Volatile.Read(ref _entry)).TotalMilliseconds;
     }
 
     private const string SetupSql = """

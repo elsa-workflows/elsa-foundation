@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using Elsa.ActorFoundation.TestSupport;
 using Kernel.EntityFramework;
 using Kernel.Runtime.Hosting;
 using Microsoft.EntityFrameworkCore;

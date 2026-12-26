@@ -97,7 +97,7 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
 
   registerHomeWidget(api, {
     id: homeWidgetIds.needsAttention,
-    requiresBackend: [{id:"elsa.api.attention",contractVersion:"1"}],
+    requiresBackend: [{id:"elsa.api.runtime",contractVersion:"1"}],
     moduleId,
     title: "Needs attention",
     description: "Runs that failed or wait for a retry.",

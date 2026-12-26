@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StudioButton, StudioCheckboxField, StudioField } from "@elsa-workflows/studio-ui";
 import type { WorkflowTag, WorkflowTagFilter } from "../definitions/workflowOrganizationApi";
 import { comparesTagValues } from "../definitions/workflowDefinitionBrowseLocation";
@@ -14,8 +15,8 @@ const operatorsOf = (tag?: WorkflowTag): WorkflowTagFilter["operator"][] =>
   tag?.mode !== "controlled" ? ["exists", "missing"] : tag.cardinality === "multiple" ? ["exists", "missing", "any", "all", "none"] : ["exists", "missing", "any", "none"];
 const retired = (item: { name: string; deprecated?: boolean }) => `${item.name}${item.deprecated ? " (retired)" : ""}`;
 
-/** Conditions on tags, all of which a workflow must meet. */
-export function WorkflowTagFilters({ tags, filters, onChange }: { tags: readonly WorkflowTag[]; filters: readonly WorkflowTagFilter[]; onChange(filters: WorkflowTagFilter[]): void }) {
+/** Conditions on tags, all of which a workflow must meet. The children stand beside the button that adds one. */
+export function WorkflowTagFilters({ tags, filters, onChange, children }: { tags: readonly WorkflowTag[]; filters: readonly WorkflowTagFilter[]; onChange(filters: WorkflowTagFilter[]): void; children?: ReactNode }) {
   const replace = (index: number, next?: WorkflowTagFilter) => onChange(filters.flatMap((filter, position) => position !== index ? [filter] : next ? [next] : []));
   return <div className="wf-tag-filters" role="group" aria-label="Tag conditions">
     {filters.map((filter, index) => {
@@ -38,13 +39,16 @@ export function WorkflowTagFilters({ tags, filters, onChange }: { tags: readonly
             {operators.map(operator => <option key={operator} value={operator}>{operatorLabels[operator]}</option>)}
           </select>
         </StudioField>
-        {comparesTagValues(filter.operator) && valueIds.length === 0 ? <small>Choose a value to apply this condition.</small> : null}
         {comparesTagValues(filter.operator) ? tag?.values.map(value => <StudioCheckboxField key={value.id} label={retired(value)} checked={valueIds.includes(value.id)}
           disabled={valueIds.length >= valueLimit && !valueIds.includes(value.id)}
           onChange={checked => replace(index, { ...filter, valueIds: checked ? [...valueIds, value.id] : valueIds.filter(id => id !== value.id) })} />) : null}
+        {comparesTagValues(filter.operator) && valueIds.length === 0 ? <small>Choose a value to apply this condition.</small> : null}
         <StudioButton variant="ghost" onClick={() => replace(index)}>Remove condition</StudioButton>
       </div>;
     })}
-    {tags.length > 0 ? <StudioButton disabled={filters.length >= conditionLimit} onClick={() => onChange([...filters, { tagId: tags[0].id, operator: "exists" }])}>Add tag condition</StudioButton> : null}
+    <div className="wf-tag-filter">
+      {tags.length > 0 ? <StudioButton disabled={filters.length >= conditionLimit} onClick={() => onChange([...filters, { tagId: tags[0].id, operator: "exists" }])}>Add tag condition</StudioButton> : null}
+      {children}
+    </div>
   </div>;
 }

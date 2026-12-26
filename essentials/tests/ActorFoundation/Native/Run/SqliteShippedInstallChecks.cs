@@ -54,7 +54,7 @@ internal static class SqliteShippedInstallChecks
                 ("generic install", store => store.CreateAsync(2)),
                 ("take", store => store.TakeAsync(0, "owner", TimeSpan.FromSeconds(10), token).AsTask()),
                 ("heartbeat", store => store.HeartbeatAsync("owner", TimeSpan.FromSeconds(10), token).AsTask()),
-                ("fence", store => store.FenceAsync([new(0, 0, 0, 1)], token).AsTask()),
+                ("commit", RefusedCommitAsync),
                 ("release", store => store.ReleaseAsync([new(0, 0, 0)], token).AsTask()),
                 ("single poll", store => store.PollAsync(0, 1, TimeSpan.Zero, 1, token).AsTask()),
                 ("set poll", store => store.PollAsync([new(0, 1, 0)], TimeSpan.Zero, 1, token).AsTask()),
@@ -64,9 +64,14 @@ internal static class SqliteShippedInstallChecks
             ];
             foreach (var (name, run) in operations)
                 await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the plain SQLite store refuses {name} on the shipped file");
+            var plain = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={Path.Combine(folder.FullName, "plain.db")};Pooling=False").Options;
+            await new EfStore(() => new KernelDb(plain), postgres: false).CreateAsync(2);
+            await using (var shipped = KernelDb.ForRoots(plain))
+                await RefusedAsync<StoreFormatException>(() => EfStore.ReadSqliteHeadAsync(shipped, token),
+                    "the shipped SQLite store refuses a file of the plain store, which has no issuer table");
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
-            Task VerifyOperationalFormatAsync() => EfStore.RequireSqliteStampAsync(db, token);
+            Task VerifyOperationalFormatAsync() => EfStore.ReadSqliteHeadAsync(db, token);
             await VerifyOperationalFormatAsync();
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol - 1), token);
             await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.PrepareAsync(db, token, 2),
@@ -113,6 +118,13 @@ internal static class SqliteShippedInstallChecks
                 "the warm SQLite operational check still refuses an attachment");
             await db.Database.ExecuteSqlRawAsync("DETACH DATABASE unexpected", token);
             return 0;
+
+            // A refused commit reads its fence once more, and reports the format that read met as its cause.
+            async Task RefusedCommitAsync(EfStore store)
+            {
+                try { await store.CommitAsync(new(0, 0, 0, TimeSpan.FromSeconds(10), false, [], [], []), token); }
+                catch (StoreException refused) when (refused.InnerException is StoreFormatException format) { throw format; }
+            }
 
             Task<byte[]> IssuerKeyAsync() => db.Database.SqlQueryRaw<byte[]>("""
                 SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" WHERE "Singleton" = 1

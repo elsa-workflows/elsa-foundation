@@ -41,11 +41,13 @@ a missing or altered [worker index](../../../../../docs/adr/0102-the-engine-uses
 Keep the owner, request ingress and reads on the same store. Run its migrations before the owners start. Keep PostgreSQL's durability settings, including `fsync`, `synchronous_commit` and
 `full_page_writes`, enabled. Server and table tuning is left to the deployment.
 
-After an owner exits, its open transaction can still hold the partition row after the lease expires. Check
-`client_connection_check_interval` on the actual PostgreSQL owner session. With the check on, PostgreSQL notices the lost
-socket, aborts the blocked query and releases the row; with it off, the row stays locked past the lease. The nightly check
-[`watchdog postgres stage=owner-exit`](../../../../tests/ActorFoundation/Store/EngineRun/ProviderWatchdog.cs) shows both.
-Measure network-partition recovery separately with the deployment's TCP keepalive settings.
+An owner can disappear without a word: its machine loses power, or its network drops everything. Its open transaction then still
+holds partition rows, and the next owner waits for them. The store has PostgreSQL end a transaction that idles for a lease
+(`idle_in_transaction_session_timeout`, set for the transaction only). That does not cover a transaction that is waiting for a lock
+at that moment. Turn on `client_connection_check_interval`, so that PostgreSQL notices a lost socket during a query too. The nightly check
+[`watchdog postgres stage=owner-exit`](../../../../tests/ActorFoundation/Store/EngineRun/ProviderWatchdog.cs) shows the difference.
+Its other sessions stay until TCP keepalive ends them, after two hours by default. They count towards `max_connections`, and a session
+lock that one of them holds stays taken. Lower `tcp_keepalives_idle` for a cluster.
 
 Start with default table settings. Under representative sustained and burst load, compare inbox backlog with WAL per
 commit, checkpoint activity, dead tuples and HOT-update share. Watch the age of open transactions and replication slot

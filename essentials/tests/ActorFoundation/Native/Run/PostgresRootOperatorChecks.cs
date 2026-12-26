@@ -46,7 +46,7 @@ internal static class PostgresRootOperatorChecks
             Check((await Send(blue, b, "pending-root", Contract.Kinds.Suspend, new(DueAt: now + 3_600_000))).Outcome == Contract.AdmissionOutcome.Accepted &&
                 await admission.ReadDueRootOperatorAsync("blue", b.Id, ct) is null, "a pending creator admits the command and a due read excludes its future deadline");
             var completed = (await runtime.StartAsync(blue, "completed", NativeExecutionModel.Start("terminal"), cancellationToken: ct)).Actor!.Value;
-            var host = await PostgresNativeRootOwner.PreparePartitionAsync(store, "operator-preview", 0,
+            var host = await PostgresNativeRootOwner.PrepareAsync(store, "operator-preview", 0,
                 new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()).Add(Wf.Workflow("terminal", TestWf.Node<Gate>("approval"))), 8, ct);
             await using (var owner = await host.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a new partition owner."))
             {
@@ -116,11 +116,14 @@ internal static class PostgresRootOperatorChecks
             Check(suspended is { Status: InstanceStatus.Running, Suspended: true } &&
                 HeaderSuspended((await basic.GetAsync(blue, root, ct))!.Header.TypeData), "cold read restores the suspended Native header");
             var epoch = await PartitionEpoch();
-            var host = await PostgresNativeRootOwner.PrepareAsync(store, "operator-resume", blue.Tenant, root.Id,
-                new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), ct);
+            var host = await PostgresNativeRootOwner.PrepareAsync(store, "operator-resume", 0,
+                new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), 1, ct);
             await using var owner = await host.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a new partition owner.");
             Check(((Worker)owner).Epoch > epoch, "a fresh owner opens the suspended root at a higher epoch");
             await Approve(root, "while-suspended", DirectApprovalWorkflow.Second, "Grace");
+            // The owner first serves the commands that the other workflows of the partition still have due.
+            while (await admission.ReadDueRootOperatorAsync(blue.Tenant, refs[1].Id, ct) is not null ||
+                await admission.ReadDueRootOperatorAsync(PostgresMultiRootClient.Secondary, refs[2].Id, ct) is not null) await Pass(owner);
             for (var i = 0; i < 3; ++i) await Pass(owner);
             var pending = await admission.ReadPendingDirectAsync(blue.Tenant, root.Id, ct);
             Check(pending.Select(message => message.Id).SequenceEqual(["after-command", "while-suspended"]) &&
@@ -234,7 +237,7 @@ internal static class PostgresRootOperatorChecks
             }
         }
         await store.PrepareOwnerAsync(ct);
-        await store.BindWorkerPartitionAsync(0, ct);
+        store.BindWorkerNode();
         var duration = TimeSpan.FromSeconds(30);
         var lease = (await store.TakeAsync(0, "operator-cold", duration, ct))!;
         var horizon = TimeSpan.FromHours(2);
@@ -248,11 +251,6 @@ internal static class PostgresRootOperatorChecks
                 m.Due > polled.Now && m.Due <= polled.Now + (long)horizon.TotalMilliseconds && !m.Done, ct),
                 "the other root's earlier command is inside the poll horizon and still in the future");
         }
-        var fixedStore = NewStore();
-        await fixedStore.PrepareOwnerAsync(ct);
-        await fixedStore.BindWorkerRootsAsync([("blue", refs[0].Id), ("blue", refs[1].Id)], ct);
-        Check((await fixedStore.PollAsync(0, lease.Epoch, horizon, 8, ct)).Messages.Select(m => m.Message).SequenceEqual([ordered[0], first, independent, second]),
-            "fixed root bindings return the same eligible prefixes");
         await store.ReleaseAsync(0, lease.Epoch, ct);
         var current = (await store.TakeAsync(0, "replacement", duration, ct))!;
         Check(current.Epoch > lease.Epoch && current.Position == lease.Position, "the ownership epoch changes at the same journal position");
@@ -293,7 +291,7 @@ internal static class PostgresRootOperatorChecks
         var staleStore = NewStore();
         var takeoverEpoch = 0L;
         var staleEpoch = 0L;
-        var stale = await PostgresNativeRootOwner.PrepareAsync(staleStore, "operator-stale", blue.Tenant, actor.Id, workflow, ct,
+        var stale = await PostgresNativeRootOwner.PrepareAsync(staleStore, "operator-stale", 0, workflow, 1, ct,
             (_, inputs, _) =>
             {
                 if (inputs is not [var command] || command != first || takeoverEpoch != 0) return;
@@ -315,8 +313,8 @@ internal static class PostgresRootOperatorChecks
             "a Suspend that loses ownership before commit leaves its exact command and checkpoint intact");
         await staleStore.ReleaseAsync(0, takeoverEpoch, ct);
         var applied = new List<Message>();
-        var apply = await PostgresNativeRootOwner.PrepareAsync(NewStore(), "operator-suspend", blue.Tenant, actor.Id, workflow, ct,
-            (_, inputs, _) => applied.AddRange(inputs));
+        var apply = await PostgresNativeRootOwner.PrepareAsync(NewStore(), "operator-suspend", 0, workflow, 1, ct,
+            (instance, inputs, _) => { if (instance.Id == after.Actor.Id) applied.AddRange(inputs); });
         await using (var owner = await apply.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected the replacement owner."))
         {
             while (await admission.ReadDueRootOperatorAsync(blue.Tenant, actor.Id, ct) is not null) await Pass(owner);

@@ -1,6 +1,10 @@
 .studio-collection-results { container-type: inline-size; }
 
-.studio-collection-results :is(th, td) { padding-block: var(--studio-space-1); }
+.studio-collection-results th { padding-block: var(--studio-space-1); }
+
+/* A list with second lines gives every row more air. */
+.studio-collection-results td { padding-block: var(--collection-row-padding, var(--studio-space-1)); }
+.studio-collection-results table:has(.studio-collection-detail) { --collection-row-padding: var(--studio-space-2); }
 
 .studio-collection-results :is(th, [data-kind]) { white-space: nowrap; }
 
@@ -8,7 +12,21 @@
   width: 40%;
   min-width: 12rem;
   overflow-wrap: anywhere;
+  font-weight: 600;
 }
+
+.studio-collection-detail {
+  max-width: 60ch;
+  margin-block-start: 2px;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* It changes the table, not which items are in it, so it stands apart from the filters. */
+.studio-collection-columns { margin-inline-start: auto; }
+.studio-collection-columns .studio-button { min-height: var(--studio-control-height); font-size: var(--studio-body-size); }
 
 /* The switch is made for the head of a small panel. Here it is a control of the page. */
 /* The padding leaves room for the focus ring, which scrolling would cut off. */
@@ -176,4 +194,16 @@ th > .studio-collection-select {
   .studio-collection-results tr[aria-hidden] td:not(:first-child, :nth-child(2)) { display: none; }
   .studio-collection-results td:not(:first-child, [data-kind="status"], [data-kind="actions"], [data-priority="low"])
     ~ td:not([data-kind="status"], [data-kind="actions"], [data-priority="low"])::before { content: " · "; }
+}
+
+/* On a narrow phone a status beside the name would leave no room for the name. */
+@container (max-width: 440px) {
+  .studio-collection-results tbody tr:has(> [data-kind="status"]) { padding-inline-end: var(--studio-space-3); }
+  .studio-collection-results tbody tr:has(> [data-kind="status"]):has(> [data-kind="actions"]) { padding-inline-end: 3.5rem; }
+  .studio-collection-results td[data-kind="status"] {
+    position: static;
+    flex-flow: row wrap;
+    margin-block-start: var(--studio-space-1);
+    transform: none;
+  }
 }

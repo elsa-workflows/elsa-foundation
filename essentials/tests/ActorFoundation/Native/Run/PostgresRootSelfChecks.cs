@@ -39,7 +39,7 @@ internal static class PostgresRootSelfChecks
                 !await db.Nodes.AnyAsync(n => n.Id == "old-reader", stop),
                 "only the configured reader holds ownership and advertises its protocol");
         await scoped.PrepareOwnerAsync(stop);
-        await scoped.BindWorkerRootsAsync([(tenant, reference)], stop);
+        scoped.BindWorkerNode();
         Check((await scoped.CommitAsync(new(0, lease.Epoch, lease.Position, window, false,
             [ProductStore.Birth(tenant, reference, creator, "null", """["start"]""")], [], []), stop)).Landed, "creator");
         var row = (await scoped.LoadAsync([actor], stop)).Single();
@@ -80,7 +80,7 @@ internal static class PostgresRootSelfChecks
         var sibling = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
         var cold = Client();
         await cold.PrepareOwnerAsync(stop);
-        await cold.BindWorkerRootsAsync([(tenant, reference)], stop);
+        cold.BindWorkerNode();
         var pending = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 1, stop)).Messages.Single();
         Check(pending is { Seen: 0, Trial: 0, Attempts: 0 } && pending.Message == sent,
             "cold poll returns the original full-size input and unchanged delivery state");
@@ -188,7 +188,7 @@ internal static class PostgresRootSelfChecks
         var peer = peerCreator.Target.Id;
         var peerClient = Client();
         await peerClient.PrepareOwnerAsync(stop);
-        await peerClient.BindWorkerRootsAsync([(tenant, peerRef)], stop);
+        peerClient.BindWorkerNode();
         Check((await peerClient.CommitAsync(new(0, lease.Epoch, await PositionAsync(), window, false,
             [ProductStore.Birth(tenant, peerRef, peerCreator, "null", """["start"]""")], [], []), stop)).Landed, "second root created on the same partition");
         await ingress.AdmitDirectAsync(tenant, peerRef, "issue", "step", cancellationToken: stop);

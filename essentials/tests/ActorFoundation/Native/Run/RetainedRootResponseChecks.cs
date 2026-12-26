@@ -72,7 +72,7 @@ internal static class RetainedRootResponseChecks
                     auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
-                        new(foundation, actor, Scope, () => SqliteHostLifetimeChecks.OpenFoundationDb(path), token),
+                        new(foundation, actor, Scope, () => SqliteHostLifetimeChecks.OpenDb(path), token),
                         foundation.BindPreparedRootStartQualification(Scope),
                         foundation.BindPreparedRootStartQualification(ContractScopes.Bind("other")),
                         () => foundation.BindPreparedRootStartQualification(Scope), token);

@@ -24,7 +24,7 @@ public sealed partial class EfStore
             key = (await StoreIssuer.FindAsync(snapshot.Engine, token) ?? throw StoreIssuer.Missing()).Key;
         lock (_workerBinding)
         {
-            if (_ordinaryRoots is not null)
+            if (_owner is not null)
                 throw new InvalidOperationException("The root owner is already bound.");
             RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed));
             RootJobHandle = seed => FoundationSelfSend.Handle(key, seed);

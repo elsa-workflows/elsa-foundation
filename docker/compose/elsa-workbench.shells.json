@@ -89,6 +89,7 @@
           "JavaScriptJintEngine": {},
           "JavaScriptWorkflowsDesign": {},
           "Mediator": {},
+          "AttentionApi": {},
           "ModularityApi": {},
           "Primitives": {},
           "Secrets": {},
@@ -119,8 +120,7 @@
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "KernelActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
-          "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
-          "WorkflowsRuntimeRetainedAttention": {}
+          "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },
         "Configuration": {
           "WebRouting": {

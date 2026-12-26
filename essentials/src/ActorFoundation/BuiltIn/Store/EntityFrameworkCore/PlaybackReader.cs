@@ -72,10 +72,10 @@ internal sealed class PlaybackReader(StoreSnapshot snapshot, SnapshotWorkflow wo
             Entry(rows[start + position], position, rows.GetValueOrDefault(start + position - 1)?.Activity, rows.GetValueOrDefault(start + position + 1)?.Activity))]);
 
         ActorPlaybackPage Refuse(ActorPlaybackAvailability state, string reason) =>
-            new(state, reason, latest, range.Upper, range.After, journal?.LastRecordedAt, null, null, [], snapshot.Now);
+            new(state, reason, latest, range.Upper, range.After, null, null, [], snapshot.Now);
 
         ActorPlaybackPage Page(long total, long target, IReadOnlyList<ActorPlaybackEntry> items) =>
-            new(ActorPlaybackAvailability.Available, null, latest, range.Upper, range.After, journal?.LastRecordedAt, total, target, items, snapshot.Now);
+            new(ActorPlaybackAvailability.Available, null, latest, range.Upper, range.After, total, target, items, snapshot.Now);
     }
 
     private async Task<PlaybackActivityEntity?> FindAsync(string activity, JournalRange range, CancellationToken token) =>

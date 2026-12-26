@@ -9,6 +9,7 @@ internal static partial class WorkerStagedWakeChecks
 {
     internal static async Task<int> RunQueuedWakeAsync()
     {
+        await VerifyHandlerStopsWithoutDatabaseAsync();
         await VerifyQueueWatchAsync();
         await VerifyOriginRefillAsync();
         await VerifySlotsWithAnotherSchedulerAsync();

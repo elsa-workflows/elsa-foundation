@@ -62,7 +62,6 @@ public enum Flaw : long
     // Each piece's rule, switched off.
     GreedyBalancer = 1 << 21,      // a node takes every free partition and never releases a surplus
     TrialPerPartition = 1 << 22,   // a trial is alone in its partition only, not in its process
-    ProjectorBlindWrite = 1 << 23, // the projector's write does not check that its position is still where it read it
     EmitBeforeCommit = 1 << 24,    // what a turn emits is released when the turn ends, before its commit lands
     ReplyTwice = 1 << 25,          // a request takes a second answer that arrives after its first
     NoDeadline = 1 << 26,          // a request waits until something answers it
@@ -79,7 +78,6 @@ public enum Flaw : long
     CancelKnownChildren = 1L << 37, // read by the simulation: a parent cancels only the children that have reported back
     EvictBusy = 1L << 38,          // an instance whose commit is in flight may be evicted
     DeleteLeavesJournal = 1L << 39, // a delete leaves the instance's journal rows
-    ProjectorStopsAtGap = 1L << 40, // the projector stops at the first missing position, as in section 10
     JobPoisonAsError = 1L << 43,   // mutation: a poisoned job becomes an error result instead of parking its instance
     IgnoreJobGeneration = 1L << 46, // mutation: a queued old job may borrow a new generation's lease
     HideDeliveryHistory = 1L << 48,  // mutation: suppress the delivery-history hint
