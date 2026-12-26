@@ -70,8 +70,10 @@ internal static class CaptureScenarios
 public sealed class CaptureActivityTestRunService(IHttpContextAccessor accessor) : IActivityDraftTestRunService
 {
     public StartActivityDraftTestRun? LastStart { get; private set; }
+    public StartActivityVersionTestRun? LastStartVersion { get; private set; }
     public string? LastGetTestRunId { get; private set; }
     public (string DraftId, string IdempotencyKey)? LastByIdempotencyKey { get; private set; }
+    public (string VersionId, string IdempotencyKey)? LastVersionByIdempotencyKey { get; private set; }
     public string? LastCancelTestRunId { get; private set; }
     public CancellationToken LastCancellation { get; private set; }
     public Exception? Failure { get; set; }
@@ -80,6 +82,12 @@ public sealed class CaptureActivityTestRunService(IHttpContextAccessor accessor)
     {
         LastStart = request;
         return CannedAsync(cancellationToken);
+    }
+
+    public async Task<ActivityDraftTestRunView> StartVersionAsync(StartActivityVersionTestRun request, CancellationToken cancellationToken = default)
+    {
+        LastStartVersion = request;
+        return (await CannedAsync(cancellationToken)) with { SourceVersionId = request.VersionId };
     }
 
     public Task<ActivityDraftTestRunView> GetAsync(string testRunId, CancellationToken cancellationToken = default)
@@ -92,6 +100,12 @@ public sealed class CaptureActivityTestRunService(IHttpContextAccessor accessor)
     {
         LastByIdempotencyKey = (draftId, idempotencyKey);
         return CannedAsync(cancellationToken);
+    }
+
+    public async Task<ActivityDraftTestRunView> GetVersionByIdempotencyKeyAsync(string versionId, string idempotencyKey, CancellationToken cancellationToken = default)
+    {
+        LastVersionByIdempotencyKey = (versionId, idempotencyKey);
+        return (await CannedAsync(cancellationToken)) with { SourceVersionId = versionId };
     }
 
     public Task<ActivityDraftTestRunView> CancelAsync(string testRunId, CancellationToken cancellationToken = default)
