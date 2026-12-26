@@ -2,10 +2,14 @@
 
 The workflow engine without a database.
 
-- `Durable`: the inbox, the commits that only the owner of a run can make, timers, jobs and the journal.
+- `Durable`: the inbox, the commits that only the owner of a run can make, timers, jobs and the journal. `Worker` is
+  the owner; `WorkerMemory` is what it holds for one period of ownership.
 - `Commit`: what a finished turn writes to the store, what a failed commit means, and the live replies to callers that wait for a turn's output.
 - `Turns`: the order in which a workflow takes its waiting messages.
-- `Ownership`: the local lease guard, which says until when a worker may start work without asking the database.
+- `Ownership`: the local lease guard, which says until when a worker may start work without asking the database, and
+  a partition as a worker holds it.
+- `Jobs`: what the driver of a job in the worker's process hands back to the worker.
+- `Starts`: a start that is handed to a worker in memory, with the receipt its caller awaits.
 - `Actors`: the storage contract, and `IEngineStoreProvider`, with which a host selects its store. Nothing in this project
   uses ADO.NET, EF Core or a database driver
   ([ADR 0102](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)).
