@@ -1,28 +1,27 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Serialization.Core;
 
 namespace Elsa.Workflows.Publishing.Api.Models;
 
-public sealed record ActivityDraftTestRunInput(string State,
+internal sealed record ActivityDraftTestRunInput(string State,
     [property: JsonConverter(typeof(NullableJsonElementConverter))]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value = null);
 
-public sealed record StartActivityDraftTestRun(
+internal sealed record StartActivityDraftTestRun(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     string IdempotencyKey,
     IReadOnlyDictionary<string, ActivityDraftTestRunInput>? Inputs = null,
-    string? CorrelationId = null) : IRequest<ActivityDraftTestRunView>;
+    string? CorrelationId = null);
 
-public sealed record StartActivityVersionTestRun(
+internal sealed record StartActivityVersionTestRun(
     [property: JsonIgnore] string VersionId,
     string IdempotencyKey,
     IReadOnlyDictionary<string, ActivityDraftTestRunInput>? Inputs = null,
-    string? CorrelationId = null) : IRequest<ActivityDraftTestRunView>;
+    string? CorrelationId = null);
 
-public sealed record ActivityDraftTestRunView(
+internal sealed record ActivityDraftTestRunView(
     string TestRunId,
     string DraftId,
     long DraftRevision,
@@ -48,13 +47,13 @@ public sealed record ActivityDraftTestRunView(
     public string? Outcome { get; init; }
 }
 
-public sealed record ActivityDraftTestRunFailureView(
+internal sealed record ActivityDraftTestRunFailureView(
     string Kind,
     string Code,
     string Message,
     IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic> Diagnostics);
 
-public sealed record ActivityDraftTestRunExpirationView(
+internal sealed record ActivityDraftTestRunExpirationView(
     DateTimeOffset SourceReferenceExpiresAt,
     bool SourceReferenceExpired,
     bool SourceReferenceRetained,
@@ -65,22 +64,22 @@ public sealed record ActivityDraftTestRunExpirationView(
     bool RunStillActive,
     DateTimeOffset ReceiptExpiresAt);
 
-public sealed record ActivityDraftTestRunCancellationView(
+internal sealed record ActivityDraftTestRunCancellationView(
     bool CapabilityAdvertised,
     bool Available,
     string Status,
     string? Reason);
 
-public sealed record GetActivityDraftTestRun(
-    [property: JsonIgnore] string TestRunId) : IRequest<ActivityDraftTestRunView>;
+internal sealed record GetActivityDraftTestRun(
+    [property: JsonIgnore] string TestRunId);
 
-public sealed record GetActivityDraftTestRunByIdempotencyKey(
+internal sealed record GetActivityDraftTestRunByIdempotencyKey(
     [property: JsonIgnore] string DraftId,
-    [property: JsonIgnore] string IdempotencyKey) : IRequest<ActivityDraftTestRunView>;
+    [property: JsonIgnore] string IdempotencyKey);
 
-public sealed record GetActivityVersionTestRunByIdempotencyKey(
+internal sealed record GetActivityVersionTestRunByIdempotencyKey(
     [property: JsonIgnore] string VersionId,
-    [property: JsonIgnore] string IdempotencyKey) : IRequest<ActivityDraftTestRunView>;
+    [property: JsonIgnore] string IdempotencyKey);
 
-public sealed record CancelActivityDraftTestRun(
-    [property: JsonIgnore] string TestRunId) : IRequest<ActivityDraftTestRunView>;
+internal sealed record CancelActivityDraftTestRun(
+    [property: JsonIgnore] string TestRunId);

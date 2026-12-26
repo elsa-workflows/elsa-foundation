@@ -141,12 +141,12 @@ public sealed class PublishingSerializationContractTests
     }
 
     [Fact]
-    public void Every_concrete_public_api_model_has_generated_metadata()
+    public void Every_model_and_request_has_generated_metadata()
     {
         var context = Context;
-        var missing = PublishingApiContractSurface.ExportedContractNamespaceTypes()
-            .Except(PublishingApiContractSurface.ImplementationOnlyModelTypes)
-            .Where(type => !type.IsAbstract && !typeof(Exception).IsAssignableFrom(type) && !type.ContainsGenericParameters)
+        var missing = typeof(WorkflowsPublishingApiFeature).Assembly.GetTypes()
+            .Where(type => type.Namespace is "Elsa.Workflows.Publishing.Api.Models" or "Elsa.Workflows.Publishing.Api.Requests")
+            .Where(type => !type.IsNested && !type.IsAbstract && !type.ContainsGenericParameters)
             .Where(type => context.GetTypeInfo(type) is null)
             .Select(type => type.FullName)
             .Order(StringComparer.Ordinal)

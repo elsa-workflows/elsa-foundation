@@ -37,7 +37,7 @@ namespace Elsa.Workflows.Publishing.Api.Services;
 /// through the template compiler's own diagnostics.
 /// </para>
 /// </summary>
-public sealed class SourceOwnedActivityVersionPublisher(
+internal sealed class SourceOwnedActivityVersionPublisher(
     ICommitSourceActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference> commitCommand,
     IActivityDefinitionVersionPublicationStore publicationStore,
     ExecutableNodeCompiler nodeCompiler,

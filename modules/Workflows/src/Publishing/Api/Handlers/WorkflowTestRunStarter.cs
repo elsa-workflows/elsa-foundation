@@ -7,7 +7,6 @@ using Elsa.Workflows.Publishing.Api.Models;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Services;
 using System.Text.Json;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Identity;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -29,9 +28,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Workflows.Publishing.Api.Handlers;
 
 /// <summary>
-/// Starts versioned and draft workflow test runs. The interface exists so the endpoints depend on
-/// the operation rather than this orchestrator's construction, and so hosts can substitute a
-/// deterministic seam.
+/// Starts versioned and draft workflow test runs. A host replaces it to start test runs another way.
 /// </summary>
 public interface IWorkflowTestRunStarter
 {
@@ -40,14 +37,11 @@ public interface IWorkflowTestRunStarter
 
     Task<DraftTestRunOptionsView> GetDraftOptionsAsync(
         DraftTestRunOptionsRequest request,
-        CancellationToken cancellationToken) =>
-        Task.FromException<DraftTestRunOptionsView>(new NotSupportedException("Draft TestRun option discovery is not configured."));
+        CancellationToken cancellationToken);
 
-    Task<WorkflowTestRunView?> GetAsync(string testRunId, CancellationToken cancellationToken) =>
-        Task.FromException<WorkflowTestRunView?>(new NotSupportedException("Workflow TestRun inspection is not configured."));
+    Task<WorkflowTestRunView?> GetAsync(string testRunId, CancellationToken cancellationToken);
 
-    Task<WorkflowTestRunView?> StopAsync(string testRunId, CancellationToken cancellationToken) =>
-        Task.FromException<WorkflowTestRunView?>(new NotSupportedException("Workflow TestRun stop is not configured."));
+    Task<WorkflowTestRunView?> StopAsync(string testRunId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -58,7 +52,7 @@ public interface IWorkflowTestRunStarter
 /// identical draft resolves to the SAME artifact id as the published version (the equivalence signal), which is why
 /// the artifact prefix is unified with publish.
 /// </summary>
-internal sealed class StartWorkflowTestRunRequestHandler(
+internal sealed class WorkflowTestRunStarter(
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
@@ -74,7 +68,7 @@ internal sealed class StartWorkflowTestRunRequestHandler(
     IWorkflowExecutionPartitionAccessor? partitionAccessor = null,
     IPersistenceAccessContextAccessor? accessContextAccessor = null,
     IExpressionDraftSemanticValidator? expressionValidator = null,
-    ILogger<StartWorkflowTestRunRequestHandler>? logger = null,
+    ILogger<WorkflowTestRunStarter>? logger = null,
     IWorkflowTriggerBindingExtractor? triggerBindingExtractor = null,
     IEnumerable<ITestRunTriggerDriver>? triggerDrivers = null,
     IWorkflowExecutableInputValidator? inputValidator = null,
@@ -98,12 +92,6 @@ internal sealed class StartWorkflowTestRunRequestHandler(
     private IWorkflowTriggerBindingExtractor? TestRunTriggerExtractor =>
         (ambientServices as IKeyedServiceProvider)?.GetKeyedService<IWorkflowTriggerBindingExtractor>(IWorkflowDirectTestRunDispatcher.TriggerBindingKey) ??
         triggerBindingExtractor;
-
-    public Task<WorkflowTestRunView> StartAsync(StartWorkflowTestRun request, CancellationToken cancellationToken) =>
-        Handle(request, cancellationToken);
-
-    public Task<WorkflowTestRunView> StartDraftAsync(StartWorkflowDraftTestRun request, CancellationToken cancellationToken) =>
-        Handle(request, cancellationToken);
 
     public async Task<DraftTestRunOptionsView> GetDraftOptionsAsync(
         DraftTestRunOptionsRequest request,
@@ -295,7 +283,7 @@ internal sealed class StartWorkflowTestRunRequestHandler(
             ? WorkflowTestRunView.From(recovered.Run) : null;
     }
 
-    public async Task<WorkflowTestRunView> Handle(StartWorkflowTestRun request, CancellationToken cancellationToken)
+    public async Task<WorkflowTestRunView> StartAsync(StartWorkflowTestRun request, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var expiresAt = now.Add(DefaultRetention);
@@ -348,7 +336,7 @@ internal sealed class StartWorkflowTestRunRequestHandler(
 
     }
 
-    public async Task<WorkflowTestRunView> Handle(StartWorkflowDraftTestRun request, CancellationToken cancellationToken)
+    public async Task<WorkflowTestRunView> StartDraftAsync(StartWorkflowDraftTestRun request, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var expiresAt = now.Add(DefaultRetention);

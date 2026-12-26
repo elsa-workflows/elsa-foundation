@@ -521,7 +521,7 @@ public sealed class DomainManagementApiCompositionTests
             ApiCapabilitiesApi.MapApiCapabilitiesApi(app);
             new ActivitiesDesignApiFeature().MapEndpoints(app, app.Environment);
             new WorkflowsDesignApiFeature().MapEndpoints(app, app.Environment);
-            WorkflowsPublishingApi.MapWorkflowsPublishingApi(app);
+            new WorkflowsPublishingApiFeature().MapEndpoints(app, app.Environment);
             runtimeApi.MapEndpoints(app, app.Environment);
             StructuredLogsApi.MapStructuredLogsApi(app);
             StudioPreferencesApi.MapStudioPreferencesApi(app);

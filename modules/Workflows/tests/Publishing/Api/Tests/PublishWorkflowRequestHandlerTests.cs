@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Runtime.Graph.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Testing;
@@ -1091,7 +1092,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var version = WorkflowVersion(Node("write-one", Text("one")));
         var published = await Handler(version).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
-        await InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        await WithPublishingAsync(services => services.GetRequiredService<IPublicationSlotUnpublisher>()
+            .UnpublishAsync("definition-1", "default", CancellationToken.None));
 
         var reference = await _referenceStore.FindAsync(published.SourceReferenceId!);
         Assert.NotNull(reference?.DeletedAt);
@@ -1107,9 +1109,11 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         var version = WorkflowVersion(Node("write-one", Text("one")));
         var published = await Handler(version).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
-        await InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        await WithPublishingAsync(services => services.GetRequiredService<IPublicationSlotUnpublisher>()
+            .UnpublishAsync("definition-1", "default", CancellationToken.None));
 
-        await InvokeSlotLifecycleHandlerAsync("Restore", "definition-1", "default");
+        await WithPublishingAsync(services => services.GetRequiredService<IPublicationSlotRestorer>()
+            .RestoreAsync("definition-1", "default", CancellationToken.None));
 
         var liveReference = Assert.Single(await _referenceStore.ListAllAsync(
             WorkflowExecutableReferenceScope.Published,
@@ -1628,20 +1632,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         return request;
     }
 
-    private async Task InvokeSlotLifecycleHandlerAsync(string operation, string definitionId, string slotName)
+    private async Task WithPublishingAsync(Func<IServiceProvider, Task> action)
     {
-        // The slot-lifecycle handlers stay in the Api assembly; anchor on an Api type, since
-        // PublishWorkflowRequestHandler itself has moved to the engine assembly.
-        var assembly = typeof(WorkflowsPublishingApiFeature).Assembly;
-        var handlerType = assembly.GetType($"Elsa.Workflows.Publishing.Api.Handlers.{operation}PublicationSlotRequestHandler");
-        var requestType = assembly.GetType($"Elsa.Workflows.Publishing.Api.Requests.{operation}PublicationSlot");
-
-        Assert.NotNull(handlerType);
-        Assert.NotNull(requestType);
-
-        var request = Activator.CreateInstance(requestType, definitionId, slotName);
-        Assert.NotNull(request);
-
         var services = new ServiceCollection();
         services.AddSingleton<IWorkflowExecutableStore>(_store);
         services.AddSingleton<IWorkflowExecutableSourceReferenceStore>(_referenceStore);
@@ -1659,13 +1651,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
 
         await using var provider = services.BuildServiceProvider();
-        var handler = ActivatorUtilities.CreateInstance(provider, handlerType);
-        var handleMethod = handlerType.GetMethod("Handle", [requestType, typeof(CancellationToken)]);
-        Assert.NotNull(handleMethod);
-
-        var invocation = handleMethod.Invoke(handler, [request, CancellationToken.None]);
-        var task = Assert.IsAssignableFrom<Task>(invocation);
-        await task;
+        await using var scope = provider.CreateAsyncScope();
+        await action(scope.ServiceProvider);
     }
 
     private PublishWorkflowRequestHandler Handler(WorkflowDefinitionVersion workflowVersion) =>

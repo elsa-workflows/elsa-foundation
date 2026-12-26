@@ -40,15 +40,6 @@ public sealed record PreflightActivityDefinitionPublicationRequest(
     public string? Version { get; init; }
 }
 
-public sealed record PublishActivityDefinitionResult(
-    ActivityPublicationResult Publication,
-    ActivityDefinitionVersionPublication VersionPublication,
-    ExecutableActivityTemplate Template,
-    WorkflowExecutableSourceReference SourceReference,
-    ActivityResourceMeasurements Measurements,
-    ActivityVersionDiff? Diff,
-    IReadOnlyList<ActivityDiagnostic> Diagnostics);
-
 /// <summary>Finds the version reserved for a draft that callers referenced before its publication.</summary>
 public interface IActivityDraftPublicationIdentity
 {
@@ -91,7 +82,7 @@ public sealed class ActivityPublicationRejectedException(
 /// Coordinates validation, exact compilation, compatibility policy, and the single cross-domain
 /// commit. The commit command repeats the expected revision/head checks inside its transaction.
 /// </summary>
-public sealed class ActivityDefinitionPublisher(
+internal sealed class ActivityDefinitionPublisher(
     IActivityDefinitionStore definitions,
     IActivityDefinitionAuthoringStore authoringStore,
     IActivityDefinitionDraftStore draftStore,
@@ -305,7 +296,7 @@ public sealed class ActivityDefinitionPublisher(
         return receipt;
     }
 
-    private async Task<PublishActivityDefinitionResult> PublishCoreAsync(
+    private async Task PublishCoreAsync(
         PublishActivityDefinitionRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -422,10 +413,9 @@ public sealed class ActivityDefinitionPublisher(
             [],
             now);
 
-        ActivityPublicationResult committed;
         try
         {
-            committed = await commitCommand.ExecuteAsync(new(
+            await commitCommand.ExecuteAsync(new(
                 authorization.TenantId,
                 new(
                     draft.Id,
@@ -449,15 +439,6 @@ public sealed class ActivityDefinitionPublisher(
                 true,
                 exception);
         }
-
-        return new(
-            committed,
-            publication,
-            template,
-            sourceReference,
-            compilation.Measurements,
-            candidate.Diff,
-            ActivityDiagnosticOrderer.Order(context.Validation.Diagnostics.Concat(compilation.Diagnostics)));
     }
 
     /// <summary>

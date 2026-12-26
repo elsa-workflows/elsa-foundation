@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 /// executable or dispatches. The rejection reason carries only the exception's generic text: the finding code and
 /// input path are not in the test-run view.
 /// </summary>
-public sealed partial class WorkflowTestRunRequestHandlerTests
+public sealed partial class WorkflowTestRunStarterTests
 {
     [Theory]
     [MemberData(nameof(PublishWorkflowRequestHandlerTests.UnsupportedMemberReads), MemberType = typeof(PublishWorkflowRequestHandlerTests))]
@@ -19,7 +19,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = Handler(WorkflowVersion(Node("consumer", PublishWorkflowRequestHandlerTests.MemberRead(shape))));
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("Rejected", view.Status);
         Assert.Null(view.WorkflowExecutionId);
@@ -34,7 +34,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = DraftSnapshotHandler();
 
-        var view = await handler.Handle(new StartWorkflowDraftTestRun("definition-1", "snapshot-member-read",
+        var view = await handler.StartDraftAsync(new StartWorkflowDraftTestRun("definition-1", "snapshot-member-read",
             new WorkflowDefinitionState([], Node("consumer", PublishWorkflowRequestHandlerTests.MemberRead(shape)), [], [], null)), CancellationToken.None);
 
         Assert.Equal("Rejected", view.Status);

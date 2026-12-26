@@ -56,7 +56,7 @@ public sealed class WorkflowExecutableExportEndpointTests
     {
         // Nothing in the repo cross-checks a capability href against a registered route, so a typo in either of
         // the two strings studio#493 is pinned to would ship silently.
-        var link = Assert.Single(PublishingApiCapabilities.StaticDeclaration.Links, candidate => candidate.Rel == ExportRel);
+        var link = Assert.Single(PublishingApiCapabilities.BaseDeclaration.Links, candidate => candidate.Rel == ExportRel);
         var route = PublishingMinimalApiTestSurface.Named(EndpointName).RoutePattern.RawText!.TrimStart('/');
 
         Assert.True(link.Templated);

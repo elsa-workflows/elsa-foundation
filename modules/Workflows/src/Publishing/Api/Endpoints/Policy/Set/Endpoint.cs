@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Policy.Set;
 
 [Put("/publishing/workflows/{definitionId}/policy")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IPublicationPolicyStore policyStore,
     TimeProvider timeProvider) : ApiEndpoint<SetWorkflowPublicationPolicy, PublicationPolicyView>
 {

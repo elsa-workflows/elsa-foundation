@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Elsa3.Activities.Design.Import.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -88,7 +87,7 @@ public sealed class ImportPublishPermissionTests
     public async Task Apply_with_both_permissions_publishes_in_the_callers_tenant()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        host.Permissions = [ImportManage, ImportRead, WorkflowPublishingPermissions.Manage];
+        host.Permissions = [ImportManage, ImportRead, "workflows/publishing:manage"];
 
         var import = await host.ImportSelectionAsync("with-publish", ["reusable-rejects"]);
 

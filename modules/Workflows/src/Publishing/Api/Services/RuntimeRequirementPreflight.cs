@@ -6,15 +6,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public sealed class RuntimeRequirementPreflightRequestException(string message) : Exception(message);
+internal sealed class RuntimeRequirementPreflightRequestException(string message) : Exception(message);
 
-/// <summary>
-/// Checks active retained artifacts against installed Runtime capability registries. Explicit artifact
-/// selection is a narrowing filter over that retained set; it never turns this endpoint into an arbitrary
-/// artifact-store lookup.
-/// </summary>
-/// <summary>The runtime-requirement preflight operation the endpoint depends on; hosts may substitute a deterministic seam.</summary>
-public interface IRuntimeRequirementPreflight
+internal interface IRuntimeRequirementPreflight
 {
     ValueTask<RuntimeRequirementPreflightView> RunAsync(
         string scope,
@@ -22,7 +16,12 @@ public interface IRuntimeRequirementPreflight
         CancellationToken cancellationToken = default);
 }
 
-public sealed class RuntimeRequirementPreflight(
+/// <summary>
+/// Checks active retained artifacts against installed Runtime capability registries. Explicit artifact
+/// selection is a narrowing filter over that retained set; it never turns this endpoint into an arbitrary
+/// artifact-store lookup.
+/// </summary>
+internal sealed class RuntimeRequirementPreflight(
     IWorkflowExecutableSourceReferenceReader sourceReferences,
     IWorkflowExecutableStore workflowExecutables,
     IExecutableActivityTemplateReader activityTemplates,

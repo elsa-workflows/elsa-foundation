@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ValueConversionProfiles.List;
 /// </summary>
 [Get("/publishing/value-conversion/profiles")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IValueConversionProfileRegistry registry) : ApiEndpoint<ListValueConversionProfiles, ValueConversionProfilesResponse>
+internal sealed class Endpoint(IValueConversionProfileRegistry registry) : ApiEndpoint<ListValueConversionProfiles, ValueConversionProfilesResponse>
 {
     public override void Configure(ApiEndpointOptions options) =>
         options.Operation = "ListValueConversionProfiles";

@@ -23,7 +23,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public interface IActivityDraftTestRunService
+internal interface IActivityDraftTestRunService
 {
     /// <summary>Prepares or resumes the receipt selected by the request's idempotency key.</summary>
     /// <exception cref="ActivityDraftTestRunStorageException">Wrapper material/source retention failed;

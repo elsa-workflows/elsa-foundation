@@ -9,7 +9,7 @@ using Elsa.Primitives.Diagnostics;
 namespace Elsa.Workflows.Publishing.Api.Commands;
 
 /// <summary>Validates plan state/selection and delegates one cross-domain atomic mutation.</summary>
-public sealed class ApplyActivityUpgradePlanCommand(
+internal sealed class ApplyActivityUpgradePlanCommand(
     IActivityUpgradePlanStore planStore,
     IActivityUpgradeApplyReceiptStore receiptStore,
     IActivityUpgradePlanMutationStore mutationStore,

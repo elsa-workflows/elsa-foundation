@@ -41,7 +41,7 @@ public sealed record ActivityPublicationPreflightView(
     public string ReviewedVersion { get; init; } = MinimumVersion;
 }
 
-public sealed record ActivityPublicationReceiptView(
+internal sealed record ActivityPublicationReceiptView(
     string IdempotencyKey,
     string Status,
     string DraftId,

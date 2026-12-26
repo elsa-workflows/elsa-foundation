@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ActivityTestRuns.Cancel;
 
 [Post("/publishing/activity-test-runs/{testRunId}/cancel")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IActivityDraftTestRunService testRuns) : ApiEndpoint<CancelActivityDraftTestRun, ActivityDraftTestRunView>
+internal sealed class Endpoint(IActivityDraftTestRunService testRuns) : ApiEndpoint<CancelActivityDraftTestRun, ActivityDraftTestRunView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

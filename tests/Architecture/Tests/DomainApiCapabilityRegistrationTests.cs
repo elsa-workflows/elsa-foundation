@@ -15,7 +15,6 @@ using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.Liquid;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Publishing.Api;
-using Elsa.Workflows.Publishing.Api.Capabilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -43,14 +42,7 @@ public sealed class DomainApiCapabilityRegistrationTests
                 [new("expression-descriptors", "expressions/descriptors"), new("variable-types", "expressions/variable-types")],
                 "ExpressionsApi")
         },
-        {
-            typeof(WorkflowsPublishingApiFeature),
-            PublishingApiCapabilities.StaticDeclaration with
-            {
-                Links = PublishingApiCapabilities.StaticDeclaration.Links
-                    .Where(link => !link.Rel.Contains("test-run", StringComparison.Ordinal)).ToArray()
-            }
-        }
+        { typeof(WorkflowsPublishingApiFeature), ExpectedApiCapabilities.Publishing }
     };
 
     [Theory]

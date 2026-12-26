@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ActivityTestRuns.Start;
 
 [Post("/publishing/activity-drafts/{draftId}/test-runs")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IActivityDraftTestRunService testRuns) : ApiEndpoint<StartActivityDraftTestRun, ActivityDraftTestRunView>
+internal sealed class Endpoint(IActivityDraftTestRunService testRuns) : ApiEndpoint<StartActivityDraftTestRun, ActivityDraftTestRunView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

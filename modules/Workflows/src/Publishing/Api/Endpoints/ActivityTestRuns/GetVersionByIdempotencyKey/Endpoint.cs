@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ActivityTestRuns.GetVersionByI
 
 [Get("/publishing/activity-versions/{versionId}/test-runs/idempotency/{idempotencyKey}")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IActivityDraftTestRunService testRuns) : ApiEndpoint<GetActivityVersionTestRunByIdempotencyKey, ActivityDraftTestRunView>
+internal sealed class Endpoint(IActivityDraftTestRunService testRuns) : ApiEndpoint<GetActivityVersionTestRunByIdempotencyKey, ActivityDraftTestRunView>
 {
     public override void Configure(ApiEndpointOptions options)
     {
