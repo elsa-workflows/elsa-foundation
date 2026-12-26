@@ -1,8 +1,7 @@
 using System.Data.Common;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
@@ -22,33 +21,32 @@ internal static class QualifiedParkedWorkerResultChecks
     private const string B = "reporting-job";
     private const string JournalMarker = "profile148-b-applied";
 
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch, string scenario)
+    internal static async Task<int> RunAsync(bool server, bool inBatch, string scenario)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("profile148-park-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("profile148-park-");
         try
         {
             var path = directory is null ? null : Path.Combine(directory.FullName, "actor.db");
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres) options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
+            if (server) options.UseServer(ServerDatabase.Connection);
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var eventHost = new RootPublicEventHost(Kind);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
-            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
+            var store = new EfStore(Open, inBatch);
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
                 await ProductStore.PrepareAsync(db, token);
             }
 
-            var pg = new RootAdmission(Open, TimeSpan.FromMinutes(1));
+            var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var scope = EmbeddedTenant.Bind(Tenant);
             var initial = new StartSpec(Kind, scenario);
-            var target = postgres ? new Contract.ActorRef((await pg.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
+            var target = server ? new Contract.ActorRef((await admission.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(Tenant, "start", initial, null, null, token)).Actor!.Value;
             var firstActor = new ProbeActor();
             var firstBinding = new QualifiedWorkerResults();
@@ -237,11 +235,11 @@ internal static class QualifiedParkedWorkerResultChecks
             {
                 var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(150), BalanceEvery = TimeSpan.FromMilliseconds(350) };
                 static void Hung(string message) => throw new InvalidOperationException(message);
-                if (postgres)
+                if (server)
                 {
-                    var requests = PostgresPreviewHosting.CreateRequests(Open, name, Kind);
-                    var ingress = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, Kind, Authorize, requests, cancellationToken: token);
-                    var node = await PostgresPreviewHosting.StartAsync(Open, name, actor, Hung, loop, token, onFault: null,
+                    var requests = ServerHosting.CreateRequests(Open, name, Kind);
+                    var ingress = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, Kind, Authorize, requests, cancellationToken: token);
+                    var node = await ServerHosting.StartAsync(Open, name, actor, Hung, loop, token, onFault: null,
                         replies: requests, fenceInBatch: inBatch, workerResults: binding);
                     return (node, ingress, ingress);
                 }

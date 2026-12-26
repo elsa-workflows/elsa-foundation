@@ -1,8 +1,6 @@
-using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
-using NpgsqlTypes;
 using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -103,7 +101,7 @@ internal static class PostgresFormatHold
             await using var reader = await batch.ExecuteReaderAsync(token);
             if (!await reader.NextResultAsync(token) || !await reader.ReadAsync(token))
                 throw new StoreFormatException("The engine store version marker is missing.");
-            EfStore.RequireSnapshotFormat(db, reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+            EfStore.RequireFormat(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
             var head = new StoreHead(reader.GetInt64(3), reader.IsDBNull(4) ? null : new(reader.GetFieldValue<byte[]>(4), reader.GetInt32(5)));
             return await read(reader, head, token);
         }

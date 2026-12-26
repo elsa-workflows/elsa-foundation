@@ -41,20 +41,20 @@ public sealed class EngineShellHeldExecutableTests
     [InlineData(null)]
     [InlineData(PersistenceMode.Durable)]
     public Task Sqlite_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement(PersistenceMode? mode) =>
-        RunAsync(postgres: false, mode);
+        RunAsync(server: false, mode);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement()
     {
         ServerTestDatabase.RequireServer();
-        return RunAsync(postgres: true);
+        return RunAsync(server: true);
     }
 
-    private static async Task RunAsync(bool postgres, PersistenceMode? mode = null)
+    private static async Task RunAsync(bool server, PersistenceMode? mode = null)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
-        await using var stores = await EngineTestStores.CreateAsync(postgres, deadline.Token);
+        await using var stores = await EngineTestStores.CreateAsync(server, deadline.Token);
         await RunAsync(stores.Provider, stores.FoundationPath, stores.Foundation, stores.Runtime, mode, deadline.Token);
     }
 

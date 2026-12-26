@@ -1,8 +1,6 @@
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
-using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
@@ -64,20 +62,20 @@ internal static partial class EngineAuthoredEventChecks
                 }
             }
 
-            if (provider == "postgres")
+            if (provider == "server")
             {
                 await using var source = open();
                 var options = new DbContextOptionsBuilder<EngineDb>().UseServer(source.Database.GetConnectionString()).Options;
                 await RequireRefusalAsync<StoreFormatException>(() => InstallAsync("different-actor"));
-                var standalone = await PostgresPreviewHosting.OpenFoundationAsync(open, model.Type, cancellationToken: token);
+                var standalone = await ServerHosting.OpenFoundationAsync(open, model.Type, cancellationToken: token);
                 var standaloneSend = await standalone.SendAsync(scope, new Contract.Target.Event("standalone"), "standalone-event",
                     "ignored", cancellationToken: token);
                 Check(standaloneSend is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.EventId: "standalone-event" },
-                    "standalone PostgreSQL ingress supports public Event publication with the exact installed binding");
+                    "standalone ingress supports public Event publication with the exact installed binding");
 
                 async Task InstallAsync(string actorType)
                 {
-                    await using var db = PostgresPreviewHosting.CreateShippedContext(options, actorType);
+                    await using var db = ServerHosting.CreateContext(options, actorType);
                     await EfStore.PrepareMigratedStoreAsync(db, await db.Partitions.CountAsync(token), token);
                 }
             }

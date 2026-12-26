@@ -1,4 +1,3 @@
-using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
@@ -18,10 +17,10 @@ internal static class VersionServiceChecks
                 Partition = journal.Partition, Position = journal.Position, Actor = journal.Instance,
                 Revision = journal.Revision, Entries = journal.Entries
             });
-            db.Messages.Add(new MessageEntity { Id = "retained", Target = actor, Kind = "input", Payload = "retained input", Done = true, KeepUntil = 1 });
-            db.Events.Add(new EventEntity { Id = "expired", Key = "updates", Payload = "retained event", KeepUntil = 1 });
             await db.SaveChangesAsync();
         }
+        await store.AddAsync(new("retained", new(actor), "input", "retained input", KeepUntil: 1));
+        await using (var db = create()) await db.Messages.ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, true));
 
         var original = await ReadServiceRowsAsync();
         (string Operation, Func<Task> Call)[] services =
@@ -37,17 +36,16 @@ internal static class VersionServiceChecks
             await CheckUnchangedAsync(unsupported);
         }
 
-        await VersionTakeChecks.SetFormatAsync(create, StoreFormat.Plain);
-        Check((await store.ReadJournalAsync(0, 0, 8)).SequenceEqual([journal]), "a supported service reads the committed journal");
+        await VersionTakeChecks.SetFormatAsync(create, StoreFormat.Current);
+        Check.That((await store.ReadJournalAsync(0, 0, 8)).SequenceEqual([journal]), "a supported service reads the committed journal");
         await store.SweepAsync();
         await using var verified = create();
-        Check(!await verified.Messages.AnyAsync() && !await verified.Events.AnyAsync(),
-            "a supported sweeper removes expired retained data");
+        Check.That(!await verified.Messages.AnyAsync(), "a supported sweeper removes expired retained data");
 
         async Task CheckUnchangedAsync(StoreFormat unsupported)
         {
             await using var db = create();
-            Check(await ReadServiceRowsAsync() == original && (await db.StoreVersions.SingleAsync()).Format == unsupported,
+            Check.That(await ReadServiceRowsAsync() == original && (await db.StoreVersions.SingleAsync()).Format == unsupported,
                 $"refused services preserve the journal, retained data and marker for {unsupported}");
         }
 
@@ -56,16 +54,9 @@ internal static class VersionServiceChecks
             await using var db = create();
             return new(
                 Json.Write(await db.Journal.AsNoTracking().OrderBy(row => row.Partition).ThenBy(row => row.Position).ToArrayAsync()),
-                Json.Write(await db.Messages.AsNoTracking().OrderBy(row => row.Seq).ToArrayAsync()),
-                Json.Write(await db.Events.AsNoTracking().OrderBy(row => row.Key).ThenBy(row => row.Id).ToArrayAsync()));
+                Json.Write(await db.Messages.AsNoTracking().OrderBy(row => row.Seq).ToArrayAsync()));
         }
     }
 
-    private sealed record ServiceRows(string Journal, string Messages, string Events);
-
-    private static void Check(bool valid, string message)
-    {
-        if (!valid) throw new InvalidOperationException(message);
-        Console.WriteLine($"ok {message}");
-    }
+    private sealed record ServiceRows(string Journal, string Messages);
 }

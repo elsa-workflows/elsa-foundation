@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -15,20 +13,20 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootAuxiliaryOwnerChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-auxiliary-owner-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-auxiliary-owner-");
         try
         {
-            await RunOwnerAsync(postgres, fenceInBatch, directory?.FullName, token);
+            await RunOwnerAsync(server, fenceInBatch, directory?.FullName, token);
             return 0;
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task RunOwnerAsync(bool postgres, bool fenceInBatch, string? directory, CancellationToken token)
+    private static async Task RunOwnerAsync(bool server, bool fenceInBatch, string? directory, CancellationToken token)
     {
         const string node = "auxiliary-root-owner";
         const string tenant = "owner-fixture";
@@ -40,12 +38,11 @@ internal static class RootAuxiliaryOwnerChecks
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
-        if (postgres)
+        if (server)
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."));
+            options.UseServer(ServerDatabase.Connection);
             await using var db = Open();
-            Require(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
+            Require(await ServerDatabase.IsEmptyAsync(db, token), "the qualification database is empty");
             await ProductStore.PrepareAsync(Open, token, partitions: 2);
         }
         else
@@ -54,12 +51,12 @@ internal static class RootAuxiliaryOwnerChecks
             await sqlite!.InstallAsync(token);
         }
 
-        var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, primary.Type) : null;
-        var pgFoundation = postgres
-            ? await PostgresPreviewHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token)
+        var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
+        var foundation = server
+            ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token)
             : null;
-        Contract.IIngress ingress = pgFoundation is null ? await sqlite!.OpenIngressAsync(token) : pgFoundation;
-        Contract.IActorReads reads = pgFoundation is null ? sqlite!.CreateReads() : pgFoundation;
+        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         var primaryStart = await ingress.SendAsync(scope, new Contract.Target.Start(new(primary.Type, "primary")), "ordinary-start",
             Contract.Kinds.Start, cancellationToken: token);
         Require(primaryStart is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "public ingress accepts its primary type");
@@ -90,11 +87,11 @@ internal static class RootAuxiliaryOwnerChecks
             ? sqlite.CreateHostedService(primary, Escalate, fenceInBatch: fenceInBatch, auxiliaryActor: auxiliary)
                 .WithJobs(scope.Tenant, primary, auxiliary)
             : fenceInBatch
-                ? new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: auxiliary)
+                ? new ServerHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: auxiliary)
                     .WithJobs(scope.Tenant, primary, auxiliary)
-                : new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests)
+                : new ServerHostedService(Open, node, primary, Escalate, requests: requests)
                 {
-                    StartNode = (fault, stop) => PostgresPreviewHosting.StartAsync(Open, node, primary, Escalate, null,
+                    StartNode = (fault, stop) => ServerHosting.StartAsync(Open, node, primary, Escalate, null,
                         stop, fault, requests, fenceInBatch: false, auxiliaryActor: auxiliary,
                         jobWorkers: CheckJobWorkers.For(scope.Tenant, primary, auxiliary))
                 };
@@ -108,7 +105,7 @@ internal static class RootAuxiliaryOwnerChecks
             var primaryPoint = await reads.GetAsync(scope, primaryReference, token);
             var auxiliaryPoint = await reads.GetAsync(scope, auxiliaryReference, token);
             var expiryPoint = await reads.GetAsync(scope, expiryReference, token);
-            if (((owner as SqliteEmbeddedHostedService)?.LastError ?? (owner as PostgresPreviewHostedService)?.LastError) is { } fault)
+            if (((owner as SqliteEmbeddedHostedService)?.LastError ?? (owner as ServerHostedService)?.LastError) is { } fault)
                 throw new InvalidOperationException("The shared owner faulted.", fault);
             foreach (var point in new[] { primaryPoint, auxiliaryPoint, expiryPoint })
                 if (point?.Header.Status == Contract.ActorStatus.Faulted)
@@ -132,18 +129,18 @@ internal static class RootAuxiliaryOwnerChecks
         Require(primary.RejectedChildren.Distinct().Count() == 2 && auxiliary.RejectedChildren.Distinct().Count() == 2,
             "unsupported child starts are refused before any committed creator or parent registry entry");
         await owner.StopAsync(token);
-        Require((owner as SqliteEmbeddedHostedService)?.LastError is null && (owner as PostgresPreviewHostedService)?.LastError is null,
+        Require((owner as SqliteEmbeddedHostedService)?.LastError is null && (owner as ServerHostedService)?.LastError is null,
             "the shared owner drains cleanly");
 
-        EngineDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflowType)
-            : EngineDb.ForRoots(options.Options);
+        EngineDb Open() => server
+            ? ServerHosting.CreateContext(options.Options, workflowType)
+            : new EngineDb(options.Options);
 
         async Task<Contract.ScheduleControlResult> SetAsync(string actorType, string key, string authority)
         {
             var header = JsonSerializer.Serialize(new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader(
                 new(Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.Interval, "PT1H"), "unused", 1) { Authority = authority });
-            var controls = sqlite?.BindScheduleControls(actorType) ?? PostgresPreviewHosting.BindScheduleControls(Open, actorType);
+            var controls = sqlite?.BindScheduleControls(actorType) ?? ServerHosting.BindScheduleControls(Open, actorType);
             return await controls.ApplyScheduleControlAsync(scope, "auxiliary-fixture", key, 1, Contract.ScheduleControlKind.Set, header, token);
         }
     }

@@ -36,9 +36,9 @@ internal static class PhysicalRetirementChecks
         Context.That((await c.All(0)).Count(m => m.Message.Id == wire) == 1, "retained creator unexpectedly polled");
         await RaceAsync(c);
         // The explicit raw delete remains separate from owner retirement; ordinary legacy controls stay valid.
-        await c.Lands(() => c.Commit(0, lease.Epoch, 4, [Make.New("0/named")]));
-        await c.Lands(() => c.Commit(0, lease.Epoch, 5, [Make.Delete("0/named",1)]));
-        await c.Lands(() => c.Commit(0, lease.Epoch, 6, [Make.New("0/named")]));
+        await c.Lands(() => c.Commit(0, lease.Epoch, 3, [Make.New("0/named")]));
+        await c.Lands(() => c.Commit(0, lease.Epoch, 4, [Make.Delete("0/named",1)]));
+        await c.Lands(() => c.Commit(0, lease.Epoch, 5, [Make.New("0/named")]));
         await c.S.ReleaseAsync(0,lease.Epoch);
         await using var owner = new Worker("supplied-replay",0,c.S,new WorkflowInstance([new Elsa.Workflows.Engine.Simulation.Counter()]));
         await new DurableHost([owner]).ActivateAsync(0);

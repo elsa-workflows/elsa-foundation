@@ -11,14 +11,14 @@
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../Persistence/EntityFrameworkCore/Conformance/ActorStore.cs" Link="ActorStore.cs" />
     <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
     <Compile Include="../../Simulation/NativeTerminalFixture.cs" Link="NativeTerminalFixture.cs" />
-    <Compile Include="../../Persistence/EntityFrameworkCore/Conformance/RelationalTimedJobChecks.cs" Link="RelationalTimedJobChecks.cs" />
     <ProjectReference Include="../Migration/SqliteFixture/Elsa.Workflows.Engine.Model.Migration.SqliteFixture.csproj" />
     <ProjectReference Include="../Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
     <ProjectReference Include="../TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
     <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
-    <ProjectReference Include="../../../src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <ProjectReference Include="../../../src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../../../src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../../Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
     <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />

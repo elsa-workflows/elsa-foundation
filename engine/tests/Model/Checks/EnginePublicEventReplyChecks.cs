@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -153,18 +152,17 @@ internal static partial class EngineAuthoredEventChecks
         var turns = new EventTurns();
         var local = new ReplyEventActor(turns, LocalReplyNode);
         var remote = new ReplyEventActor(turns, RemoteReplyNode);
-        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
-        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, local.Type);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options;
+        EngineDb Open() => ServerHosting.CreateContext(options, local.Type);
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated PostgreSQL store");
+        Check(await ServerDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated store");
         await ProductStore.PrepareAsync(Open, token, partitions: 2);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(100), PollInterval = TimeSpan.FromMilliseconds(25) };
         var localEdge = CreateEdge(LocalReplyNode, local.Type);
         var remoteEdge = CreateEdge(RemoteReplyNode, remote.Type);
-        var ingress = await PostgresPreviewHosting.OpenFoundationAsync(Open, local.Type, localEdge, cancellationToken: token);
+        var ingress = await ServerHosting.OpenFoundationAsync(Open, local.Type, localEdge, cancellationToken: token);
         await using var localOwner = await StartLocalOwnerAsync();
-        await using var remoteOwner = await PostgresPreviewHosting.StartAsync(Open, RemoteReplyNode, remote, Fatal, loops, token,
+        await using var remoteOwner = await ServerHosting.StartAsync(Open, RemoteReplyNode, remote, Fatal, loops, token,
             Console.Error.WriteLine, remoteEdge, fenceInBatch: inBatch);
         await UntilReplyAsync(async () => await db.Partitions.AsNoTracking().CountAsync(p => p.Owner == LocalReplyNode, token) == 1 &&
             await db.Partitions.AsNoTracking().CountAsync(p => p.Owner == RemoteReplyNode, token) == 1, token);
@@ -181,7 +179,7 @@ internal static partial class EngineAuthoredEventChecks
             if (turns.Observed.ContainsKey(("start", name, LocalReplyNode))) candidates.TryAdd(LocalReplyNode, actor);
             if (turns.Observed.ContainsKey(("start", name, RemoteReplyNode))) candidates.TryAdd(RemoteReplyNode, actor);
         }
-        Check(candidates.Count == 2, "both PostgreSQL owners run an admitted candidate");
+        Check(candidates.Count == 2, "both owners run an admitted candidate");
         foreach (var actor in candidates.Values)
         {
             var armed = await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "arm", "arm", null, cancellationToken: token);
@@ -201,16 +199,16 @@ internal static partial class EngineAuthoredEventChecks
             "a remote explicit Reply crosses the real relay after commit while only the local waiter sees Ambient");
         return 0;
 
-        PostgresDirectRequests CreateEdge(string node, string actorType) => protectedObserver
-            ? PostgresPreviewHosting.CreateRequests(Open, node, actorType, protectRootStart: (_, _) => ValueTask.FromResult(true))
-            : PostgresPreviewHosting.CreateRequests(Open, node, actorType);
+        ServerDirectRequests CreateEdge(string node, string actorType) => protectedObserver
+            ? ServerHosting.CreateRequests(Open, node, actorType, protectRootStart: (_, _) => ValueTask.FromResult(true))
+            : ServerHosting.CreateRequests(Open, node, actorType);
 
         async Task<IAsyncDisposable> StartLocalOwnerAsync()
         {
             if (!protectedObserver)
-                return await PostgresPreviewHosting.StartAsync(Open, LocalReplyNode, local, Fatal, loops, token,
+                return await ServerHosting.StartAsync(Open, LocalReplyNode, local, Fatal, loops, token,
                     Console.Error.WriteLine, localEdge, fenceInBatch: inBatch);
-            var host = new PostgresPreviewHostedService(Open, LocalReplyNode, local, Fatal, loops, requests: localEdge)
+            var host = new ServerHostedService(Open, LocalReplyNode, local, Fatal, loops, requests: localEdge)
                 { ObserveReplies = edge => new EventReplyObserver(edge) };
             await host.StartAsync(token);
             return host;

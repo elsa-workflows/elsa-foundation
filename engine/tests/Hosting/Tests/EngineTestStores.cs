@@ -38,7 +38,7 @@ internal sealed class EngineTestStores : IAsyncDisposable
     /// <summary>The tables of the engine store on a database server with a row that holds <paramref name="value"/>.</summary>
     public Task<List<string>> FoundationTablesHoldingAsync(string value, CancellationToken token) => _databases[0].TablesHoldingAsync(value, token);
 
-    public static async Task<EngineTestStores> CreateAsync(bool postgres, CancellationToken token) => postgres
+    public static async Task<EngineTestStores> CreateAsync(bool server, CancellationToken token) => server
         ? new(await ServerTestDatabase.CreateAsync("foundation", token), await ServerTestDatabase.CreateAsync("runtime", token))
         : new(Directory.CreateTempSubdirectory("engine-host-"));
 

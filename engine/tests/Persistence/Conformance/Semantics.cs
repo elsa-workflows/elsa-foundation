@@ -9,7 +9,19 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 public enum Level { Required, Reference }
 
 /// <param name="Partitions">How many partitions the case's fresh store has.</param>
-public sealed record Case(string Name, Level Level, Func<Context, Task> Body, int Partitions = 2);
+/// <param name="Needs">What the case is about: a store that <see cref="ProvidedStore.Lacks"/> it skips the case.</param>
+public sealed record Case(string Name, Level Level, Func<Context, Task> Body, int Partitions = 2, Needs Needs = Needs.None);
+
+[Flags]
+public enum Needs
+{
+    None = 0,
+    Events = 1,
+    /// <summary>
+    /// Ids of any UTF-16 text, also what some databases can't store or tell apart: a NUL, half of a surrogate pair, a space at the end.
+    /// </summary>
+    AnyText = 2
+}
 
 public sealed record Outcome(Case Case, bool Passed, bool Skipped, string Detail, TimeSpan Took);
 
@@ -131,7 +143,7 @@ public static class Make
     public static TurnCommit Turn(string instance, InstanceRow? row = null, long? expected = null, IReadOnlyList<InboxKey>? consumed = null, IReadOnlyList<InboxKey>? done = null,
         IReadOnlyList<Message>? sent = null, IReadOnlyList<SubscriptionRow>? subscribed = null, IReadOnlyList<SubscriptionRow>? unsubscribed = null, string? journal = "[]",
         bool unsubscribe = false, IReadOnlyList<InboxKey>? held = null) =>
-        new(instance, row, expected, consumed ?? [], done ?? [], sent ?? [], subscribed ?? [], unsubscribed ?? [], journal, unsubscribe, held);
+        new(instance, row, expected, consumed ?? [], done ?? [], sent ?? [], subscribed ?? [], unsubscribed ?? [], row is null ? null : journal, unsubscribe, held);
 
     /// <summary>A delete of an ended instance at its revision, as the engine writes it: its waits go too, and its own journal row says so.</summary>
     public static TurnCommit Delete(string instance, long expected, IReadOnlyList<InboxKey>? consumed = null) =>
@@ -166,7 +178,7 @@ public static class Semantics
         .. OwnedSetChecks.Cases,
         .. NodeLeaseChecks.Cases,
         new("actor addressing: an unwritten workflow retains its identity, state and owed job on alias delivery", Level.Required, VirtualActorAliases.Run),
-        new("actor addressing: requested spellings resolve under the provider actor collation in one snapshot", Level.Required, async c =>
+        new("actor addressing: ids that differ in case are different actors", Level.Required, async c =>
         {
             var ids = new[] { "0/First", "0/first", "0/New", "0/new" };
             var lease = await c.Take(0);
@@ -174,13 +186,13 @@ public static class Semantics
             var routes = (await c.S.LoadActorsAsync(ids)).ToDictionary(r => r.Requested, StringComparer.Ordinal);
             Context.That(routes.Count == 4 && routes[ids[0]].Row?.Id == ids[0] && routes[ids[2]].Row is null && routes[ids[3]].Row is null,
                 "load lost a requested spelling, known row or missing candidate");
-            Context.Equal(c.Provided.CaseEquivalentTopic ? ids[0] : ids[1], routes[ids[1]].Canonical, "existing alias");
-            Context.Equal(c.Provided.CaseEquivalentTopic ? ids[0] : null, routes[ids[1]].Row?.Id, "stored actor spelling");
-            Context.Equal(c.Provided.CaseEquivalentTopic ? ids[2] : ids[3], routes[ids[3]].Canonical, "first missing candidate");
+            Context.Equal(ids[1], routes[ids[1]].Canonical, "another spelling of an actor");
+            Context.Equal(null, routes[ids[1]].Row?.Id, "row of another spelling");
+            Context.Equal(ids[3], routes[ids[3]].Canonical, "another spelling of a missing actor");
         }),
         new("child issuance: the parent pins both exact targets through provider takeover", Level.Required, IssuedChildren.AcrossTakeover),
-        new("inbox identity: cold termination consumes all original UTF-16 job tickets and the checkpoint registry", Level.Required, OpaqueTickets.ColdTerminate),
-        new("inbox identity: one workflow drives exact UTF-16 ticket twins through takeover and selective recall", Level.Required, OpaqueTickets.ThroughWorker),
+        new("inbox identity: cold termination consumes all original UTF-16 job tickets and the checkpoint registry", Level.Required, OpaqueTickets.ColdTerminate, Needs: Needs.AnyText),
+        new("inbox identity: one workflow drives exact UTF-16 ticket twins through takeover and selective recall", Level.Required, OpaqueTickets.ThroughWorker, Needs: Needs.AnyText),
         new("inbox identity: ticket tuple, ordinary wire ID and actor send are independently consumable", Level.Required, async c =>
         {
             var lease = await c.Take(0);
@@ -203,19 +215,22 @@ public static class Semantics
                 var outside = Make.M(id, 0);
                 var ticket = outside.WithInboxScope(InboxKey.Ticket("0/a", id[4..]).Scope);
                 Context.That(await c.S.AddAsync(outside) && !await c.S.AddAsync(outside), "maximum ordinary wire ID did not deduplicate");
-                await c.Lands(() => c.Commit(0, lease.Epoch, 2, [Make.Turn("0/a", sent: [ticket])]));
+                await c.Lands(() => c.Commit(0, lease.Epoch, 1, [Make.Turn("0/a", sent: [ticket])]));
                 var matching = (await c.All(0)).Where(m => m.Message.Id == id).Select(m => m.Message.InboxKey).ToHashSet();
                 Context.That(matching.SetEquals([outside.InboxKey, ticket.InboxKey]), "maximum wire ID did not survive round trip in both scopes");
-                await c.Lands(() => c.Commit(0, lease.Epoch, 3, [Make.Turn("0/a", consumed: [outside.InboxKey, ticket.InboxKey])]));
+                await c.Lands(() => c.Commit(0, lease.Epoch, 1, [Make.Turn("0/a", consumed: [outside.InboxKey, ticket.InboxKey])]));
                 Context.That(await c.S.AddAsync(outside), "maximum wire ID was not recalled");
+                var longer = InboxKey.Ticket("0/a", id[4..] + "x");
+                await c.Refused(() => c.Commit(0, lease.Epoch, 1, [Make.Turn("0/a", sent: [Make.M(longer.Id, 0).WithInboxScope(longer.Scope)])]), "a longer id");
+                Context.Equal(id, (await c.All(0)).Single(m => m.Message.Id.StartsWith(id, StringComparison.Ordinal)).Message.Id, "a longer id is not cut");
             }
         }),
         new("inbox identity: opaque issued handles use ordinal comparison", Level.Required, async c =>
         {
             var lease = await c.Take(0);
-            var variants = new[] { "Render", "render", "rénder", "render ", "x\ud800", "x\ufffd", "x\ud801", "x\0", "QQBC" }.Select(k => InboxKey.Ticket("0/job", k)).ToArray();
-            // A representable issued ID may equal the exact base64 text of an escaped wire ID.
-            variants = [.. variants, new InboxKey(Convert.ToBase64String(DurableKeyJson.CodeUnits(variants[4].Id)), variants[4].Scope)];
+            string[] handles = ["Render", "render", "rénder", "x\ufffd", "QQBC"];
+            if (c.Provided.Has(Needs.AnyText)) handles = [.. handles, "render ", "x\ud800", "x\ud801", "x\0"];
+            var variants = handles.Select(k => InboxKey.Ticket("0/job", k)).ToArray();
             var tickets = variants.Select(k => Make.M(k.Id, 0).WithInboxScope(k.Scope)).ToArray();
             await c.Lands(() => c.Commit(lease, 0, [Make.New("0/job", tickets)]));
             Context.That((await c.All(0)).Select(r => r.Message.InboxKey).ToHashSet().SetEquals(variants), "cold poll changed or conflated issued wire values");
@@ -700,7 +715,7 @@ public static class Semantics
             Context.Equal("e1,e2", string.Join(",", found.Select(e => e.Id)), "events found");
             Context.Equal(new EventRow("k1", "e1", "{\"p\":1}", now + 60_000), found[0], "the first event as published");
             Context.Equal(0, (await c.S.FindEventsAsync([])).Count, "events for no keys");
-        }),
+        }, Needs: Needs.Events),
         new("events: the publisher's delivery and the subscriber's are one message", Level.Required, async c =>
         {
             var lease = await c.Take(0);
@@ -715,7 +730,7 @@ public static class Semantics
             Context.That(await c.S.AddAsync(match.Message), "ordinary ingress must retain its own wire ID domain");
             Context.That(!await c.S.AddAsync(match.Message), "ordinary replay must still deduplicate");
             Context.Equal(2, (await c.All(0)).Count(m => m.Message.Id == match.Message.Id), "exactly one event match and one outside envelope");
-        }),
+        }, Needs: Needs.Events),
 
         new("events: concurrent distinct matches retain the exact event and wait under an aliased wire ID", Level.Required, async c =>
         {
@@ -750,41 +765,7 @@ public static class Semantics
             Context.Equal(routes.Length - 1, (await c.All(0)).Count, "consume only the selected tuple");
             var deleted = rows[0];
             Context.That(await c.S.AddEventAsync(routes.Single(r => r.Message.EventMatch == deleted.EventMatch)), "consumed delivery can be rematched");
-            if (c.Provided.LargeEventKey)
-            {
-                var random = new Random(4229);
-                string Wide(int bytes) => Convert.ToBase64String(Enumerable.Range(0, bytes).Select(_ => (byte)random.Next(256)).ToArray());
-                var key = Wide(950);
-                var e = new EventRow(key, Wide(800), null, now + 60_000);
-                var wait = new SubscriptionRow(key, "0/w", Wide(800));
-                await c.Lands(() => c.Commit(0, lease.Epoch, 1, [Make.Turn("0/w", Make.Row("0/w", 1), subscribed: [wait])]));
-                await EventRouting.PublishAsync(c.S, e);
-                var routed = EventRouting.Route(e, wait);
-                Context.That((await c.All(0)).Any(m => m.Message.EventMatch == routed.Message.EventMatch) && !await c.S.AddEventAsync(routed),
-                    "admissible event, subscription and wire inputs exceed a combined B-tree key and still route once");
-            }
-            if (c.Provided.LargestInboxId is { } max)
-            {
-                // Use full Unicode characters; the existing input limits are measured in UTF-16 units on SQL Server
-                // and Unicode scalar values on MySQL. The wire prefix and subscription consume nine ASCII characters.
-                var units = max.EnumerateRunes().Count();
-                var suffix = string.Concat(Enumerable.Repeat(max.EndsWith("🌐", StringComparison.Ordinal) ? "🌐" : "界", units - 9));
-                var key = string.Concat(Enumerable.Repeat("k", 60));
-                var large = EventRouting.Route(new(key, suffix, null, now + 60_000), new(key, "0/a", "w"));
-                Context.Equal(units, large.Message.Id.EnumerateRunes().Count(), "full wire ID test setup");
-                Context.That(await c.S.AddEventAsync(large) && !await c.S.AddEventAsync(large), "maximum wire ID event did not deduplicate");
-                var got = (await c.All(0)).Single(m => m.Message.EventMatch == large.Message.EventMatch);
-                Context.Equal(large.Message.Id, got.Message.Id, "maximum event ID round trip");
-                var before = (await c.All(0)).Count;
-                var longer = EventRouting.Route(new(key, suffix + "x", null, now + 60_000), new(key, "0/a", "w"));
-                foreach (var add in new Func<Task>[] { async () => await c.S.AddEventAsync(longer), async () => await c.S.AddAsync(new Message(max + "x", new("0/a"), "k")) })
-                {
-                    var refused = false;
-                    try { await add(); } catch (Exception) { refused = true; }
-                    Context.That(refused && (await c.All(0)).Count == before, "a longer ID is refused, not cut");
-                }
-            }
-        }),
+        }, Needs: Needs.Events),
 
         new("events: one match is stored once while another match of its wire is consumed", Level.Required, async c =>
         {
@@ -801,8 +782,8 @@ public static class Semantics
                 Context.Equal(other.Message.Id, same.Message.Id, "one wire ID");
                 await c.S.AddEventAsync(same);
                 var alone = (await c.All(0)).Single().Message.InboxKey;
-                await c.Lands(() => round == 0 ? c.Commit(lease, 0, [Make.Turn("0/a", consumed: [alone], journal: null)])
-                    : c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [alone], journal: null)]));
+                await c.Lands(() => round == 0 ? c.Commit(lease, 0, [Make.Turn("0/a", consumed: [alone])])
+                    : c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [alone])]));
                 await c.S.AddEventAsync(other);
                 var consumed = (await c.All(0)).Single().Message.InboxKey;
                 var adds = Enumerable.Range(0, 4).Select(i => Task.Run(async () =>
@@ -810,7 +791,7 @@ public static class Semantics
                     await Task.Delay(TimeSpan.FromMicroseconds(300 * i));
                     return (bool)await c.S.AddEventAsync(same);
                 })).ToList();
-                await c.Lands(() => c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [consumed], journal: null)]));
+                await c.Lands(() => c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [consumed])]));
                 var added = await Task.WhenAll(adds);
                 var rows = (await c.All(0)).Select(row => row.Message).ToList();
                 Context.Equal("1 added, 1 stored", $"{added.Count(x => x)} added, {rows.Count} stored", "round " + round);
@@ -818,9 +799,9 @@ public static class Semantics
                 // The in-memory store numbers them under its one lock instead.
                 if (c.S is not InMemoryStore) Context.Equal(alone, rows[0].InboxKey, "the key of a match");
                 Context.That(!await c.S.AddEventAsync(same), "a replay finds the stored match");
-                await c.Lands(() => c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [rows[0].InboxKey], journal: null)]));
+                await c.Lands(() => c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [rows[0].InboxKey])]));
             }
-        }),
+        }, Needs: Needs.Events),
 
         new("events: a stale exact match cannot mutate a replacement even under case-insensitive storage", Level.Required, async c =>
         {
@@ -829,7 +810,7 @@ public static class Semantics
             EventDelivery For(string key) => EventRouting.Route(new(key, "e", null, until), new(key, "0/a", "w"));
             await c.S.AddEventAsync(For("one"));
             var stale = (await c.All(0)).Single().Message.InboxKey;
-            await c.Lands(() => c.Commit(lease, 0, [Make.Turn("0/a", consumed: [stale], journal: null)]));
+            await c.Lands(() => c.Commit(lease, 0, [Make.Turn("0/a", consumed: [stale])]));
             await c.S.AddEventAsync(For("ONE"));
             var replacement = (await c.All(0)).Single();
             var mixed = Make.Turn("0/sibling", Make.Row("0/sibling", 1), sent: [Make.M("other-send", 0)]);
@@ -850,7 +831,7 @@ public static class Semantics
                 Context.Equal(replacement, (await c.All(0)).Single(), "stale mark did not alter a replacement");
             }
             Context.Equal(replacement, (await c.All(0)).Single(), "all five stale operations left the replacement untouched");
-        }),
+        }, Needs: Needs.Events),
 
         new("events: published and caught-up matches use the provider's canonical stored rows", Level.Required, async c =>
         {
@@ -867,52 +848,31 @@ public static class Semantics
                 Context.That((await c.S.FindSubscriptionsAsync(start.Key)).Count == 0 && (await c.S.LoadAsync(["0/guard"])).Count == 0,
                     "refusing an unsupported registration left a wait or partial row");
             }
-            var upperWait = c.Provided.CaseEquivalentTopic ? "WAIT" : start.Wait;
-            var alternate = c.Provided.CaseEquivalentTopic ? "casekey" : start.Key;
-            var first = new EventRow(alternate, "FirstId", "original", now + 60_000);
+            var first = new EventRow(start.Key, "FirstId", "original", now + 60_000);
             await EventRouting.SubscribeAsync(c.S, start, 1);
             await EventRouting.PublishAsync(c.S, first);
-            var alternateId = c.Provided.CaseEquivalentTopic ? "FIRSTID" : first.Id;
-            await EventRouting.PublishAsync(c.S, first with { Key = start.Key, Id = alternateId, Payload = "supplied-on-retry" });
-            var wanted = start with { Key = alternate, Wait = upperWait };
-            var many = Enumerable.Range(0, 1000).Select(i => new SubscriptionRow("absent", "", "w" + i)).Append(wanted).ToArray();
-            var stale = wanted with { Creation = 1 };
+            await EventRouting.PublishAsync(c.S, first with { Payload = "supplied-on-retry" });
+            var many = Enumerable.Range(0, 1000).Select(i => new SubscriptionRow("absent", "", "w" + i)).Append(start).ToArray();
+            var stale = start with { Creation = 1 };
             Context.Equal(0, (await c.S.KeptMatchesAsync([stale])).Count, "qualified stale ticket retargeted a generation-zero subscription");
             var recovered = (await c.S.KeptMatchesAsync([.. many, stale])).Single();
-            var published = (await c.S.PublishedMatchesAsync(first with { Key = start.Key, Id = alternateId })).Single();
-            Context.Equal(first, published.Event, "publish uses the exact stored event after a caller retries with another spelling");
+            var published = (await c.S.PublishedMatchesAsync(first)).Single();
+            Context.Equal(first, published.Event, "publish uses the stored event after a caller retries with another payload");
             Context.Equal(start, published.Wait, "publish uses the exact registered wait");
             Context.Equal(published.Delivery().Message, recovered.Delivery().Message, "publish and catch-up build the same complete delivery");
-            if (published.Event.Key != published.Wait.Key)
-            {
-                RefusesCopiedPair(published with { Event = published.Event with { } });
-                RefusesCopiedPair(published with { Wait = published.Wait with { } });
-                RefusesCopiedPair(new EventRoute(published.Event, published.Wait));
-
-                static void RefusesCopiedPair(EventRoute route)
-                {
-                    try { _ = route.Delivery(); }
-                    catch (ArgumentException) { return; }
-                    throw new ConformanceException("The store's key comparison applies only to the exact rows returned by its join.");
-                }
-            }
-            Context.Equal(start, recovered.Wait, "the originally registered spelling, wait, and spec");
+            Context.Equal(start, recovered.Wait, "the originally registered wait and spec");
             Context.Equal(first, recovered.Event, "the originally published event and payload");
-            await EventRouting.CatchUpAsync(c.S, wanted, 1);
+            await EventRouting.CatchUpAsync(c.S, start, 1);
             var routed = (await c.All(0)).Single().Message;
             Context.Equal(first.Payload, routed.Payload, "retry did not replace the original payload");
             Context.Equal(recovered.Delivery().Message.EventMatch, routed.EventMatch, "both sides used the stored tuple");
-            if (c.Provided.ProbeUnpairedTopicUnits)
-            {
-                var opaque = new SubscriptionRow("opaque-\ud801", "0/kept", "w-\ud800");
-                await c.S.SubscribeAsync(opaque);
-                await c.S.PublishAsync(new(opaque.Key, "kept", null, now + 60_000));
-                var canonical = (await c.S.PublishedMatchesAsync(new(opaque.Key, "kept", null, now + 60_000))).Single();
-                var recoveredOpaque = (await c.S.KeptMatchesAsync([opaque])).Single();
-                Context.Equal(canonical, recoveredOpaque, "kept lookup must match the ordinary publisher's exact canonical row");
-                if (c.S is InMemoryStore) Context.Equal(opaque, canonical.Wait, "memory preserves isolated UTF-16 units");
-            }
-        }),
+            var opaque = new SubscriptionRow("opaque-\ud801", "0/kept", "w-\ud800");
+            await c.S.SubscribeAsync(opaque);
+            await c.S.PublishAsync(new(opaque.Key, "kept", null, now + 60_000));
+            var canonical = (await c.S.PublishedMatchesAsync(new(opaque.Key, "kept", null, now + 60_000))).Single();
+            Context.Equal(canonical, (await c.S.KeptMatchesAsync([opaque])).Single(), "kept lookup must match the publisher's exact row");
+            Context.Equal(opaque, canonical.Wait, "the store keeps isolated UTF-16 units");
+        }, Needs: Needs.Events),
 
         new("events: a retained start receipt pins its generated actor across deletion and replay", Level.Required, async c =>
         {
@@ -940,15 +900,15 @@ public static class Semantics
             Context.That(another.Added && another.Target != first.Target && another.Target != second.Target, "a new match minted a new address");
             var ordinary = new Message("supplied", new("0/on:same:wait"), "start", Start: new("probe","named"));
             Context.That(await cold.AddAsync(ordinary) && !await cold.AddAsync(ordinary), "the original numeric address is still admissible");
-        }),
+        }, Needs: Needs.Events),
 
         // ---- journal and sweep ---------------------------------------------------------------------------------------
         new("journal: rows at positions n+1..n+k, read after a position", Level.Required, async c =>
         {
             var lease = await c.Take(0);
-            await c.Lands(() => c.Commit(lease, 0, [Make.New("0/a"), Make.Turn("0/b", Make.Row("0/b", 1), journal: null), Make.Turn("0/c", null, journal: "[\"dropped\"]"), Make.New("0/d")]));
+            await c.Lands(() => c.Commit(lease, 0, [Make.New("0/a"), Make.Turn("0/b", Make.Row("0/b", 1), journal: null), Make.Turn("0/c", Make.Row("0/c", 1)), Make.New("0/d")]));
             var rows = await c.S.ReadJournalAsync(0, 0, 10);
-            Context.Equal("1:0/a:1,2:0/c:0,3:0/d:1", string.Join(",", rows.Select(r => $"{r.Position}:{r.Instance}:{r.Revision}")), "journal rows");
+            Context.Equal("1:0/a:1,2:0/c:1,3:0/d:1", string.Join(",", rows.Select(r => $"{r.Position}:{r.Instance}:{r.Revision}")), "journal rows");
             Context.Equal("2", string.Join(",", (await c.S.ReadJournalAsync(0, 1, 1)).Select(r => r.Position)), "one row after position 1");
             Context.Equal(0, (await c.S.ReadJournalAsync(1, 0, 10)).Count, "journal rows of partition 1");
             await c.Lands(() => c.Commit(0, lease.Epoch, 3, []), "a commit at position 3");
@@ -960,16 +920,19 @@ public static class Semantics
             await c.S.AddAsync(Make.M("old-open", 0, keep: now + 300));
             await c.S.AddAsync(Make.M("new-done", 0, keep: now + 600_000));
             await c.S.AddAsync(Make.M("plain", 0));
-            await c.S.PublishAsync(new EventRow("k", "old", null, now + 300));
-            await c.S.PublishAsync(new EventRow("k", "new", null, now + 600_000));
+            if (c.Provided.Has(Needs.Events))
+            {
+                await c.S.PublishAsync(new EventRow("k", "old", null, now + 300));
+                await c.S.PublishAsync(new EventRow("k", "new", null, now + 600_000));
+            }
             var lease = await c.Take(0);
             await c.Lands(() => c.Commit(lease, 0, [Make.Turn("0/a", Make.Row("0/a", 1), done: ["old-done", "new-done"])]));
             await Task.Delay(PastShort);
-            Context.Equal(2, await c.S.SweepAsync(), "rows swept");
+            Context.Equal(c.Provided.Has(Needs.Events) ? 2 : 1, await c.S.SweepAsync(), "rows swept");
             Context.Equal("old-open,plain", string.Join(",", (await c.All(0)).Select(m => m.Message.Id).Order(StringComparer.Ordinal)), "rows left");
             Context.That(await c.S.AddAsync(Make.M("old-done", 0)), "a swept command's id could not be added again");
             Context.That(!await c.S.AddAsync(Make.M("new-done", 0)), "a command inside its window was swept");
-            Context.Equal("new", (await c.S.FindEventsAsync(["k"])).Single().Id, "events left");
+            if (c.Provided.Has(Needs.Events)) Context.Equal("new", (await c.S.FindEventsAsync(["k"])).Single().Id, "events left");
         }),
 
         // ---- the three failure kinds ---------------------------------------------------------------------------------
@@ -1088,7 +1051,7 @@ public static class Semantics
             Context.Equal(2, found.Count, "subscriptions of the key");
             Context.Equal(start, found[0], "the start subscription");
             Context.Equal(wait, found[1], "the wait, which has no spec");
-        }),
+        }, Needs: Needs.Events),
         new("commit: a delete removes the row at its revision and its instance's journal rows, and writes its own", Level.Required, async c =>
         {
             var lease = await c.Take(0);
@@ -1229,6 +1192,7 @@ public static class Semantics
                 var context = new Context(provided) { Flaws = setup?.Flaws ?? Flaw.None };
                 try
                 {
+                    if (!provided.Has(@case.Needs)) throw new SkipException($"the store has no {@case.Needs} for actors without a tenant");
                     await @case.Body(context).WaitAsync(TimeSpan.FromSeconds(60));
                     outcome = new(@case, true, false, string.Join(", ", context.Notes.Distinct()), watch.Elapsed);
                 }

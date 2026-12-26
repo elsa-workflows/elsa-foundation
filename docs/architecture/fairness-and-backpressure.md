@@ -222,7 +222,7 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 
 ## A bound on the wait of a start
 
-**Built, for hosts on PostgreSQL and on SQLite.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
+**Built.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
 in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
 every step of running work waits behind it: 505 expression starts a second against a host that finishes 312 made a quiet
 run's first request leave after 38 seconds in the middle and up to 71 (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
@@ -300,7 +300,7 @@ wait instead of 26,900, the host finishes 262 to 309 runs a second while it refu
 quiet run's first request leaves after 5 to 6 seconds in the middle and at most 13, instead of 38 and at most 71. The
 request is a background job that the run's first turn queues, so it waits behind the queue more than once; a quiet run
 that is one start and nothing else finishes in 2 to 3 seconds in the middle and at most 7. A simple workflow on a host
-that keeps up costs the same as before. On a host that just started (`pg-tenant-start-load limited 30000`: 32 callers
+that keeps up costs the same as before. On a host that just started (`server-tenant-start-load limited 30000`: 32 callers
 in the host's own process offer 30,000 starts as fast as they can) the host takes 5,300 to 9,200 starts in nine runs and
 refuses the rest, where it took 26,991 before, and the quiet tenant's slowest start takes 26 to 52 seconds instead of
 157.

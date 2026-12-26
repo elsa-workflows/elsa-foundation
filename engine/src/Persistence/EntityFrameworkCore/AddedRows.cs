@@ -13,7 +13,7 @@ internal static class AddedRows
     /// <summary>Fails with the driver's <see cref="DbException"/>, also for a key that exists already.</summary>
     internal static Task SaveAsync(EngineDb db, EngineDbContext engine, CancellationToken token)
     {
-        var dialect = PgCommitDialect.For(EngineDialect.For(db).Engine, db.Database.IsNpgsql());
+        var dialect = EngineDialect.For(db).Commit;
         var command = new OwnedCommand(dialect, db.Model);
         foreach (var table in engine.ChangeTracker.Entries().GroupBy(row => row.Metadata))
         {

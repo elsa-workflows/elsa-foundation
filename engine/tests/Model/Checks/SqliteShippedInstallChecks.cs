@@ -1,10 +1,7 @@
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Partitions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +21,7 @@ internal static class SqliteShippedInstallChecks
         DbContextOptions<EngineDb> Options() =>
             new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, Pooling = false }.ToString()).Options;
-        EngineDb New() => EngineDb.ForRoots(Options(), publicEventHost: new("workflow"));
+        EngineDb New() => new EngineDb(Options(), publicEventHost: new("workflow"));
 
         try
         {
@@ -48,43 +45,22 @@ internal static class SqliteShippedInstallChecks
                 VALUES ('tenant-test', {invalidTenant}, 'tenant-test', 0, 1, 'creator', 'fingerprint')
                 """, token), "SQLite refuses an embedded NUL in a tenant name", CheckConstraint);
             await CheckStoredRulesAsync(db, token);
-            var ordinary = new EfStore(() => new EngineDb(Options()), postgres: false);
-            (string Name, Func<EfStore, Task> Run)[] operations =
-            [
-                ("generic install", store => store.CreateAsync(2)),
-                ("take", store => store.TakeAsync(0, "owner", TimeSpan.FromSeconds(10), token).AsTask()),
-                ("heartbeat", store => store.HeartbeatAsync("owner", TimeSpan.FromSeconds(10), token).AsTask()),
-                ("commit", RefusedCommitAsync),
-                ("release", store => store.ReleaseAsync([new(0, 0, 0)], token).AsTask()),
-                ("single poll", store => store.PollAsync(0, 1, TimeSpan.Zero, 1, token).AsTask()),
-                ("set poll", store => store.PollAsync([new(0, 1, 0)], TimeSpan.Zero, 1, token).AsTask()),
-                ("ordinary send", store => store.AddAsync(new("ordinary", InstanceRef.In(0, "root"), "advance"), token).AsTask()),
-                ("event publish", store => store.PublishAsync(new("topic", "event", null, 10), token).AsTask()),
-                ("subscription", store => store.SubscribeAsync(new("topic", "root", "wait"), token).AsTask())
-            ];
-            foreach (var (name, run) in operations)
-                await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the plain SQLite store refuses {name} on the shipped file");
-            var plain = new DbContextOptionsBuilder<EngineDb>().UseSqlite($"Data Source={Path.Combine(folder.FullName, "plain.db")};Pooling=False").Options;
-            await new EfStore(() => new EngineDb(plain), postgres: false).CreateAsync(2);
-            await using (var shipped = EngineDb.ForRoots(plain))
-                await RefusedAsync<StoreFormatException>(() => EfStore.ReadSqliteHeadAsync(shipped, token),
-                    "the shipped SQLite store refuses a file of the plain store, which has no issuer table");
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
             Task VerifyOperationalFormatAsync() => EfStore.ReadSqliteHeadAsync(db, token);
             await VerifyOperationalFormatAsync();
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol - 1), token);
+            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Current.MessageProtocol - 1), token);
             await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still reads the live protocol marker");
             var tenant = ContractScopes.Bind("retention-compatibility");
-            var policy = new EfStore(() => EngineDb.ForRoots(Options()), postgres: false);
+            var policy = new EfStore(() => new EngineDb(Options()));
             await RefusedAsync<StoreFormatException>(() => policy.ReadRootRetentionPolicyAsync(tenant, "workflow", token),
                 "the SQLite retention policy reader refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol), token);
+            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Current.MessageProtocol), token);
 
             await db.Database.OpenConnectionAsync(token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);
@@ -118,13 +94,6 @@ internal static class SqliteShippedInstallChecks
                 "the warm SQLite operational check still refuses an attachment");
             await db.Database.ExecuteSqlRawAsync("DETACH DATABASE unexpected", token);
             return 0;
-
-            // A refused commit reads its fence once more, and reports the format that read met as its cause.
-            async Task RefusedCommitAsync(EfStore store)
-            {
-                try { await store.CommitAsync(new(0, 0, 0, TimeSpan.FromSeconds(10), false, [], [], []), token); }
-                catch (StoreException refused) when (refused.InnerException is StoreFormatException format) { throw format; }
-            }
 
             Task<byte[]> IssuerKeyAsync() => db.Database.SqlQueryRaw<byte[]>("""
                 SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" WHERE "Singleton" = 1

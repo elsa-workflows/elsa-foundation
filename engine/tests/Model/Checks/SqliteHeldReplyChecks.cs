@@ -1,8 +1,6 @@
 using Elsa.Workflows.Engine.Actors;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
@@ -30,7 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
             var start = new Contract.Target.Start(new(HeldReplyKind, "held"));
             var actor = new HeldReplyActor();
-            var reader = new EfStore(() => OpenDb(path), postgres: false);
+            var reader = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
 
             await ExpectFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",

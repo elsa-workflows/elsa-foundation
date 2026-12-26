@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -61,14 +59,12 @@ internal static class MigratedWorkerPairChecks
     {
         var options = new DbContextOptionsBuilder<EngineDb>();
         var host = new RootPublicEventHost(Kind);
-        if (provider == "postgres")
+        if (provider == "server")
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
-            return () => EngineDb.ForRoots(options.Options, host);
+            options.UseServer(ServerDatabase.Connection);
         }
-        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
-        return () => EngineDb.ForRoots(options.Options, publicEventHost: host);
+        else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        return () => new EngineDb(options.Options, host);
     }
 
     private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
@@ -76,12 +72,12 @@ internal static class MigratedWorkerPairChecks
     {
         var open = OpenStore(provider, path);
         await using var db = open();
-        var postgres = provider == "postgres";
+        var server = provider == "server";
         if (replay is null)
         {
-            if (postgres)
+            if (server)
             {
-                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh database");
                 await ProductStore.PrepareAsync(db, token);
             }
             else await ProductStore.InstallSqliteAsync(path, Kind, token);
@@ -95,20 +91,20 @@ internal static class MigratedWorkerPairChecks
         var pickup = CheckJobWorkers.For(scope.Tenant, actor, (dispatch, _) => ValueTask.FromResult(
             dispatch.Queued.Job.Tenant == scope.Tenant && dispatch.Queued.Job.Key is "a" or "b" &&
             dispatch.Model == Kind && dispatch.Binding.TypeData == "pair"));
-        var remote = postgres ? PostgresPreviewHosting.CreateRequests(open, node, Kind, protectRootStart: Protect) : null;
-        var local = postgres ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
-        var starts = postgres ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
+        var remote = server ? ServerHosting.CreateRequests(open, node, Kind, protectRootStart: Protect) : null;
+        var local = server ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
+        var starts = server ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
 
-        await using var owner = postgres
-            ? await PostgresPreviewHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!,
+        await using var owner = server
+            ? await ServerHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!,
                 fenceInBatch: inBatch, jobWorkers: pickup)
             : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fail, fenceInBatch: inBatch,
                 cancellationToken: token, onFault: errors.Enqueue, requests: local!, jobWorkers: pickup);
         try
         {
             while (!await db.Partitions.AnyAsync(partition => partition.Owner == node, token)) await Task.Delay(20, token);
-            var reads = postgres
-                ? (Contract.IActorReads)await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
+            var reads = server
+                ? (Contract.IActorReads)await ServerHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(path);
             var start = new Contract.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync(Request, start, token);

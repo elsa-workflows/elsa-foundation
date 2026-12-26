@@ -12,7 +12,7 @@ them, and one database commit saves the new state, the timers, the jobs and the 
 | `Elsa.Workflows.Engine.Model` | The rules of a workflow turn, without I/O |
 | `Elsa.Workflows.Runtime.Graph` | The rules of a flowchart, which the model uses |
 | `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` | The stores, in EF Core, for every database |
-| `Elsa.Workflows.Engine.Persistence.PostgreSql` | Starts the nodes of a host on a database server: PostgreSQL, SQL Server or MySQL |
+| `Elsa.Workflows.Engine.Persistence.Server` | Starts the nodes of a host on a database server: PostgreSQL, SQL Server or MySQL |
 | `Elsa.Workflows.Engine.Persistence.Sqlite` | The same on a SQLite file |
 | `Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore` | The tables and their migrations, as the EF module `Engine` |
 | `Elsa.Workflows.Engine.Serving` | Turns a published executable into a workflow of the model, and holds what a host serves |

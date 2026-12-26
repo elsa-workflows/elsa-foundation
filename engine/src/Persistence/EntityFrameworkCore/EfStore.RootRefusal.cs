@@ -1,4 +1,3 @@
-using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
 using RootBirthEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.RootBirthEntity;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
@@ -53,7 +52,7 @@ public sealed partial class EfStore
         }
 
         private Message Decode(EngineDb db, MessageEntity row) => Refused.InboxKey.Scope == 0
-            ? CreatorRows.Decode(row, children: true) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
-            : DecodeRootInput(db, row, Root.Reference, issue: null);
+            ? CreatorRows.Decode(row) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
+            : DecodeRootInput(row, Root.Reference, issue: null);
     }
 }

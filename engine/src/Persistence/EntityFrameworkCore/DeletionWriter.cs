@@ -120,8 +120,7 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
             var stored = WorkflowInbox.ToEngine(message);
             var decoded = OperatorEnvelope.IsOccurrence(new(message.Id, message.InboxScope))
                 ? OperatorRows.Decode(stored, _root.Reference)
-                : DirectRows.Decode(stored, _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
-                    authoredEvents: true, publicEvents: true);
+                : DirectRows.Decode(stored, _root.Reference);
             if (decoded.ReplyTo is { } route) (db.RetiredReplies ??= []).Add(new(message.Id, new(route, _root.Tenant)));
         }
     }

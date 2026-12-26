@@ -71,7 +71,7 @@ public sealed partial class EnginePublishedExecuteTests
     {
         ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var stores = await EngineTestStores.CreateAsync(postgres: true, deadline.Token);
+        await using var stores = await EngineTestStores.CreateAsync(server: true, deadline.Token);
         await using var app = await BuildAtomicHostAsync(stores.Foundation!, stores.Runtime, null, deadline.Token);
         await using (var runtime = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
             await runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(deadline.Token);

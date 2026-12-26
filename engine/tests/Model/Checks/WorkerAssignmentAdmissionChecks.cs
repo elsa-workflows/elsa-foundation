@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
 using System.Reflection;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -31,34 +30,32 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
         int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal", bool stagedCompletion = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("worker-assignment-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("worker-assignment-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres) options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
+            if (server) options.UseServer(ServerDatabase.Connection);
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db") }.ToString());
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
             var eventHost = new RootPublicEventHost(Kind);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
-            EfStore Store() => new(Open, postgres, fenceInBatch)
+            EfStore Store() => new(Open, fenceInBatch)
             {
-                CommitSql = CommitSql.Owned,
                 SharesWorkerJobOrigin = (type, data) => type == Kind && data == "carrier"
             };
             var store = Store();
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
                 await ProductStore.PrepareAsync(db, token, partitions);
             }
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -133,10 +130,10 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task<Elsa.Workflows.Engine.Nodes.RuntimeNode> StartHostAsync(string node, QualifiedWorkerResults results)
                 {
                     static void OwnerHung(string message) => throw new InvalidOperationException(message);
-                    if (postgres)
+                    if (server)
                     {
-                        var edge = Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.CreateRequests(Open, node, Kind);
-                        return await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.StartAsync(Open, node, actor, OwnerHung,
+                        var edge = Elsa.Workflows.Engine.Persistence.Server.ServerHosting.CreateRequests(Open, node, Kind);
+                        return await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.StartAsync(Open, node, actor, OwnerHung,
                             loopOptions, token, onFault: null, replies: edge, fenceInBatch: fenceInBatch, workerResults: results);
                     }
                     var path = Path.Combine(directory!.FullName, "assignments.db");
@@ -296,8 +293,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     Task<ResultDisposition> pending;
                     try
                     {
-                        var admitted = postgres
-                            ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
+                        var admitted = server
+                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
                                 HoldResultStop, HoldResultStop, cancellationToken: token)
                             : await ingress.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
                         Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
@@ -476,8 +473,8 @@ internal static class WorkerAssignmentAdmissionChecks
             (Grant Grant, Contract.ActorRef Target)? abortRetirement = null;
             (Identity Job, Func<Task> CheckRollback)? abortDeadline = null;
             Action? atIdleCutoff = null;
-            var proxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var control = (PostgresRootParkOpeningChecks.ObservedCommit)(object)proxy;
+            var proxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var control = (ServerRootParkOpeningChecks.ObservedCommit)(object)proxy;
             control.Store = store;
             control.Write = async (batch, ct) =>
             {
@@ -641,7 +638,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     "a grant without committed entry cannot stage a completion");
                 var aReference = await PhysicalReferenceAsync(a);
                 var bReference = await PhysicalReferenceAsync(b);
-                if (!postgres)
+                if (!server)
                 {
                     var empty = await ReadWhileWriterHeldAsync();
                     Check(empty is { Grants.Length: 0, Next: null },
@@ -754,7 +751,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await AssignAsync(queued[2], 0) is null && actor.Applied.Count == 0,
                     "staging retains exact success and error without accepting either or releasing capacity");
                 var epoch = first.EpochOf(0);
-                var page = postgres ? await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token) :
+                var page = server ? await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token) :
                     await ReadWhileWriterHeldAsync() ?? throw new InvalidOperationException("The populated SQLite page waited for the writer.");
                 var second = await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, page.Next, 1, token);
                 var end = await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, second.Next, 1, token);
@@ -849,7 +846,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await using var cursorDb = Open();
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                    var terminate = postgres ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
+                    var terminate = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
                         new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
                         Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
                         : await ingress.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
@@ -938,7 +935,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task<EfStore.OwnerBinding> BindCallbackStoreAsync(EfStore backing)
                 {
                     await backing.PrepareOwnerAsync(token);
-                    return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
+                    return backing.BindWorkerNode(actor.Withholds);
                 }
 
                 async Task<JobFinished?> ExecuteAsync(Grant grant) =>
@@ -991,8 +988,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     {
                         await reached.WaitAsync(TimeSpan.FromSeconds(4), token);
                         var payload = Json.Write(label);
-                        var admitted = postgres
-                            ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                        var admitted = server
+                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                                 label, change, payload, cancellationToken: token)
                             : await ingress.SendAsync(Tenant, target, label, change, payload, null, null, token);
                         Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
@@ -1145,7 +1142,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                    admitted = postgres ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                    admitted = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                         operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
                         : await ingress.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
                 }
@@ -1191,8 +1188,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(reachedEnd && owner.Owns, "the terminal page committed under the original workflow owner");
                 await owner.ReleaseAsync(token);
                 var resumeStore = Store();
-                var resumeProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                var resumeControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)resumeProxy;
+                var resumeProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                var resumeControl = (ServerRootParkOpeningChecks.ObservedCommit)(object)resumeProxy;
                 resumeControl.Store = resumeStore;
                 resumeControl.Write = (batch, ct) => resumeStore.CommitAsync(batch, ct);
                 var controls = new List<InboxKey>();
@@ -1290,8 +1287,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
                         await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                     var replayStore = Store();
-                    var replayProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                    var replayControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)replayProxy;
+                    var replayProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                    var replayControl = (ServerRootParkOpeningChecks.ObservedCommit)(object)replayProxy;
                     replayControl.Store = replayStore;
                     replayControl.Write = async (batch, ct) =>
                     {
@@ -1365,8 +1362,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         """).SingleAsync(token);
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
-                    var request = postgres
-                        ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                    var request = server
+                        ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                             operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
                         : await ingress.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
                     Check(request.Outcome == Contract.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
@@ -1449,8 +1446,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
                             await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                         var recovered = Store();
-                        var recoveryProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                        var recoveryControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)recoveryProxy;
+                        var recoveryProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                        var recoveryControl = (ServerRootParkOpeningChecks.ObservedCommit)(object)recoveryProxy;
                         recoveryControl.Store = recovered;
                         await using var restoring = await TakeAsync(recovered, recoveryProxy, "parked-end-after-rollback");
                         recoveryControl.Write = (batch, ct) => ObserveParkEndAsync(recovered, restoring, batch, ct);
@@ -1465,8 +1462,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     await CheckParkedPageAsync(firstJobs, firstChildren, hasNext);
 
                     var successor = Store();
-                    var successorProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                    var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
+                    var successorProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                    var successorControl = (ServerRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
                     successorControl.Store = successor;
                     var finalPageCount = 0;
                     successorControl.Write = async (batch, ct) =>
@@ -1526,8 +1523,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task<AdmissionRow[]> ReadOwnAssignmentsAsync() => (await ReadAssignmentsAsync()).Where(row => !parkAttached || row.Actor == parent.Actor.Id)
                     .OrderBy(row => row.Generation).ToArray();
 
-                Task<Contract.Admission> SendAsync(string id, string kind, string? payload) => postgres
-                    ? new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
+                Task<Contract.Admission> SendAsync(string id, string kind, string? payload) => server
+                    ? new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
                     : ingress.SendAsync(Tenant, target, id, kind, payload, null, null, token);
 
                 async Task<bool> FinishedAsync()
@@ -1633,7 +1630,7 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 await using var renewOwner = await TakeAsync(store, store, "worker-grant-renewal");
                 await VerifyRenewalAsync(renewOwner);
-                if (postgres) await VerifySuspendedExpiryAsync(renewOwner, entered: true, verifyRenewal: true);
+                if (server) await VerifySuspendedExpiryAsync(renewOwner, entered: true, verifyRenewal: true);
                 return 0;
             }
 
@@ -1673,7 +1670,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await VerifyTerminationAsync(owner, entered: false);
                 await VerifyTerminationAsync(owner, entered: true);
                 await VerifyRunningDeadlinesAsync(owner);
-                if (postgres)
+                if (server)
                 {
                     await VerifySuspendedExpiryAsync(owner, entered: false);
                     await VerifySuspendedExpiryAsync(owner, entered: true);
@@ -1683,8 +1680,8 @@ internal static class WorkerAssignmentAdmissionChecks
             }
 
             var replacementStore = Store();
-            var successorProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
+            var successorProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var successorControl = (ServerRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
             successorControl.Store = replacementStore;
             successorControl.Write = async (batch, ct) =>
             {
@@ -1725,8 +1722,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var cursorDb = Open();
                 var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                var admitted = postgres
-                    ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                var admitted = server
+                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                         "terminate-" + name, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
                     : await ingress.OperateAsync(Tenant, target, "terminate-" + name, Contract.Kinds.Terminate, selection, null, null, token);
                 Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits Terminate for this exact actor");
@@ -1802,8 +1799,8 @@ internal static class WorkerAssignmentAdmissionChecks
                             (await ReadTimedJobAsync(job)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                             "a result queued on the departing owner finishes without writing or hanging");
                         var successorStore = Store();
-                        var successorProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                        var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
+                        var successorProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                        var successorControl = (ServerRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
                         successorControl.Store = successorStore;
                         successorControl.Write = (batch, ct) => successorStore.CommitAsync(batch, ct);
                         await using var successor = await TakeAsync(successorStore, successorProxy, "live-successor", monotonic);
@@ -1939,7 +1936,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     "the next passes apply the timely idle result once on the same live owner");
             }
 
-            async Task VerifyHeldPassExpiryAsync(Worker owner, EfStore backing, PostgresRootParkOpeningChecks.ObservedCommit calls, Action expireLocalLease)
+            async Task VerifyHeldPassExpiryAsync(Worker owner, EfStore backing, ServerRootParkOpeningChecks.ObservedCommit calls, Action expireLocalLease)
             {
                 var target = await StartAsync("held-pass-lease-expiry", DeadlineFixture);
                 await DriveAsync(owner, async () => await backing.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
@@ -2128,7 +2125,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using (var locked = Open())
                 await using (var lockTransaction = await locked.Database.BeginTransactionAsync(token))
                 {
-                    if (postgres)
+                    if (server)
                         await locked.Database.SqlQuery<string>($"""
                             SELECT "Actor" AS "Value" FROM "elsa_engine_worker_assignment"
                             WHERE "Tenant" = {losing.Job.Tenant} AND "Actor" = {losing.Job.Actor}
@@ -2177,13 +2174,13 @@ internal static class WorkerAssignmentAdmissionChecks
                         return await operation();
                     }, token);
                     await started.Task.WaitAsync(token);
-                    if (postgres)
+                    if (server)
                     {
                         await using var observeLock = Open();
                         while (!await ServerDatabase.HasWaitingSessionAsync(observeLock, token))
                             await Task.Delay(20, token);
                     }
-                    Check(!pending.IsCompleted, postgres ? "the competing operation waits on the PostgreSQL row lock" :
+                    Check(!pending.IsCompleted, server ? "the competing operation waits on the row lock" :
                         "the SQLite writer has requested its transaction while another holds it");
                     return pending;
                 }
@@ -2202,7 +2199,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "queued-sibling") is null,
                     "the other worker enters and the third job is queued at capacity");
                 var target = new Contract.ActorRef(await PhysicalReferenceAsync(a));
-                var api = await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, Kind,
+                var api = await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.OpenFoundationWithOperatorsAsync(Open, Kind,
                     (tenant, actorRef, command) => ReferenceEquals(tenant, bound) && actorRef == target &&
                         command is Contract.Kinds.Suspend or Contract.Kinds.Resume, cancellationToken: token);
                 async Task OperateAsync(string command, bool suspended)
@@ -2444,7 +2441,7 @@ internal static class WorkerAssignmentAdmissionChecks
             async Task<Contract.ActorRef> StartAsync(string operation, string data)
             {
                 var spec = new StartSpec(Kind, data);
-                return postgres ? new((await ingress.AdmitAsync(Tenant, operation, spec, cancellationToken: token)).Reference)
+                return server ? new((await ingress.AdmitAsync(Tenant, operation, spec, cancellationToken: token)).Reference)
                     : (await ingress.StartAsync(Tenant, operation, spec, null, null, token)).Actor!.Value;
             }
 
@@ -2469,8 +2466,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var cursorDb = Open();
                 var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealTerminal(cursor, Tenant, actor.Id, ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
-                var deletion = postgres
-                    ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
+                var deletion = server
+                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
                         operation, Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
                     : await ingress.OperateAsync(Tenant, actor, operation, Contract.Kinds.Delete, selection, null, null, token);
                 Check(deletion.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary operator admission accepts retirement of the exact actor");
@@ -2497,15 +2494,15 @@ internal static class WorkerAssignmentAdmissionChecks
                 try
                 {
                     await started.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
-                    if (postgres)
+                    if (server)
                     {
                         await using var verify = Open();
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                         while (!await ServerDatabase.HasWaitingSessionAsync(verify, timeout.Token))
                             await Task.Delay(10, timeout.Token);
                     }
-                    Check(!contender.IsCompleted && !challenger.IsCompleted, postgres ?
-                        "PostgreSQL second assignment update is waiting on a database lock before first release" :
+                    Check(!contender.IsCompleted && !challenger.IsCompleted, server ?
+                        "second assignment update is waiting on a database lock before first release" :
                         "SQLite second assignment requests its transaction before first release");
                     var visible = (await ReadAssignmentsAsync()).Where(job => job.OriginActor == jobs[0].OriginActor).ToArray();
                     Check(!contender.IsCompleted && visible.Count(job => job.Slot is not null) == 1,
@@ -2553,7 +2550,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 TimeSpan? lease = null)
             {
                 await backing.PrepareOwnerAsync(token);
-                var roots = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
+                var roots = backing.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
                 var settings = new WorkerOptions { Lease = lease ?? TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };

@@ -1,7 +1,5 @@
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -11,17 +9,16 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootSelfTimedParkChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool rearm = false, bool retryFailed = false)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool rearm = false, bool retryFailed = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-self-park-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-self-park-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use a dedicated PostgreSQL qualification database."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
@@ -29,25 +26,24 @@ internal static class RootSelfTimedParkChecks
                 }.ConnectionString);
 
             var eventHost = new RootPublicEventHost(Probe.ActorType);
-            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, eventHost)
-                : EngineDb.ForRoots(options.Options, publicEventHost: eventHost);
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
+            var store = new EfStore(Open, fenceInBatch);
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
-            var pg = new RootAdmission(Open, TimeSpan.FromMinutes(1));
+            var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
-            var ingress = new PostgresRootIngress(pg, Probe.ActorType, authorizeRecover: (_, _) => true);
+            var ingress = new ServerRootIngress(admission, Probe.ActorType, authorizeRecover: (_, _) => true);
             await ProductStore.PrepareAsync(db, token);
 
             await store.PrepareOwnerAsync(token);
             var probe = new Probe(rearm);
-            var roots = postgres ? store.BindWorkerNode(probe.Withholds) : store.BindSqliteWorkerNode(probe.Withholds);
+            var roots = store.BindWorkerNode(probe.Withholds);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
-            var reads = postgres ? await ProductStore.OpenReadsAsync(store, Open, token)
+            var reads = server ? await ProductStore.OpenReadsAsync(store, Open, token)
                 : new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
-            var root = postgres ? new Contract.ActorRef((await pg.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
+            var root = server ? new Contract.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
 
             EfStore.RootImage parked;
@@ -167,7 +163,7 @@ internal static class RootSelfTimedParkChecks
             async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected, bool retry = false)
             {
                 var options = retry ? new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(30)) : null;
-                if (postgres)
+                if (server)
                     return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, options, token);
                 return selected is null ? await sqlite.SendAsync(scope.Tenant, root, id, kind, payload, null, null, token)
                     : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, options?.KeepFor, token, retryFailedDelivery: retry);

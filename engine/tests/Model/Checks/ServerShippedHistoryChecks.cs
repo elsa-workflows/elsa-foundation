@@ -1,0 +1,160 @@
+using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Actors;
+using System.Text.Json;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
+using Microsoft.EntityFrameworkCore;
+using Contract = Elsa.Workflows.Engine.Contracts;
+using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+/// <summary>
+/// A run's row in the actor list: it follows the run's terminal and Park marks in the commit that sets them, and a deletion
+/// removes it with the run's history in one commit.
+/// </summary>
+internal static class ServerShippedHistoryChecks
+{
+    private const string Model = "composed";
+    private const string Definition = "definition-a";
+
+    private sealed record Header(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
+
+    internal static async Task<int> RunAsync(bool inBatch)
+    {
+        var connection = ServerDatabase.Connection;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
+        EngineDb OpenFor(DbContextOptions<EngineDb> configured) => ProductStore.OpenServer(configured);
+        EngineDb Open() => OpenFor(options);
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        var stop = timeout.Token;
+        await using var db = Open();
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the history fixture uses an empty database");
+
+        var cold = Store();
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+        await ProductStore.PrepareAsync(Open, stop);
+
+        // A root of the real store path: started, finished, then retired by a selected Delete.
+        var tenant = EmbeddedTenant.Bind("compose");
+        var cursor = await admission.OpenJournalCursorAsync(stop);
+        var reads = new RootReads(cold, cursor, 12);
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant));
+        var runtime = new WorkflowRuntime(ingress, reads);
+        var actorType = new PublicActor([new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("finish", TestWf.Sequence("instant"))), new NativeOptions())]);
+        var target = (await runtime.StartAsync(tenant, "retired", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
+        var kept = (await runtime.StartAsync(tenant, "kept", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
+        EfStore.RootImage finished;
+        await using (var owner = await Own("first"))
+        {
+            finished = await Drive(owner, target);
+            await Drive(owner, kept);
+        }
+        var type = (await cold.ReadRootActorAsync(tenant.Tenant, target.Id, stop))!.Value.Item.Type;
+        Check((await Listed()).SequenceEqual(new[] { target.Id, kept.Id }.Order(StringComparer.Ordinal)), "both finished roots of the real path are listed");
+        Check(await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i
+                JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision" AND j.xmin = i.xmin
+                JOIN "elsa_engine_actor_list" l ON l."Tenant" = i."Tenant" AND l."Reference" = i."Reference"
+                    AND l."EndedAt" = i."TerminalAt" AND l.xmin = i.xmin
+                WHERE i."Tenant" = {tenant.Tenant} AND i."Reference" = {target.Id}) AS "Value"
+            """).SingleAsync(stop), "a run that finishes writes its terminal clock, journal and list row in one transaction");
+
+        var selection = (await reads.GetAsync(tenant, target, stop))!.Selection;
+        Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(target), "delete-retired", Contract.Kinds.Delete,
+            JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted,
+            "a selected Delete of the finished root is admitted");
+        var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
+        await using (var owner = await Own("second"))
+            for (var turn = 0; !(await Inbox(command)).Done; turn++)
+            {
+                if (turn == 50) throw new InvalidOperationException("The retirement did not land.");
+                await owner.WokenAsync(null, stop);
+                await owner.RunAsync(stop);
+            }
+        Check(await StoredRows(target) == 0 && await StoredRows(kept) > 1 &&
+            (await cold.ReadJournalOfAsync(0, finished.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }],
+            "retirement deletes only the retired root's rows and leaves a deletion marker");
+        Check(await Listed() is [var left] && left == kept.Id, "the list holds the kept root alone");
+
+        // Two seeded runs: one ends and one parks. Their marks show together in the list and in point reads.
+        var header = DurableKeyJson.Write(new Header(Model, Definition, "{}", [new("definition", Definition)], false));
+        foreach (var name in new[] { "ended", "parked" })
+        {
+            var (id, reference) = ("0/" + name, "ref-" + name);
+            db.Instances.Add(new InstanceEntity { Id = id, Partition = 0, Model = Model, Definition = Definition, Status = InstanceStatus.Running, State = "{}" });
+            await db.SaveChangesAsync(stop);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                VALUES ({reference}, {tenant.Tenant}, {id}, 0, 1, {"creator-" + name}, 'seed');
+                UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {tenant.Tenant}, "Header" = {header},
+                    "Revision" = 1, "WriteRevision" = 1 WHERE "Id" = {id};
+                """, stop);
+            await RootListFixture.WriteAsync(db, id, stop);
+        }
+        Check((await Seeded(null)) is [{ TerminalRevision: null, ParkAt: null }, { TerminalRevision: null, ParkAt: null }],
+            "both seeded runs are listed as running and unmarked");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "WriteRevision" = 2,
+                "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            WHERE "Id" = '0/ended';
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
+                "Revision" = 2, "WriteRevision" = 2, "ParkRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            WHERE "Id" = '0/parked';
+            """, stop);
+        await RootListFixture.WriteAsync(db, "0/ended", stop);
+        await RootListFixture.WriteAsync(db, "0/parked", stop);
+        var marked = await Seeded(null);
+        Check(marked is [{ Reference: "ref-ended", Status: InstanceStatus.Finished, TerminalRevision: 2, EndedAt: > 0, ParkAt: null, ParkFault: null },
+                { Reference: "ref-parked", Status: InstanceStatus.Faulted, TerminalRevision: null, EndedAt: null, ParkAt: > 0, ParkFault: "parked on purpose" }] &&
+            await Seeded(true) is [{ Reference: "ref-parked" }] && await Seeded(false) is [{ Reference: "ref-ended" }],
+            "one list read shows the terminal mark and the Park mark, and the parked filter separates them");
+        Check(await cold.ReadRootActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0) &&
+            await cold.ReadRootActorAsync(tenant.Tenant, "ref-ended", stop) is ({ TerminalRevision: 2, ParkAt: null }, > 0),
+            "point reads carry the same marks");
+
+        return 0;
+
+        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
+
+        async Task<string[]> Listed() => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(type), default, 10, stop)).Items
+            .Select(item => item.Reference).Order(StringComparer.Ordinal)];
+
+        Task<long> StoredRows(Contract.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
+
+        async Task<IScopeActivation> Own(string node)
+        {
+            var store = Store();
+            var adapter = await ProductStore.BindOwnerAsync(store, actorType, stop);
+            var host = new DurableHost([new Worker(node, 0, store, adapter, new WorkerOptions { Partitions = 1 })]);
+            await host.HeartbeatAsync(Defaults.Lease, stop);
+            return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
+        }
+
+        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Contract.ActorRef reference)
+        {
+            for (var turn = 0; turn < 50; turn++)
+            {
+                await owner.WokenAsync(null, stop);
+                await owner.RunAsync(stop);
+                if (await cold.ReadFirstRootAsync(tenant.Tenant, reference.Id, stop) is { Status: InstanceStatus.Finished } image)
+                    return image;
+            }
+            throw new InvalidOperationException("The root did not finish.");
+        }
+
+        async Task<MessageEntity> Inbox(Message message)
+        {
+            await using var read = Open();
+            return await read.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == message.InboxKey.Scope && row.Id == message.InboxKey.Id, stop);
+        }
+    }
+
+    private static void Check(bool ok, string label)
+    {
+        if (!ok) throw new InvalidOperationException(label);
+        Console.WriteLine("ok " + label);
+    }
+}

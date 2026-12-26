@@ -94,21 +94,8 @@ public sealed partial class EfStore
 
     internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
     {
-        if (!postgres || !OwnedSetsAvailable)
-            throw new NotSupportedException("A public root node requires a server database and owned-set commits.");
-        return BindOwner(withholds, settlesEndedMailbox: withholds is not null);
-    }
-
-    internal RootHeaders WorkerHeaders(OwnerBinding owner) => new(owner, _rootChildReference, _rootChildMessageHandle);
-
-    private bool AuthoredWithholding(WorkerRoot root, RootImage current) =>
-        AuthoredWithholding(new(new(root.Reference), current.Model, root.Tenant, (Contract.ActorStatus)current.Status,
-            current.Fault, null, current.TerminalAt, current.TypeData, current.Labels));
-
-    private bool AuthoredWithholding(Contract.ActorHeader header) => _owner?.AuthoredWithholds?.Invoke(header) == true;
-
-    private OwnerBinding BindOwner(Func<Contract.ActorHeader, bool>? withholds, bool settlesEndedMailbox)
-    {
+        // On SQLite ended workflows settle their messages without a model, also those that withhold by their header alone.
+        var settlesEndedMailbox = !Database.IsServer || withholds is not null;
         lock (_workerBinding)
         {
             if (_owner is not null)
@@ -125,6 +112,14 @@ public sealed partial class EfStore
             return owner;
         }
     }
+
+    internal RootHeaders WorkerHeaders(OwnerBinding owner) => new(owner, _rootChildReference, _rootChildMessageHandle);
+
+    private bool AuthoredWithholding(WorkerRoot root, RootImage current) =>
+        AuthoredWithholding(new(new(root.Reference), current.Model, root.Tenant, (Contract.ActorStatus)current.Status,
+            current.Fault, null, current.TerminalAt, current.TypeData, current.Labels));
+
+    private bool AuthoredWithholding(Contract.ActorHeader header) => _owner?.AuthoredWithholds?.Invoke(header) == true;
 
     // Every lookup is bounded by the requested actor IDs and input keys. The host retains no index of the partition's birth history.
     private async Task<WorkerRoots> ResolveWorkerRootsAsync(IEnumerable<string> actors, IEnumerable<InboxKey> inputs,
@@ -263,7 +258,7 @@ public sealed partial class EfStore
     /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
     private sealed class RootShapeRefusal() : NotSupportedException("The root owner cannot persist this batch without dropping effects.");
 
-    private sealed record PostgresMarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
+    private sealed record MarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
         internal async Task<(RootCheckpoints Checkpoints, bool FenceChecked, long? FenceTime)> PrepareAsync(EngineDb db, CancellationToken token)
         {
@@ -306,9 +301,9 @@ public sealed partial class EfStore
         if (batch.Seen.Concat(batch.Trial).Any(key =>
             key.Scope == -1 && DeadlineActor(key) is null && RootSelfIssuer is null)) throw RootShape();
         StoreBatchRules.RequireDistinct(fences);
-        if (postgres && OwnedCommit && batch.Turns.Count == 0 &&
+        if (Database.IsServer && batch.Turns.Count == 0 &&
             batch.Seen.Count + batch.Trial.Count > 0)
-            return await CommitAsync(batch with { Seen = [], Trial = [] }, new PostgresMarkPreparation(this, batch), sentAt, cancellationToken);
+            return await CommitAsync(batch with { Seen = [], Trial = [] }, new MarkPreparation(this, batch), sentAt, cancellationToken);
 
         // The queue spends each tenant's rate permit. Promotion reserves one node slot for the entire write batch.
         using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is InlineRootCreatorWitness)
@@ -337,11 +332,11 @@ public sealed partial class EfStore
             PinnedCommit? pinned = null;
             try
             {
-                if (OwnedCommit && PreparesInCommit(batch))
+                if (PreparesInCommit(batch))
                 {
                     scope = create();
-                    opened = await BeginCommitAsync(scope, cancellationToken);
-                    await EngineDialect.For(scope).HoldFormatAsync(scope, cancellationToken);
+                    opened = await Database.BeginAsync(scope, readOnly: false, cancellationToken);
+                    await Database.HoldFormatAsync(scope, cancellationToken);
                     pinned = new(opened.GetDbTransaction(), ReleaseAsync);
                 }
                 prepared = await PrepareWorkerBatchAsync(batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
@@ -393,7 +388,7 @@ public sealed partial class EfStore
     // Whether the batch's preparation is reads of births, prior checkpoints and inbox rows and nothing else: every turn is
     // an ordinary first turn or continuation, or a start of a shared commit, which reads nothing.
     private bool PreparesByReading(CommitBatch batch) =>
-        postgres && RootsFromCreatorWitnesses(batch) is null &&
+        Database.IsServer && RootsFromCreatorWitnesses(batch) is null &&
         batch.Turns.Any(turn => !SharesCommit(turn)) &&
         batch.Turns.All(turn => SharesCommit(turn) || IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
 
@@ -593,7 +588,7 @@ public sealed partial class EfStore
         if (turn.FoundationTerminalOutput is not null &&
             (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
             throw RootShape();
-        if (!postgres && (turn.FoundationRootOperator is { Kind: not (Kinds.Terminate or Kinds.Delete) } sqliteOperator &&
+        if (!Database.IsServer && (turn.FoundationRootOperator is { Kind: not (Kinds.Terminate or Kinds.Delete) } sqliteOperator &&
             (sqliteOperator.Kind != Kinds.Recover)))
             throw new NotSupportedException("This SQLite root writer supports ordinary checkpoints, timed jobs, Park opening and selected Terminate and Delete.");
         if (turn is { Row.Status: InstanceStatus.Running, FoundationRootOperator: { Kind: Kinds.Terminate or Kinds.Delete,
@@ -765,7 +760,7 @@ public sealed partial class EfStore
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
         var records = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
-        var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer)).ToArray();
+        var inputs = records.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
         if (turn.FoundationRootOperator is { } command)
         {

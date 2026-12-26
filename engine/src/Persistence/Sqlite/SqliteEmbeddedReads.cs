@@ -11,7 +11,7 @@ public static partial class SqliteEmbeddedHosting
         Contract.BoundScope scope, Contract.ActorRef child, string issuance, CancellationToken token)
     {
         using var file = AcquireFile(path);
-        EngineDb Open() => EngineDb.ForRoots(file.Options);
+        EngineDb Open() => new EngineDb(file.Options);
         return await EfStore.ConfirmRootChildBirthAsync(Open, scope, child, issuance, token);
     }
 
@@ -31,8 +31,8 @@ public static partial class SqliteEmbeddedHosting
         try
         {
             using var file = AcquireFile(path);
-            EngineDb Open() => EngineDb.ForRoots(file.Options);
-            return await operation(new EfStore(Open, postgres: false, fenceInBatch: true));
+            EngineDb Open() => new EngineDb(file.Options);
+            return await operation(new EfStore(Open, fenceInBatch: true));
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
         {
@@ -125,9 +125,9 @@ public static partial class SqliteEmbeddedHosting
             try
             {
                 using var file = AcquireFile(path);
-                EngineDb Open() => EngineDb.ForRoots(file.Options);
+                EngineDb Open() => new EngineDb(file.Options);
                 var cursor = await new RootAdmission(Open, TimeSpan.Zero).OpenJournalCursorAsync(token);
-                var store = new EfStore(Open, postgres: false, fenceInBatch: true);
+                var store = new EfStore(Open, fenceInBatch: true);
                 return await read(new RootReads(store, cursor, pageSize));
             }
             catch (SqliteException error) when (normalizeLockTimeout && error.SqliteErrorCode is 5 or 6)

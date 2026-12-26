@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
@@ -12,20 +12,20 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ShippedScheduleOwnerModeChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool managed)
+    internal static async Task<int> RunAsync(bool server, bool managed)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = timeout.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("shipped-schedule-owner-mode-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("shipped-schedule-owner-mode-");
         try
         {
-            await VerifyAsync(postgres, managed, directory?.FullName, token);
+            await VerifyAsync(server, managed, directory?.FullName, token);
             return 0;
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task VerifyAsync(bool postgres, bool managed, string? directory, CancellationToken token)
+    private static async Task VerifyAsync(bool server, bool managed, string? directory, CancellationToken token)
     {
         const string node = "schedule-mode-first";
         const string definition = "mode-proof";
@@ -33,13 +33,12 @@ internal static class ShippedScheduleOwnerModeChecks
         var bound = EmbeddedTenant.Bind("mode-fixture");
         var path = directory is null ? null : Path.Combine(directory, "foundation.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
-        if (postgres)
+        if (server)
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture."));
+            options.UseServer(ServerDatabase.Connection);
             await using (var db = Open())
-                Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
-            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
+            await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
         }
         else
         {
@@ -52,13 +51,13 @@ internal static class ShippedScheduleOwnerModeChecks
         var start = WorkflowActorType.Start(NativeExecutionModel.Start(workflow));
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
         if (sqlite is not null) await sqlite.InstallAsync(token);
-        var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, primary.Type) : null;
-        var pg = postgres ? await PostgresPreviewHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
-        Contract.IIngress ingress = pg is null ? await sqlite!.OpenIngressAsync(token) : pg;
-        Contract.IActorReads reads = pg is null ? sqlite!.CreateReads() : pg;
-        var controls = sqlite?.BindScheduleControls(schedule.Type) ?? PostgresPreviewHosting.BindScheduleControls(Open, schedule.Type);
+        var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
+        var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
+        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
+        var controls = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
         var occurrences = sqlite?.BindScheduleOccurrences(bound, schedule.Type) ??
-            await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(Open, bound, primary.Type, schedule.Type, requests, token);
+            await ServerHosting.OpenScheduleOccurrencesAsync(Open, bound, primary.Type, schedule.Type, requests, token);
         var header = JsonSerializer.Serialize(new ScheduleHeader(new(RecurringSchedule.Interval, "PT1H"), "unused", 1) { Authority = "mode-proof" });
         var candidate = new Contract.AcceptedScheduleOccurrence(definition, key, new(new string('A', 64)), 1,
             "~" + new string('B', 64), 1_702_000_000_000);
@@ -69,7 +68,7 @@ internal static class ShippedScheduleOwnerModeChecks
 
         await using (var first = await StartOwnerAsync(node, managed))
         {
-            if (postgres)
+            if (server)
                 await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-contender", !managed), "different schedule owner mode");
             var ordinary = await ingress.SendAsync(bound, new Contract.Target.Start(start), "ordinary", Contract.Kinds.Start, cancellationToken: token);
             Check(ordinary is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "either mode admits an ordinary workflow");
@@ -100,7 +99,7 @@ internal static class ShippedScheduleOwnerModeChecks
         await using (var db = Open())
         {
             await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_schedule_owner_mode" WHERE "Singleton" = 1""", token);
-            if (postgres) await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
+            if (server) await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
             else await sqlite!.InstallAsync(token);
 
             await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: false), "missing from the installed root store");
@@ -109,7 +108,7 @@ internal static class ShippedScheduleOwnerModeChecks
             Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
         }
 
-        EngineDb Open() => EngineDb.ForRoots(options.Options);
+        EngineDb Open() => new EngineDb(options.Options);
 
         async Task<IAsyncDisposable> StartOwnerAsync(string ownerNode, bool wantsManaged)
         {
@@ -127,8 +126,8 @@ internal static class ShippedScheduleOwnerModeChecks
                     throw;
                 }
             }
-            var transport = ownerNode == node ? requests! : PostgresPreviewHosting.CreateRequests(Open, ownerNode, primary.Type);
-            return await PostgresPreviewHosting.StartAsync(Open, ownerNode, primary, Escalate, null, token, null, transport,
+            var transport = ownerNode == node ? requests! : ServerHosting.CreateRequests(Open, ownerNode, primary.Type);
+            return await ServerHosting.StartAsync(Open, ownerNode, primary, Escalate, null, token, null, transport,
                 fenceInBatch: true, auxiliaryActor: wantsManaged ? schedule : null);
         }
 

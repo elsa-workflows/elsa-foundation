@@ -28,7 +28,7 @@ internal static class JobTrialClearChecks
         c.S.CommitAsync(Request(lease, keys)).AsTask();
 
     private static Task<Committed> Send(Context c, Lease lease, params Message[] messages) =>
-        c.Commit(lease, 0, [Make.Turn("0/worker", sent: messages, journal: null)]);
+        c.Commit(lease, 0, [Make.Turn("0/worker", sent: messages)]);
 
     private static async Task Counted(Context c)
     {
@@ -50,7 +50,7 @@ internal static class JobTrialClearChecks
         await c.Refused(() => Clear(c, predecessor, old.InboxKey), "stale owner clearing its previous epoch's ticket");
         await c.Lands(() => c.Commit(lease, 0, [], trial: [first.InboxKey, other.InboxKey, settled.InboxKey, ordinary.InboxKey, nonjob.InboxKey, differentCase.InboxKey]));
         await c.Lands(() => c.Commit(second, 1, [], trial: [foreign.InboxKey]));
-        await c.Lands(() => c.Commit(lease, 0, [Make.Turn("0/worker", done: [settled.InboxKey], journal: null)]));
+        await c.Lands(() => c.Commit(lease, 0, [Make.Turn("0/worker", done: [settled.InboxKey])]));
 
         foreach (var invalid in new[] { old.InboxKey, Job("absent").InboxKey, settled.InboxKey, foreign.InboxKey,
             ordinary.InboxKey, nonjob.InboxKey, other.InboxKey with { Match = "wrong-match" }, first.InboxKey })

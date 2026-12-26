@@ -31,19 +31,19 @@ public sealed class EngineHttpEndpointAuthorizationTests
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
     [Fact]
-    public Task Only_permitted_callers_start_and_resume_a_workflow_on_Sqlite() => CheckCallersAsync(postgres: false);
+    public Task Only_permitted_callers_start_and_resume_a_workflow_on_Sqlite() => CheckCallersAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task Only_permitted_callers_start_and_resume_a_workflow_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckCallersAsync(postgres: true);
+        return CheckCallersAsync(server: true);
     }
 
-    private static async Task CheckCallersAsync(bool postgres)
+    private static async Task CheckCallersAsync(bool server)
     {
-        await using var stores = await EngineTestStores.CreateAsync(postgres, CancellationToken.None);
+        await using var stores = await EngineTestStores.CreateAsync(server, CancellationToken.None);
         await using var host = await Host.StartAsync(stores, Clerks);
         await host.PublishAsync(Workflow("order", "order",
             Endpoint("start", "orders", starts: true, Literal("Authorize", true, "Boolean")),
@@ -61,7 +61,7 @@ public sealed class EngineHttpEndpointAuthorizationTests
     [Fact]
     public async Task A_version_without_protection_does_not_open_the_runs_that_wait_behind_it()
     {
-        await using var stores = await EngineTestStores.CreateAsync(postgres: false, CancellationToken.None);
+        await using var stores = await EngineTestStores.CreateAsync(server: false, CancellationToken.None);
         await using var host = await Host.StartAsync(stores, Clerks);
         WorkflowExecutable Order(string version, params RuntimeInputBinding[] protection) => Workflow("order-" + version, "order",
             Endpoint("start", "orders", starts: true), Endpoint("approve", "approvals", starts: false, protection));
@@ -78,7 +78,7 @@ public sealed class EngineHttpEndpointAuthorizationTests
     [Fact]
     public async Task A_policy_that_the_host_does_not_have_is_refused_at_publish_and_closes_the_endpoint_when_it_disappears_later()
     {
-        await using var stores = await EngineTestStores.CreateAsync(postgres: false, CancellationToken.None);
+        await using var stores = await EngineTestStores.CreateAsync(server: false, CancellationToken.None);
         await using (var host = await Host.StartAsync(stores, Clerks))
         {
             var refused = await host.TryPublishAsync(Workflow("typo", "typo", Endpoint("start", "typo", starts: true, Literal("Policy", "clerk", "String"))));

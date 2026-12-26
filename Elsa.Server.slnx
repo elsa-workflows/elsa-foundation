@@ -12,7 +12,7 @@
   </Folder>
   <Folder Name="/engine/src/Persistence/">
     <Project Path="engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
-    <Project Path="engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <Project Path="engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <Project Path="engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
   </Folder>
   <Folder Name="/engine/src/Persistence/Schema/">
@@ -75,7 +75,6 @@
     <Project Path="engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Persistence/EntityFrameworkCore/">
-    <Project Path="engine/tests/Persistence/EntityFrameworkCore/Checks/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.csproj" />
     <Project Path="engine/tests/Persistence/EntityFrameworkCore/Conformance/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Persistence/Schema/">

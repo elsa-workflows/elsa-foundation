@@ -2,10 +2,8 @@ using Elsa.Workflows.Engine.Actors;
 using System.Collections.Concurrent;
 using System.Data.Common;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
@@ -19,18 +17,17 @@ internal static class RootScheduleLineageChecks
 {
     private static readonly string Tenant = ContractScopes.LongestTenant("tenant-a");
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-schedule-lineage-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-schedule-lineage-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            var barrier = new PostgresSettlementBarrier();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."))
+            var barrier = new ServerSettlementBarrier();
+            if (server)
+                options.UseServer(ServerDatabase.Connection)
                     .AddInterceptors(barrier);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -39,19 +36,19 @@ internal static class RootScheduleLineageChecks
                 }.ConnectionString);
 
             const string workflow = "workflow";
-            EngineDb Open() => postgres
-                ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow)
-                : EngineDb.ForRoots(options.Options, publicEventHost: new(workflow));
+            EngineDb Open() => server
+                ? ServerHosting.CreateContext(options.Options, workflow)
+                : new EngineDb(options.Options, publicEventHost: new(workflow));
             await using var db = Open();
-            if (postgres)
-                Require(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
-            await ProductStore.PrepareAsync(db, token, partitions: postgres ? 2 : 1);
+            if (server)
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the qualification database is empty");
+            await ProductStore.PrepareAsync(db, token, partitions: server ? 2 : 1);
             await ProductStore.BindScheduleOwnerAsync(Open, ScheduleActor.ActorType, token);
-            var foundation = postgres ? null
+            var foundation = server ? null
                 : new SqliteEmbeddedFoundation(db.Database.GetDbConnection().DataSource, "scheduled-occurrence-relay", workflow);
             if (foundation is not null) await foundation.InstallAsync(token);
             var controls = foundation?.BindScheduleControls(ScheduleActor.ActorType)
-                ?? PostgresPreviewHosting.BindScheduleControls(Open, ScheduleActor.ActorType);
+                ?? ServerHosting.BindScheduleControls(Open, ScheduleActor.ActorType);
 
             const string typeData = """{"Schedule":{"Kind":"interval","Value":"PT1M"},"StartKey":"unused","Revision":1,"Authority":"lineage-proof"}""";
             var timer = new ScheduleRootKey("definition", "timer-a");
@@ -73,7 +70,7 @@ internal static class RootScheduleLineageChecks
             Require(foreign is not null && foreign != reference, "another tenant owns its independent schedule");
 
             await VerifyOccurrencesAsync(db, Open, foundation, fenceInBatch, timer, reference, foreign!, token);
-            if (postgres)
+            if (server)
                 Require(barrier.ConfirmedSettlementOverlap, "two relays contend on the same birth and creation identity");
             return 0;
 
@@ -93,19 +90,19 @@ internal static class RootScheduleLineageChecks
     {
         var occurrence = new RootScheduleOccurrence(timer, reference, 1, "~timer-a", 1000);
         var pinned = new StartSpec("workflow", """{"Workflow":"version-a"}""", Input: "original");
-        var postgres = foundation is null;
+        var server = foundation is null;
         var bound = ContractScopes.Bind(Tenant);
-        if (postgres)
+        if (server)
         {
-            var shared = PostgresPreviewHosting.CreateRequests(open, "scheduled-occurrence-relay", pinned.Model);
-            await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
+            var shared = ServerHosting.CreateRequests(open, "scheduled-occurrence-relay", pinned.Model);
+            await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
             try
             {
-                await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(() => open(), bound, pinned.Model,
+                await ServerHosting.OpenScheduleOccurrencesAsync(() => open(), bound, pinned.Model,
                     ScheduleActor.ActorType, shared, token);
                 throw new InvalidOperationException("The relay accepted another database factory's held requests.");
             }
-            catch (ArgumentException) { Console.WriteLine("ok the PostgreSQL relay enforces the shared request binding"); }
+            catch (ArgumentException) { Console.WriteLine("ok the relay enforces the shared request binding"); }
 
             var pressure = RootAdmissionPressure.CreateDefault().Backlog.HighWater + 1;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -113,11 +110,11 @@ internal static class RootScheduleLineageChecks
                 """, token);
             try
             {
-                var throttled = await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model,
+                var throttled = await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model,
                     ScheduleActor.ActorType, cancellationToken: token);
                 var denied = await throttled.AdmitAsync(Wire(occurrence), new(pinned.Model, pinned.Definition, pinned.Input), token);
                 Require(denied is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
-                    "a PostgreSQL relay without shared requests still honors the persisted partition backlog");
+                    "a relay without shared requests still honors the persisted partition backlog");
             }
             finally
             {
@@ -126,8 +123,8 @@ internal static class RootScheduleLineageChecks
                     """, token);
             }
         }
-        var relay = postgres
-            ? await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, cancellationToken: token)
+        var relay = server
+            ? await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, cancellationToken: token)
             : foundation!.BindScheduleOccurrences(bound, ScheduleActor.ActorType);
         try
         {
@@ -174,7 +171,7 @@ internal static class RootScheduleLineageChecks
         Require(deferred > 0, "the workflow-retirement fixture defers only the pending schedule actors");
         var nextOccurrence = occurrence with { ArmGeneration = 2 };
         var nextActor = next.Actor!.Value;
-        await RunRetirementAsync(open, db, postgres, fenceInBatch, pinned.Model, nextActor,
+        await RunRetirementAsync(open, db, server, fenceInBatch, pinned.Model, nextActor,
             () => RetiredAsync(nextOccurrence, nextActor.Id), token);
         Require(!await RetiredAsync(nextOccurrence, first.Actor.Value.Id),
             "retirement proof is tied to the exact occurrence birth");
@@ -185,21 +182,21 @@ internal static class RootScheduleLineageChecks
         Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_actor" SET "KeepUntil" = 1 WHERE "Retired" """, token);
-        await new EfStore(open, postgres, fenceInBatch).SweepAsync(token);
+        await new EfStore(open, fenceInBatch).SweepAsync(token);
         Require(!await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {nextActor.Id}) AS "Value"
                 """).SingleAsync(token) && await RetiredAsync(nextOccurrence, nextActor.Id),
             "a scheduled run without any rows still reads as deleted");
 
-        if (postgres)
+        if (server)
         {
             // The owner would find the creator at its next poll. The hint makes it look now.
-            var shared = PostgresPreviewHosting.CreateRequests(open, "scheduled-occurrence-wake", pinned.Model);
+            var shared = ServerHosting.CreateRequests(open, "scheduled-occurrence-wake", pinned.Model);
             var signal = new InProcessWakeSignal();
             List<int> woken = [];
             signal.Listen(target => woken.Add(target.Partition));
             (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).Attach(signal);
-            var hinted = await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
+            var hinted = await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
             var due = Wire(occurrence with { ArmGeneration = 4 });
             var workflow = new Contract.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
             var accepted = await hinted.AdmitAsync(due, workflow, token);
@@ -233,21 +230,21 @@ internal static class RootScheduleLineageChecks
         }
     }
 
-    private static async Task RunRetirementAsync(Func<EngineDb> open, EngineDb db, bool postgres, bool fenceInBatch, string type,
+    private static async Task RunRetirementAsync(Func<EngineDb> open, EngineDb db, bool server, bool fenceInBatch, string type,
         Contract.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
     {
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
-        var store = new EfStore(open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(open, fenceInBatch);
         await store.PrepareOwnerAsync(token);
-        var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+        var roots = store.BindWorkerNode(actor.Withholds);
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
         Contract.IIngress ingress;
         Contract.IActorReads reads;
-        if (postgres)
+        if (server)
         {
-            var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(open, type, Authorize, cancellationToken: token);
+            var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, type, Authorize, cancellationToken: token);
             ingress = foundation;
             reads = foundation;
         }
@@ -280,7 +277,7 @@ internal static class RootScheduleLineageChecks
             "root retirement leaves a queued detached child holding the occurrence");
         Require(await ChangeChildDueAsync(child, 0) == 1, "the exact queued child is released to its owner");
         await WaitForAsync(child, Contract.ActorStatus.Running);
-        if (postgres && ServerDatabase.IsPostgreSql)
+        if (server && ServerDatabase.IsPostgreSql)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" SET DEFAULT true
                 """, token);
@@ -289,7 +286,7 @@ internal static class RootScheduleLineageChecks
         var completedChild = await WaitForAsync(child, Contract.ActorStatus.Finished);
         var grandchild = actor.Descendants[child];
         Require(await IsActiveMemberAsync(grandchild), "a nested detached child inherits the original retired root's cohort");
-        if (postgres && ServerDatabase.IsPostgreSql)
+        if (server && ServerDatabase.IsPostgreSql)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" DROP DEFAULT
                 """, token);
@@ -382,7 +379,7 @@ internal static class RootScheduleLineageChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class PostgresSettlementBarrier : DbCommandInterceptor
+    private sealed class ServerSettlementBarrier : DbCommandInterceptor
     {
         private readonly TaskCompletionSource _settlers = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _settled;

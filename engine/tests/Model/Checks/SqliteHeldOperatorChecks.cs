@@ -1,6 +1,4 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: replies, cancellationToken: token);
             var noOperator = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(file, RetirementKind, replies, token);
-            var reader = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file), fenceInBatch);
             var executor = new RetirementActor();
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));

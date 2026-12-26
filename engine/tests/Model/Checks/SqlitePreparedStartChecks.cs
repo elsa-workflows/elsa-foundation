@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
@@ -287,7 +286,7 @@ internal static class SqlitePreparedStartChecks
     {
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, Pooling = false }.ToString()).Options;
-        return EngineDb.ForRoots(options);
+        return new EngineDb(options);
     }
 
     private static async Task<string?> BirthExecutableAsync(string path, string reference, CancellationToken token)
@@ -316,7 +315,7 @@ internal static class SqlitePreparedStartChecks
         var options = new DbContextOptionsBuilder<EngineDb>()
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
-        EngineDb Open() => EngineDb.ForRoots(options);
+        EngineDb Open() => new EngineDb(options);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);

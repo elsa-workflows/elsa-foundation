@@ -1,12 +1,10 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Text.RegularExpressions;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Partitions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -26,29 +24,28 @@ internal static class WorkerReceiptCleanupChecks
     private const long Due = 10000;
     private const long Future = 4_000_000_000_000;
 
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch)
+    internal static async Task<int> RunAsync(bool server, bool inBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("worker-receipt-cleanup-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("worker-receipt-cleanup-");
         try
         {
             var path = directory is null ? null : Path.Combine(directory.FullName, "receipts.db");
             var probe = new HeldCleanup();
             var options = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(probe.Commands, probe);
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
             var eventHost = new RootPublicEventHost(Kind);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
-            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
+            var store = new EfStore(Open, inBatch);
             IWorkerJobStore jobs = store.WorkerJobs;
 
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
                 await ProductStore.PrepareAsync(db, token);
 
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
@@ -56,7 +53,7 @@ internal static class WorkerReceiptCleanupChecks
                 await SeedReceiptsAsync(db, Tenant, "future", Future, 1, token);
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
-                if (!postgres)
+                if (!server)
                 {
                     var plan = probe.SqlitePlan ?? [];
                     Check(plan.Any(line => line.Contains("USING INTEGER PRIMARY KEY (rowid=?)", StringComparison.Ordinal)) &&
@@ -73,7 +70,7 @@ internal static class WorkerReceiptCleanupChecks
 
             await store.PrepareOwnerAsync(token);
             var actor = new ProbeActor();
-            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var workerOptions = new WorkerOptions { Partitions = 1, Lease = TimeSpan.FromSeconds(40) };
@@ -82,8 +79,8 @@ internal static class WorkerReceiptCleanupChecks
             Check(owner.Holds(0), "the owner has the physical partition");
 
             var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(Tenant);
-            var starts = postgres
-                ? PostgresPreviewHosting.CreateRequests(Open, "receipt-owner", Kind, protectRootStart: Protect)
+            var starts = server
+                ? ServerHosting.CreateRequests(Open, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope)
                 : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope);

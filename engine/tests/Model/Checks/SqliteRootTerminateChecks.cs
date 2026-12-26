@@ -1,6 +1,4 @@
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +25,7 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
             var unauthorized = await SqliteEmbeddedHosting.OpenFoundationAsync(path, OperatorKind, cancellationToken: token);
             var actor = new TerminationActor();
-            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(path), fenceInBatch);
             await using var db = OpenDb(path);
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
@@ -93,7 +91,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(await ingress.SendAsync(scope, exact, "ordinary", "record", cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "an earlier ready input is admitted");
             await store.PrepareOwnerAsync(token);
-            store.BindSqliteWorkerNode();
+            store.BindWorkerNode();
             var fence = (await store.TakeAsync(0, "probe", Defaults.Lease, token))!;
             var due = await store.ReadRootTimedJobPublicationTimeAsync(token) + 4_000;
             Require(await SendTerminateAsync(ingress, scope, first, "terminate", firstSelection, due) is

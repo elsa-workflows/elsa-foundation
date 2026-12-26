@@ -535,7 +535,7 @@ public sealed partial class EnginePublishedExecuteTests
         // The partition count is fixed at creation, so the store is prepared here, as the host does it. The shell then finds an
         // established store and only checks it.
         await EngineMigrations.ApplyAsync(ServerTestDatabase.Provider, shared, new(), cancellationToken: token);
-        await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.PrepareStoreAsync(store, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
+        await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.PrepareStoreAsync(store, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             publisherScope: null, token, partitions: 2);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);

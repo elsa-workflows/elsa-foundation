@@ -17,7 +17,7 @@
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <ProjectReference Include="../Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />

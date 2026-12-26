@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -8,10 +7,10 @@ public sealed partial class EfStore
 {
     internal RootAdmissionPressure? AdmissionPressure { get; init; }
 
-    internal static async Task<RootAdmissionPressure> OpenStandalonePostgresPressureAsync(Func<EngineDb> create, CancellationToken token)
+    internal static async Task<RootAdmissionPressure> OpenStandaloneServerPressureAsync(Func<EngineDb> create, CancellationToken token)
     {
         var pressure = RootAdmissionPressure.CreateDefault();
-        var store = new EfStore(create, postgres: true) { AdmissionPressure = pressure };
+        var store = new EfStore(create) { AdmissionPressure = pressure };
         await store.PrimeAdmissionPressureAsync(token);
         pressure.RefreshOnDemand(store.PrimeAdmissionPressureAsync);
         return pressure;
@@ -53,7 +52,7 @@ public sealed partial class EfStore
         pressure.Brake.Counted(node, partitions.ToHashSet(), waiting);
     }
 
-    private bool SupportsDueBacklog => _owner is not null && OwnedCommit;
+    private bool SupportsDueBacklog => _owner is not null;
 
     bool IDueBacklogStore.MeasuresDueBacklog => SupportsDueBacklog;
 

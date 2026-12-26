@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// <summary>Checks which end results the store keeps with a run, and which it leaves out.</summary>
 internal static class TerminalOutputEncodingChecks
 {
-    internal static async Task<int> RunAsync(bool postgres)
+    internal static async Task<int> RunAsync(bool server)
     {
         CheckEncodingBudget();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
@@ -26,21 +26,20 @@ internal static class TerminalOutputEncodingChecks
         var folder = Directory.CreateTempSubdirectory("terminal-output-");
         try
         {
-            var sqlite = postgres ? null : new SqliteEmbeddedFoundation(Path.Combine(folder.FullName, "engine.db"), node, actor.Type);
-            var options = postgres
-                ? new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
+            var sqlite = server ? null : new SqliteEmbeddedFoundation(Path.Combine(folder.FullName, "engine.db"), node, actor.Type);
+            var options = server
+                ? new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options
                 : null;
-            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options!, actor.Type);
+            EngineDb Open() => ServerHosting.CreateContext(options!, actor.Type);
             if (sqlite is not null) await sqlite.InstallAsync(token);
             else await ProductStore.PrepareAsync(Open, token);
-            var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
+            var requests = server ? ServerHosting.CreateRequests(Open, node, actor.Type) : null;
             IHostedService host = sqlite is null
-                ? new PostgresPreviewHostedService(Open, node, actor, Escalate, requests: requests)
+                ? new ServerHostedService(Open, node, actor, Escalate, requests: requests)
                 : sqlite.CreateHostedService(actor, Escalate);
             await using var dispose = (IAsyncDisposable)host;
             var ingress = sqlite is null
-                ? (IIngress)await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
+                ? (IIngress)await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
                 : await sqlite.OpenIngressAsync(token);
             var reads = sqlite is null ? (IActorReads)ingress : sqlite.CreateReads();
             await host.StartAsync(token);

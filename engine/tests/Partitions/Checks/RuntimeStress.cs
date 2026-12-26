@@ -83,7 +83,7 @@ public static class RuntimeStress
             }
         });
 
-        var workload = new Workload(o.Partitions, o.Messages, o.Seconds);
+        var workload = new Workload(o.Partitions, o.Messages, o.Seconds, h.Provided.Has(Needs.Events));
         try
         {
             var producer = Task.Run(() => workload.ProduceAsync(h.Outside, h.Provided.NewClient()));

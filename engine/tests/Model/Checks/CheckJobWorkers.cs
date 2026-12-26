@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
@@ -27,7 +25,7 @@ internal static class CheckJobWorkers
         return host;
     }
 
-    internal static PostgresPreviewHostedService WithJobs(this PostgresPreviewHostedService host, string tenant, params Contract.IActorType[] actors)
+    internal static ServerHostedService WithJobs(this ServerHostedService host, string tenant, params Contract.IActorType[] actors)
     {
         host.JobWorkers = For(tenant, actors);
         return host;

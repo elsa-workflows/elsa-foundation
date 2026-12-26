@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Actors;
 using System.Data.Common;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.TestSupport;
 
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +42,7 @@ internal static partial class SqliteHostLifetimeChecks
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var probe = new ParkOpeningActor();
-            var raw = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+            var raw = new EfStore(() => OpenDb(file), fenceInBatch);
             Contract.ActorView park;
             Contract.Page<Contract.DeliveryView> first;
             long earlierEpoch;
@@ -57,7 +55,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new SnapshotPause();
-                var observing = new EfStore(() => OpenDb(file, observation), postgres: false, fenceInBatch);
+                var observing = new EfStore(() => OpenDb(file, observation), fenceInBatch);
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = HostClock.Now + 60_000;

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
-using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
@@ -19,7 +18,7 @@ internal static class FirstTurnWriter
     {
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
-            !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToEngine(start), children: true))) return false;
+            !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToEngine(start)))) return false;
         // A failed start stays, so that a recovery can run it again.
         if (first.Parks) WorkflowInbox.Keep(start, ParkKeepReason.Consumed);
         else engine.Remove(start);

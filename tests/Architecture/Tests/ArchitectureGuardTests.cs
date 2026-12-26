@@ -333,7 +333,7 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Workflows.Engine.Hosting",
             "Elsa.Workflows.Engine.Model",
             "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore",
-            "Elsa.Workflows.Engine.Persistence.PostgreSql",
+            "Elsa.Workflows.Engine.Persistence.Server",
             "Elsa.Workflows.Engine.Persistence.Sqlite",
             "Elsa.Workflows.Engine.Serving",
             "Elsa.Workflows.Runtime.Api"

@@ -1,5 +1,4 @@
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
@@ -164,7 +163,7 @@ internal static partial class EngineAuthoredEventChecks
             {
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                if (provider == "postgres")
+                if (provider == "server")
                 {
                     await EngineDialect.For(db).HoldFormatAsync(db, token);
                     await EngineDialect.For(db).LockKeysAsync(db, [Qualify(key), Qualify(rawKey)], token);
@@ -184,7 +183,7 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.RollbackAsync(token);
                 await ingress.SendAsync(scope, pending, "pending", "ignored", "pending payload", options, token);
                 await using var sweep = await db.Database.BeginTransactionAsync(token);
-                if (provider == "postgres")
+                if (provider == "server")
                 {
                     await EngineDialect.For(db).HoldFormatAsync(db, token);
                     await EngineDialect.For(db).LockKeysAsync(db, [Qualify("pending")], token);
@@ -212,7 +211,7 @@ internal static partial class EngineAuthoredEventChecks
                 else await ((SqliteEmbeddedHostedService)host).StopAsync(token);
             }
 
-            Task ReinstallAsync() => provider == "postgres"
+            Task ReinstallAsync() => provider == "server"
                 ? ProductStore.PrepareAsync(open, token)
                 : new SqliteEmbeddedFoundation(path, "authored-event-owner", model.Type).InstallAsync(token);
 
@@ -270,8 +269,7 @@ internal static partial class EngineAuthoredEventChecks
             };
             try
             {
-                _ = DirectRows.Decode(row, reference, replies: true, liveEventWaits: true,
-                    authoredEvents: true, publicEvents: true);
+                _ = DirectRows.Decode(row, reference);
                 throw new InvalidOperationException("A null stored direct header was accepted.");
             }
             catch (StoreException error) when (error.Failure == Failure.Definite &&

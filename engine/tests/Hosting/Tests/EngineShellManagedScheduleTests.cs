@@ -32,21 +32,21 @@ public sealed class EngineShellManagedScheduleTests
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
 
     [Fact]
-    public Task Sqlite_shell_reloads_and_fires_durable_schedules() => RunAsync(postgres: false);
+    public Task Sqlite_shell_reloads_and_fires_durable_schedules() => RunAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_shell_reloads_and_fires_durable_schedules()
     {
         ServerTestDatabase.RequireServer();
-        return RunAsync(postgres: true);
+        return RunAsync(server: true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
-        await using var stores = await EngineTestStores.CreateAsync(postgres, token);
+        await using var stores = await EngineTestStores.CreateAsync(server, token);
         await RunCoreAsync(stores.Provider, stores.Foundation, stores.Runtime, stores.FoundationPath, token);
     }
 

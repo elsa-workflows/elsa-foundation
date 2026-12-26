@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Partitions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -24,7 +24,7 @@ public sealed class LostHostTests(TestServers servers)
         var database = await servers.CreateAsync(provider);
         await EngineMigrations.ApplyAsync(provider, database.ConnectionString, new());
         var options = StoreOptions.For(provider, database.ConnectionString);
-        EngineDb Create() => PostgresPreviewHosting.CreateShippedContext(options, "workflow");
+        EngineDb Create() => ServerHosting.CreateContext(options, "workflow");
         await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
         await using var snapshot = await StoreSnapshot.OpenAsync(Create, default);
         await using var lost = await StoreTransaction.OpenAsync(Create, default);

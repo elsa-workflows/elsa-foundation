@@ -10,6 +10,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 internal sealed class MySqlCommitDialect : CommitDialect
 {
+    public override int ValuesRows => 8;
+
     public override string Now => "CAST(UNIX_TIMESTAMP(SYSDATE(3)) * 1000 AS SIGNED)";
     public override string Quote(string sql) => sql.Replace('"', '`');
     public override string True => "1";
@@ -37,14 +39,11 @@ internal sealed class MySqlCommitDialect : CommitDialect
             ? $", JSON_UNQUOTE(JSON_QUOTE(v.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", v.\"v{column.Name}\""))
         + $" FROM (VALUES {string.Join(", ", rows.Select(row => "ROW(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
 
-    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
+    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it.
     public override string SubscribeRows(string rows) =>
         $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "elsa_engine_subscription"."Key" """;
 
     public override string TupleList(IEnumerable<string> tuples) => "(" + string.Join(", ", tuples) + ")";
-
-    /// <summary>A batch that subscribes and unsubscribes writes one statement per wait in batch order (CommitDialect.Waits).</summary>
-    public override WaitOrder Waits => WaitOrder.InOrderWhenMixed;
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
     {
@@ -89,11 +88,7 @@ internal sealed class MySqlCommitDialect : CommitDialect
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
         c.Statement($"""SELECT COUNT(*) FROM {IdSet(c, "l", ids)} STRAIGHT_JOIN "elsa_engine_partition" AS p ON p."Id" = l."vId" FOR UPDATE OF p""", Expect.Count, ids.Count);
 
-    /// <summary>Each row the database holds under an alias must be equal to both spellings: a count of n, else not landed.</summary>
-    public override void AliasCheck(OwnedCommand c, string source, int count) =>
-        c.Statement($"""SELECT COUNT(*) FROM {source} STRAIGHT_JOIN "elsa_engine_actor" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor" """, Expect.Count, count);
-
-    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
+    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it.
     public override string SubscribeIfAbsent(string source) =>
         $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM {source} ON DUPLICATE KEY UPDATE "Key" = "elsa_engine_subscription"."Key" """;
 

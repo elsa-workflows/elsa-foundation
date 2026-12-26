@@ -1,7 +1,6 @@
 using System.Reflection;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -18,29 +17,28 @@ internal static class TenantRunRuleChecks
     private const string Outcome = """{"Outcome":"refused","Operation":"operator/none","Reason":"selection"}""";
     private static readonly TimeSpan LeaseTime = TimeSpan.FromMinutes(1);
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("tenant-run-rules-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("tenant-run-rules-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use an empty PostgreSQL qualification database."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "rules.db")
                 }.ConnectionString);
-            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType)
-                : EngineDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType));
-            EfStore NewStore(CommitSql writer = CommitSql.Owned) => new(Open, postgres, fenceInBatch) { CommitSql = writer };
+            EngineDb Open() => server ? ServerHosting.CreateContext(options.Options, Waiting.ActorType)
+                : new EngineDb(options.Options, publicEventHost: new(Waiting.ActorType));
+            EfStore NewStore() => new(Open, fenceInBatch);
 
             var store = NewStore();
             string reference;
-            if (postgres)
+            if (server)
             {
                 await ProductStore.PrepareAsync(Open, token);
                 var admission = new RootAdmission(Open, TimeSpan.Zero);
@@ -56,8 +54,8 @@ internal static class TenantRunRuleChecks
 
             // The checkpoint writer itself refuses an outcome entry on a turn that carries no operator command.
             var refused = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)transport;
+            var transport = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)transport;
             observed.Store = store;
             observed.Write = async (batch, ct) =>
             {
@@ -71,7 +69,7 @@ internal static class TenantRunRuleChecks
             };
             var actor = new Waiting();
             await store.PrepareOwnerAsync(token);
-            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor.Withholds);
             var adapter = ProductStore.Adapter(store, roots, actor);
             await using (var worker = new Worker("owner", 0, transport, adapter, new WorkerOptions { Lease = LeaseTime }))
             {
@@ -86,36 +84,32 @@ internal static class TenantRunRuleChecks
 
             var run = (await store.ReadFirstRootAsync(Tenant, reference, token))!;
             var before = await SnapshotAsync();
-            foreach (var writer in new[] { CommitSql.Owned })
-            {
-                var plain = NewStore(writer);
-                var lease = await plain.TakeAsync(0, "plain-" + writer, LeaseTime, token) ?? throw new InvalidOperationException("The plain owner needs the partition.");
-                var row = new InstanceRow(run.Actor.Id, Waiting.ActorType, "", InstanceStatus.Running, "\"changed\"", run.Revision, null) { NextJobGeneration = run.NextJobGeneration };
-                var next = row with { Revision = row.Revision + 1 };
-                Check(!await LandsAsync(plain, lease, new(row.Id, next, row.Revision, [], [], [], [], [], "[]")),
-                    $"{writer}: an ordinary turn does not update a tenant's run at its exact revision");
-                Check(!await LandsAsync(plain, lease, new(row.Id, null, row.Revision, [], [], [], [], [], null, Unsubscribe: true, Delete: true)),
-                    $"{writer}: an ordinary turn does not delete a tenant's run at its exact revision");
-                foreach (var journal in new[] { "[]", Outcome })
-                    try
-                    {
-                        await LandsAsync(plain, lease, new(row.Id, null, null, [], [], [], [], [], journal));
-                        throw new InvalidOperationException($"{writer}: a lone journal entry committed.");
-                    }
-                    catch (StoreException error) when (error.Failure == Failure.Definite) { }
-                Check(await SnapshotAsync() == before, $"{writer}: the refused turns leave the run, its journal and the fence position unchanged");
+            var plain = NewStore();
+            var lease = await plain.TakeAsync(0, "plain", LeaseTime, token) ?? throw new InvalidOperationException("The plain owner needs the partition.");
+            var row = new InstanceRow(run.Actor.Id, Waiting.ActorType, "", InstanceStatus.Running, "\"changed\"", run.Revision, null) { NextJobGeneration = run.NextJobGeneration };
+            var next = row with { Revision = row.Revision + 1 };
+            Check(!await LandsAsync(plain, lease, new(row.Id, next, row.Revision, [], [], [], [], [], "[]")),
+                "an ordinary turn does not update a tenant's run at its exact revision");
+            Check(!await LandsAsync(plain, lease, new(row.Id, null, row.Revision, [], [], [], [], [], null, Unsubscribe: true, Delete: true)),
+                "an ordinary turn does not delete a tenant's run at its exact revision");
+            foreach (var journal in new[] { "[]", Outcome })
+                try
+                {
+                    await LandsAsync(plain, lease, new(row.Id, null, null, [], [], [], [], [], journal));
+                    throw new InvalidOperationException("a lone journal entry committed.");
+                }
+                catch (StoreException error) when (error.Failure == Failure.Definite) { }
+            Check(await SnapshotAsync() == before, "the refused turns leave the run, its journal and the fence position unchanged");
 
-                // The same shapes on a run without a tenant still commit.
-                var own = new InstanceRow("0/plain-" + writer, "model", "definition", InstanceStatus.Running, "{}", 1, null);
-                Check(await LandsAsync(plain, lease, new(own.Id, own, null, [], [], [], [], [], "[]")), $"{writer}: a run without a tenant starts");
-                Check(await LandsAsync(plain, lease with { Position = lease.Position + 1 },
-                        new(own.Id, own with { Revision = 2, Status = InstanceStatus.Finished }, 1, [], [], [], [], [], "[]")) &&
-                    await LandsAsync(plain, lease with { Position = lease.Position + 2 },
-                        new(own.Id, null, 2, [], [], [], [], [], null, Unsubscribe: true, Delete: true)),
-                    $"{writer}: a run without a tenant is updated and deleted by ordinary turns");
-                await plain.ReleaseAsync(0, lease.Epoch, token);
-                before = await SnapshotAsync();
-            }
+            // The same shapes on a run without a tenant still commit.
+            var own = new InstanceRow("0/plain", "model", "definition", InstanceStatus.Running, "{}", 1, null);
+            Check(await LandsAsync(plain, lease, new(own.Id, own, null, [], [], [], [], [], "[]")), "a run without a tenant starts");
+            Check(await LandsAsync(plain, lease with { Position = lease.Position + 1 },
+                    new(own.Id, own with { Revision = 2, Status = InstanceStatus.Finished }, 1, [], [], [], [], [], "[]")) &&
+                await LandsAsync(plain, lease with { Position = lease.Position + 2 },
+                    new(own.Id, null, 2, [], [], [], [], [], null, Unsubscribe: true, Delete: true)),
+                "a run without a tenant is updated and deleted by ordinary turns");
+            await plain.ReleaseAsync(0, lease.Epoch, token);
             return 0;
 
             static async Task<bool> LandsAsync(EfStore plain, Lease lease, TurnCommit turn) =>

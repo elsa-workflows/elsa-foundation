@@ -4,9 +4,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -32,21 +31,20 @@ internal static class ShippedWriteBudget
             .Select(index => index.ToString("D4", CultureInfo.InvariantCulture).PadRight(ItemBytes, 'x')).ToArray();
     }
 
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch, bool requireBudget, ForEachScenario? forEach = null)
+    internal static async Task<int> RunAsync(bool server, bool inBatch, bool requireBudget, ForEachScenario? forEach = null)
     {
         using var timeout = new CancellationTokenSource(forEach is null ? TimeSpan.FromSeconds(90) : TimeSpan.FromMinutes(8));
         var token = timeout.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory(Node);
+        var directory = server ? null : Directory.CreateTempSubdirectory(Node);
         var path = directory is null ? null : Path.Combine(directory.FullName, "engine.db");
         var counter = new Counting();
         using var sqlite = path is null ? null : new SqliteMeter(path);
         var options = new DbContextOptionsBuilder<EngineDb>();
         var observerOptions = new DbContextOptionsBuilder<EngineDb>();
         Wire? wire = null;
-        if (postgres)
+        if (server)
         {
-            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh disposable PostgreSQL database.");
+            var connection = ServerDatabase.Connection;
             var settings = new NpgsqlConnectionStringBuilder(connection);
             if (settings.Host != "127.0.0.1" || settings.SslMode != SslMode.Disable ||
                 settings.GssEncryptionMode == GssEncryptionMode.Require)
@@ -70,11 +68,11 @@ internal static class ShippedWriteBudget
 
         IDisposable? sqliteFile = null;
         DbContextOptions<EngineDb>? hostedOptions = null;
-        EngineDb At(DbContextOptions<EngineDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType)
-            : EngineDb.ForRoots(settings);
+        EngineDb At(DbContextOptions<EngineDb> settings) => server ? ServerHosting.CreateContext(settings, PublicActor.ActorType)
+            : new EngineDb(settings);
         EngineDb Open() => At(hostedOptions ?? options.Options);
         EngineDb Observe() => At(observerOptions.Options);
-        var observer = new EfStore(Observe, postgres);
+        var observer = new EfStore(Observe);
         var previousOutput = WriteLine.Out;
         try
         {
@@ -82,13 +80,13 @@ internal static class ShippedWriteBudget
             Contract.IActorReads reads;
             IReplyTransport transport;
             RootAdmissionPressure? pressure;
-            if (postgres)
+            if (server)
             {
                 await using var empty = Observe();
                 Check(await ServerDatabase.IsEmptyAsync(empty, token), "The PostgreSQL database must be empty.");
                 await ProductStore.PrepareAsync(Observe, token);
-                var requests = PostgresPreviewHosting.CreateRequests(Open, Node, PublicActor.ActorType);
-                var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, PublicActor.ActorType, requests, cancellationToken: token);
+                var requests = ServerHosting.CreateRequests(Open, Node, PublicActor.ActorType);
+                var foundation = await ServerHosting.OpenFoundationAsync(Open, PublicActor.ActorType, requests, cancellationToken: token);
                 (ingress, reads, transport, pressure) = (foundation, foundation, requests, requests.Pressure);
             }
             else
@@ -103,14 +101,14 @@ internal static class ShippedWriteBudget
             await using (var db = Observe())
             {
                 var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-                Check(marker.Format == StoreFormat.Shipped,
+                Check(marker.Format == StoreFormat.Current,
                     "The fixture must run the shipped profile with its pressure capability.");
-                Console.WriteLine($"{(postgres ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, owned SQL, " +
+                Console.WriteLine($"{(server ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, owned SQL, " +
                     $"{(inBatch ? "in-batch" : "checked")} fence, one warm partition.");
             }
 
-            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned, AdmissionPressure = pressure };
-            Check(store.OwnedCommit && store.FenceInBatch == inBatch && pressure is not null, "The measurement must use the requested owned writer.");
+            var store = new EfStore(Open, inBatch) { AdmissionPressure = pressure };
+            Check(store.FenceInBatch == inBatch && pressure is not null, "The measurement must use the requested fence.");
             await store.PrepareOwnerAsync(token);
             var items = forEach?.Items();
             var definition = items is null ? Reference.WriteLines(Lines) : Wf.Workflow("for-each-budget",
@@ -120,7 +118,7 @@ internal static class ShippedWriteBudget
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
                 new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
-            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
                 rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
             var lease = TimeSpan.FromMinutes(forEach is null ? 2 : 10);
@@ -199,27 +197,27 @@ internal static class ShippedWriteBudget
                 var total = written - baseline;
                 var admission = admitted - baseline;
                 var owner = written - admitted;
-                if (postgres) Check(total.Connections == 0 && total.Groups > 0, "The sample must use warmed PostgreSQL connections.");
+                if (server) Check(total.Connections == 0 && total.Groups > 0, "The sample must use warmed PostgreSQL connections.");
                 else Check(total.Begun > 0 && total.Ended == total.Begun && total.Statements >= total.ProviderCalls,
                     $"The SQLite trace must cover both raw and EF transactions and the measured provider calls. {total}");
-                Check(total.ProviderCalls > 0 && total.BudgetUnits(postgres) > 0, "The sample must contain measured database work.");
-                measured.Add(total.BudgetUnits(postgres));
-                Report($"sample {sample} admission", admission, postgres);
-                Report($"sample {sample} worker poll and fenced commit ({passes} passes)", owner, postgres);
-                Report($"sample {sample} total", total, postgres);
+                Check(total.ProviderCalls > 0 && total.BudgetUnits(server) > 0, "The sample must contain measured database work.");
+                measured.Add(total.BudgetUnits(server));
+                Report($"sample {sample} admission", admission, server);
+                Report($"sample {sample} worker poll and fenced commit ({passes} passes)", owner, server);
+                Report($"sample {sample} total", total, server);
                 if (sample == 1)
                 {
                     for (var pass = 0; pass < passCosts.Count; pass++)
-                        Report($"  worker pass {pass + 1}", passCosts[pass], postgres);
-                    var sql = postgres ? counter.Trace! : sqlite!.Trace;
+                        Report($"  worker pass {pass + 1}", passCosts[pass], server);
+                    var sql = server ? counter.Trace! : sqlite!.Trace;
                     for (var i = 0; i < total.Commands; i++)
                         Console.WriteLine($"  {(i < admission.Commands ? "edge" : "owner")} {sql[i]}");
                 }
             }
             var count = measured.Max();
             // PostgreSQL: 3 to admit the start, 9 to poll and load it, 5 to commit its turn. The run list is one of the 5: no trigger writes it.
-            var budget = postgres ? 17 : 32;
-            Console.WriteLine($"{Samples} warm samples: maximum {count} {(postgres ? "wire round trips" : "SQLite provider calls")}, " +
+            var budget = server ? 17 : 32;
+            Console.WriteLine($"{Samples} warm samples: maximum {count} {(server ? "wire round trips" : "SQLite provider calls")}, " +
                 $"budget {budget} ({(count <= budget ? "met" : "missed")}).");
             return requireBudget && count > budget ? 1 : 0;
 
@@ -281,7 +279,7 @@ internal static class ShippedWriteBudget
                     "The ForEach body must complete once per item in authored order.");
                 var written = Read();
                 var total = written - baseline;
-                if (postgres) Check(total.Connections == 0 && total.Groups > 0, "ForEach must use warmed PostgreSQL connections.");
+                if (server) Check(total.Connections == 0 && total.Groups > 0, "ForEach must use warmed PostgreSQL connections.");
                 else Check(total.Begun > 0 && total.Ended == total.Begun && total.Statements >= total.ProviderCalls,
                     "The ForEach SQLite trace must cover the measured provider calls and all transaction boundaries.");
                 var journal = await db.Database.SqlQueryRaw<long>(
@@ -292,9 +290,9 @@ internal static class ShippedWriteBudget
                 Console.WriteLine($"CHECKPOINTS revisions={observed} active={active.Count} timers={timerIds.Count} passes={passes} elapsed_ms={elapsed.ElapsedMilliseconds}");
                 Console.WriteLine($"BYTES active_first={first} active_median={active[active.Count / 2]} active_max={active[^1]} " +
                     $"active_total={active.Sum()} terminal={checkpoint.Bytes} journal={journal}");
-                Report("ForEach admission", admitted - baseline, postgres);
-                Report("ForEach owner passes", written - admitted, postgres);
-                Report("ForEach total", total, postgres);
+                Report("ForEach admission", admitted - baseline, server);
+                Report("ForEach owner passes", written - admitted, server);
+                Report("ForEach total", total, server);
             }
         }
         finally
@@ -351,7 +349,7 @@ internal static class ShippedWriteBudget
         if (!satisfied) throw new InvalidOperationException(message);
     }
 
-    private static void Report(string phase, Measurement m, bool postgres) => Console.WriteLine(postgres
+    private static void Report(string phase, Measurement m, bool server) => Console.WriteLine(server
         ? $"{phase}: {m.Trips} wire round trips, {m.Groups} Sync/Query groups, {m.Connections} connections, {m.Commands} EF commands, {m.Ended} transaction completions."
         : $"{phase}: {m.ProviderCalls} provider calls ({m.Commands} commands, {m.Begun} begins, {m.Ended} ends), " +
           $"{m.Statements} top-level SQLite statements, {m.Internal} internal trace records.");
@@ -360,7 +358,7 @@ internal static class ShippedWriteBudget
         int Statements, int Internal)
     {
         internal int ProviderCalls => Commands + Begun + Ended;
-        internal long BudgetUnits(bool postgres) => postgres ? Trips : ProviderCalls;
+        internal long BudgetUnits(bool server) => server ? Trips : ProviderCalls;
 
         public static Measurement operator -(Measurement after, Measurement before) => new(after.Trips - before.Trips,
             after.Groups - before.Groups, after.Connections - before.Connections, after.Commands - before.Commands,

@@ -44,10 +44,10 @@ public sealed partial class EngineStandalonePreparedStartTests
         return RunAsync(true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var stores = await EngineTestStores.CreateAsync(postgres, deadline.Token);
+        await using var stores = await EngineTestStores.CreateAsync(server, deadline.Token);
         await RunAsync(stores.Provider, stores.FoundationPath, stores.Foundation, stores.Runtime, deadline.Token);
     }
 

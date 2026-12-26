@@ -40,7 +40,7 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
 
         var rows = await due.OrderBy(row => row.Seq).Take(expected.Count).ToListAsync(token);
         if (issuer is null && rows.Any(row => row.InboxScope == RootSelfScope)) return null;
-        var messages = rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer)).ToArray();
+        var messages = rows.Select(row => DecodeRootInput(ToEngine(row), reference, issuer)).ToArray();
         if (!SameInputs(messages, expected) || messages.Any(message => message.TargetCreation != 1) ||
             envelopes is not null && !messages.SequenceEqual(envelopes)) return null;
         rows.ForEach(row => Settle(engine, row));
@@ -83,7 +83,7 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
         {
             var ids = group.Select(ParkStorageId).ToArray();
             var rows = await Messages.Where(row => row.InboxScope == group.Key && !row.Done && row.Due <= db.FencedAt && ids.Contains(row.Id)).ToListAsync(token);
-            if (!ParkInputsMatch(rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer, timed: true)), group)) return false;
+            if (!ParkInputsMatch(rows.Select(row => DecodeRootInput(ToEngine(row), reference, issuer, timed: true)), group)) return false;
             rows.ForEach(row => Keep(row, reason));
         }
         return true;

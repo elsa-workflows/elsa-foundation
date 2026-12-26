@@ -171,7 +171,7 @@
 		<ProjectReference Include="../../../modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj" />
-		<ProjectReference Include="../../../engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+		<ProjectReference Include="../../../engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
 		<ProjectReference Include="../../../engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
 		<ProjectReference Include="../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
 		<ProjectReference Include="../../../engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />

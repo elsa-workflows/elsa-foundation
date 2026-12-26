@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
-using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
@@ -22,13 +21,12 @@ internal static class CreatorRows
             join message in engine.Set<StoredMessage>() on birth.Creator equals message.Id
             where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == 0 && message.Target == birth.Actor && !message.Done
             select message).AsNoTracking().SingleOrDefaultAsync(token);
-        return row is null ? null : Decode(WorkflowInbox.ToEngine(row), children: true);
+        return row is null ? null : Decode(WorkflowInbox.ToEngine(row));
     }
 
-    /// <param name="children">Whether the workflow may be a child.</param>
-    internal static Message Decode(MessageEntity row, bool children = false)
+    internal static Message Decode(MessageEntity row)
     {
-        if (row.JobGeneration != 0 || !IsCreator(row.Start) || row.Kind != Kinds.Start || row.Id != "root:" + row.Target || !children && row.Sender is not null)
+        if (row.JobGeneration != 0 || !IsCreator(row.Start) || row.Kind != Kinds.Start || row.Id != "root:" + row.Target)
             throw new StoreException(Failure.Definite, "Invalid generated root creator.");
         if (row.ReplyTo is not null && (row.Due != 0 || ReplyTo.Parse(row.ReplyTo) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))
             throw new StoreException(Failure.Definite, "Invalid reply route of a generated root creator.");

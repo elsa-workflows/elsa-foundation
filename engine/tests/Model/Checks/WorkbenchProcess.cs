@@ -1,8 +1,7 @@
 using Elsa.Workflows.Engine.Model.Checks;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -78,8 +77,8 @@ internal static partial class WorkbenchChecks
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(actorDatabase.ConnectionString).Options;
             var published = EmbeddedTenant.Bind("default");
             var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
-            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType, publisherScope: published);
-            var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open, postgres: true), Open, token);
+            EngineDb Open() => ServerHosting.CreateContext(options, WorkflowActorType.ActorType, publisherScope: published);
+            var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
                     await reads.GetAsync(test, new(testActor), token) is { Header.Status: Contract.ActorStatus.Finished },
                 "the configured PostgreSQL Actor database contains both exact completed hosted workflow executions.");

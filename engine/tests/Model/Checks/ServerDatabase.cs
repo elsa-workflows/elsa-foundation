@@ -17,6 +17,10 @@ internal static class ServerDatabase
 {
     private static readonly string Name = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_DATABASE") is { Length: > 0 } name ? name : "PostgreSql";
 
+    /// <summary>The empty database of this check. For the commands that create and drop databases it names only the server.</summary>
+    internal static string Connection => Environment.GetEnvironmentVariable("ENGINE_PREVIEW_SERVER")
+        ?? throw new InvalidOperationException("Set ENGINE_PREVIEW_SERVER to an empty database that only this check uses.");
+
     /// <summary>The type of a column that can be compared with a key of the store.</summary>
     internal static string KeyType => Name switch
     {
@@ -51,23 +55,49 @@ internal static class ServerDatabase
         return IsPostgreSql ? options : options.AddInterceptors(new ServerSql(sqlServer: Name == "SqlServer"));
     }
 
+    /// <summary>Creates a database for a check on the server that ENGINE_PREVIEW_SERVER names.</summary>
+    internal static void Create(string name)
+    {
+        using var server = OpenServer();
+        Create(server, name);
+    }
+
+    internal static void Drop(string name)
+    {
+        using var server = OpenServer();
+        server.Database.ExecuteSqlRaw(Name switch
+        {
+            "SqlServer" => $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]",
+            "MySql" => $"DROP DATABASE `{name}`",
+            _ => $"DROP DATABASE \"{name}\" WITH (FORCE)"
+        });
+    }
+
+    private static void Create(DbContext server, string name) => server.Database.ExecuteSqlRaw(Name switch
+    {
+        // The engine refuses a database without these two options.
+        "SqlServer" => $"""
+            CREATE DATABASE [{name}];
+            ALTER DATABASE [{name}] SET READ_COMMITTED_SNAPSHOT ON;
+            ALTER DATABASE [{name}] SET ALLOW_SNAPSHOT_ISOLATION ON;
+            """,
+        "MySql" => $"CREATE DATABASE `{name}`",
+        _ => $"CREATE DATABASE \"{name}\""
+    });
+
+    private static DbContext OpenServer() => Open(Connection);
+
+    private static DbContext Open(string connection) => new(new DbContextOptionsBuilder().UseServer(connection).Options);
+
     /// <summary>
     /// A connection for a scenario that needs an empty store of its own: another schema on PostgreSQL, another database elsewhere.
     /// </summary>
     internal static string Separate(string connection, string name)
     {
-        using var context = new DbContext(new DbContextOptionsBuilder().UseServer(connection).Options);
+        using var context = Open(connection);
         var database = $"{context.Database.GetDbConnection().Database}_{name}";
-        context.Database.ExecuteSqlRaw(Name switch
-        {
-            "SqlServer" => $"""
-                CREATE DATABASE [{database}];
-                ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT ON;
-                ALTER DATABASE [{database}] SET ALLOW_SNAPSHOT_ISOLATION ON;
-                """,
-            "MySql" => $"CREATE DATABASE `{database}`",
-            _ => $"CREATE SCHEMA {name}"
-        });
+        if (IsPostgreSql) context.Database.ExecuteSqlRaw($"CREATE SCHEMA {name}");
+        else Create(context, database);
         return IsPostgreSql ? new NpgsqlConnectionStringBuilder(connection) { SearchPath = name }.ConnectionString
             : new DbConnectionStringBuilder { ConnectionString = connection, ["Database"] = database }.ConnectionString;
     }

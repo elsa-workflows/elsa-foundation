@@ -28,7 +28,6 @@ public sealed partial class EfStore
             await RequireSqliteOperationalFormatAsync(db, token);
             return null;
         }
-        if (!db.HoldsRoots) return null;
         var dialect = EngineDialect.For(db);
         var transaction = await dialect.BeginAsync(db, readOnly: false, token);
         try
@@ -66,7 +65,7 @@ public sealed partial class EfStore
         var row = await snapshot.Engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
             message.Target == root.Actor && message.InboxScope == InboxKey.FoundationOccurrenceScope && message.Id == key.Id && !message.Done &&
             message.Kind == Kinds.Terminate, token);
-        if (row is null || DecodeRootInput(snapshot.Db, WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
+        if (row is null || DecodeRootInput(WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
             { Operator: { RootThenDelete: true, RootParkMark: null } } command ||
             (held is not null ? command != held : command.ReplyTo is not null)) return null;
         var current = await ReadLiveCompoundRootAsync(snapshot.Engine, root, token);

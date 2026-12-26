@@ -16,5 +16,5 @@ is always the first of its scope. The scope `''` lists the activities whose path
 The database guards Playback and scope rows that are unique per activity, ordinal and sequence. Gap-free numbers per actor, a
 history for every journal row, the classification rules, and the removal of every history row with its run are the writer's.
 
-The check `playback-writer-parity <sqlite|postgres>` writes an edge-case corpus through real commits and compares the stored
+The check `playback-writer-parity <sqlite|server>` writes an edge-case corpus through real commits and compares the stored
 rows with one expected result for both engines.

@@ -4,14 +4,13 @@ using System.Globalization;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Npgsql;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
@@ -40,29 +39,28 @@ internal static class ShippedDelayRecoveryChecks
     private const int RaceLose = 2_500;
     private const int AfterEndDelay = 1_000;
 
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch, bool sequencedJournal = false)
+    internal static async Task<int> RunAsync(bool server, bool inBatch, bool sequencedJournal = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("shipped-delay");
+        var directory = server ? null : Directory.CreateTempSubdirectory("shipped-delay");
         try
         {
             var path = Path.Combine(directory?.FullName ?? "", "delays.db");
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
             EngineDb Open() => OpenWith(options.Options);
-            EngineDb OpenWith(DbContextOptions<EngineDb> configuration) => postgres
-                ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType)
-                : EngineDb.ForRoots(configuration);
+            EngineDb OpenWith(DbContextOptions<EngineDb> configuration) => server
+                ? ServerHosting.CreateContext(configuration, PublicActor.ActorType)
+                : new EngineDb(configuration);
 
-            var cold = new EfStore(Open, postgres);
-            if (postgres)
+            var cold = new EfStore(Open);
+            if (server)
             {
                 await using var database = Open();
-                Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty database");
                 await ProductStore.PrepareAsync(Open, token);
             }
             else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
@@ -72,9 +70,9 @@ internal static class ShippedDelayRecoveryChecks
                 ReferenceEquals(caller, scope) && kind is Contract.Kinds.Recover or Contract.Kinds.Terminate or Contract.Kinds.Delete;
             Contract.IIngress ingress;
             Contract.IActorReads reads;
-            if (postgres)
+            if (server)
             {
-                var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
+                var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
                     Authorize, cancellationToken: token);
                 (ingress, reads) = (foundation, foundation);
             }
@@ -126,7 +124,7 @@ internal static class ShippedDelayRecoveryChecks
             };
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.Shipped, "the journey verifies its exact store marker");
+            Check(marker.Format == StoreFormat.Current, "the journey verifies its exact store marker");
             var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
             Contract.ActorRef nativeRoot, flowRoot;
             Contract.Page<Contract.JournalEntry> nativePrefix, flowPrefix;
@@ -224,7 +222,7 @@ internal static class ShippedDelayRecoveryChecks
                 }
             }
             // PostgreSQL runs this on its own owner below, where whole-set polls can be counted.
-            if (!postgres) await CheckFinishedEndAsync(null, null);
+            if (!server) await CheckFinishedEndAsync(null, null);
             await CheckTerminationAsync();
             Contract.ActorRef? oversizedActor = null;
             if (sequencedJournal)
@@ -236,8 +234,8 @@ internal static class ShippedDelayRecoveryChecks
             var retainingTimer = await WaitingAsync(retaining, FarFutureDelay);
             await successor.StopAsync(token);
             await CheckRetainsImmediateAsync(retaining, retainingTimer);
-            if (postgres && sequencedJournal) await CheckSequencedRangesAsync(oversizedActor!.Value);
-            if (postgres && !sequencedJournal)
+            if (server && sequencedJournal) await CheckSequencedRangesAsync(oversizedActor!.Value);
+            if (server && !sequencedJournal)
             {
                 // A poll interval longer than the check: every whole-set poll in it comes from a wake or a forced re-read.
                 var polls = new WholeSetPolls();
@@ -257,9 +255,9 @@ internal static class ShippedDelayRecoveryChecks
                 var model = new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync, SelfSends = serving.Capabilities.SelfSends });
                 var actor = new ParkProbe(new PublicActor([model]), timers);
                 void Faulted(Exception error) => failures.Enqueue(error.Message);
-                return postgres
-                    ? await PostgresPreviewHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
-                        (IReplyTransport)PostgresPreviewHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
+                return server
+                    ? await ServerHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
+                        (IReplyTransport)ServerHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
                     : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with, inBatch,
                         token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType));
             }
@@ -454,14 +452,14 @@ internal static class ShippedDelayRecoveryChecks
                     is { Outcome: Contract.AdmissionOutcome.Accepted },
                     "the provider queues the selected Terminate before an immediate self-send");
 
-                var keeper = new EfStore(Open, postgres, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+                var keeper = new EfStore(Open, fenceInBatch: inBatch);
                 await keeper.PrepareOwnerAsync(token);
                 var issuer = keeper.RootSelfIssuer!;
                 // Place a legitimately issued immediate send behind the command while no owner is polling.
                 var key = FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(timer.Actor, 1), image.Revision, 1, null);
                 var wire = keeper.EncodeRootSelf(timer.Actor, image.Revision, 1,
                     FoundationSelfSend.Create(timer.Actor, 1, key, Immediate, null));
-                if (postgres)
+                if (server)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
                             "Done", "Seen", "Attempts", "Trial", "JobGeneration")
@@ -477,11 +475,11 @@ internal static class ShippedDelayRecoveryChecks
                         """, token);
 
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-                var roots = postgres ? keeper.BindWorkerNode(actor.Withholds) : keeper.BindSqliteWorkerNode(actor.Withholds);
+                var roots = keeper.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
                     rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-                var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)observed;
+                var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                var proxy = (ServerRootParkOpeningChecks.ObservedCommit)observed;
                 proxy.Store = keeper;
                 var sampled = false;
                 proxy.Write = async (batch, writeToken) =>

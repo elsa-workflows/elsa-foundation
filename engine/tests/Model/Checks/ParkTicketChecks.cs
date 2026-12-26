@@ -67,9 +67,9 @@ internal static class ParkTicketChecks
             {
                 var file = Path.Combine(Path.GetTempPath(), $"engine-park-ticket-{Guid.NewGuid():N}.db");
                 var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite("Data Source=" + file).Options;
-                var ef = new EfStore(() => new(options), false);
-                await ef.CreateAsync(1);
-                Store = ef;
+                EngineDb Open() => new(options, publicEventHost: new(model.Key));
+                await ProductStore.PrepareAsync(Open, CancellationToken.None);
+                Store = new ActorStore(new EfStore(Open), Open);
             }
             else Store = new InMemoryStore(1, () => HostClock.Now);
             Owner = new Worker("ticket-owner", 0, Store, new WorkflowInstance([model]));

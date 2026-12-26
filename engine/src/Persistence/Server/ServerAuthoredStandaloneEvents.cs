@@ -1,0 +1,17 @@
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Actors;
+using Contract = Elsa.Workflows.Engine.Contracts;
+
+namespace Elsa.Workflows.Engine.Persistence.Server;
+
+public static partial class ServerHosting
+{
+
+    /// <summary>Binds a reader and acknowledgement edge to the installed ordinary publisher scope.</summary>
+    public static IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Func<EngineDb> open, Contract.BoundScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(scope);
+        return new RootAdmission(open, TimeSpan.Zero).BindAuthoredStandaloneEvents(scope);
+    }
+}

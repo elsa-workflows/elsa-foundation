@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
@@ -109,7 +107,7 @@ internal static partial class WorkerPickupRouteChecks
                 }
                 var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false }.ToString()).Options;
-                var jobs = new EfStore(() => EngineDb.ForRoots(options, new RootPublicEventHost(Kind)), false, fenceInBatch).WorkerJobs;
+                var jobs = new EfStore(() => new EngineDb(options, new RootPublicEventHost(Kind)), fenceInBatch).WorkerJobs;
                 var page = await jobs.ReadQueuedWorkerJobsAsync(new(scope.Tenant, JobPool.Default), 0, null, 24, token);
                 Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");

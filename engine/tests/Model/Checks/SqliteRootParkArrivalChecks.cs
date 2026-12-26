@@ -1,8 +1,6 @@
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Actors;
 using System.Data.Common;
-using System.Reflection;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
@@ -30,18 +28,18 @@ internal static partial class SqliteHostLifetimeChecks
             }.ToString();
             var rollback = new RecoverReleaseFailure();
             var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection).AddInterceptors(rollback).Options;
-            EngineDb Open() => EngineDb.ForRoots(options, publicEventHost: new(fixture));
+            EngineDb Open() => new EngineDb(options, publicEventHost: new(fixture));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
             await ProductStore.PrepareAsync(db, token, partitions);
             var scope = EmbeddedTenant.Bind(fixture);
             var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
-            var store = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var store = new EfStore(Open, fenceInBatch);
             await store.PrepareOwnerAsync(token);
             var reads = new RootReads(store, cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindSqliteWorkerNode(executor.Withholds)), executor,
+            var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindWorkerNode(executor.Withholds)), executor,
                 store.RootSelfIssuer, rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
             if (authored)
             {
@@ -183,7 +181,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
                 var guardOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = EngineDb.ForRoots(guardOptions, publicEventHost: new(fixture));
+                await using var guards = new EngineDb(guardOptions, publicEventHost: new(fixture));
                 await ProductStore.PrepareAsync(guards, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;

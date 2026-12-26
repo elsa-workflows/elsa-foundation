@@ -1,5 +1,4 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
@@ -42,7 +41,7 @@ internal static class SqliteStartBrakeChecks
         await foundation.InstallAsync(token);
         EngineDb Open() => OpenDatabase(path);
         var pressure = foundation.EventStarts.Pressure ?? throw new InvalidOperationException("A SQLite host has an admission pressure.");
-        var store = new EfStore(Open, postgres: false) { AdmissionPressure = pressure };
+        var store = new EfStore(Open) { AdmissionPressure = pressure };
         int[] partitions;
         await using (var db = Open()) partitions = await db.Partitions.Select(row => row.Id).ToArrayAsync(token);
         await store.TakeAsync(partitions, Node, Lease, token);
@@ -134,7 +133,7 @@ internal static class SqliteStartBrakeChecks
     private static bool Braked(Contract.Admission admission) =>
         admission is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == Second;
 
-    private static EngineDb OpenDatabase(string path, RootPublicEventHost? eventHost = null) => EngineDb.ForRoots(new DbContextOptionsBuilder<EngineDb>()
+    private static EngineDb OpenDatabase(string path, RootPublicEventHost? eventHost = null) => new EngineDb(new DbContextOptionsBuilder<EngineDb>()
         .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, DefaultTimeout = 8 }.ToString()).Options, publicEventHost: eventHost);
 
     private static async Task<int> LagAsync(Func<EngineDb> open, CancellationToken token)

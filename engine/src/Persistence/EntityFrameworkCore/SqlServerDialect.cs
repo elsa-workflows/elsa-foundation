@@ -22,7 +22,37 @@ internal sealed class SqlServerDialect : EngineDialect
 
     private readonly SharedOptions<EngineSqlServerDbContext> _options = new(options => options.UseSqlServer());
 
-    internal override Engine Engine { get; } = new SqlServerEngine();
+    internal override CommitDialect Commit { get; } = new SqlServerCommitDialect();
+
+    internal override Failure? Classify(Exception error) => (error as SqlException)?.Number switch
+    {
+        null => null,
+        1205 or 1222 => Failure.Transient, // a deadlock, a lock that took too long
+        2627 or 2601 or 547 or 515 or 8152 or 2628 => Failure.Definite, // a key or a constraint, a null, a value that is too long
+        _ => Failure.Unknown
+    };
+
+    // The pool resets the limit when it hands the connection out again.
+    internal override string LimitLockWait(TimeSpan limit) => FormattableString.Invariant($"SET LOCK_TIMEOUT {Math.Max(1, (long)limit.TotalMilliseconds)}");
+
+    // SQL Server has no ON CONFLICT. The hint keeps a second first beat of the node from inserting it as well.
+    protected override string Beat(long? lease) => $"""
+        MERGE "elsa_engine_node" WITH (HOLDLOCK) AS node
+        USING (SELECT {"{0}"} AS "Id", clock.now AS "SeenAt", {LeaseUntil("clock.now", lease)} AS "LeaseUntil" FROM (SELECT {Clock} AS now) clock) AS beat
+        ON node."Id" = beat."Id"
+        WHEN MATCHED THEN UPDATE SET "SeenAt" = beat."SeenAt",{(lease is null ? "" : """ "LeaseUntil" = beat."LeaseUntil",""")} {NodeAdvertisement.Update}
+        WHEN NOT MATCHED THEN INSERT ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns})
+            VALUES (beat."Id", beat."SeenAt", beat."LeaseUntil", {NodeAdvertisement.Parameters})
+        OUTPUT inserted."SeenAt" AS "Value";
+        """;
+
+    internal override string TakePartitions(string ids, string set, string where) => $"""
+        UPDATE "elsa_engine_partition" SET {set}
+        OUTPUT inserted."Id", inserted."Epoch", inserted."Position", {Clock} AS "Now", inserted."Died"
+        WHERE "Id" IN ({ids}) AND ({where})
+        """;
+
+    internal override string HadOtherOwner => $"CASE WHEN {base.HadOtherOwner} THEN 1 ELSE 0 END";
 
     // An update lock would let others share the row, and the holder would not see what they add to the workflow.
     internal override string HoldHint => "WITH (XLOCK, ROWLOCK)";
@@ -37,8 +67,6 @@ internal sealed class SqlServerDialect : EngineDialect
 
     protected override string SelectFree(string table, string where, string order, int count) =>
         $"SELECT TOP ({count}) * FROM {table} WITH (XLOCK, ROWLOCK, READPAST) WHERE {where} ORDER BY \"{order}\"";
-
-    protected override string Clock => Engine.Now;
 
     internal override bool HasNodeSignals => true;
 

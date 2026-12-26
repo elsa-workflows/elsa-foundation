@@ -1,5 +1,4 @@
 using System.Reflection;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +15,7 @@ internal static class RootJobWriterChecks
     private const string Second = "B";
     private const string AdmitSecond = "admit-b";
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = budget.Token;
@@ -24,26 +23,25 @@ internal static class RootJobWriterChecks
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use an empty PostgreSQL database."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory.FullName, "jobs.db")
                 }.ConnectionString);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, new(JobStarter.ActorType));
+            EngineDb Open() => new EngineDb(options.Options, new(JobStarter.ActorType));
             await ProductStore.PrepareAsync(Open, token);
 
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var store = new EfStore(Open, fenceInBatch);
             var admission = new RootAdmission(Open, TimeSpan.Zero);
             var spec = new StartSpec(JobStarter.ActorType, "root");
             var reference = (await admission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference;
 
             IReadOnlyList<Message>? firstStart = null;
             var refusals = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)transport;
+            var transport = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)transport;
             observed.Store = store;
             observed.Write = async (batch, ct) =>
             {
@@ -55,7 +53,7 @@ internal static class RootJobWriterChecks
 
             await store.PrepareOwnerAsync(token);
             var actor = new JobStarter();
-            var scope = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var scope = store.BindWorkerNode(actor.Withholds);
             await using var worker = new Worker("owner", 0, transport, ProductStore.Adapter(store, scope, actor),
                 new WorkerOptions { Lease = TimeSpan.FromMinutes(1), PassTurnBudget = 1 });
             Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the worker owns the partition");

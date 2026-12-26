@@ -138,7 +138,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         return RunAsync(true, inline: true);
     }
 
-    private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool ephemeralTests = false,
+    private static async Task RunAsync(bool server, bool directTests = false, bool inline = false, bool ephemeralTests = false,
         bool attachedTests = false, bool heldEphemeralTests = false, bool reducedHistoryOnly = false,
         ExecuteTiming? timing = null, StandardExecuteCoverage coverage = StandardExecuteCoverage.Combined)
     {
@@ -147,7 +147,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         timing?.Start(budget);
         try
         {
-            await using var stores = await EngineTestStores.CreateAsync(postgres, deadline.Token);
+            await using var stores = await EngineTestStores.CreateAsync(server, deadline.Token);
             await RunAsync(stores.Provider, Path.GetDirectoryName(stores.FoundationPath), stores.Foundation, stores.Runtime, directTests, inline,
                 ephemeralTests, attachedTests, heldEphemeralTests, reducedHistoryOnly, deadline.Token, timing, coverage);
         }

@@ -1,5 +1,3 @@
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
@@ -24,7 +22,7 @@ internal static class SqliteRootIngressChecks
         {
             DataSource = path, Pooling = false
         }.ToString()).Options;
-        EngineDb Open() => EngineDb.ForRoots(options, publicEventHost: new(ActorType));
+        EngineDb Open() => new EngineDb(options, publicEventHost: new(ActorType));
         var scope = EmbeddedTenant.Bind(Tenant);
 
         try
