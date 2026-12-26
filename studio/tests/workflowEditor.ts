@@ -121,3 +121,8 @@ export async function openContractMember(page: Page, kind: "input" | "output" | 
   if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.press("Enter");
   return { row: page.getByRole("row").filter({ has: toggle }), details: page.getByRole("region", { name: `${name} details`, exact: true }), toggle };
 }
+
+/** Edits that follow each other within 250 ms are one undo step. Wait before an edit that must be undone alone. */
+export async function untilNextUndoStep(page: Page) {
+  await page.waitForTimeout(300);
+}
