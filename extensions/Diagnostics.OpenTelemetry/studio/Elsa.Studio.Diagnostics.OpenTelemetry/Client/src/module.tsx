@@ -1,6 +1,6 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { studioRowInteraction, StudioField, StudioPageHeader, StudioResizeHandle, StudioTabPanel, StudioTabs, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { studioRowInteraction, StudioButton, StudioCollectionToolbar, StudioField, StudioPageHeader, StudioResizeHandle, StudioTabPanel, StudioTabs, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ElsaStudioModuleApi, StudioRouteComponentProps } from "@elsa-workflows/studio-sdk";
 import "./styles.css";
@@ -608,21 +608,21 @@ function TracesPanel({ state, selectedTrace, selectedSpan }: { state: OTelState;
 function TraceToolbar({ state }: { state: OTelState }) {
 
   return (
-    <div className="otel-toolbar">
-      <input aria-label="Filter by trace ID" placeholder="Trace ID" value={state.filters.traceId} onChange={event => state.setFilters({ ...state.filters, traceId: event.target.value })} />
-      <input aria-label="Filter by service" placeholder="Service" value={state.filters.serviceName} onChange={event => state.setFilters({ ...state.filters, serviceName: event.target.value })} />
-      <input aria-label="Filter by trace name or ID" placeholder="Trace name or ID" value={state.filters.search} onChange={event => state.setFilters({ ...state.filters, search: event.target.value })} />
-      <StudioField label="Filter by trace status"><select aria-label="Filter by trace status" value={state.filters.status} onChange={event => state.setFilters({ ...state.filters, status: event.target.value as OTelFilters["status"] })}>
+    <StudioCollectionToolbar className="otel-toolbar">
+      <StudioField label="Trace ID"><input aria-label="Filter by trace ID" value={state.filters.traceId} onChange={event => state.setFilters({ ...state.filters, traceId: event.target.value })} /></StudioField>
+      <StudioField label="Service"><input aria-label="Filter by service" value={state.filters.serviceName} onChange={event => state.setFilters({ ...state.filters, serviceName: event.target.value })} /></StudioField>
+      <StudioField label="Trace name or ID"><input aria-label="Filter by trace name or ID" value={state.filters.search} onChange={event => state.setFilters({ ...state.filters, search: event.target.value })} /></StudioField>
+      <StudioField label="Status"><select aria-label="Filter by trace status" value={state.filters.status} onChange={event => state.setFilters({ ...state.filters, status: event.target.value as OTelFilters["status"] })}>
         <option value="">All statuses</option>
         <option value="Ok">Ok</option>
         <option value="Error">Error</option>
         <option value="Unset">Unset</option>
       </select></StudioField>
-      <StudioField label="Trace result limit"><select aria-label="Trace result limit" value={state.filters.take} onChange={event => state.setFilters({ ...state.filters, take: Number(event.target.value) })}>
+      <StudioField label="Result limit"><select aria-label="Trace result limit" value={state.filters.take} onChange={event => state.setFilters({ ...state.filters, take: Number(event.target.value) })}>
         {[50, 100, 250, 500].map(take => <option value={take} key={take}>{take}</option>)}
       </select></StudioField>
-      <button type="button" onClick={state.resetFilters}>Reset</button>
-    </div>
+      <StudioButton onClick={state.resetFilters}>Reset</StudioButton>
+    </StudioCollectionToolbar>
   );
 }
 
@@ -638,9 +638,9 @@ function TraceDetailHeader({ trace, onCopy, onDownload }: { trace: OTelTraceDeta
         <p>{trace.traceId}</p>
         <StudioTimestamp value={trace.startTime} format="date-time" />
       </div>
-      <div>
-        <button type="button" onClick={() => void onCopy()}>Copy JSON</button>
-        <button type="button" onClick={onDownload}>Download</button>
+      <div className="studio-page-actions">
+        <StudioButton onClick={() => void onCopy()}>Copy JSON</StudioButton>
+        <StudioButton onClick={onDownload}>Download</StudioButton>
       </div>
     </header>
   );

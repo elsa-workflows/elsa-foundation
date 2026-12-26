@@ -27,7 +27,7 @@ export function AttentionWidget({ api, snapshot, size }: { api: ElsaStudioModule
     {snapshot.failures.length ? <StudioAlert tone="warning">Dashboard data incomplete: {snapshot.failures.map(value => value.displayName).join(", ")}</StudioAlert> : null}
     {preferenceError ? <StudioAlert tone="warning">{preferenceError}</StudioAlert> : null}
     {!visible.length ? <StudioCollectionEmptyState headingLevel={3} title={emptyTitle}
-      description={snapshot.failures.length ? "Attention data is incomplete." : filter === "all" ? "No items need attention." : undefined} /> : groupAttentionItems(visible).map(group =>
+      description={snapshot.failures.length ? "Attention data is incomplete." : filter === "all" ? "No source reports an item." : undefined} /> : groupAttentionItems(visible).map(group =>
       <section key={`${group[0].contributorId}:${group[0].id}`}>
         <h4>{group[0].title}{group.length > 1 ? ` (${group.length} related)` : ""}</h4>
         {group.map(item => <article key={`${item.contributorId}:${item.id}`} data-severity={item.severity}>

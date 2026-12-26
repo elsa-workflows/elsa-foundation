@@ -1,13 +1,13 @@
 import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { appearanceModes, setAppearanceMode, useAppearanceMode, type AppearanceMode } from "../appearance";
+import { appearanceModeLabels, appearanceModes, setAppearanceMode, useAppearanceMode, type AppearanceMode } from "../appearance";
 
-const modeLabels: Record<AppearanceMode, { label: string; description: string }> = {
-  system: { label: "System", description: "Follows your operating system." },
-  light: { label: "Light", description: "Dark text on white." },
-  dark: { label: "Dark", description: "Light text on dark gray." },
-  "high-contrast": { label: "High contrast", description: "White on black with clear borders." }
+const modeDescriptions: Record<AppearanceMode, string> = {
+  system: "Follows your operating system.",
+  light: "Dark text on white.",
+  dark: "Light text on dark gray.",
+  "high-contrast": "White on black with clear borders."
 };
 
 export function AppearancePage() {
@@ -24,8 +24,8 @@ export function AppearancePage() {
             <label key={option} className="settings-mode">
               <input type="radio" name="studio-appearance-mode" value={option} checked={mode === option} onChange={() => setAppearanceMode(option)} />
               <span>
-                <strong>{modeLabels[option].label}</strong>
-                <small>{modeLabels[option].description}</small>
+                <strong>{appearanceModeLabels[option]}</strong>
+                <small>{modeDescriptions[option]}</small>
               </span>
             </label>
           ))}

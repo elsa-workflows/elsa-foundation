@@ -48,11 +48,22 @@ Two mutations, `FenceWithoutPosition` and `DeleteWithoutCount`, are caught only 
 A change that claims to keep behavior gives the same output for these, apart from times:
 
 ```bash
-$SIM --seeds 200000
-$SIM --native --seeds 20000 --actions 1000
+$SIM --seeds 200000 --digests before.txt
+$SIM --native --seeds 20000 --actions 1000 --digests before-native.txt
 $SIM --mutations --seeds 20000
 $SIM --native-mutations --seeds 20000
 ```
+
+The first two print a digest, and that is what must stay the same. The counts beside it cannot tell two engines apart:
+a seed that breaks no invariant always counts the same actions. A seed's digest covers every act and its outcome,
+every store call a worker sent and its answer, every turn and the messages it took, every reply sent to a caller, and
+at the end what each caller got and the store's rows.
+
+`--digests` writes one line per seed, so `diff before.txt after.txt` names the seeds that differ. For one of them,
+`--seed N --trace file` writes the lines behind its digest, and a `diff` of two traces shows the first call that
+differs. `--digest-check` shows that the digest sees a change which no invariant catches.
+
+The digest does not cover what the simulation does not run: real threads, real databases and the shipped job path.
 
 Run the store conformance on the affected databases as well.
 

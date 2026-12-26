@@ -160,7 +160,6 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
       aria-label="Filter events"
       className="wf-history-popover"
       minWidth={300}
-      maxHeight={460}
       onDismiss={() => setFiltersOpen(false)}
       onKeyDown={event => {
         if (event.key === "Escape") {
@@ -186,7 +185,7 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
             onChange={event => change({ includeDescendants: event.target.checked })} />Include descendants</label> : null}
         </div>
         <form className="wf-history-popover-search" onSubmit={event => { event.preventDefault(); change({ search: search.trim() }); }}>
-          <div className="wf-history-search-field"><StudioField label="Search recorded events"><StudioSearchInput aria-label="Search recorded events" maxLength={256} value={search} onChange={event => { onManualNavigation?.(); setSearch(event.target.value); }} placeholder="Event, execution or activity node" /></StudioField></div>
+          <StudioSearchInput aria-label="Search recorded events" maxLength={256} value={search} onChange={event => { onManualNavigation?.(); setSearch(event.target.value); }} placeholder="Event, execution or activity node" />
           <StudioButton type="submit">Search</StudioButton>
         </form>
       </div>
@@ -201,7 +200,6 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
         aria-label="Run overview"
         className="wf-history-popover"
         minWidth={300}
-        maxHeight={420}
         onDismiss={() => setOverviewOpen(false)}
         onKeyDown={event => {
           if (event.key === "Escape") {

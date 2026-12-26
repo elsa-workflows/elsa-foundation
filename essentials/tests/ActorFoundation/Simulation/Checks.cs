@@ -500,7 +500,11 @@ public sealed partial class World
                 {
                     var call = actor.Calls[i];
                     if (call.Executed && (call.Answered || actor.Dead)) continue;
-                    if (!call.Executed) call.Execute(Wire.Describe);
+                    if (!call.Executed)
+                    {
+                        var executed = call.Execute(Wire.Describe);
+                        Log?.Invoke($"        actor {actor.Id}: {executed}");
+                    }
                     if (!actor.Dead) call.Answer(false);
                     if (_dying.Count != 0) FinishDeaths();
                     again = true;

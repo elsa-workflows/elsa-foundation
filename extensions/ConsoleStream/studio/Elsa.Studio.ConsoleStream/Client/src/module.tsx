@@ -421,41 +421,27 @@ function ConsoleStreamView({ page = false }: { page?: boolean }) {
 
   return (
     <section className={page ? "studio-page console-stream-page" : "console-stream-panel"}>
-      <StudioPageHeader className={page ? undefined : "studio-page-header--compact"} headingLevel={2} title={<>{target.label} console</>} description={<>{getConsolePanelDetail(selectedSource, sourcesState, queuedLineCount)}</>} actions={<><div className="console-stream-tools">
-          <div className="console-stream-hosts" role="group" aria-label="Console host">
-            {Object.values(consoleTargetDefinitions).map(host => (
-              <StudioToggleButton
-                pressed={host.id === hostId}
-                onClick={() => setHostId(host.id)}
-                key={host.id}>
-                {host.label}
-              </StudioToggleButton>
-            ))}
-          </div>
-          <StudioField label="Console source"><select
-            aria-label="Console source"
-            value={selectedSourceId}
-            onChange={event => setSelectedSourceId(event.target.value)}>
-            <option value="">All sources</option>
-            {sources.map(source => (
-              <option value={source.id} key={source.id}>{formatConsoleSourceLabel(source)}</option>
-            ))}
-          </select></StudioField>
-          <span className={connected ? "console-stream-status online" : "console-stream-status"} />
-          <span>{connected ? "live" : "waiting"}</span>
-          <span>stdout</span>
-          <span>stderr</span>
-          <StudioToggleButton pressed={paused} onClick={togglePaused}>
-            Pause
-          </StudioToggleButton>
-          <StudioToggleButton pressed={autoScroll} onClick={() => setAutoScroll(current => !current)}>
-            Autoscroll
-          </StudioToggleButton>
-          <OverflowMenu ariaLabel="More console actions" items={[
-            { id: "download", label: "Download", onSelect: download, disabled: visibleLines.length === 0 },
-            { id: "clear", label: "Clear", onSelect: clear }
-          ]} />
-        </div></>} />
+      <StudioPageHeader compact={!page} headingLevel={2} title={`${target.label} console`} description={getConsolePanelDetail(selectedSource, sourcesState, queuedLineCount)} actions={<>
+        <span className="console-stream-connection">
+          <span className={connected ? "console-stream-status online" : "console-stream-status"} aria-hidden="true" />
+          {connected ? "live" : "waiting"}
+        </span>
+        <div className="studio-filter-group" role="group" aria-label="Console host">
+          {Object.values(consoleTargetDefinitions).map(host => (
+            <StudioToggleButton pressed={host.id === hostId} onClick={() => setHostId(host.id)} key={host.id}>{host.label}</StudioToggleButton>
+          ))}
+        </div>
+        <StudioField label="Console source"><select value={selectedSourceId} onChange={event => setSelectedSourceId(event.target.value)}>
+          <option value="">All sources</option>
+          {sources.map(source => <option value={source.id} key={source.id}>{formatConsoleSourceLabel(source)}</option>)}
+        </select></StudioField>
+        <StudioToggleButton pressed={paused} onClick={togglePaused}>Pause</StudioToggleButton>
+        <StudioToggleButton pressed={autoScroll} onClick={() => setAutoScroll(current => !current)}>Autoscroll</StudioToggleButton>
+        <OverflowMenu ariaLabel="More console actions" items={[
+          { id: "download", label: "Download", onSelect: download, disabled: visibleLines.length === 0 },
+          { id: "clear", label: "Clear", onSelect: clear }
+        ]} />
+      </>} />
       <div className="console-stream-lines" ref={viewportRef}>
         {renderedLines.length === 0 ? (
           <div className="console-stream-line stdout">

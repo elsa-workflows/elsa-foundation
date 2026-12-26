@@ -85,7 +85,7 @@ export function WorkspaceMenu({ anchorRef, open, label, items, onClose }: { anch
   }
 
   return (
-    <AnchoredPopover id={menuId} anchorRef={anchorRef} open={open} className="studio-overflow-menu-popover studio-workspace-menu" minWidth={220} maxHeight={360} onDismiss={onClose} onPositioned={() => focusIndexedItem(menuId, activeIndex)}>
+    <AnchoredPopover id={menuId} anchorRef={anchorRef} open={open} className="studio-overflow-menu-popover studio-workspace-menu" minWidth={220} onDismiss={onClose} onPositioned={() => focusIndexedItem(menuId, activeIndex)}>
       <div
         className="studio-overflow-menu-list"
         role="menu"

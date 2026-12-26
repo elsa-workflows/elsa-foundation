@@ -73,7 +73,6 @@ using Elsa.Workflows.Design.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation.Json;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Runtime.Api.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Attention;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Http;
 using Microsoft.Extensions.Configuration.Memory;
@@ -366,7 +365,6 @@ builder.AddFoundationShellHosting(shells =>
 
             typeof(OpenIddictIdentityFeature).Assembly,
             typeof(AttentionApiFeature).Assembly,
-            typeof(WorkflowsRuntimeRetainedAttentionFeature).Assembly,
             typeof(Elsa.Studio.Dashboard.Api.DashboardResourcesApiFeature).Assembly,
             typeof(Elsa.Studio.Dashboard.Management.DashboardManagementFeature).Assembly,
             typeof(Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature).Assembly,

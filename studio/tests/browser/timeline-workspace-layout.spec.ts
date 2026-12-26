@@ -13,9 +13,8 @@ for (const width of [320, 900, 1440]) {
     const search = filterDialog.getByRole("searchbox", { name: "Search recorded events", exact: true });
     const submit = filterDialog.getByRole("button", { name: "Search", exact: true });
     const surfaces: Array<[string, Locator]> = [
-      ["Search field", search.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' studio-form-control ')][1]")],
       ["Search surface", search.locator("..")],
-      ["History scope", filterDialog.getByRole("combobox", { name: "History scope", exact: true })],
+      ["History scope", filterDialog.locator(".studio-form-control", { has: page.getByRole("combobox", { name: "History scope", exact: true }) })],
       ["Search button", submit]
     ];
     for (const [name, control] of surfaces) {

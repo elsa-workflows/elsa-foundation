@@ -121,6 +121,7 @@
     "--broadcast-cardinality-check",
     "--cascade-pages-check",
     "--delayed-delete-check",
+    "--digest-check",
     "--event-byte-budget-check",
     "--foundation-migration-dispatch-check",
     "--foundation-tenant-check",

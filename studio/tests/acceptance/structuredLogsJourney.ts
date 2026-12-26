@@ -47,5 +47,26 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   await expect(dockTable.getByRole("row", { name: /Select Information structured log/ }).first()).toBeVisible();
   await expect(dockTable.getByRole("columnheader")).toHaveCount(6);
   await expect(dockTable.getByRole("row", { name: /Select Information structured log/ }).first().getByRole("cell")).toHaveCount(6);
+  const header = dock.locator(".studio-page-header");
+  const heights = await header.locator(".studio-page-actions").evaluate(actions => [...actions.children].slice(1).map(control => {
+    // The 1px border of a field runs through the middle of its label.
+    const label = control.querySelector("legend")?.getBoundingClientRect();
+    const { top, bottom } = control.getBoundingClientRect();
+    const start = label ? label.top + label.height / 2 - .5 : top;
+    return Math.round(bottom - start);
+  }));
+  expect(new Set(heights), "one height for buttons and fields").toEqual(new Set([32]));
+  expect(await header.evaluate(element => parseFloat(getComputedStyle(element).paddingInlineStart))).toBeGreaterThanOrEqual(12);
+  await dock.getByRole("button", { name: "More structured log actions", exact: true }).click();
+  const menu = page.locator(".studio-overflow-menu-popover");
+  await expect(menu.getByRole("menuitem", { name: "Clear", exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await menu.evaluate(element => element.scrollHeight - element.clientHeight), "the menu fits without scrolling").toBe(0);
+  await page.keyboard.press("Escape");
   await capture(page, info, "logs-dock");
+
+  const appearance = await page.locator("html").getAttribute("data-theme-appearance");
+  await page.locator(".user-menu-button").click();
+  await page.getByRole("menuitemradio", { name: appearance === "dark" ? "Light" : "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", appearance === "dark" ? "light" : "dark");
+  await capture(page, info, "logs-dock-switched");
 }

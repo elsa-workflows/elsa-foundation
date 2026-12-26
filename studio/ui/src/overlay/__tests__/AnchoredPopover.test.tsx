@@ -31,19 +31,21 @@ describe("calculateAnchoredPopoverPosition", () => {
     });
   });
 
-  it("stays below and bounds its height to the available viewport", () => {
-    expect(calculateAnchoredPopoverPosition(
-      rect({ top: 12, right: 132, bottom: 44, left: 12, width: 120, height: 32 }),
-      { width: 120, height: 400 },
-      { width: 320, height: 240 },
-      { gap: 6, viewportPadding: 8, maxHeight: 210, minWidth: 176 }
-    )).toEqual({
-      placement: "bottom",
-      top: 50,
-      left: 12,
-      width: 176,
-      maxHeight: 182
-    });
+  const middle = rect({ top: 100, right: 132, bottom: 132, left: 12, width: 120, height: 32 });
+
+  it("moves over its anchor when it fits the window but not above or below", () => {
+    expect(calculateAnchoredPopoverPosition(middle, { width: 120, height: 200 }, { width: 320, height: 240 }))
+      .toMatchObject({ placement: "bottom", top: 32, maxHeight: 224 });
+  });
+
+  it("scrolls only when it is taller than the window", () => {
+    expect(calculateAnchoredPopoverPosition(middle, { width: 120, height: 400 }, { width: 320, height: 240 }))
+      .toMatchObject({ top: 8, maxHeight: 224 });
+  });
+
+  it("scrolls beside an anchor that must stay visible", () => {
+    expect(calculateAnchoredPopoverPosition(middle, { width: 120, height: 200 }, { width: 320, height: 240 }, { keepAnchorVisible: true }))
+      .toMatchObject({ placement: "bottom", top: 138, maxHeight: 94 });
   });
 });
 
@@ -136,6 +138,29 @@ describe("AnchoredPopover", () => {
       flushSync(() => root.unmount());
       host.remove();
     };
+  });
+
+  it("measures all its content, not the box that the previous position limited", () => {
+    const content = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(500);
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.tagName === "BUTTON" ? rect({ top: 600, bottom: 632, right: 100, width: 100, height: 32 }) : rect({ width: 100, height: 120 });
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    cleanup = () => {
+      flushSync(() => root.unmount());
+      host.remove();
+      bounds.mockRestore();
+      content.mockRestore();
+    };
+    function Harness({ open }: { open: boolean }) {
+      const anchorRef = useRef<HTMLButtonElement>(null);
+      return <><button ref={anchorRef}>Anchor</button><AnchoredPopover anchorRef={anchorRef} open={open}>Content</AnchoredPopover></>;
+    }
+    flushSync(() => root.render(<Harness open={false} />));
+    flushSync(() => root.render(<Harness open />));
+    expect(document.querySelector<HTMLElement>(".studio-anchored-popover")!.style.top).toBe("94px");
   });
 
   it("closes on Escape wherever the focus is, and returns the focus to the anchor", () => {

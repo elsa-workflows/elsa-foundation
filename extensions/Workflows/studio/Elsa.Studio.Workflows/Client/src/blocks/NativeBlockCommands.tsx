@@ -169,7 +169,7 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
   const commandGroup = <div className="wf-block-commands" role="group" aria-label="Named block commands">
     <OverflowMenu ariaLabel="Blocks" menuLabel="Block commands" triggerTitle="Named block commands"
       triggerIcon={<Boxes size={15} aria-hidden="true" />} triggerText="Blocks" triggerClassName="wf-block-menu-trigger"
-      minWidth={240} maxHeight={480}
+      minWidth={240}
       items={[
         ...(bpmnScope ? [{ id: "bpmn", label: "Create BPMN subprocess", onSelect: () => begin("bpmn") }]
           : [{ id: "sequence", label: "Create Sequence block", onSelect: () => begin("sequence") },

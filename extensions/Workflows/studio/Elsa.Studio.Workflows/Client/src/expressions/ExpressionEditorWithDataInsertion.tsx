@@ -198,7 +198,7 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
       Insert data
     </button> : null}
     {scopeOpen && hasScope ? <AnchoredPopover anchorRef={chooserAnchor} open className="wf-data-chooser"
-      minWidth={220} onDismiss={reason => close(reason === "escape" ? "opener" : "none")} onPositioned={() => chooserPanel.current?.querySelector("button")?.focus()}>
+      minWidth={220} keepAnchorVisible onDismiss={reason => close(reason === "escape" ? "opener" : "none")} onPositioned={() => chooserPanel.current?.querySelector("button")?.focus()}>
       <div ref={chooserPanel} role="dialog" aria-labelledby={chooserId} className="wf-data-chooser-panel"
         onKeyDown={event => {
           if (event.key === "Escape") {

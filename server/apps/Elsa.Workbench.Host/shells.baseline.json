@@ -9,6 +9,7 @@
           "Serialization": {},
           "Tasks": {},
           "Mediator": {},
+          "AttentionApi": {},
           "ModularityApi": {},
           "Events": {},
           "Expressions": {},
@@ -74,8 +75,7 @@
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "KernelActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
-          "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
-          "WorkflowsRuntimeRetainedAttention": {}
+          "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },
         "Configuration": {
           "WebRouting": {
