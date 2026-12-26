@@ -122,7 +122,7 @@ public static partial class PostgresPreviewHosting
     /// Starts one runtime node for a public actor type. Each node opens its own store and uses the installed
     /// partition count. Configure the same actor type and definitions on every node sharing the store.
     /// The caller stops the returned node before shutting down the host. The caller's endProcess policy
-    /// must terminate the process if the watchdog cannot clear a stuck owner call.
+    /// must terminate the process: the watchdog calls it when a store call blocks the thread of the owner for good.
     /// </summary>
     /// <param name="requests">
     /// The held callers this node answers, required on a store with held replies (<c>ReplyProtocol</c>) and refused on any

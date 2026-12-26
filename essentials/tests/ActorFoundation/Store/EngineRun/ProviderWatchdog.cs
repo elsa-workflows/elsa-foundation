@@ -11,7 +11,7 @@ static class ProviderWatchdog
     private const string Actor = "0/watchdog";
     private const string OldOwner = "watchdog-old";
     private const string ChildConnection = "KERNEL_WATCHDOG_TEST_CONNECTION";
-    private const int Escalated = 71;
+    private const int LeftBehind = 71;
     private static readonly TimeSpan LeaseTime = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ProcessExitBudget = TimeSpan.FromSeconds(3);
 
@@ -81,7 +81,7 @@ static class ProviderWatchdog
                 result = await AwaitInterruptedAsync(blocked, LeaseTime / 3, token);
                 monotonic += (long)(LeaseTime.TotalMilliseconds / 3);
                 Require(watchdog.Check() == 0 && watchdog.Closed == 1 && ended.Count == 0,
-                    "The commit ended before watchdog process escalation.");
+                    "The commit ended before the watchdog left it behind.");
             }
         }
 
@@ -151,7 +151,7 @@ static class ProviderWatchdog
             Require(!token.IsCancellationRequested && pause.ObservedCancellation,
                 "the waiting PostgreSQL command reported cancellation on the watchdog token");
             monotonic += (long)(LeaseTime.TotalMilliseconds / 3);
-            Require(watchdog.Check() == 0 && escalated.Count == 0, "the provider returned before process escalation");
+            Require(watchdog.Check() == 0 && escalated.Count == 0, "the provider returned before the watchdog left its call behind");
             Require(await FenceCanBeLockedAsync(target, token), "the worker's fence lock cleared after cancellation");
             await RequirePostgresBlockerAsync(blocker, blockerPid, token);
         }
@@ -339,8 +339,7 @@ static class ProviderWatchdog
     private static async Task<string> IsolatedWorkerAsync(Target target, string connection, string[] options, Lease lease,
         Func<Func<bool>, Task> waitForLock, CancellationToken token)
     {
-        // Some drivers may leave a cancelled command blocked. Only the disposable child
-        // takes the runtime's process-escalation callback in this fixture.
+        // Some drivers may leave a cancelled command blocked. The disposable child takes it along when it exits.
         using var child = StartWorker(target, connection, options, lease);
         try
         {
@@ -349,8 +348,8 @@ static class ProviderWatchdog
             await child.StandardInput.WriteLineAsync("cancel".AsMemory(), token);
             child.StandardInput.Close();
             await child.WaitForExitAsync(token);
-            Require(child.ExitCode is 0 or Escalated, "The child stopped while the competing transaction held the lock.");
-            return child.ExitCode == Escalated ? "process escalation" : "call ended without escalation";
+            Require(child.ExitCode is 0 or LeftBehind, "The child stopped while the competing transaction held the lock.");
+            return child.ExitCode == LeftBehind ? "left the call behind" : "ended the call";
         }
         finally
         {
@@ -395,9 +394,9 @@ static class ProviderWatchdog
         var watchdog = new Watchdog(LeaseTime, message =>
         {
             Console.WriteLine(message);
-            Environment.Exit(Escalated);
+            Environment.Exit(1);
         }, () => monotonic);
-        var provider = new Tally(target.Store(target.Workers()));
+        var provider = target.Store(target.Workers());
         var commit = watchdog.Watch(provider).CommitAsync(Flush(lease), token).AsTask();
         if (await Console.In.ReadLineAsync(token) is not "cancel") return 2;
         Require(!commit.IsCompleted && watchdog.Check() == 0, "The child commit waits before the watchdog deadline.");
@@ -412,10 +411,8 @@ static class ProviderWatchdog
         {
             monotonic += (long)(LeaseTime.TotalMilliseconds / 3);
             watchdog.Check();
-            // The provider records its return before the watchdog removes the call and publishes its task.
-            Require(provider.HasCompletedCall("commit"), "A still-blocked provider commit must trigger process escalation.");
-            await AwaitInterruptedAsync(commit, Timeout.InfiniteTimeSpan, token);
-            return 0;
+            await AwaitInterruptedAsync(commit, LeaseTime, token);
+            return watchdog.LeftBehind == 1 ? LeftBehind : 0;
         }
     }
 

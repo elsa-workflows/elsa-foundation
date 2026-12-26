@@ -134,6 +134,9 @@
   <Folder Name="/tools/ef/">
     <Project Path="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj" />
   </Folder>
+  <Folder Name="/tools/endurance/">
+    <Project Path="tools/endurance/Elsa.Endurance.csproj" />
+  </Folder>
   <Folder Name="/tools/hosting/">
     <Project Path="tools/hosting/Orleans.Membership.Probe/Orleans.Membership.Probe.csproj" />
   </Folder>
