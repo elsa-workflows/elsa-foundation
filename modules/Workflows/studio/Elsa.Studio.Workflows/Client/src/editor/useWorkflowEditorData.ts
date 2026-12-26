@@ -50,6 +50,8 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     value: WorkflowPublicationStatus;
   }>({ context, definitionId, value: { status: "loading" } });
   const publicationRequestGeneration = useRef(0);
+  // Kept as the server compared it: the live version can change without the draft, and the draft without the server.
+  const [draftEqualToLive, setDraftEqualToLive] = useState<WorkflowDraft | null>(null);
   const publicationAuthority = useRef({ context, definitionId });
   publicationAuthority.current = { context, definitionId };
 
@@ -141,6 +143,17 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     }
   }, [context, definitionId]);
 
+  const rememberDraftEqualToLive = useCallback(({ definition, draft }: WorkflowDefinitionDetails) =>
+    setDraftEqualToLive(definition.hasUnpublishedChanges === false ? draft ?? null : null), []);
+
+  /** For a change of what is live that leaves the draft as it is. */
+  const reloadPublication = useCallback(async () => {
+    await Promise.all([
+      reloadPublicationStatus(),
+      getDefinition(context, definitionId).then(rememberDraftEqualToLive, () => setDraftEqualToLive(null))
+    ]);
+  }, [context, definitionId, reloadPublicationStatus, rememberDraftEqualToLive]);
+
   const reload = useCallback(async (options?: { shouldLoadDraft(): boolean }) => {
     setError("");
     if (!documentAdapter) void reloadPublicationStatus();
@@ -158,6 +171,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     ]);
     const nextDraft = nextDetails.draft ?? null;
     setDetails(nextDetails);
+    rememberDraftEqualToLive(nextDetails);
     // Publication can finish while the author continues editing. Check after the requests settle,
     // immediately before replacing the live draft and its undo/persistence baselines.
     if (!options || options.shouldLoadDraft()) {
@@ -166,7 +180,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
       loadDraft(nextDraft);
     }
     applyCatalog(nextCatalog.activities ?? [], nextRecommendedDefinitions);
-  }, [context, definitionId, documentAdapter, resetHistory, loadDraft, markSaved, reloadExpressionDescriptors, setError, applyCatalog, reloadPublicationStatus]);
+  }, [context, definitionId, documentAdapter, resetHistory, loadDraft, markSaved, reloadExpressionDescriptors, setError, applyCatalog, reloadPublicationStatus, rememberDraftEqualToLive]);
 
   // Reloads only the activity catalog, e.g. after a reusable activity was published from this editor. The live
   // draft, its undo history and its save baseline are left as they are.
@@ -188,12 +202,12 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
   useEffect(() => {
     if (loadedReload.current === reload) {
       // An operator may have changed an activation while this editor was in the background.
-      if (!documentAdapter) void reloadPublicationStatus();
+      if (!documentAdapter) void reloadPublication();
       return;
     }
     loadedReload.current = reload;
     void reload().catch(e => setError(describeWorkflowError(e, "Could not load the workflow editor.")));
-  }, [documentAdapter, reload, reloadPublicationStatus, setError]);
+  }, [documentAdapter, reload, reloadPublication, setError]);
 
   const expressionStateMatchesAuthority = expressionDescriptorState.context === context
     && expressionDescriptorState.definitionId === definitionId;
@@ -205,7 +219,8 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     setDetails,
     refreshCatalog,
     publicationStatus: publicationStateMatchesAuthority ? publicationState.value : { status: "loading" as const },
-    reloadPublicationStatus,
+    draftEqualToLive,
+    reloadPublication,
     catalog,
     paletteCatalog,
     recommendedDefinitions,

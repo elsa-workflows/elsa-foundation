@@ -16,7 +16,7 @@ import type { BlockPromotionHost } from "../blocks/BlockPromotionDialog";
 import { workflowPromotionState } from "../blocks/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../blocks/nativeBlockValidationApi";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
-import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+import { canonicalJsonValue, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { copyText, DisclosureFold, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioEditorPage, StudioEditorWorkspace, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioEditorPageHandle, type StudioEditorSaveState, type StudioEditorTabbedPanel, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
@@ -318,7 +318,8 @@ export function WorkflowEditor({
     setDetails,
     refreshCatalog,
     publicationStatus,
-    reloadPublicationStatus,
+    draftEqualToLive,
+    reloadPublication,
     catalog,
     paletteCatalog: availablePaletteCatalog,
     recommendedDefinitions,
@@ -434,9 +435,10 @@ export function WorkflowEditor({
   const draftValidations = useDraftValidations({ context, draft, persistedDraft, enabled: !documentAdapter });
   const [publicationPlacement, setPublicationPlacement] = useState<{ draftId: string; signature: string; errors: ValidationError[] } | null>(null);
   const authoredSignature = draft ? getDraftSignature(draft) : null;
-  // The server compared the draft it sent with the live version. Every edit after that makes a difference, until it is undone.
-  const signatureOfLiveDraft = useMemo(() => details?.definition.hasUnpublishedChanges === false && details.draft ? getDraftSignature(details.draft) : null, [details]);
-  const draftIsLive = publicationStatus.status === "active" && signatureOfLiveDraft !== null && signatureOfLiveDraft === authoredSignature;
+  // Like the server: names, descriptions and places of activities are no difference from what is live.
+  const contentEqualToLive = useMemo(() => draftEqualToLive && canonicalJsonValue(draftEqualToLive.state), [draftEqualToLive]);
+  const editableContent = useMemo(() => editableDraft && canonicalJsonValue(editableDraft.state), [editableDraft]);
+  const draftIsLive = publicationStatus.status === "active" && contentEqualToLive !== null && contentEqualToLive === editableContent;
   const publicationPlacementErrors = publicationPlacement && publicationPlacement.draftId === draft?.id && publicationPlacement.signature === authoredSignature
     ? publicationPlacement.errors : null;
   useEffect(() => {
@@ -460,7 +462,7 @@ export function WorkflowEditor({
     context, definitionId, enabled: !documentAdapter, busy, status: publicationStatus, setError,
     onChanged: () => {
       executableArtifactExport.reload();
-      return reloadPublicationStatus();
+      return reloadPublication();
     }
   });
   const publishedRun = useExecutableWorkflowRun({
