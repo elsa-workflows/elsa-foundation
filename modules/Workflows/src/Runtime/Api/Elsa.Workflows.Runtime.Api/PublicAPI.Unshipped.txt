@@ -528,17 +528,13 @@ Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.WorkflowExecutionId.ge
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.WorkflowExecutionId.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.<Clone>$() -> Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView!
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.Deconstruct(out string! State, out string? Limitation, out string! LastSequence, out string! PurgedThroughSequence) -> void
+Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.Deconstruct(out string! LastSequence, out string! PurgedThroughSequence) -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.Equals(Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView? other) -> bool
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.LastSequence.get -> string!
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.LastSequence.init -> void
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.Limitation.get -> string?
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.Limitation.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.PurgedThroughSequence.get -> string!
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.PurgedThroughSequence.init -> void
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.RuntimeHistoryOccurrenceCoverageView(string! State, string? Limitation, string! LastSequence, string! PurgedThroughSequence) -> void
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.State.get -> string!
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.State.init -> void
+Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView.RuntimeHistoryOccurrenceCoverageView(string! LastSequence, string! PurgedThroughSequence) -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrencePageView
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrencePageView.<Clone>$() -> Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrencePageView!
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrencePageView.Coverage.get -> Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView!

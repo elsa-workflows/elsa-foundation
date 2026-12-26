@@ -354,7 +354,7 @@ def check_workflows(ci: str) -> list[str]:
         for job in BUILD_NEEDS:
             if not needs or job not in [n.strip() for n in needs.group(1).split(",")]:
                 problems.append(f"{CI}: `Build & test` must need `{job}`")
-        # The Studio frontend checks are the one Studio proof in the gate, checked before the docs-only fast path
+        # The Studio checks are the one Studio proof in the gate, checked before the docs-only fast path
         # (a documentation-only change can still touch Studio); generated maps runs on every pull request, so it is too.
         for key, source in {"PLAN": "needs.plan.result", "STUDIO_SELECTED": "needs.plan.outputs.studio",
                             "STUDIO_FRONTEND": "needs.studio-lint-and-test.result",

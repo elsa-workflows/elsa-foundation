@@ -3,7 +3,7 @@ name: CI
 # The required gate and the test tiers. The heavy suites are in nightly.yml and the engine's checks in engine.yml.
 #
 #   pull request, merge queue   `Build & test`, the one required check: the PR-tier test shards, Architecture guards,
-#                               Generated maps, the Studio frontend checks when Studio changed, the engine gate on a
+#                               Generated maps, the Studio checks when Studio changed, the engine gate on a
 #                               pull request that changes the engine, and the Essentials image outside pull requests.
 #   push to main                The same gate, but only for a commit the merge queue did not test. Publishes the maps.
 #   nightly                     Both test tiers and Core-only. `alert` files an issue per failing one.
@@ -399,7 +399,7 @@ jobs:
           docker compose up --wait --wait-timeout 180 server || { docker compose logs; exit 1; }
 
   # The required context, and the one gate. It reports one result for the plan, every PR-tier shard, the architecture
-  # guards, the generated maps (on a pull request), the Studio frontend checks and engine gate when selected, and the
+  # guards, the generated maps (on a pull request), the Studio checks and engine gate when selected, and the
   # server image outside pull requests.
   # The heavy suites run nightly, not here. !cancelled() rather than always(): a superseded run must not turn into a red
   # aggregate.
@@ -411,10 +411,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Before the docs-only fast path: a Studio change that is also documentation-only still needs its frontend checks.
-      # The Studio browser, .NET and composed UX proofs run nightly, so the frontend checks are the only
+      # Before the docs-only fast path: a Studio change that is also documentation-only still needs its Studio checks.
+      # The Studio browser, .NET test and composed UX proofs run nightly, so these checks are the only
       # Studio proof here. A missing scope fails rather than passes.
-      - name: Verify the Studio frontend checks before the docs-only fast path
+      - name: Verify the Studio checks before the docs-only fast path
         env:
           PLAN: ${{ needs.plan.result }}
           STUDIO_SELECTED: ${{ needs.plan.outputs.studio }}
@@ -424,7 +424,7 @@ jobs:
             echo "::error::Plan did not succeed ($PLAN)."; exit 1
           fi
           if [[ "$STUDIO_SELECTED" == true && "$STUDIO_FRONTEND" != success ]]; then
-            echo "::error::Studio frontend lint, typecheck & unit tests did not succeed ($STUDIO_FRONTEND)."; exit 1
+            echo "::error::Studio build, lint, typecheck & unit tests did not succeed ($STUDIO_FRONTEND)."; exit 1
           fi
       # Generated maps runs on every pull request, documentation-only ones included, so it is checked before the fast
       # path. Only on a pull request or a merge-queue entry: on a push or the nightly run, stale filters stay out of
@@ -1020,7 +1020,7 @@ jobs:
   studio-lint-and-test:
     needs: plan
     if: needs.plan.outputs.studio == 'true'
-    name: Studio frontend lint, typecheck & unit tests
+    name: Studio build, lint, typecheck & unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1031,6 +1031,17 @@ jobs:
 
       - name: Setup Studio dependencies
         uses: ./.github/actions/setup-studio
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+
+      # Elsa.Server.slnx does not hold the Studio packages, so no PR shard compiles them or checks their public API.
+      - name: Build the Studio .NET solution
+        run: |
+          dotnet restore Elsa.Studio.slnx --locked-mode
+          dotnet build Elsa.Studio.slnx -c Release --no-restore
+        working-directory: studio
 
       - name: Lint
         run: pnpm lint
