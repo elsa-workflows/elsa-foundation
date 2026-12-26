@@ -14,6 +14,7 @@ import {
   useStudioTimeZone,
   useStudioUnsavedChanges,
   useStudioWorkspaceTitle,
+  useStudioWorkspaceRetainedEffect,
   useStudioWorkspaceWhenActive,
   type StudioActivityDefinitionImplementationEditorContribution,
   type StudioActivityDefinitionImplementationState,
@@ -237,6 +238,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   onOpenStudioPath(path: string): void;
 }) {
   useStudioTimeZone();
+  const queryClient = useQueryClient();
   const initialDraftIsActive = isActiveDraft(initialDraft.status);
   const [draft, setDraft] = useState(initialDraft);
   const [publishedVersion, setPublishedVersion] = useState(initialVersion && !initialDraftIsActive ? initialVersion.version : null);
@@ -378,14 +380,10 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     go();
   };
 
-  useEffect(() => {
-    // Effects also stop while the workspace tab is hidden, and with them the timer of an edit that was not saved yet.
-    if (editableSignature(currentRef.current) !== savedSignatureRef.current) void enqueueSave(currentRef.current);
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-      diagnosticFocusRequestRef.current += 1;
-    };
+  useEffect(() => () => { diagnosticFocusRequestRef.current += 1; }, []);
+  // An edit is also saved after its workspace tab went to the background.
+  useStudioWorkspaceRetainedEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
   }, []);
 
   const startDraft = async () => {
@@ -584,10 +582,16 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       if (isActiveDraft((await getActivityDefinitionDraft(context, content.draftId)).status)) {
         copy = await createActivityDefinitionConflictCopy(context, content.draftId, { expectedSourceRevision, ...edits });
       } else {
-        // The server copies active drafts only. A draft that was published lives on in the latest version.
-        const { definition } = await getActivityDefinition(context, content.definitionId);
-        const created = await createActivityDefinitionDraft(context, content.definitionId, { sourceVersionId: definition.headVersionId ?? null, ...definition.headVersionId ? {} : edits });
-        copy = definition.headVersionId ? await replaceActivityDefinitionDraft(context, created.draftId, { expectedRevision: created.revision, ...edits }) : created;
+        // The server copies active drafts only. A published draft lives on in the latest version, and a draft that starts
+        // from a version takes no other content until it exists.
+        const sourceVersionId = (await getActivityDefinition(context, content.definitionId)).definition.headVersionId;
+        if (sourceVersionId) {
+          const created = await createActivityDefinitionDraft(context, content.definitionId, { sourceVersionId });
+          copy = await replaceActivityDefinitionDraft(context, created.draftId, { expectedRevision: created.revision, ...edits });
+        } else {
+          copy = await createActivityDefinitionDraft(context, content.definitionId, { sourceVersionId: null, ...edits });
+        }
+        void queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionResources });
       }
       recoveryStore?.clear(currentRef.current);
       setRecovery(null);

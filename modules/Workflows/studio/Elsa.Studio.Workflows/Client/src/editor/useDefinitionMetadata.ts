@@ -1,6 +1,6 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { useStudioWorkspaceRetainedEffect, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionDetails } from "../workflow-model/workflowTypes";
 import { updateDefinitionMetadata } from "../workflow-model/workflowDesignApi";
 
@@ -66,11 +66,10 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   }, [scheduleSave, setDetails]);
 
   // Leaving the editor saves what is pending or asks (useWorkflowUnsavedChanges), and after that nothing may be written.
-  // A workspace tab in the background also ends its effects, so the save goes on when the tab returns.
-  useEffect(() => {
-    if (hasPendingDefinitionMeta()) scheduleSave();
-    return () => { if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current); };
-  }, [hasPendingDefinitionMeta, scheduleSave]);
+  // A workspace tab that only goes to the background still saves.
+  useStudioWorkspaceRetainedEffect(() => () => {
+    if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current);
+  }, []);
 
   return { updateDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed };
 }

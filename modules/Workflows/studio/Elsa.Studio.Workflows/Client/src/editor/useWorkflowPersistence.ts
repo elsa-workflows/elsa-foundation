@@ -1,6 +1,6 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useStudioWorkspaceRetainedEffect, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 import { updateDraft } from "../workflow-model/workflowDesignApi";
 import { autosaveDelayMs } from "./constants";
@@ -159,7 +159,8 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   const savesByItselfRef = useRef(savesByItself);
   savesByItselfRef.current = savesByItself;
   const autosaveTimeoutRef = useRef<number | undefined>(undefined);
-  useEffect(() => {
+  // An edit is also saved after its workspace tab went to the background.
+  useStudioWorkspaceRetainedEffect(() => {
     if (!savesByItself || !draft) return;
 
     if (isSaved(draft)) return;

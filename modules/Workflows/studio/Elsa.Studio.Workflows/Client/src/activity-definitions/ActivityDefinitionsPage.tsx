@@ -173,6 +173,8 @@ export function ActivityDefinitionsPage({
 
   useEffect(() => {
     const sync = () => {
+      // Leaving for another page also arrives here, before this page is gone.
+      if (window.location.pathname !== pagePath()) return;
       if (navigationBlockedRef.current) {
         writeRouteState(routeRef.current, "push", routeCollectionContextRef.current);
         return;
@@ -238,6 +240,11 @@ function defaultStudioPathNavigation(path: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** The address of this page, which the Agents area shows too. */
+function pagePath() {
+  return window.location.pathname === "/agents/definitions" ? "/agents/definitions" : "/workflows/activity-definitions";
+}
+
 function writeRouteState(route: RouteState, mode: "push" | "replace", collection?: ActivityCollectionHistoryContext | null) {
   const parameters = new URLSearchParams();
   if (route.definitionId) parameters.set("definition", route.definitionId);
@@ -254,7 +261,7 @@ function writeRouteState(route: RouteState, mode: "push" | "replace", collection
   const metadata = readActivityHistoryMetadata(state) ?? {};
   if (collection === null) delete metadata.collection;
   else if (collection) metadata.collection = collection;
-  window.history[mode === "push" ? "pushState" : "replaceState"]({ ...state, [activityHistoryStateKey]: metadata }, "", qualifyStudioBackendPath(`${window.location.pathname === "/agents/definitions" ? "/agents/definitions" : "/workflows/activity-definitions"}${query ? `?${query}` : ""}`));
+  window.history[mode === "push" ? "pushState" : "replaceState"]({ ...state, [activityHistoryStateKey]: metadata }, "", qualifyStudioBackendPath(`${pagePath()}${query ? `?${query}` : ""}`));
 }
 
 function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, authorizationInvalidating, activityEditors, onHistoryContextChange, tools, onNavigateToTool, onOpen, onCreated }: { context: StudioEndpointContext; baseUrl: string; authorityRevision: number; authorizationInvalidating: boolean; activityEditors: StudioActivityDefinitionImplementationEditorContribution[]; onHistoryContextChange(context: ActivityCollectionHistoryContext): void; tools: readonly CollectionTool[]; onNavigateToTool(path: string): void; onOpen(definitionId: string, section?: string | null, publicationReview?: boolean): void; onCreated(definitionId: string, draftId: string): void }) {

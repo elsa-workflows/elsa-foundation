@@ -293,6 +293,22 @@ it("keeps the focus in the data when the members load again", async () => {
   answer();
   await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("customerId")));
 });
+it("keeps the focus in the data when the list loads again, and says that it waits for a save", async () => {
+  const serve = request.getMockImplementation()!;
+  onTestFinished(() => { request.mockImplementation(serve); });
+  request.mockRejectedValue(new Error("offline"));
+  await openLarge();
+  const retry = () => [...data().querySelectorAll("button")].find(button => button.textContent === "Retry");
+  await vi.waitFor(() => expect(retry()).toBeTruthy());
+  retry()!.focus(); click(retry()!);
+  expect(document.activeElement).toBe(data());
+  await vi.waitFor(() => expect(retry()).toBeTruthy());
+  request.mockImplementation(serve);
+  saving = true; render();
+  await vi.waitFor(() => expect(data().textContent).toContain("Updating for your latest changes"));
+  saving = false; baseRevision = "saved"; render();
+  await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("Get Customer")));
+});
 it("says that the workflow changed elsewhere when the editor's own save fails", async () => {
   await openLarge();
   await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());

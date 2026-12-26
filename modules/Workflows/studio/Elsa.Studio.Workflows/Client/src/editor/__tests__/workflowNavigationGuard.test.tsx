@@ -47,11 +47,12 @@ async function update(run: () => unknown) {
   flushSync(() => root.render(<Probe />));
 }
 async function mount() { await update(() => root.render(<Probe />)); }
-async function editCondition() {
-  await update(async () => document.editDraft(({ draft }) => ({ ...draft!, state: { ...draft!.state, rootActivity: {
+function changeCondition() {
+  document.editDraft(({ draft }) => ({ ...draft!, state: { ...draft!.state, rootActivity: {
     ...draft!.state.rootActivity!, structure: { kind: "Switch", schemaVersion: "1", payload: { cases: [{ caseId: "first", match: "First", condition: { referenceKey: "case:first", value: { expressionType: "JavaScript", value: "1 + 1 === 2" } }, activity: null }] } }
-  } } })));
+  } } }));
 }
+async function editCondition() { await update(changeCondition); }
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.resetAllMocks(); autosave = false;
@@ -115,12 +116,14 @@ describe("workflow navigation guards", () => {
     expect(api.save).not.toHaveBeenCalled(); expect(api.metadata).not.toHaveBeenCalled();
   });
 
-  it("saves a new name after its workspace tab was in the background", async () => {
+  it("saves a step and a new name while the workspace tab is in the background", async () => {
+    autosave = true;
     const show = (mode: "visible" | "hidden") => flushSync(() => root.render(<React.Activity mode={mode}><Probe /></React.Activity>));
     show("visible"); await vi.advanceTimersByTimeAsync(0);
     flushSync(() => metadata.updateDefinitionMeta({ name: "Renamed" }));
+    flushSync(changeCondition);
     show("hidden"); await vi.advanceTimersByTimeAsync(5000);
-    show("visible"); await vi.advanceTimersByTimeAsync(5000);
+    expect(api.save).toHaveBeenCalledOnce();
     expect(api.metadata).toHaveBeenCalledWith(context, "definition", { name: "Renamed", description: "Keep me" });
   });
 

@@ -359,7 +359,7 @@ describe("Activity Definition authoring", () => {
     expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
   });
 
-  it("saves an edit whose workspace tab was hidden before the save started", async () => {
+  it("saves an edit while its workspace tab is in the background", async () => {
     let active = true;
     const workspace: StudioWorkspaceTabHandle = { id: "activity-editor", get active() { return active; }, location: "/workflows/activity-definitions", isActive: () => active, holdWork: vi.fn(() => () => {}), setTitle: vi.fn() };
     const draft = fullDraft({ revision: 3, payload: { edit: 0 } });
@@ -370,11 +370,10 @@ describe("Activity Definition authoring", () => {
     click(buttonByText(rendered.container, "Edit implementation 0"));
     active = false;
     rendered.rerender();
-    expect(putJson).not.toHaveBeenCalled();
+    await waitFor(() => expect(putJson).toHaveBeenCalledOnce());
     active = true;
     rendered.rerender();
     await waitForSaved(rendered.container);
-    expect(putJson).toHaveBeenCalledOnce();
   });
 
   it("opens the published version in place of a draft that was published", async () => {
@@ -2384,6 +2383,10 @@ describe("Activity Definition authoring", () => {
     click(activityDefinitionBackLink(rendered.container));
     await waitFor(() => expect(getDialogs().confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Discard unsaved changes?" })));
     expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    // The host decides about other pages, and has done so when it changes the address.
+    window.history.pushState({}, "", "/settings/connections");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(window.location.pathname).toBe("/settings/connections");
     await rendered.unmount();
   });
 
