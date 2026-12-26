@@ -121,6 +121,29 @@ The partition is in the reference so that a host can tell where a run lives with
 
 Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EfStore.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
 
+### Transactions across partitions
+
+A turn of one workflow writes in its own partition. Some work needs more: it holds a name that is not a row of one partition, until its transaction ends (`EngineDialect.LockKeysAsync`). A store that spreads its partitions over several databases cannot keep such a transaction, so this is the list of what it has to solve another way. The enum `CrossPartitionWork` is that list, and every method that takes a key lock names its member with `[CrossesPartitions]`. `CrossPartitionWorkGuardTests` refuses a key lock without a name, so the list grows only by a design decision.
+
+| Work | What holds the name |
+| --- | --- |
+| `ExclusiveStart` | A start claims the key that allows one running workflow at a time. |
+| `EventPublication` | An event is published, delivered to the workflows that wait for it, or cleaned up. |
+| `EventWait` | A turn starts or stops waiting for an event, or publishes one, in its owner's commit. |
+| `EventStartRegistration` | A published workflow changes the event keys that start it. |
+| `ScheduleControl` | A schedule is created, changed or removed. |
+| `RetentionPolicy` | Two first changes of a tenant's retention policy wait for each other. |
+
+The name sits on the method that takes the lock. Where that method takes its keys from a caller, as `PublishAsync` does, the name is true only while every caller passes keys of that work.
+
+The check covers key locks only. A transaction also reaches beyond one partition in these ways, which nothing checks yet:
+
+- A send is saved in the receiver's inbox in the sender's commit.
+- One commit of a host can write several of the partitions it owns (`CommitBatch`).
+- A transaction holds a row that a whole tenant or store shares (`HoldShared`), such as the retention policy during a sweep or an event's horizon.
+- A start from outside can share the transaction of the Runtime store (`ITransactionSharingEngineStore`).
+- SQL that takes an advisory lock itself, without `LockKeysAsync`. Today only the store's install and format locks do.
+
 ### Values and embedded shape
 
 The two physical providers store the same opaque `State` content. MongoDB does **not** turn the execution model's
