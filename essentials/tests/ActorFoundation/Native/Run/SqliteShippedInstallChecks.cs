@@ -66,7 +66,7 @@ internal static class SqliteShippedInstallChecks
                 await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the plain SQLite store refuses {name} on the shipped file");
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
-            Task VerifyOperationalFormatAsync() => EfStore.RequireSqliteStampAsync(db, token);
+            Task VerifyOperationalFormatAsync() => EfStore.ReadSqliteHeadAsync(db, token);
             await VerifyOperationalFormatAsync();
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol - 1), token);
             await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.PrepareAsync(db, token, 2),

@@ -334,9 +334,10 @@ internal abstract class EngineDialect
 
         internal override async Task<long> ReadSnapshotTimeAsync(KernelDb db, bool keepPlans, CancellationToken token)
         {
+            if (db.HoldsRoots) return (await ReadSqliteHeadAsync(db, token)).Now;
             // The snapshot begins when a query reads a table.
             var now = await db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\" FROM (SELECT count(*) FROM main.sqlite_schema)").SingleAsync(token);
-            await RequireSqliteOperationalFormatAsync(db, token);
+            await RequireStoreVersionsAsync(db, token);
             return now;
         }
 
@@ -350,12 +351,10 @@ internal abstract class EngineDialect
         }
 
         // No other connection can change the format while this one writes.
-        internal override async Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token)
+        internal override Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            await RequireSqliteOperationalFormatAsync(db, token);
-            await using var engine = Open(db);
-            return new(await ReadTimeAsync(db, token), await StoreIssuer.FindAsync(engine, token));
+            return ReadSqliteHeadAsync(db, token);
         }
 
         internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;

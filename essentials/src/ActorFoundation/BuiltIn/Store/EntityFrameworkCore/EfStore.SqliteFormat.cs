@@ -7,7 +7,7 @@ public sealed partial class EfStore
 {
     internal static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
         !db.Database.IsSqlite() ? Task.CompletedTask
-        : db.HoldsRoots ? RequireSqliteStampAsync(db, token) : RequireStoreVersionsAsync(db, token);
+        : db.HoldsRoots ? ReadSqliteHeadAsync(db, token) : RequireStoreVersionsAsync(db, token);
 
     private sealed record SqliteDefinition(string Type, string Name, string Table, string Sql);
 
@@ -27,16 +27,19 @@ public sealed partial class EfStore
     }
 
     private sealed record SqliteOperationalStamp(bool SafeConnection, int? StoreSchema,
-        int? MessageProtocol, int? JournalCodec);
+        int? MessageProtocol, int? JournalCodec, long Now, byte[]? Key, int? PartitionCount);
 
     private static readonly string SqliteOperationalStampSql = FormattableString.Invariant($"""
         SELECT ({SqliteConnectionPolicy}) AS "SafeConnection",
-            version."StoreSchema", version."MessageProtocol", version."JournalCodec"
+            version."StoreSchema", version."MessageProtocol", version."JournalCodec",
+            {SqliteCommitDialect.MillisecondClock} AS "Now", issuer."Key", issuer."PartitionCount"
         FROM (SELECT 1)
         LEFT JOIN main."{StoreVersionEntity.Table}" AS version ON version."Id" = {StoreVersionEntity.MarkerId}
+        LEFT JOIN main."elsa_engine_reference_issuer" AS issuer ON issuer."Singleton" = 1
         """);
 
-    internal static async Task RequireSqliteStampAsync(KernelDb db, CancellationToken token)
+    /// <summary>Refuses a store of another format or an unsafe connection. The time is that of the snapshot, when this is its first query.</summary>
+    internal static async Task<StoreHead> ReadSqliteHeadAsync(KernelDb db, CancellationToken token)
     {
         if (!db.Database.IsSqlite())
             throw new NotSupportedException("The store is not a SQLite database.");
@@ -60,6 +63,7 @@ public sealed partial class EfStore
 
             if (!stamp.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
             RequireSnapshotFormat(db, stamp.StoreSchema, stamp.MessageProtocol, stamp.JournalCodec);
+            return new(stamp.Now, stamp.Key is null ? null : new(stamp.Key, stamp.PartitionCount!.Value));
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }
