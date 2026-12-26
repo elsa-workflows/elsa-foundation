@@ -121,10 +121,11 @@ internal sealed class EnginePlaybackPageReader(EngineRunReader runs, EngineRuns 
 
     private static RuntimeHistoryOccurrenceView Occurrence(string run, ActorPlaybackEntry row)
     {
-        var item = EngineHistoryJournal.Project(run, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt)
-            ?? throw new JsonException("The indexed playback observation could not be decoded.");
-        return new(Decimal(row.Position), run, item.ActivityExecutionId, item.HistoryEventId, Decimal(row.Sequence), item.Name,
-            item.OccurredAt, item.RecordedAt, item.ExecutableNodeId, item.ParentActivityExecutionId, row.PreviousActivity, row.NextActivity);
+        var item = EngineHistoryJournal.Project(run, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt);
+        if (item is not { ActivityExecutionId: { } activity, ExecutableNodeId: { } node })
+            throw new JsonException("The indexed playback observation could not be decoded.");
+        return new(Decimal(row.Position), run, activity, item.HistoryEventId, Decimal(row.Sequence), item.Name,
+            item.OccurredAt, item.RecordedAt, node, item.ParentActivityExecutionId, row.PreviousActivity, row.NextActivity);
     }
 
     /// <summary>Refuses a page whose rows are not one consecutive, correctly linked part of the frozen window.</summary>

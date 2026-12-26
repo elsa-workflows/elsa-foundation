@@ -842,7 +842,9 @@ public sealed class EngineRunListTests
     {
         const string completedStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f2","Node":"leaf","Parent":"f1"}""";
         const string completed = """{"NativeStructure":1,"Kind":3,"At":1100,"Frame":"f2","Node":"leaf","Parent":"f1"}""";
-        string[] entries = [HistoryStart, completedStart, completed];
+        const string lostStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f3","Node":"lost","Parent":"f1"}""";
+        const string lost = """{"NativeStructure":1,"Kind":5,"At":1100,"Frame":"f3","Node":"lost","Parent":"f1"}""";
+        string[] entries = [HistoryStart, completedStart, completed, lostStart, lost];
         var journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = [.. entries.Select(entry => new JournalEntry(1, entry))] };
         var view = Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000);
         var reads = new SequencedReads(view)
@@ -857,9 +859,9 @@ public sealed class EngineRunListTests
             view = view with { Header = view.Header with { Status = ActorStatus.Cancelled, EndedAt = 1_300 } };
             reads.Cancellation = new JournalCancellation(2, 1_300);
             journal["run-1"] = [.. journal["run-1"], new(2, ending)];
-            var end = new SequencedJournalEntry(4, 2, 0, ending, 1_310);
+            var end = new SequencedJournalEntry(6, 2, 0, ending, 1_310);
             reads.Sequence.Add(end);
-            return page with { Items = [.. page.Items, end], UpperSequence = 4, ScannedThroughSequence = 4 };
+            return page with { Items = [.. page.Items, end], UpperSequence = 6, ScannedThroughSequence = 6 };
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
@@ -867,8 +869,8 @@ public sealed class EngineRunListTests
 
         var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
         var cancelled = page.Items[^1];
-        Assert.Equal(["ActivityStarted", "ActivityStarted", "ActivityCompleted", "RunCancelled"], page.Items.Select(item => item.Name));
-        Assert.Equal((4L, null, null), (cancelled.Sequence, cancelled.ActivityExecutionId, cancelled.ExecutableNodeId));
+        Assert.Equal(["ActivityStarted", "ActivityStarted", "ActivityCompleted", "ActivityStarted", "ActivityCancelled", "RunCancelled"], page.Items.Select(item => item.Name));
+        Assert.Equal((6L, null, null), (cancelled.Sequence, cancelled.ActivityExecutionId, cancelled.ExecutableNodeId));
         Assert.Equal(1_300L, cancelled.OccurredAt.ToUnixTimeMilliseconds());
         Assert.Contains("RunCancelled", page.Coverage.SupportedKinds);
         Assert.Equivalent(cancelled, (await history.ReadEventAsync("run-1", cancelled.HistoryEventId))!.Event, strict: true);
@@ -878,6 +880,26 @@ public sealed class EngineRunListTests
         Assert.Equal(["ActivityStarted", "RunCancelled"], stopped.Items.Select(item => item.Name));
         var finished = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f2")))!;
         Assert.Equal(["ActivityStarted", "ActivityCompleted"], finished.Items.Select(item => item.Name));
+        var cancelledEarlier = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f3")))!;
+        Assert.Equal(["ActivityStarted", "ActivityCancelled"], cancelledEarlier.Items.Select(item => item.Name));
+    }
+
+    [Fact]
+    public async Task A_reader_that_follows_a_run_gets_its_cancellation()
+    {
+        var view = Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000);
+        var reads = new SequencedReads(view) { PointResult = _ => view, Sequence = [new(1, 1, 0, HistoryStart, 1_200)] };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var before = (await history.ReadAsync(new("run-1")))!;
+        Assert.Equal("ActivityStarted", Assert.Single(before.Items).Name);
+
+        view = view with { Header = view.Header with { Status = ActorStatus.Cancelled, EndedAt = 1_300 } };
+        reads.Sequence.Add(new(2, 2, 0, "\"end\"", 1_310));
+
+        var after = (await history.ReadAsync(new("run-1", Cursor: before.CatchUpToken)))!;
+        Assert.Equal(("RunCancelled", 2L), (Assert.Single(after.Items).Name, after.Items[0].Sequence));
     }
 
     [Fact]

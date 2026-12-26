@@ -51,7 +51,7 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
 
         // The run was read again after its journal, so a page with the entry that ended the run is read with the way it ended.
         var page = Project(query, tenant, header.Workflow, position, snapshot, CancelledAt(verified));
-        if (request.ActivityExecutionId is { } activity && page.Items.Any(IsOfRun) && !await WasCancelledAsync(verified, activity, cancellationToken))
+        if (request.ActivityExecutionId is { } activity && page.Items.Any(IsOfRun) && !await WasStoppedAsync(verified, activity, cancellationToken))
             page = page with { Items = [.. page.Items.Where(item => !IsOfRun(item))] };
         return (page, null);
 
@@ -97,11 +97,12 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
     private static long? CancelledAt(EngineRunReader.Run run) =>
         run.View.Header is { Status: ActorStatus.Cancelled, EndedAt: { } endedAt } ? endedAt : null;
 
-    private async ValueTask<bool> WasCancelledAsync(EngineRunReader.Run run, string activity, CancellationToken cancellationToken)
+    /// <summary>Whether the cancellation of the run stopped the activity, which then has no end of its own.</summary>
+    private async ValueTask<bool> WasStoppedAsync(EngineRunReader.Run run, string activity, CancellationToken cancellationToken)
     {
         var snapshot = await ProviderAsync(run.State.WorkflowExecutionId, "read-activity",
             async () => await timeline.OpenAsync(run, null, activity, cancellationToken), cancellationToken);
-        return snapshot?.Activities.Find(activity)?.Status == ActivityExecutionStatus.Cancelled;
+        return snapshot?.Stopped.Contains(activity) == true;
     }
 
     private static RuntimeHistoryEventView? Project(string run, SequencedJournalEntry entry, long? cancelledAt) =>

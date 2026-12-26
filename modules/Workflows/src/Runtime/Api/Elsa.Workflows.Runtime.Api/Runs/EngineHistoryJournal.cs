@@ -82,7 +82,7 @@ internal static class EngineHistoryJournal
             DateTimeOffset.FromUnixTimeMilliseconds(recordedAt), null, null, null, commit, ordinal, metadata);
     }
 
-    /// <summary>Whether the event is in the query. Only the caller can tell whether an event of the run concerns the queried activity.</summary>
+    /// <summary>Whether the event is in the query. An event of the run is in any activity scope here: whether it concerns the activity needs the rest of the journal.</summary>
     internal static bool Matches(RuntimeHistoryQuery query, RuntimeHistoryEventView item) =>
         (query.ActivityExecutionId is null || item.ActivityExecutionId is null || query.ActivityExecutionId == item.ActivityExecutionId ||
             query.IncludeDescendants && query.ActivityExecutionId == item.ParentActivityExecutionId) &&
