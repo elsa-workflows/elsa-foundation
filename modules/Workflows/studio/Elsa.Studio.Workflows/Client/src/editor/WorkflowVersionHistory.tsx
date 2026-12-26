@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusChip, StudioButton, StudioVersionHistory, TechnicalDetails } from "@elsa-workflows/studio-ui";
@@ -8,6 +8,7 @@ import type { WorkflowAssistantController } from "../assistant/workflowAssistant
 import { countSteps, type ActivityCatalogLookup } from "../workflow-model/workflowAdapter";
 import { formatDate } from "../shared/workflowFormatting";
 import { dispatchAiAction } from "../shared/editorListHelpers";
+import type { WorkflowVersionActions } from "./useVersionActions";
 import { useWorkflowInspectionContext } from "../runs/useWorkflowInspectionContext";
 
 /** The Workflows module's assistant state for the version history: where a selected version's context goes, and its prompt. */
@@ -20,9 +21,9 @@ export interface WorkflowVersionHistoryAssistant {
 /**
  * The workflow's saved versions, newest first (spec 1193 story 8). Selecting one discloses that exact version to the assistant as
  * `workflows.version` (its identity only; the server reads the content through the owning design service) and offers to
- * explain it. Versions are immutable: nothing here changes one, and the assistant refuses to.
+ * explain it. Versions are immutable: restoring one makes a new version of its content, and the assistant changes none.
  */
-export function WorkflowVersionHistory({ definitionId, versions, latestVersionId, publishedVersionIds = [], workingDraft = false, workingDraftSourceVersion, catalog, loadVersion, assistant }: {
+export function WorkflowVersionHistory({ definitionId, versions, latestVersionId, publishedVersionIds = [], workingDraft = false, workingDraftSourceVersion, catalog, loadVersion, actions, assistant }: {
   definitionId: string;
   versions: WorkflowVersionSummary[];
   latestVersionId?: string | null;
@@ -32,6 +33,8 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   /** Finds the activities inside containers whose layout only the catalog knows. */
   catalog?: ActivityCatalogLookup;
   loadVersion(versionId: string): Promise<WorkflowDefinitionVersionDetails>;
+  /** Absent where versions can't be changed. */
+  actions?: WorkflowVersionActions;
   assistant?: WorkflowVersionHistoryAssistant;
 }) {
   useStudioTimeZone();
@@ -40,6 +43,9 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const requestGeneration = useRef(0);
+  const detailRef = useRef<HTMLDivElement>(null);
+  // Below the list on a phone, the details would open out of view.
+  useEffect(() => { if (snapshot) detailRef.current?.scrollIntoView?.({ block: "nearest" }); }, [snapshot]);
   const selected = versions.find(version => version.id === selectedId) ?? null;
   useEffect(() => () => { requestGeneration.current++; }, []);
   useWorkflowInspectionContext({
@@ -52,6 +58,11 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
     dispatchAiAction(assistant.ai, assistant.explainAction, {
       definitionId, versionId: selected.id, version: selected.version, attached: Boolean(assistant.controller?.inspection)
     });
+  };
+  const change = async (action: WorkflowVersionActions["restore"], version: WorkflowVersionSummary) => {
+    const history = detailRef.current?.closest(".studio-version-history");
+    // The focused button goes away with the version.
+    if (await action(version) === "gone") history?.querySelector<HTMLElement>(".studio-version-history-entry")?.focus();
   };
   const selectVersion = (id: string) => {
     const version = versions.find(item => item.id === id);
@@ -76,14 +87,20 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
     {publishedVersionIds.includes(versionId) ? <StatusChip tone="success">Published</StatusChip> : null}
     {versionId === latestId ? <StatusChip tone="neutral">Latest</StatusChip> : null}
   </span>;
-  const detail = snapshot && selected ? <div className="wf-version-detail">
+  const published = selected !== null && publishedVersionIds.includes(selected.id);
+  const detail = snapshot && selected ? <div className="wf-version-detail" ref={detailRef}>
     <header>
       <h4>Version {snapshot.version}</h4>
       {statusOf(selected.id)}
-      {assistant?.explainAction ? <div className="wf-version-actions">
-        <StudioButton size="sm" onClick={explain}><Sparkles size={14} aria-hidden="true" /> Explain</StudioButton>
-      </div> : null}
+      <div className="wf-version-actions">
+        {assistant?.explainAction ? <StudioButton size="sm" onClick={explain}><Sparkles size={14} aria-hidden="true" /> Explain</StudioButton> : null}
+        {actions && selected.id !== latestId ? <>
+          <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) void change(actions.restore, selected); }}><RotateCcw size={14} aria-hidden="true" /> Restore this version</StudioButton>
+          {published ? null : <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) void change(actions.remove, selected); }}><Trash2 size={14} aria-hidden="true" /> Delete version</StudioButton>}
+        </> : null}
+      </div>
     </header>
+    {actions && (published || selected.id === latestId) ? <p className="wf-version-note">{published ? "A published" : "The latest"} version can't be deleted.</p> : null}
     <dl>
       <div><dt>Saved</dt><dd>{formatDate(selected.createdAt)}</dd></div>
       <div><dt>Name</dt><dd>{snapshot.definition.name}</dd></div>

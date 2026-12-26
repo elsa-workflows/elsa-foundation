@@ -2219,11 +2219,28 @@
   min-height: 0;
   overflow: auto;
   padding: 20px;
+  container-type: size;
+}
+
+/* Beside a long list, the details stay in view and scroll on their own. */
+@media (width > 720px) {
+  .wf-versions-view .studio-version-history-preview {
+    position: sticky;
+    inset-block-start: 0;
+    max-block-size: 100cqb;
+    overflow: auto;
+    padding-inline: var(--studio-space-1);
+  }
+}
+
+.wf-version-draft-note,
+.wf-version-note {
+  margin: 0;
+  color: var(--studio-text-muted);
 }
 
 .wf-version-draft-note {
-  margin: 0 0 var(--studio-space-4);
-  color: var(--studio-text-muted);
+  margin-block-end: var(--studio-space-4);
 }
 
 .wf-version-detail {

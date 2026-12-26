@@ -116,6 +116,7 @@ import {
 import { createValidationActivityLabels, humanizeValidationErrors } from "../validation/validationActivityLabels";
 import { parseValidationErrorPath } from "../validation/validationDiagnostics";
 import { usePublicationActions } from "./usePublicationActions";
+import { useVersionActions } from "./useVersionActions";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { describeExecutableRunError } from "../run-workflow/executableRunHelpers";
 import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDefinitionRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
@@ -312,7 +313,7 @@ export function WorkflowEditor({
 
   // Draft persistence (serialised save queue + debounced autosave) and the definition data load both live
   // in dedicated hooks; `markSaved`/`reload` let the loader seed the save baseline and reload after promote.
-  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
+  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, isSaved, hasUnsavedEdits, saveState, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved, markUnsaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
   const {
     details,
     setDetails,
@@ -464,6 +465,9 @@ export function WorkflowEditor({
       executableArtifactExport.reload();
       return reloadPublication();
     }
+  });
+  const versionActions = useVersionActions({
+    context, enabled: !documentAdapter, busy, draftId: draft?.id, flushPendingSave, isSaved, hasUnsavedEdits, markUnsaved, reload, setAutosavePaused, setOperation, setError
   });
   const publishedRun = useExecutableWorkflowRun({
     context,
@@ -1939,6 +1943,7 @@ export function WorkflowEditor({
                 workingDraftSourceVersion={details.definition.draftSourceVersion}
                 catalog={catalog}
                 loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
+                actions={editorDoc.pinned ? undefined : versionActions.actions}
                 assistant={documentAdapter ? undefined : versionAssistant}
               />
             </div>
@@ -1996,6 +2001,7 @@ export function WorkflowEditor({
         </React.Suspense>
       ) : null}
 
+      {versionActions.dialog}
       {publicationReview ? (
         <PublicationReviewDialog
           review={publicationReview}

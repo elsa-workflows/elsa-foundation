@@ -64,10 +64,12 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   // Keep the latest draft addressable so flushPendingSave can persist unsaved edits without a stale closure.
   const latestDraftRef = useRef<WorkflowDraft | null>(draft);
   latestDraftRef.current = draft;
+  /** Whether this is the content that was saved last. */
+  const isSaved = useCallback((draft: WorkflowDraft) => getDraftSignature(draft) === lastSavedDraftSignatureRef.current, []);
+  const hasUnsavedEdits = useCallback(() => latestDraftRef.current !== null && !isSaved(latestDraftRef.current), [isSaved]);
   useEffect(() => {
     const preventNavigation = (event: Event) => {
-      const current = latestDraftRef.current;
-      if (queuedSavesRef.current > 0 || current && getDraftSignature(current) !== lastSavedDraftSignatureRef.current) event.preventDefault();
+      if (queuedSavesRef.current > 0 || hasUnsavedEdits()) event.preventDefault();
     };
     window.addEventListener(studioNavigationRequestedEvent, preventNavigation);
     window.addEventListener("beforeunload", preventNavigation);
@@ -75,7 +77,7 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
       window.removeEventListener(studioNavigationRequestedEvent, preventNavigation);
       window.removeEventListener("beforeunload", preventNavigation);
     };
-  }, []);
+  }, [hasUnsavedEdits]);
 
   const markSaved = useCallback((savedDraft: WorkflowDraft | null) => {
     reviewHoldGenerationRef.current++;
@@ -84,6 +86,12 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     setPersistedDraft(savedDraft);
     setSaveFailure(null);
     setSavedAt(undefined);
+  }, []);
+
+  /** The server holds another draft than the editor shows, so what it shows has to be saved again. */
+  const markUnsaved = useCallback(() => {
+    lastSavedDraftSignatureRef.current = "";
+    setPersistedDraft(null);
   }, []);
 
   /**
@@ -154,11 +162,11 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   // Guarantees "Review & publish" acts on a consistent, saved snapshot instead of silently no-opping.
   const flushPendingSave = useCallback(async () => {
     const current = latestDraftRef.current;
-    if (current && getDraftSignature(current) !== lastSavedDraftSignatureRef.current) {
+    if (current && hasUnsavedEdits()) {
       await saveDraft(current);
     }
     await saveQueueRef.current.catch(() => undefined);
-  }, [saveDraft]);
+  }, [hasUnsavedEdits, saveDraft]);
 
   useEffect(() => {
     if (!autosaveEnabled || autosavePaused || reviewHeld || lineageHeld || !draft) return;
@@ -182,8 +190,8 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
 
   const saveState: WorkflowSaveState = saving || autosaveScheduled ? { state: "saving" }
     : saveFailure ? { state: "failed", error: saveFailure }
-    : draft && persistedDraft && getDraftSignature(draft) !== getDraftSignature(persistedDraft) ? { state: "unsaved" }
+    : draft && (!persistedDraft || getDraftSignature(draft) !== getDraftSignature(persistedDraft)) ? { state: "unsaved" }
     : { state: "saved", at: savedAt };
 
-  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
+  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, isSaved, hasUnsavedEdits, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved, markUnsaved };
 }
