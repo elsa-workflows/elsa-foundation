@@ -700,7 +700,9 @@ jobs:
       # Its tests run it from the build output. Only the installed package shows that it carries its settings files.
       - name: Convert an Elsa 3 workflow with the conversion tool from source
         run: |
-          dotnet pack hosts/src/Elsa3.Migration.Cli -c Release -p:RestoreLockedMode=true -o "$RUNNER_TEMP/conversion-package"
+          # With the versions of the image: it refuses a workflow that was converted for newer activities.
+          dotnet pack hosts/src/Elsa3.Migration.Cli -c Release -p:RestoreLockedMode=true -o "$RUNNER_TEMP/conversion-package" \
+            -p:CustomBeforeDirectoryBuildProps="$(ls "$RUNNER_TEMP"/profile/*/versions/package-versions.props)"
           mkdir "$RUNNER_TEMP/elsa3-export"
           cp modules/Elsa3/tests/Migration/Fixtures/export/{workflows/sales/quote-builder,activities/calculate-discount}.json \
             "$RUNNER_TEMP/elsa3-export"
