@@ -83,7 +83,7 @@
     <ProjectReference Include="../../../engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../../engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <ProjectReference Include="../../../engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../../../engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
     <ProjectReference Include="../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />

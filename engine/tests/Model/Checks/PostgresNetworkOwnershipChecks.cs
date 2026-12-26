@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
@@ -60,18 +60,18 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             "Declared topology and bounds require the current product defaults.");
         await using (var empty = Open())
             Require(await ServerDatabase.IsEmptyAsync(empty, stop), "Choose a fresh empty database dedicated to this run.");
-        await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(_options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), stop, Defaults.ServerPartitions);
+        await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(_options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), stop, Defaults.ServerPartitions);
         await using (var install = Open()) await install.Database.ExecuteSqlRawAsync(SetupSql, stop);
         var store = new EfStore(Open);
         await using var anchor = await OpenAnchorAsync(Survivor);
         Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Current.MessageProtocol,
-            model = NativeExecutionModel.ModelKey, postgres = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
+            model = NativeExecutionModel.ModelKey, server = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
             observationMs = ObservationAllowanceMs });
         var identity = await ReadIdentityAsync(anchor, Survivor);
         await WriteSignalAsync("configuration", $"{run:N}/{scenario}/{local}");
-        var requests = PostgresPreviewHosting.CreateRequests(Open, Survivor, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
-        var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
+        var requests = ServerHosting.CreateRequests(Open, Survivor, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var foundation = await ServerHosting.OpenFoundationAsync(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             requests: requests, cancellationToken: stop);
         await using var owner = await StartOwnerAsync(Open, Survivor, requests, UnexpectedWatchdog, stop);
         var alone = await WaitForOwnersAsync(rows => rows.All(row => row.Owner == Survivor));
@@ -156,7 +156,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         Require(!(await store.CommitAsync(new(current.Id, original.Epoch, current.Position, TimeSpan.FromSeconds(10), false, [], [], []), stop)).Landed,
             "The old owner epoch accepted a commit with the current position.");
         // The replay names the gate that is still closed: applied, it would be the second approval.
-        await PostgresMultiRootClient.Send(foundation, scope, reference, "approval-1",
+        await ServerMultiRootClient.Send(foundation, scope, reference, "approval-1",
             Gate.Open(DirectApprovalWorkflow.Second, "replacement"), Contract.AdmissionOutcome.Duplicate, stop);
         if (scenario == "crash") await SendAsync(Second, "Grace", Contract.AdmissionOutcome.Accepted);
         var finished = await WaitImageAsync(store, reference, 3);
@@ -195,7 +195,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         Log("passed", new { run, scenario, topology = local ? "local-two-process-smoke" : "distinct-machines", target,
             revived = restarted, positions, staleFenceRefused = true, snapshotReplayed = true });
 
-        Task SendAsync(string id, string input, Contract.AdmissionOutcome expected) => PostgresMultiRootClient.Send(foundation,
+        Task SendAsync(string id, string input, Contract.AdmissionOutcome expected) => ServerMultiRootClient.Send(foundation,
             scope, reference, id, Gate.Open(id == Second ? DirectApprovalWorkflow.Second : DirectApprovalWorkflow.First, input), expected, stop);
     }
 
@@ -211,7 +211,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var wedge = !revived && scenario == "wedge" ? new CommitWedge(this) : null;
         var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<EngineDb>(_options).AddInterceptors(wedge).Options;
         EngineDb OpenOwner() => new EngineDb(ownerOptions);
-        var requests = PostgresPreviewHosting.CreateRequests(OpenOwner, Victim, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var requests = ServerHosting.CreateRequests(OpenOwner, Victim, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests, UnexpectedWatchdog, stop);
         await WriteSignalAsync(revived ? "victim-revived" : "victim-started", Encode(identity));
         if (revived)
@@ -235,7 +235,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         }
     }
 
-    private async Task<Target> SelectTargetAsync(PostgresPreviewFoundation foundation, Contract.BoundScope scope, Partition[] split)
+    private async Task<Target> SelectTargetAsync(ServerFoundation foundation, Contract.BoundScope scope, Partition[] split)
     {
         var workflow = new WorkflowRuntime(foundation, foundation);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -264,8 +264,8 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         return image!;
     }
 
-    private static Task<RuntimeNode> StartOwnerAsync(Func<EngineDb> open, string node, PostgresDirectRequests requests,
-        Action<string> endProcess, CancellationToken token) => PostgresPreviewHosting.StartAsync(open, node,
+    private static Task<RuntimeNode> StartOwnerAsync(Func<EngineDb> open, string node, ServerDirectRequests requests,
+        Action<string> endProcess, CancellationToken token) => ServerHosting.StartAsync(open, node,
         new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), new NativeOptions())]),
         endProcess, cancellationToken: token, requests: requests);
 
@@ -372,7 +372,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var (machine, boot) = HostIdentity();
         var binaries = new[]
         {
-            typeof(PostgresNetworkOwnershipChecks), typeof(PostgresPreviewHosting), typeof(EfStore),
+            typeof(PostgresNetworkOwnershipChecks), typeof(ServerHosting), typeof(EfStore),
             typeof(RuntimeNode), typeof(Worker), typeof(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor), typeof(NativeExecutionModel)
         }.Select(type => type.Assembly).Distinct();
         return new(role, Environment.ProcessId, reader.GetInt32(0), reader.GetString(1), Hash(machine), Hash(boot),

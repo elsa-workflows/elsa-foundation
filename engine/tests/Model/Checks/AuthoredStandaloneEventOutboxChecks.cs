@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -21,37 +21,37 @@ internal static class AuthoredStandaloneEventOutboxChecks
     private static readonly Contract.BoundScope Foreign = ContractScopes.Bind("foreign");
     private static readonly Contract.BoundScope Isolated = EmbeddedTenant.Isolate(Scope, "test-run");
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool relayEnabled)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool relayEnabled)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
         var actor = new Publisher();
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
         var publisher = relayEnabled ? Scope : null;
-        if (postgres)
+        if (server)
         {
             var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb OpenFor(Contract.BoundScope? scope) =>
-                PostgresPreviewHosting.CreateShippedContext(options, actor.Type, scope);
+                ServerHosting.CreateContext(options, actor.Type, scope);
             EngineDb Open() => OpenFor(publisher);
             Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
                 Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated database is empty");
             await Install(publisher);
 
-            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);
-            var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
-            var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
+            var requests = ServerHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);
+            var foundation = await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
+            var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
-                StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
+                StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
                     fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             };
-            IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => PostgresPreviewHosting.BindAuthoredStandaloneEvents(Open, scope);
+            IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => ServerHosting.BindAuthoredStandaloneEvents(Open, scope);
             await using (hosted)
                 await CheckAsync(hosted, foundation, foundation, Bind, token, relayEnabled);
             var wrong = relayEnabled ? null : Scope;
-            await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
+            await RequireRefusalAsync(() => ServerHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
                 cancellationToken: token), "the ingress refuses another relay mode");
             await using var installed = Open();
             await CheckOptionalAuthorityAsync(installed, publisher, Install, Bind, token);

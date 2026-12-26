@@ -30,21 +30,21 @@ public sealed class EngineShellChildExecutableTests
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
     [Fact]
-    public Task Sqlite_shell_pins_the_canonical_material_of_a_child() => RunAsync(postgres: false);
+    public Task Sqlite_shell_pins_the_canonical_material_of_a_child() => RunAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_shell_pins_the_canonical_material_of_a_child()
     {
         ServerTestDatabase.RequireServer();
-        return RunAsync(postgres: true);
+        return RunAsync(server: true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
-        await using var stores = await EngineTestStores.CreateAsync(postgres, token);
+        await using var stores = await EngineTestStores.CreateAsync(server, token);
         await RunAsync(stores.Provider, stores.Foundation, stores.Runtime, stores.FoundationPath, token);
     }
 

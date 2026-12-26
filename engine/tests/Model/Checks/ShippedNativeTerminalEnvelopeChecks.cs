@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
@@ -19,16 +19,16 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     private const string TerminalOperation = "terminate";
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
 
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch)
+    internal static async Task<int> RunAsync(bool server, bool inBatch)
     {
         using var timeout = new CancellationTokenSource(Lease);
         var token = timeout.Token;
         var scope = EmbeddedTenant.Bind(Definition);
-        var directory = postgres ? null : Directory.CreateTempSubdirectory(Definition);
+        var directory = server ? null : Directory.CreateTempSubdirectory(Definition);
         try
         {
-            var (open, ingress, reads) = postgres
-                ? await OpenPostgresAsync(scope, token)
+            var (open, ingress, reads) = server
+                ? await OpenServerAsync(scope, token)
                 : await OpenSqliteAsync(Path.Combine(directory!.FullName, "engine.db"), scope, token);
             await using var database = open();
             var marker = await database.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
@@ -38,8 +38,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
                 TestWf.Node<Gate>("idle"))));
             var native = new NativeExecutionModel(registry, new NativeOptions { SelfSends = false });
-            var previous = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion);
-            var next = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion + 1);
+            var previous = new ServerRootTerminateChecks.ObservedNative(native, native.StateVersion);
+            var next = new ServerRootTerminateChecks.ObservedNative(native, native.StateVersion + 1);
             var committed = new Dictionary<string, InstanceRow>(StringComparer.Ordinal);
             var exact = await StartAsync("exact");
             var overflow = await StartAsync("overflow");
@@ -128,8 +128,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 var roots = store.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
                     rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-                var observed = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)observed;
+                var observed = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+                var proxy = (ServerRootParkOpeningChecks.ObservedCommit)observed;
                 proxy.Store = store;
                 proxy.Write = async (batch, commitToken) =>
                 {
@@ -159,7 +159,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 throw new InvalidOperationException($"The fixture owner lost its partition before revision {revision} of {reference.Id}.");
             }
 
-            Task<int> ReadPhysicalContentAsync(string actor) => postgres
+            Task<int> ReadPhysicalContentAsync(string actor) => server
                 ? database.Database.SqlQuery<int>($"""
                     SELECT octet_length("State") + octet_length("Header") + coalesce(octet_length("StateWire"), 0) AS "Value"
                     FROM "elsa_engine_actor" WHERE "Id" = {actor}
@@ -172,16 +172,16 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenPostgresAsync(Contract.BoundScope scope, CancellationToken token)
+    private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenServerAsync(Contract.BoundScope scope, CancellationToken token)
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
-        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
+        EngineDb Open() => ServerHosting.CreateContext(options, PublicActor.ActorType);
         await using var database = Open();
         Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty database");
         var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, token);
-        var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
+        var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
         return (Open, foundation, foundation);
     }

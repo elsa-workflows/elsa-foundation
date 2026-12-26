@@ -18,7 +18,7 @@
     <ProjectReference Include="../Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
     <ProjectReference Include="../TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
     <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
-    <ProjectReference Include="../../../src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <ProjectReference Include="../../../src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../../../src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../../Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
     <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />

@@ -2,7 +2,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static partial class PlaybackChecks
 {
     /// <summary>Checks what the playback index keeps, refuses and drops for journal observations an actor recorded.</summary>
-    internal static async Task<int> RunAsync(bool postgres)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = deadline.Token;
@@ -30,13 +30,13 @@ internal static partial class PlaybackChecks
 
         async Task CheckAsync()
         {
-        var sqlite = postgres ? null : Path.Combine(folder.FullName, "engine.db");
-        var options = postgres
+        var sqlite = server ? null : Path.Combine(folder.FullName, "engine.db");
+        var options = server
             ? new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options
             : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
-        EngineDb OpenWith(DbContextOptions<EngineDb> with) => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type)
+        EngineDb OpenWith(DbContextOptions<EngineDb> with) => server
+            ? ServerHosting.CreateContext(with, actor.Type)
             : new EngineDb(with);
         EngineDb Open() => OpenWith(options);
         var reads = new EfStore(Open);
@@ -44,13 +44,13 @@ internal static partial class PlaybackChecks
         var sqliteHost = sqlite is null ? null : new SqliteEmbeddedFoundation(sqlite, node, actor.Type);
         if (sqliteHost is not null) await sqliteHost.InstallAsync(token);
         else await ProductStore.PrepareAsync(Open, token);
-        var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
+        var requests = server ? ServerHosting.CreateRequests(Open, node, actor.Type) : null;
         IHostedService owner = sqliteHost is null
-            ? new PostgresPreviewHostedService(Open, node, actor, Escalate, requests: requests)
+            ? new ServerHostedService(Open, node, actor, Escalate, requests: requests)
             : sqliteHost.CreateHostedService(actor, Escalate);
         await using var lifetime = (IAsyncDisposable)owner;
         var ingress = sqliteHost is null
-            ? (IIngress)await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
+            ? (IIngress)await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
             : await sqliteHost.OpenIngressAsync(token);
         await owner.StartAsync(token);
         var scope = EmbeddedTenant.Bind("default");
@@ -140,7 +140,7 @@ internal static partial class PlaybackChecks
                 WHERE "Tenant" = {scope.Tenant} AND "Reference" = {exact.Id} AND "Creation" = 1
                 """).SingleAsync(token);
             Require(await ScopesAsync() > 0, "the run has committed descendant membership before Delete");
-            var admitted = postgres
+            var admitted = server
                 ? await new RootAdmission(Open, TimeSpan.FromHours(1)).AdmitRootOperatorAsync(scope.Tenant, exact.Id, "playback-delete",
                     ContractKinds.Delete, null, null, token, ended.Selection) is not null
                 : (await new RootAdmission(Open, TimeSpan.FromHours(1)).OperateAsync(scope.Tenant, exact, "playback-delete",

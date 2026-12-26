@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
@@ -31,29 +31,29 @@ internal static class PreparedWaitChecks
     private static readonly string Digest = new('c', 64);
     private static readonly PreparedWaitDelivery[] Deliveries = [new(Literal, "literal reply"), new(Resolved, "resolved reply", RouteSuffix), new(Alternate, null, RouteSuffix)];
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var actor = new WaitActor();
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
         var token = deadline.Token;
-        if (postgres)
+        if (server)
         {
             var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
-            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
+            EngineDb Open() => ServerHosting.CreateContext(options, ActorType);
             await using (var db = Open()) Require(await ServerDatabase.IsEmptyAsync(db, token), "dedicated is empty");
             await ProductStore.PrepareAsync(Open, token);
-            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
-            var peer = PostgresPreviewHosting.CreateRequests(Open, Node + "-peer", ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
-            var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
-            await using (var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
+            var requests = ServerHosting.CreateRequests(Open, Node, ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
+            var peer = ServerHosting.CreateRequests(Open, Node + "-peer", ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
+            var foundation = await ServerHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
+            await using (var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
-                StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
+                StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
                     fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             })
-                await QualifyAsync(hosted, foundation, foundation, PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, Tenant),
-                    PostgresPreviewHosting.BindPreparedRootStartQualification(Open, peer, Tenant), Open, token);
+                await QualifyAsync(hosted, foundation, foundation, ServerHosting.BindPreparedRootStartQualification(Open, requests, Tenant),
+                    ServerHosting.BindPreparedRootStartQualification(Open, peer, Tenant), Open, token);
             await ProductStore.PrepareAsync(Open, token);
             await using var proof = Open();
             Require(await proof.Database.SqlQueryRaw<long>("""

@@ -62,7 +62,7 @@ public sealed class EngineInstalledEventStartsTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public Task Postgres_retains_an_accepted_Event_start_through_republish_and_restart()
+    public Task Server_database_retains_an_accepted_Event_start_through_republish_and_restart()
     {
         ServerTestDatabase.RequireServer();
         return RunAsync(true);
@@ -73,7 +73,7 @@ public sealed class EngineInstalledEventStartsTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public Task Postgres_commits_an_Ephemeral_publisher_and_its_first_Event_together()
+    public Task Server_database_commits_an_Ephemeral_publisher_and_its_first_Event_together()
     {
         ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true);
@@ -84,7 +84,7 @@ public sealed class EngineInstalledEventStartsTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public Task Postgres_preserves_protected_Event_start_authority_through_reopen()
+    public Task Server_database_preserves_protected_Event_start_authority_through_reopen()
     {
         ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, publicEventHost: true);
@@ -110,7 +110,7 @@ public sealed class EngineInstalledEventStartsTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public Task Postgres_registered_Event_retains_correlation_locality_and_passive_deadline()
+    public Task Server_database_registered_Event_retains_correlation_locality_and_passive_deadline()
     {
         ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, registeredEvents: true);
@@ -126,7 +126,7 @@ public sealed class EngineInstalledEventStartsTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public Task Postgres_recurring_events_resume_waits_and_start_later_publications_through_reopen()
+    public Task Server_database_recurring_events_resume_waits_and_start_later_publications_through_reopen()
     {
         ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, recurringEvents: true);
@@ -138,7 +138,7 @@ public sealed class EngineInstalledEventStartsTests
 
     [Trait("Database", "Server")]
     [SkippableFact]
-    public Task Postgres_public_Event_publish_resumes_waits_and_starts_pinned_subscribers()
+    public Task Server_database_public_Event_publish_resumes_waits_and_starts_pinned_subscribers()
     {
         ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, publicPublish: true);
@@ -152,14 +152,14 @@ public sealed class EngineInstalledEventStartsTests
     public Task Sqlite_cold_resume_checks_the_decision_subjects_current_permission() =>
         RunAsync(false, waitOnly: true, decisionRefusal: "decisions.forbidden");
 
-    private static async Task RunAsync(bool postgres, bool shipped = false, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
+    private static async Task RunAsync(bool server, bool shipped = false, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
         bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false,
         string? decisionRefusal = null, bool publicPublish = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
         var permission = decisionRefusal == "decisions.forbidden" ? new DecisionPermissionState() : null;
-        await using (var stores = await EngineTestStores.CreateAsync(postgres, token))
+        await using (var stores = await EngineTestStores.CreateAsync(server, token))
         {
             var foundation = stores.Foundation;
             var runtime = stores.Runtime;
@@ -1131,7 +1131,7 @@ public sealed class EngineInstalledEventStartsTests
 
                 async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(Contract.IActorReads reads)
                 {
-                    await using System.Data.Common.DbConnection db = postgres ? ServerTestDatabase.Connect(foundation) :
+                    await using System.Data.Common.DbConnection db = server ? ServerTestDatabase.Connect(foundation) :
                         new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
                     await db.OpenAsync(token);
                     await using var read = db.CreateCommand();
@@ -1331,7 +1331,7 @@ public sealed class EngineInstalledEventStartsTests
 
                 async Task<long> ReadCountAsync(string id, bool matched)
                 {
-                    await using System.Data.Common.DbConnection db = postgres ? ServerTestDatabase.Connect(foundation) :
+                    await using System.Data.Common.DbConnection db = server ? ServerTestDatabase.Connect(foundation) :
                         new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
                     await db.OpenAsync(token);
                     await using var command = db.CreateCommand();

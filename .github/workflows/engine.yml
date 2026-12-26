@@ -570,7 +570,7 @@ jobs:
       - name: Run the checks that no other job names
         env:
           ENGINE_PREVIEW_DATABASE: ${{ matrix.database }}
-          ENGINE_PREVIEW_POSTGRES: ${{ matrix.server }}${{ job.services.database.ports[matrix.port] }};Password=${{ env.DATABASE_PASSWORD }}
+          ENGINE_PREVIEW_SERVER: ${{ matrix.server }}${{ job.services.database.ports[matrix.port] }};Password=${{ env.DATABASE_PASSWORD }}
           NIGHTLY: ${{ (github.event_name == 'schedule' || inputs.suite == 'nightly') && '--nightly' || '' }}
         run: python3 tools/ci/engine_checks.py run $NIGHTLY
 

@@ -175,7 +175,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             typeof(Elsa.Workflows.Engine.Durable.WorkerOptions).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation).Assembly,
-            typeof(Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewFoundation).Assembly,
+            typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation).Assembly,
             typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
             typeof(RuntimePreparedStandaloneEntityFrameworkCoreFeature).Assembly,
             typeof(RuntimeDbContext).Assembly,

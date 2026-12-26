@@ -8,7 +8,7 @@ public sealed partial class EfStore
 {
     internal RootAdmissionPressure? AdmissionPressure { get; init; }
 
-    internal static async Task<RootAdmissionPressure> OpenStandalonePostgresPressureAsync(Func<EngineDb> create, CancellationToken token)
+    internal static async Task<RootAdmissionPressure> OpenStandaloneServerPressureAsync(Func<EngineDb> create, CancellationToken token)
     {
         var pressure = RootAdmissionPressure.CreateDefault();
         var store = new EfStore(create) { AdmissionPressure = pressure };

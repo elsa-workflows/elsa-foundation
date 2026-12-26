@@ -27,7 +27,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Schema.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.PostgreSql" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Server" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Sqlite" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />

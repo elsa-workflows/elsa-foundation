@@ -21,7 +21,7 @@ word, and {directory} for a directory that the processes share.
 Usage:
   engine_checks.py verify
   engine_checks.py run [--nightly] [--parallel N]     Needs a Release build of both projects, and a server that it may create
-                      databases on: ENGINE_PREVIEW_DATABASE (PostgreSql, SqlServer or MySql) and ENGINE_PREVIEW_POSTGRES (its
+                      databases on: ENGINE_PREVIEW_DATABASE (PostgreSql, SqlServer or MySql) and ENGINE_PREVIEW_SERVER (its
                       connection string, without a database). On SQL Server and MySQL it runs only what uses the server.
 """
 
@@ -47,7 +47,7 @@ RUNNER = PROJECT / "bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll"
 SIMULATION = Path("engine/tests/Simulation")
 SIMULATOR = SIMULATION / "bin/Release/net10.0/Elsa.Workflows.Engine.Simulation.dll"
 TIMEOUT_SECONDS = 1200
-SERVER = "ENGINE_PREVIEW_POSTGRES"
+SERVER = "ENGINE_PREVIEW_SERVER"
 
 
 def commands_of(program: str) -> set[str]:

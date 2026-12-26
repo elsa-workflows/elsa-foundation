@@ -159,7 +159,7 @@ through normal application startup. The receipt checks the default path without 
 and drives two enabled Workbench processes through restart and replay.
 
 For the shipped Core Preview, the EF Core edge from [ADR 0099](../adr/0099-clean-slate-execution-kernel.md) lives in
-`Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` and its consumer `Elsa.Workflows.Engine.Persistence.PostgreSql`.
+`Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` and its consumer `Elsa.Workflows.Engine.Persistence.Server`.
 The architecture guard checks the exact EF package set of both projects in Debug and Release. The provider carries
 the four relational engines. The PostgreSQL package uses the ordinary PostgreSQL preview configuration. The Actor
 Foundation contracts, placement, durable runtime and generic node lifetime remain provider-neutral.
@@ -524,7 +524,7 @@ protocol 30 store or restore its pre-recreation backup before opening it with th
 this exact pair and the recreation and reopen paths. The final release's published floor remains a release qualification
 item.
 
-The existing `pg-runtime-cluster 1024 wake` fixture also passed on the candidate product tree using its ordinary relational
+The existing `server-runtime-cluster 1024 wake` fixture also passed on the candidate product tree using its ordinary relational
 profile on PostgreSQL 17.12. Two local processes owned 512 partitions each, continued the actor through an orderly handoff,
 and released all 1,024 partitions. This is single-host topology evidence. Networked-machine takeover latency remains a
 separate gate.

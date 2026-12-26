@@ -52,8 +52,8 @@ for fence in checked in-batch; do
   for scenario in timely staged renewal broken-result; do
     dotnet "$runner" qualified-parked-worker-result sqlite "$fence" "$scenario"
   done
-  env -u ENGINE_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1000 1 authored normal "$fence"
-  env -u ENGINE_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator retained "$fence"
-  env -u ENGINE_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached "$fence"
-  env -u ENGINE_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached-result "$fence"
+  env -u ENGINE_PREVIEW_SERVER dotnet "$runner" qualified-job-cascade 1000 1 authored normal "$fence"
+  env -u ENGINE_PREVIEW_SERVER dotnet "$runner" qualified-job-cascade 1001 1 operator retained "$fence"
+  env -u ENGINE_PREVIEW_SERVER dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached "$fence"
+  env -u ENGINE_PREVIEW_SERVER dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached-result "$fence"
 done

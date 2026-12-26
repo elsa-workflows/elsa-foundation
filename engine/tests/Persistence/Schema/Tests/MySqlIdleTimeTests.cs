@@ -1,7 +1,7 @@
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -43,7 +43,7 @@ public sealed class MySqlIdleTimeTests(TestServers servers)
         var connectionString = await CreateAsync();
         await EngineMigrations.ApplyAsync("MySql", connectionString, new());
         var options = StoreOptions.For("MySql", MySqlDialect.OwnPool(connectionString));
-        EngineDb Create() => PostgresPreviewHosting.CreateShippedContext(options, "workflow");
+        EngineDb Create() => ServerHosting.CreateContext(options, "workflow");
         await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
         var host = new DbContextOptionsBuilder();
         EfRelationalProviderBinding.Use(host, "MySql", connectionString, "history");

@@ -164,7 +164,7 @@ internal static partial class EngineAuthoredEventChecks
             {
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                if (provider == "postgres")
+                if (provider == "server")
                 {
                     await EngineDialect.For(db).HoldFormatAsync(db, token);
                     await EngineDialect.For(db).LockKeysAsync(db, [Qualify(key), Qualify(rawKey)], token);
@@ -184,7 +184,7 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.RollbackAsync(token);
                 await ingress.SendAsync(scope, pending, "pending", "ignored", "pending payload", options, token);
                 await using var sweep = await db.Database.BeginTransactionAsync(token);
-                if (provider == "postgres")
+                if (provider == "server")
                 {
                     await EngineDialect.For(db).HoldFormatAsync(db, token);
                     await EngineDialect.For(db).LockKeysAsync(db, [Qualify("pending")], token);
@@ -212,7 +212,7 @@ internal static partial class EngineAuthoredEventChecks
                 else await ((SqliteEmbeddedHostedService)host).StopAsync(token);
             }
 
-            Task ReinstallAsync() => provider == "postgres"
+            Task ReinstallAsync() => provider == "server"
                 ? ProductStore.PrepareAsync(open, token)
                 : new SqliteEmbeddedFoundation(path, "authored-event-owner", model.Type).InstallAsync(token);
 

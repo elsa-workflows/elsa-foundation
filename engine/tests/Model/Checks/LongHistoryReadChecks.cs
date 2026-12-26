@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
@@ -36,7 +36,7 @@ internal static class LongHistoryReadChecks
     private static readonly string Long = new('A', 64);
     private const string Composite = "composite";
 
-    internal static async Task<int> RunAsync(bool postgres)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = deadline.Token;
@@ -46,15 +46,15 @@ internal static class LongHistoryReadChecks
             var work = new Work();
             var builder = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(work);
             var file = Path.Combine(folder.FullName, "engine.db");
-            var options = postgres
+            var options = server
                 ? builder.UseServer(ServerDatabase.Connection).Options
                 : builder.UseSqlite(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ConnectionString).Options;
-            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options, "workflow") : new EngineDb(options);
-            if (postgres) await ProductStore.PrepareAsync(Open, token);
+            EngineDb Open() => server ? ServerHosting.CreateContext(options, "workflow") : new EngineDb(options);
+            if (server) await ProductStore.PrepareAsync(Open, token);
             else await new SqliteEmbeddedFoundation(file, "long-history", "workflow").InstallAsync(token);
-            await using (var db = Open()) await WriteAsync(db, postgres, token);
+            await using (var db = Open()) await WriteAsync(db, server, token);
 
-            await CheckAsync(new EfStore(Open), work, !postgres ? 5_000 : ServerDatabase.IsPostgreSql ? 100 : 150, token);
+            await CheckAsync(new EfStore(Open), work, !server ? 5_000 : ServerDatabase.IsPostgreSql ? 100 : 150, token);
             return 0;
         }
         finally { folder.Delete(recursive: true); }
@@ -102,7 +102,7 @@ internal static class LongHistoryReadChecks
     private static string Copy(int number) => $"copy-{100_000 + number}";
 
     /// <summary>One parked workflow with a long history among many finished ones.</summary>
-    private static async Task WriteAsync(EngineDb db, bool postgres, CancellationToken token)
+    private static async Task WriteAsync(EngineDb db, bool server, CancellationToken token)
     {
         var header = DurableKeyJson.Write(new EfStore.RootHeader("workflow", "", "", [], false));
         var type = EngineDialect.For(db).ToDocument("\"workflow\"");
@@ -146,7 +146,7 @@ internal static class LongHistoryReadChecks
                 var entity = engine.Model.FindEntityType(typeof(T))!;
                 var columns = entity.GetProperties().Select(property => property.GetColumnName()).ToArray();
                 var values = columns.Select(column => changes.FirstOrDefault(change => change.Column == column).Value ?? $"\"{column}\"");
-                var numbers = postgres
+                var numbers = server
                     ? $"generate_series(1, {Rows}) AS i"
                     : $"(WITH RECURSIVE numbers(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM numbers WHERE i < {Rows}) SELECT i FROM numbers)";
                 await engine.Database.ExecuteSqlRawAsync($"""
@@ -154,7 +154,7 @@ internal static class LongHistoryReadChecks
                     SELECT {string.Join(", ", values)} FROM "{entity.GetTableName()}", {numbers} WHERE {template}
                     """, token);
                 // A SQLite store never has statistics, so SQLite must choose the right index without them.
-                if (postgres) await engine.Database.ExecuteSqlRawAsync($"ANALYZE \"{entity.GetTableName()}\"", token);
+                if (server) await engine.Database.ExecuteSqlRawAsync($"ANALYZE \"{entity.GetTableName()}\"", token);
             }
         }
 

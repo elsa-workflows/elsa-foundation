@@ -18,8 +18,8 @@ internal static class ServerDatabase
     private static readonly string Name = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_DATABASE") is { Length: > 0 } name ? name : "PostgreSql";
 
     /// <summary>The empty database of this check. For the commands that create and drop databases it names only the server.</summary>
-    internal static string Connection => Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-        ?? throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to an empty database that only this check uses.");
+    internal static string Connection => Environment.GetEnvironmentVariable("ENGINE_PREVIEW_SERVER")
+        ?? throw new InvalidOperationException("Set ENGINE_PREVIEW_SERVER to an empty database that only this check uses.");
 
     /// <summary>The type of a column that can be compared with a key of the store.</summary>
     internal static string KeyType => Name switch
@@ -55,7 +55,7 @@ internal static class ServerDatabase
         return IsPostgreSql ? options : options.AddInterceptors(new ServerSql(sqlServer: Name == "SqlServer"));
     }
 
-    /// <summary>Creates a database for a check on the server that ENGINE_PREVIEW_POSTGRES names.</summary>
+    /// <summary>Creates a database for a check on the server that ENGINE_PREVIEW_SERVER names.</summary>
     internal static void Create(string name)
     {
         using var server = OpenServer();

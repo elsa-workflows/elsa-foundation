@@ -37,19 +37,19 @@ public sealed class WorkflowActivationStrategyTests
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
     [Fact]
-    public Task A_singleton_has_one_active_run_on_Sqlite() => CheckSingletonAsync(postgres: false);
+    public Task A_singleton_has_one_active_run_on_Sqlite() => CheckSingletonAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_singleton_has_one_active_run_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckSingletonAsync(postgres: true);
+        return CheckSingletonAsync(server: true);
     }
 
-    private static async Task CheckSingletonAsync(bool postgres)
+    private static async Task CheckSingletonAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"), WithActivationStrategy(Waiting("other"), "Singleton"));
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(Waiting("job"), "Singleton"), WithActivationStrategy(Waiting("other"), "Singleton"));
 
         var first = await host.StartAsync("job", key: "first");
         Assert.Equal("Accepted", first.CommandDispatchStatus);
@@ -73,19 +73,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task Deleting_a_run_deletes_its_claim_on_Sqlite() => CheckDeletionAsync(postgres: false);
+    public Task Deleting_a_run_deletes_its_claim_on_Sqlite() => CheckDeletionAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task Deleting_a_run_deletes_its_claim_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckDeletionAsync(postgres: true);
+        return CheckDeletionAsync(server: true);
     }
 
-    private static async Task CheckDeletionAsync(bool postgres)
+    private static async Task CheckDeletionAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"));
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(Waiting("job"), "Singleton"));
         await host.EndAsync((await host.StartAsync("job")).WorkflowExecutionId!);
         Assert.Equal(1, await host.CountAsync("elsa_engine_exclusive_start"));
 
@@ -124,19 +124,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task An_HTTP_request_that_would_start_a_second_run_is_refused_on_Sqlite() => CheckRequestsAsync(postgres: false);
+    public Task An_HTTP_request_that_would_start_a_second_run_is_refused_on_Sqlite() => CheckRequestsAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task An_HTTP_request_that_would_start_a_second_run_is_refused_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckRequestsAsync(postgres: true);
+        return CheckRequestsAsync(server: true);
     }
 
-    private static async Task CheckRequestsAsync(bool postgres)
+    private static async Task CheckRequestsAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Requested(), "Singleton"));
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(Requested(), "Singleton"));
 
         var first = await host.RequestAsync(withoutReply: true);
         Assert.Equal(EventReplyStatus.Accepted, first.Status);
@@ -150,19 +150,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_Sqlite() => CheckScheduleAsync(postgres: false);
+    public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_Sqlite() => CheckScheduleAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckScheduleAsync(postgres: true);
+        return CheckScheduleAsync(server: true);
     }
 
-    private static async Task CheckScheduleAsync(bool postgres)
+    private static async Task CheckScheduleAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(ExecutableOf("job", "job", Sequence("sequence",
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(ExecutableOf("job", "job", Sequence("sequence",
             Node("start", Types.Timer, [Literal("Interval", "PT1S", "String")]), Wait())), "Singleton"));
 
         var occurrences = await host.WaitForOccurrencesAsync(rows => rows.Count(row => row.Skipped) >= 2);
@@ -178,19 +178,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task An_event_does_not_start_a_second_run_on_Sqlite() => CheckEventsAsync(postgres: false);
+    public Task An_event_does_not_start_a_second_run_on_Sqlite() => CheckEventsAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task An_event_does_not_start_a_second_run_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckEventsAsync(postgres: true);
+        return CheckEventsAsync(server: true);
     }
 
-    private static async Task CheckEventsAsync(bool postgres)
+    private static async Task CheckEventsAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(StartedByEvent("job"), "Singleton"), StartedByEvent("other"));
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(StartedByEvent("job"), "Singleton"), StartedByEvent("other"));
 
         await host.PublishEventAsync("Start");
         var first = Assert.Single(await host.WaitForRunsAsync("job", 1));
@@ -229,19 +229,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task A_workflow_that_another_one_starts_ends_when_a_run_is_active_on_Sqlite() => CheckChildrenAsync(postgres: false);
+    public Task A_workflow_that_another_one_starts_ends_when_a_run_is_active_on_Sqlite() => CheckChildrenAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_workflow_that_another_one_starts_ends_when_a_run_is_active_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckChildrenAsync(postgres: true);
+        return CheckChildrenAsync(server: true);
     }
 
-    private static async Task CheckChildrenAsync(bool postgres)
+    private static async Task CheckChildrenAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(WithInputs(Waiting("job")), "Singleton"),
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(WithInputs(Waiting("job")), "Singleton"),
             Caller("call", "job", wait: true), Caller("send", "job", wait: false));
         var active = (await host.StartAsync("job")).WorkflowExecutionId!;
 
@@ -269,19 +269,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task Only_one_of_the_workflows_that_start_together_runs_on_Sqlite() => CheckBulkAsync(postgres: false);
+    public Task Only_one_of_the_workflows_that_start_together_runs_on_Sqlite() => CheckBulkAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task Only_one_of_the_workflows_that_start_together_runs_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckBulkAsync(postgres: true);
+        return CheckBulkAsync(server: true);
     }
 
-    private static async Task CheckBulkAsync(bool postgres)
+    private static async Task CheckBulkAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(WithInputs(Waiting("job")), "Singleton"),
+        await using var host = await Host.StartAsync(server, WithActivationStrategy(WithInputs(Waiting("job")), "Singleton"),
             ExecutableOf("bulk", "bulk", Node("bulk", BulkDispatchWorkflowsConstants.ActivityType, [Literal("Items", new[] { 1, 2, 3 }, "Object")],
                 Structure(BulkDispatchWorkflowsConstants.StructureKind, new { dispatch = "call" }),
                 [Slot(BulkDispatchWorkflowsConstants.DispatchSlotName, Call("job", wait: true))], version: "1.1.0")));
@@ -294,19 +294,19 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
-    public Task A_run_can_claim_its_key_again_and_others_wait_for_its_end_on_Sqlite() => CheckClaimsAsync(postgres: false);
+    public Task A_run_can_claim_its_key_again_and_others_wait_for_its_end_on_Sqlite() => CheckClaimsAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_run_can_claim_its_key_again_and_others_wait_for_its_end_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckClaimsAsync(postgres: true);
+        return CheckClaimsAsync(server: true);
     }
 
-    private static async Task CheckClaimsAsync(bool postgres)
+    private static async Task CheckClaimsAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, Waiting("job"));
+        await using var host = await Host.StartAsync(server, Waiting("job"));
         var runs = new List<string>();
         for (var i = 0; i < 4; i++) runs.Add((await host.StartAsync("job")).WorkflowExecutionId!);
 
@@ -425,9 +425,9 @@ public sealed class WorkflowActivationStrategyTests
 
         private IWorkflowEvents Events => _services.GetRequiredService<IWorkflowEvents>();
 
-        internal static async Task<Host> StartAsync(bool postgres, params WorkflowExecutable[] workflows)
+        internal static async Task<Host> StartAsync(bool server, params WorkflowExecutable[] workflows)
         {
-            var host = new Host(await EngineTestStores.CreateAsync(postgres, CancellationToken.None));
+            var host = new Host(await EngineTestStores.CreateAsync(server, CancellationToken.None));
             await using (var scope = await host.OpenScopeAsync())
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host._deadline.Token);
             await host._shell.PreparePublicationsAsync(host._deadline.Token);
@@ -553,8 +553,8 @@ public sealed class WorkflowActivationStrategyTests
 
         internal async Task<long> CountAsync(string table)
         {
-            await using DbConnection connection = _stores.Foundation is { } postgres
-                ? ServerTestDatabase.Connect(postgres) : new SqliteConnection($"Data Source={_stores.FoundationPath};Pooling=False");
+            await using DbConnection connection = _stores.Foundation is { } server
+                ? ServerTestDatabase.Connect(server) : new SqliteConnection($"Data Source={_stores.FoundationPath};Pooling=False");
             await connection.OpenAsync(_deadline.Token);
             await using var command = connection.CreateCommand();
             command.CommandText = $"SELECT count(*) FROM \"{table}\"";

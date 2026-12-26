@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.InMemory;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Nodes;
@@ -171,7 +171,7 @@ internal static class EngineHttpWaitChecks
                 new(null, await fixture.Clock(token) + 5_000), token);
         }
 
-        async Task CheckEventOrderAsync(PostgresEventRace race)
+        async Task CheckEventOrderAsync(ServerEventRace race)
         {
             const string order = "registration-race";
             const string operation = "one-held-operation";
@@ -215,7 +215,7 @@ internal static class EngineHttpWaitChecks
 
     private sealed record WaitFixture(IAsyncDisposable Owner, Contract.IIngress Ingress, Contract.IActorReads Reads,
         Func<CancellationToken, ValueTask<long>> Clock, Func<CancellationToken, Task<int>> EventCount,
-        Func<bool> NoPendingCallers, Func<Task>? Pump = null, PostgresEventRace? EventRace = null);
+        Func<bool> NoPendingCallers, Func<Task>? Pump = null, ServerEventRace? EventRace = null);
 
     private static async Task<WaitFixture> OpenAsync(string? provider, bool inBatch, PublicWorkflow model, string? path, CancellationToken token)
     {
@@ -227,11 +227,11 @@ internal static class EngineHttpWaitChecks
         };
         static void EndProcess(string reason) => throw new InvalidOperationException(reason);
 
-        if (provider == "postgres")
+        if (provider == "server")
         {
-            var race = new PostgresEventRace();
+            var race = new ServerEventRace();
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).AddInterceptors(race).Options;
-            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType);
+            EngineDb Open() => ServerHosting.CreateContext(options, PublicWorkflow.ActorType);
             race.IsBlockingAsync = async (pid, ct) =>
             {
                 await using var db = Open();
@@ -241,10 +241,10 @@ internal static class EngineHttpWaitChecks
             Require(await ServerDatabase.IsEmptyAsync(database, token), "the event fixture uses a dedicated empty database");
             var cold = new EfStore(Open);
             await ProductStore.PrepareAsync(Open, token);
-            var requests = PostgresPreviewHosting.CreateRequests(Open, node, model.Type);
-            var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, model.Type, Authorize,
+            var requests = ServerHosting.CreateRequests(Open, node, model.Type);
+            var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, model.Type, Authorize,
                 requests, cancellationToken: token);
-            var owner = await PostgresPreviewHosting.StartAsync(Open, node, new ParkProbe(model), EndProcess, loop, token, Console.Error.WriteLine,
+            var owner = await ServerHosting.StartAsync(Open, node, new ParkProbe(model), EndProcess, loop, token, Console.Error.WriteLine,
                 (IReplyTransport)requests, fenceInBatch: inBatch);
             return new(owner, foundation, foundation, requests.ReadClockAsync, ct => EventCountAsync(Open, ct),
                 () => requests.Pending.All.Count == 0, EventRace: race);
@@ -306,7 +306,7 @@ internal static class EngineHttpWaitChecks
         public void Dispose() => directory.Delete(recursive: true);
     }
 
-    private sealed class PostgresEventRace : DbCommandInterceptor
+    private sealed class ServerEventRace : DbCommandInterceptor
     {
         private int _pause;
         // Completes with the backend process of the paused publication.

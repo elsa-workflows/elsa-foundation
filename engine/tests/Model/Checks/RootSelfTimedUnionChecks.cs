@@ -9,15 +9,15 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootSelfTimedUnionChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-self-timed-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-self-timed-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
+            if (server)
                 options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -37,8 +37,8 @@ internal static class RootSelfTimedUnionChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(rootScope), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
 
-            var storeProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)storeProxy;
+            var storeProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)storeProxy;
             observed.Store = store;
             var negativeVerified = false;
             observed.Write = async (batch, ct) =>

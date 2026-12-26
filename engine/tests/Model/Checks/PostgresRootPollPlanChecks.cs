@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
@@ -81,7 +81,7 @@ internal static class PostgresRootPollPlanChecks
         var connection = ServerDatabase.Connection;
         var plans = new PollPlans();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(plans).Options;
-        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
+        EngineDb Open() => ServerHosting.CreateContext(options, PublicActor.ActorType);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var stop = timeout.Token;
         await using var db = Open();
@@ -178,7 +178,7 @@ internal static class PostgresRootPollPlanChecks
             var idle = new PollPlans();
             var wideOptions = new DbContextOptionsBuilder<EngineDb>()
                 .UseServer(ServerDatabase.Separate(connection, "wide_owner")).AddInterceptors(idle).Options;
-            EngineDb OpenWide() => PostgresPreviewHosting.CreateShippedContext(wideOptions, PublicActor.ActorType);
+            EngineDb OpenWide() => ServerHosting.CreateContext(wideOptions, PublicActor.ActorType);
             var owner = new EfStore(OpenWide, fenceInBatch: true);
             await ProductStore.PrepareAsync(OpenWide, stop, count);
             await owner.PrepareOwnerAsync(stop);

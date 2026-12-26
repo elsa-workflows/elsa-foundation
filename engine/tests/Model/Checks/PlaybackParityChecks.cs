@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -80,41 +80,41 @@ internal static partial class PlaybackChecks
             [.. Enumerable.Range(0, i + 1).Select(scope => "w" + scope), "d2", "a", "f1"]))
     ];
 
-    internal static async Task<int> RunWriterParityAsync(bool postgres)
+    internal static async Task<int> RunWriterParityAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var token = deadline.Token;
         const string node = "playback-parity";
         var actor = new PlaybackObservationProbe();
-        var sqlite = postgres ? null : Path.Combine(Path.GetTempPath(), $"playback-parity-{Guid.NewGuid():N}.db");
-        var options = postgres
+        var sqlite = server ? null : Path.Combine(Path.GetTempPath(), $"playback-parity-{Guid.NewGuid():N}.db");
+        var options = server
             ? new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options
             : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
-        EngineDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type)
+        EngineDb Open() => server
+            ? ServerHosting.CreateContext(options, actor.Type)
             : new EngineDb(options);
         try
         {
             SqliteEmbeddedFoundation? sqliteHost = null;
-            if (postgres)
+            if (server)
             {
                 await using (var empty = Open())
                     Require(await ServerDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
-                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type), token, Defaults.ServerPartitions);
+                await ProductStore.PrepareAsync(() => ServerHosting.CreateContext(options, actor.Type), token, Defaults.ServerPartitions);
             }
             else
             {
                 sqliteHost = new SqliteEmbeddedFoundation(sqlite!, node, actor.Type);
                 await sqliteHost.InstallAsync(token);
             }
-            var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
+            var requests = server ? ServerHosting.CreateRequests(Open, node, actor.Type) : null;
             IHostedService owner = sqliteHost is null
-                ? new PostgresPreviewHostedService(Open, node, actor, message => throw new InvalidOperationException(message), requests: requests)
+                ? new ServerHostedService(Open, node, actor, message => throw new InvalidOperationException(message), requests: requests)
                 : sqliteHost.CreateHostedService(actor, message => throw new InvalidOperationException(message));
             await using var lifetime = (IAsyncDisposable)owner;
             var ingress = sqliteHost is null
-                ? (IIngress)await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
+                ? (IIngress)await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
                 : await sqliteHost.OpenIngressAsync(token);
             await owner.StartAsync(token);
             var scope = EmbeddedTenant.Bind("default");

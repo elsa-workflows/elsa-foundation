@@ -119,7 +119,7 @@ public sealed class EfCoreDependencyGuardTests
                 "Microsoft.EntityFrameworkCore.Analyzers",
                 "Microsoft.EntityFrameworkCore.Relational"
             ],
-            ["engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"] =
+            ["engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"] =
                 BuiltInEngineEfPackages,
             ["engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj"] =
                 BuiltInEngineEfPackages,

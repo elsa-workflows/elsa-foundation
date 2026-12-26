@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -107,12 +107,12 @@ internal static partial class EngineAuthoredEventChecks
                 throw new InvalidOperationException("No executable pin may be requested.");
             IEventStartAdmissions? pressureRelay = null;
             List<int> woken = [];
-            if (provider == "postgres")
+            if (provider == "server")
             {
                 var pressure = RootAdmissionPressure.CreateDefault();
-                var requests = PostgresPreviewHosting.CreateRequests(open, "event-pressure", PublicWorkflow.ActorType,
+                var requests = ServerHosting.CreateRequests(open, "event-pressure", PublicWorkflow.ActorType,
                     deduplicationWindow: null, pressure, (_, _) => ValueTask.FromResult(true));
-                pressureRelay = PostgresPreviewHosting.BindEventStarts(open, scope, requests);
+                pressureRelay = ServerHosting.BindEventStarts(open, scope, requests);
                 var signal = new InProcessWakeSignal();
                 signal.Listen(target => woken.Add(target.Partition));
                 requests.Wake!.Attach(signal);

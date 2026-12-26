@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootDueBacklogChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch)
+    internal static async Task<int> RunAsync(bool server, bool inBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
@@ -15,7 +15,7 @@ internal static class RootDueBacklogChecks
         try
         {
             var builder = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
+            if (server)
                 builder.UseServer(ServerDatabase.Connection);
             else
             {
@@ -29,16 +29,16 @@ internal static class RootDueBacklogChecks
             EngineDb Open() => new EngineDb(builder.Options, host);
             await using var db = Open();
             var store = new EfStore(Open, inBatch);
-            if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
+            if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
             await ProductStore.PrepareAsync(db, token, partitions: 2);
 
             await store.PrepareOwnerAsync(token);
-            if (postgres) store.BindWorkerNode();
+            if (server) store.BindWorkerNode();
             else store.BindWorkerNode();
             IDueBacklogStore backlog = store;
             Check(backlog.MeasuresDueBacklog, "the owned root exposes due-backlog measurements");
             MessageEntity[] rows = [Row(1, 0), Row(2, 0), Row(3, 0, due: long.MaxValue), Row(4, 0, done: true), Row(5, 1)];
-            if (postgres) foreach (var row in rows) row.Seq = 0; // The server numbers them.
+            if (server) foreach (var row in rows) row.Seq = 0; // The server numbers them.
             db.Messages.AddRange(rows);
             await db.SaveChangesAsync(token);
             Check(await backlog.CountDueBacklogAsync(0, 1, token) == 1 &&

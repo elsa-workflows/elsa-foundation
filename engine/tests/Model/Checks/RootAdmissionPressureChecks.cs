@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootAdmissionPressureChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch)
+    internal static async Task<int> RunAsync(bool server, bool inBatch)
     {
         CheckRollbackDuringRefill(TimeSpan.FromSeconds(2), refresh: true);
         CheckRollbackDuringRefill(TimeSpan.FromMilliseconds(500), refresh: false);
@@ -26,7 +26,7 @@ internal static class RootAdmissionPressureChecks
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
+            if (server)
                 options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
@@ -36,7 +36,7 @@ internal static class RootAdmissionPressureChecks
             EngineDb Open() => new EngineDb(options.Options, eventHost);
             var store = new EfStore(Open);
             await using var db = Open();
-            if (postgres)
+            if (server)
             {
                 Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
                 await ProductStore.PrepareAsync(Open, token);
@@ -63,14 +63,14 @@ internal static class RootAdmissionPressureChecks
             Contract.IIngress ingress;
             Contract.IActorReads reads;
             RuntimeNode owner;
-            if (postgres)
+            if (server)
             {
-                var requests = PostgresPreviewHosting.CreateRequests(Open, node, actor.Type, deduplicationWindow: null, pressure);
-                var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type, Authorize, requests,
+                var requests = ServerHosting.CreateRequests(Open, node, actor.Type, deduplicationWindow: null, pressure);
+                var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type, Authorize, requests,
                     cancellationToken: token);
                 ingress = foundation;
                 reads = foundation;
-                owner = await PostgresPreviewHosting.StartAsync(Open, node, actor, Fatal, loops, token, null, requests, fenceInBatch: inBatch);
+                owner = await ServerHosting.StartAsync(Open, node, actor, Fatal, loops, token, null, requests, fenceInBatch: inBatch);
             }
             else
             {
@@ -106,7 +106,7 @@ internal static class RootAdmissionPressureChecks
             Check(await ingress.RequestAsync(scope, Start("serve"), "retry-start", Contract.Kinds.Start, null, null,
                 new(null, deadline), token) is { RefusalReason: Contract.RefusalReason.InboxFull, RetryAfter: not null, Actor: null },
                 "held starts preserve the structured pressure refusal");
-            if (postgres)
+            if (server)
             {
                 await using var blockedDb = Open();
                 await using var blockerWrite = await blockedDb.Database.BeginTransactionAsync(token);
@@ -160,19 +160,19 @@ internal static class RootAdmissionPressureChecks
             await owner.StopAsync(token);
             await db.Partitions.Where(partition => partition.Id == 0)
                 .ExecuteUpdateAsync(update => update.SetProperty(partition => partition.Backlog, 10_001), token);
-            Contract.IIngress standalone = postgres
-                ? await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, cancellationToken: token)
+            Contract.IIngress standalone = server
+                ? await ServerHosting.OpenFoundationAsync(Open, actor.Type, cancellationToken: token)
                 : await SqliteEmbeddedHosting.OpenFoundationAsync(path, actor.Type, cancellationToken: token);
             Check(await standalone.SendAsync(scope, Start("serve"), "cold-edge-start", Contract.Kinds.Start, cancellationToken: token) is
                     { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null } &&
                 await standalone.SendAsync(scope, Start("serve"), "live", Contract.Kinds.Start, cancellationToken: token) is
                     { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } old } && old == live,
                 "one-way ingress primes the published pressure list and still replays existing starts");
-            if (postgres)
+            if (server)
             {
                 var singleOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.WithOneConnection(db.Database.GetConnectionString()!)).Options;
-                var standalonePostgres = await PostgresPreviewHosting.OpenFoundationAsync(OpenWithOwnedConnection, actor.Type, cancellationToken: token);
-                Check(await standalonePostgres.SendAsync(scope, Start("serve"), "cold-single-connection-start", Contract.Kinds.Start, cancellationToken: token) is
+                var standaloneServer = await ServerHosting.OpenFoundationAsync(OpenWithOwnedConnection, actor.Type, cancellationToken: token);
+                Check(await standaloneServer.SendAsync(scope, Start("serve"), "cold-single-connection-start", Contract.Kinds.Start, cancellationToken: token) is
                         { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
                     "ingress applies shared pressure using one pooled connection");
 

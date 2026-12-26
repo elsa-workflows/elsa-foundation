@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class ParentReferenceReadChecks
 {
     /// <summary>Verifies the exact parent of one child, and both read plans.</summary>
-    internal static async Task VerifyAsync(bool postgres, EfStore probe, Observation plans, string tenant,
+    internal static async Task VerifyAsync(bool server, EfStore probe, Observation plans, string tenant,
         string child, string parent, Action<bool, string> check, CancellationToken token)
     {
         plans.Clear();
@@ -31,17 +31,17 @@ internal static class ParentReferenceReadChecks
         check(point?.Item.ParentReference == parent && listed?.ParentReference == parent,
             "the point and list reads project the child's exact parent reference");
         // Only PostgreSQL and SQLite show their plans here.
-        check(postgres && !ServerDatabase.IsPostgreSql || plans.Plans.Count >= 2 && plans.Plans.All(plan => SeeksInstancesByKey(postgres, plan)),
+        check(server && !ServerDatabase.IsPostgreSql || plans.Plans.Count >= 2 && plans.Plans.All(plan => SeeksInstancesByKey(server, plan)),
             $"the point and list reads seek Instances by primary key ({string.Join(" || ", plans.Plans.Select(plan => string.Join(" | ", plan)))})");
     }
 
-    private static bool SeeksInstancesByKey(bool postgres, IReadOnlyList<string> plan) => postgres
+    private static bool SeeksInstancesByKey(bool server, IReadOnlyList<string> plan) => server
         ? plan.Any(line => line.Contains("Scan using \"PK_elsa_engine_actor\" on elsa_engine_actor ", StringComparison.Ordinal)) &&
           !plan.Any(line => line.Contains("Seq Scan on elsa_engine_actor", StringComparison.Ordinal))
         : plan.Any(line => line.StartsWith("SEARCH ", StringComparison.Ordinal) && line.Contains("(Id=?)", StringComparison.Ordinal));
 
     /// <summary>Records the plan of each statement that projects a parent reference, as it runs, on its own connection.</summary>
-    internal sealed class Observation(bool postgres) : DbCommandInterceptor
+    internal sealed class Observation(bool server) : DbCommandInterceptor
     {
         private readonly List<IReadOnlyList<string>> plans = [];
 
@@ -59,7 +59,7 @@ internal static class ParentReferenceReadChecks
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             if (!command.CommandText.Contains("AS \"ParentReference\"", StringComparison.Ordinal)) return result;
-            var plan = postgres
+            var plan = server
                 ? await ExplainPostgresAsync((NpgsqlCommand)command, cancellationToken)
                 : await ExplainSqliteAsync(command, cancellationToken);
             lock (plans) plans.Add(plan);

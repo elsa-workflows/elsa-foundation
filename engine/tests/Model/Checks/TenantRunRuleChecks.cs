@@ -1,7 +1,7 @@
 using System.Reflection;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -18,28 +18,28 @@ internal static class TenantRunRuleChecks
     private const string Outcome = """{"Outcome":"refused","Operation":"operator/none","Reason":"selection"}""";
     private static readonly TimeSpan LeaseTime = TimeSpan.FromMinutes(1);
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("tenant-run-rules-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("tenant-run-rules-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
+            if (server)
                 options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "rules.db")
                 }.ConnectionString);
-            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType)
+            EngineDb Open() => server ? ServerHosting.CreateContext(options.Options, Waiting.ActorType)
                 : new EngineDb(options.Options, publicEventHost: new(Waiting.ActorType));
             EfStore NewStore() => new(Open, fenceInBatch);
 
             var store = NewStore();
             string reference;
-            if (postgres)
+            if (server)
             {
                 await ProductStore.PrepareAsync(Open, token);
                 var admission = new RootAdmission(Open, TimeSpan.Zero);
@@ -55,8 +55,8 @@ internal static class TenantRunRuleChecks
 
             // The checkpoint writer itself refuses an outcome entry on a turn that carries no operator command.
             var refused = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)transport;
+            var transport = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)transport;
             observed.Store = store;
             observed.Write = async (batch, ct) =>
             {

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Nodes;
@@ -231,39 +231,39 @@ internal static partial class EngineAuthoredEventChecks
             }
         }
 
-        var pg = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options;
-        EngineDb OpenPostgres() => PostgresPreviewHosting.CreateShippedContext(pg, model.Type);
+        var serverOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options;
+        EngineDb OpenServer() => ServerHosting.CreateContext(serverOptions, model.Type);
         if (!attachExisting)
         {
-            await using var database = OpenPostgres();
+            await using var database = OpenServer();
             Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses a dedicated empty database");
-            await ProductStore.PrepareAsync(OpenPostgres, token);
+            await ProductStore.PrepareAsync(OpenServer, token);
         }
         var requests = protectsStarts
-            ? PostgresPreviewHosting.CreateRequests(OpenPostgres, node, model.Type, deduplicationWindow, protectRootStart: Protect)
-            : PostgresPreviewHosting.CreateRequests(OpenPostgres, node, model.Type);
+            ? ServerHosting.CreateRequests(OpenServer, node, model.Type, deduplicationWindow, protectRootStart: Protect)
+            : ServerHosting.CreateRequests(OpenServer, node, model.Type);
         var foundation = authorizeOperator is null
-            ? await PostgresPreviewHosting.OpenFoundationAsync(OpenPostgres, model.Type, requests, cancellationToken: token)
-            : await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(OpenPostgres, model.Type, authorizeOperator, requests, cancellationToken: token);
-        var hosted = await StartPostgresAsync(token);
-        var admission = new RootAdmission(OpenPostgres, TimeSpan.FromHours(1));
+            ? await ServerHosting.OpenFoundationAsync(OpenServer, model.Type, requests, cancellationToken: token)
+            : await ServerHosting.OpenFoundationWithOperatorsAsync(OpenServer, model.Type, authorizeOperator, requests, cancellationToken: token);
+        var hosted = await StartServerAsync(token);
+        var admission = new RootAdmission(OpenServer, TimeSpan.FromHours(1));
         var port = eventStarts ? new EventStartPort(
             (scope, slot, revision, registrations, ct) => admission.ApplyEventStartsAsync(scope.Tenant, slot, revision, registrations, ct),
             (scope, after, ct) => admission.ListEventStartsAsync(scope.Tenant, after, ct),
             (scope, target, compose, protect, ct) => admission.AdmitEventStartAsync(scope.Tenant, target, compose, protect, ct),
             (scope, slot, revision, ct) => admission.ConfirmEventStartRegistrationDrainedAsync(scope.Tenant, slot, revision, ct),
-            (scope, actor, issuance, ct) => PostgresPreviewHosting.ConfirmPreparedStartAsync(OpenPostgres, scope, actor, issuance, ct),
+            (scope, actor, issuance, ct) => ServerHosting.ConfirmPreparedStartAsync(OpenServer, scope, actor, issuance, ct),
             (scope, ct) => admission.PruneSettledEventStartsAsync(scope.Tenant, ct),
             (scope, ct) => admission.ReadEventStartTailAsync(scope.Tenant, ct),
             (scope, after, through, limit, ct) => admission.ReadEventStartPageAsync(scope.Tenant, after, through, limit, ct)) : null;
-        return (OpenPostgres, foundation, foundation, hosted, port, StartPostgresAsync);
+        return (OpenServer, foundation, foundation, hosted, port, StartServerAsync);
 
-        async Task<IAsyncDisposable> StartPostgresAsync(CancellationToken cancellationToken)
+        async Task<IAsyncDisposable> StartServerAsync(CancellationToken cancellationToken)
         {
             if (observeReplies is null)
-                return await PostgresPreviewHosting.StartAsync(OpenPostgres, node, model, EndProcess, loop, cancellationToken,
+                return await ServerHosting.StartAsync(OpenServer, node, model, EndProcess, loop, cancellationToken,
                     Console.Error.WriteLine, (IReplyTransport)requests, fenceInBatch: inBatch);
-            var service = new PostgresPreviewHostedService(OpenPostgres, node, model, EndProcess, loop, requests: requests)
+            var service = new ServerHostedService(OpenServer, node, model, EndProcess, loop, requests: requests)
                 { ObserveReplies = observeReplies };
             await service.StartAsync(cancellationToken);
             return service;

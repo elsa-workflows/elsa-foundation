@@ -5,7 +5,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -70,7 +70,7 @@ internal static partial class WorkbenchChecks
 
             // The provider inspection runs after Workbench releases its database file.
             var options = postgres ? new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options : null;
-            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options!);
+            EngineDb Open() => ServerHosting.CreateContext(options!);
             var reads = postgres
                 ? await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(sqlite!);

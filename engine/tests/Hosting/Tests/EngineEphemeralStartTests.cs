@@ -60,19 +60,19 @@ public sealed class EngineEphemeralStartTests
     }
 
     [Fact]
-    public Task A_run_that_faults_is_saved_without_its_values_on_Sqlite() => CheckFaultRecordAsync(postgres: false);
+    public Task A_run_that_faults_is_saved_without_its_values_on_Sqlite() => CheckFaultRecordAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_run_that_faults_is_saved_without_its_values_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckFaultRecordAsync(postgres: true);
+        return CheckFaultRecordAsync(server: true);
     }
 
-    private static async Task CheckFaultRecordAsync(bool postgres)
+    private static async Task CheckFaultRecordAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, Workflow(PersistenceMode.Ephemeral, Fault(Literal("message", "no stock", "String"))));
+        await using var host = await Host.StartAsync(server, Workflow(PersistenceMode.Ephemeral, Fault(Literal("message", "no stock", "String"))));
 
         var reply = await host.RequestAsync();
 
@@ -210,9 +210,9 @@ public sealed class EngineEphemeralStartTests
         internal EngineTestStores Stores => _stores;
         internal CancellationToken Token => _deadline.Token;
 
-        internal static async Task<Host> StartAsync(bool postgres, WorkflowExecutable workflow, PersistenceMode defaultMode = PersistenceMode.Balanced)
+        internal static async Task<Host> StartAsync(bool server, WorkflowExecutable workflow, PersistenceMode defaultMode = PersistenceMode.Balanced)
         {
-            var host = new Host(await EngineTestStores.CreateAsync(postgres, CancellationToken.None), defaultMode);
+            var host = new Host(await EngineTestStores.CreateAsync(server, CancellationToken.None), defaultMode);
             await using var scope = await host._services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             var services = scope.ServiceProvider;
             await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host.Token);

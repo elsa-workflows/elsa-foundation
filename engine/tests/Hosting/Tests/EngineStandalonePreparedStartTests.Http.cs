@@ -83,11 +83,11 @@ public sealed partial class EngineStandalonePreparedStartTests
         return QualifyStandaloneHttpAsync(true, actorWaits: true);
     }
 
-    private static async Task QualifyStandaloneHttpAsync(bool postgres, bool actorWaits = false)
+    private static async Task QualifyStandaloneHttpAsync(bool server, bool actorWaits = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using (var stores = await EngineTestStores.CreateAsync(postgres, token))
+        await using (var stores = await EngineTestStores.CreateAsync(server, token))
         {
             var provider = stores.Provider;
             var path = stores.FoundationPath;
@@ -96,7 +96,7 @@ public sealed partial class EngineStandalonePreparedStartTests
             var owner = EmbeddedTenant.Bind(Persistence.Value);
             var expressions = new StandaloneHttpExpressions();
             var proofs = new DelayedFirstBirthAcknowledgement();
-            var clock = !postgres && actorWaits ? new StandaloneHttpClock() : null;
+            var clock = !server && actorWaits ? new StandaloneHttpClock() : null;
             // The waits' paths are longer than a key, so their keys are hashes.
             var longRoute = HeldRoute + "/" + new string('a', 256);
             var heldTemplate = actorWaits ? longRoute + "/{id}" : HeldRoute;
@@ -141,7 +141,7 @@ public sealed partial class EngineStandalonePreparedStartTests
             string? pendingAsyncSource = null;
 
             var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
-            if (!postgres && actorWaits)
+            if (!server && actorWaits)
                 firstResponseTimeout = TimeSpan.FromSeconds(3);
 
             await using (var host = OpenHost(firstResponseTimeout))

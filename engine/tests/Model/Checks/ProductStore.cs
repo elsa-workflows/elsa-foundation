@@ -3,7 +3,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -16,8 +16,8 @@ internal static class ProductStore
     private static readonly EfMigrateOptions Migrate = new() { Policy = EfMigratePolicy.AutoMigrate };
 
     /// <summary>The store that a host opens for workflow runs.</summary>
-    internal static EngineDb OpenPostgres(DbContextOptions<EngineDb> options) =>
-        PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+    internal static EngineDb OpenServer(DbContextOptions<EngineDb> options) =>
+        ServerHosting.CreateContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
 
     /// <summary>Binds a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
     internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token)
@@ -75,7 +75,7 @@ internal static class ProductStore
         new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
     /// <summary>Public ingress of an installed store whose caller may use the authorized operator commands.</summary>
-    internal static PostgresRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
+    internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
         Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
         new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);
 

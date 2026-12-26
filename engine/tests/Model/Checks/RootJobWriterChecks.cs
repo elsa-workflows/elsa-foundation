@@ -16,7 +16,7 @@ internal static class RootJobWriterChecks
     private const string Second = "B";
     private const string AdmitSecond = "admit-b";
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = budget.Token;
@@ -24,7 +24,7 @@ internal static class RootJobWriterChecks
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
+            if (server)
                 options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -41,8 +41,8 @@ internal static class RootJobWriterChecks
 
             IReadOnlyList<Message>? firstStart = null;
             var refusals = 0;
-            var transport = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)transport;
+            var transport = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)transport;
             observed.Store = store;
             observed.Write = async (batch, ct) =>
             {

@@ -49,7 +49,7 @@ public sealed partial class EfStore
         if (borrowed is not null) Database.Borrow(db.Database.GetDbConnection());
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         long? checkedMarkTime = null;
-        if (root is PostgresMarkPreparation marks)
+        if (root is MarkPreparation marks)
         {
             // The ordered pin prepares the exact mark binding and can check an unchanged fence in checked mode.
             // Only the later fenced checkpoint binder writes Seen and Trial, in their own durable commit.

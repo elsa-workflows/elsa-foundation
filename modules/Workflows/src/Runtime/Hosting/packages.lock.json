@@ -347,8 +347,8 @@
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
-          "Elsa.Workflows.Engine.Persistence.PostgreSql": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.Server": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Persistence.Sqlite": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Serving": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence": "[4.0.0-dev, )",
@@ -379,19 +379,19 @@
           "System.Security.Cryptography.Pkcs": "[9.0.21, )"
         }
       },
-      "elsa.workflows.engine.persistence.postgresql": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
-          "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore": "[4.0.0-dev, )"
-        }
-      },
       "elsa.workflows.engine.persistence.schema.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.server": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.engine.persistence.sqlite": {

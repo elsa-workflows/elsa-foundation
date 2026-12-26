@@ -258,7 +258,7 @@ public sealed partial class EfStore
     /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
     private sealed class RootShapeRefusal() : NotSupportedException("The root owner cannot persist this batch without dropping effects.");
 
-    private sealed record PostgresMarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
+    private sealed record MarkPreparation(EfStore Store, CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
         internal async Task<(RootCheckpoints Checkpoints, bool FenceChecked, long? FenceTime)> PrepareAsync(EngineDb db, CancellationToken token)
         {
@@ -303,7 +303,7 @@ public sealed partial class EfStore
         StoreBatchRules.RequireDistinct(fences);
         if (Database.IsServer && batch.Turns.Count == 0 &&
             batch.Seen.Count + batch.Trial.Count > 0)
-            return await CommitAsync(batch with { Seen = [], Trial = [] }, new PostgresMarkPreparation(this, batch), sentAt, cancellationToken);
+            return await CommitAsync(batch with { Seen = [], Trial = [] }, new MarkPreparation(this, batch), sentAt, cancellationToken);
 
         // The queue spends each tenant's rate permit. Promotion reserves one node slot for the entire write batch.
         using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is InlineRootCreatorWitness)

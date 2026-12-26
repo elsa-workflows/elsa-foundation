@@ -47,11 +47,11 @@ public sealed partial class EngineStandalonePreparedStartTests
         return RunNeutralAsync(true);
     }
 
-    private static async Task RunNeutralAsync(bool postgres)
+    private static async Task RunNeutralAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using (var stores = await EngineTestStores.CreateAsync(postgres, token))
+        await using (var stores = await EngineTestStores.CreateAsync(server, token))
         {
             var provider = stores.Provider;
             var path = stores.FoundationPath;
@@ -220,7 +220,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 await port.AdmitAsync(empty, token);
                 Assert.Null(await FindAsync(sourceStore, empty, first));
 
-                if (!postgres)
+                if (!server)
                 {
                     await context.Database.OpenConnectionAsync(token);
                     // A second physical outbox insert in this cohort fails, regardless of which resource EF stages first.

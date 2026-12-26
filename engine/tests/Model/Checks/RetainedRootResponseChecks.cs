@@ -2,7 +2,7 @@ using System.Text;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -20,39 +20,39 @@ internal static class RetainedRootResponseChecks
     private const string Second = """{"status":202,"body":"later reply"}""";
     private static readonly Contract.BoundScope Scope = ContractScopes.Bind("default");
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
         var actor = new ResponseActor();
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
-        if (postgres)
+        if (server)
         {
             var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
-            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
+            EngineDb Open() => ServerHosting.CreateContext(options, ActorType);
             await using (var db = Open())
                 Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated database is empty");
             await ProductStore.PrepareAsync(Open, token);
 
-            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, protectRootStart: Allow);
-            var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
-            var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
+            var requests = ServerHosting.CreateRequests(Open, Node, ActorType, protectRootStart: Allow);
+            var foundation = await ServerHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
+            var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
-                StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
+                StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
                     fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             };
-            var handoff = PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, Scope);
+            var handoff = ServerHosting.BindPreparedRootStartQualification(Open, requests, Scope);
             PendingRootStart accepted;
             await using (hosted)
                 accepted = await CheckAsync(hosted, foundation, foundation, new(foundation, actor, Scope, Open, token), handoff,
-                    PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, ContractScopes.Bind("other")),
+                    ServerHosting.BindPreparedRootStartQualification(Open, requests, ContractScopes.Bind("other")),
                     () =>
                     {
-                        var peer = PostgresPreviewHosting.CreateRequests(Open, "retained-response-peer", ActorType, protectRootStart: Allow);
-                        return PostgresPreviewHosting.BindPreparedRootStartQualification(Open, peer, Scope);
+                        var peer = ServerHosting.CreateRequests(Open, "retained-response-peer", ActorType, protectRootStart: Allow);
+                        return ServerHosting.BindPreparedRootStartQualification(Open, peer, Scope);
                     }, token);
-            await CheckExactPostgresBirthAsync(Open, handoff, accepted, token);
+            await CheckExactServerBirthAsync(Open, handoff, accepted, token);
             await ProductStore.PrepareAsync(Open, token);
             await using var reinstalled = Open();
             Require(await reinstalled.Database.SqlQueryRaw<long>("""
@@ -81,7 +81,7 @@ internal static class RetainedRootResponseChecks
         return 0;
     }
 
-    private static async Task CheckExactPostgresBirthAsync(Func<EngineDb> open, IPreparedRootStartHandoff handoff,
+    private static async Task CheckExactServerBirthAsync(Func<EngineDb> open, IPreparedRootStartHandoff handoff,
         PendingRootStart accepted, CancellationToken token)
     {
         await using var db = open();

@@ -7,7 +7,7 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
-using Fixture = Elsa.Workflows.Engine.Model.Checks.PostgresChildWorkflowChecks.ChildFixtureActor;
+using Fixture = Elsa.Workflows.Engine.Model.Checks.ServerChildWorkflowChecks.ChildFixtureActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -46,7 +46,7 @@ internal static class SqliteChildWorkflowChecks
         NativeTerminalJobRecallChecks.AddTo(aliases);
         NativeLeafCancelChecks.AddTo(aliases);
         NativeChildSettlementCancelChecks.AddTo(aliases);
-        var partner = new PostgresChildWorkflowChecks.BlockingPartner();
+        var partner = new ServerChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
         var model = new Fixture(new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(aliases,
             new NativeOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
@@ -228,7 +228,7 @@ internal static class SqliteChildWorkflowChecks
             await WaitAsync(bulkParent, row => row.Status == InstanceStatus.Running);
             await SendAsync(bulkParent, "spawn-and-terminate", Fixture.SpawnAndTerminate);
             await WaitAsync(bulkParent, row => row is { Revision: > 2, Children: null });
-            await PostgresChildWorkflowChecks.CheckOnlyChildEndedAsync(db, bulkParent, token);
+            await ServerChildWorkflowChecks.CheckOnlyChildEndedAsync(db, bulkParent, token);
             await SendAsync(bulkParent, "spawn-page-overflow", Fixture.Spawn);
             var bulk = await WaitAsync(bulkParent, row => ChildRegistry.Read(row.Children).Count > CascadeProtocol.PageLimit);
             var lastChild = await ReferenceAsync(ChildRegistry.Read(bulk.Children)[^1]);
@@ -256,10 +256,10 @@ internal static class SqliteChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
-            var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
+            var parentPlans = new ParentReferenceReadChecks.Observation(server: false);
             var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
             var parentProbe = new EfStore(() => new EngineDb(plannedOptions), fenceInBatch: fenceInBatch);
-            await ParentReferenceReadChecks.VerifyAsync(postgres: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
+            await ParentReferenceReadChecks.VerifyAsync(server: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);
 
