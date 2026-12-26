@@ -243,7 +243,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             new ConnectionSecretFieldInput { ExistingSecretName = "existing-token", NamedCredentialName = "payments" },
             new ConnectionSecretFieldInput { SourceKind = ConnectionCredentialSourceKinds.NamedCredential, ExistingSecretName = "existing-token" },
             new ConnectionSecretFieldInput { SourceKind = "unregistered", Value = "inline" },
-            new ConnectionSecretFieldInput { NamedCredentialName = "payments" }
+            new ConnectionSecretFieldInput { NamedCredentialName = "payments" },
+            new ConnectionSecretFieldInput()
         };
 
         for (var index = 0; index < invalidSources.Length; index++)
@@ -253,12 +254,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
                 [HttpConnectionSecretFields.Token] = invalidSources[index]
             }).AsTask());
         }
-
-        var empty = await CreateConnectionAsync("empty-source-noop", new Dictionary<string, ConnectionSecretFieldInput>
-        {
-            [HttpConnectionSecretFields.Token] = new()
-        });
-        Assert.Empty(empty.SecretFieldNames);
     }
 
     [Fact]
@@ -1546,7 +1541,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     public async Task Update_WrapsAnOwnedSecretCreateFailureBeforeTheSave()
     {
         const string connectionName = "create-outage";
-        await CreateConnectionAsync(connectionName);
+        var created = await CreateConnectionAsync(connectionName);
 
         var outage = new InvalidOperationException("Simulated secret create failure.");
         _secretHooks.OnCreate = _ => outage;
@@ -1557,7 +1552,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
         Assert.Same(outage, failure.InnerException);
         Assert.DoesNotContain("Simulated", failure.Message);
-        Assert.Empty((await _manager.FindAsync(Tenant, connectionName))!.SecretFieldNames);
+        Assert.Equal(created.Version, (await _manager.FindAsync(Tenant, connectionName))!.Version);
     }
 
     [Fact]
@@ -1700,8 +1695,12 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     private static Dictionary<string, ConnectionSecretFieldInput> InlineFields(params (string Field, string Value)[] fields) =>
         fields.ToDictionary(field => field.Field, field => new ConnectionSecretFieldInput { Value = field.Value });
 
+    /// <summary>Without <paramref name="secretFields"/>, the token is a named credential, so the connection owns no secret.</summary>
     private ValueTask<ConnectionMetadata> CreateConnectionAsync(string name, IDictionary<string, ConnectionSecretFieldInput>? secretFields = null) =>
-        _manager.CreateAsync(Tenant, BearerConnection(name, secretFields ?? new Dictionary<string, ConnectionSecretFieldInput>()));
+        _manager.CreateAsync(Tenant, BearerConnection(name, secretFields ?? new Dictionary<string, ConnectionSecretFieldInput>
+        {
+            [HttpConnectionSecretFields.Token] = new() { SourceKind = ConnectionCredentialSourceKinds.NamedCredential, NamedCredentialName = "shared" }
+        }));
 
     private async Task RevokeSecretAsync(string name)
     {

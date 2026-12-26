@@ -80,7 +80,6 @@ export function ReadOnlyFlowControls({
             role="menu"
             aria-label="Canvas focus behavior"
             minWidth={248}
-            maxHeight={320}
             onDismiss={() => setMenuOpen(false)}
             onKeyDown={handleMenuKeyDown}
           >

@@ -65,6 +65,12 @@
   min-width: 0;
 }
 
+/* A menu button is small for table rows. In a row of actions it is as tall as the others. */
+:is(.studio-page-actions, .studio-collection-toolbar) .studio-overflow-menu-trigger { width: var(--studio-control-height); height: var(--studio-control-height); }
+:is(.studio-page-actions, .studio-collection-toolbar) .studio-split-button > button { min-height: var(--studio-control-height); }
+/* Its label stands above the row, so that the box of the field lines up with the buttons. */
+.studio-page-actions > .studio-form-field { max-inline-size: 16rem; margin-block-start: calc(var(--studio-label-size) * -.65 + .5px); }
+
 .studio-page-notice {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -91,6 +97,8 @@
   background: transparent;
 }
 .studio-collection-toolbar > .studio-search { flex: 1 1 16rem; max-width: 32rem; }
+.studio-collection-toolbar .studio-choice-field { align-content: center; align-items: center; min-height: var(--studio-control-height); }
+.studio-collection-toolbar .studio-choice-field > input { align-self: center; margin-block-start: 0; }
 @media (max-width: 640px) {
   .studio-collection-toolbar > .studio-search { flex-basis: 100%; max-width: none; }
   .studio-collection-toolbar > .studio-field { flex: 1 1 40%; }

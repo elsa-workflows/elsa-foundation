@@ -208,7 +208,6 @@
           "KernelActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
-          "WorkflowsRuntimeRetainedAttention": {},
           "PreparedStandaloneScheduleTriggers": {}
         },
         "Configuration": {

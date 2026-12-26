@@ -56,7 +56,7 @@ export function PublishActionButton({
 
   const splitButton = (
     <StudioSplitButton ariaLabel="Publish options" menuLabel="Publish action" triggerTitle={unavailableReason ?? "Publish options"}
-      popoverClassName="wf-editor-actions-popover" maxHeight={180} disabled={busy}
+      popoverClassName="wf-editor-actions-popover" disabled={busy}
       primaryAction={{
         groupLabel: ariaLabel, title: queuedTitle,
         label: isReview ? <><GitBranch size={15} aria-hidden="true" />Review &amp; publish</>

@@ -11,6 +11,12 @@ import { setDialogs } from "../../shared/dialogs";
 import { activityDefinitionsObservationEvent, observeActivityDefinitions } from "../activityDefinitionObservability";
 import type { ActivityDefinitionDraftManagementView, ActivityDefinitionManagementView, ActivityDefinitionVersionManagementView, ActivityManagementPage } from "../activityDefinitionTypes";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => ({
+  ...await original<object>(),
+  useOptionalAuthContext: () => auth.permissions && { session: { status: "authenticated", permissions: auth.permissions } }
+}));
+
 const mountedRoots = new Map<Root, HTMLElement>();
 const queryClients = new Set<QueryClient>();
 
@@ -22,6 +28,7 @@ afterEach(async () => {
   setDialogs({ confirm: async () => false, prompt: async () => null, alert: async () => undefined });
   vi.restoreAllMocks();
   clearApiCapabilityCache();
+  auth.permissions = undefined;
   window.history.replaceState({}, "", "/");
 });
 
@@ -90,6 +97,45 @@ describe("Activity Definitions experience", () => {
     expect(navigateToStudioPath).toHaveBeenCalledWith("/example-tool");
     click(buttonByText(rendered.container, "Upgrade an activity"));
     expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/upgrades");
+    await rendered.unmount();
+  });
+
+  it("offers a reader neither a new definition nor changes to one", async () => {
+    auth.permissions = ["*:read"];
+    let items: ActivityDefinitionManagementView[] = [];
+    const rendered = renderPage(async url => url === "/capabilities" ? capabilities() : page(items));
+    await waitForText(rendered.container, "No designed activities yet");
+    const labels = () => [...rendered.container.querySelectorAll("button")].map(button => button.textContent);
+    expect(labels()).not.toContain("New activity definition");
+    expect(labels()).toContain("Browse built-in activities");
+
+    items = [definition()];
+    click(buttonByText(rendered.container, "All"));
+    await waitForText(rendered.container, "Invoice evaluator");
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Actions for Invoice evaluator"]')!);
+    await waitFor(() => expect([...document.querySelectorAll("[role='menuitem']")].map(item => item.textContent)).toEqual(["Version history", "Usage"]));
+    await rendered.unmount();
+  });
+
+  it.each(["Back", "breadcrumb"])("returns to the opened definition with %s", async way => {
+    const second = definition({ definitionId: "definition-2", displayName: "Second evaluator" });
+    const rendered = renderPage(async url => {
+      if (url === "/capabilities") return capabilities();
+      if (url === "/design/activities/definitions/definition-2") return second;
+      // Without a draft or version, the page stays on the workbench instead of moving on to the editor.
+      if (url.includes("/drafts?") || url.includes("/versions?")) return page([]);
+      return page([definition(), second]);
+    });
+    const row = () => rendered.container.querySelector<HTMLElement>("[role='row'][aria-label='Open Activity Definition Second evaluator']");
+    await waitFor(() => expect(row()).not.toBeNull());
+    click(row()!);
+    await waitFor(() => expect(rendered.container.querySelector("nav[aria-label='Breadcrumb']")).not.toBeNull());
+
+    if (way === "Back") window.history.back();
+    else click([...rendered.container.querySelectorAll<HTMLElement>("nav[aria-label='Breadcrumb'] :is(a, button)")].find(item => item.textContent === "Activity definitions")!);
+
+    await waitFor(() => expect(row()).not.toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(row()));
     await rendered.unmount();
   });
 

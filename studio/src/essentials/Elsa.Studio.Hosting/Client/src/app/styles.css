@@ -544,6 +544,9 @@ select option:disabled {
   overflow: hidden;
 }
 
+/* A panel fills the dock to its edges, so its header brings its own room. */
+.bottom-panel-content .studio-page-header--compact { padding: var(--studio-space-3) var(--studio-space-4); }
+
 .bottom-panel.collapsed .bottom-panel-content {
   visibility: hidden;
   pointer-events: none;

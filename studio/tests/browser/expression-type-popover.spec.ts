@@ -24,10 +24,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(900);
     expect(box!.y + box!.height).toBeLessThanOrEqual(600);
-    expect(await popover.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-
-    await popover.evaluate(element => { element.scrollTop = element.scrollHeight; });
-    expect(await popover.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    expect(await popover.evaluate(element => element.scrollHeight - element.clientHeight), "all options fit the window").toBe(0);
     const variable = listbox.getByRole("option", { name: /Variable/ });
     await expect(variable).toBeDisabled();
     await expect(variable).toContainText("requires an inline editor Contribution");

@@ -39,7 +39,6 @@ export function WorkflowListIdentifiers({ name, identifiers, description, childr
       id={id}
       className="wf-definition-identifiers-popover"
       minWidth={360}
-      maxHeight={480}
       onPositioned={() => dialog.current?.querySelector<HTMLButtonElement>("button")?.focus()}
       onDismiss={() => close(false)}
     >

@@ -109,8 +109,8 @@ the surface and text tokens.
 
 ## Modes
 
-The user picks System, Light, Dark or High contrast under Settings › Appearance. System follows the operating
-system's contrast and color scheme preferences while they change. The host publishes the result on `<html>`:
+The user picks System, Light, Dark or High contrast in the user menu or under Settings › Appearance. System
+follows the operating system's contrast and color scheme preferences while they change. The host publishes the result on `<html>`:
 
 | Attribute | Values |
 | --- | --- |

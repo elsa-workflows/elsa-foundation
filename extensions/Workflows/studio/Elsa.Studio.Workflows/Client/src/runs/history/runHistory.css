@@ -107,7 +107,6 @@
 }
 
 .wf-history-popover {
-  overflow: auto;
   max-width: min(360px, calc(100vw - 16px));
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-md);
@@ -254,7 +253,7 @@
   color: var(--studio-text-muted);
 }
 
-.wf-history-search-field {
+.wf-history-popover-search > .studio-search {
   min-width: 0;
   flex: 1;
 }

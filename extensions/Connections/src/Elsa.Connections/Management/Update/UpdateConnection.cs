@@ -162,7 +162,7 @@ internal sealed class UpdateConnection(
         var fields = new Dictionary<string, ConnectionSecretField>(previous, StringComparer.Ordinal);
         foreach (var (fieldName, input) in inputs)
         {
-            if (!CarriesNewCredential(input))
+            if (!CredentialSources.CarriesCredential(input))
                 continue;
 
             var ownedSecretName = ConnectionName.OwnedSecretName(connectionName, fieldName);
@@ -190,14 +190,5 @@ internal sealed class UpdateConnection(
         }
 
         return fields;
-    }
-
-    private static bool CarriesNewCredential(ConnectionSecretFieldInput input)
-    {
-        if (!string.IsNullOrWhiteSpace(input.Value) || !string.IsNullOrWhiteSpace(input.ExistingSecretName))
-            return true;
-
-        return !string.IsNullOrWhiteSpace(input.NamedCredentialName) &&
-            string.Equals(input.SourceKind?.Trim(), ConnectionCredentialSourceKinds.NamedCredential, StringComparison.OrdinalIgnoreCase);
     }
 }

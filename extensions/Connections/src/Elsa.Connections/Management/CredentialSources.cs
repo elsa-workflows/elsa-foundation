@@ -1,3 +1,4 @@
+using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Authorization;
 using Elsa.Connections.Core.Credentials;
 using Elsa.Connections.Core.Management;
@@ -49,6 +50,26 @@ internal sealed class CredentialSources(ISecretManager secretManager, IConnectio
 
             throw InvalidCredentialSource(fieldName);
         }
+    }
+
+    /// <summary>A connection without a credential its scheme requires could never authenticate, so it is not created.</summary>
+    public static void EnsureRequiredPresent(AuthSchemeDescriptor scheme, IDictionary<string, ConnectionSecretFieldInput> inputs)
+    {
+        foreach (var field in scheme.Fields)
+        {
+            if (field is { Sensitive: true, Required: true } && !(inputs.TryGetValue(field.Name, out var input) && CarriesCredential(input)))
+                throw new ArgumentException($"Connection credential field '{field.Name}' is required by scheme '{scheme.Name}'.", "secretFields");
+        }
+    }
+
+    /// <summary>False for a field that was sent empty.</summary>
+    public static bool CarriesCredential(ConnectionSecretFieldInput input)
+    {
+        if (!string.IsNullOrWhiteSpace(input.Value) || !string.IsNullOrWhiteSpace(input.ExistingSecretName))
+            return true;
+
+        return !string.IsNullOrWhiteSpace(input.NamedCredentialName) &&
+            string.Equals(input.SourceKind?.Trim(), ConnectionCredentialSourceKinds.NamedCredential, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Binding a credential the request does not carry itself takes the bind-secret permission.</summary>

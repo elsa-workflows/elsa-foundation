@@ -158,7 +158,7 @@ export function WorkflowNodeContextToolbar({ nodeId, data, selected, position = 
             >
               <Plus size={14} aria-hidden="true" />
             </button>
-            <AnchoredPopover anchorRef={addTriggerRef} open={outcomesOpen} className="wf-node-outcomes-popover" minWidth={150} maxHeight={240} onDismiss={() => closeOutcomes(false)}>
+            <AnchoredPopover anchorRef={addTriggerRef} open={outcomesOpen} className="wf-node-outcomes-popover" minWidth={150} onDismiss={() => closeOutcomes(false)}>
               <div ref={menuRef} id={menuId} className="wf-node-outcomes-menu" role="menu" aria-label={`Choose an outcome for ${data.label}`} onKeyDown={handleMenuKeyDown}>
                 {outcomes.map(port => (
                   <button key={port.name} type="button" role="menuitem" tabIndex={-1} onClick={() => selectOutcome(port)}>
