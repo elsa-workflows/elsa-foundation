@@ -72,8 +72,9 @@ The environment `release` must require the owner's approval, because nothing els
     repository, tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
     database. Load the Essentials Server archive into Docker and run the [endurance test](../../tools/endurance/README.md) on it
-    for three days, and a day with one shared database, on a machine that stays on: a CI job ends after hours. A fix means
-    starting again at step 8.
+    for three days, and a day with one shared database, on a machine that stays on: a CI job ends after hours. After 4.0, run the
+    [upgrade check](../../tools/upgrade/README.md) on the saved databases of every version that people upgrade from. A fix
+    means starting again at step 8.
 
 ## Release
 
@@ -90,6 +91,8 @@ The environment `release` must require the owner's approval, because nothing els
     `docker/compose/docker-compose.elsa3-import.yml`. Drop `--prerelease` and the Feedz source from the tool's install
     commands.
 15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
-16. Resume previews. Main's next preview follows the released versions.
-17. Let `tools/ci/schema_freeze.py` and `ModuleMigrationTests` accept migrations that are added with `--add`. A released
+16. Save the databases of the released Essentials image with the [upgrade check](../../tools/upgrade/README.md), and attach the
+    folder to the GitHub release.
+17. Resume previews. Main's next preview follows the released versions.
+18. Let `tools/ci/schema_freeze.py` and `ModuleMigrationTests` accept migrations that are added with `--add`. A released
     migration never changes again.
