@@ -70,7 +70,9 @@ The environment `release` must require the owner's approval, because nothing els
     holds one multi-platform OCI archive per image, SBOM and provenance included, and `images.json` with each image's
     repository, tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
-    database. A fix means starting again at step 8.
+    database. Load the Essentials Server archive into Docker and run the [endurance test](../../tools/endurance/README.md) on it
+    for three days, and a day with one shared database, on a machine that stays on: a CI job ends after hours. A fix means
+    starting again at step 8.
 
 ## Release
 
