@@ -1,4 +1,5 @@
 using Elsa.Primitives.Exceptions;
+using Elsa.Serialization.Testing;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Filters;
@@ -124,9 +125,11 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
             Task.FromResult<IReadOnlyList<WorkflowDefinition>>([]);
     }
 
+    private static string StateSource(WorkflowDefinitionState state) => SerializationServices.PayloadSerializer().Serialize(state);
+
     private sealed class VersionStore(DefinitionDomainFakes fakes) : IWorkflowDefinitionVersionStore
     {
-        private WorkflowDefinitionVersion Sample(string versionId) => new("sample-definition", "1.0.0")
+        private WorkflowDefinitionVersion Sample(string versionId) => new("sample-definition", "1.0.0", StateSource(fakes.LastSubmittedState ?? fakes.VersionState))
         {
             Id = versionId,
             State = fakes.LastSubmittedState ?? fakes.VersionState,
@@ -159,7 +162,8 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
         {
             Id = draftId,
             WorkflowDefinitionId = "sample-definition",
-            State = fakes.DraftState
+            State = fakes.DraftState,
+            StateSource = StateSource(fakes.DraftState)
         };
 
         public Task<WorkflowDefinitionDraft?> FindByIdAsync(string draftId, CancellationToken cancellationToken = default)

@@ -1,4 +1,5 @@
 import type { ActivityCatalogItem, ActivityNode, DesignMetadataRecord } from "../workflow-model/workflowTypes";
+import { normalizeOutcome } from "../workflow-model/outcomes";
 import { getChildSlots, sequenceStructureKind, flowchartStructureKind } from "../workflow-model/workflowAdapter";
 import { bpmnStructureKind, type BpmnElement, type BpmnSequenceFlow } from "../bpmn/bpmnTypes";
 import { defaultBpmnPosition } from "../bpmn/bpmnAdapter";
@@ -58,7 +59,7 @@ export function insertPromotionSteps(owner: ActivityNode, afterId: string | null
       producer = sinks[0]?.nodeId ?? null;
     }
     const outgoing = edges.filter(edge => record(edge.source) && edge.source.nodeId === producer);
-    if (outgoing.length > 1 || outgoing.some(edge => !record(edge.source) || (edge.source.port ?? "Done") !== "Done"))
+    if (outgoing.length > 1 || outgoing.some(edge => !record(edge.source) || normalizeOutcome(edge.source.port) !== "Done"))
       refuse("unproven-result-timing", `nodes.${producer}`, "This result capture crosses conditional or multiple routing.");
     for (const edge of outgoing) edge.source = { ...(edge.source as object), nodeId: steps.at(-1)!.nodeId };
     for (const step of steps) {
@@ -134,7 +135,7 @@ export function orderedPromotionChildren(owner: ActivityNode, catalog: ActivityC
   if (owner.structure!.kind !== flowchartStructureKind || !Array.isArray(body.connections) || !plainFlowchartPolicies(owner)) return null;
   const edges = body.connections;
   if (edges.length !== Math.max(0, children.length - 1) || edges.some(edge => !record(edge) || !record(edge.source) || !record(edge.target)
-    || typeof edge.source.nodeId !== "string" || typeof edge.target.nodeId !== "string" || (edge.source.port ?? "Done") !== "Done"
+    || typeof edge.source.nodeId !== "string" || typeof edge.target.nodeId !== "string" || normalizeOutcome(edge.source.port) !== "Done"
     || edge.policy != null || edge.isDefault === true)) return null;
   const incoming = new Set(edges.map(edge => (edge.target as Fields).nodeId));
   const entries = children.filter(node => !incoming.has(node.nodeId));

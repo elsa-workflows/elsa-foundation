@@ -90,7 +90,7 @@ export function WorkflowManagementPage({
     );
 }
 
-export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, canManagePublications }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; canManagePublications?: boolean }) {
+export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, publishingAvailable }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; publishingAvailable?: boolean }) {
   const [browse, setBrowse] = useState(readExecutableBrowseLocation);
 
   useEffect(() => {
@@ -111,7 +111,7 @@ export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrows
 
   return (
     <WorkflowLazyBoundary label="workflow executables">
-      <WorkflowExecutables context={context} ai={ai} runInputEditors={runInputEditors} canBrowseDefinitions={canBrowseDefinitions} canManagePublications={canManagePublications} browse={browse} onBrowseChange={updateBrowse} />
+      <WorkflowExecutables context={context} ai={ai} runInputEditors={runInputEditors} canBrowseDefinitions={canBrowseDefinitions} publishingAvailable={publishingAvailable} browse={browse} onBrowseChange={updateBrowse} />
     </WorkflowLazyBoundary>
   );
 }

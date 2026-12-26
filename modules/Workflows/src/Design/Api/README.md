@@ -43,10 +43,14 @@ Definition reads and authoring analysis require `workflows/design:read`; mutatio
 
 The authoring-schema endpoints make the design API a complete headless authoring surface (issue #1164). `GET .../definitions/submit/schema` returns a versioned, fingerprinted JSON Schema for the submit body, generated at request time from the actual wire types so it cannot drift from the contract. `GET .../structures` enumerates the composite-activity structure kinds registered in the active shell (`IActivityStructureHandler` set) with each kind's `schemaVersion`, scoped-variable support, and a generated JSON Schema of its authored payload. Polymorphic argument values and activity-owned structure payloads intentionally render as unconstrained schemas in the submit-body document; per-kind payload shapes come from the structures endpoint instead.
 
-### Restoring and deleting versions
+### Saving, restoring and deleting versions
 
-A version never changes. `POST .../versions/{versionId}/restore` puts the content of an older version, with its layout, in
-the draft and saves it as the next version. Nothing is published. When the draft has changes that are not saved as a
+A version never changes. `POST .../drafts/{draftId}/promote` saves the draft as the next version and answers with it. When
+the draft equals the latest version, with its layout and its activity names and descriptions, it answers with that version
+and saves nothing. A request with `requestedVersion` always saves a new version.
+
+`POST .../versions/{versionId}/restore` puts the content of an older version in the draft and promotes the draft the same
+way. Nothing is published. When the draft has changes that are not saved as a
 version, it answers 409 with `errorCode` `draft-has-changes` and changes nothing; `replaceDraftChanges: true` confirms that
 they may be lost. Content that is no longer valid is refused like any promotion, and stays in the draft to be corrected.
 

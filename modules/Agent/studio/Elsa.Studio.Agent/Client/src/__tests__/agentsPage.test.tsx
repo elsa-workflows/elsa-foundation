@@ -3,20 +3,20 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, type AuthSession, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 
-// The signed-in session the page reads to decide whether to offer creation; null is a host without sign-in.
-const auth = vi.hoisted(() => ({ session: null as null | { status: string; permissions: string[] } }));
-vi.mock("@elsa-workflows/studio-sdk", async original => ({
-  ...await original<typeof import("@elsa-workflows/studio-sdk")>(),
-  useOptionalAuthContext: () => auth.session ? { session: auth.session } : null
-}));
+// The signed-in session the page reads to decide whether to offer creation; undefined is a host without sign-in.
+const auth = vi.hoisted(() => ({ session: undefined as undefined | { status: string; permissions: string[] } }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.session as AuthSession | undefined, permission) };
+});
 
 import { AgentsPage, agentWorkspaceDraftPath } from "../AgentsPage";
 import type { AgentRow } from "../agentsApi";
 
 const cleanup = new Set<() => void>();
-afterEach(() => { for (const dispose of cleanup) dispose(); cleanup.clear(); auth.session = null; });
+afterEach(() => { for (const dispose of cleanup) dispose(); cleanup.clear(); auth.session = undefined; });
 
 const authoring = {
   contractSchemaVersions: ["1"],

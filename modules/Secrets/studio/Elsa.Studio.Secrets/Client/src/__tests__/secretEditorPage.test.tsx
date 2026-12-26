@@ -6,8 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioWorkspaceTabProvider, requestStudioNavigation, reviewStudioNavigation, settleStudioNavigationReview, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { SecretEditorPage } from "../SecretEditorPage";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
+
 const disposers = new Set<() => void>();
-afterEach(() => { for (const dispose of disposers) dispose(); window.history.replaceState(null, "", "/"); });
+afterEach(() => { auth.permissions = undefined; for (const dispose of disposers) dispose(); window.history.replaceState(null, "", "/"); });
 const descriptors = {
   types: [{ name: "text", displayName: "Text", supportedStoreNames: ["encrypted"] }],
   stores: [{ name: "encrypted", displayName: "Encrypted", isReadOnly: false }], scopes: []
@@ -48,6 +54,16 @@ function fill(host: HTMLElement) { change(control(host, "name"), "DbConnectionSt
 function submit(host: HTMLElement) { flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))); }
 
 describe("standalone secret editor lifetime and navigation", () => {
+  it("shows a secret without a save bar to a user who may not change it", async () => {
+    auth.permissions = ["secrets:read"];
+    const saved = { id: "db", name: "Db", displayName: "Database", description: "", typeName: "text", storeName: "encrypted", status: "active", tags: [] };
+    const context = endpoint();
+    vi.mocked(context.http.getJson).mockImplementation(async (url: string) => url.includes("descriptors") ? descriptors : saved as never);
+    const { host } = renderEditor({ context, name: "Db" });
+    await vi.waitFor(() => expect(host.querySelector("textarea")).not.toBeNull());
+    expect(host.querySelector("textarea")!.readOnly).toBe(true);
+    expect(button(host, "Save")).toBeUndefined();
+  });
   it("confirms one accepted create without carrying a replayable confirmation in the return URL", async () => {
     const { host, navigate, notifications } = renderEditor(); await ready(host); fill(host); submit(host);
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());

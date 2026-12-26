@@ -6,11 +6,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { activityDesignKeys } from "../../activity-definitions/activityDesignApi";
 import { ActivityAvailabilityPage } from "../ActivityAvailabilityPage";
 
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
-vi.mock("@elsa-workflows/studio-sdk", async original => ({
-  ...await original<object>(),
-  useOptionalAuthContext: () => ({ session: { status: "authenticated", permissions: auth.permissions } })
-}));
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
 
 let unmount: () => void;
 afterEach(() => unmount());

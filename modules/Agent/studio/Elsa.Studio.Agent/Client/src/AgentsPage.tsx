@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Bot } from "lucide-react";
-import { StudioHttpError, hasEffectivePermission, useOptionalAuthContext, useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, useMay, useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioDialog, StudioDialogFooter, StudioField, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import {
   createAgent, getAgentAuthoring, listAgents, agentProviderKey, type AgentRow, type AgentAuthoring
@@ -33,8 +33,7 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
   const [query, setQuery] = useState("");
   const [authoring, setAuthoring] = useState<AgentAuthoring | null>(null);
   const [creating, setCreating] = useState(false);
-  const session = useOptionalAuthContext()?.session;
-  const mayCreate = session?.status !== "authenticated" || hasEffectivePermission(session.permissions, createPermission);
+  const mayCreate = useMay()(createPermission);
 
   useEffect(() => {
     const handle = window.setTimeout(() => setQuery(search.trim()), 250);

@@ -3,21 +3,12 @@ using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Opaque snapshot bindings include account instance or role contents, so a numeric revision alone cannot substitute changed authority.</summary>
 internal static class EfIamRevisionGuards
 {
-    public static bool OwnsConfiguredTarget(DbContext context)
-    {
-        if (!context.Database.IsRelational()) return false;
-        var configured = context.GetService<IDbContextOptions>().Extensions.OfType<RelationalOptionsExtension>().Single();
-        return configured.Connection is null && !string.IsNullOrEmpty(configured.ConnectionString) &&
-            string.Equals(configured.ConnectionString, context.Database.GetConnectionString(), StringComparison.Ordinal);
-    }
-
     public static void Validate(IReadOnlyList<IamRevisionGuard> guards)
     {
         ArgumentNullException.ThrowIfNull(guards);

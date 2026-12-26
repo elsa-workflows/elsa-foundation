@@ -104,8 +104,8 @@ All routes are relative to the host's Elsa API base path.
 | `GET` | `publishing/activities/{activityId}/construct` | `workflows/publishing:read` | Construct an activity from a catalog row. |
 | `GET` | `publishing/incident-strategies` | `workflows/publishing:read` | List safe incident-strategy descriptors and the effective default publication strategy. |
 | `GET` | `publishing/value-conversion/profiles` | `workflows/publishing:read` | List safe value-conversion profiles. |
-| `POST` | `publishing/workflows/{versionId}/preflight` | `workflows/publishing:read` | Resolve policy and return trigger changes/conflicts and any foreign target-slot owner without changing authority. |
-| `POST` | `publishing/workflows/preflight` | `workflows/publishing:read` | Preflight a supplied workflow snapshot and issue a review token. |
+| `POST` | `publishing/workflows/{versionId}/preflight` | `workflows/publishing:read` | Preflight a saved version and issue a review token. Returns trigger changes/conflicts and any foreign target-slot owner without changing authority. |
+| `POST` | `publishing/workflows/preflight` | `workflows/publishing:read` | The same for a supplied workflow snapshot that is not a version yet. |
 | `DELETE` | `publishing/workflows/{definitionId}/slots/{slotName}` | `workflows/publishing:manage` | Unpublish the slot authority and its serving projections. |
 | `POST` | `publishing/workflows/{definitionId}/slots/{slotName}/restore` | `workflows/publishing:manage` | Restore the latest eligible retired publication with a new authority transition. |
 | `GET` | `publishing/publications/{publicationId}` | `workflows/publishing:read` | Read one publication journal record, including the design version it published. |
