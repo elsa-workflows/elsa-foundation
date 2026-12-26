@@ -3097,6 +3097,8 @@ describe("workflows module", () => {
       await vi.waitFor(() => expect(retryButton(container)).toBeNull());
       expect(container.textContent).not.toContain("somebody who can manage this run");
       vi.restoreAllMocks();
+      // Queries of later tests wait for as long as the last event said offline.
+      window.dispatchEvent(new Event("online"));
       await unmount();
     });
 
