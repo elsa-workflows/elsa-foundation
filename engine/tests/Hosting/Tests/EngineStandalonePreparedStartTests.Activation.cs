@@ -63,7 +63,7 @@ public sealed partial class EngineStandalonePreparedStartTests
         var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         var model = ExecutableOf("standalone-activated-v1", Definition, SetOutput("result", "value", Literal("value", "exact actor")));
         var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
-            model.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
+            model.CompatibilityMetadata, model.IncidentStrategy, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies);
         var nextModel = ExecutableOf("standalone-activated-v2", Definition, WriteLine("replacement", Literal("text", "replacement")));
         var replacement = new WorkflowExecutable(nextModel.Identity with { ArtifactVersion = "2", DefinitionVersionId = "version-2" },
             nextModel.RootActivity, nextModel.CreatedAt, nextModel.CompatibilityMetadata, nextModel.IncidentStrategy);

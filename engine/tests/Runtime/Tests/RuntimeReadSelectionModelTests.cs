@@ -176,7 +176,7 @@ public sealed class RuntimeReadSelectionModelTests
         var hash = hasher.ComputeHash(node, contract, []);
         var executable = new WorkflowExecutable(new WorkflowExecutableIdentity("artifact-member", "definition", "version", "1", hash),
             node, DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
-            contract, [], IncidentStrategyBuiltIns.FaultReference);
+            IncidentStrategyBuiltIns.FaultReference, contract, []);
 
         Assert.True(hasher.MatchesHash(executable));
     }

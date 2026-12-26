@@ -71,7 +71,7 @@ public sealed class TriggerTargetResolverTests
         new("node", "node", "test/activity", "1.0.0", "test", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
         DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
-        new(WorkflowExecutableInputContract.CurrentVersion, []), [], [], [], IncidentStrategyBuiltIns.FaultReference, mode,
+        IncidentStrategyBuiltIns.FaultReference, new(WorkflowExecutableInputContract.CurrentVersion, []), [], [], [], mode,
         workflowVariables: null, valuePolicies: null, activationStrategy: strategy);
 
     private sealed class Strategy(bool requiresCorrelationId) : IWorkflowActivationStrategy

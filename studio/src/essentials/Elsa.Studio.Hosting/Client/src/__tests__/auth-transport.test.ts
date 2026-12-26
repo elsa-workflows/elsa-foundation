@@ -99,7 +99,7 @@ describe("authenticated HTTP transport", () => {
     expect(init.credentials).toBe("include");
   });
 
-  it("preserves a Test Drive HTTP 401 without refreshing and replaying a live request", async () => {
+  it("preserves a Test Drive HTTP 401 without replaying a live request", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("workflow says unauthorized", {
       status: 401,
       statusText: "Unauthorized",
@@ -118,7 +118,6 @@ describe("authenticated HTTP transport", () => {
     expect(response.status).toBe(401);
     await expect(response.text()).resolves.toBe("workflow says unauthorized");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(auth.refresh).not.toHaveBeenCalled();
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit & { retryOnUnauthorized?: boolean };
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer token-1");
     expect(init.credentials).toBe("include");
@@ -406,11 +405,11 @@ describe("authenticated HTTP transport", () => {
 });
 
 describe("SignalR auth transport", () => {
-  it("creates an accessTokenFactory backed by the provider manager", async () => {
-    const auth = stubAuth("signalr-token");
+  it("gives a connection a token of the refreshed session", async () => {
+    const auth = stubAuth("refused-token", "fresh-token");
     const factory = createSignalRAccessTokenFactory(auth);
 
-    await expect(factory()).resolves.toBe("signalr-token");
+    await expect(factory()).resolves.toBe("fresh-token");
   });
 
   it("preserves existing SignalR options while adding auth", async () => {

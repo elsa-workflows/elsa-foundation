@@ -2065,11 +2065,11 @@ public sealed partial class EfRuntimeArtifactScopeTests
             node,
             DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(),
+            IncidentStrategyBuiltIns.FaultReference,
             inputContract,
             dependencies,
             runtimeRequirements: null,
-            storageDriverRequirements: null,
-            IncidentStrategyBuiltIns.FaultReference);
+            storageDriverRequirements: null);
     }
 
     private static ExecutableActivityTemplate Template(string id, string hash)

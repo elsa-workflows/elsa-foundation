@@ -229,7 +229,7 @@ public sealed class HttpSemanticReservationTests
         var root = new ExecutableNode("root", "root", "test", "1", "test", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), metadata);
         var executable = new WorkflowExecutable(identity, root, Now,
-            new Dictionary<string, string>(), new WorkflowExecutableInputContract(1, []), [], IncidentStrategyBuiltIns.FaultReference);
+            new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference, new WorkflowExecutableInputContract(1, []), []);
         var materials = services.GetRequiredService<IWorkflowExecutableStore>(); await materials.SaveAsync(executable);
         var material = (await materials.FindMaterialAsync(identity.ArtifactId))!;
         return await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateMaterialAsync(new(definition, material,

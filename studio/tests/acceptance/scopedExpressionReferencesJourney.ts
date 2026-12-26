@@ -171,10 +171,8 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await capture(page, info, "write-line-picker");
   await expect(boundOutput).toBeEnabled();
   await boundOutput.press("Enter");
-  const useWhole = data.getByRole("button", { name: "Use whole value", exact: true });
-  // Scalar sources can commit immediately. Other shapes ask the author to use the whole value.
-  await expect.poll(async () => !await data.isVisible() || (await useWhole.isVisible() && await useWhole.isEnabled())).toBe(true);
-  if (await data.isVisible()) await useWhole.press("Enter");
+  // A number has no members to choose from, so Studio uses it at once.
+  await expect(data).toBeHidden();
   await expect.poll(() => s.stored(caller)).toMatchObject({
     expressionType: "JavaScript",
     value: { source: "args.data", parameters: { data: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "sum" } } }

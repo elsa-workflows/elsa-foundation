@@ -12,6 +12,7 @@ import {
 describe("backend auth token endpoint wiring", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("mints a bearer token from the default /_elsa/identity/token endpoint", async () => {
@@ -34,6 +35,36 @@ describe("backend auth token endpoint wiring", () => {
 
     await expect(manager.getAccessToken()).resolves.toBe("access-1");
     expect(backend.tokenRequests).toEqual(["https://foundation.example/custom/token"]);
+  });
+
+  it("shares one token between requests until a minute before it expires", async () => {
+    vi.useFakeTimers({ now: new Date("2026-01-01T12:00:00Z") });
+    const backend = simulateIdentityBackend({ tokenLifetimeMinutes: 15 });
+    const manager = createBackendAuthProviderManager({ baseUrl: "https://foundation.example/", fetch: backend.fetch });
+
+    expect(await Promise.all([manager.getAccessToken(), manager.getAccessToken()])).toEqual(["access-1", "access-1"]);
+    vi.setSystemTime(new Date("2026-01-01T12:13:59Z"));
+    expect(await manager.getAccessToken()).toBe("access-1");
+    vi.setSystemTime(new Date("2026-01-01T12:14:00Z"));
+    expect(await manager.getAccessToken()).toBe("access-2");
+  });
+
+  it.each(["initialize", "refresh", "handleCallback", "logout"] as const)("asks for a new token after %s", async change => {
+    const backend = simulateIdentityBackend({ tokenLifetimeMinutes: 15 });
+    const manager = createBackendAuthProviderManager({ baseUrl: "https://foundation.example/", fetch: backend.fetch });
+
+    await manager.getAccessToken();
+    await manager[change]();
+
+    expect(await manager.getAccessToken()).toBe("access-2");
+  });
+
+  it("asks again after an exchange that failed", async () => {
+    const backend = simulateIdentityBackend({ tokenLifetimeMinutes: 15, failFirstExchange: true });
+    const manager = createBackendAuthProviderManager({ baseUrl: "https://foundation.example/", fetch: backend.fetch });
+
+    await expect(manager.getAccessToken()).rejects.toThrow("Access-token request failed with 500.");
+    expect(await manager.getAccessToken()).toBe("access-2");
   });
 
   it("attaches the bearer token and refresh-retries once on a 401 from the backend", async () => {
@@ -59,7 +90,7 @@ interface SimulatedBackend {
   sessionRequests: number;
 }
 
-function simulateIdentityBackend(options: { tokenPath?: string } = {}): SimulatedBackend {
+function simulateIdentityBackend(options: { tokenPath?: string; tokenLifetimeMinutes?: number; failFirstExchange?: boolean } = {}): SimulatedBackend {
   const tokenPath = options.tokenPath ?? "/_elsa/identity/token";
   const state = { tokenRequests: [] as string[], resourceAuthHeaders: [] as string[], sessionRequests: 0, issued: 0, resourceHits: 0 };
 
@@ -77,13 +108,17 @@ function simulateIdentityBackend(options: { tokenPath?: string } = {}): Simulate
     if (path === tokenPath) {
       state.tokenRequests.push(url);
       state.issued += 1;
-      return json({ accessToken: `access-${state.issued}` });
+      if (options.failFirstExchange && state.issued === 1) return new Response("", { status: 500 });
+      const expiresAt = new Date(Date.now() + (options.tokenLifetimeMinutes ?? 0) * 60_000).toISOString();
+      return json({ accessToken: `access-${state.issued}`, expiresAt });
     }
 
     if (path === "/_elsa/identity/session") {
       state.sessionRequests += 1;
       return json<AuthSession>({ status: "authenticated", subject: "alice", roles: [], permissions: [] });
     }
+
+    if (path === "/_elsa/identity/logout/openiddict") return new Response(null, { status: 204 });
 
     if (path === "/_elsa/protected") {
       state.resourceHits += 1;

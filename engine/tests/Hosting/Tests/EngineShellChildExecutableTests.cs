@@ -65,8 +65,8 @@ public sealed class EngineShellChildExecutableTests
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", child.Identity.DefinitionId),
                 Literal("WaitForCompletion", true, "Boolean")])));
         WorkflowExecutable WithIdentity(WorkflowExecutableIdentity identity) => new(identity, source.RootActivity,
-            source.CreatedAt, source.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), source.Dependencies,
-            source.RuntimeRequirements, source.StorageDriverRequirements, source.IncidentStrategy);
+            source.CreatedAt, source.CompatibilityMetadata, source.IncidentStrategy, new(WorkflowExecutableInputContract.CurrentVersion, []),
+            source.Dependencies, source.RuntimeRequirements, source.StorageDriverRequirements);
         var scope = EmbeddedTenant.Bind(Scope.Value);
         var definitions = new[] { child, parent };
 

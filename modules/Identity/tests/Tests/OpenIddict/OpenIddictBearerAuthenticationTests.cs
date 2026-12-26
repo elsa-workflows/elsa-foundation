@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Extensions;
 using Elsa.Foundation.Identity.OpenIddict;
 using Elsa.Foundation.Identity.Tests.OpenIddict.VendorStore;
 using Elsa.Foundation.Identity.OpenIddict.Extensions;
@@ -121,6 +122,18 @@ public sealed class OpenIddictBearerAuthenticationTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallProtectedAsync(host, issued.AccessToken)).StatusCode);
     }
 
+    [Fact]
+    public async Task Protected_Endpoint_Rejects_The_Token_Of_A_User_Who_Was_Disabled_Since()
+    {
+        using var host = await StartHostAsync();
+        var issued = await IssueAsync(host);
+        Assert.Equal(HttpStatusCode.OK, (await CallProtectedAsync(host, issued.AccessToken)).StatusCode);
+
+        host.Services.GetRequiredService<OpenIddictTokenServiceTests.UserLedger>().Ineligible.Add(("tenant-a", "user-1"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallProtectedAsync(host, issued.AccessToken)).StatusCode);
+    }
+
     private static async Task<IHost> StartHostAsync(Action<OpenIddictIdentityOptions>? configure = null)
     {
         var databaseName = $"openiddict-http-{Guid.NewGuid():n}";
@@ -140,6 +153,8 @@ public sealed class OpenIddictBearerAuthenticationTests
                     services.AddAuthentication().AddCookie(CookieScheme);
                     services.AddOpenIddictVendorForTests(
                         builder => builder.UseInMemoryDatabase(databaseName));
+                    services.AddSingleton<OpenIddictTokenServiceTests.UserLedger>()
+                        .ReplaceUserTokenEligibility<OpenIddictTokenServiceTests.StubUserTokenEligibility>();
                     services.AddFoundationIdentityOpenIddict(
                         options =>
                         {

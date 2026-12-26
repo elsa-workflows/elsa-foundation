@@ -128,8 +128,8 @@ public sealed record TokenSubject
 
 /// <summary>
 /// Answers, from the identity provider's current records, whether the Elsa user a token names may still hold
-/// tokens. Token refresh asks it before re-issuing, so a user who was disabled or deleted after signing in gets no
-/// new access token from a refresh token, and that user's outstanding refresh tokens are revoked. It is the same
+/// tokens. Every use of an access token asks it, so a user who is disabled, locked, suspended or deleted after signing
+/// in is refused at once. Token refresh asks it before re-issuing, and also revokes that user's outstanding tokens. It is the same
 /// check password sign-in and cookie validation apply. The default knows no users and refuses every one, so a
 /// host that issues user tokens fails closed until the provider that owns the users replaces it. Only a verdict on
 /// the user is an answer: a store read failure, or a request whose persistence scope is bound to another tenant,
@@ -138,7 +138,7 @@ public sealed record TokenSubject
 [ReplacementContract]
 public interface IUserTokenEligibility
 {
-    /// <summary>True when the user exists in <paramref name="tenantId"/> and is not disabled.</summary>
+    /// <summary>True when the user exists in <paramref name="tenantId"/>, is active and has no inactive membership.</summary>
     ValueTask<bool> IsEligibleAsync(string tenantId, string userId, CancellationToken cancellationToken = default);
 }
 

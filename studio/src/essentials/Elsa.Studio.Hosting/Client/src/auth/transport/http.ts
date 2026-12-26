@@ -41,7 +41,7 @@ function createAuthenticatedFetch(
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const requestUrl = typeof input === "string" ? input : input.toString();
     const studioInit = init as StudioRequestInit | undefined;
-    const retryOnUnauthorized = studioInit?.retryOnUnauthorized !== false;
+    const replayAfterRefresh = studioInit?.retryOnUnauthorized !== false;
     const requestInit = withoutRetryOption(init);
     const firstAttempt = await withBearerToken(requestUrl, auth, options, requestInit);
     requestInit?.signal?.throwIfAborted();
@@ -50,12 +50,16 @@ function createAuthenticatedFetch(
     }
 
     const firstResponse = await request(requestUrl, firstAttempt.init);
-    if (firstResponse.status !== 401 || options.refreshOnUnauthorized === false || !retryOnUnauthorized) {
+    if (firstResponse.status !== 401 || options.refreshOnUnauthorized === false) {
       return firstResponse;
     }
 
+    // Also for a request that isn't sent again: the refused token must not be used for the next one.
     const refreshed = await refreshOnce(requestUrl, auth);
     requestInit?.signal?.throwIfAborted();
+    if (!replayAfterRefresh) {
+      return firstResponse;
+    }
     if (!refreshed) {
       return new Response("Authentication required.", { status: 401 });
     }
