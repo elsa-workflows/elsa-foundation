@@ -315,7 +315,9 @@ refuses the rest, where it took 26,991 before, and the quiet tenant's slowest st
    ready work remains. Layer 1 then runs its other scopes before this one again. The flush cap stays. A pass also runs
    no further turn once its turns have taken a quarter of the lease. The host renews the lease only while passes
    complete within it ([ownership and fencing](ownership-and-fencing.md), "Liveness follows the Worker's passes"), so
-   a pass of many slow turns would otherwise lose its work with the lease and begin the same work again.
+   a pass of many slow turns would otherwise lose its work with the lease and begin the same work again. A batch that
+   the store refuses is committed one turn at a time to find the turn to park; the refused batch and those commits get a
+   quarter of the lease together, and the turns that are left are offered again by the next passes.
 2. **Deficit round robin by tenant (K3, in-memory).** The ready instances are grouped by the tenant on their row. Each round gives every
    tenant with ready instances a quantum of turns (its weight; equal by default). Within a tenant, instances rotate: a
    newly ready instance joins the back of its tenant's queue, in the order its oldest deliverable message was

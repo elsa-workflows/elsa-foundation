@@ -69,6 +69,7 @@
   ],
   "nightly": [
     "server-host-lifetime",
+    "server-slow-turns",
     "server-runtime-cluster 4|1024",
     "server-root-state-family",
     "server-shipped-history",

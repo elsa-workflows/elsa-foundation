@@ -3254,6 +3254,16 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     }
                 }
                 if (outcome == Outcome.Landed) (marks, trial) = ([], []);
+                if (outcome == Outcome.Landed && _options.Monotonic() >= started + PassShare)
+                {
+                    // The flush has used its share of the lease. The turns that are left go back to the head of the queue for
+                    // the next pass, unless a stand-down on another thread has reset since the commit landed: they are then nobody's.
+                    // A trial that began with a commit above then runs while they wait, the one case in which it does not run
+                    // alone. If it ends the process, they run again and their messages are suspects, as after any crash.
+                    lock (_turnSync)
+                        if (generation == _generation) _memory.CommitQueue.InsertRange(0, units.GetRange(i + 1, units.Count - i - 1));
+                    break;
+                }
             }
             if (outcome == Outcome.Refused && generation == _generation) Reset();   // nothing left to set apart
         }
@@ -3261,7 +3271,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>
-    /// The milliseconds that the turns of a pass may take, and its commit: a quarter of the lease each. The pass has to
+    /// The milliseconds that the turns of a pass may take, and the commits of its flush: a quarter of the lease each. The pass has to
     /// complete within the lease, and the other half is for its reads and for a turn or a commit that takes longer than its share.
     /// </summary>
     private long PassShare => (long)_options.Lease.TotalMilliseconds / 4;

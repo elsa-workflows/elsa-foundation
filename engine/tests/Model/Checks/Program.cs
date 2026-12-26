@@ -245,6 +245,7 @@ if (args is ["server-root-held-direct", "after-deadline"])
 if (args is [var flowClusterMode and ("server-cluster-flowchart" or "server-cluster-flowchart-peer"), var flowSize] && int.TryParse(flowSize, out var flowPartitions))
     return await ServerClusterChecks.RunAsync(flowPartitions, flowClusterMode == "server-cluster-flowchart-peer", flowchart: true);
 if (args is ["server-host-lifetime"]) return await ServerHostLifetimeChecks.RunAsync();
+if (args is ["server-slow-turns"]) return await ServerSlowTurnsChecks.RunAsync();
 if (args is ["sqlite-host-lifetime"])
     return await SqliteHostLifetimeChecks.RunAsync();
 if (args is ["sqlite-host-lifetime-peer", var sqliteMode and ("refused" or "start" or "kill" or "dispose" or "fault" or "stuck" or "recover"), var sqlitePath])

@@ -36,7 +36,7 @@ internal static class SqliteStartBrakeChecks
     /// </summary>
     private static async Task RoutesAsync(string path, CancellationToken token)
     {
-        var actor = new Slow(TimeSpan.Zero);
+        var actor = new SlowStepActor(TimeSpan.Zero);
         var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, actor.Type, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
         await foundation.InstallAsync(token);
         EngineDb Open() => OpenDatabase(path);
@@ -80,7 +80,7 @@ internal static class SqliteStartBrakeChecks
     /// </summary>
     private static async Task OwnerAsync(string path, CancellationToken token)
     {
-        var actor = new Slow(TimeSpan.FromMilliseconds(100));
+        var actor = new SlowStepActor(TimeSpan.FromMilliseconds(100));
         var eventHost = new RootPublicEventHost(actor.Type);
         EngineDb Open() => OpenDatabase(path, eventHost);
         await using (var db = Open()) await ProductStore.PrepareAsync(db, token);
@@ -168,23 +168,5 @@ internal static class SqliteStartBrakeChecks
     {
         if (!pass) throw new InvalidOperationException(description);
         Console.WriteLine("ok " + description);
-    }
-
-    /// <summary>A workflow whose first step takes <paramref name="step"/>.</summary>
-    private sealed class Slow(TimeSpan step) : ActorCore.IActorType
-    {
-        public string Type => "start-brake-probe";
-        public bool Withholds(ActorCore.ActorHeader header) => false;
-        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
-        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
-
-        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
-        {
-            Thread.Sleep(step);     // on the owner's thread: one that waits here keeps the owner from its next step
-            turn.State = "\"ready\"";
-            return ValueTask.CompletedTask;
-        }
     }
 }
