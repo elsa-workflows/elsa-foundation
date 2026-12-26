@@ -122,8 +122,8 @@ describe("Activity Definitions experience", () => {
     const rendered = renderPage(async url => {
       if (url === "/capabilities") return capabilities();
       if (url === "/design/activities/definitions/definition-2") return second;
-      if (url.includes("/drafts?")) return page([]);
-      if (url.includes("/versions?")) return page([version()]);
+      // Without a draft or version, the page stays on the workbench instead of moving on to the editor.
+      if (url.includes("/drafts?") || url.includes("/versions?")) return page([]);
       return page([definition(), second]);
     });
     const row = () => rendered.container.querySelector<HTMLElement>("[role='row'][aria-label='Open Activity Definition Second evaluator']");
