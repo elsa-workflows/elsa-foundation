@@ -1,11 +1,9 @@
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;

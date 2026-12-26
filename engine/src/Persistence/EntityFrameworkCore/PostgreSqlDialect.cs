@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
 using ActorListItemEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.ActorListItemEntity;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 

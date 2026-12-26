@@ -1,10 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Model;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;

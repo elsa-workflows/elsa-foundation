@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 

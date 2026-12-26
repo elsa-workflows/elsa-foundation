@@ -1,5 +1,4 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.InMemory;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;

@@ -1,10 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model.Migration.SqliteFixture;
-using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.Checks;
-using Microsoft.EntityFrameworkCore;
 
 // Usage:
 //   dotnet ../../engine/tests/Model/Checks/bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll smoke

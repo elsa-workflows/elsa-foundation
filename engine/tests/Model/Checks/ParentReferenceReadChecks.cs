@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Actors;
 using System.Data.Common;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 

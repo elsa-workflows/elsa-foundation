@@ -4,9 +4,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Elsa.Workflows.Engine.Contracts;
-using PublicModel = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
 

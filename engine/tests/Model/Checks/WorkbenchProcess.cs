@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Model.Checks;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;

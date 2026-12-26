@@ -3,10 +3,8 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Persistence.Server;
-using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Actor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using PublicKinds = Elsa.Workflows.Engine.Contracts.Kinds;
 

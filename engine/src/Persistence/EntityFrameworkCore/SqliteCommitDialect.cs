@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>

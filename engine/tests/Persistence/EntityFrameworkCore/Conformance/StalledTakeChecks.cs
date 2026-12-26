@@ -1,9 +1,5 @@
-using System.Data.Common;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.Conformance;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 

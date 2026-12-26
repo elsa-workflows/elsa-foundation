@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

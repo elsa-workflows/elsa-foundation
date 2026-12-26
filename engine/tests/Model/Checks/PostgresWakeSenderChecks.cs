@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Npgsql;
 

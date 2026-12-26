@@ -1,7 +1,6 @@
 using System.Data.Common;
 using Elsa.Persistence.Core;
 using Elsa.Workflows.Engine.Actors;
-using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

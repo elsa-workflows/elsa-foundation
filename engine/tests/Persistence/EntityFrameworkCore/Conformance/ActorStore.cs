@@ -1,5 +1,3 @@
-using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

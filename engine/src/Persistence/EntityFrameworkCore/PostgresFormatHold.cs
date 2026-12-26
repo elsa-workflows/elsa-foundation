@@ -1,8 +1,6 @@
-using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
-using NpgsqlTypes;
 using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
