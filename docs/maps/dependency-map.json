@@ -107,13 +107,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.PostgreSql",
-          "path": "engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
+          "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
-          "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Server",
+          "path": "engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"
         },
         {
           "type": "internal",
@@ -421,15 +421,124 @@
       ]
     },
     {
-      "path": "engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj",
-      "name": "Elsa.Workflows.Engine.Persistence.PostgreSql",
+      "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj",
+      "name": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
       "kind": "source",
       "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.Persistence.PostgreSql",
+      "sub_domain": "Engine.Persistence.Schema.EntityFrameworkCore",
       "role": "feature/implementation",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Workflows.Engine.Persistence.PostgreSql",
+      "package_id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.EntityFramework",
+          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.2"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.Relational",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Caching.Memory",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Json",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
+      "path": "engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj",
+      "name": "Elsa.Workflows.Engine.Persistence.Server",
+      "kind": "source",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Engine.Persistence.Server",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Workflows.Engine.Persistence.Server",
       "line": "B",
       "edges": [
         {
@@ -576,115 +685,6 @@
           "type": "pinned-transitive",
           "id": "System.Security.Cryptography.Pkcs",
           "version": "9.0.21"
-        }
-      ]
-    },
-    {
-      "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj",
-      "name": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
-      "kind": "source",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.Persistence.Schema.EntityFrameworkCore",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
-        },
-        {
-          "type": "external",
-          "id": "Elsa.Specifications.PackageManifest.Generator",
-          "version": "0.0.2"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.Relational",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "CShells",
-          "version": "0.0.36"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Caching.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Caching.Memory",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.Json",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Hosting.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Logging",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
         }
       ]
     },
@@ -2101,8 +2101,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.PostgreSql",
-          "path": "engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Server",
+          "path": "engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"
         },
         {
           "type": "internal",
@@ -2370,40 +2370,6 @@
       ]
     },
     {
-      "path": "engine/tests/Persistence/EntityFrameworkCore/Checks/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.csproj",
-      "name": "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks",
-      "kind": "test",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.Persistence.EntityFrameworkCore.Checks",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Engine",
-          "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore",
-          "path": "engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Engine.SampleActors",
-          "path": "engine/tests/SampleActors/Elsa.Workflows.Engine.SampleActors.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Engine.TestSupport",
-          "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj"
-        }
-      ]
-    },
-    {
       "path": "engine/tests/Persistence/EntityFrameworkCore/Conformance/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.csproj",
       "name": "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance",
       "kind": "test",
@@ -2489,13 +2455,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.PostgreSql",
-          "path": "engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
+          "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
-          "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Server",
+          "path": "engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"
         },
         {
           "type": "internal",
@@ -9344,8 +9310,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.PostgreSql",
-          "path": "engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Server",
+          "path": "engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"
         },
         {
           "type": "internal",
@@ -28049,13 +28015,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.PostgreSql",
-          "path": "engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
+          "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
-          "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.Server",
+          "path": "engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj"
         },
         {
           "type": "internal",
