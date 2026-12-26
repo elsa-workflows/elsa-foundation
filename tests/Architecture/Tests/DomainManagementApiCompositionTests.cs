@@ -35,6 +35,9 @@ using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Api;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -509,9 +512,10 @@ public sealed class DomainManagementApiCompositionTests
             // so the representative journey needs empty stores rather than a sender fake.
             builder.Services.AddSingleton<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore, EmptyWorkflowDefinitionStore>();
             builder.Services.AddSingleton<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionListProjectionStore, EmptyWorkflowDefinitionListProjectionStore>();
-            // The Runtime executables list endpoint dispatches to the owner's inspection seam
-            // since its mediator wrappers retired, so the journey fakes that seam directly.
-            builder.Services.AddSingleton<Elsa.Workflows.Runtime.Api.Services.IWorkflowExecutableInspector>(new EmptyRuntimeExecutableInspector());
+            // The executables list endpoint reads these stores.
+            builder.Services.AddPersistenceCore();
+            builder.Services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
+            builder.Services.AddSingleton<IWorkflowExecutableSourceReferenceStore, InMemoryWorkflowExecutableSourceReferenceStore>();
             // The Activities Design catalog and diagnostics endpoints likewise read their stores
             // through the owner's operation services since the mediator wrappers retired.
             builder.Services.AddSingleton<Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore, EmptyActivityDefinitionStore>();
@@ -621,29 +625,6 @@ public sealed class DomainManagementApiCompositionTests
 
         public ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new Page<DeliveryView>([], null, 0));
-    }
-
-    private sealed class EmptyRuntimeExecutableInspector : Elsa.Workflows.Runtime.Api.Services.IWorkflowExecutableInspector
-    {
-        public Task<Elsa.Workflows.Runtime.Api.Models.WorkflowExecutablesListView> ListAsync(
-            Elsa.Workflows.Runtime.Api.Requests.ListWorkflowExecutables request,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(new Elsa.Workflows.Runtime.Api.Models.WorkflowExecutablesListView([]));
-
-        public Task<Elsa.Workflows.Runtime.Api.Models.WorkflowExecutableDetailsView> GetAsync(
-            Elsa.Workflows.Runtime.Api.Requests.GetWorkflowExecutable request,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The representative journey lists executables only.");
-
-        public Task<Elsa.Workflows.Runtime.Api.Models.WorkflowExecutableInputSourcesView> GetInputSourcesAsync(
-            Elsa.Workflows.Runtime.Api.Requests.GetWorkflowExecutableInputSources request,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The representative journey lists executables only.");
-
-        public Task<Elsa.Workflows.Runtime.Api.Models.ExecutableProvenanceView> GetProvenanceAsync(
-            Elsa.Workflows.Runtime.Api.Requests.GetWorkflowExecutableProvenance request,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException("The representative journey lists executables only.");
     }
 
     private sealed class EmptyActivityDefinitionStore : Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore

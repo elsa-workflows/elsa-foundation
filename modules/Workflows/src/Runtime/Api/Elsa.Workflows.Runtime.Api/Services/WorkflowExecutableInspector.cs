@@ -8,7 +8,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Api.Services;
 
 /// <summary>Runtime-owned, Design-independent inspection of immutable executable artifacts and their roots.</summary>
-public sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
+internal sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
 {
     private const int PreviewLength = 80;
     private const string BpmnStructureKind = "elsa.bpmn.structure";

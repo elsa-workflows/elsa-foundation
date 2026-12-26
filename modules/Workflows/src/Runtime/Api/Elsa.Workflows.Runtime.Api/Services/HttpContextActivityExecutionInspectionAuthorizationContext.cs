@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Api.Services;
 /// Fail-closed HTTP authorization adapter with independent structure and captured-value grants.
 /// Permission decisions use Foundation Identity's canonical asynchronous evaluator.
 /// </summary>
-public sealed class HttpContextActivityExecutionInspectionAuthorizationContext : IActivityInspectionContextAsync
+internal sealed class HttpContextActivityExecutionInspectionAuthorizationContext : IActivityInspectionContextAsync
 {
     public const string StructurePermission = "workflows/activity-executions:inspect";
     public const string SensitiveValuesPermission = "workflows/activity-executions:inspect-values";

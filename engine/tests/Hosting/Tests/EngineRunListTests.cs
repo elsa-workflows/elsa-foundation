@@ -16,7 +16,6 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
@@ -191,14 +190,13 @@ public sealed class EngineRunListTests
 
     /// <summary>A shell with retained Actor workflow reads and the request's persistence scope.</summary>
     private static ServiceProvider Shell(Reads reads, PersistenceAccessContext access, IActivityInspectionContextAsync? authorization = null,
-        IWorkflowRuntimeOperatorAccess? operatorAccess = null, IWorkflowExecutableSourceReferenceStore? references = null)
+        IWorkflowExecutableSourceReferenceStore? references = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         if (references is not null) services.AddSingleton(references);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(access));
         services.AddSingleton<IActivityInspectionContextAsync>(authorization ?? new HidesRuns());
-        if (operatorAccess is not null) services.AddSingleton(operatorAccess);
         services.AddSingleton(new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
         services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         services.AddSingleton(TimeProvider.System);
@@ -559,7 +557,7 @@ public sealed class EngineRunListTests
         var authorization = new InspectionAccess(structure: true, values: false);
         using var shell = Shell(reads, HostTenant, authorization);
         using var scope = shell.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var service = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var endpoint = new Elsa.Workflows.Runtime.Api.Endpoints.History.Page.Endpoint(service);
         var request = new GetRuntimeHistory("run-1", Limit: 4, ActivityExecutionId: "f2");
         var first = await endpoint.HandleAsync(request, CancellationToken.None);
@@ -592,7 +590,7 @@ public sealed class EngineRunListTests
 
         using var foreign = Shell(reads, PersistenceAccessContext.Scoped(new PersistenceScope("foreign")));
         using var foreignScope = foreign.CreateScope();
-        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>().ReadAsync(request));
+        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>().ReadAsync(request));
         Assert.Equal(4, reads.SequenceReads);
 
         var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
@@ -635,7 +633,7 @@ public sealed class EngineRunListTests
         var run = (await browse.FindWorkflowAsync("run-1", CancellationToken.None))!;
         var page = (await run.BrowseAsync(new("run-1", 20), null, CancellationToken.None))!.Page;
         var history = Assert.IsType<RuntimeHistoryPageView>(
-            await services.GetRequiredService<IRuntimeHistoryReader>().ReadAsync(new("run-1", Limit: 100)));
+            await services.GetRequiredService<EngineRuntimeHistoryReader>().ReadAsync(new("run-1", Limit: 100)));
 
         var choices = history.Items.Where(row => row.ExecutableNodeId == "choice" && row.Name == "ActivityCompleted").ToArray();
         Assert.Equal(2, choices.Length);
@@ -722,7 +720,7 @@ public sealed class EngineRunListTests
         }
 
         var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         foreach (var frame in new[] { "old", "old-null" })
         {
             Assert.Empty(Assert.Single(activities, item => item.ActivityExecutionId == frame).OutcomeNames);
@@ -763,7 +761,7 @@ public sealed class EngineRunListTests
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
         var endpoint = new Elsa.Workflows.Runtime.Api.Endpoints.History.Page.Endpoint(
-            scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>());
+            scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>());
         AssertInvalidHistoryPage(await endpoint.HandleAsync(new("run-1"), CancellationToken.None));
 
         var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
@@ -784,7 +782,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var request = new GetRuntimeHistory("run-1", Limit: 1);
         var first = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(request));
         Assert.Single(first.Items);
@@ -805,7 +803,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
     }
 
@@ -825,7 +823,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
 
         Assert.Single(page.Items);
@@ -865,7 +863,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
 
         var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
         var cancelled = page.Items[^1];
@@ -891,7 +889,7 @@ public sealed class EngineRunListTests
         var reads = new SequencedReads(view) { PointResult = _ => view, Sequence = [new(1, 1, 0, HistoryStart, 1_200)] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var before = (await history.ReadAsync(new("run-1")))!;
         Assert.Equal("ActivityStarted", Assert.Single(before.Items).Name);
 
@@ -908,7 +906,7 @@ public sealed class EngineRunListTests
         var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, "\"end\"", 1_500)] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
 
         Assert.Equal("ActivityStarted", Assert.Single((await history.ReadAsync(new("run-1")))!.Items).Name);
     }
@@ -923,7 +921,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
     }
 
@@ -933,7 +931,7 @@ public sealed class EngineRunListTests
         var reads = new SequencedReads(Views) { Sequence = [] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var request = new GetRuntimeHistory("run-1");
 
         foreach (var transient in new Exception[]
@@ -969,7 +967,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
 
         var unavailable = await Assert.ThrowsAsync<RuntimeHistoryUnavailableException>(() => history.ReadAsync(new("run-1")));
         Assert.Same(failure, unavailable.InnerException);
@@ -988,7 +986,7 @@ public sealed class EngineRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
         Assert.Equal(3, page.Items.Count);
 
@@ -1008,7 +1006,7 @@ public sealed class EngineRunListTests
 
         using var foreign = Shell(reads, PersistenceAccessContext.Scoped(new PersistenceScope("foreign")));
         using var foreignScope = foreign.CreateScope();
-        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>().ReadEventAsync("run-1", second));
+        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>().ReadEventAsync("run-1", second));
     }
 
     [Fact]
@@ -1017,7 +1015,7 @@ public sealed class EngineRunListTests
         var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200)] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var history = scope.ServiceProvider.GetRequiredService<EngineRuntimeHistoryReader>();
         var id = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))).Items[0].HistoryEventId;
 
         reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = null }] };
@@ -1047,8 +1045,7 @@ public sealed class EngineRunListTests
     {
         var reads = new Reads(Views);
         var authorization = new InspectionAccess(structure: true, values: false);
-        var management = new ManageAccess();
-        using var shell = Shell(reads, HostTenant, authorization, management);
+        using var shell = Shell(reads, HostTenant, authorization);
         var executables = (InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>();
         var executable = Compiled.ExecutableOf("orders@1", "orders", Compiled.Sequence("root", Compiled.WriteLine("w", Compiled.Literal("text", "hi"))));
         await executables.SaveAsync(executable);
@@ -1078,7 +1075,6 @@ public sealed class EngineRunListTests
         Assert.False(view.Permissions.CanInspectValues);
         Assert.Equal(["run-1"], authorization.StructureChecks);
         Assert.Equal(["run-1"], authorization.ValueChecks);
-        Assert.Empty(management.Checks);
     }
 
     [Fact]
@@ -1094,15 +1090,13 @@ public sealed class EngineRunListTests
             _ => null
         } };
         var authorization = new InspectionAccess(structure: false, values: true);
-        var management = new ManageAccess();
-        using var shell = Shell(reads, HostTenant, authorization, management);
+        using var shell = Shell(reads, HostTenant, authorization);
         using var request = shell.CreateScope();
         var details = request.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>();
         foreach (var id in new[] { "missing", "wrong-id", "wrong-tenant", "wrong-type", "run-1" })
             Assert.Null(await details.GetAsync(new(id), CancellationToken.None));
         Assert.Equal(["run-1"], authorization.StructureChecks);
         Assert.Empty(authorization.ValueChecks);
-        Assert.Empty(management.Checks);
         Assert.Empty(reads.Tails);
 
         reads.Gets.Clear();
@@ -1956,58 +1950,8 @@ public sealed class EngineRunListTests
     }
 
     [Fact]
-    public void The_feature_needs_the_hosts_engine_runs_and_refuses_other_runtime_read_implementations()
-    {
-        var bare = new ServiceCollection();
-        Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeApiFeature().PostConfigureServices(bare));
-
-        var custom = new ServiceCollection();
-        custom.AddSingleton(new EngineRuns(Scope, _ => throw new NotSupportedException()));
-        custom.AddScoped<IWorkflowInstanceListService, CustomList>();
-        var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeApiFeature().PostConfigureServices(custom));
-        Assert.Contains("registers another", refused.Message, StringComparison.Ordinal);
-
-        custom.RemoveAll<IWorkflowInstanceListService>();
-        custom.AddScoped<IWorkflowInstanceDetailsService, CustomDetails>();
-        refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeApiFeature().PostConfigureServices(custom));
-        Assert.Contains(nameof(IWorkflowInstanceDetailsService), refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Retained_api_keeps_keyed_readers_and_refuses_a_foreign_factory_even_for_the_known_concrete_reader()
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton(new EngineRuns(Scope, _ => throw new NotSupportedException()));
-        var retained = new WorkflowsRuntimeApiFeature();
-        retained.ConfigureServices(services);
-        services.AddKeyedScoped<IWorkflowInstanceDetailsService, CustomDetails>("other");
-        retained.PostConfigureServices(services);
-
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IWorkflowInstanceDetailsService) &&
-            descriptor.ServiceKey is "other" && descriptor.KeyedImplementationType == typeof(CustomDetails));
-        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IWorkflowInstanceDetailsService) &&
-            !descriptor.IsKeyedService);
-
-        var foreign = new ServiceCollection();
-        foreign.AddSingleton(new EngineRuns(Scope, _ => throw new NotSupportedException()));
-        retained.ConfigureServices(foreign);
-        foreign.AddScoped<IWorkflowInstanceDetailsService>(sp => sp.GetRequiredService<EngineWorkflowInstanceDetailsService>());
-
-        var refused = Assert.Throws<InvalidOperationException>(() => retained.PostConfigureServices(foreign));
-        Assert.Contains(nameof(IWorkflowInstanceDetailsService), refused.Message, StringComparison.Ordinal);
-    }
-
-    private sealed class CustomList : IWorkflowInstanceListService
-    {
-        public Task<Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceListView> ListAsync(ListWorkflowInstances request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class CustomDetails : IWorkflowInstanceDetailsService
-    {
-        public Task<Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceDetailsView?> GetAsync(GetWorkflowInstance request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
+    public void The_feature_needs_the_hosts_engine_runs() =>
+        Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeApiFeature().PostConfigureServices(new ServiceCollection()));
 
     private sealed class InspectionAccess(bool structure, bool values) : IActivityInspectionContextAsync
     {
@@ -2034,14 +1978,4 @@ public sealed class EngineRunListTests
             ValueTask.FromResult(values);
     }
 
-    private sealed class ManageAccess : IWorkflowRuntimeOperatorAccess
-    {
-        public List<string> Checks { get; } = [];
-
-        public ValueTask<bool> CanManageAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default)
-        {
-            Checks.Add(workflowExecution.WorkflowExecutionId);
-            return ValueTask.FromResult(true);
-        }
-    }
 }

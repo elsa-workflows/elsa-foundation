@@ -202,7 +202,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
         output.WriteLine(described);
 
         Assert.True(runs.Count == 1, $"The step started a workflow: {described}");
-        Assert.Equal(run.Workflow.WorkflowExecutionId, runs[0].View.Header.Ref.Id);
+        Assert.Equal(run.Workflow!.WorkflowExecutionId, runs[0].View.Header.Ref.Id);
         Assert.True(run.Workflow.Status == WorkflowExecutionStatus.Faulted, described);
         Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "start-target").Status);
         Assert.NotNull(fault);

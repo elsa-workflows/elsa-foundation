@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Executables.Provenance;
 [Get("runtime/workflows/executables/{artifactId}/provenance")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [RuntimeProblems("handling runtime request", NotFoundArms = true)]
-public sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<GetWorkflowExecutableProvenance, ExecutableProvenanceView>
+internal sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<GetWorkflowExecutableProvenance, ExecutableProvenanceView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetExecutableProvenance";
 

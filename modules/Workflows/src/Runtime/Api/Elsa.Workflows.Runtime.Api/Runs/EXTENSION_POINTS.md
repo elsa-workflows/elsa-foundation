@@ -6,26 +6,16 @@ The per-project catalog of `Elsa.Workflows.Runtime.Api`. The [README](README.md)
 
 `WorkflowsRuntimeApiFeature` (`WorkflowsRuntimeApi`) depends on
 `WorkflowsEngine` and `ApiCapabilities`. Its post-configuration requires the host's
-`EngineRuns` and selects one retained workflow read implementation for each contract.
+`EngineRuns`: every run read is served from the engine.
+
+## Related contracts
+
+- To decide per run who may read its structure and values, replace `IActivityInspectionContextAsync`
+  ([Inspection Core](../../../../../../../engine/src/Runtime/Inspection/Core/EXTENSION_POINTS.md)).
+- To read a run from code, use `IWorkflowRunInspection`
+  ([Runtime Core](../../../../../../../engine/src/Runtime/Core/Contracts/IWorkflowRunInspection.cs)).
 
 ## Implemented replacement contracts
-
-### `IWorkflowInstanceListService` *(API contract — `Elsa.Workflows.Runtime.Api`; engine implementation here)*
-- **Kind:** Replacement (one list serves a shell's runtime API).
-- **Implementation:** `EngineWorkflowInstanceListService`, scoped. It reads the host's bound tenant through
-  `EngineRuns`, newest first and one bounded page at a time, and applies the caller's authorization to each run.
-
-### `IWorkflowInstanceDetailsService` *(API contract — `Elsa.Workflows.Runtime.Api`; engine implementation here)*
-- **Kind:** Replacement (one details service serves a shell's runtime API).
-- **Implementation:** `EngineWorkflowInstanceDetailsService`, scoped. It reads the exact run through `EngineRuns`
-  and uses the runtime API's authorization and summary view. `EngineRunInspection` (internal) reads the run's
-  effective execution mode and current workflow variables from the same committed Native checkpoint (spec 1266).
-
-### `IActivityExecutionBrowseSource` and `IActivityExecutionInspectionService` *(API contracts)*
-
-- **Kind:** Replacement (each operation has one serving implementation per shell).
-- **Implementations:** `EngineActivityExecutionBrowseSource` and `EngineActivityExecutionInspectionService`, scoped.
-  They supply the exact run and its Full journal timeline to the normal runtime API browse and point routes.
 
 ### `IPublishedActivityTestRunReader` *(Runtime Core contract)*
 

@@ -6,7 +6,6 @@ using System.Text.Json.Serialization;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
@@ -19,7 +18,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.ActivityExecutions.List;
 [Get("runtime/workflows/instances/{workflowExecutionId}/activity-executions")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [ActivityInspectionProblems("browsing activity executions")]
-public sealed class Endpoint(IActivityExecutionBrowseSource source,
+internal sealed class Endpoint(IActivityExecutionBrowseSource source,
     IActivityInspectionContextAsync authorization, IRuntimeRecoveryContinuationCodec codec)
     : ApiEndpoint<BrowseActivityExecutions, ActivityExecutionBrowsePageView>
 {

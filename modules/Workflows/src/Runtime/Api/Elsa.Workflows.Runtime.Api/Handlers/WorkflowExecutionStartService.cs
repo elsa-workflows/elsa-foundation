@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Workflows.Runtime.Api.Handlers;
 
-public sealed class WorkflowExecutionStartService : IWorkflowExecutionStartService
+internal sealed class WorkflowExecutionStartService : IWorkflowExecutionStartService
 {
     private const string RequestedBy = "runtime-api";
     private static readonly RuntimeVariableDeclarationProjector VariableDeclarations = new();

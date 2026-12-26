@@ -281,7 +281,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         return warnings;
     }
 
-    private static Task<JsonNode> Inspection(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state) => host.GetJsonAsync(
+    private static Task<JsonNode> Inspection(Elsa3ImportHost host, RunActivity state) => host.GetJsonAsync(
         $"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(state.ActivityExecutionId)}");
 
     private static async Task<RunState> Native(Elsa3ImportHost host, string scriptVersion, Case item, bool enabled) =>

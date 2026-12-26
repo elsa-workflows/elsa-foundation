@@ -1,6 +1,6 @@
 using Elsa.Activities.Design.Api;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Workflows.Runtime.Api.Services;
+using Elsa.Workflows.Runtime.Api;
 using Microsoft.CodeAnalysis;
 using System.Runtime.Loader;
 using Xunit;
@@ -43,7 +43,7 @@ public sealed class PermissionAuthorizationBoundaryTests
     private static readonly Type[] AuthorizationContexts =
     [
         typeof(ActivitiesDesignApiFeature).Assembly.GetType("Elsa.Activities.Design.Api.Services.HttpContextActivityDesignAuthorizationContext", throwOnError: true)!,
-        typeof(HttpContextActivityExecutionInspectionAuthorizationContext)
+        typeof(WorkflowsRuntimeApiFeature).Assembly.GetType("Elsa.Workflows.Runtime.Api.Services.HttpContextActivityExecutionInspectionAuthorizationContext", throwOnError: true)!
     ];
 
     private static readonly Lazy<PermissionBypassScan> FirstPartyScan =

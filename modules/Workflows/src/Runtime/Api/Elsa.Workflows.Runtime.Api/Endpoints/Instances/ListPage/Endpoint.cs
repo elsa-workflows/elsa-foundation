@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Instances.ListPage;
 [Get("runtime/workflows/instances/page")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [RuntimeProblems("listing workflow instances")]
-public sealed class Endpoint(IWorkflowInstanceListService instances) : ApiEndpoint<ListWorkflowInstances, WorkflowInstanceListView>
+internal sealed class Endpoint(IWorkflowInstanceListService instances) : ApiEndpoint<ListWorkflowInstances, WorkflowInstanceListView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

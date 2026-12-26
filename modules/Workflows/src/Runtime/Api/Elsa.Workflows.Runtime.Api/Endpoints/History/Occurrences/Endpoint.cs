@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.History.Occurrences;
 [Get("runtime/workflows/instances/{workflowExecutionId}/history/occurrences")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [ActivityInspectionProblems("reading recorded activity occurrences", History = true)]
-public sealed class Endpoint(IRuntimeHistoryOccurrencePageReader history) : ApiEndpoint<GetRuntimeHistoryOccurrences, RuntimeHistoryOccurrencePageView>
+internal sealed class Endpoint(IRuntimeHistoryOccurrencePageReader history) : ApiEndpoint<GetRuntimeHistoryOccurrences, RuntimeHistoryOccurrencePageView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetRuntimeHistoryOccurrences";
     public override async Task<RuntimeHistoryOccurrencePageView> HandleAsync(GetRuntimeHistoryOccurrences request, CancellationToken cancellationToken) =>

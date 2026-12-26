@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Runtime.Api.Requests;
 
-public sealed record GetRuntimeHistory(string WorkflowExecutionId, int Limit = 100, string? Cursor = null,
+internal sealed record GetRuntimeHistory(string WorkflowExecutionId, int Limit = 100, string? Cursor = null,
     string? ActivityExecutionId = null, bool IncludeDescendants = false, string? Name = null, string? Search = null);
 
-public sealed record GetRuntimeHistoryEvent(string WorkflowExecutionId, string HistoryEventId);
+internal sealed record GetRuntimeHistoryEvent(string WorkflowExecutionId, string HistoryEventId);

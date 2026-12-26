@@ -1,14 +1,13 @@
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Runtime.Api.Models;
 
 namespace Elsa.Workflows.Runtime.Api.Requests;
 
-public sealed record ListWorkflowExecutables(
+internal sealed record ListWorkflowExecutables(
     WorkflowExecutableListScope Scope = WorkflowExecutableListScope.Published,
-    bool IncludeRetired = false) : IRequest<WorkflowExecutablesListView>;
+    bool IncludeRetired = false);
 
-public sealed record GetWorkflowExecutable(string ArtifactId, string? Ref = null) : IRequest<WorkflowExecutableDetailsView>;
+internal sealed record GetWorkflowExecutable(string ArtifactId, string? Ref = null);
 
-public sealed record GetWorkflowExecutableInputSources(string ArtifactId, string SourceReferenceId) : IRequest<WorkflowExecutableInputSourcesView>;
+internal sealed record GetWorkflowExecutableInputSources(string ArtifactId, string SourceReferenceId);
 
-public sealed record GetWorkflowExecutableProvenance(string ArtifactId) : IRequest<ExecutableProvenanceView>;
+internal sealed record GetWorkflowExecutableProvenance(string ArtifactId);

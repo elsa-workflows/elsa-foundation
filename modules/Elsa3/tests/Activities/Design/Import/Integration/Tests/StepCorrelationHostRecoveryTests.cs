@@ -79,8 +79,7 @@ public sealed class StepCorrelationHostRecoveryTests
         Assert.Equal(initialOld.ActivityExecutionId, oldWait.ActivityExecutionId);
         Assert.NotEqual(oldWait.ActivityExecutionId, newWait.ActivityExecutionId);
         await AssertRunIdentityAsync(host, id, workflow, waiting, WorkflowExecutionStatus.Running);
-        var receipt = Assert.Single(StepWorkflowStateEffects.ReadReceipts(
-            Activity(waiting, "seed", ActivityExecutionStatus.Completed).Metadata));
+        var receipt = Assert.Single(Activity(waiting, "seed", ActivityExecutionStatus.Completed).WorkflowStateEffectReceipts);
         Assert.Contains("correlationId", receipt.Kinds);
         Assert.Contains("instanceName", receipt.Kinds);
         Assert.NotNull(oldWait.StartedAt);
@@ -181,7 +180,7 @@ public sealed class StepCorrelationHostRecoveryTests
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
     }
 
-    private static ActivityExecutionInspectionSummaryProjection Activity(RunState run, string node, ActivityExecutionStatus status)
+    private static RunActivity Activity(RunState run, string node, ActivityExecutionStatus status)
     {
         var activity = Assert.Single(run.Activities, entry => entry.AuthoredActivityId == node);
         Assert.Equal(status, activity.Status);
@@ -198,8 +197,8 @@ public sealed class StepCorrelationHostRecoveryTests
         Assert.NotNull(run.Workflow);
         Assert.Equal(status, run.Workflow.Status);
         Assert.Equal(id, run.Workflow.WorkflowExecutionId);
-        Assert.Equal(published.ArtifactId, run.Workflow.PinnedExecutable.ArtifactId);
-        Assert.Equal(published.VersionId, run.Workflow.PinnedExecutable.DefinitionVersionId);
+        Assert.Equal(published.ArtifactId, run.Workflow.ArtifactId);
+        Assert.Equal(published.VersionId, run.Workflow.DefinitionVersionId);
         Assert.Equal("new", run.Workflow.CorrelationId);
         var details = await host.GetJsonAsync($"runtime/workflows/instances/{id}");
         Assert.Equal(published.SourceReferenceId, (string?)details["instance"]!["sourceReferenceId"]);

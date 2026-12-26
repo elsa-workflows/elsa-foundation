@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Elsa.Workflows.Runtime.Api.Models;
 
 /// <summary>The runtime-owned state of one named workflow activation lane.</summary>
-public sealed record WorkflowActivationSlotView(
+internal sealed record WorkflowActivationSlotView(
     string SlotId,
     string DefinitionId,
     string SlotName,
@@ -31,9 +31,9 @@ public sealed record WorkflowActivationSlotView(
 }
 
 /// <summary>The shell-wide channel declaration, independent of any workflow definition's slot.</summary>
-public sealed record ActivationChannelView(string Name, string DisplayName, string? Description);
+internal sealed record ActivationChannelView(string Name, string DisplayName, string? Description);
 
-public sealed record WorkflowActivationSlotListView(IReadOnlyCollection<WorkflowActivationSlotView> Items)
+internal sealed record WorkflowActivationSlotListView(IReadOnlyCollection<WorkflowActivationSlotView> Items)
 {
     /// <summary>All declared channels, including those that have no slot for this definition yet.</summary>
     public IReadOnlyCollection<ActivationChannelView> Channels { get; init; } = [];

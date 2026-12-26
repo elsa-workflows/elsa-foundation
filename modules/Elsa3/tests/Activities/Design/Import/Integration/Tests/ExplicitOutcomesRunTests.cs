@@ -191,7 +191,7 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
         Assert.All(run.Activities, state => Assert.True(state.Status != ActivityExecutionStatus.Faulted, run.Describe()));
     }
 
-    private static ActivityExecutionInspectionSummaryProjection Node(RunState run, string nodeId) =>
+    private static RunActivity Node(RunState run, string nodeId) =>
         run.Activities.SingleOrDefault(state => state.AuthoredActivityId == nodeId)
         ?? throw new Xunit.Sdk.XunitException($"Node '{nodeId}' did not run once: {run.Describe()}.");
 

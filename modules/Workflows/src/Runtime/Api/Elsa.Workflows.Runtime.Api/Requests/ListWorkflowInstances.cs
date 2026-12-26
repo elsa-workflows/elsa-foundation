@@ -1,9 +1,7 @@
-using Elsa.Mediator.Core.Contracts;
-using Elsa.Workflows.Runtime.Api.Models;
 
 namespace Elsa.Workflows.Runtime.Api.Requests;
 
-public sealed record ListWorkflowInstances(
+internal sealed record ListWorkflowInstances(
     string? Status,
     string? DefinitionId,
     string? CorrelationId,
@@ -15,7 +13,6 @@ public sealed record ListWorkflowInstances(
     DateTimeOffset? To = null,
     string? RunKind = null,
     bool? NeedsAttention = null)
-    : IRequest<WorkflowInstanceListView>
 {
     internal bool IsLegacyArray { get; init; }
 
@@ -24,7 +21,7 @@ public sealed record ListWorkflowInstances(
 
     /// <summary>
     /// Selects the historical array route's paging bounds without adding an HTTP-bound request field. The legacy
-    /// route calls this before mediation; the additive page route uses the bounded default contract.
+    /// route calls this before calling the list service; the additive page route uses the bounded default contract.
     /// </summary>
     public ListWorkflowInstances ForLegacyArray() => this with { IsLegacyArray = true };
 }

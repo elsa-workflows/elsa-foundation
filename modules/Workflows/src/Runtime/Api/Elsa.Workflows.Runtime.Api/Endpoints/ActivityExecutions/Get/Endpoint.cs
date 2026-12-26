@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.ActivityExecutions.Get;
 [Get("runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [ActivityInspectionProblems("reading activity execution")]
-public sealed class Endpoint(IActivityExecutionInspectionService inspection) : ApiEndpoint<GetActivityExecution, ActivityExecutionInspectionView>
+internal sealed class Endpoint(IActivityExecutionInspectionService inspection) : ApiEndpoint<GetActivityExecution, ActivityExecutionInspectionView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetActivityExecution";
 
