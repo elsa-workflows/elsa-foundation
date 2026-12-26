@@ -48,7 +48,7 @@ public sealed class RegisteredSwitchTests
         Assert.Equal(Activities.ActivityKind.Composite, registration.Descriptor.Kind);
         Assert.Null(registration.Unavailable);
 
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Nodes["switch"].Type);
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {

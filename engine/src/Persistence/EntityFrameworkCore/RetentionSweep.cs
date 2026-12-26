@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// Deletes a tenant's ended workflows whose window has passed, in the open transaction of <paramref name="db"/>. An owner works on an ended
 /// workflow only when a message waits for it, and such a workflow is kept, so no owner is needed. Hosts may sweep at the same time.
 /// </summary>
-internal sealed class RetentionSweep(KernelDb db, ActorFoundationDbContext engine, string tenant, string actorType, IActorType actor)
+internal sealed class RetentionSweep(EngineDb db, EngineDbContext engine, string tenant, string actorType, IActorType actor)
 {
     private sealed record Candidate(string Reference, long EndedAt, string Actor);
 

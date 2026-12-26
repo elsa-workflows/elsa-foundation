@@ -24,11 +24,11 @@ namespace Elsa.Workflows.Engine.Durable;
 public sealed class NodeHeartbeat
 {
     private readonly string _node;
-    private readonly IKernelStore _store;
+    private readonly IWorkerStore _store;
     private readonly List<Worker> _workers;
     private readonly TimeSpan _lease, _window;
 
-    public NodeHeartbeat(string node, IKernelStore store, IReadOnlyList<Worker> workers, TimeSpan lease, TimeSpan window)
+    public NodeHeartbeat(string node, IWorkerStore store, IReadOnlyList<Worker> workers, TimeSpan lease, TimeSpan window)
     {
         (_node, _store, _workers, _lease, _window) = (node, store, [], lease, window);
         foreach (var worker in workers) Add(worker);

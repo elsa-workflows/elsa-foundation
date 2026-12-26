@@ -7,7 +7,7 @@ using Elsa.Workflows.Engine.Simulation.Native;
 
 internal sealed class OwnershipWitness(string mode, bool nested, string kind)
 {
-    private static string[] Scenarios => ["fault-absorbed", "sibling-cancel", "kernel-terminate", "native-cancel", "borrow-parent", "queued-complete", "queued-fault", "queued-cancel"];
+    private static string[] Scenarios => ["fault-absorbed", "sibling-cancel", "engine-terminate", "native-cancel", "borrow-parent", "queued-complete", "queued-fault", "queued-cancel"];
     internal static IEnumerable<string> Names => from m in new[] { Modes.Balanced, Modes.Durable } from n in new[] { false, true } from k in Scenarios select $"lexical:ownership,{k},{m},nested={n}";
     internal static void Run()
     {
@@ -62,10 +62,10 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
             }
             Finished();
         }
-        else if (kind is "kernel-terminate" or "native-cancel")
+        else if (kind is "engine-terminate" or "native-cancel")
         {
             Check(Native.LexicalScopes is { Count: 2 }, "L9: cancellation did not start with live resources");
-            Add(new("cancel", _target, kind == "kernel-terminate" ? Kinds.Terminate : NativeKinds.Cancel, TargetCreation: 1)); Drain();
+            Add(new("cancel", _target, kind == "engine-terminate" ? Kinds.Terminate : NativeKinds.Cancel, TargetCreation: 1)); Drain();
             Check(_world.Store.Instances[_target.Id].Status == InstanceStatus.Cancelled && Native.LexicalScopes is null &&
                 Native.Frames.Values.All(f => f.LexicalScope is null) && Native.Agenda.All(w => w.LexicalScope is null) && !Waits().Any(), "L9: workflow cancellation retained live lexical resources or references");
             Reload(); Add(new("stale", _target, NativeKinds.Resume, Json.Write(new ResumeStimulus("A")), TargetCreation: 1)); Drain();
@@ -125,7 +125,7 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
     }
     private void Open(string gate, string? value = null) => Add(new("open-" + ++_serial, _target, NativeKinds.Resume, Gate.Open(gate, value), TargetCreation: 1));
     private void Add(Message message) => Apply(new("add", M: message));
-    private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
+    private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Engine: " + error); }
     private void Drain()
     {
         for (var i = 0; i < 300; i++)

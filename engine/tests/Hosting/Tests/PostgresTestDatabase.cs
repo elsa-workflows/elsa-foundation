@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 /// <summary>One empty PostgreSQL database for one test, dropped when the test ends.</summary>
 internal sealed class PostgresTestDatabase : IAsyncDisposable
 {
-    private const string ServerVariable = "KERNEL_HOST_TEST_POSTGRES";
+    private const string ServerVariable = "ENGINE_HOST_TEST_POSTGRES";
     private readonly string _name;
 
     private PostgresTestDatabase(string name) => _name = name;

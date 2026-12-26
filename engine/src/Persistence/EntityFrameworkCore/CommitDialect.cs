@@ -53,12 +53,12 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
     /// <summary>A parameter typed as <paramref name="column"/> of <typeparamref name="TEntity"/>.</summary>
     public string P<TEntity>(string column, object? value) => P(Column<TEntity>(column), value);
 
-    /// <summary>Column <paramref name="column"/> of <typeparamref name="TEntity"/> in the kernel model.</summary>
+    /// <summary>Column <paramref name="column"/> of <typeparamref name="TEntity"/> in the engine model.</summary>
     public IProperty Column<TEntity>(string column) => model.FindEntityType(typeof(TEntity))?.FindProperty(column)
-        ?? throw new InvalidOperationException($"The kernel model has no column {typeof(TEntity).Name}.{column}.");
+        ?? throw new InvalidOperationException($"The engine model has no column {typeof(TEntity).Name}.{column}.");
 
     /// <summary>Opens every owned commit command, so a plan cache or a statement log shows which commands are the commit's.</summary>
-    public const string Marker = "/* kernel owned commit */\n";
+    public const string Marker = "/* engine owned commit */\n";
 
     /// <summary>A text built once per command, such as a list of parameters several statements of the command share.</summary>
     public string Shared(string key, Func<string> make) => _shared.TryGetValue(key, out var text) ? text : _shared[key] = make();
@@ -441,7 +441,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override string True => "1";
     public override string False => "0";
     /// <summary>XACT_ABORT: any error, THROW included, ends the batch and rolls the transaction back; the client never sends COMMIT after one.</summary>
-    public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON; DECLARE @kernel_locked int;\n";
+    public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON; DECLARE @engine_locked int;\n";
 
     /// <summary>OPENJSON with an explicit schema: each column typed as the model column; bytes from hexadecimal (style 2).</summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
@@ -468,14 +468,14 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     {
         var row = $"OPENJSON(w.\"row\") WITH ({Schema(columns)}) AS s";
         c.Statement($"""
-            DECLARE @kernel_waits TABLE ("ord" int PRIMARY KEY, "row" nvarchar(max));
-            INSERT INTO @kernel_waits ("ord", "row") SELECT CAST(r.[key] AS int), CONCAT(N'[', r.value, N']') FROM OPENJSON({c.P<InstanceEntity>("State", SetJson(columns, rows))}) AS r;
-            DECLARE @kernel_wait int = (SELECT MIN("ord") FROM @kernel_waits);
-            WHILE @kernel_wait IS NOT NULL
+            DECLARE @engine_waits TABLE ("ord" int PRIMARY KEY, "row" nvarchar(max));
+            INSERT INTO @engine_waits ("ord", "row") SELECT CAST(r.[key] AS int), CONCAT(N'[', r.value, N']') FROM OPENJSON({c.P<InstanceEntity>("State", SetJson(columns, rows))}) AS r;
+            DECLARE @engine_wait int = (SELECT MIN("ord") FROM @engine_waits);
+            WHILE @engine_wait IS NOT NULL
             BEGIN
-                INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM @kernel_waits AS w CROSS APPLY {row} WHERE w."ord" = @kernel_wait AND s."vThere" = 1 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" AS x WHERE x."Key" = s."vKey" AND x."Actor" = s."vActor" AND x."Wait" = s."vWait");
-                DELETE t FROM @kernel_waits AS w CROSS APPLY {row} INNER JOIN "elsa_engine_subscription" AS t ON t."Key" = s."vKey" AND t."Actor" = s."vActor" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" WHERE w."ord" = @kernel_wait AND s."vThere" = 0;
-                SET @kernel_wait = (SELECT MIN("ord") FROM @kernel_waits WHERE "ord" > @kernel_wait);
+                INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM @engine_waits AS w CROSS APPLY {row} WHERE w."ord" = @engine_wait AND s."vThere" = 1 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" AS x WHERE x."Key" = s."vKey" AND x."Actor" = s."vActor" AND x."Wait" = s."vWait");
+                DELETE t FROM @engine_waits AS w CROSS APPLY {row} INNER JOIN "elsa_engine_subscription" AS t ON t."Key" = s."vKey" AND t."Actor" = s."vActor" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" WHERE w."ord" = @engine_wait AND s."vThere" = 0;
+                SET @engine_wait = (SELECT MIN("ord") FROM @engine_waits WHERE "ord" > @engine_wait);
             END
             """);
     }
@@ -506,20 +506,20 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     {
         if (ids.Count == 1)
         {
-            c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {Id(c, ids[0])}; IF @kernel_locked <> 1 {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+            c.Statement($"""SELECT @engine_locked = COUNT(*) FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {Id(c, ids[0])}; IF @engine_locked <> 1 {Throw(FenceMissed, "engine fence: a partition row is missing")}""");
             return;
         }
         c.Statement($"""
-            DECLARE @kernel_ids TABLE ("Id" int PRIMARY KEY);
-            INSERT INTO @kernel_ids ("Id") SELECT l."vId" FROM {IdSet(c, "l", ids)};
-            DECLARE @kernel_id int = (SELECT MIN("Id") FROM @kernel_ids);
-            SET @kernel_locked = 0;
-            WHILE @kernel_id IS NOT NULL
+            DECLARE @engine_ids TABLE ("Id" int PRIMARY KEY);
+            INSERT INTO @engine_ids ("Id") SELECT l."vId" FROM {IdSet(c, "l", ids)};
+            DECLARE @engine_id int = (SELECT MIN("Id") FROM @engine_ids);
+            SET @engine_locked = 0;
+            WHILE @engine_id IS NOT NULL
             BEGIN
-                SELECT @kernel_locked = @kernel_locked + COUNT(*) FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @kernel_id;
-                SET @kernel_id = (SELECT MIN("Id") FROM @kernel_ids WHERE "Id" > @kernel_id);
+                SELECT @engine_locked = @engine_locked + COUNT(*) FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @engine_id;
+                SET @engine_id = (SELECT MIN("Id") FROM @engine_ids WHERE "Id" > @engine_id);
             END;
-            IF @kernel_locked <> {Count(c, ids.Count)} {Throw(FenceMissed, "kernel fence: a partition row is missing")}
+            IF @engine_locked <> {Count(c, ids.Count)} {Throw(FenceMissed, "engine fence: a partition row is missing")}
             """);
     }
 
@@ -541,11 +541,11 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
         // FenceIgnoresCount mutation skips both, else the server's check alone would mask it.
         c.Statement(matched);
-        c.Statement($"DECLARE @kernel_fenced int = @@ROWCOUNT;" + (ignoreCount ? "" : $" IF @kernel_fenced <> {Count(c, rows.Count)} {Throw(FenceMissed, "kernel fence: the partition is no longer held by this owner at this position")}"));
-        c.Statement($"""SELECT @kernel_fenced AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
+        c.Statement($"DECLARE @engine_fenced int = @@ROWCOUNT;" + (ignoreCount ? "" : $" IF @engine_fenced <> {Count(c, rows.Count)} {Throw(FenceMissed, "engine fence: the partition is no longer held by this owner at this position")}"));
+        c.Statement($"""SELECT @engine_fenced AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
     }
 
-    public override void Checked(OwnedCommand c, string dml, int count) => c.Statement($"{dml}; IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a row count did not match")}");
+    public override void Checked(OwnedCommand c, string dml, int count) => c.Statement($"{dml}; IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "engine commit: a row count did not match")}");
     public override void Free(OwnedCommand c, string dml) => c.Statement(dml);
 
     public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
@@ -563,11 +563,11 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count)
     {
         c.Statement($"""INSERT INTO "elsa_engine_message" ({columns}) OUTPUT inserted."Seq" {rows}""", Expect.Seq, count);
-        c.Statement($"IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a message insert did not match")}");
+        c.Statement($"IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "engine commit: a message insert did not match")}");
     }
 
     public override void AliasCheck(OwnedCommand c, string source, int count) =>
-        c.Statement($"""IF (SELECT COUNT(*) FROM {source} INNER JOIN "elsa_engine_actor" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor") <> {Count(c, count)} {Throw(AliasMismatch, "kernel actor alias mismatch")}""");
+        c.Statement($"""IF (SELECT COUNT(*) FROM {source} INNER JOIN "elsa_engine_actor" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor") <> {Count(c, count)} {Throw(AliasMismatch, "engine actor alias mismatch")}""");
 
     public override string SubscribeIfAbsent(string source) =>
         $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM {source} WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" AS x WHERE x."Key" = s."vKey" AND x."Actor" = s."vActor" AND x."Wait" = s."vWait")""";

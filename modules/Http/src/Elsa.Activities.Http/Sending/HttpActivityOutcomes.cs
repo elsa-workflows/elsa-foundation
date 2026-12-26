@@ -15,7 +15,7 @@ public static class HttpActivityOutcomes
     public const string Timeout = "Timeout";
 
     /// <summary>
-    /// A response was received, but its body is larger than the host allows. The kernel ends on it with the status and
+    /// A response was received, but its body is larger than the host allows. The engine ends on it with the status and
     /// headers and no body (spec 1256).
     /// </summary>
     public const string ResponseTooLarge = "ResponseTooLarge";

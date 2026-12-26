@@ -203,7 +203,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The SQLite file activity design, workflow design and the import share.</summary>
     public string DesignDatabase => Path.Join(_root.FullName, "design.db");
 
-    internal string ActorDatabase => Path.Join(_root.FullName, "kernel.db");
+    internal string ActorDatabase => Path.Join(_root.FullName, "engine.db");
 
     /// <summary>
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
@@ -321,15 +321,15 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(WorkflowsPublishingFeature).Assembly,
                     typeof(WorkflowsPublishingApiFeature).Assembly,
                     typeof(PublishingEntityFrameworkCoreFeature).Assembly,
-                    typeof(Elsa.Workflows.Engine.Serving.WorkflowsRuntimeKernelFeature).Assembly,
-                    typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
-                    typeof(WorkflowsRuntimeKernelHostingFeature).Assembly,
+                    typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature).Assembly,
+                    typeof(WorkflowsRuntimeApiFeature).Assembly,
+                    typeof(WorkflowsRuntimeHostingFeature).Assembly,
                     typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
                     typeof(Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature).Assembly,
-                    typeof(Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature).Assembly,
+                    typeof(Elsa.Activities.Scheduling.ActivitiesSchedulingFeature).Assembly,
                     typeof(Elsa.Http.HttpFeature).Assembly,
                     typeof(Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature).Assembly,
-                    typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly,
+                    typeof(Elsa.Activities.Http.ActivitiesHttpFeature).Assembly,
                     typeof(Elsa3MappingFeature).Assembly,
                     typeof(Elsa3ImportActivitiesFeature).Assembly,
                     typeof(Elsa3ImportActivitiesEntityFrameworkCoreFeature).Assembly,
@@ -386,7 +386,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         var features = $"CShells:Shells:{ShellName}:Features:";
         var design = Sqlite(Path.Join(root, "design.db"));
-        const string hosting = WorkflowsRuntimeKernelHostingFeature.FeatureName;
+        const string hosting = WorkflowsRuntimeHostingFeature.FeatureName;
         const string artifacts = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         var settings = new Dictionary<string, string?>
         {
@@ -397,14 +397,14 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             [$"{features}WorkflowsPublishingEntityFrameworkCore:ConnectionString"] = Sqlite(Path.Join(root, "publishing.db")),
             [$"{features}{artifacts}:ConnectionString"] = Sqlite(Path.Join(root, "runtime.db")),
             [$"{features}{artifacts}:RecoveryContinuationSigningKey"] = GeneratedKey(),
-            [$"{features}{hosting}:SqlitePath"] = Path.Join(root, "kernel.db"),
+            [$"{features}{hosting}:SqlitePath"] = Path.Join(root, "engine.db"),
             [$"{features}{hosting}:Tenant"] = TenantId,
             [$"{features}Elsa3Mapping:SourceHttpTimeout"] = "00:01:40"
         };
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
                      .Concat(withPublishSeam ? [Elsa3ImportPublishSeamFeature.Name] : [])
-                     .Concat(withHttp ? ["KernelActivitiesHttp"] : []))
+                     .Concat(withHttp ? ["ActivitiesHttp"] : []))
             settings.TryAdd($"{features}{feature}", null);
         return settings;
     }
@@ -432,7 +432,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "ActivitiesDispatchWorkflowDesign",
         "ActivitiesGraphDesign",
         "ActivitiesGraphRuntimeHosting",
-        "KernelActivitiesScheduling",
+        "ActivitiesScheduling",
         "ActivitiesDesignApi",
         "ActivitiesDesignEntityFrameworkCore",
         "ActivitiesDesignReconciliation",
@@ -821,7 +821,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>Waits for the one Actor run started for an imported definition.</summary>
     public async Task<(ActorView View, WorkflowRunHeader Run)> WaitForActorAsync(string definitionId)
     {
-        var reads = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var reads = Shell.ServiceProvider.GetRequiredService<EngineRuns>();
         using var deadline = new CancellationTokenSource(SettleTimeout);
         while (true)
         {
@@ -838,7 +838,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// </summary>
     public async Task<string?> ReadFaultAsync(string workflowExecutionId)
     {
-        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var runs = Shell.ServiceProvider.GetRequiredService<EngineRuns>();
         var actor = new ActorRef(workflowExecutionId);
         var (_, run) = await runs.GetAsync(actor);
         if (run is not { View.Header: { Status: ActorStatus.Faulted } header } faulted)
@@ -867,7 +867,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The run's committed journal entries, in order.</summary>
     public async Task<IReadOnlyList<string>> ReadJournalAsync(string workflowExecutionId)
     {
-        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var runs = Shell.ServiceProvider.GetRequiredService<EngineRuns>();
         var entries = new List<string>();
         PageToken? from = null;
         do
@@ -882,7 +882,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The workflow outputs the completed run committed, by name; null for a run that has not completed or committed none.</summary>
     public async Task<JsonObject?> ReadOutputsAsync(string workflowExecutionId)
     {
-        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var runs = Shell.ServiceProvider.GetRequiredService<EngineRuns>();
         var actor = new ActorRef(workflowExecutionId);
         var (_, run) = await runs.GetAsync(actor);
         if (run?.View.Header is not { Status: ActorStatus.Finished, EndedAt: { } endedAt })

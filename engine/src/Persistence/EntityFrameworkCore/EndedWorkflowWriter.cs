@@ -6,13 +6,13 @@ using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>
-/// Settles the messages that a workflow receives after it ended, in the open transaction of its <see cref="KernelDb"/>. The workflow itself runs no
+/// Settles the messages that a workflow receives after it ended, in the open transaction of its <see cref="EngineDb"/>. The workflow itself runs no
 /// turn for them, but it still ends its children one page at a time, and forgets the ones that report that they ended.
 /// </summary>
 internal static class EndedWorkflowWriter
 {
     /// <summary>False when the workflow or its messages are no longer what the owner read. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(EngineDb db, TerminalRootInputs inputs, CancellationToken token)
     {
         var root = inputs.Root;
         await using var engine = EngineDialect.For(db).Open(db);

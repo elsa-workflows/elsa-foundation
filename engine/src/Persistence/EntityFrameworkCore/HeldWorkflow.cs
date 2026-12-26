@@ -18,11 +18,11 @@ internal sealed class HeldWorkflow
         nameof(StoredActor.TerminalRevision), nameof(StoredActor.ParkAt), nameof(StoredActor.ParkRevision), nameof(StoredActor.ParkClearingKind)];
 
     private readonly EngineDialect _dialect;
-    private readonly ActorFoundationDbContext _engine;
+    private readonly EngineDbContext _engine;
     private readonly EntityEntry<StoredActor> _entry;
 
     /// <summary><paramref name="row"/> has every value that is stored now, except the ones that the caller marks as changed itself.</summary>
-    internal HeldWorkflow(EngineDialect dialect, ActorFoundationDbContext engine, StoredActor row)
+    internal HeldWorkflow(EngineDialect dialect, EngineDbContext engine, StoredActor row)
     {
         (_dialect, _engine, _entry) = (dialect, engine, engine.Attach(row));
     }
@@ -30,7 +30,7 @@ internal sealed class HeldWorkflow
     internal StoredActor Row => _entry.Entity;
 
     /// <summary>The workflow's row without its state, or null when the workflow is gone or deleted.</summary>
-    internal static async Task<HeldWorkflow?> HoldAsync(KernelDb db, ActorFoundationDbContext engine, WorkerRoot root, CancellationToken token)
+    internal static async Task<HeldWorkflow?> HoldAsync(EngineDb db, EngineDbContext engine, WorkerRoot root, CancellationToken token)
     {
         var dialect = EngineDialect.For(db);
         var stored = await dialect.Hold<StoredActor>(engine, "\"Id\" = {0}", root.Actor)

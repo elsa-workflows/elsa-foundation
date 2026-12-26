@@ -59,8 +59,8 @@ public sealed class ClassRegistrationPublicationTests
         static async Task<(ActivityVersionReconciliationModel Row, string? Refusal)> ReadDelay(Activities.ActivityRuntimeCapabilities capabilities)
         {
             var services = new ServiceCollection().AddLogging().AddSingleton(capabilities);
-            new KernelActivitiesSchedulingFeature().ConfigureServices(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new ActivitiesSchedulingFeature().ConfigureServices(services);
+            new WorkflowsEngineFeature().ConfigureServices(services);
             new ClrActivityReconciliationFeature().ConfigureServices(services);
             using var provider = services.BuildServiceProvider();
             using var scope = provider.CreateScope();
@@ -75,12 +75,12 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(Confirm), "Elsa.Confirm")]
     [InlineData(typeof(Compensate), "Elsa.Compensate")]
     [InlineData(typeof(CompensationScope), "Elsa.CompensationScope")]
-    public async Task Compensation_declarations_stay_in_the_catalog_and_refuse_kernel_execution(Type activity, string key)
+    public async Task Compensation_declarations_stay_in_the_catalog_and_refuse_engine_execution(Type activity, string key)
     {
-        const string reason = "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow.";
+        const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
         var services = new ServiceCollection().AddLogging();
         new ActivitiesCompensationFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         new ClrActivityReconciliationFeature().ConfigureServices(services);
         using var root = services.BuildServiceProvider();
         using var scope = root.CreateScope();
@@ -118,7 +118,7 @@ public sealed class ClassRegistrationPublicationTests
     {
         var services = new ServiceCollection().AddLogging();
         new ActivitiesControlFlowFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var root = services.BuildServiceProvider();
         using var scope = root.CreateScope();
         var provider = scope.ServiceProvider;
@@ -150,7 +150,7 @@ public sealed class ClassRegistrationPublicationTests
         var services = new ServiceCollection().AddLogging();
         new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
         new ActivitiesBpmnFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         new ClrActivityReconciliationFeature().ConfigureServices(services);
         using var root = services.BuildServiceProvider();
         using var scope = root.CreateScope();
@@ -181,7 +181,7 @@ public sealed class ClassRegistrationPublicationTests
         Assert.True(computed.OmitNullLiteral);
         Assert.Equal("Computed outcome", computed.DisplayName);
 
-        const string bpmnReason = "This host cannot execute BPMN activities on the workflow kernel. Choose a workflow activity instead.";
+        const string bpmnReason = "This host cannot execute BPMN activities on the workflow engine. Choose a workflow activity instead.";
         Assert.Equal(bpmnReason, process.Unavailable);
         Assert.Equal(bpmnReason, decision.Unavailable);
         Assert.Equal("elsa.bpmn.structure", process.Descriptor.Structure?.Kind);

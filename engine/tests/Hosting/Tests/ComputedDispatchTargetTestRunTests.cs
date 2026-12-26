@@ -59,12 +59,12 @@ public sealed class ComputedDispatchTargetTestRunTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<InstalledActivityTests.RunWait>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         // The target comes from the run's input, so publication has nothing to pin.
         var step = Node("start", "Tests.RunWait", [Request("Target", "target"), Request("Reference", "target")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
-        var workflow = NativeExecutableMapper.Map(Executable(step), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(step), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
 /// Spec 1263: an installed activity with a credential input bound to a secret, and one that runs in the background, publish
-/// and run on the kernel host. The secret stays a reference everywhere the run keeps anything; the host resolves it each
+/// and run on the engine host. The secret stays a reference everywhere the run keeps anything; the host resolves it each
 /// time the activity runs, under the run's tenant, and masks it in the fault it records.
 /// </summary>
 public sealed class InstalledCredentialAndBackgroundTests
@@ -46,8 +46,8 @@ public sealed class InstalledCredentialAndBackgroundTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredPartner>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], [], InstalledServices());
+        var registry = new EngineActivityRegistry(
+            [.. FixtureActivityRegistry(EngineHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], [], InstalledServices());
 
         var connection = new ConnectionReference("partner", "http");
         var leaf = Node("partner", RegisteredAlias,
@@ -63,7 +63,7 @@ public sealed class InstalledCredentialAndBackgroundTests
             }
         }), slots: [Slot("Flowchart.Activities", leaf, WriteLine("success", Literal("text", "completed")),
             WriteLine("timeout", Literal("text", "timed out")))]);
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         using var output = new StringWriter();
         var runner = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -153,7 +153,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void A_registration_that_declares_background_placement_maps_with_its_timeout_rule()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("caller")), KernelHostCapabilities.All, definition: null,
+        var workflow = NativeExecutableMapper.Map(Executable(InstalledActivityTests.Installed("caller")), EngineHostCapabilities.All, definition: null,
             activityRegistry: Registry(new Declared.BackgroundPlacement("timeout", 5_000, "TimedOut")));
 
         var node = workflow.Nodes["caller"];
@@ -372,7 +372,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var (runner, services, _, _) = Host();
         var workflow = InstalledActivityTests.MapInstalled<CallPartner>(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
-            placement: ActivityExecutionPlacement.Background, extraInputs: [Credential(), Mode()], alias: Alias)), KernelHostCapabilities.All);
+            placement: ActivityExecutionPlacement.Background, extraInputs: [Credential(), Mode()], alias: Alias)), EngineHostCapabilities.All);
         workflow.Nodes["producer"].Inputs["mode"] = Native.Binding.Literal("fault");
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
             new FixtureNativeOptions { RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token, secretTenant: Tenant) });

@@ -87,7 +87,7 @@ public sealed partial class InMemoryStore
             turn.Unsubscribed.Count != 0 || turn.Unsubscribe ||
             turn.Done is not [var request] || turn.Sent is not [var control] ||
             control.Due is not null || control.KeepUntil is not null ||
-            Messages.GetValueOrDefault(request) is not { Done: false, Message: { Kind: "kernel.recover" } input } ||
+            Messages.GetValueOrDefault(request) is not { Done: false, Message: { Kind: "engine.recover" } input } ||
             input.Target.Id != next.Id || input.TargetCreation != next.Creation || input.Due > now ||
             input.Operator is not { Selection: { } selection, RecoverMode: { } mode } command ||
             mode != recovery.Mode || input.Id != recovery.Operation)

@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 
 internal static class StarterContextChecks
 {
-    internal static async Task Run(Action<bool, string> check, Func<InMemoryStore, IKernelStore> aliases)
+    internal static async Task Run(Action<bool, string> check, Func<InMemoryStore, IWorkerStore> aliases)
     {
         foreach (var alias in new[] { false, true })
         foreach (var localSuccessor in new[] { false, true })
@@ -66,7 +66,7 @@ internal static class StarterContextChecks
     }
 
     private static StartSpec Spec(bool finish) => new("context-probe", "probe", Json.Write(finish), History: History.Minimal);
-    private static Worker Owner(string name, IKernelStore store, List<Observation> seen, Func<long> time) =>
+    private static Worker Owner(string name, IWorkerStore store, List<Observation> seen, Func<long> time) =>
         new(name, 0, store, new WorkflowInstance([new Probe(seen)]), new() { Monotonic = time });
 
     private static async Task Pump(Worker worker)

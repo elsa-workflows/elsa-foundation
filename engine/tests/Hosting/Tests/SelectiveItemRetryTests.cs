@@ -64,7 +64,7 @@ public sealed class SelectiveItemRetryTests
         var executable = Executable(Sequence("root", items, Leaf("successor", background: false)));
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var trace = new List<string>();
         var inputs = new CompositeBindingProbe(type, failInputs, failWithNull, trace);
         var called = new List<string>();
@@ -268,7 +268,7 @@ public sealed class SelectiveItemRetryTests
             Structure(DoActivity.StructureKind, new { body = "second-body" }), [Slot(DoActivity.BodySlotName, body)]);
         var workflow = NativeExecutableMapper.Map(
             Executable(Sequence("root", Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer, slots: [Slot("Items", item)]))),
-            KernelHostCapabilities.All, null, activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
+            EngineHostCapabilities.All, null, activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
         workflow.Nodes["second-body"].ResultStorage[""] = Native.NativeValueStorage.In(RememberingStorageDriver.Key);
         var inputs = new CompositeBindingProbe(Types.Do, fail: true, failWithNull: false, ["body:second-body"]);
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -362,7 +362,7 @@ public sealed class SelectiveItemRetryTests
             Variable("source", "source", 17, "Int32"));
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
             activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
         var inputs = new RepairableInputs(failInputs);
         var calls = new List<(string Node, int? Value, string EffectKey)>();
@@ -541,7 +541,7 @@ public sealed class SelectiveItemRetryTests
             Leaf("successor", background: false), SetOutput("after", "completed", Literal("value", true, "Boolean"))));
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var expression = new BranchExpression(condition);
         var calls = new List<string>();
         var repaired = false;
@@ -639,7 +639,7 @@ public sealed class SelectiveItemRetryTests
         var executable = Executable(Sequence("root", selective ? items : observer, Leaf("successor", background: false)));
         if (mode == SwitchModes.MatchAny)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var expression = new BranchExpression(matches);
         var calls = new List<string>();
         var failed = matches ? "case-body" : "fallback";
@@ -731,7 +731,7 @@ public sealed class SelectiveItemRetryTests
         var executable = Executable(Sequence("root", selective ? items : loop, Leaf("successor", background: false)));
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var expression = new BranchExpression(true);
         var calls = new List<string>();
         var repaired = false;
@@ -828,7 +828,7 @@ public sealed class SelectiveItemRetryTests
             slots: [Slot("Items", Leaf("a", background), Leaf("b", background),
                 Leaf("c", background))]);
         var executable = Executable(Sequence("root", items, SetOutput("after", "completed", Literal("value", true, "Boolean"))));
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var calls = new List<string>();
         var repaired = new HashSet<string>(StringComparer.Ordinal) { "c" };
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -887,7 +887,7 @@ public sealed class SelectiveItemRetryTests
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         var executable = Executable(Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
             slots: [Slot("Items", Leaf("denied", background: false))]));
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var calls = 0;
         var options = new FixtureNativeOptions
         {
@@ -910,7 +910,7 @@ public sealed class SelectiveItemRetryTests
                 BeforeExecution = new(_ => new("item.refused", "The installed input policy refuses this item."))
             }
             : registration);
-        var reopened = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+        var reopened = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
             activityRegistry: new Activities.ActivityRegistry(registrations));
         var retry = await waiting.DeliverAsync(Open(reopened), Retry(source, "reopen"));
         Assert.Equal(Contract.ActorStatus.Running, retry.Status);

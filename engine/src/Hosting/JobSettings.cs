@@ -20,7 +20,7 @@ public sealed class JobSettings
 /// <param name="MaxAttempts">The upper limit for the attempts of every job, or null for none.</param>
 /// <param name="ByName">The settings of single jobs.</param>
 /// <param name="Pools">The worker pools that this host is in, in lower case.</param>
-internal sealed record KernelJobSettings(int PerHost, int PerWorkflow, int? MaxAttempts, IReadOnlyDictionary<string, JobSettings> ByName,
+internal sealed record EngineJobSettings(int PerHost, int PerWorkflow, int? MaxAttempts, IReadOnlyDictionary<string, JobSettings> ByName,
     IReadOnlyList<string> Pools)
 {
     /// <summary>The pools that get jobs from this host's workflows, and that it is not in.</summary>

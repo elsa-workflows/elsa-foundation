@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Persistence.PostgreSql;
 public static partial class PostgresPreviewHosting
 {
     /// <summary>Binds the private source-owned handoff to the same store and tenant as protected admission.</summary>
-    public static IPreparedRootStartHandoff BindPreparedRootStartQualification(Func<KernelDb> open, PostgresDirectRequests requests,
+    public static IPreparedRootStartHandoff BindPreparedRootStartQualification(Func<EngineDb> open, PostgresDirectRequests requests,
         Contract.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(open);
@@ -22,15 +22,15 @@ public static partial class PostgresPreviewHosting
     }
 
     /// <summary>Confirms the exact protected held start against the stored births.</summary>
-    public static Task<RootStartProof> ConfirmPreparedStartAsync(Func<KernelDb> open, Contract.BoundScope scope,
+    public static Task<RootStartProof> ConfirmPreparedStartAsync(Func<EngineDb> open, Contract.BoundScope scope,
         Contract.ActorRef actor, string issuance, CancellationToken cancellationToken = default) =>
         Proofs(open, scope).ConfirmAsync(actor, issuance, cancellationToken);
 
     /// <summary>Removes one bounded page of expired held-root preparations for this scope.</summary>
-    public static Task<int> PrunePreparedStartsAsync(Func<KernelDb> open, Contract.BoundScope scope,
+    public static Task<int> PrunePreparedStartsAsync(Func<EngineDb> open, Contract.BoundScope scope,
         CancellationToken cancellationToken = default) => Proofs(open, scope).PruneAsync(cancellationToken);
 
-    internal static PreparedStartProofs Proofs(Func<KernelDb> open, Contract.BoundScope scope)
+    internal static PreparedStartProofs Proofs(Func<EngineDb> open, Contract.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(scope);

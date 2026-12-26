@@ -9,7 +9,7 @@ using StoredWait = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>The messages of <paramref name="workflow"/>, whose row the transaction holds. What changes here is saved with the workflow.</summary>
-internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine, StoredActor workflow)
+internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredActor workflow)
 {
     internal IQueryable<StoredMessage> Messages { get; } = engine.Set<StoredMessage>()
         .Where(row => row.Partition == workflow.Partition && row.Target == workflow.Id && row.EventMatch == null);
@@ -40,7 +40,7 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
 
         var rows = await due.OrderBy(row => row.Seq).Take(expected.Count).ToListAsync(token);
         if (issuer is null && rows.Any(row => row.InboxScope == RootSelfScope)) return null;
-        var messages = rows.Select(row => DecodeRootInput(db, ToKernel(row), reference, issuer)).ToArray();
+        var messages = rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer)).ToArray();
         if (!SameInputs(messages, expected) || messages.Any(message => message.TargetCreation != 1) ||
             envelopes is not null && !messages.SequenceEqual(envelopes)) return null;
         rows.ForEach(row => Settle(engine, row));
@@ -48,7 +48,7 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
     }
 
     /// <summary>A message from outside stays, without its content, until a repeated one can no longer arrive.</summary>
-    internal static void Settle(ActorFoundationDbContext engine, StoredMessage row)
+    internal static void Settle(EngineDbContext engine, StoredMessage row)
     {
         if (row.KeepUntil is null) engine.Remove(row);
         else (row.Done, row.Payload, row.Start, row.ReplyTo) = (true, null, null, null);
@@ -83,7 +83,7 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
         {
             var ids = group.Select(ParkStorageId).ToArray();
             var rows = await Messages.Where(row => row.InboxScope == group.Key && !row.Done && row.Due <= db.FencedAt && ids.Contains(row.Id)).ToListAsync(token);
-            if (!ParkInputsMatch(rows.Select(row => DecodeRootInput(db, ToKernel(row), reference, issuer, timed: true)), group)) return false;
+            if (!ParkInputsMatch(rows.Select(row => DecodeRootInput(db, ToEngine(row), reference, issuer, timed: true)), group)) return false;
             rows.ForEach(row => Keep(row, reason));
         }
         return true;
@@ -161,8 +161,8 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
                 row.Kind == Kinds.Terminate && row.Start.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent && !waits.Any()));
     }
 
-    // The decoders still read the rows of KernelDb.
-    internal static MessageEntity ToKernel(StoredMessage row) => new()
+    // The decoders still read the rows of EngineDb.
+    internal static MessageEntity ToEngine(StoredMessage row) => new()
     {
         Id = row.Id, InboxScope = row.InboxScope, JobGeneration = row.JobGeneration, EventMatch = row.EventMatch, Seq = row.Seq,
         Partition = row.Partition, Target = row.Target, Kind = row.Kind, Payload = row.Payload, Sender = row.Sender, Start = row.Start,

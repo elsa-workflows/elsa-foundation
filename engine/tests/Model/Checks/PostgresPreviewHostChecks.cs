@@ -14,7 +14,7 @@ internal static class PostgresPreviewHostChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
         var actor = new ProbeActor("external actor");
         foreach (var (name, type, timing, parameter) in new (string, ProbeActor, LoopOptions?, string)[]
@@ -41,8 +41,8 @@ internal static class PostgresPreviewHostChecks
             }
         }
 
-        var data = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
+        var data = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open(DbContextOptions<EngineDb> options) => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using (var db = Open(data))
         {
             if (!await PostgresFixtureDatabase.IsEmptyAsync(db, stop))
@@ -59,10 +59,10 @@ internal static class PostgresPreviewHostChecks
             throw new InvalidOperationException("The public start must succeed before launching the host.");
 
         var hang = new StalledHeartbeat();
-        var watched = new DbContextOptionsBuilder<KernelDb>(data).AddInterceptors(hang).Options;
+        var watched = new DbContextOptionsBuilder<EngineDb>(data).AddInterceptors(hang).Options;
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var failure = new InvalidOperationException("Fixture escalation failed.");
-        KernelDb OpenWatched() => Open(watched);
+        EngineDb OpenWatched() => Open(watched);
         await using var service = new PostgresPreviewHostedService(OpenWatched, "preview-host",
             actor, message =>
             {

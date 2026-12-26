@@ -25,7 +25,7 @@ internal static partial class WorkbenchChecks
             string silent, recorded;
             JsonElement recording;
             using (var host = WorkbenchProcess.Start(executable, workspace, sqlite,
-                kernelSettings: new Dictionary<string, string> { ["RecordedValueTurnBytes"] = $"{turnBytes}" }))
+                engineSettings: new Dictionary<string, string> { ["RecordedValueTurnBytes"] = $"{turnBytes}" }))
             using (var client = await SignInAsync(host))
             {
                 silent = await RunAsync(client, await PublishAsync(client, "records-nothing", strategy: null));
@@ -44,7 +44,7 @@ internal static partial class WorkbenchChecks
 
             // Another process reads what the first one recorded, although it does not record values itself.
             using (var host = WorkbenchProcess.Start(executable, workspace, sqlite,
-                kernelSettings: new Dictionary<string, string> { ["RecordValues"] = "false" }))
+                engineSettings: new Dictionary<string, string> { ["RecordValues"] = "false" }))
             using (var client = await SignInAsync(host))
             {
                 foreach (var step in await StepsAsync(client, silent))
@@ -108,13 +108,13 @@ internal static partial class WorkbenchChecks
         }
         finally { workspace.Delete(recursive: true); }
 
-        KernelDb OpenDatabase()
+        EngineDb OpenDatabase()
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                return KernelDb.ForRoots(options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES")).Options);
+                return EngineDb.ForRoots(options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_WORKBENCH_ACTOR_POSTGRES")).Options);
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, Pooling = false }.ToString());
-            return KernelDb.ForRoots(options.Options);
+            return EngineDb.ForRoots(options.Options);
         }
 
         async Task<long> CountAsync()

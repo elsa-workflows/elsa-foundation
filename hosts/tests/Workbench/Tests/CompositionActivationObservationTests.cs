@@ -104,8 +104,8 @@ public sealed class CompositionActivationObservationTests
         Assert.True(body.Ready);
         Assert.Equal(before.ProcessInstanceId, body.ProcessInstanceId);
         Assert.Equal(before.ActiveGeneration, await ReadinessGenerationAsync(host));
-        using var kernelRead = await host.Client.GetAsync("/runtime/workflows/instances/page?take=1");
-        Assert.Equal(HttpStatusCode.Unauthorized, kernelRead.StatusCode);
+        using var engineRead = await host.Client.GetAsync("/runtime/workflows/instances/page?take=1");
+        Assert.Equal(HttpStatusCode.Unauthorized, engineRead.StatusCode);
     }
 
     [Fact]

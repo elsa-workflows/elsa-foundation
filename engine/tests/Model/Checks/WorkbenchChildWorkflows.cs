@@ -18,9 +18,9 @@ internal static partial class WorkbenchChecks
         var token = deadline.Token;
         var requestTimeout = TimeSpan.FromSeconds(4);
         var workspace = Directory.CreateTempSubdirectory("elsa-workbench-children-");
-        var sqlite = postgres ? null : Path.Combine(workspace.FullName, "kernel.sqlite");
+        var sqlite = postgres ? null : Path.Combine(workspace.FullName, "engine.sqlite");
         var connection = postgres
-            ? Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES") ?? throw new InvalidOperationException("Supply a disposable PostgreSQL database.")
+            ? Environment.GetEnvironmentVariable("ENGINE_WORKBENCH_ACTOR_POSTGRES") ?? throw new InvalidOperationException("Supply a disposable PostgreSQL database.")
             : "";
         try
         {
@@ -68,8 +68,8 @@ internal static partial class WorkbenchChecks
             await host.StopAsync();
 
             // The provider inspection runs after Workbench releases its database file.
-            var options = postgres ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options : null;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options!);
+            var options = postgres ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options : null;
+            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options!);
             var reads = postgres
                 ? await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open, postgres: true), Open, token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(sqlite!);

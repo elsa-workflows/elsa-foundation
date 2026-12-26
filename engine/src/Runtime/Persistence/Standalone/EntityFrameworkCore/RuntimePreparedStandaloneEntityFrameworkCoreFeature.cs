@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 [ShellFeature(
     name: "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence",
     DisplayName = "Workflows Runtime EF Core Prepared Standalone Persistence",
-    Description = "Qualifies protected standalone source admission and prepared Actor Foundation delivery.",
+    Description = "Qualifies protected standalone source admission and prepared workflow engine delivery.",
     DependsOn = new object[] { "WorkflowsRuntimePublicationEntityFrameworkCorePersistence", "Events" })]
 [UsesEfModule("Workflows.Runtime")]
 public sealed class RuntimePreparedStandaloneEntityFrameworkCoreFeature : IShellFeature

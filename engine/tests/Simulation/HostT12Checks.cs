@@ -144,7 +144,7 @@ internal static class HostT12Checks
 
         RuntimeNode Node(string name, Func<CancellationToken, Task>? beforeRelease = null) => new(name, store, partitions, Loop, beforeRelease: beforeRelease);
 
-        ValueTask Start(RuntimeNode node, IKernelStore backing) =>
+        ValueTask Start(RuntimeNode node, IWorkerStore backing) =>
             node.StartAsync(DurableHost.ForNode(node.Node, backing, new ActorAdapter(store, probe), partitions,
                 new WorkerOptions { Partitions = partitions, Lease = lease, Horizon = TimeSpan.Zero, Monotonic = () => Volatile.Read(ref now) - startTime }));
 

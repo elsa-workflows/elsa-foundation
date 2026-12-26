@@ -13,10 +13,10 @@ public static partial class Compiled
     public static Native.Workflow MapRegisteredHttp(WorkflowExecutable executable)
     {
         var collection = new ServiceCollection();
-        new KernelActivitiesHttpFeature().ConfigureServices(collection);
+        new ActivitiesHttpFeature().ConfigureServices(collection);
         using var services = collection.BuildServiceProvider();
-        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
-            activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, additional: [SendHttpRegistration(services)]));
+        return NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: FixtureActivityRegistry(EngineHostCapabilities.All, additional: [SendHttpRegistration(services)]));
     }
 
     public static Native.NativeExecutionModel HttpModel(Native.Workflow workflow, IServiceProvider services)
@@ -31,7 +31,7 @@ public static partial class Compiled
     public static ServiceProvider HttpServices(HttpMessageHandler handler)
     {
         var services = new ServiceCollection();
-        new KernelActivitiesHttpFeature().ConfigureServices(services);
+        new ActivitiesHttpFeature().ConfigureServices(services);
         services.AddSingleton<IHttpClientFactory>(new HttpClientFixture(handler));
         return services.BuildServiceProvider();
     }

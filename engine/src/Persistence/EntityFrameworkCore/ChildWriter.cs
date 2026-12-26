@@ -12,12 +12,12 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// Saves what a workflow of <paramref name="tenant"/> sends to its children and to its parent, in the open transaction of <paramref name="db"/>.
 /// Children live in the partition of their parent, so the owner of that partition is the only one who changes them, and nothing here needs a lock.
 /// </summary>
-internal sealed class ChildWriter(KernelDb db, ActorFoundationDbContext engine, string tenant)
+internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string tenant)
 {
     private readonly List<StoredMessage> _messages = [];
 
     /// <summary>False when the host has not protected the workflows that the children run. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, RootChildEffects? effects,
+    internal static async Task<bool> TrySaveAsync(EngineDb db, EngineDbContext engine, string tenant, RootChildEffects? effects,
         CancellationToken token)
     {
         if (effects is null) return true;
@@ -36,7 +36,7 @@ internal sealed class ChildWriter(KernelDb db, ActorFoundationDbContext engine, 
     /// Ends the next page of jobs and children of a workflow that ended, when <paramref name="received"/> holds its reminder to do that.
     /// False when the reminder does not match what is left. The caller then rolls back.
     /// </summary>
-    internal static async Task<bool> TryContinueCascadeAsync(KernelDb db, ActorFoundationDbContext engine, TerminalRootInputs received,
+    internal static async Task<bool> TryContinueCascadeAsync(EngineDb db, EngineDbContext engine, TerminalRootInputs received,
         CancellationToken token)
     {
         var parent = received.Root;

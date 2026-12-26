@@ -32,10 +32,10 @@ internal static class ShippedScheduleOwnerModeChecks
         const string key = "schedule:mode-proof:trigger";
         var bound = EmbeddedTenant.Bind("mode-fixture");
         var path = directory is null ? null : Path.Combine(directory, "foundation.db");
-        var options = new DbContextOptionsBuilder<KernelDb>();
+        var options = new DbContextOptionsBuilder<EngineDb>();
         if (postgres)
         {
-            options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture."));
             await using (var db = Open())
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
@@ -109,7 +109,7 @@ internal static class ShippedScheduleOwnerModeChecks
             Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
         }
 
-        KernelDb Open() => KernelDb.ForRoots(options.Options);
+        EngineDb Open() => EngineDb.ForRoots(options.Options);
 
         async Task<IAsyncDisposable> StartOwnerAsync(string ownerNode, bool wantsManaged)
         {

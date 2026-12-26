@@ -46,9 +46,9 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
     {
         IShellFeature[] modules =
         [
-            new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature(), new ActivitiesControlFlowFeature(),
+            new ActivitiesPrimitivesFeature(), new ActivitiesSchedulingFeature(), new ActivitiesControlFlowFeature(),
             new ActivitiesSequenceFeature(), new ActivitiesScriptingFeature(), new ActivitiesFlowchartFeature(),
-            new GraphActivitiesRuntimeHostingFeature(), new DispatchWorkflowDesignFeature(), new KernelActivitiesHttpFeature()
+            new GraphActivitiesRuntimeHostingFeature(), new DispatchWorkflowDesignFeature(), new ActivitiesHttpFeature()
         ];
         foreach (var module in modules)
             module.ConfigureServices(services);

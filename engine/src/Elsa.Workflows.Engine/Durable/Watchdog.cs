@@ -34,7 +34,7 @@ public sealed class Watchdog
     private long _closed, _leftBehind, _ended;
 
     /// <summary>The store as the host's Workers use it: its owner-path calls are watched; every other call goes through as it is.</summary>
-    public IKernelStore Watch(IKernelStore store) => new WatchedStore(this, store);
+    public IWorkerStore Watch(IWorkerStore store) => new WatchedStore(this, store);
 
     private sealed class Call(string what, long started, CancellationTokenSource close)
     {
@@ -136,17 +136,17 @@ public sealed class Watchdog
 
 /// <summary>
 /// A store whose owner-path calls the <see cref="Watchdog"/> watches: commits, takes and retakes, polls, loads and both
-/// heartbeats. Every member of <see cref="IKernelStore"/> is its own, so no default of the interface stands in for the
+/// heartbeats. Every member of <see cref="IWorkerStore"/> is its own, so no default of the interface stands in for the
 /// inner store's (a reflection check in the runtime conformance's <c>WatchdogChecks</c>, run by <c>semantic</c>, holds it to that).
 /// </summary>
-public sealed class WatchedStore(Watchdog watchdog, IKernelStore inner) : IKernelStore, IFoundationSchedulingStore, IDueBacklogStore, IOwnerPollLookups
+public sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address) =>
         (inner as IFoundationSchedulingStore)?.FoundationScheduleTenant(address);
     ParkDrainSample? IFoundationSchedulingStore.SampleParkDrains(string node, IReadOnlyList<PartitionFence> owned, Func<InboxKey, bool> handedOffHere) =>
         (inner as IFoundationSchedulingStore)?.SampleParkDrains(node, owned, handedOffHere);
-    bool IKernelStore.SupportsCascadePages => inner.SupportsCascadePages;
+    bool IWorkerStore.SupportsCascadePages => inner.SupportsCascadePages;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;

@@ -7,10 +7,10 @@ using Models = Elsa.Workflows.Engine.Contracts;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// One turn of the Native execution model, without a foundation: the turn records what the model asks of the kernel (its
+/// One turn of the Native execution model, without a foundation: the turn records what the model asks of the engine (its
 /// status and output, its labels, the children it starts, the messages it sends), which is all a mapped workflow that runs
 /// to its end in one Balanced turn needs. <see cref="ResumeAsync"/> runs the next turn of the instance on the messages it
-/// sent itself (a Delay's timer), from its state as the kernel would have stored it.
+/// sent itself (a Delay's timer), from its state as the engine would have stored it.
 /// </summary>
 internal sealed class NativeTurn : Models.ITurn
 {

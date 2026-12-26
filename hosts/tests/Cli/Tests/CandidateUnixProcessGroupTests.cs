@@ -144,7 +144,7 @@ public sealed class CandidateUnixProcessGroupTests
     }
 
     [Fact]
-    public void Linux_kernel_threads_with_zero_group_session_and_start_are_valid_unrelated_records()
+    public void Linux_engine_threads_with_zero_group_session_and_start_are_valid_unrelated_records()
     {
         Assert.Equal(new CandidateUnixProcessGroupMember(321, 0, true),
             CandidateUnixProcessGroup.ParseLinuxMember(321, Stat("S", "0", "0", "0")));

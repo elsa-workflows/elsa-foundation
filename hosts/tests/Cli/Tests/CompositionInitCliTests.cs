@@ -14,10 +14,10 @@ public sealed class CompositionInitCliTests
     {
         using var temp = new TempDirectory("elsa-composition-init-");
         var outputPath = temp.File("composition.json");
-        var init = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1", "--output", outputPath);
+        var init = DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1", "--output", outputPath);
 
         Assert.Equal(ToolExitCode.Success, init.ExitCode);
-        Assert.Contains("actor-foundation@1", init.Output, StringComparison.Ordinal);
+        Assert.Contains("workflow-engine@1", init.Output, StringComparison.Ordinal);
         Assert.True(File.Exists(outputPath));
         Assert.DoesNotContain("Password=", init.Text, StringComparison.OrdinalIgnoreCase);
 
@@ -60,7 +60,7 @@ public sealed class CompositionInitCliTests
     {
         using var temp = new TempDirectory("elsa-composition-init-");
         var outputPath = temp.File("composition.json");
-        var init = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1",
+        var init = DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1",
             "--group", "diagnostics-ef@1", "--output", outputPath);
         Assert.Equal(ToolExitCode.Success, init.ExitCode);
 
@@ -93,7 +93,7 @@ public sealed class CompositionInitCliTests
     public void A_composition_pinned_to_another_catalog_plans_nothing_and_generates_nothing()
     {
         using var fixture = new CompositionBridgeFixture();
-        Assert.Equal(ToolExitCode.Success, DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1",
+        Assert.Equal(ToolExitCode.Success, DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1",
             "--output", fixture.OutputPath).ExitCode);
         var authored = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(fixture.OutputPath))!;
         authored["catalog"]!["version"] = "unpublished";
@@ -124,20 +124,20 @@ public sealed class CompositionInitCliTests
         Assert.Contains("composition-profile-unknown", unknown.Error, StringComparison.Ordinal);
         Assert.False(File.Exists(outputPath));
 
-        var unknownGroup = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1",
+        var unknownGroup = DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1",
             "--group", "unreviewed@1", "--output", outputPath);
         Assert.Equal(ToolExitCode.Refusal, unknownGroup.ExitCode);
         Assert.Contains("composition-group-unknown", unknownGroup.Error, StringComparison.Ordinal);
         Assert.False(File.Exists(outputPath));
 
-        var duplicateGroup = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1",
+        var duplicateGroup = DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1",
             "--group", "diagnostics-ef@1", "--group", "diagnostics-ef@1", "--output", outputPath);
         Assert.Equal(ToolExitCode.Refusal, duplicateGroup.ExitCode);
         Assert.Contains("composition-group-duplicate", duplicateGroup.Error, StringComparison.Ordinal);
         Assert.False(File.Exists(outputPath));
 
         File.WriteAllText(outputPath, "keep");
-        var existing = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1", "--output", outputPath);
+        var existing = DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1", "--output", outputPath);
         Assert.Equal(ToolExitCode.ResolutionFailure, existing.ExitCode);
         Assert.Contains("composition-output-exists", existing.Error, StringComparison.Ordinal);
         Assert.Equal("keep", File.ReadAllText(outputPath));
@@ -150,7 +150,7 @@ public sealed class CompositionInitCliTests
         var compositionPath = temp.File("composition.json");
         var catalogPath = temp.File("changed-catalog.json");
         Assert.Equal(ToolExitCode.Success,
-            DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1", "--output", compositionPath).ExitCode);
+            DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1", "--output", compositionPath).ExitCode);
 
         var catalog = FoundationSelectionCatalog.Load();
         var profile = Assert.Single(catalog.Profiles);
@@ -209,7 +209,7 @@ public sealed class CompositionInitCliTests
     public async Task Initialized_profile_generates_exact_candidate_and_removed_dependency_refuses()
     {
         using var fixture = new CompositionBridgeFixture();
-        var init = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1", "--output", fixture.OutputPath);
+        var init = DotnetElsa.Run("composition", "init", "--profile", "workflow-engine@1", "--output", fixture.OutputPath);
         Assert.Equal(ToolExitCode.Success, init.ExitCode);
         File.WriteAllText(Path.Join(fixture.HostDirectory, "shells.Production.json"),
             """{"CShells":{"Shells":{"default":{"Features":{}}}},"ProductionAnnotation":{"Keep":"preserved"}}""");
@@ -232,9 +232,9 @@ public sealed class CompositionInitCliTests
 
         var mutable = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(fixture.OutputPath))!;
         mutable["remove"] = new System.Text.Json.Nodes.JsonArray(
-            System.Text.Json.Nodes.JsonValue.Create("WorkflowsRuntimeKernel"));
+            System.Text.Json.Nodes.JsonValue.Create("WorkflowsEngine"));
         var accepted = mutable["accepted"]!["featureIds"]!.AsArray();
-        var target = accepted.First(node => node?.GetValue<string>() == "WorkflowsRuntimeKernel");
+        var target = accepted.First(node => node?.GetValue<string>() == "WorkflowsEngine");
         accepted.Remove(target);
         File.WriteAllText(fixture.OutputPath, mutable.ToJsonString());
         var blockedOutput = Path.Join(fixture.HostDirectory, "blocked-candidate");

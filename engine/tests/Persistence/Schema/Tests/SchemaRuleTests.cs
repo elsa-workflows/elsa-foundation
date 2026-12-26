@@ -13,8 +13,8 @@ public sealed class SchemaRuleTests
     [Fact]
     public async Task A_run_keeps_the_revision_it_was_admitted_at()
     {
-        await using var context = new ActorFoundationSqliteDbContext(
-            new DbContextOptionsBuilder<ActorFoundationSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
+        await using var context = new EngineSqliteDbContext(
+            new DbContextOptionsBuilder<EngineSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
         var birth = context.Attach(new RootBirthEntity { Reference = "run", Tenant = "tenant", Actor = "0/run", Creator = "creator", Fingerprint = "f", FirstRevision = 1 }).Entity;
 
         birth.FirstRevision = 2;
@@ -91,17 +91,17 @@ public sealed class SchemaRuleTests
 
     private static IEnumerable<IRelationalModel> Models()
     {
-        using var sqlite = new ActorFoundationSqliteDbContext(new DbContextOptionsBuilder<ActorFoundationSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
-        using var postgres = new ActorFoundationPostgreSqlDbContext(
-            new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
+        using var sqlite = new EngineSqliteDbContext(new DbContextOptionsBuilder<EngineSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
+        using var postgres = new EnginePostgreSqlDbContext(
+            new DbContextOptionsBuilder<EnginePostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
         using var sqlServer = SqlServer();
-        using var mySql = new ActorFoundationMySqlDbContext(new DbContextOptionsBuilder<ActorFoundationMySqlDbContext>().UseMySQL("Server=localhost").Options);
+        using var mySql = new EngineMySqlDbContext(new DbContextOptionsBuilder<EngineMySqlDbContext>().UseMySQL("Server=localhost").Options);
         DbContext[] contexts = [sqlite, postgres, sqlServer, mySql];
         return [.. contexts.Select(Model)];
     }
 
-    private static ActorFoundationSqlServerDbContext SqlServer() =>
-        new(new DbContextOptionsBuilder<ActorFoundationSqlServerDbContext>().UseSqlServer("Server=localhost").Options);
+    private static EngineSqlServerDbContext SqlServer() =>
+        new(new DbContextOptionsBuilder<EngineSqlServerDbContext>().UseSqlServer("Server=localhost").Options);
 
     private static IRelationalModel Model(DbContext context) => context.GetService<IDesignTimeModel>().Model.GetRelationalModel();
 }

@@ -1,9 +1,9 @@
 namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>Passes everything through and counts the commits. <c>beforeRead</c> sees each call that returns tenant payload.</summary>
-public sealed class CountingStore(IKernelStore inner, Action committed, Action<CommitBatch, bool>? observeCommit = null,
+public sealed class CountingStore(IWorkerStore inner, Action committed, Action<CommitBatch, bool>? observeCommit = null,
     Func<CommitBatch, ValueTask>? beforeCommit = null, Action? beforeRelease = null, Func<ValueTask>? afterRelease = null,
-    Func<ValueTask>? beforePartitionCount = null, Func<ValueTask>? beforeSetTake = null, Action<string>? beforeRead = null) : IKernelStore, IFoundationSchedulingStore, IDueBacklogStore
+    Func<ValueTask>? beforePartitionCount = null, Func<ValueTask>? beforeSetTake = null, Action<string>? beforeRead = null) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address) =>
@@ -15,7 +15,7 @@ public sealed class CountingStore(IKernelStore inner, Action committed, Action<C
         ((IDueBacklogStore)inner).ReadPublishedDueBacklogAsync(partition, cancellationToken);
     ValueTask<int> IDueBacklogStore.CountDueBacklogAsync(int partition, int cap, CancellationToken cancellationToken) =>
         ((IDueBacklogStore)inner).CountDueBacklogAsync(partition, cap, cancellationToken);
-    bool IKernelStore.SupportsCascadePages => inner.SupportsCascadePages;
+    bool IWorkerStore.SupportsCascadePages => inner.SupportsCascadePages;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;

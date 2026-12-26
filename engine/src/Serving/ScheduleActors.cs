@@ -3,7 +3,7 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// How the kernel coordinator reaches the schedule actors of the recurring start triggers it serves.
+/// How the engine coordinator reaches the schedule actors of the recurring start triggers it serves.
 /// A failure throws, which fails the step that called it.
 /// </summary>
 public interface IScheduleActors
@@ -19,7 +19,7 @@ public interface IScheduleActors
 }
 
 /// <summary>Selects the Runtime publication transaction as the source of schedule controls.
-/// The shell's reconciler applies the committed controls to the managed Actor Foundation schedule owner.
+/// The shell's reconciler applies the committed controls to the managed workflow engine schedule owner.
 /// </summary>
 public sealed class RuntimeManagedScheduleActors : IScheduleActors
 {

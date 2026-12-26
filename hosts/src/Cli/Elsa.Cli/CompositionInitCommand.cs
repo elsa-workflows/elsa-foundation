@@ -21,7 +21,7 @@ internal static class CompositionInitCommand
 
     public static Command Build()
     {
-        var profile = Required("--profile", "Foundation profile ID and version, such as actor-foundation@1.");
+        var profile = Required("--profile", "Foundation profile ID and version, such as workflow-engine@1.");
         var groups = new Option<string[]>("--group") { Description = "Foundation feature-group ID and version. Repeatable." };
         var output = Required("--output", "Fresh authored composition file.");
         var command = new Command("init", "Create a pinned composition from a bundled Foundation profile and optional groups.")

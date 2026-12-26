@@ -5,8 +5,8 @@ namespace Elsa.Persistence.EntityFramework;
 /// <summary>
 /// The Npgsql settings a PostgreSQL connection of the Elsa stores uses unless its connection string sets them (#6350):
 /// prepared statements, so the hot statements of a workflow are planned once per connection, a warm pool, and no JIT
-/// compilation. Every first-party EF module and the PostgreSQL kernel apply the same defaults to the same string, so
-/// they share one pool, and the Runtime store and the kernel still see one connection string. A setting the connection
+/// compilation. Every first-party EF module and the PostgreSQL engine apply the same defaults to the same string, so
+/// they share one pool, and the Runtime store and the engine still see one connection string. A setting the connection
 /// string names, under any spelling, is left as it is; <c>Max Auto Prepare=0</c> turns prepared statements off, and
 /// <c>Options=</c> sends no server options. Neither are server options added where the process sets <c>PGOPTIONS</c>,
 /// which Npgsql sends when the connection string has none.
@@ -24,7 +24,7 @@ public static class EfPostgresConnectionDefaults
 
     /// <summary>
     /// The server options of each connection: JIT compilation off. The stores' statements are short, and PostgreSQL decides
-    /// to compile one from its estimated cost, then compiles it again on every run: a kernel poll over a large inbox took
+    /// to compile one from its estimated cost, then compiles it again on every run: an engine poll over a large inbox took
     /// 150 to 360 ms to compile and under 1 ms to run (#6485).
     /// </summary>
     public const string ServerOptions = "-c jit=off";

@@ -39,10 +39,10 @@ internal static class PreparedWaitChecks
         var token = deadline.Token;
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
-            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
+            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
             await using (var db = Open()) Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "dedicated PostgreSQL is empty");
             await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
@@ -69,11 +69,11 @@ internal static class PreparedWaitChecks
             {
                 var path = Path.Combine(folder.FullName, "prepared-waits.db");
                 var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
-                var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+                var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = path, Pooling = false, DefaultTimeout = 8
                 }.ToString()).Options;
-                KernelDb Open() => KernelDb.ForRoots(options);
+                EngineDb Open() => EngineDb.ForRoots(options);
                 await foundation.InstallAsync(token);
                 await using (var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor()))
@@ -86,7 +86,7 @@ internal static class PreparedWaitChecks
     }
 
     private static async Task QualifyAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
-        IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff peer, Func<KernelDb> open, CancellationToken token)
+        IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff peer, Func<EngineDb> open, CancellationToken token)
     {
         await owner.StartAsync(token);
         try
@@ -192,7 +192,7 @@ internal static class PreparedWaitChecks
         }
     }
 
-    private static async Task SeedOversizedProbeAsync(Func<KernelDb> open, CancellationToken token)
+    private static async Task SeedOversizedProbeAsync(Func<EngineDb> open, CancellationToken token)
     {
         // Seed more than one admission page on one real committed Actor. Every row the bounded
         // probe returns has a valid stamp, while the incompatible registration sorts after the cap.

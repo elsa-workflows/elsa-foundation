@@ -3,7 +3,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// <summary>
 /// Ownership by a set of virtual partitions, each with its own fence row, epoch, position and journal. A commit
 /// over several of them fences k rows, locked in ascending partition id, and lands all or nothing. Skipped on a store
-/// without <see cref="IKernelStore.OwnedSetsAvailable"/>.
+/// without <see cref="IWorkerStore.OwnedSetsAvailable"/>.
 /// </summary>
 internal static class OwnedSetChecks
 {

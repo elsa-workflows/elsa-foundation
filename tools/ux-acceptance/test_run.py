@@ -584,7 +584,7 @@ class VerdictTests(unittest.TestCase):
     def test_inherited_credentials_and_store_overrides_are_not_forwarded(self):
         # The Core Preview's switches and store reach a host only through core_preview.py's own composition.
         with patch.dict(os.environ, {'ConnectionStrings__Elsa': 'private', 'OPENAI_API_KEY': 'private', 'PATH': '/bin',
-                                     'ConnectionStrings__KernelCorePreview': 'private', 'Elsa__CorePreview__Enabled': 'true',
+                                     'ConnectionStrings__EngineCorePreview': 'private', 'Elsa__CorePreview__Enabled': 'true',
                                      'Elsa__CorePreview__Publications': 'true',
                                      'DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE': 'false',
                                      'DOTNET_USE_POLLING_FILE_WATCHER': '1'}, clear=True):
@@ -664,7 +664,7 @@ class CompositionTests(unittest.TestCase):
         # Design-only is deferred to #4160; only the runtime-only subset is composed.
         self.assertEqual({'runtime-api-subset'}, set(acceptance.SUBSET_COMPOSITIONS))
         self.assertTrue({'WorkflowsDesignApi', 'ActivitiesDesignApi', 'ConnectionsApi', 'SecretsApi'} <= set(acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove']))
-        self.assertNotIn('WorkflowsRuntimeKernelRetainedApi', acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'])
+        self.assertNotIn('WorkflowsRuntimeApi', acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'])
         # The ordinary admin seed that every other journey and cleanup signs in with stays committed.
         self.assertEqual('admin', self.features[acceptance.IDENTITY_SEED_FEATURE]['SeedAdminUserName'])
 

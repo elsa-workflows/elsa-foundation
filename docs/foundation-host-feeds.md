@@ -21,9 +21,9 @@ activated through module management.
 
 ### Foundation source host workflow runtime
 
-The default source shell serves Native and Flowchart on Actor Foundation. Its SQLite database path
-defaults to `elsa-kernel.db` and resolves against the process working directory. The
-`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__` settings select the provider,
+The default source shell serves Native and Flowchart on the workflow engine. Its SQLite database path
+defaults to `elsa-engine.db` and resolves against the process working directory. The
+`CShells__Shells__default__Features__WorkflowsRuntimeHosting__` settings select the provider,
 database and tenant. To use PostgreSQL, set `Provider` to `PostgreSQL`, clear `SqlitePath`, and
 provide `PostgresConnectionString`. The shell's EF control-plane connection remains separately configured.
 
@@ -33,7 +33,7 @@ configuration. The default shell's environment key is
 Use at least 32 UTF-8 bytes and share the key with nodes that consume the same durable runtime pages.
 
 The Studio dashboard and saved-question APIs stay available. The `elsa.workflows.runs` dataset
-counts authorized runs retained by Actor Foundation, including eligible isolated Test Runs. Earlier
+counts authorized runs retained by the workflow engine, including eligible isolated Test Runs. Earlier
 execution rows from a legacy runtime are outside that dataset's totals. The retained Runtime History
 endpoint provides committed activity evidence.
 

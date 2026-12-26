@@ -12,11 +12,11 @@ internal static class ChildBirthProofChecks
     private sealed record Birth(string Actor, string Fingerprint);
     internal sealed record Ticket(Contract.ActorRef Reference, string Issuance, FoundationChildIssuance Body, byte[] FixtureKey)
     {
-        internal Task<FoundationChildBirthProof> ConfirmAsync(Func<KernelDb> open, Contract.BoundScope scope, CancellationToken token) =>
+        internal Task<FoundationChildBirthProof> ConfirmAsync(Func<EngineDb> open, Contract.BoundScope scope, CancellationToken token) =>
             EfStore.ConfirmRootChildBirthAsync(open, scope, Reference, Issuance, token).AsTask();
     }
 
-    internal static async Task<Ticket> ReadBirthAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef parent,
+    internal static async Task<Ticket> ReadBirthAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef parent,
         Contract.ActorRef child, long parentRevision, CancellationToken token)
     {
         await using var db = open();
@@ -27,7 +27,7 @@ internal static class ChildBirthProofChecks
         return Issue(await ReadIssuerAsync(db, token), body, body.Fence());
     }
 
-    internal static async Task<Ticket> PlanAbsentAsync(Func<KernelDb> open, Ticket observed, long parentRevision, long ordinal,
+    internal static async Task<Ticket> PlanAbsentAsync(Func<EngineDb> open, Ticket observed, long parentRevision, long ordinal,
         CancellationToken token, bool atCurrentEpoch = false)
     {
         var (partition, epoch) = observed.Body.Fence();
@@ -51,7 +51,7 @@ internal static class ChildBirthProofChecks
         Issuance = observed.Issuance[..^1] + (observed.Issuance[^1] == 'A' ? 'B' : 'A')
     };
 
-    internal static async Task<long> ReadEpochAsync(Func<KernelDb> open, Ticket planned, CancellationToken token)
+    internal static async Task<long> ReadEpochAsync(Func<EngineDb> open, Ticket planned, CancellationToken token)
     {
         await using var db = open();
         var (partition, _) = planned.Body.Fence();
@@ -65,11 +65,11 @@ internal static class ChildBirthProofChecks
         return new(child, FoundationChildIssuance.Issue(key, body, new PartitionFence(fence.Partition, fence.Epoch, 0)), body, key);
     }
 
-    private static Task<Birth> ReadAsync(KernelDb db, Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken token) =>
+    private static Task<Birth> ReadAsync(EngineDb db, Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken token) =>
         db.Database.SqlQuery<Birth>($"""
             SELECT "Actor", "Fingerprint" FROM "elsa_engine_root"
             WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id} AND "Creation" = 1
             """).SingleAsync(token);
 
-    private static async Task<byte[]> ReadIssuerAsync(KernelDb db, CancellationToken token) => (await StoreIssuer.ReadAsync(db, token)).Key;
+    private static async Task<byte[]> ReadIssuerAsync(EngineDb db, CancellationToken token) => (await StoreIssuer.ReadAsync(db, token)).Key;
 }

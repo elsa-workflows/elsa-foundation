@@ -41,7 +41,7 @@ public abstract class ConnectorActivity<TResult> : Activity<TResult>
 
     /// <summary>
     /// The composed http connection applicator. <c>ActivitiesHttp</c> registers an unbound
-    /// default; <c>AddConnectionsWorkflows()</c> and, on the kernel host, the <c>ActorHttpConnections</c> feature
+    /// default; <c>AddConnectionsWorkflows()</c> and, on the engine host, the <c>ActorHttpConnections</c> feature
     /// replace it. This type does not add a second authenticator or DelegatingHandler on the named client.
     /// </summary>
     protected IHttpConnectionApplicator? ConnectionApplicator { get; }

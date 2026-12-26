@@ -59,7 +59,6 @@ public sealed class RetainedWorkflowOverviewCompositionTests
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
             var provider = scope.ServiceProvider;
             var features = provider.GetRequiredService<ShellSettings>().EnabledFeatures;
-            Assert.DoesNotContain("WorkflowsRuntimeApi", features);
             Assert.DoesNotContain("WorkflowsRuntimeEntityFrameworkCore", features);
             Assert.IsType<EfWorkflowPortfolioDataSource>(provider.GetRequiredService<IWorkflowPortfolioDataSource>());
             Assert.False(Assert.IsType<RetainedWorkflowRunHealthDataSource>(provider.GetRequiredService<IWorkflowRunHealthDataSource>()).IsAvailable);

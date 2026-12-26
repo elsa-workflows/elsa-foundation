@@ -39,17 +39,17 @@ internal static class PostgresLiveRemoteHttpChecks
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = timeout.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, LiveWorkflowActor.ActorType);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, LiveWorkflowActor.ActorType);
         var ownerConnection = new NpgsqlConnectionStringBuilder(connection)
         {
             ApplicationName = "elsa-live-reply-owner",
             MaxPoolSize = 1,
             Timeout = 3
         };
-        var ownerOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(ownerConnection.ConnectionString).Options;
+        var ownerOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(ownerConnection.ConnectionString).Options;
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the PostgreSQL database is empty");
         var store = new EfStore(Open, postgres: true);
@@ -173,9 +173,9 @@ internal static class PostgresLiveRemoteHttpChecks
         await application.StopAsync(stop);
         return 0;
 
-        KernelDb OpenOwner()
+        EngineDb OpenOwner()
         {
-            var context = KernelDb.ForRoots(ownerOptions);
+            var context = EngineDb.ForRoots(ownerOptions);
             try
             {
                 context.Database.OpenConnection();

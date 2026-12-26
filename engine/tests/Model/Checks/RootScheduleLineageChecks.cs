@@ -26,10 +26,10 @@ internal static class RootScheduleLineageChecks
         var directory = postgres ? null : Directory.CreateTempSubdirectory("root-schedule-lineage-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             var barrier = new PostgresSettlementBarrier();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."))
                     .AddInterceptors(barrier);
             else
@@ -39,9 +39,9 @@ internal static class RootScheduleLineageChecks
                 }.ConnectionString);
 
             const string workflow = "workflow";
-            KernelDb Open() => postgres
+            EngineDb Open() => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow)
-                : KernelDb.ForRoots(options.Options, publicEventHost: new(workflow));
+                : EngineDb.ForRoots(options.Options, publicEventHost: new(workflow));
             await using var db = Open();
             if (postgres)
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
@@ -88,7 +88,7 @@ internal static class RootScheduleLineageChecks
 
     // The lineage proof binds the lineage table to the marker's schema. A complete lineage and birth table pair that
     // the search path resolves in another schema is refused, even when its own definitions are shaped correctly.
-    private static async Task VerifyOccurrencesAsync(KernelDb db, Func<KernelDb> open, SqliteEmbeddedFoundation? foundation, bool fenceInBatch,
+    private static async Task VerifyOccurrencesAsync(EngineDb db, Func<EngineDb> open, SqliteEmbeddedFoundation? foundation, bool fenceInBatch,
         ScheduleRootKey timer, string reference, string foreignReference, CancellationToken token)
     {
         var occurrence = new RootScheduleOccurrence(timer, reference, 1, "~timer-a", 1000);
@@ -253,7 +253,7 @@ internal static class RootScheduleLineageChecks
         }
     }
 
-    private static async Task RunRetirementAsync(Func<KernelDb> open, KernelDb db, bool postgres, bool fenceInBatch, string type,
+    private static async Task RunRetirementAsync(Func<EngineDb> open, EngineDb db, bool postgres, bool fenceInBatch, string type,
         Contract.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
     {
         const string node = "schedule-retirement";

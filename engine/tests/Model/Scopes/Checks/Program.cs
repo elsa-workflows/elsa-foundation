@@ -23,7 +23,7 @@ foreach (var c in cases)
     var root = c.nested ? TestWf.Flowchart("flow", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
     NativeWorkflows.Registry.Add(Wf.Workflow("scope-proof", root, ("outer", 7)));
     void Check(bool ok, string reason) { if (!ok) throw new InvalidOperationException(reason); }
-    void Apply(Act act) { world.Apply(act); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
+    void Apply(Act act) { world.Apply(act); if (world.Check() is { } error) throw new InvalidOperationException("Engine: " + error); }
     void Drain(bool scheduledCut = false)
     {
         for (var i = 0; i < 100; i++)

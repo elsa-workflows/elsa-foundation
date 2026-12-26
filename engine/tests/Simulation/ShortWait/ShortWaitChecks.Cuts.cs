@@ -265,7 +265,7 @@ internal static partial class ShortWaitChecks
         }
     }
 
-    private sealed class CutFaultStore(IKernelStore inner) : IKernelStore
+    private sealed class CutFaultStore(IWorkerStore inner) : IWorkerStore
     {
         public Func<long>? FoundationClock => inner.FoundationClock;
 

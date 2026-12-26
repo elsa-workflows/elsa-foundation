@@ -49,7 +49,7 @@ public sealed class DelayConformanceTests
     private static async Task Check(TimeSpan duration, Func<Kit.ActivityScenarioRun<Delay>, Task> scenario)
     {
         var services = new ServiceCollection();
-        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new ActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(),

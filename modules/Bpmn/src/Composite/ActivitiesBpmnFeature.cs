@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Activities.Bpmn;
 
-/// <summary>Adds the BPMN activities. The workflow kernel does not run BPMN yet (#2907), so publishing refuses them.</summary>
+/// <summary>Adds the BPMN activities. The workflow engine does not run BPMN yet (#2907), so publishing refuses them.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Activities")]
 [ManifestFeatureCategory("Composition")]

@@ -809,7 +809,7 @@ public static class LeaseChecks
 }
 
 // Delay a successful commit's response, after the inner store has actually committed.
-public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
+public sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsCascadePages => inner.SupportsCascadePages;

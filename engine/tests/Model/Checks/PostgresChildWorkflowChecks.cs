@@ -18,10 +18,10 @@ internal static class PostgresChildWorkflowChecks
         var token = deadline.Token;
         const string node = "child-workflow-check";
         const string creatorFaultChild = "creator-fault-child";
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
-            Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(
+            Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var empty = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
 
@@ -87,8 +87,8 @@ internal static class PostgresChildWorkflowChecks
                 .Any(item => item.Header.Ref == childReference && item.Header.Parent == reference),
             "point and list reads expose the tenant-bound exact parent reference");
         var parentPlans = new ParentReferenceReadChecks.Observation(postgres: true);
-        var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
-            Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
+        var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(
+            Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(plannedOptions,
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), postgres: true);
         await ParentReferenceReadChecks.VerifyAsync(postgres: true, parentProbe, parentPlans, scope.Tenant, childReference.Id,
@@ -415,7 +415,7 @@ internal static class PostgresChildWorkflowChecks
     }
 
     /// <summary>The child that <paramref name="parent"/> started and ended in one turn got both messages.</summary>
-    internal static async Task CheckOnlyChildEndedAsync(KernelDb db, Contract.ActorRef parent, CancellationToken token)
+    internal static async Task CheckOnlyChildEndedAsync(EngineDb db, Contract.ActorRef parent, CancellationToken token)
     {
         var children = await db.Database.SqlQuery<int>($"""
             SELECT child."Status" AS "Value" FROM "elsa_engine_actor" child JOIN "elsa_engine_actor" parent ON parent."Id" = child."Parent"

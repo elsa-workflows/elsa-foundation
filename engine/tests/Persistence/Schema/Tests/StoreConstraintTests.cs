@@ -82,7 +82,7 @@ public sealed class StoreConstraintTests(TestServers servers)
     private async Task<TestDatabase> CreateStoreAsync(string provider)
     {
         var database = await servers.CreateAsync(provider);
-        await using var context = TestMigrations.Open(provider, database.ConnectionString, typeof(ActorFoundationDbContext).Assembly);
+        await using var context = TestMigrations.Open(provider, database.ConnectionString, typeof(EngineDbContext).Assembly);
         await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider));
         return database;
     }

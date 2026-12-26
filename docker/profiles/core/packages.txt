@@ -1,5 +1,5 @@
 # Actor workflow authoring and execution; do not install concrete trigger packs.
-@actor-engine
+@workflow-engine
 @sqlite
 # The identity protocol (bootstrap, session, token) the matching Studio signs in through.
 Elsa.Foundation.Identity.Api

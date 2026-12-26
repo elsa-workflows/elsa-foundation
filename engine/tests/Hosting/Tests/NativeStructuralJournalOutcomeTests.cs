@@ -18,7 +18,7 @@ public sealed class NativeStructuralJournalOutcomeTests
         Assert.Equal(NativeJournalKind.Completed, record!.Kind);
         Assert.Null(record.OutcomeNames);
 
-        var history = KernelHistoryJournal.Project("run", 2, 1, 1, entry, 1000);
+        var history = EngineHistoryJournal.Project("run", 2, 1, 1, entry, 1000);
         Assert.Equal("ActivityCompleted", history!.Name);
         Assert.DoesNotContain("history.outcomeNames", history.Metadata.Keys);
     }
@@ -31,7 +31,7 @@ public sealed class NativeStructuralJournalOutcomeTests
 
         Assert.True(NativeStructuralJournal.Read(entry, out var record));
         Assert.Empty(record!.OutcomeNames!);
-        Assert.Equal("[]", KernelHistoryJournal.Project("run", 2, 1, 1, entry.GetRawText(), 1000)!.Metadata["history.outcomeNames"]);
+        Assert.Equal("[]", EngineHistoryJournal.Project("run", 2, 1, 1, entry.GetRawText(), 1000)!.Metadata["history.outcomeNames"]);
     }
 
     [Theory]
@@ -46,7 +46,7 @@ public sealed class NativeStructuralJournalOutcomeTests
         Assert.True(NativeStructuralJournal.Read(entry, out var record));
         Assert.Equal(names, record!.OutcomeNames);
 
-        var metadata = KernelHistoryJournal.Project("run", 2, 1, 1, entry.GetRawText(), 1000)!.Metadata;
+        var metadata = EngineHistoryJournal.Project("run", 2, 1, 1, entry.GetRawText(), 1000)!.Metadata;
         Assert.Equal(included, metadata.TryGetValue("history.outcomeNames", out var encoded));
         if (included) Assert.Equal(JsonSerializer.Serialize(names), encoded);
     }

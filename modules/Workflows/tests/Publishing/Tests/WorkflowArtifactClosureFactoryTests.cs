@@ -149,7 +149,7 @@ public sealed class WorkflowArtifactClosureFactoryTests
         await fixture.AddTriggerBindingAsync(parent, "p-root");
         await fixture.TriggerBindings.PrepareActivationAsync("schedule-activation",
             [new("schedule-claim", parent.Identity.ArtifactId, parent.Identity.DefinitionId, parent.Identity.ArtifactVersion,
-                parent.Identity.ArtifactHash, "p-root", "kernel-schedule-publication-v1", "schedule-key", null,
+                parent.Identity.ArtifactHash, "p-root", "engine-schedule-publication-v1", "schedule-key", null,
                 new Dictionary<string, string>(), DateTimeOffset.UnixEpoch, "schedule-activation", "schedule-slot",
                 TriggerCardinality.ReservationOnly)]);
         await fixture.TriggerBindings.ActivateAsync("schedule-activation", null);

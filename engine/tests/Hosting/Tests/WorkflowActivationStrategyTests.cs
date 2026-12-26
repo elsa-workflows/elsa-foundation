@@ -388,38 +388,38 @@ public sealed class WorkflowActivationStrategyTests
     private sealed class Host : IAsyncDisposable
     {
         private readonly CancellationTokenSource _deadline = new(TimeSpan.FromSeconds(30));
-        private readonly KernelTestStores _stores;
+        private readonly EngineTestStores _stores;
         private readonly ServiceProvider _services;
-        private readonly KernelShellRuntime _shell;
+        private readonly EngineShellRuntime _shell;
 
-        private Host(KernelTestStores stores)
+        private Host(EngineTestStores stores)
         {
             _stores = stores;
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
-            KernelRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
-            new WorkflowsRuntimeKernelHostingFeature
+            EngineRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
+            new WorkflowsRuntimeHostingFeature
                 { Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation }.ConfigureServices(services);
-            var kernel = new WorkflowsRuntimeKernelFeature();
-            kernel.ConfigureServices(services);
+            var engine = new WorkflowsEngineFeature();
+            engine.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
-            new KernelActivitiesHttpFeature().ConfigureServices(services);
+            new ActivitiesHttpFeature().ConfigureServices(services);
             InstallActivities(services);
             services.AddSingleton<IWorkflowActivationStrategy, FailingStrategy>();
             services.AddSingleton<IWorkflowExecutableStartPolicy>(new AllowWorkflowExecutableStartPolicy());
-            kernel.PostConfigureServices(services);
+            engine.PostConfigureServices(services);
             _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-            _shell = _services.GetRequiredService<KernelShellRuntime>();
+            _shell = _services.GetRequiredService<EngineShellRuntime>();
         }
 
-        private KernelRuns Runs => _services.GetRequiredService<KernelRuns>();
+        private EngineRuns Runs => _services.GetRequiredService<EngineRuns>();
 
         private IWorkflowEvents Events => _services.GetRequiredService<IWorkflowEvents>();
 
         internal static async Task<Host> StartAsync(bool postgres, params WorkflowExecutable[] workflows)
         {
-            var host = new Host(await KernelTestStores.CreateAsync(postgres, CancellationToken.None));
+            var host = new Host(await EngineTestStores.CreateAsync(postgres, CancellationToken.None));
             await using (var scope = await host.OpenScopeAsync())
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host._deadline.Token);
             await host._shell.PreparePublicationsAsync(host._deadline.Token);
@@ -428,7 +428,7 @@ public sealed class WorkflowActivationStrategyTests
                 var published = await host.PublishAsync(workflow);
                 Assert.True(published.Succeeded, published.Diagnostic);
             }
-            await new StartKernelShell(host._shell).InitializeAsync(host._deadline.Token);
+            await new StartEngineShell(host._shell).InitializeAsync(host._deadline.Token);
             return host;
         }
 
@@ -441,21 +441,21 @@ public sealed class WorkflowActivationStrategyTests
             var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
                 id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
             return await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
-                new(workflow, source, KernelServing.DefaultSlotName, "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), _deadline.Token);
+                new(workflow, source, EngineServing.DefaultSlotName, "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), _deadline.Token);
         }
 
         internal async Task<WorkflowExecutionStartDispatchView> StartAsync(string workflow, string? correlationId = null, string? key = null)
         {
             await using var scope = await OpenScopeAsync();
-            return WorkflowExecutionStartDispatchView.From(await scope.ServiceProvider.GetRequiredService<KernelPublishedRunDispatcher>().DispatchAsync(
+            return WorkflowExecutionStartDispatchView.From(await scope.ServiceProvider.GetRequiredService<EnginePublishedRunDispatcher>().DispatchAsync(
                 new(workflow, "test", idempotencyKey: key, runKind: WorkflowRunKind.PublishedRun, correlationId: correlationId), cancellationToken: _deadline.Token));
         }
 
         internal Task<EventReply> RequestAsync(bool withoutReply)
         {
-            var slot = Assert.Single(_services.GetRequiredService<KernelServing>().Slots);
+            var slot = Assert.Single(_services.GetRequiredService<EngineServing>().Slots);
             var index = _services.GetRequiredKeyedService<ITriggerIndex>(TriggerReach.Request);
-            var trigger = Assert.Single(KernelActivationCoordinator.DescribeTriggers(slot.Workflow, index.ActivityTypes, slot: slot));
+            var trigger = Assert.Single(EngineActivationCoordinator.DescribeTriggers(slot.Workflow, index.ActivityTypes, slot: slot));
             return Events.RequestAsync(trigger.Start!.Key, JsonSerializer.SerializeToElement(new { method = "POST", path = "job" }),
                 new Elsa.Activities.RequestOptions(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow.AddSeconds(10), ServedStart: trigger.ServedStart)
                     { StartWithoutReply = withoutReply }, _deadline.Token).AsTask();
@@ -512,7 +512,7 @@ public sealed class WorkflowActivationStrategyTests
         /// <summary>Waits until each start that a published event asked for was made or refused.</summary>
         internal async Task WaitForEventStartsAsync()
         {
-            var starts = _services.GetRequiredService<KernelShellStorage>().BindEventStarts(EmbeddedTenant.Bind(Scope.Value));
+            var starts = _services.GetRequiredService<EngineShellStorage>().BindEventStarts(EmbeddedTenant.Bind(Scope.Value));
             while ((await starts.ListAsync(null, _deadline.Token)).Count > 0) await Task.Delay(20, _deadline.Token);
         }
 
@@ -522,7 +522,7 @@ public sealed class WorkflowActivationStrategyTests
             while (true)
             {
                 await using var scope = await OpenScopeAsync();
-                var rows = (await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().KernelScheduleOccurrences.AsNoTracking().ToListAsync(_deadline.Token))
+                var rows = (await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().EngineScheduleOccurrences.AsNoTracking().ToListAsync(_deadline.Token))
                     .Select(row => (row.Id, row.ActorReference, row is { ActorReference: null, RetiredAtUtcTicks: not null })).ToList();
                 if (until(rows)) return rows;
                 await Task.Delay(50, _deadline.Token);
@@ -530,16 +530,16 @@ public sealed class WorkflowActivationStrategyTests
         }
 
         /// <summary>Claims one key for this run, and returns the other run that holds it.</summary>
-        internal async Task<string?> ClaimAsync(string run) => (await _services.GetRequiredService<KernelShellStorage>()
+        internal async Task<string?> ClaimAsync(string run) => (await _services.GetRequiredService<EngineShellStorage>()
             .ClaimExclusiveKeyAsync(EmbeddedTenant.Bind(Scope.Value), new(run), "key", _deadline.Token))?.Id;
 
         /// <summary>Whether the engine itself knows of a run that still needs this executable.</summary>
-        internal ValueTask<bool?> HasLiveExecutableAsync(string executable) => _services.GetRequiredService<KernelShellStorage>()
+        internal ValueTask<bool?> HasLiveExecutableAsync(string executable) => _services.GetRequiredService<EngineShellStorage>()
             .BindPreparedStartQualification(EmbeddedTenant.Bind(Scope.Value)).HasLiveExecutableAsync(executable, _deadline.Token);
 
         internal async Task DeleteFinishedRunsAsync()
         {
-            var store = await _services.GetRequiredService<KernelShellStorage>().OpenAsync(_deadline.Token);
+            var store = await _services.GetRequiredService<EngineShellStorage>().OpenAsync(_deadline.Token);
             await store.DeleteFinishedRunsAsync(_services, EmbeddedTenant.Bind(Scope.Value), _deadline.Token);
         }
 
@@ -558,7 +558,7 @@ public sealed class WorkflowActivationStrategyTests
         public async ValueTask DisposeAsync()
         {
             using (var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
-                await new StopKernelShell(_shell).TerminateAsync(stop.Token);
+                await new StopEngineShell(_shell).TerminateAsync(stop.Token);
             await _services.DisposeAsync();
             await _stores.DisposeAsync();
             _deadline.Dispose();

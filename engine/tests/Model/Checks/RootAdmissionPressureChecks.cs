@@ -24,17 +24,17 @@ internal static class RootAdmissionPressureChecks
         var path = Path.Combine(directory.FullName, "pressure.db");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type);
-            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, eventHost)
-                : KernelDb.ForRoots(options.Options, publicEventHost: eventHost);
+            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, eventHost)
+                : EngineDb.ForRoots(options.Options, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres);
             await using var db = Open();
             if (postgres)
@@ -176,15 +176,15 @@ internal static class RootAdmissionPressureChecks
                     MaxPoolSize = 1,
                     Timeout = 2
                 };
-                var singleOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(singleConnection.ConnectionString).Options;
+                var singleOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(singleConnection.ConnectionString).Options;
                 var standalonePostgres = await PostgresPreviewHosting.OpenFoundationAsync(OpenWithOwnedConnection, actor.Type, cancellationToken: token);
                 Check(await standalonePostgres.SendAsync(scope, Start("serve"), "cold-single-connection-start", Contract.Kinds.Start, cancellationToken: token) is
                         { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
                     "PostgreSQL ingress applies shared pressure using one pooled connection");
 
-                KernelDb OpenWithOwnedConnection()
+                EngineDb OpenWithOwnedConnection()
                 {
-                    var context = KernelDb.ForRoots(singleOptions);
+                    var context = EngineDb.ForRoots(singleOptions);
                     try
                     {
                         context.Database.OpenConnection();

@@ -23,7 +23,7 @@ Use this matrix to choose focused checks while iterating. It summarizes existing
 
 - **Public activity contracts.** For `AddActivity<T>` registration, find `Registers_declared` in [`ActivityRegistryTests.cs`](../../engine/tests/Activities/Contracts/Tests/ActivityRegistryTests.cs). For standalone leaf replay, find `Leaf_replays` in [`ActivityConformanceTests.cs`](../../engine/tests/Activities/Contracts/Tests/ActivityConformanceTests.cs).
 - **Sequence child ordering.** For the design-time rules in [`SequenceStructureHandler.cs`](../../modules/Activities/src/Sequence/Internal/SequenceStructureHandler.cs#L33-L65), see the tests for [authored order](../../modules/Activities/tests/Sequence/Tests/SequenceChildTimeRelationTests.cs) and [result availability](../../modules/Activities/tests/Sequence/Tests/SequenceChildResultFactsTests.cs). Run both with the [focused command in the Sequence README](../../modules/Activities/src/Sequence/README.md#child-ordering).
-- **Kernel waits and run status.** `Registered_wait` in [`InstalledActivityTests.cs`](../../engine/tests/Hosting/Tests/InstalledActivityTests.cs) exercises an activity wait through a native turn. With an allowed key, the actor stays `Running` until event delivery resumes the activity. `The_list_shows` in [`KernelRunListTests.cs`](../../engine/tests/Hosting/Tests/KernelRunListTests.cs) reads seeded runs to check how [`KernelRunStates.Status`](../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/KernelRunStates.cs) reports explicit workflow suspension (`Suspended`) and faults (`Faulted`).
+- **Engine waits and run status.** `Registered_wait` in [`InstalledActivityTests.cs`](../../engine/tests/Hosting/Tests/InstalledActivityTests.cs) exercises an activity wait through a native turn. With an allowed key, the actor stays `Running` until event delivery resumes the activity. `The_list_shows` in [`EngineRunListTests.cs`](../../engine/tests/Hosting/Tests/EngineRunListTests.cs) reads seeded runs to check how [`EngineRunStates.Status`](../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EngineRunStates.cs) reports explicit workflow suspension (`Suspended`) and faults (`Faulted`).
 
 #### Does a descending `For` include its end?
 
@@ -50,7 +50,7 @@ Expect two passing tests. With `Start = 5`, `End = 0` and `Step = -1`, the last 
 ### Workflow engine
 
 - **Inner loop:** run the engine check that covers the change; see the [engine checks](../../engine/tests/README.md).
-- **Evidence:** the `Kernel` workflow (not a required check) runs its gate on a PR that changes the engine, and the larger sizes nightly. Run either on a branch with `gh workflow run kernel.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
+- **Evidence:** the `Engine` workflow (not a required check) runs its gate on a PR that changes the engine, and the larger sizes nightly. Run either on a branch with `gh workflow run engine.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
 
 ### Cross-repository change
 

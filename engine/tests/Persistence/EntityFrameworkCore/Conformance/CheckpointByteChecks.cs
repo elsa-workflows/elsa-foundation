@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 /// <summary>Measures the persisted text values of a fenced instance update using the database's own byte counts.</summary>
 internal static class CheckpointByteChecks
 {
-    internal static async Task Run(string engine, Func<KernelDb> create, IKernelStore store, IKernelStore reader)
+    internal static async Task Run(string engine, Func<EngineDb> create, IWorkerStore store, IWorkerStore reader)
     {
         var lease = TimeSpan.FromMinutes(2);
         var fence = await store.TakeAsync(0, "checkpoint-bytes", lease)

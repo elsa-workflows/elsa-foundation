@@ -234,7 +234,7 @@ public sealed class DispatchWorkflowCallTests : IAsyncDisposable
 
     /// <summary>
     /// Runs <paramref name="callerFixture"/> with one workflow output per read added after <paramref name="lastActivity"/>,
-    /// each set from a script, and returns the outputs the run committed. The kernel host shows no variable values, so
+    /// each set from a script, and returns the outputs the run committed. The engine host shows no variable values, so
     /// the caller's own outputs carry what its variables held when it ended.
     /// </summary>
     private Task<(RunState Run, JsonObject Variables)> RunReadingAsync(string callerFixture, string targetFixture, string lastActivity,

@@ -9,7 +9,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// <see cref="CompensatedOutcome"/>. A scope whose steps all complete finishes with <c>Done</c> and runs no handler.
 /// </summary>
 /// <remarks>
-/// The workflow kernel does not run compensation yet (#6855), so the activity can be authored but not published. The
+/// The workflow engine does not run compensation yet (#6855), so the activity can be authored but not published. The
 /// semantics are specified in <c>specs/250-native-compensation</c>, <c>specs/251-compensation-uncertainty</c>,
 /// <c>specs/258-compensation-nesting</c> and <c>specs/261-compensation-qualification</c>.
 /// </remarks>
@@ -39,7 +39,7 @@ namespace Elsa.Activities.Compensation.Activities;
 public sealed class CompensationScope : CompositeActivity
 {
     internal const string ActivityTypeKey = "Elsa.CompensationScope";
-    internal const string Unavailable = "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow.";
+    internal const string Unavailable = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
 
     public const string StructureKind = "elsa.compensation-scope.structure";
     public const string StructureSchemaVersion = "1.0.0";

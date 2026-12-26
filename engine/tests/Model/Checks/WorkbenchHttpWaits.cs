@@ -11,7 +11,7 @@ internal static partial class WorkbenchChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
         var workspace = Directory.CreateTempSubdirectory("elsa-workbench-http-waits-");
-        var sqlite = postgres ? null : Path.Combine(workspace.FullName, "kernel.sqlite");
+        var sqlite = postgres ? null : Path.Combine(workspace.FullName, "engine.sqlite");
         try
         {
             using var host = WorkbenchProcess.Start(executable, workspace, sqlite);
@@ -350,7 +350,7 @@ internal static partial class WorkbenchChecks
                     activity.GetProperty("status").GetString() == "Completed" &&
                     activity.GetProperty("scheduledAt").GetDateTimeOffset() <= activity.GetProperty("startedAt").GetDateTimeOffset() &&
                     activity.GetProperty("startedAt").GetDateTimeOffset() <= activity.GetProperty("completedAt").GetDateTimeOffset()),
-            "the standard activity timeline shows the committed order, nesting and turn times for the exact kernel run");
+            "the standard activity timeline shows the committed order, nesting and turn times for the exact engine run");
 
         var childId = child.GetProperty("activityExecutionId").GetString()!;
         var encodedChild = Uri.EscapeDataString(childId);

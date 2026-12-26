@@ -17,15 +17,15 @@ public sealed partial class EfWorkflowActivationSwitch
         if (await StageArtifactOfAsync(scope, activationId, cancellationToken) is not { } artifactId)
             return null;
         var now = _timeProvider.GetUtcNow().UtcTicks;
-        var row = await EfRuntimeKernelExecutableProtections.StageFindAsync(_context, scope, artifactId, cancellationToken);
+        var row = await EfRuntimeExecutableProtections.StageFindAsync(_context, scope, artifactId, cancellationToken);
         if (row is null)
-            _context.KernelExecutableProtections.Add(EfRuntimeKernelExecutableProtections.Create(_context, scope, artifactId, now));
+            _context.EngineExecutableProtections.Add(EfRuntimeExecutableProtections.Create(_context, scope, artifactId, now));
         else if (row.SupersededAtUtcTicks is not null || row.ReleasedAtUtcTicks is not null)
         {
             row.ActivatedAtUtcTicks = now;
             row.SupersededAtUtcTicks = null;
             row.ReleasedAtUtcTicks = null;
-            EfRuntimeKernelExecutableProtections.Touch(_context, row);
+            EfRuntimeExecutableProtections.Touch(_context, row);
         }
         return artifactId;
     }
@@ -39,12 +39,12 @@ public sealed partial class EfWorkflowActivationSwitch
         if (await StageArtifactOfAsync(scope, activationId, cancellationToken) is not { } artifactId ||
             StringComparer.Ordinal.Equals(artifactId, stillServed))
             return;
-        var row = await EfRuntimeKernelExecutableProtections.StageFindAsync(_context, scope, artifactId, cancellationToken);
+        var row = await EfRuntimeExecutableProtections.StageFindAsync(_context, scope, artifactId, cancellationToken);
         if (row is not { SupersededAtUtcTicks: null, ReleasedAtUtcTicks: null } ||
             await IsServedByAnotherSlotAsync(scope, artifactId, slotId, cancellationToken))
             return;
         row.SupersededAtUtcTicks = _timeProvider.GetUtcNow().UtcTicks;
-        EfRuntimeKernelExecutableProtections.Touch(_context, row);
+        EfRuntimeExecutableProtections.Touch(_context, row);
     }
 
     /// <summary>Records in the staged slot row which artifact was unpublished from it, so that a restore still finds it.</summary>

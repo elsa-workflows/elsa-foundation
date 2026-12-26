@@ -107,9 +107,9 @@ internal static partial class WorkerPickupRouteChecks
                     Check(errors.IsEmpty && actor.Entries == RefillKeys.Length + 1, "all queued work drains once on the same host");
                     return;
                 }
-                var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+                var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false }.ToString()).Options;
-                var jobs = new EfStore(() => KernelDb.ForRoots(options, new RootPublicEventHost(Kind)), false, fenceInBatch).WorkerJobs;
+                var jobs = new EfStore(() => EngineDb.ForRoots(options, new RootPublicEventHost(Kind)), false, fenceInBatch).WorkerJobs;
                 var page = await jobs.ReadQueuedWorkerJobsAsync(new(scope.Tenant, JobPool.Default), 0, null, 24, token);
                 Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");

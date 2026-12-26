@@ -613,7 +613,7 @@ public sealed partial class World
         foreach (var (id, input) in Oracle.Parents)     // a parent whose children wait for ever is cancelled
             if (input.DelayMs < 0 && Store.Instances.GetValueOrDefault(id)?.Status == InstanceStatus.Running && Oracle.Cancelled.Add(id))
                 Store.AddAsync(new Message("cancel-" + id, new InstanceRef(id), "cancel", KeepUntil: Time + 3_600_000)).AsTask().Wait();
-        foreach (var root in Oracle.Trees)      // only the roots: the kernel must reach the rest
+        foreach (var root in Oracle.Trees)      // only the roots: the engine must reach the rest
             if (Store.Instances.GetValueOrDefault(root) is { } row && (row.Status == InstanceStatus.Running || row.Children is not null))
                 Store.AddAsync(new Message("end-" + root, new InstanceRef(root), Kinds.Terminate, KeepUntil: Time + 3_600_000)).AsTask().Wait();
         foreach (var id in Oracle.Https.Keys)

@@ -94,13 +94,13 @@ public sealed class PostgresDirectRequests : IReplyTransport
     internal RootAdmissionPressure? Pressure => admission.Pressure;
     internal OwnerWake? Wake => admission.Wake;
 
-    internal void RequireSharedStore(Func<KernelDb> create)
+    internal void RequireSharedStore(Func<EngineDb> create)
     {
         if (!admission.UsesDatabaseFactory(create))
             throw new ArgumentException("Held requests and the Foundation must use the same PostgreSQL store factory.");
     }
 
-    internal void RequireSharedStore(Func<KernelDb> create, string actorType)
+    internal void RequireSharedStore(Func<EngineDb> create, string actorType)
     {
         RequireSharedStore(create);
         if (_startType != actorType)
@@ -120,7 +120,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
             Volatile.Read(ref _liveReplies)?.Send(destination, reply);
     }
 
-    internal Task<PostgresReplyRelay> OpenLiveRepliesAsync(Func<KernelDb> create, Action<Exception> onFault, CancellationToken token) =>
+    internal Task<PostgresReplyRelay> OpenLiveRepliesAsync(Func<EngineDb> create, Action<Exception> onFault, CancellationToken token) =>
         PostgresReplyRelay.OpenAsync(create, Node, reply => edge.Send(Node, reply), onFault, token);
 
     internal void AttachLiveReplies(PostgresReplyRelay relay)

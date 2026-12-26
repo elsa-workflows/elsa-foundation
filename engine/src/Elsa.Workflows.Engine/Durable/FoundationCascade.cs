@@ -86,7 +86,7 @@ internal static class CascadeProtocol
         var key = ControlKey(row, nextSerial);
         sent.Add(new Message(key.Id, new(row.Id), Kinds.Cascade, Sender: row.Id,
             TargetCreation: row.Creation > 0 ? row.Creation : null, SenderCreation: row.Creation)
-            .WithInboxScope(key.Scope).AsKernelTicket());
+            .WithInboxScope(key.Scope).AsEngineTicket());
         return new(new(registry, end, nextSerial, key), jobs, sent);
     }
 

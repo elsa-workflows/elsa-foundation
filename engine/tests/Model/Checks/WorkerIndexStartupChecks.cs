@@ -39,10 +39,10 @@ internal static class WorkerIndexStartupChecks
     {
         var actor = new WorkflowActorType([]);
         var host = new RootPublicEventHost(actor.Type);
-        var options = new DbContextOptionsBuilder<KernelDb>();
+        var options = new DbContextOptionsBuilder<EngineDb>();
         if (postgres)
-            options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
+            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
         else
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
@@ -51,7 +51,7 @@ internal static class WorkerIndexStartupChecks
         if (postgres)
         {
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
-            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, cancellationToken: token);
+            await EngineMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, cancellationToken: token);
         }
         else await ProductStore.MigrateSqliteAsync(connection, token);
 
@@ -73,21 +73,21 @@ internal static class WorkerIndexStartupChecks
         await PrepareAsync();
         Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
 
-        KernelDb Open() => postgres
-            ? KernelDb.ForRoots(options.Options, host)
-            : KernelDb.ForRoots(options.Options, publicEventHost: host);
+        EngineDb Open() => postgres
+            ? EngineDb.ForRoots(options.Options, host)
+            : EngineDb.ForRoots(options.Options, publicEventHost: host);
 
         // The host validates the migration history first, so a refusal here is about the index alone.
         async Task PrepareAsync()
         {
             if (postgres)
             {
-                await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Validate, cancellationToken: token);
+                await EngineMigrations.ApplyPostgreSqlAsync(connection, Validate, cancellationToken: token);
                 await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, null, token, partitions: 1);
             }
             else
                 await SqliteEmbeddedHosting.PrepareStoreAsync(path, actor.Type, publisherScope: null,
-                    (file, stop) => ActorFoundationMigrations.ApplySqliteAsync(file, Validate, stop), token);
+                    (file, stop) => EngineMigrations.ApplySqliteAsync(file, Validate, stop), token);
         }
 
         async Task StartOwnerAsync()

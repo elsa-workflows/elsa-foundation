@@ -26,7 +26,7 @@ internal static class SendHttpRequestTestSupport
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        new KernelActivitiesHttpFeature().ConfigureServices(services);
+        new ActivitiesHttpFeature().ConfigureServices(services);
         configure?.Invoke(services);
         return services.BuildServiceProvider();
     }

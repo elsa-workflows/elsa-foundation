@@ -29,7 +29,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     private const string Tenant = "network-ownership", Second = "approval-2";
     private const string Clock = "floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint";
 
-    private readonly DbContextOptions<KernelDb> _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+    private readonly DbContextOptions<EngineDb> _options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
 
     private record Signal(string Name, long At, string Detail);
     private record Identity(string Role, int Process, int Backend, string Client, string Machine, string Boot,
@@ -42,8 +42,8 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
     internal static async Task<int> RunAsync(Guid run, string scenario, string role, bool local)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh dedicated PostgreSQL database in KERNEL_PREVIEW_POSTGRES.");
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+            ?? throw new InvalidOperationException("Supply a fresh dedicated PostgreSQL database in ENGINE_PREVIEW_POSTGRES.");
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var check = new PostgresNetworkOwnershipChecks(connection, run, scenario, local, deadline.Token);
         if (role == "survivor") await check.RunSurvivorAsync();
@@ -51,7 +51,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         return 0;
     }
 
-    private KernelDb Open() => KernelDb.ForRoots(_options);
+    private EngineDb Open() => EngineDb.ForRoots(_options);
 
     private async Task RunSurvivorAsync()
     {
@@ -210,8 +210,8 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         Require(revived ? IsRevival(expected, identity) : CompatibleIdentity(expected, identity),
             "The owner role does not match the declared topology and binaries.");
         var wedge = !revived && scenario == "wedge" ? new CommitWedge(this) : null;
-        var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<KernelDb>(_options).AddInterceptors(wedge).Options;
-        KernelDb OpenOwner() => KernelDb.ForRoots(ownerOptions);
+        var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<EngineDb>(_options).AddInterceptors(wedge).Options;
+        EngineDb OpenOwner() => EngineDb.ForRoots(ownerOptions);
         var requests = PostgresPreviewHosting.CreateRequests(OpenOwner, Victim, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests, UnexpectedWatchdog, stop);
         await WriteSignalAsync(revived ? "victim-revived" : "victim-started", Encode(identity));
@@ -265,7 +265,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         return image!;
     }
 
-    private static Task<RuntimeNode> StartOwnerAsync(Func<KernelDb> open, string node, PostgresDirectRequests requests,
+    private static Task<RuntimeNode> StartOwnerAsync(Func<EngineDb> open, string node, PostgresDirectRequests requests,
         Action<string> endProcess, CancellationToken token) => PostgresPreviewHosting.StartAsync(open, node,
         new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), new NativeOptions())]),
         endProcess, cancellationToken: token, requests: requests);

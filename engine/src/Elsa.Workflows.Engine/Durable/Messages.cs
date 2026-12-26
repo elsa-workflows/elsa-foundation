@@ -167,16 +167,16 @@ public sealed record Message(
     internal bool HasIssuedTicket => _issuedTicket?.TryGetTarget(out var issued) == true && ReferenceEquals(issued, this);
     internal Message WithoutTicketAuthority() => this with { _issuedTicket = null };
 
-    internal Message AsKernelTicket()
+    internal Message AsEngineTicket()
     {
         // Authority belongs to the final emitted envelope. A record copy cannot carry it to another message.
         _issuedTicket = new(this);
         return this;
     }
-    internal Message AsCascadeTerminate() => (this with { CascadeOrigin = true }).AsKernelTicket();
+    internal Message AsCascadeTerminate() => (this with { CascadeOrigin = true }).AsEngineTicket();
     internal Message WithoutCascadeOrigin() => CascadeOrigin ? this with { CascadeOrigin = false } : this;
     internal long DeliveryOrder(long seq) => FoundationHeldJobResult ? -seq : seq;
-    internal bool ActorControl => ActorAuthored && Kind.StartsWith("kernel.", StringComparison.Ordinal);
+    internal bool ActorControl => ActorAuthored && Kind.StartsWith("engine.", StringComparison.Ordinal);
     [System.Text.Json.Serialization.JsonIgnore]
     public string? EventMatch { get; private init; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -203,35 +203,35 @@ public static class Kinds
     public const string Start = "start";
     public const string JobFinished = "job-finished";
     public const string Event = "event";
-    internal const string JobDeadline = "kernel.job-deadline";
-    internal const string Drain = "kernel.drain";
-    internal const string Cascade = "kernel.cascade";
-    internal const string ParkExpiry = "kernel.park-expiry";
-    public const string Job = "kernel.job";    // a job's ticket: the intent while the work is in flight, the result afterwards
-    public const string Meet = "kernel.meet";  // "read the events for the keys this commit subscribed"
+    internal const string JobDeadline = "engine.job-deadline";
+    internal const string Drain = "engine.drain";
+    internal const string Cascade = "engine.cascade";
+    internal const string ParkExpiry = "engine.park-expiry";
+    public const string Job = "engine.job";    // a job's ticket: the intent while the work is in flight, the result afterwards
+    public const string Meet = "engine.meet";  // "read the events for the keys this commit subscribed"
 
-    // What anyone may tell the kernel to do with an instance. The actor type handles them alone, in order; no model sees
+    // What anyone may tell the engine to do with an instance. The actor type handles them alone, in order; no model sees
     // them. Delivery treats them apart (they pass a withheld actor, go alone, are never suspects), so they are named here.
-    public const string Suspend = "kernel.suspend";     // deliver nothing but kernel messages until a resume
-    public const string Resume = "kernel.resume";
-    public const string Terminate = "kernel.terminate";   // end it, its jobs and its waits, and every instance it started
-    public const string Delete = "kernel.delete";         // remove an ended instance: its row, its waits, its journal rows
-    internal const string Recover = "kernel.recover";     // resolve a Park; not a control, so a parked actor's turn order applies
+    public const string Suspend = "engine.suspend";     // deliver nothing but engine messages until a resume
+    public const string Resume = "engine.resume";
+    public const string Terminate = "engine.terminate";   // end it, its jobs and its waits, and every instance it started
+    public const string Delete = "engine.delete";         // remove an ended instance: its row, its waits, its journal rows
+    internal const string Recover = "engine.recover";     // resolve a Park; not a control, so a parked actor's turn order applies
 
     public static void RequireApplicationSend(string kind)
     {
-        if (IsPrivateKernelKind(kind))
+        if (IsPrivateEngineKind(kind))
             throw new ArgumentException("The foundation reserves this message kind.", nameof(kind));
     }
 
-    internal static bool IsPrivateKernelKind(string kind) => kind.StartsWith("kernel.", StringComparison.Ordinal) &&
-        !IsControl(kind) && kind is not ("kernel.recover" or "kernel.discard" or "kernel.migrate");
+    internal static bool IsPrivateEngineKind(string kind) => kind.StartsWith("engine.", StringComparison.Ordinal) &&
+        !IsControl(kind) && kind is not ("engine.recover" or "engine.discard" or "engine.migrate");
 
-    internal const string UnissuedPrivateKind = "The outcome includes a private kernel kind with no issuer.";
-    internal static bool IsUnissuedPrivate(Message message) => IsPrivateKernelKind(message.Kind) && !message.HasIssuedTicket;
+    internal const string UnissuedPrivateKind = "The outcome includes a private engine kind with no issuer.";
+    internal static bool IsUnissuedPrivate(Message message) => IsPrivateEngineKind(message.Kind) && !message.HasIssuedTicket;
 
     public static bool IsControl(string kind) => kind is Suspend or Resume or Terminate or Delete;
-    public const string Publish = "kernel.publish";    // NATIVE N1: "publish this event now that the commit has landed"
+    public const string Publish = "engine.publish";    // NATIVE N1: "publish this event now that the commit has landed"
 }
 
 /// <summary>A background job: it may execute more than once; its result changes state once.</summary>

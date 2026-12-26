@@ -4,9 +4,9 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 /// <summary>
 /// Injected connection failures: a call fails before it reaches the store, or it executes and its answer is lost. The
-/// error is not a <see cref="StoreException"/>, so the kernel takes a failed commit for an unknown outcome.
+/// error is not a <see cref="StoreException"/>, so the engine takes a failed commit for an unknown outcome.
 /// </summary>
-public sealed class FaultyStore(IKernelStore inner, double rate, int seed) : IKernelStore
+public sealed class FaultyStore(IWorkerStore inner, double rate, int seed) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
@@ -73,7 +73,7 @@ public sealed class FaultyStore(IKernelStore inner, double rate, int seed) : IKe
 /// on these from outside the store: two landed commits never cover the same position, and along the positions of a
 /// partition the epoch never goes back.
 /// </summary>
-public class RecordingStore(IKernelStore inner) : IKernelStore
+public class RecordingStore(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;

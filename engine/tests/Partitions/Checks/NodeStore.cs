@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Partitions.Checks;
 /// (the fence, or a count, refused them), records what the commit it was told to hold got back, and knows when none of
 /// the node's calls is under way.
 /// </summary>
-public sealed class NodeStore(IKernelStore inner) : IKernelStore
+public sealed class NodeStore(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;

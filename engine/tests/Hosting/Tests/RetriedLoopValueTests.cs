@@ -35,7 +35,7 @@ public sealed class RetriedLoopValueTests
         var workflow = NativeExecutableMapper.Map(
             WithIncidentStrategy(Executable(Sequence("root", items), StoredVariable(driver, "card", "Card", alias: "String")),
                 IncidentStrategyBuiltIns.ContinueWithIncidentsReference),
-            KernelHostCapabilities.All with { HasStorageDriver = key => key == RememberingStorageDriver.Key },
+            EngineHostCapabilities.All with { HasStorageDriver = key => key == RememberingStorageDriver.Key },
             definition: null, activityRegistry: services.GetRequiredService<IActivityRegistry>());
         var condition = new RepairableCondition();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions

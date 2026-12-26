@@ -52,13 +52,13 @@ The reference app #4154 supplies the complete host-auth, migration, application 
   and routing integration are composed without requiring shell knowledge. Reuse an existing compatible composition
   rather than registering a second host/shell infrastructure. `shells.json` remains an advanced composition surface;
   the simple builder supplies the defaults in code.
-- The current GA Actor Foundation-backed Design, Publishing and execution feature closure.
+- The current GA workflow engine-backed Design, Publishing and execution feature closure.
   Use the current composition catalog and #5800 to derive the reviewed GA preset; retain the `dotnet elsa composition`
   CLI for modular hosts and share its feature/resource authority. Host-specific feature IDs remain internal.
 - One ordinary tenant scope, using the fixed-tenant resolver agreed under #4139 and #4156. `default` is the ordinary
   default tenant identifier and can be configured. Tenant-owned service scopes and background work use the same contract.
 - Host-owned connection and provider configuration for the Elsa persistence resource; the preset owns Elsa's schema
-  through the installed provider and kernel contracts. Required settings and signing material come from the host's
+  through the installed provider and engine contracts. Required settings and signing material come from the host's
   configured sources under the feature's existing setting contract. Validate required configuration at initialization;
   the preset does not require classic-runtime-only setting paths.
 - One activation service with explicit lifecycle policy, readiness reporting and actionable configuration errors (#4149).
@@ -119,11 +119,11 @@ and backend contracts. Reference-app qualification inspects the actual mounted e
 ## Persistence, migration and startup
 
 `UseSqlite`, `UsePostgreSql`, `UseSqlServer` and `UseMySql` select the first-party provider for a named resource via
-existing persistence configuration. Reuse the default kernel and its installed provider configuration. Prefer one host
+existing persistence configuration. Reuse the default engine and its installed provider configuration. Prefer one host
 connection/resource for the ordinary single-database preset where the qualified provider supports it; respect the
 existing supported advanced resource splits. #6462 supplies the current PostgreSQL single-connection behavior.
 The host owns selection and connection settings. Elsa owns its schemas and migrations. The four-provider acceptance
-is coordinated through #6252/#6253 and the tenancy program; earlier classic embedded evidence is not GA kernel qualification.
+is coordinated through #6252/#6253 and the tenancy program; earlier classic embedded evidence is not GA engine qualification.
 
 - By default a start only checks: it verifies the selected installed schema and required configuration;
   a missing/incompatible store prevents readiness and reports the appropriate next action. It covers the EF module
@@ -155,7 +155,7 @@ The app applies Elsa's migrations itself. A deployment runs the app's own execut
 
 The `dotnet elsa persistence` CLI stays for modular hosts and for DBAs who want SQL scripts. It does not read an embedded app's setup.
 
-`KernelPublishedExecuteTests.AppMigrations` proves this on PostgreSQL, with one shared database and with two: four replicas migrate at
+`EnginePublishedExecuteTests.AppMigrations` proves this on PostgreSQL, with one shared database and with two: four replicas migrate at
 once, then four start at once as a user that may not change the schema, and each runs a workflow.
 
 ## Public entry points and options

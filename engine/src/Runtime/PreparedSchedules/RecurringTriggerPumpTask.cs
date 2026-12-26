@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Runtime.Scheduling;
 /// Recurring background pump that fires the due <see cref="RecurringTriggerSchedule"/>s of standalone triggers. Each tick
 /// runs one bounded sweep: it claims at most <see cref="RecurringTriggerPumpOptions.MaxSchedulesPerTick"/> due occurrences and
 /// hands each to the <see cref="IStandaloneScheduleSource"/> that owns its source family. The schedules of published
-/// workflows are fired by the workflow kernel, not by this pump.
+/// workflows are fired by the workflow engine, not by this pump.
 /// </summary>
 /// <remarks>
 /// <para>

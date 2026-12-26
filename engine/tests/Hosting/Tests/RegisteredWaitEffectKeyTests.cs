@@ -83,13 +83,13 @@ public sealed class RegisteredWaitEffectKeyTests
             var owner = new Activities.ActivityRegistration(parent with { Version = reopened ? "1.1.0" : "1.0.0" },
                 _ => new IterationOwner(reopened, unreadableParent, replacementAnswer));
             var leaf = new Activities.ActivityRegistration(child, _ => new WaitingChild(entries, resumes), keyPrefix: Prefix);
-            var registry = new KernelActivityRegistry([owner, leaf], []);
+            var registry = new EngineActivityRegistry([owner, leaf], []);
             var services = new ServiceCollection().AddSingleton<Activities.IActivityRegistry>(registry);
             Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, Prefix);
             return services.BuildServiceProvider();
         }
 
-        Native.Workflow Map(IServiceProvider services) => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All,
+        Native.Workflow Map(IServiceProvider services) => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All,
             definition: null, activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
 
         Native.NativeExecutionModel Model(IServiceProvider services) => new(new Native.WorkflowRegistry().Add(Map(services)), new FixtureNativeOptions
@@ -106,13 +106,13 @@ public sealed class RegisteredWaitEffectKeyTests
     {
         var descriptor = new Activities.ActivityDescriptor(Child, "1.0.0", Activities.ActivityKind.Waiting, [], [], ["Done"], [],
             null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Child"));
-        var registry = new KernelActivityRegistry(
+        var registry = new EngineActivityRegistry(
             [new Activities.ActivityRegistration(descriptor, _ => new FaultingWait(), keyPrefix: Prefix)], []);
         var collection = new ServiceCollection().AddSingleton<Activities.IActivityRegistry>(registry);
         Activities.ActivityServiceCollectionExtensions.AddActivityKeys(collection, Prefix, tracksResumption: true);
         using var services = collection.BuildServiceProvider();
         var workflow = NativeExecutableMapper.Map(Executable(Node("wait", Child, descriptorType: Activities.ActivityRegistry.CatalogConsumer)),
-            KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+            EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

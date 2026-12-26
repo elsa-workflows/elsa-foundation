@@ -12,7 +12,7 @@ public sealed partial class EfStore
     private Func<string, CreationAddress, string>? _rootChildReference;
     private Func<string, string>? _rootChildMessageHandle;
     /// <summary>What every message between a workflow and its parent or children starts with, and the workflow's own reminder to end its children.</summary>
-    internal const string ChildWirePrefix = "!kernel-child-";
+    internal const string ChildWirePrefix = "!engine-child-";
     private const string RootChildNoticePrefix = ChildWirePrefix + "notice/1:";
     internal const string RootChildInputPrefix = ChildWirePrefix + "input/1:";
     private sealed record StoredChildNotice(string Id, string Payload, bool Final);

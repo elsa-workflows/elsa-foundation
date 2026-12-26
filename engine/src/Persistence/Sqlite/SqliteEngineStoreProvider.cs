@@ -22,7 +22,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         private SqliteEmbeddedFoundation? _foundation;
 
         private SqliteEmbeddedFoundation Foundation => _foundation ??
-            throw new InvalidOperationException("Install the SQLite kernel store before opening it.");
+            throw new InvalidOperationException("Install the SQLite engine store before opening it.");
 
         public bool TakesSeveralHosts => false;
 

@@ -12,7 +12,7 @@ public static class Modes
     public const string Ephemeral = "Ephemeral", Balanced = "Balanced", Durable = "Durable";
 }
 
-/// <summary>Messages the native model understands besides the kernel's own kinds (start, child-finished, job-finished, event).</summary>
+/// <summary>Messages the native model understands besides the engine's own kinds (start, child-finished, job-finished, event).</summary>
 public static class NativeKinds
 {
     public const string Continue = "native.continue";   // a Durable boundary: the burst goes on in the next turn
@@ -50,7 +50,7 @@ public enum NativeFlaw
     FreshTurnSwapsLoopKeys = 1 << 13, // a turn that is not a redelivery swaps a While's first two iterations in the key, so a lost first attempt sends another activation's valid key
 }
 
-/// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the kernel's Ambient: never stored).</summary>
+/// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the engine's Ambient: never stored).</summary>
 public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null)
 {
     /// <summary>The correlation id the run begins with: the caller's, or for a child the one Dispatch Workflow gave it or its parent's.</summary>
@@ -412,7 +412,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             }
             case Contract.Kinds.Event:
-                // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for. Its key already carries
+                // Friction F-N3, fixed in the merge: the engine says which wait a delivery is for. Its key already carries
                 // the correlation rule (spec 1259); a wait past its match deadline stays as it is.
                 if (turn.EventWait(m) is { } eventWait && !Expired(eventWait))
                     Resume(eventWait, Values.Parse(m.Payload), m.Event?.Id);

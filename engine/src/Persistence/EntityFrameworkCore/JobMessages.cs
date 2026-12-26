@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// The messages by which the workflow <paramref name="actor"/> waits for its background jobs: a job's ticket and its deadline, and then its result.
 /// They stay the same while the transaction holds the workflow's row.
 /// </summary>
-internal sealed class JobMessages(EngineDialect dialect, ActorFoundationDbContext engine, string actor)
+internal sealed class JobMessages(EngineDialect dialect, EngineDbContext engine, string actor)
 {
     private readonly int _partition = new InstanceRef(actor).Partition;
 
@@ -23,7 +23,7 @@ internal sealed class JobMessages(EngineDialect dialect, ActorFoundationDbContex
     {
         var id = StoredJobId(InboxKey.Ticket(actor, job.Key, 1, job.Generation));
         return await Pending.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, token) is { } row
-            ? DecodeRootTimedRow(WorkflowInbox.ToKernel(row)) : null;
+            ? DecodeRootTimedRow(WorkflowInbox.ToEngine(row)) : null;
     }
 
     /// <summary>Ends a job: its result takes the place of its ticket and its deadline.</summary>

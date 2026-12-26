@@ -10,7 +10,7 @@ public static partial class PostgresPreviewHosting
 {
 
     /// <summary>Binds trusted Event registration and relay to the selected database and tenant.</summary>
-    public static IEventStartAdmissions BindEventStarts(Func<KernelDb> create, Contract.BoundScope scope, PostgresDirectRequests? requests = null)
+    public static IEventStartAdmissions BindEventStarts(Func<EngineDb> create, Contract.BoundScope scope, PostgresDirectRequests? requests = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentNullException.ThrowIfNull(scope);

@@ -2,12 +2,12 @@ namespace Elsa.Workflows.Runtime.Api;
 
 /// <summary>
 /// Shows a step by the name its author gave it, beside its id, in the message of an incident or warning a reader is
-/// served (#6959). The kernel names a step by its node id, and the stored message keeps that: the names are frozen per
+/// served (#6959). The engine names a step by its node id, and the stored message keeps that: the names are frozen per
 /// source reference and are no part of the executable, so they are added where the message is read.
 /// </summary>
 internal static class IncidentStepNames
 {
-    // The words the kernel puts before a step's quoted id. Anything else in quotes (an input, a field, a variable, an
+    // The words the engine puts before a step's quoted id. Anything else in quotes (an input, a field, a variable, an
     // outcome) is no step, also where it shares a step's id.
     private static readonly string[] Opening = ["Node '", "Finish node '", "Complete node '", "Set Output '", "Script '"];
     private static readonly string[] Anywhere = ["GraphActivity '", "graph activity '", "the result of '", "another step ('"];
@@ -27,7 +27,7 @@ internal static class IncidentStepNames
         // Every id, the longest first.
         var ids = names.Keys.Concat(steps ?? []).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal)
             .OrderByDescending(id => id.Length).ToArray();
-        // Each id the message holds where the kernel names a step, read whole, named or not; by where it stands.
+        // Each id the message holds where the engine names a step, read whole, named or not; by where it stands.
         var read = new SortedDictionary<int, (string Id, bool Quoted)>();
         foreach (var words in Opening)
             if (message.StartsWith(words, StringComparison.Ordinal))

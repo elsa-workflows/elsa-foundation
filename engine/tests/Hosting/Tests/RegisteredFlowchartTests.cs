@@ -60,7 +60,7 @@ public sealed class RegisteredFlowchartTests
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(executable);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         var calls = new List<string>();
         var repaired = false;
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
@@ -147,7 +147,7 @@ public sealed class RegisteredFlowchartTests
             nodeMetadata = new Dictionary<string, object> { ["choose"] = new { policyKind = "decision" } }
         }), slots: [Slot("Flowchart.Activities", Line("choose"), Line("live"), Line("dead"), Line("join"))]);
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
@@ -178,7 +178,7 @@ public sealed class RegisteredFlowchartTests
         using var services = RegisteredParallelTests.Host.BuildServices(serviceCollection =>
             new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection));
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
@@ -239,7 +239,7 @@ public sealed class RegisteredFlowchartTests
             WriteLine("after", VariableRead("text", "message", "flow")))]);
         var root = Sequence("root", flow, WriteLine("outer", VariableRead("text", "message", WorkflowScope)));
         var workflow = NativeExecutableMapper.Map(Executable(root, Variable("message", "Message", "outer-value")),
-            KernelHostCapabilities.All, null, activityRegistry: registry);
+            EngineHostCapabilities.All, null, activityRegistry: registry);
         using var output = new StringWriter();
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

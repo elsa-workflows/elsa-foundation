@@ -1,7 +1,7 @@
 name: Nightly suites
 
 # The heavy suites that no pull request, merge-queue entry or push runs. CI's own nightly run covers the test tiers, and
-# kernel.yml the engine's checks. `alert` files an issue per failing suite.
+# engine.yml the engine's checks. `alert` files an issue per failing suite.
 # Details: docs/contributing/merging.md#ci-tiers
 
 on:
@@ -431,36 +431,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          postgres=$(docker run --rm --detach --env POSTGRES_PASSWORD=kernel --env POSTGRES_DB=kernel_http_waits \
+          postgres=$(docker run --rm --detach --env POSTGRES_PASSWORD=engine --env POSTGRES_DB=engine_http_waits \
             --publish 127.0.0.1::5432 postgres:17)
           trap 'docker stop --time 3 "$postgres" >/dev/null' EXIT
           for ((attempt = 0; attempt < 60; attempt++)); do
-            if docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -d kernel_http_waits >/dev/null; then break; fi
+            if docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -d engine_http_waits >/dev/null; then break; fi
             sleep 1
           done
-          docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -d kernel_http_waits >/dev/null
-          docker exec "$postgres" createdb -U postgres kernel_http_waits_runtime
+          docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -d engine_http_waits >/dev/null
+          docker exec "$postgres" createdb -U postgres engine_http_waits_runtime
           binding=$(docker port "$postgres" 5432/tcp)
-          connection="Host=127.0.0.1;Port=${binding##*:};Username=postgres;Password=kernel;SSL Mode=Disable;GSS Encryption Mode=Disable"
-          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_http_waits" \
-          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_http_waits_runtime" \
+          connection="Host=127.0.0.1;Port=${binding##*:};Username=postgres;Password=engine;SSL Mode=Disable;GSS Encryption Mode=Disable"
+          ENGINE_WORKBENCH_ACTOR_POSTGRES="$connection;Database=engine_http_waits" \
+          ENGINE_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=engine_http_waits_runtime" \
             dotnet engine/tests/Model/Checks/bin/Debug/net10.0/Elsa.Workflows.Engine.Model.Checks.dll workbench-http-waits postgres \
             "$PWD/hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
-          docker exec "$postgres" createdb -U postgres kernel_recorded_values
-          docker exec "$postgres" createdb -U postgres kernel_recorded_values_runtime
-          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_recorded_values" \
-          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_recorded_values_runtime" \
+          docker exec "$postgres" createdb -U postgres engine_recorded_values
+          docker exec "$postgres" createdb -U postgres engine_recorded_values_runtime
+          ENGINE_WORKBENCH_ACTOR_POSTGRES="$connection;Database=engine_recorded_values" \
+          ENGINE_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=engine_recorded_values_runtime" \
             dotnet engine/tests/Model/Checks/bin/Debug/net10.0/Elsa.Workflows.Engine.Model.Checks.dll workbench-recorded-values postgres \
             "$PWD/hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
-          docker exec "$postgres" createdb -U postgres kernel_children
-          docker exec "$postgres" createdb -U postgres kernel_children_runtime
-          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_children" \
-          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_children_runtime" \
+          docker exec "$postgres" createdb -U postgres engine_children
+          docker exec "$postgres" createdb -U postgres engine_children_runtime
+          ENGINE_WORKBENCH_ACTOR_POSTGRES="$connection;Database=engine_children" \
+          ENGINE_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=engine_children_runtime" \
             dotnet engine/tests/Model/Checks/bin/Debug/net10.0/Elsa.Workflows.Engine.Model.Checks.dll workbench-children postgres \
             "$PWD/hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
-          # Background jobs of the first turn, with one database for the Runtime store and the kernel and with two.
-          KERNEL_HOST_TEST_POSTGRES="$connection;Database=postgres" \
+          # Background jobs of the first turn, with one database for the Runtime store and the engine and with two.
+          ENGINE_HOST_TEST_POSTGRES="$connection;Database=postgres" \
             dotnet test engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj \
               --configuration Debug --no-restore --filter 'FullyQualifiedName~FirstTurnJobsTests.Jobs_run_on_PostgreSql' \
               --results-directory "$RUNNER_TEMP/worker-pickup" --logger 'trx;LogFileName=jobs.trx'

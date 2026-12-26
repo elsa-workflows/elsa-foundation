@@ -11,11 +11,11 @@
 
 A **foundation** provides what layers 1 and 2 provide today: placement, activation, single-writer turns, the durable
 inbox, the atomic outcome write, timers, jobs, events, subscriptions, children, Park and its resolutions,
-poison handling and the journal. The kernel ships one, the built-in foundation on the database. **Layer 3** adds Elsa's
+poison handling and the journal. The engine ships one, the built-in foundation on the database. **Layer 3** adds Elsa's
 capabilities: actor types, execution models, activities, Studio, the operator APIs and the read models' meaning. **This
 contract** is what sits between them. It is written in plain domain words. The guard list, used on this page, in the
 register and in the plan's K2 row: no partition, virtual partition, epoch, fence, lease, position, node record,
-`IKernelStore` or SQL appears in it. Those stay inside the built-in foundation, which keeps `IKernelStore` as its own
+`IWorkerStore` or SQL appears in it. Those stay inside the built-in foundation, which keeps `IWorkerStore` as its own
 way to swap EF Core, MongoDB and in-memory storage. It ships as two packages (owner, 19 November; the names are
 provisional): **the foundation contract**, which a foundation adapter builds against (everything under "The contract"
 below), and **the model contract**, which an execution model builds against ("The model contract, built on the actor
@@ -32,7 +32,7 @@ members on main, and the read-model records and command payloads are counted.
 |---|---:|---:|
 | Built today: `ITurn`, `IExecutionModel`, the metadata interfaces, `Message`, `StartSpec`, `SendOptions`, `InboxKey`, `Kinds`, `IJob`, the commit clock, `IActorType`, `ITurnServices`, `InstanceRef`, `EffectKey` and the rest | 32 | 182 |
 | Plus the gate 2 additions the pages approved and nobody built (`RestoreWaits` and its plan, `TimerSpec`, `JobSpec`, `SendOptions.DueAt`, `TerminalGrowth`, `IActorType.IsCommand`, `ITurn.Instance.Tenant`, `BoundScope`) | 37 | 198 |
-| Beside it, what the HTTP adapter and hosts reach for ingress and reads: `IKernelStore` (30 members), `Worker.Post`, `Requests`, `ReplyTo`, `EventRoute`, `EventRow`, `SubscriptionRow` | 7 | 50 or more |
+| Beside it, what the HTTP adapter and hosts reach for ingress and reads: `IWorkerStore` (30 members), `Worker.Post`, `Requests`, `ReplyTo`, `EventRoute`, `EventRow`, `SubscriptionRow` | 7 | 50 or more |
 | **After the cut, the whole foundation contract:** actor side 18 types / 95 members, ingress 11 / 39 (the operator command payload and the admission enums counted here), read models 9 / 33 | **38** | **167** |
 | Layer 3's own model contract, built on the actor turn (`ITurn`, `IExecutionModel`, `IModelMetadata`, `InstanceInfo`, `WorkflowStart`, `EffectKey`), counted apart | 6 | 44 |
 
@@ -54,7 +54,7 @@ reaches its `dueAt`; and FC-4 checks the bound. A timer with a past due time is 
 The built-in in-memory store shares one clock source across its owners. Readings of that source at the
 same instant have zero skew. Its worker samples that source at admission and keeps the reading for the
 whole turn. FC-C1 still requires the read and end adapters to use this source. On remote stores, the
-public Actor Foundation adapter captures one reading for `IActorTurn.Now` when the authored turn begins.
+public workflow engine adapter captures one reading for `IActorTurn.Now` when the authored turn begins.
 The underlying Worker continues to use its estimate of database time based on elapsed time.
 Qualifying the provider's clock skew bound remains open at K4.
 
@@ -161,7 +161,7 @@ reading it is current to; handles, selections and page tokens are opaque; no ans
 | `ListAsync(scope, query, from)` → `Page<ActorView>` | The tenant's actors. Omit `from` on the first read and use the previous page's opaque `Next` to continue with the same tenant and query. `ActorQuery(Type, Status, Labels, EndedBefore, Parked)` filters by actor type, status, the type's projected labels (a definition, a version), end time (retention) and whether a Park is unresolved; the parked-work list is this query. An actor type builds its own read models from its labels and the tail, with no tenant feed (owner decision 2) |
 | `TailAsync(scope, ref, from)` → `Page<JournalEntry>` | One actor's journal entries after an opaque `PageToken`, in commit order |
 | `InboxAsync(scope, ref, from)` → `Page<DeliveryView>` | An actor's inbox rows: pending, held, and the rows its Park keeps (`Consumed` or `Arrived`), each with the handle a retry names (at most P = 500 handles per retry, R2-M1) |
-| `IActorCommittedStateReads.ReadCommittedStateAsync(scope, ref)` → `CommittedActorCheckpoint` | Optional, beside the read models: one actor's committed state, status and whether it is parked, for the actor type that owns the state to project for inspection. An isolated scope reads only an isolated Test Run root, an ordinary scope only an ordinary root; no uncommitted state. The workflow actor uses it for a run's current variable values (spec 1266, D3), and the kernel's Actor user task reconciliation reads a run's checkpoint through it; a foundation without it cannot host Actor user task waits |
+| `IActorCommittedStateReads.ReadCommittedStateAsync(scope, ref)` → `CommittedActorCheckpoint` | Optional, beside the read models: one actor's committed state, status and whether it is parked, for the actor type that owns the state to project for inspection. An isolated scope reads only an isolated Test Run root, an ordinary scope only an ordinary root; no uncommitted state. The workflow actor uses it for a run's current variable values (spec 1266, D3), and the engine's Actor user task reconciliation reads a run's checkpoint through it; a foundation without it cannot host Actor user task waits |
 | `ActorView(Header, Selection, Park, AsOf)`; `ParkView(At, OpenResolution)`; `JournalEntry(Revision, Entry)`; `DeliveryView(Handle, Id, Kind, Sender, Due, State, Attempts, Size)` with `DeliveryState` `Pending`, `Held`, `Consumed`, `Arrived`; `Page<T>(Items, Next, AsOf)`; `PageToken` | The records. A Park's reason is `Header.Fault`; `OpenResolution` is the kind of the resolution under way, or null |
 
 ### The model contract, built on the actor turn
@@ -196,12 +196,12 @@ reaches the foundation only through `IActorTurn`.
 | Term | Disposition | Reason |
 |---|---|---|
 | partition, virtual partition, epoch, position, fence, lease, node record, heartbeat, take, release, retake, poll, seen, trial, `seq`, owned set, pass, database time | Into the built-in foundation | How that foundation gives one writer per actor and an atomic commit; a foundation on Orleans or Proto.Actor has none of them |
-| `IKernelStore`, `CommitBatch`, `TurnCommit`, `PartitionFence`, `Committed`, `Stored`, `Polled`, `IMembership`, `Cluster`, `SweepAsync` | Into the built-in foundation | Its storage contract; still how it swaps EF Core, MongoDB and the in-memory store |
+| `IWorkerStore`, `CommitBatch`, `TurnCommit`, `PartitionFence`, `Committed`, `Stored`, `Polled`, `IMembership`, `Cluster`, `SweepAsync` | Into the built-in foundation | Its storage contract; still how it swaps EF Core, MongoDB and the in-memory store |
 | `IActorRuntime`, `IScopeHost`, `IScopeActivation`, `IScopeCount`, `IWakeSignal`, `Worker`, `DurableHost`, `PartitionRuntime` | Into the built-in foundation | Its layer 1 seam, kept with its conformance suite (owner, 19 November) |
 | `InboxKey`, scope, `Match`, the derived-id grammar `{origin}#{revision}.{ordinal}`, `TicketId`, `CreationProtocol` (origin, fingerprint, terminal notice id, retire), `StoredState`, `DurableKeyJson`, the cascade origin mark, the terminal mark's encoding | Into the built-in foundation | Identity encodings and the foundation's own authority marks; the end mark reaches layer 3 only inside `Selection`. Layer 3 compares ids as strings; the guarantee that issued and outside ids never coincide is FC-3 |
-| `KeptBy`, `ReleasedBy`, `Cohort`, `P_cascade`, `kernel.drain`, `kernel.park-expiry`, `kernel.cascade`, `Incarnation`, `CatchUpId`, `CatchUpCover`, `EventHorizon`, publish and meet tickets, `kernel.job`, `kernel.meet`, `kernel.publish`, `JobGeneration`, `ParkRecord` | Into the built-in foundation | The gate 2 mechanisms behind Park, recovery, termination and event matching. The guarantees stay (FC-6, FC-9, FC-10); the mechanisms are one foundation's. `KeptBy`'s two reasons surface as `DeliveryState` `Consumed` and `Arrived` |
+| `KeptBy`, `ReleasedBy`, `Cohort`, `P_cascade`, `engine.drain`, `engine.park-expiry`, `engine.cascade`, `Incarnation`, `CatchUpId`, `CatchUpCover`, `EventHorizon`, publish and meet tickets, `engine.job`, `engine.meet`, `engine.publish`, `JobGeneration`, `ParkRecord` | Into the built-in foundation | The gate 2 mechanisms behind Park, recovery, termination and event matching. The guarantees stay (FC-6, FC-9, FC-10); the mechanisms are one foundation's. `KeptBy`'s two reasons surface as `DeliveryState` `Consumed` and `Arrived` |
 | `Requests`, `ReplyTo.Of`, `ReplyTo.Parse`, `IReplyTransport`, `Worker.Post`, `RespondBeforeCommit`, `Events.PublishAsync`, `Events.SubscribeAsync`, `IKeyAdmission` | Into the built-in foundation, behind `SendAsync` and `RequestAsync` | The reply route between nodes is a transport detail; the per-route opt-out is `RequestOptions.ReleaseBeforeCommit`; the outside publish is a send to `Target.Event` |
-| the metrics (`elsa.kernel.*`, [observability](observability.md#metrics)) | Split: the neutral ones (turns, commits, jobs, Parks, inbox depth, the recovery gauges) every foundation reports under the stable names; the partition-, lease- and fence-named ones are the built-in foundation's | The names are approved for release 1 (K11); a foundation adapter reports what the contract can see |
+| the metrics (`elsa.engine.*`, [observability](observability.md#metrics)) | Split: the neutral ones (turns, commits, jobs, Parks, inbox depth, the recovery gauges) every foundation reports under the stable names; the partition-, lease- and fence-named ones are the built-in foundation's | The names are approved for release 1 (K11); a foundation adapter reports what the contract can see |
 | the dead-letter read model and replay command (an outside publish's failed matching, fifth review R5-M2) | The built-in foundation's own operator surface in release 1 (K11), reached beside `IActorReads`; the contract gains a dead-letter read and replay only when a second foundation needs them | A dead letter names no actor, so it has no place in `IActorReads` yet; the K11 evidence shows where an operator sees and replays it |
 | `Flaw`, `ITurnServices.Has` | Dropped from the contract | Mutations are the built-in foundation's tests; models keep their own flaw enums |
 | `ITurnServices` (`Partitions`, `ShortWait`, `CommitClockAvailable`, `CreationIdentityAvailable`, `Cancelling`) | Dropped | Capability flags are refused by the profiles decision; the short wait is foundation configuration; exact refs are every foundation's (FC-15) |
@@ -228,16 +228,16 @@ reaches the foundation only through `IActorTurn`.
 | `IActorType`, `IJob.AttemptId` | `IActorType` in `Elsa.Workflows.Engine/Turns.cs` and `WorkflowInstance`. The built-in worker supplies one opaque id per physical job entry and counts entries it observes for that delivery. See [job workers](job-workers.md#release-1) for the external worker protocol. |
 | `IActorTurn` | `DurableTurn` plus `TurnInput`, with `Turn` in `Elsa.Workflows.Engine.SampleActors` adding the workflow part and `Seal` building `InstanceRow` and `TurnOutcome` |
 | `End`, `SetHeader`, `ActorHeader` | `InstanceRow`'s columns `Status`, `Model`, `Definition`, `Suspended`, `Children`, `Fault`, `Parent`, `StateVersion`; `EndedAt` and the end mark are the terminal mark the data lifecycle page adds; `Labels` are new projected columns (K3) |
-| The atomic outcome | `Worker` flush → `IKernelStore.CommitAsync(CommitBatch)` with the k-row fence |
-| Single-writer turns | Node lease, partition epochs and the fence (`Worker`, `DurableHost`, `PartitionRuntime`, `IKernelStore.TakeAsync`) |
+| The atomic outcome | `Worker` flush → `IWorkerStore.CommitAsync(CommitBatch)` with the k-row fence |
+| Single-writer turns | Node lease, partition epochs and the fence (`Worker`, `DurableHost`, `PartitionRuntime`, `IWorkerStore.TakeAsync`) |
 | Inbox, dedup, sender order | Message rows keyed `InboxKey(Id, Scope, Match)`, issued ids at scope −1 apart from outside ids at 0, `seq` per sender, `Seen`/`Trial` marks, `PollAsync` |
 | Timers | Message rows with `Due`; `Recall` deletes by derived id |
-| Jobs | `kernel.job` tickets, `Worker`'s job drivers, `JobFinished` ahead of other input, `JobGeneration` |
-| Events and subscriptions | `kernel.publish` and `kernel.meet` tickets, `Events`, `SubscriptionRow`, `EventRow`, the match digests, the `~` prefix and `InvalidEventId` |
+| Jobs | `engine.job` tickets, `Worker`'s job drivers, `JobFinished` ahead of other input, `JobGeneration` |
+| Events and subscriptions | `engine.publish` and `engine.meet` tickets, `Events`, `SubscriptionRow`, `EventRow`, the match digests, the `~` prefix and `InvalidEventId` |
 | Children, notices, cascade | `ChildIssuer`, `Children` on the row, `WorkflowInstance.Finished`, the terminate's `Sent`, the cascade obligation and its origin mark |
 | Commands, `OperatorCommand` | `Kinds.IsControl`, `WorkflowInstance.Command`, `Withholds`; `ParkSelection`, `DeleteSelection`, `ThenDelete`, the drains under `ParkRecord.Resolution` |
-| Park and recover | `IActorType.Park`, `ParkRecord`, the drains and `kernel.drain` |
-| `IIngress` | `IKernelStore.AddAsync`, `Events.PublishAsync`, `Events.SubscribeAsync`, `IKeyAdmission`, `Worker.Post` with `ambient`, `Requests`, `ReplyTo` and `RespondBeforeCommit`; the HTTP resume's one-waiter delivery (`Live.cs` 108–110) becomes the fan-out |
+| Park and recover | `IActorType.Park`, `ParkRecord`, the drains and `engine.drain` |
+| `IIngress` | `IWorkerStore.AddAsync`, `Events.PublishAsync`, `Events.SubscribeAsync`, `IKeyAdmission`, `Worker.Post` with `ambient`, `Requests`, `ReplyTo` and `RespondBeforeCommit`; the HTTP resume's one-waiter delivery (`Live.cs` 108–110) becomes the fan-out |
 | Read models | The actor list and the journal readers (`JournalReader`, `PlaybackReader`); `KeptBy`'s reasons |
 | The foundation clock | The owner's `Now`, anchored on database time |
 | Tenant | Not yet in the prototype; the tenancy page's `Q(t, n)` and `tenant` column |
@@ -289,7 +289,7 @@ An inventory on main; no code changes here. Lines are those of main at `9583f4da
 | [EffectKey.cs:42](../../engine/tests/SampleActors/EffectKey.cs) | `CreationProtocol.Origin(instance, creation)` | `Instance.Ref.Id` is the origin | K2 |
 | [Contracts.cs:8,62](../../engine/tests/SampleActors/Contracts.cs) | `InstanceInfo.Ref` is `InstanceRef` (plan K2 row); `TerminalIdentity.From(InstanceRow)` | `ActorRef`; the identity-only family goes | K2 |
 | [IdentityMetadataTurn.cs:7-8,28](../../engine/tests/SampleActors/IdentityMetadataTurn.cs) | `TurnOutcome`, `DurableTurn`, `InboxKey` | Goes with the identity-only family | K2 |
-| `models/Native/Live.cs:61-65,87,91,100,103,108,110-111` | `RespondBeforeCommit` per route; `HttpHost` takes `IKernelStore` and `Worker`; `InstanceRef.In(local.Partition, …)`, `local.Post(…, ambient:)`, `store.FindSubscriptionsAsync` and a delivery to `waiting[0]`, `EventRoute`, `EventRow`, `store.AddEventAsync` | `RequestAsync` with `Target.Start` or `Target.Event` (fanned out to every waiter) with `AddOptions` and `RequestOptions(Ambient, Deadline, ReleaseBeforeCommit, Inline)` | K2 defines, K8 runs |
+| `models/Native/Live.cs:61-65,87,91,100,103,108,110-111` | `RespondBeforeCommit` per route; `HttpHost` takes `IWorkerStore` and `Worker`; `InstanceRef.In(local.Partition, …)`, `local.Post(…, ambient:)`, `store.FindSubscriptionsAsync` and a delivery to `waiting[0]`, `EventRoute`, `EventRow`, `store.AddEventAsync` | `RequestAsync` with `Target.Start` or `Target.Event` (fanned out to every waiter) with `AddOptions` and `RequestOptions(Ambient, Deadline, ReleaseBeforeCommit, Inline)` | K2 defines, K8 runs |
 | `models/Native/Incidents.cs:108` | `CreationProtocol.Origin` for the operation key | `turn.Instance.Ref.Id` | K6 |
 | `models/Native/InvocationLifetime.cs:69` | `CommitClockFacts.ModelPrefix` | Goes with the commit clock (owner decision 3); retention reads `Now` and `EndedAt` | K6 |
 | `models/Native/NativeModel.cs:267,537`, `models/Bpmn/BpmnTurn.cs:57,61,64,223,256` | `Events.Delivered(m)`, `InboxKey.Issued(key) == m.InboxKey`, `ChildAddress(…).Creation`, `SendOptions(TargetCreation: …)` | `Message.Event`; a timer is `Sender == Header.Ref` with the id `Send` returned, which no outside id can equal (FC-3); exact refs | K6 (Native), after release 1 (BPMN) |
@@ -308,7 +308,7 @@ An inventory on main; no code changes here. Lines are those of main at `9583f4da
 | `src/Kernel.Durable/Replies.cs:9,62`, `Worker.cs:1461-1473,1498,1510,2104-2105,2164-2165`, `Creation.cs:94,139,171`, `StoreBatchRules.cs:76` | `InstanceStatus` and `Parent` | None: both are generic under the 15 November card | — |
 
 Leaks that stay inside the built-in foundation and stop being a contract concern: L5 (the take is lease and fence),
-L6 (`IKernelStore : IMembership`), L7 (`Flaw`), L8 (`TrialGate`), L10 (`IReplyTransport`), L11 (`InstanceRef` embeds
+L6 (`IWorkerStore : IMembership`), L7 (`Flaw`), L8 (`TrialGate`), L10 (`IReplyTransport`), L11 (`InstanceRef` embeds
 the partition), L12 and L13.
 
 ## What K2 builds
@@ -319,13 +319,13 @@ review's conditions FC-C1 (the clock's promise and FC-4's bound), FC-C2 (the no-
 packages (owner decision 4; names provisional), the foundation contract with every type under "The contract" and the
 model contract with the model-facing types, and nothing else; an architecture guard that
 fails any reference from layer 3 to the built-in foundation's packages and any member of the contracts package whose
-name or type names a partition, virtual partition, epoch, fence, lease, position, node record, `IKernelStore` or SQL;
+name or type names a partition, virtual partition, epoch, fence, lease, position, node record, `IWorkerStore` or SQL;
 representative activities, the native model, a second model and the runtime API compiled against the package alone
 and run on refs, handles, selections and page tokens with no parseable structure (FC-13); the K2 clauses of FC-1 to FC-18
 as executable cases on the built-in foundation with the in-memory store and the simulation, with negative controls.
 The [K2 evidence table](../program-goals/clean-slate-kernel.md#k2-foundation-contract-evidence) assigns the remaining
 clauses. The simulation's workloads run through the contract against the built-in foundation, with the mutations that the
-contract can express, as the reference run a future adapter repeats (a coordinator design choice under owner decision 5); and `IKernelStore` kept as
+contract can express, as the reference run a future adapter repeats (a coordinator design choice under owner decision 5); and `IWorkerStore` kept as
 the built-in foundation's internal storage contract, with the store conformance suite passing on the in-memory store.
 Tenancy's T1 stays at K2. The projected `Labels` columns are a K3 store change.
 

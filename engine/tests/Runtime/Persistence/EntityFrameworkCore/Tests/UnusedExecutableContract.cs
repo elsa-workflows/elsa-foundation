@@ -41,17 +41,17 @@ internal static class UnusedExecutableContract
         await references.SaveAsync(host.Reference("unexpired") with { Scope = WorkflowExecutableReferenceScope.TestRun, ExpiresAt = Now.AddDays(1) });
         await references.SaveAsync(host.Reference("expired") with { Scope = WorkflowExecutableReferenceScope.TestRun, ExpiresAt = Now.AddMinutes(1) });
         await references.SaveAsync(host.Reference("retired") with { DeletedAt = Now });
-        context.KernelExecutableProtections.Add(EfRuntimeKernelExecutableProtections.Create(context, host.Scope, "protected", 1));
-        var released = EfRuntimeKernelExecutableProtections.Create(context, host.Scope, "released", 1);
+        context.EngineExecutableProtections.Add(EfRuntimeExecutableProtections.Create(context, host.Scope, "protected", 1));
+        var released = EfRuntimeExecutableProtections.Create(context, host.Scope, "released", 1);
         released.ReleasedAtUtcTicks = 2;
-        context.KernelExecutableProtections.Add(released);
-        context.KernelScheduleOccurrences.AddRange(host.Occurrence("scheduled", null), host.Occurrence("retired-schedule", 1));
-        context.KernelEventPublications.AddRange(host.Publication("event", 1, true), host.Publication("superseded-event", 2, false));
+        context.EngineExecutableProtections.Add(released);
+        context.EngineScheduleOccurrences.AddRange(host.Occurrence("scheduled", null), host.Occurrence("retired-schedule", 1));
+        context.EngineEventPublications.AddRange(host.Publication("event", 1, true), host.Publication("superseded-event", 2, false));
         context.RuntimePostCommitOutbox.AddRange(host.Delivery("delivery"), host.Delivery("failed-delivery", failed: true));
         context.WorkflowActivationSlots.Add(host.EmptySlot("unpublished"));
         await context.SaveChangesAsync();
-        var pin = new RuntimeKernelExecutablePin(new(host.Scope), host.Scope, "actor", Executable("pinned").Identity, "issued");
-        var pins = new EfRuntimeKernelExecutablePinStore(context, host.Access, materials, host.Leases(materials), host.Clock);
+        var pin = new RuntimeExecutablePin(new(host.Scope), host.Scope, "actor", Executable("pinned").Identity, "issued");
+        var pins = new EfRuntimeExecutablePinStore(context, host.Access, materials, host.Leases(materials), host.Clock);
         Assert.True(await pins.TryPinAsync([pin]));
 
         // An executable that was saved a moment ago is about to be published.
@@ -63,7 +63,7 @@ internal static class UnusedExecutableContract
         var gone = unneeded.Select(Hash).ToArray();
         Assert.Equal(0, await context.WorkflowExecutableCoordinations.CountAsync(row => gone.Contains(row.ArtifactIdHash)));
         Assert.Equal(0, await context.WorkflowExecutableSourceReferences.CountAsync(row => gone.Contains(row.ArtifactIdHash)));
-        Assert.Equal(0, await context.KernelExecutableProtections.CountAsync(row => gone.Contains(row.ArtifactIdHash)));
+        Assert.Equal(0, await context.EngineExecutableProtections.CountAsync(row => gone.Contains(row.ArtifactIdHash)));
 
         // A child stays as long as its parent, and goes in the pass after it.
         Assert.Equal(["parent"], await materials.ListCallersAsync("child"));
@@ -73,7 +73,7 @@ internal static class UnusedExecutableContract
         Assert.Equal(1, await host.CleanAsync(context));
         Assert.Equal(needed.Order(), await host.StoredAsync(context));
 
-        Assert.True(await pins.TryReleaseAsync(pin, (_, _) => ValueTask.FromResult(RuntimeKernelExecutablePinProof.BirthRetired)));
+        Assert.True(await pins.TryReleaseAsync(pin, (_, _) => ValueTask.FromResult(RuntimeExecutablePinProof.BirthRetired)));
         Assert.Equal(1, await host.CleanAsync(context));
         var scopeHash = Hash(host.Scope);
         await context.RuntimePostCommitOutbox.Where(row => row.ScopeKeyHash == scopeHash)
@@ -127,7 +127,7 @@ internal static class UnusedExecutableContract
         {
             await host.Leases(materials).ExecuteAsync(Executable("published").Identity, "publish",
                 token => host.References(other).SaveAsync(host.Reference("published"), token));
-            other.KernelEventPublications.Add(host.Publication("event", 1, true));
+            other.EngineEventPublications.Add(host.Publication("event", 1, true));
             await other.SaveChangesAsync();
             await materials.SaveAsync(Executable("saved"));
         });
@@ -332,13 +332,13 @@ internal static class UnusedExecutableContract
             "definition-" + id, "version-" + id, "1", Now, Now, WorkflowExecutableReferenceScope.Published,
             ActivationId: null, SlotId: null);
 
-        internal RuntimeKernelScheduleOccurrenceEntity Occurrence(string id, long? retiredAt) => new()
+        internal RuntimeScheduleOccurrenceEntity Occurrence(string id, long? retiredAt) => new()
         {
             Id = Hash(Scope + id), ScopeKey = Encode(Scope), ScopeKeyHash = Hash(Scope), TenantKey = "tenant", TenantKeyHash = Hash("tenant"),
             ArtifactId = Encode(id), ContentJson = "{}", Revision = 1, RetiredAtUtcTicks = retiredAt
         };
 
-        internal RuntimeKernelEventPublicationEntity Publication(string id, long ordinal, bool current) => new()
+        internal RuntimeEventPublicationEntity Publication(string id, long ordinal, bool current) => new()
         {
             SlotHash = Hash(id), ScopeHash = Hash(Scope), TenantHash = Hash("tenant"), Revision = 1, InsertionOrdinal = ordinal,
             ArtifactId = id, ContentJson = "{}", Current = current

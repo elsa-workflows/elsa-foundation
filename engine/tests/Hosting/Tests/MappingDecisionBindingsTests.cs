@@ -202,7 +202,7 @@ public sealed class MappingDecisionBindingsTests
             BeforeExecution = installed.BeforeExecution,
             UsesInvocationIdentity = installed.UsesInvocationIdentity
         };
-        return NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All, definition: null,
+        return NativeExecutableMapper.Map(Executable(decision), EngineHostCapabilities.All, definition: null,
             activityRegistry: new Activities.ActivityRegistry([registration]));
     }
 

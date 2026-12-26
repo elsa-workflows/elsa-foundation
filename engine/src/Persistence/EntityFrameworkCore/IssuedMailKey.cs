@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal static class IssuedMailKey
 {
     // Actor-issued (−1), job/issuer-length scopes (at most 2^32), and the child creator (Int64.MaxValue)
-    // are the kernel's issued origins. Event rows (≤−2) and ordinary ingress (0) always keep native text.
+    // are the engine's issued origins. Event rows (≤−2) and ordinary ingress (0) always keep native text.
     // The escape discriminator lives outside those origins: no caller string is reserved or widened.
     private const long Escape = 1L << 33;
     private const long EscapedChild = long.MaxValue - 1;

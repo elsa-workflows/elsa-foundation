@@ -29,7 +29,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         {
             var (open, ingress, reads) = postgres
                 ? await OpenPostgresAsync(scope, token)
-                : await OpenSqliteAsync(Path.Combine(directory!.FullName, "kernel.db"), scope, token);
+                : await OpenSqliteAsync(Path.Combine(directory!.FullName, "engine.db"), scope, token);
             await using var database = open();
             var marker = await database.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
             Check(marker.Format == StoreFormat.Shipped, "the installed store has the shipped root format");
@@ -128,7 +128,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
                     rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-                var observed = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                var observed = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                 var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)observed;
                 proxy.Store = store;
                 proxy.Write = async (batch, commitToken) =>
@@ -172,12 +172,12 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task<(Func<KernelDb>, Contract.IIngress, Contract.IActorReads)> OpenPostgresAsync(Contract.BoundScope scope, CancellationToken token)
+    private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenPostgresAsync(Contract.BoundScope scope, CancellationToken token)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var database = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
@@ -187,12 +187,12 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         return (Open, foundation, foundation);
     }
 
-    private static async Task<(Func<KernelDb>, Contract.IIngress, Contract.IActorReads)> OpenSqliteAsync(string path, Contract.BoundScope scope, CancellationToken token)
+    private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenSqliteAsync(string path, Contract.BoundScope scope, CancellationToken token)
     {
         await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).Options;
-        KernelDb Open() => KernelDb.ForRoots(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection).Options;
+        EngineDb Open() => EngineDb.ForRoots(options);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
         return (Open, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path));

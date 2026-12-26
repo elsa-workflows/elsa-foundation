@@ -43,8 +43,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 table: "UserTaskForms");
 
             migrationBuilder.DropPrimaryKey(
-                name: "PK_RuntimeKernelExecutablePins",
-                table: "RuntimeKernelExecutablePins");
+                name: "PK_RuntimeExecutablePins",
+                table: "RuntimeExecutablePins");
 
             migrationBuilder.DropPrimaryKey(
                 name: "PK_elsa_runtime_trigger_subscriptions",
@@ -119,8 +119,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 newName: "elsa_runtime_user_task_form");
 
             migrationBuilder.RenameTable(
-                name: "RuntimeKernelExecutablePins",
-                newName: "elsa_runtime_kernel_executable_pin");
+                name: "RuntimeExecutablePins",
+                newName: "elsa_runtime_executable_pin");
 
             migrationBuilder.RenameTable(
                 name: "elsa_runtime_trigger_subscriptions",
@@ -179,9 +179,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 newName: "IX_elsa_runtime_user_task_form_SchemaVersion");
 
             migrationBuilder.RenameIndex(
-                name: "IX_RuntimeKernelExecutablePins_SchemaVersion",
-                table: "elsa_runtime_kernel_executable_pin",
-                newName: "IX_elsa_runtime_kernel_executable_pin_SchemaVersion");
+                name: "IX_RuntimeExecutablePins_SchemaVersion",
+                table: "elsa_runtime_executable_pin",
+                newName: "IX_elsa_runtime_executable_pin_SchemaVersion");
 
             migrationBuilder.RenameIndex(
                 name: "IX_elsa_runtime_trigger_subscriptions_TriggerRowId_IsDeleted",
@@ -256,7 +256,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
             migrationBuilder.AddColumn<string>(
                 name: "ArtifactIdHash",
-                table: "elsa_runtime_kernel_executable_pin",
+                table: "elsa_runtime_executable_pin",
                 type: "TEXT",
                 maxLength: 64,
                 nullable: false,
@@ -273,8 +273,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 column: "Id");
 
             migrationBuilder.AddPrimaryKey(
-                name: "PK_elsa_runtime_kernel_executable_pin",
-                table: "elsa_runtime_kernel_executable_pin",
+                name: "PK_elsa_runtime_executable_pin",
+                table: "elsa_runtime_executable_pin",
                 column: "Id");
 
             migrationBuilder.AddPrimaryKey(
@@ -327,8 +327,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 column: "AcceptedAtUtcTicks");
 
             migrationBuilder.CreateIndex(
-                name: "IX_KernelExecutablePin_Artifact",
-                table: "elsa_runtime_kernel_executable_pin",
+                name: "IX_ExecutablePin_Artifact",
+                table: "elsa_runtime_executable_pin",
                 columns: new[] { "ScopeKeyHash", "ArtifactIdHash" });
 
             migrationBuilder.CreateIndex(
@@ -381,12 +381,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 table: "elsa_runtime_standalone_trigger");
 
             migrationBuilder.DropPrimaryKey(
-                name: "PK_elsa_runtime_kernel_executable_pin",
-                table: "elsa_runtime_kernel_executable_pin");
+                name: "PK_elsa_runtime_executable_pin",
+                table: "elsa_runtime_executable_pin");
 
             migrationBuilder.DropIndex(
-                name: "IX_KernelExecutablePin_Artifact",
-                table: "elsa_runtime_kernel_executable_pin");
+                name: "IX_ExecutablePin_Artifact",
+                table: "elsa_runtime_executable_pin");
 
             migrationBuilder.DropPrimaryKey(
                 name: "PK_elsa_runtime_ingress_reservation",
@@ -406,7 +406,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
             migrationBuilder.DropColumn(
                 name: "ArtifactIdHash",
-                table: "elsa_runtime_kernel_executable_pin");
+                table: "elsa_runtime_executable_pin");
 
             migrationBuilder.RenameTable(
                 name: "elsa_runtime_user_task_form",
@@ -429,8 +429,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 newName: "elsa_runtime_standalone_triggers");
 
             migrationBuilder.RenameTable(
-                name: "elsa_runtime_kernel_executable_pin",
-                newName: "RuntimeKernelExecutablePins");
+                name: "elsa_runtime_executable_pin",
+                newName: "RuntimeExecutablePins");
 
             migrationBuilder.RenameTable(
                 name: "elsa_runtime_ingress_reservation",
@@ -512,9 +512,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 newName: "IX_elsa_runtime_standalone_triggers_SchemaVersion");
 
             migrationBuilder.RenameIndex(
-                name: "IX_elsa_runtime_kernel_executable_pin_SchemaVersion",
-                table: "RuntimeKernelExecutablePins",
-                newName: "IX_RuntimeKernelExecutablePins_SchemaVersion");
+                name: "IX_elsa_runtime_executable_pin_SchemaVersion",
+                table: "RuntimeExecutablePins",
+                newName: "IX_RuntimeExecutablePins_SchemaVersion");
 
             migrationBuilder.RenameIndex(
                 name: "IX_elsa_runtime_ingress_reservation_ScopeHash_StimulusTypeHash_StimulusHashHash",
@@ -640,8 +640,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 column: "Id");
 
             migrationBuilder.AddPrimaryKey(
-                name: "PK_RuntimeKernelExecutablePins",
-                table: "RuntimeKernelExecutablePins",
+                name: "PK_RuntimeExecutablePins",
+                table: "RuntimeExecutablePins",
                 column: "Id");
 
             migrationBuilder.AddPrimaryKey(

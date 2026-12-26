@@ -21,10 +21,10 @@ internal static class PostgresHeldDirectChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The fixture needs a fresh database.");
         var store = Store();
@@ -54,7 +54,7 @@ internal static class PostgresHeldDirectChecks
             Check(waiting.Revision == 1 && waiting.Status == InstanceStatus.Running && history.Items.All(e => e.Revision == 1),
                 "The first owner's checkpoint must be waiting for approval.");
             bookmark = history.Next ?? throw new InvalidOperationException("Expected a public journal bookmark before approval.");
-            var ordinary = new EfStore(() => new KernelDb(options), postgres: true);
+            var ordinary = new EfStore(() => new EngineDb(options), postgres: true);
             try
             {
                 await ordinary.TakeAsync(0, "ordinary", Defaults.Lease, stop);
@@ -91,7 +91,7 @@ internal static class PostgresHeldDirectChecks
             Check((await api.InboxAsync(scope, actor, cancellationToken: stop)).Items is
                 [{ Id: Operation, Kind: NativeKinds.Resume, State: Contract.DeliveryState.Pending, Sender: null }]
                 && !answer.IsCompleted, "Inspecting the pending input must leave its held reply registration untouched.");
-            var oldAdmission = new RootAdmission(() => new KernelDb(options), TimeSpan.FromHours(1));
+            var oldAdmission = new RootAdmission(() => new EngineDb(options), TimeSpan.FromHours(1));
             try
             {
                 await oldAdmission.ReadPendingDirectAsync(Tenant, actor.Id, stop);

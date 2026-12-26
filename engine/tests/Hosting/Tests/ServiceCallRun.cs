@@ -17,12 +17,12 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
     private Microsoft.AspNetCore.Builder.WebApplication? _app;
     private string _run = "";
 
-    internal KernelWorkerClusterTests.HeldReceiver Receiver { get; private set; } = null!;
-    internal KernelWorkerClusterTests.Call[] ServiceCalls => [.. Receiver.Calls.Where(call => call.Branch == "service")];
+    internal EngineWorkerClusterTests.HeldReceiver Receiver { get; private set; } = null!;
+    internal EngineWorkerClusterTests.Call[] ServiceCalls => [.. Receiver.Calls.Where(call => call.Branch == "service")];
     internal IJobRunner Runner => _app!.Services.GetRequiredService<IJobRunner>();
-    private KernelShellRuntime Shell => _app!.Services.GetRequiredService<KernelShellRuntime>();
+    private EngineShellRuntime Shell => _app!.Services.GetRequiredService<EngineShellRuntime>();
 
-    internal static async Task<ServiceCallRun> StartAsync(Func<KernelWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts = null,
+    internal static async Task<ServiceCallRun> StartAsync(Func<EngineWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts = null,
         TimeSpan? retryDelay = null, string activity = CallService.Type, bool detached = false, IJobDispatcher? dispatcher = null,
         bool holdCalls = false, int jobsPerHost = 2)
     {
@@ -39,28 +39,28 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
         }
     }
 
-    private async Task StartHostAsync(Func<KernelWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts, TimeSpan? retryDelay,
+    private async Task StartHostAsync(Func<EngineWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts, TimeSpan? retryDelay,
         string activity, bool detached, IJobDispatcher? dispatcher, bool holdCalls, int jobsPerHost)
     {
         var token = deadline.Token;
-        var settings = new KernelWorkerClusterNode.Settings("host", $"Data Source={Path.Combine(directory.FullName, "runtime.db")};Pooling=False",
-            Provider: "Sqlite", KernelDatabase: Path.Combine(directory.FullName, "kernel.db"), HostCapacity: jobsPerHost, JobAttempts: jobAttempts, ServiceRetryDelay: retryDelay);
-        Receiver = await KernelWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, token);
+        var settings = new EngineWorkerClusterNode.Settings("host", $"Data Source={Path.Combine(directory.FullName, "runtime.db")};Pooling=False",
+            Provider: "Sqlite", EngineDatabase: Path.Combine(directory.FullName, "engine.db"), HostCapacity: jobsPerHost, JobAttempts: jobAttempts, ServiceRetryDelay: retryDelay);
+        Receiver = await EngineWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, token);
         Receiver.Answer = (call, earlier) => call.Branch == "service" ? answer(call, earlier) : HttpStatusCode.OK;
         if (!holdCalls) Receiver.ReleaseAll();
-        await KernelWorkerClusterNode.PublishAsync(settings,
-            [KernelWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced, activity, detached)], token);
-        _app = KernelWorkerClusterNode.Build(settings, dispatcher);
+        await EngineWorkerClusterNode.PublishAsync(settings,
+            [EngineWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced, activity, detached)], token);
+        _app = EngineWorkerClusterNode.Build(settings, dispatcher);
         await Shell.StartAsync(token);
         await _app.StartAsync(token);
         using var http = new HttpClient { BaseAddress = new(_app.Urls.Single()) };
-        _run = (await KernelWorkerClusterNode.ExecuteAsync(http, "jobs", token)).WorkflowExecutionId!;
+        _run = (await EngineWorkerClusterNode.ExecuteAsync(http, "jobs", token)).WorkflowExecutionId!;
     }
 
     internal async Task<(ActorStatus Status, string? Fault)> WaitForEndAsync()
     {
-        await using var scope = await _app!.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(KernelWorkerClusterNode.Scope);
-        var runs = scope.ServiceProvider.GetRequiredService<KernelRuns>();
+        await using var scope = await _app!.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(EngineWorkerClusterNode.Scope);
+        var runs = scope.ServiceProvider.GetRequiredService<EngineRuns>();
         while (true)
         {
             // The run has no row before its first turn.
@@ -73,7 +73,7 @@ internal sealed class ServiceCallRun(DirectoryInfo directory, CancellationTokenS
     /// <summary>Waits until the failed job waits for its next attempt.</summary>
     internal async Task WaitForRetryAsync()
     {
-        await using var connection = new SqliteConnection($"Data Source={Path.Combine(directory.FullName, "kernel.db")};Pooling=False;Mode=ReadOnly");
+        await using var connection = new SqliteConnection($"Data Source={Path.Combine(directory.FullName, "engine.db")};Pooling=False;Mode=ReadOnly");
         await connection.OpenAsync(deadline.Token);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE FailedAttempts = 1 AND AvailableAt IS NOT NULL)";

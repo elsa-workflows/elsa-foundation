@@ -64,7 +64,7 @@ public sealed class EfModuleDescriptorTests
         ("Diagnostics.StructuredLogs", typeof(StructuredLogsDbContext), StructuredLogsEfModule.HistoryModuleName),
         ("Studio.Preferences", typeof(StudioPreferencesDbContext), StudioPreferencesEfModule.HistoryModuleName),
         ("Elsa3.Activities.Design.Import", typeof(Elsa3ImportDbContext), Elsa3ImportEfModule.HistoryModuleName),
-        (ActorFoundationEfModule.ModuleName, typeof(ActorFoundationDbContext), ActorFoundationEfModule.HistoryModuleName),
+        (EngineEfModule.ModuleName, typeof(EngineDbContext), EngineEfModule.HistoryModuleName),
         ("Cluster.Membership", typeof(ClusterMembershipDbContext), ClusterMembershipEfModule.HistoryModuleName),
         ("DataProtection.Keys", typeof(DataProtectionKeysDbContext), DataProtectionKeysEfModule.HistoryModuleName)
     ];
@@ -170,7 +170,7 @@ public sealed class EfModuleDescriptorTests
     private static readonly (Assembly Assembly, string ProjectDirectory)[] ModuleProjectDirectories =
     [
         (typeof(ActivitiesDesignDbContext).Assembly, "modules/Activities/src/Design/Persistence/EntityFrameworkCore"),
-        (typeof(ActorFoundationDbContext).Assembly, "engine/src/Persistence/Schema/EntityFrameworkCore"),
+        (typeof(EngineDbContext).Assembly, "engine/src/Persistence/Schema/EntityFrameworkCore"),
         (typeof(WeaverDbContext).Assembly, "modules/Weaver/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "foundation/Cluster/src/EntityFrameworkCore"),
         (typeof(ConnectionsDbContext).Assembly, "modules/Connections/src/Persistence/EntityFrameworkCore"),

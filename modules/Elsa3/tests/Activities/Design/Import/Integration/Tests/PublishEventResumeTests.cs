@@ -22,7 +22,7 @@ public sealed class PublishEventResumeTests
         var publisher = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("publish-event-publisher-payload-v1"), "workflowVersionId"));
 
         var waiting = await host.ExecuteAsync(waiter);
-        var reads = host.Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var reads = host.Shell.ServiceProvider.GetRequiredService<EngineRuns>();
         await host.WaitForActiveNodeAsync(waiting, "wait");
         Assert.False(await reads.ListAsync(starterDefinition).AnyAsync());
 

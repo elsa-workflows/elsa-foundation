@@ -30,13 +30,13 @@ internal static class QualifiedParkedWorkerResultChecks
         try
         {
             var path = directory is null ? null : Path.Combine(directory.FullName, "actor.db");
-            var options = new DbContextOptionsBuilder<KernelDb>();
-            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            var options = new DbContextOptionsBuilder<EngineDb>();
+            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var eventHost = new RootPublicEventHost(Kind);
-            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
+            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {

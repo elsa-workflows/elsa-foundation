@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${KERNEL_PREVIEW_POSTGRES:?Supply a fresh, dedicated PostgreSQL database}"
+: "${ENGINE_PREVIEW_POSTGRES:?Supply a fresh, dedicated PostgreSQL database}"
 cd "$(dirname "$0")"
 fence=${1:-checked}
 [[ "$fence" == checked || "$fence" == in-batch ]] || exit 2

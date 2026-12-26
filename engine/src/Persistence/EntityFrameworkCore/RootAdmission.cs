@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 /// <param name="deduplicationWindow">How long the store recognizes a repeated request.</param>
 /// <param name="wake">Tells the owner of a partition that a message arrived.</param>
-internal sealed partial class RootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null,
+internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null,
     OwnerWake? wake = null)
 {
     private readonly AdmissionStore _store = new(create, wake);
@@ -29,7 +29,7 @@ internal sealed partial class RootAdmission(Func<KernelDb> create, TimeSpan dedu
 
     internal OwnerWake? Wake => wake;
 
-    internal bool UsesDatabaseFactory(Func<KernelDb> factory) => create == factory;
+    internal bool UsesDatabaseFactory(Func<EngineDb> factory) => create == factory;
 
     internal static void RequireActorType(string actorType)
     {

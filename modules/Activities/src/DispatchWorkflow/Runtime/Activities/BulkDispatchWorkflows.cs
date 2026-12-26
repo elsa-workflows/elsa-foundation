@@ -22,7 +22,7 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 /// resume, cancellation, audit and recovery apply unchanged (FR-004).
 /// </para>
 /// <para>
-/// The workflow's incident strategy handles a fault of the Dispatch node or a slot by default. In the kernel, the author
+/// The workflow's incident strategy handles a fault of the Dispatch node or a slot by default. In the engine, the author
 /// can enable <see cref="RetryFailedItems"/> to hold individual faults for operator retry while other passes continue.
 /// </para>
 /// </remarks>

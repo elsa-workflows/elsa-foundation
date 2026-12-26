@@ -17,16 +17,16 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// The .NET activities a host or module installs, run on the kernel: each registered leaf that runs once and finishes, or
+/// The .NET activities a host or module installs, run on the engine: each registered leaf that runs once and finishes, or
 /// waits. A run creates the activity from the scope's services, sets its inputs by their keys, runs it
 /// and answers with its result as JSON. Each input is read, and the result written, with the JSON conversion its own
-/// property or type declares (<see cref="JsonConversionContract"/>), as before the kernel, so that an enum authored by
+/// property or type declares (<see cref="JsonConversionContract"/>), as before the engine, so that an enum authored by
 /// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
 /// installs none.
 /// </summary>
 internal sealed class RegisteredLeafInvocation
 {
-    /// <summary>The most bytes the actor foundation takes in one event. A larger one would fail the turn without a reason the user can read.</summary>
+    /// <summary>The most bytes the workflow engine takes in one event. A larger one would fail the turn without a reason the user can read.</summary>
     private const int MaxEventBytes = 16_621_568;
 
     private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
@@ -64,7 +64,7 @@ internal sealed class RegisteredLeafInvocation
         CancellationToken cancellationToken, bool appliesConnections, string? secretTenant)
     {
         // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
-        // attempt ids are named after it, as before the kernel.
+        // attempt ids are named after it, as before the engine.
         var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
         // Resolved before anything the activity uses, so the scope disposes it last: a service that fails while the scope
         // is disposed fails while the mask still holds what the activity revealed.
@@ -619,7 +619,7 @@ internal sealed class RegisteredLeafInvocation
         return true;
     }
 
-    // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
+    // As the input hydrator before the engine read it: a nullable value type, or a reference type whose setter is not
     // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.
     private static bool AcceptsNullValue(PropertyInfo property) =>
         Nullable.GetUnderlyingType(property.PropertyType) is not null ||

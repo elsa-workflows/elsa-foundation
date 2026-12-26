@@ -20,7 +20,7 @@ internal static class PostgreSqlDatabase
                 feature.RecoveryContinuationSigningKey = EmbeddedShell.PagingKey;
             })
             // Without a connection string of its own the engine shares the one above, so a start commits in one transaction.
-            .WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature => feature.Provider = Provider)
+            .WithFeature<WorkflowsEngineHostingFeature>(feature => feature.Provider = Provider)
             .WithFeature<DatabaseLockingFeature>(feature =>
             {
                 feature.Provider = Provider;

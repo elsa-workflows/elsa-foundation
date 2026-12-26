@@ -53,6 +53,6 @@ public sealed partial class EfStore
         IReadOnlyList<ParkTimerRecipe> Rearms, FoundationFailedParkDelivery? Retried, FoundationFailedParkDelivery? Skipped)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);
     }
 }

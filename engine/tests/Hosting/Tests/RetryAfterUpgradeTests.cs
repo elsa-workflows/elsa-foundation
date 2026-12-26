@@ -111,7 +111,7 @@ public sealed class RetryAfterUpgradeTests
         var workflow = NativeExecutableMapper.Map(
             Executable(Node("items", "Tests.RetryableItems",
                 slots: [Slot("Items", Node("item", "Tests.ImportOrder", [Literal("Number", 42, "Int32")], version: "1.0.0"))])),
-            KernelHostCapabilities.All, null, activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
+            EngineHostCapabilities.All, null, activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
         var fail = true;
         NativeExecutionModel Open() => new(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

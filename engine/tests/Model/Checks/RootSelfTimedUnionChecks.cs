@@ -16,17 +16,17 @@ internal static class RootSelfTimedUnionChecks
         var directory = postgres ? null : Directory.CreateTempSubdirectory("root-self-timed-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use a dedicated PostgreSQL qualification database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "union.db")
                 }.ConnectionString);
-            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, new(Probe.ActorType))
-                : KernelDb.ForRoots(options.Options, publicEventHost: new(Probe.ActorType));
+            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, new(Probe.ActorType))
+                : EngineDb.ForRoots(options.Options, publicEventHost: new(Probe.ActorType));
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             const string tenant = "mixed-sends";
@@ -39,7 +39,7 @@ internal static class RootSelfTimedUnionChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(rootScope), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
 
-            var storeProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+            var storeProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
             var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)storeProxy;
             observed.Store = store;
             var negativeVerified = false;

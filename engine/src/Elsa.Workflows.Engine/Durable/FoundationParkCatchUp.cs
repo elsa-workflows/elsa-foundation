@@ -39,7 +39,7 @@ public sealed partial class InMemoryStore
 
     private static Message CatchUpMessage(string id, string actor, long creation, ParkCatchUpTicket ticket) =>
         new Message(id, new(actor), Kinds.Meet, Sender: actor, TargetCreation: creation, SenderCreation: creation)
-            { ParkCatchUp = ticket }.AsIssued().AsKernelTicket();
+            { ParkCatchUp = ticket }.AsIssued().AsEngineTicket();
 
     private long CatchUpEntitlement(string tenant, long now) =>
         Math.Max(now, checked(_foundationSweepHorizon.GetValueOrDefault(tenant, long.MinValue) + 1));

@@ -1,4 +1,4 @@
-# Decisions in Actor Foundation workflows
+# Decisions in workflows
 
 The `ActorDecisionsWorkflows` shell feature adds Evaluate Decision to the activity catalog. Select a published decision or choose its latest version at workflow publication time. Publishing verifies the author's decision source grant and stores the exact immutable decision material in the workflow executable.
 

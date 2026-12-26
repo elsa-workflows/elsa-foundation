@@ -109,7 +109,7 @@ public sealed class FlowchartStartEntryProviderTests
     [InlineData(TriggerReach.Request, true)]
     [InlineData(TriggerReach.Recurrence, true)]
     [InlineData(TriggerReach.Publish, false)]
-    public void Kernel_loop_analysis_uses_independent_roots_from_the_composed_start_indexes(TriggerReach reach, bool independent)
+    public void Engine_loop_analysis_uses_independent_roots_from_the_composed_start_indexes(TriggerReach reach, bool independent)
     {
         var flowchart = FlowchartExecutableNodes.Create("loop", ["root", "inbound"], [Connection("root", "inbound")]);
         var services = new ServiceCollection();

@@ -180,7 +180,7 @@ internal static partial class NativeHttpEdgeChecks
             await app.StopAsync();
         }
 
-        Worker NewOwner(string node, IKernelStore ownedStore, TimeSpan ownerLease, IReplyTransport replyTransport) =>
+        Worker NewOwner(string node, IWorkerStore ownedStore, TimeSpan ownerLease, IReplyTransport replyTransport) =>
             new(node, 0, ownedStore, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]),
                 (new Requests(node, flaws), node)),
                 new WorkerOptions { Lease = ownerLease, Monotonic = () => Now() - initial, Transport = replyTransport, Flaws = flaws });

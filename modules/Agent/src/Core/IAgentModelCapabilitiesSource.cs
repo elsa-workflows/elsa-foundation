@@ -13,7 +13,7 @@ public interface IAgentModelCapabilitiesSource
 
     /// <summary>
     /// Checks the actual expanded result schema before publication. Existing contributions declaring
-    /// structured support admit the kernel's entire bounded profile; provider-specific subsets must
+    /// structured support admit the engine's entire bounded profile; provider-specific subsets must
     /// override this method and repeat admission when opening their runtime client.
     /// </summary>
     ValueTask<bool> SupportsResultSchemaAsync(AgentModelReference model, JsonElement schema, CancellationToken cancellationToken = default) =>

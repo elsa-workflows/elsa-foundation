@@ -6981,9 +6981,9 @@
     "expected": "sha256:9b83704b5df8ae46d7573e5f28750b81dafdcebf57b822a1f76ea4e3da3e10d2"
   },
   {
-    "name": "kernel-source-stamp/base",
+    "name": "engine-source-stamp/base",
     "assembly": "Elsa.Workflows.Engine.Serving",
-    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
+    "type": "Elsa.Workflows.Engine.Serving.EngineSourceStamp",
     "method": "Digest",
     "arguments": [
       {
@@ -7016,9 +7016,9 @@
     "expected": "21e5a0bc1a5009422de89509dad045ad29bb75f9c1a4f55d756d91bd4619042c"
   },
   {
-    "name": "kernel-source-stamp/tenant",
+    "name": "engine-source-stamp/tenant",
     "assembly": "Elsa.Workflows.Engine.Serving",
-    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
+    "type": "Elsa.Workflows.Engine.Serving.EngineSourceStamp",
     "method": "Digest",
     "arguments": [
       {
@@ -7051,9 +7051,9 @@
     "expected": "6e5e0c8629f59f73a314fdbb35004e71eed08b660b097517929dfd8dd26654bb"
   },
   {
-    "name": "kernel-source-stamp/published",
+    "name": "engine-source-stamp/published",
     "assembly": "Elsa.Workflows.Engine.Serving",
-    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
+    "type": "Elsa.Workflows.Engine.Serving.EngineSourceStamp",
     "method": "Digest",
     "arguments": [
       {
@@ -7086,9 +7086,9 @@
     "expected": "702b124a31588003ec8b0082181558205fbb3e650729643bc7693474a4fd2fe7"
   },
   {
-    "name": "kernel-source-stamp/activation",
+    "name": "engine-source-stamp/activation",
     "assembly": "Elsa.Workflows.Engine.Serving",
-    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
+    "type": "Elsa.Workflows.Engine.Serving.EngineSourceStamp",
     "method": "Digest",
     "arguments": [
       {

@@ -108,10 +108,10 @@ public sealed class ActivityContractSurfaceSnapshotTests
 
     /// <summary>The features that install the shipped activities. Removing one shrinks the surface, which fails the comparison.</summary>
     private static IReadOnlyList<IShellFeature> ShippedModules { get; } =
-        [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature(),
+        [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new ActivitiesSchedulingFeature(),
         new ActivitiesControlFlowFeature(), new ActivitiesSequenceFeature(), new ActivitiesScriptingFeature(),
         new ActivitiesFlowchartFeature(), new GraphActivitiesRuntimeHostingFeature(),
-        new DispatchWorkflowDesignFeature(), new KernelActivitiesHttpFeature(), new ActivitiesBpmnFeature()];
+        new DispatchWorkflowDesignFeature(), new ActivitiesHttpFeature(), new ActivitiesBpmnFeature()];
 
     private static string BaselinePath => Path.Combine(ContractsDirectory, "activity-contract-surface.baseline.json");
 

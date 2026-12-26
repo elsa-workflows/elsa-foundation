@@ -88,13 +88,13 @@ internal static partial class PlaybackChecks
         var actor = new PlaybackObservationProbe();
         var sqlite = postgres ? null : Path.Combine(Path.GetTempPath(), $"playback-parity-{Guid.NewGuid():N}.db");
         var options = postgres
-            ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+            ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
-            : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+            : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
-        KernelDb Open() => postgres
+        EngineDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type)
-            : KernelDb.ForRoots(options);
+            : EngineDb.ForRoots(options);
         try
         {
             SqliteEmbeddedFoundation? sqliteHost = null;
@@ -220,7 +220,7 @@ internal static partial class PlaybackChecks
                 await Task.Delay(25, token);
         }
 
-        async Task<StoredStep[]> StepsAsync(KernelDb db)
+        async Task<StoredStep[]> StepsAsync(EngineDb db)
         {
             var steps = await db.Database.SqlQueryRaw<StoredStep>("""
                 SELECT "Activity", "Ordinal", "Sequence", "CommitOrdinal", "Parent", "Observation" FROM "elsa_engine_playback_activity" ORDER BY "Ordinal"

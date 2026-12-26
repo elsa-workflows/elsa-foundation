@@ -62,13 +62,13 @@ internal static class PostgresRuntimeCluster
                 await using var db = factory();
                 while (await db.Database.SqlQuery<int>($"""
                     SELECT COUNT(*)::int AS "Value" FROM pg_stat_activity
-                    WHERE datname = current_database() AND application_name = 'elsa-kernel-wake-listener'
-                      AND state = 'idle' AND query = 'LISTEN elsa_kernel_wake'
+                    WHERE datname = current_database() AND application_name = 'elsa-engine-wake-listener'
+                      AND state = 'idle' AND query = 'LISTEN elsa_engine_wake'
                     """).SingleAsync(token) != 2)
                     await Task.Delay(50, token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    SELECT pg_notify('elsa_kernel_wake', 'invalid'), pg_notify('elsa_kernel_wake', '-1'),
-                           pg_notify('elsa_kernel_wake', {partitions.ToString(CultureInfo.InvariantCulture)})
+                    SELECT pg_notify('elsa_engine_wake', 'invalid'), pg_notify('elsa_engine_wake', '-1'),
+                           pg_notify('elsa_engine_wake', {partitions.ToString(CultureInfo.InvariantCulture)})
                     """, token);
             }
 
@@ -179,13 +179,13 @@ internal static class PostgresRuntimeCluster
         return 0;
     }
 
-    private static string Connection() => Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
-        throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a dedicated empty database.");
+    private static string Connection() => Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+        throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a dedicated empty database.");
 
-    private static Func<KernelDb> Database()
+    private static Func<EngineDb> Database()
     {
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Connection()).Options;
-        return () => new KernelDb(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Connection()).Options;
+        return () => new EngineDb(options);
     }
 
     private static string NodeName(int pid) => $"cluster-fixture-{pid}";
@@ -199,7 +199,7 @@ internal static class PostgresRuntimeCluster
         internal ConcurrentQueue<(int Scope, int Partition)> Forwarded { get; } = new();
         internal ConcurrentQueue<int[]> Releases { get; } = new();
 
-        internal Member(Func<KernelDb> factory, int partitions, bool wake)
+        internal Member(Func<EngineDb> factory, int partitions, bool wake)
         {
             var store = new EfStore(factory, postgres: true);
             var workflow = Wf.Workflow(Definition, TestWf.Sequence("root", TestWf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),

@@ -8,7 +8,7 @@ public sealed partial class EfStore
     internal sealed record RootTerminalOutputCheckpoint(WorkerRoot Root, long Revision, TerminalOutput Output)
         : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             await using var engine = EngineDialect.For(db).Open(db);
             engine.Add(new TerminalOutputEntity

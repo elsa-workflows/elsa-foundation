@@ -55,7 +55,7 @@ public sealed class SchedulingTriggerIndexTests
         var services = new ServiceCollection();
         services.AddSingleton<IRecurringScheduleCalculator, RecurringScheduleCalculator>();
         services.AddKeyedSingleton<ITriggerIndex, OtherRecurrence>(TriggerReach.Recurrence);
-        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new ActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
 
         var indexes = provider.GetKeyedServices<ITriggerIndex>(TriggerReach.Recurrence).ToArray();
@@ -78,7 +78,7 @@ public sealed class SchedulingTriggerIndexTests
     {
         var services = new ServiceCollection();
         services.AddSingleton<IRecurringScheduleCalculator, RecurringScheduleCalculator>();
-        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new ActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 

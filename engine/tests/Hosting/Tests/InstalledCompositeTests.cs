@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
 /// Spec 1265 (ADR 0101 slice 4, #6396): a composite a module installs on the public contract
-/// (<see cref="Activities.CompositeActivity"/>, registered with <c>AddActivity</c>) maps and runs on the kernel host. The
+/// (<see cref="Activities.CompositeActivity"/>, registered with <c>AddActivity</c>) maps and runs on the engine host. The
 /// engine creates the class for each callback and lets it decide over its children.
 /// </summary>
 public sealed class InstalledCompositeTests
@@ -513,7 +513,7 @@ public sealed class InstalledCompositeTests
     public async Task A_composite_whose_registration_is_gone_faults_with_its_code()
     {
         var (model, workflow, _) = Model(Executable(Composite("runner", InOrder, slots: [Slot("Steps", WriteLine("first", Literal("text", "first")))])),
-            runner: new KernelActivityRegistry([], []));
+            runner: new EngineActivityRegistry([], []));
 
         var turn = await NativeTurn.StartAsync(model, workflow);
 
@@ -644,7 +644,7 @@ public sealed class InstalledCompositeTests
         var workflow = Map(Executable(Composite("leaf", Leaf)));
         Assert.Equal(Leaf, workflow.Root.Hosted!.Activity);
         Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
-        var registry = new KernelActivityRegistry(Registrations(), []);
+        var registry = new EngineActivityRegistry(Registrations(), []);
         Assert.Null(registry.Find(Leaf, "1.0.0")!.Unavailable);
         Assert.Null(registry.Find(InOrder, "1.0.0")!.Unavailable);
     }
@@ -693,12 +693,12 @@ public sealed class InstalledCompositeTests
     }
 
     private static Activities.IActivityRegistry Registry() =>
-        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf], [], InstalledServices());
+        new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, .. Registrations(), InstalledLeaf], [], InstalledServices());
 
     private static readonly Activities.ActivityRegistration InstalledLeaf = RegistrationOf<InstalledActivityTests.GetCustomer>();
 
     private static Native.Workflow Map(WorkflowExecutable executable) =>
-        NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());
+        NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: Registry());
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow, StringWriter Output) Model(WorkflowExecutable executable,
         Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? hosted = null,

@@ -99,25 +99,25 @@ public sealed class JournalEntity
     public string Entries { get; set; } = "";
 }
 
-public class KernelDb : DbContext
+public class EngineDb : DbContext
 {
     // One context type for two stores. The store a host opens holds tenants' runs. The plain store holds actors without tenants; the
-    // contract checks and simulations use it, on four engines. EF keys its model cache by which one it is (KernelModelCacheKeyFactory).
-    public KernelDb(DbContextOptions<KernelDb> options) : this(options, holdsRoots: false, publicEventHost: null) { }
+    // contract checks and simulations use it, on four engines. EF keys its model cache by which one it is (EngineModelCacheKeyFactory).
+    public EngineDb(DbContextOptions<EngineDb> options) : this(options, holdsRoots: false, publicEventHost: null) { }
 
-    private KernelDb(DbContextOptions<KernelDb> options, bool holdsRoots, RootPublicEventHost? publicEventHost) : base(options)
+    private EngineDb(DbContextOptions<EngineDb> options, bool holdsRoots, RootPublicEventHost? publicEventHost) : base(options)
     {
         HostOptions = options;
         HoldsRoots = holdsRoots;
         PublicEventHost = publicEventHost;
     }
 
-    /// <summary>Opens the store that the EF migrations of the Actor Foundation create.</summary>
-    internal static KernelDb ForRoots(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
+    /// <summary>Opens the store that the EF migrations of the workflow engine create.</summary>
+    internal static EngineDb ForRoots(DbContextOptions<EngineDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, holdsRoots: true, publicEventHost);
 
     /// <summary>The options that the host made. EF gives every context a copy of its own.</summary>
-    internal DbContextOptions<KernelDb> HostOptions { get; }
+    internal DbContextOptions<EngineDb> HostOptions { get; }
 
     /// <summary>Whether this is the store of a host, which the EF migrations create, and not the plain store.</summary>
     internal bool HoldsRoots { get; }
@@ -149,7 +149,7 @@ public class KernelDb : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder.ReplaceService<IComparer<IReadOnlyModificationCommand>, SendOrderComparer>();
-        optionsBuilder.ReplaceService<IModelCacheKeyFactory, KernelModelCacheKeyFactory>();
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, EngineModelCacheKeyFactory>();
         // SQL Server's and MySQL's providers put at most 42 statements in one command unless told,
         // so a flush of 100 instances was several round trips. The store tells them 1,000, as the cost runs do; a context
         // that sets its own MaxBatchSize keeps it.
@@ -274,7 +274,7 @@ public class KernelDb : DbContext
 /// clock instead of the database's. <paramref name="fenceInBatch"/> chooses; null takes the engine's default
 /// (<see cref="FenceInBatch"/>).
 /// </summary>
-public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? fenceInBatch = null) : IKernelStore, IDueBacklogStore, IOwnerPollLookups
+public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? fenceInBatch = null) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => null;
 
@@ -357,7 +357,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     // The membership reads: the nodes heard within the window, and the free partitions. Under the node lease a partition
     // is free when it has no owner, or its owner's node record is missing or expired.
-    private async Task<ClusterView> MembershipAsync(KernelDb db, long now, TimeSpan window, CancellationToken cancellationToken)
+    private async Task<ClusterView> MembershipAsync(EngineDb db, long now, TimeSpan window, CancellationToken cancellationToken)
     {
         var nodes = await db.Nodes.CountAsync(n => n.SeenAt >= now - (long)window.TotalMilliseconds, cancellationToken);
         var free = await db.Partitions.Where(p => p.Owner == null || !db.Nodes.Any(n => n.Id == p.Owner && n.LeaseUntil >= now)).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync(cancellationToken);
@@ -682,7 +682,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     private sealed class RootMarkPreparationFailure(Exception cause) : Exception(cause.Message, cause);
 
-    private async ValueTask CheckRootBeforeWriteAsync(QualifiedRootCheckpoint root, KernelDb db, CancellationToken cancellationToken)
+    private async ValueTask CheckRootBeforeWriteAsync(QualifiedRootCheckpoint root, EngineDb db, CancellationToken cancellationToken)
     {
         try { await root.CheckBeforeWriteAsync(db, cancellationToken); }
         catch (Exception error) when (error is not OperationCanceledException &&
@@ -693,7 +693,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         }
     }
 
-    private async Task LockFormatForCommitAsync(KernelDb db, CancellationToken cancellationToken, bool sharedInline = false)
+    private async Task LockFormatForCommitAsync(EngineDb db, CancellationToken cancellationToken, bool sharedInline = false)
     {
         try
         {
@@ -738,7 +738,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return await InsertUnlessPresentAsync(db, ToEntity(message, 0, 0), cancellationToken);
     }
 
-    private async ValueTask<bool> InsertUnlessPresentAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
+    private async ValueTask<bool> InsertUnlessPresentAsync(EngineDb db, MessageEntity m, CancellationToken cancellationToken)
     {
         if (Engine is not null) return await Engine.AddAsync(db, m, cancellationToken);
         var seq = postgres ? ("", "") : (""", "Seq" """, """, (SELECT COALESCE(MAX("Seq"), 0) + 1 FROM "elsa_engine_message")""");
@@ -773,9 +773,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// The plain store takes no workflow starts, so it has no such rule.
     /// The SQL Server and MySQL definitions have no tenant column yet.
     /// </summary>
-    internal static bool KeepsTenantRuns(KernelDb db) => db.HoldsRoots;
+    internal static bool KeepsTenantRuns(EngineDb db) => db.HoldsRoots;
 
-    private static void RequireOrdinaryJournals(KernelDb db, CommitBatch batch, QualifiedRootCheckpoint? root)
+    private static void RequireOrdinaryJournals(EngineDb db, CommitBatch batch, QualifiedRootCheckpoint? root)
     {
         if (root is null && KeepsTenantRuns(db) && batch.Turns.Any(turn => turn is { Journal: not null, Row: null, Delete: false }))
             throw new StoreException(Failure.Definite, "A journal entry requires the checkpoint write at its revision.");

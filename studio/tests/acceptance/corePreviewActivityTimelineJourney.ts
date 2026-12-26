@@ -90,7 +90,7 @@ export async function corePreviewActivityTimelineJourney(page: Page, info: TestI
   const history = page.getByRole("region", { name: "Run timeline", exact: true });
   await history.getByRole("button", { name: "All", exact: true }).click();
   const first = await (await initialHistory).json() as RuntimeHistoryPage;
-  expect(first.coverage.policyId).toBe("kernel-activity-journal-v1");
+  expect(first.coverage.policyId).toBe("engine-activity-journal-v1");
   const waitingEvent = first.items.find(item => item.executableNodeId === "wait" && item.name === "ActivityStarted");
   expect(waitingEvent).toMatchObject({ workflowExecutionId: runId });
   expect(waitingEvent?.activityExecutionId).toBeTruthy();

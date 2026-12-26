@@ -24,7 +24,7 @@ public sealed class OrdinalCollationMigrationTests
     private static readonly string[] CollatingModules =
     [
         "ExternalAuthentication",
-        "ActivitiesDesign", "ActorFoundation", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
+        "ActivitiesDesign", "Engine", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
         "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
     ];
 

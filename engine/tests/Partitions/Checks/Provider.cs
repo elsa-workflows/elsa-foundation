@@ -20,14 +20,14 @@ public interface IRuntimeProvider
     /// </summary>
     bool OneWorkerPerNode => false;
 
-    /// <summary>Who decides which node holds which scope: the kernel's balancer, or the runtime's own placement (a runtime that places scopes itself).</summary>
+    /// <summary>Who decides which node holds which scope: the engine's balancer, or the runtime's own placement (a runtime that places scopes itself).</summary>
     Placement Placement => Placement.Runtime;
 }
 
 /// <summary>Who places scopes on nodes. A case that tests one of them runs only under it.</summary>
 public enum Placement
 {
-    /// <summary>The kernel's balancer (<c>Balancer.Plan</c>): a join or a leave moves the fewest partitions.</summary>
+    /// <summary>The engine's balancer (<c>Balancer.Plan</c>): a join or a leave moves the fewest partitions.</summary>
     Balancer,
 
     /// <summary>The runtime's own placement. Its nodes can be asked to move a scope (<see cref="IRuntimeNode.MoveAsync"/>).</summary>
@@ -74,7 +74,7 @@ public interface IRuntimeNode
     /// Under <see cref="Placement.Runtime"/>: hand one scope this node holds over to <paramref name="to"/>, as the runtime's
     /// own placement would. It returns once the move is asked for; the scope is given up here, then activated there.
     /// </summary>
-    Task MoveAsync(int scope, IRuntimeNode to) => throw new NotSupportedException("this runtime places scopes with the kernel's balancer");
+    Task MoveAsync(int scope, IRuntimeNode to) => throw new NotSupportedException("this runtime places scopes with the engine's balancer");
 
     /// <summary>Heartbeats sent and renewed. Zero when the node has no node-lease loop.</summary>
     (long Sent, long Renewed) Heartbeats => (0, 0);

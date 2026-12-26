@@ -26,7 +26,7 @@ public sealed class RecurringStartConformanceTests
     private static async Task Check<T>(Action<T> bind, string member, string expected) where T : class, Contract.IActivity
     {
         var services = new ServiceCollection();
-        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new ActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(),

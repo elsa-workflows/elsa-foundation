@@ -22,12 +22,12 @@ internal sealed class AliasUpdateGuard:DbCommandInterceptor
     }
     private static void Apply(DbCommand command,CommandEventData data)
     {
-        if(data.CommandSource!=CommandSource.SaveChanges || data.Context is not KernelDb {AliasGuards.Count:>0} db)return;
+        if(data.CommandSource!=CommandSource.SaveChanges || data.Context is not EngineDb {AliasGuards.Count:>0} db)return;
         command.CommandText=Update.Replace(command.CommandText,match=>
         {
             var parameter=command.Parameters.Cast<DbParameter>().SingleOrDefault(p=>p.ParameterName==match.Groups["parameter"].Value);
             if(parameter?.Value is not string row || !db.AliasGuards.TryGetValue(row,out var actor))return match.Value;
-            var guard=command.CreateParameter();guard.ParameterName="@kernel_actor_"+command.Parameters.Count;guard.Value=actor;
+            var guard=command.CreateParameter();guard.ParameterName="@engine_actor_"+command.Parameters.Count;guard.Value=actor;
             command.Parameters.Add(guard);db.GuardedAliases.Add(row);
             return match.Value+" AND "+match.Groups["id"].Value+" = "+guard.ParameterName;
         });
@@ -42,10 +42,10 @@ internal sealed class AliasUpdateGuard:DbCommandInterceptor
                 var items=values.Groups[1].Value.Split(',');if(items.Length!=columns.Length)throw new StoreException(Failure.Definite,"Unsupported aliased INSERT shape.");
                 var key=items[idColumn].Trim();var p=command.Parameters.Cast<DbParameter>().SingleOrDefault(p=>p.ParameterName==key);
                 if(p?.Value is not string row || !db.InsertAliasGuards.Contains(row))continue;
-                var guard=command.CreateParameter();guard.ParameterName="@kernel_actor_"+command.Parameters.Count;guard.Value=db.AliasGuards[row];command.Parameters.Add(guard);
-                if(sqlServer)tail.Append($"\nIF NOT EXISTS(SELECT 1 FROM [elsa_engine_actor] WHERE [Id]={key} AND [Id]={guard.ParameterName}) THROW 51029, 'kernel actor alias mismatch', 1;\n");
+                var guard=command.CreateParameter();guard.ParameterName="@engine_actor_"+command.Parameters.Count;guard.Value=db.AliasGuards[row];command.Parameters.Add(guard);
+                if(sqlServer)tail.Append($"\nIF NOT EXISTS(SELECT 1 FROM [elsa_engine_actor] WHERE [Id]={key} AND [Id]={guard.ParameterName}) THROW 51029, 'engine actor alias mismatch', 1;\n");
                 // Cardinality failure is independent of strict mode and affected-row conventions.
-                else tail.Append($"\nDO IF(EXISTS(SELECT 1 FROM `elsa_engine_actor` WHERE `Id`={key} AND `Id`={guard.ParameterName}),0,(SELECT n FROM (SELECT 0 AS n UNION ALL SELECT 0) kernel_alias_refusal));\n");
+                else tail.Append($"\nDO IF(EXISTS(SELECT 1 FROM `elsa_engine_actor` WHERE `Id`={key} AND `Id`={guard.ParameterName}),0,(SELECT n FROM (SELECT 0 AS n UNION ALL SELECT 0) engine_alias_refusal));\n");
                 db.GuardedAliases.Add(row);
             }
             return match.Value+tail;
@@ -58,9 +58,9 @@ internal sealed class AliasUpdateGuard:DbCommandInterceptor
     private sealed class AliasRefusal(Exception inner):Exception("Actor alias insert guard refused.",inner);
     private static void Failed(DbCommand command,CommandErrorEventData data)
     {
-        if(data.CommandSource!=CommandSource.SaveChanges || data.Context is not KernelDb {InsertAliasGuards.Count:>0})return;
-        if(data.Exception is Microsoft.Data.SqlClient.SqlException {Number:51029} sql && sql.Message.Contains("kernel actor alias mismatch",StringComparison.Ordinal) && command.CommandText.Contains("THROW 51029",StringComparison.Ordinal) ||
-           data.Exception is MySql.Data.MySqlClient.MySqlException {Number:1242} && command.CommandText.Contains("kernel_alias_refusal",StringComparison.Ordinal))throw new AliasRefusal(data.Exception);
+        if(data.CommandSource!=CommandSource.SaveChanges || data.Context is not EngineDb {InsertAliasGuards.Count:>0})return;
+        if(data.Exception is Microsoft.Data.SqlClient.SqlException {Number:51029} sql && sql.Message.Contains("engine actor alias mismatch",StringComparison.Ordinal) && command.CommandText.Contains("THROW 51029",StringComparison.Ordinal) ||
+           data.Exception is MySql.Data.MySqlClient.MySqlException {Number:1242} && command.CommandText.Contains("engine_alias_refusal",StringComparison.Ordinal))throw new AliasRefusal(data.Exception);
     }
     public override void CommandFailed(DbCommand command,CommandErrorEventData data)=>Failed(command,data);
     public override Task CommandFailedAsync(DbCommand command,CommandErrorEventData data,CancellationToken ct=default){Failed(command,data);return Task.CompletedTask;}

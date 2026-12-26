@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// <summary>
 /// The stress test's outside world and its end state, apart from whatever drives the workers: an outside producer that
 /// retries its adds until they answer, and the check of the end state, reading only through
-/// <see cref="IKernelStore"/>. The store suite's <see cref="Stress"/> drives the workers by hand; the runtime suite
+/// <see cref="IWorkerStore"/>. The store suite's <see cref="Stress"/> drives the workers by hand; the runtime suite
 /// drives them through a runtime.
 /// </summary>
 public sealed class Workload(int partitions, int messages, int seconds)
@@ -28,14 +28,14 @@ public sealed class Workload(int partitions, int messages, int seconds)
     /// The outside world: commands with start specs, retried until the insert answers; the id makes that safe. Adds
     /// come from two clients in turn, as from two nodes.
     /// </summary>
-    public async Task ProduceAsync(IKernelStore outside, IKernelStore other)
+    public async Task ProduceAsync(IWorkerStore outside, IWorkerStore other)
     {
         var keep = (await outside.PollAsync(0, 0, TimeSpan.Zero, 1)).Now + 3_600_000;
         var (sent, parents, waiters, sequences) = (_sent, _parents, _waiters, _sequences);
         var (lifecycles, deleted, onEvents) = (_lifecycles, _deleted, _onEvents);
         var random = new Random(11);
         var clients = new[] { outside, other };
-        async Task Retry(Func<IKernelStore, ValueTask> call, int n)
+        async Task Retry(Func<IWorkerStore, ValueTask> call, int n)
         {
             for (var attempt = 0; ; attempt++)
                 try
@@ -107,7 +107,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
     }
 
     /// <summary>Wait until no message and no waiter's subscription is left, or the deadline passes.</summary>
-    public async Task SettleAsync(IKernelStore outside, TimeSpan settle)
+    public async Task SettleAsync(IWorkerStore outside, TimeSpan settle)
     {
         var deadline = DateTime.UtcNow + settle;
         var keys = Keys;
@@ -126,7 +126,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
     /// commits' violations of invariant 1) leads the list; <paramref name="afterJournal"/> (what the store itself saw
     /// go wrong) follows the journal's.
     /// </summary>
-    public async Task<Checked> CheckAsync(IKernelStore outside, TimeSpan lease, IReadOnlyList<string> first, IEnumerable<string> afterJournal, TextWriter output)
+    public async Task<Checked> CheckAsync(IWorkerStore outside, TimeSpan lease, IReadOnlyList<string> first, IEnumerable<string> afterJournal, TextWriter output)
     {
         var (sent, parents, waiters, sequences) = (_sent, _parents, _waiters, _sequences);
         var (lifecycles, deleted, onEvents) = (_lifecycles, _deleted, _onEvents);
@@ -225,7 +225,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
             else if (Json.Read<OnEventState>(row.State).Got.Count != 1) yield return $"I13 {id} was started with {Json.Read<OnEventState>(row.State).Got.Count} events";
     }
 
-    private static async Task<int> Left(IKernelStore store, int partitions, IReadOnlyList<string> keys)
+    private static async Task<int> Left(IWorkerStore store, int partitions, IReadOnlyList<string> keys)
     {
         var left = 0;
         for (var p = 0; p < partitions; p++) left += (await store.PollAsync(p, long.MaxValue, TimeSpan.FromDays(3650), 100_000)).Messages.Count;

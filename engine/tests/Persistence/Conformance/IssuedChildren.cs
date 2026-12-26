@@ -8,7 +8,7 @@ internal static class IssuedChildren
     {
         var parent = new InstanceRef("0/parent");
         var model = new WorkflowInstance([new Parent(), new Child()]);
-        Worker MakeOwner(int partition, string name, IKernelStore store) =>
+        Worker MakeOwner(int partition, string name, IWorkerStore store) =>
             new(name, partition, store, model, new WorkerOptions { Partitions = 2 });
         var old = MakeOwner(0, "old", c.S);
         await new DurableHost([old]).ActivateAsync(0);

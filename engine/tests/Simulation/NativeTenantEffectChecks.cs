@@ -128,7 +128,7 @@ internal static class NativeTenantEffectChecks
             (await reads.TailAsync(scope, actor)).Items.SequenceEqual(prefix.Items.Concat(suffix.Items)) &&
             await EmptyTail(scope, actor, suffix.Next);
 
-        async ValueTask<IScopeActivation> Own(string node, IKernelStore wire)
+        async ValueTask<IScopeActivation> Own(string node, IWorkerStore wire)
         {
             var model = new PrototypeEffectModel(new NativeExecutionModel(workflow, new NativeOptions()), effect => receiver.Receive(node, effect));
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model])),

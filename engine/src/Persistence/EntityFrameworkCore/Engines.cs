@@ -21,7 +21,7 @@ public abstract class Engine
     /// <summary>The poll, with {0} partition, {1} epoch, {2} horizon in milliseconds and {3} limit.</summary>
     public abstract string Poll { get; }
 
-    /// <summary>The isolation level of the kernel's transactions; null is the server's default.</summary>
+    /// <summary>The isolation level of the engine's transactions; null is the server's default.</summary>
     public System.Data.IsolationLevel? Isolation { get; init; }
 
     /// <summary>
@@ -31,7 +31,7 @@ public abstract class Engine
     public virtual bool FenceInBatchByDefault(bool ownedCommit) => true;
 
     /// <summary>Begins the commit's transaction.</summary>
-    public virtual Task<IDbContextTransaction> BeginAsync(KernelDb db, CancellationToken cancellationToken)
+    public virtual Task<IDbContextTransaction> BeginAsync(EngineDb db, CancellationToken cancellationToken)
     {
         // Entity Framework would set a savepoint before every SaveChanges and release it after: two extra round trips per
         // commit, for nothing, because a commit that fails is rolled back whole.
@@ -40,24 +40,24 @@ public abstract class Engine
     }
 
     /// <summary>Runs once, after the tables are created: database settings the engine needs.</summary>
-    public virtual Task CreatedAsync(KernelDb db, CancellationToken cancellationToken) => Task.CompletedTask;
+    public virtual Task CreatedAsync(EngineDb db, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
     /// Statement 1 of the commit. Database time when it changed exactly one row, null when it matched nothing.
     /// An unchanged update still locks and counts the row.
     /// </summary>
-    public abstract ValueTask<long?> FenceAsync(KernelDb db, CommitBatch batch, bool unfenced, CancellationToken cancellationToken);
+    public abstract ValueTask<long?> FenceAsync(EngineDb db, CommitBatch batch, bool unfenced, CancellationToken cancellationToken);
 
     /// <summary>False when the id exists already.</summary>
-    public abstract ValueTask<bool> AddAsync(KernelDb db, MessageEntity message, CancellationToken cancellationToken);
+    public abstract ValueTask<bool> AddAsync(EngineDb db, MessageEntity message, CancellationToken cancellationToken);
 
-    public abstract ValueTask PublishAsync(KernelDb db, EventRow @event, CancellationToken cancellationToken);
+    public abstract ValueTask PublishAsync(EngineDb db, EventRow @event, CancellationToken cancellationToken);
 
     /// <summary>
     /// Insert or refresh the node's row with database time; returns that time. With <paramref name="lease"/> (the node
     /// lease) it also sets <c>LeaseUntil</c> to that time plus the lease, in milliseconds.
     /// </summary>
-    public abstract ValueTask<long> HeartbeatAsync(KernelDb db, string node, CancellationToken cancellationToken, long? lease = null);
+    public abstract ValueTask<long> HeartbeatAsync(EngineDb db, string node, CancellationToken cancellationToken, long? lease = null);
 
     /// <summary>
     /// Inside a commit, the careful path: insert a wait unless it is there ({0} key, {1} instance, {2} wait,
@@ -66,7 +66,7 @@ public abstract class Engine
     public virtual string SubscribeIfAbsent => Sql("""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT {0}, {1}, {2}, {3} WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Key" = {0} AND "Actor" = {1} AND "Wait" = {2})""");
 
     /// <summary>Insert a subscription of kind start; one that exists already is left as it is.</summary>
-    public abstract ValueTask SubscribeAsync(KernelDb db, SubscriptionRow subscription, CancellationToken cancellationToken);
+    public abstract ValueTask SubscribeAsync(EngineDb db, SubscriptionRow subscription, CancellationToken cancellationToken);
 
     /// <summary>What one of this engine's own exceptions means; null when the exception is not this engine's.</summary>
     public abstract Failure? Classify(Exception exception);
@@ -122,7 +122,7 @@ public sealed class SqlServerEngine : Engine
     /// </summary>
     public bool ReadCommittedSnapshot { get; init; } = true;
 
-    public override async Task CreatedAsync(KernelDb db, CancellationToken cancellationToken)
+    public override async Task CreatedAsync(EngineDb db, CancellationToken cancellationToken)
     {
         await db.Database.ExecuteSqlRawAsync($"ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT {(ReadCommittedSnapshot ? "ON" : "OFF")} WITH ROLLBACK IMMEDIATE", cancellationToken);
         SqlConnection.ClearAllPools();
@@ -138,7 +138,7 @@ public sealed class SqlServerEngine : Engine
          ORDER BY m."Seq"
          """;
 
-    public override async ValueTask<long?> FenceAsync(KernelDb db, CommitBatch batch, bool unfenced, CancellationToken cancellationToken)
+    public override async ValueTask<long?> FenceAsync(EngineDb db, CommitBatch batch, bool unfenced, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQueryRaw<long>(
             $"""
@@ -149,7 +149,7 @@ public sealed class SqlServerEngine : Engine
         return rows.Count == 1 ? rows[0] : null;
     }
 
-    public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
+    public override async ValueTask<bool> AddAsync(EngineDb db, MessageEntity m, CancellationToken cancellationToken)
     {
         // There is no ON CONFLICT DO NOTHING. The check keeps an ordinary duplicate from being logged as a failed command.
         // Two inserts at one moment can both pass it. The key violation then also means "it exists already": outside a
@@ -172,7 +172,7 @@ public sealed class SqlServerEngine : Engine
         catch (SqlException e) when (e.Number is 2627 or 2601) { return false; }
     }
 
-    public override async ValueTask PublishAsync(KernelDb db, EventRow e, CancellationToken cancellationToken)
+    public override async ValueTask PublishAsync(EngineDb db, EventRow e, CancellationToken cancellationToken)
     {
         try
         {
@@ -183,7 +183,7 @@ public sealed class SqlServerEngine : Engine
         catch (SqlException x) when (x.Number is 2627 or 2601) { }
     }
 
-    public override async ValueTask<long> HeartbeatAsync(KernelDb db, string node, CancellationToken cancellationToken, long? lease = null)
+    public override async ValueTask<long> HeartbeatAsync(EngineDb db, string node, CancellationToken cancellationToken, long? lease = null)
     {
         // No ON CONFLICT: a MERGE, serialised on the key so that a node's first two beats cannot both insert.
         var rows = await db.Database.SqlQueryRaw<long>(lease is null
@@ -202,7 +202,7 @@ public sealed class SqlServerEngine : Engine
         return rows[0];
     }
 
-    public override async ValueTask SubscribeAsync(KernelDb db, SubscriptionRow s, CancellationToken cancellationToken)
+    public override async ValueTask SubscribeAsync(EngineDb db, SubscriptionRow s, CancellationToken cancellationToken)
     {
         try
         {
@@ -246,7 +246,7 @@ public sealed class MySqlEngine : Engine
         e.HasAlternateKey(m => m.Seq);
     });
 
-    public override async ValueTask<long?> FenceAsync(KernelDb db, CommitBatch batch, bool unfenced, CancellationToken cancellationToken)
+    public override async ValueTask<long?> FenceAsync(EngineDb db, CommitBatch batch, bool unfenced, CancellationToken cancellationToken)
     {
         // One command, two statements: the fence, then how many rows it matched and the time. The connection must
         // count matched rows, not changed ones (UseAffectedRows=false, Connector/NET's default).
@@ -258,7 +258,7 @@ public sealed class MySqlEngine : Engine
         return rows.Count == 1 && rows[0].Matched == 1 ? rows[0].Now : null;
     }
 
-    public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
+    public override async ValueTask<bool> AddAsync(EngineDb db, MessageEntity m, CancellationToken cancellationToken)
     {
         // INSERT IGNORE: a duplicate key is not an error and changes no row. It would also cut an ID that is too long, and
         // another message would get that key.
@@ -275,11 +275,11 @@ public sealed class MySqlEngine : Engine
             ], cancellationToken) == 1;
     }
 
-    public override async ValueTask PublishAsync(KernelDb db, EventRow e, CancellationToken cancellationToken) =>
+    public override async ValueTask PublishAsync(EngineDb db, EventRow e, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "Events" ("Key", "Id", "Payload", "KeepUntil") VALUES (@key, @id, @payload, @keep)"""),
             [new MySqlParameter("@key", e.Key), new MySqlParameter("@id", e.Id), new MySqlParameter("@payload", Value(e.Payload)), new MySqlParameter("@keep", e.KeepUntil)], cancellationToken);
 
-    public override async ValueTask<long> HeartbeatAsync(KernelDb db, string node, CancellationToken cancellationToken, long? lease = null)
+    public override async ValueTask<long> HeartbeatAsync(EngineDb db, string node, CancellationToken cancellationToken, long? lease = null)
     {
         // No RETURNING: the upsert and the read of what it wrote, one command of two statements.
         var rows = await db.Database.SqlQueryRaw<long>(Sql(lease is null
@@ -297,7 +297,7 @@ public sealed class MySqlEngine : Engine
     // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it, where it must stay a definite error.
     public override string SubscribeIfAbsent => Sql("""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ({0}, {1}, {2}, {3}) ON DUPLICATE KEY UPDATE "Key" = "Key" """);
 
-    public override async ValueTask SubscribeAsync(KernelDb db, SubscriptionRow s, CancellationToken cancellationToken) =>
+    public override async ValueTask SubscribeAsync(EngineDb db, SubscriptionRow s, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Start") VALUES (@key, @instance, @wait, 0, @start)"""),
             [new MySqlParameter("@key", s.Key), new MySqlParameter("@instance", s.Instance), new MySqlParameter("@wait", s.Wait), new MySqlParameter("@start", Value(Json.Write(s.Start)))], cancellationToken);
 

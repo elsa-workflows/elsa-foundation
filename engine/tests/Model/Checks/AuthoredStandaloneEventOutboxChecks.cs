@@ -30,12 +30,12 @@ internal static class AuthoredStandaloneEventOutboxChecks
         var publisher = relayEnabled ? Scope : null;
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
-            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb OpenFor(Contract.BoundScope? scope) =>
+            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+            EngineDb OpenFor(Contract.BoundScope? scope) =>
                 PostgresPreviewHosting.CreateShippedContext(options, actor.Type, scope);
-            KernelDb Open() => OpenFor(publisher);
+            EngineDb Open() => OpenFor(publisher);
             Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
@@ -72,8 +72,8 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindAuthoredStandaloneEvents, token, relayEnabled);
-                var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={path};Pooling=False").Options;
-                await using var db = new KernelDb(options);
+                var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite($"Data Source={path};Pooling=False").Options;
+                await using var db = new EngineDb(options);
                 await CheckOptionalAuthorityAsync(db, publisher, scope => OpenFor("cold-reader", scope).InstallAsync(token),
                     foundation.BindAuthoredStandaloneEvents, token);
             }
@@ -177,7 +177,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
         }
     }
 
-    private static async Task CheckOptionalAuthorityAsync(KernelDb db, Contract.BoundScope? publisher,
+    private static async Task CheckOptionalAuthorityAsync(EngineDb db, Contract.BoundScope? publisher,
         Func<Contract.BoundScope?, Task> install, Func<Contract.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token)
     {
         await install(publisher);

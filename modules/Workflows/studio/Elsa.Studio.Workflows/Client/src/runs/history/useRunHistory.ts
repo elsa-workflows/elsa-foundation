@@ -131,14 +131,14 @@ export function useRunHistory(context: StudioEndpointContext, workflowExecutionI
             liveNext: page.nextContinuationToken ?? null, catchUp: page.catchUpToken ?? previous.catchUp };
         }
         publish({ key, value, loading: false, status: "ready", error: "" });
-        if ((kind === "poll" || kind === "refresh") && previous && page.coverage.policyId === "kernel-activity-journal-v1"
+        if ((kind === "poll" || kind === "refresh") && previous && page.coverage.policyId === "engine-activity-journal-v1"
           && page.upperSequence > previous.page.upperSequence) onCommittedAdvance?.();
         return value;
       };
       try {
         if (!previous && !await supportsWorkflowHistory(context)) throw new ApiCapabilityUnavailableError("elsa.api.runtime", "workflow-history-page");
         const query = { ...requestRef.current, limit: requestRef.current.limit ?? 100, continuationToken: cursor };
-        let useStream = kind === "poll" && previous?.page.coverage.policyId === "kernel-activity-journal-v1"
+        let useStream = kind === "poll" && previous?.page.coverage.policyId === "engine-activity-journal-v1"
           && unavailableStream.current !== key && !!context.http?.requestResponse;
         if (useStream && previous) {
           let window = previous;

@@ -20,10 +20,10 @@ This table includes terms from the November candidate design alongside the curre
 | Term | Meaning on this page |
 |---|---|
 | Job | Work that runs outside an actor's turn and whose result comes back as a message. It may execute more than once; its result changes state once. |
-| Ticket | The kernel's record of a job in flight: a message of kind `kernel.job` to the instance, written in the commit of the turn that started it. Built. |
+| Ticket | The engine's record of a job in flight: a message of kind `engine.job` to the instance, written in the commit of the turn that started it. Built. |
 | Invocation | One accepted job request: its immutable input, policy and result route. |
 | Attempt | One grant of an invocation to one worker. A retry or an expired lease starts a new attempt of the same invocation. |
-| Job actor | Proposed layer 3 actor type, one per invocation that remote workers may run. It holds the invocation, its attempts and its result. A standalone job (Elsa.Jobs rebuilt on the kernel) is one. |
+| Job actor | Proposed layer 3 actor type, one per invocation that remote workers may run. It holds the invocation, its attempts and its result. A standalone job (Elsa.Jobs rebuilt on the engine) is one. |
 | Queue actor | Proposed layer 3 actor type that matches waiting workers with ready jobs and counts capacity permits. |
 | Worker gateway | Proposed edge adapter that serves the HTTP and gRPC protocol and turns each request into a message. |
 | Attempt lease | How long an attempt stays its worker's without a heartbeat. The node lease of [ownership and fencing](ownership-and-fencing.md), which covers a process's partitions, is a different lease. |
@@ -151,7 +151,7 @@ Cancelling the workflow also cancels a job that waits for its next attempt. When
 activity, the job is not stopped: its attempts go on, and the result is dropped.
 
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
-([KernelJobs.cs](../../engine/src/Hosting/KernelJobs.cs)).
+([EngineJobs.cs](../../engine/src/Hosting/EngineJobs.cs)).
 
 ### Worker pools
 
@@ -254,7 +254,7 @@ The November design used Elsa.Jobs at `a786c52f` as a reference
 attempt states). Its own store measured, on PostgreSQL 17, separate operations of 11 (admission), 14 (claim), 13
 (renewal), 8 (physical start) and 14 (completion) wire round trips
 ([#4229 comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6867483419)). They count
-that store's own operations and serve as a comparison point only; they set no kernel budget.
+that store's own operations and serve as a comparison point only; they set no engine budget.
 
 ## Cooperative cancellation of recovered attempts
 
@@ -303,7 +303,7 @@ The record that answers a resent request is the job actor's attempt list, so it 
 Every commit rewrites an actor's whole row, so the queue shard is only cheap if its row stays small. In the candidate as
 written it does not, and this page claims no bound for it:
 
-1. **Children on the queue row.** A job actor started with `Start` is a kernel child: its id lands in the queue's
+1. **Children on the queue row.** A job actor started with `Start` is an engine child: its id lands in the queue's
    `InstanceRow.Children` ([Store.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs),
    `ChildRegistry` in [WorkflowInstance.cs](../../engine/tests/SampleActors/WorkflowInstance.cs)),
    which the queue rewrites at every commit. Job actors need a start that places them in the queue's partition
@@ -322,7 +322,7 @@ written it does not, and this page claims no bound for it:
 | Aspect | Today (in process, built) | Proposed (in process and remote) |
 |---|---|---|
 | Who owns an attempt | The partition owner, under its node lease (19 November; formerly the partition lease) | In process: unchanged. Remote: the job actor grants an attempt with its own lease and a grant token. |
-| Timeouts | None in the kernel; the model decides | An attempt deadline (hard), an attempt lease (renewed by heartbeat) and an optional invocation deadline. Each is a timer message in the job actor's commit, recalled when the attempt ends. In process, the deadline cancels the job's token. |
+| Timeouts | None in the engine; the model decides | An attempt deadline (hard), an attempt lease (renewed by heartbeat) and an optional invocation deadline. Each is a timer message in the job actor's commit, recalled when the attempt ends. In process, the deadline cancels the job's token. |
 | Retries | [A job that fails](#a-job-that-fails): the module declares what is safe to retry, the host sets limits, and the job's row keeps the count and the time of the next attempt | The worker classifies a failure: retryable with an optional backoff, or terminal (Zeebe's fail-job command). The job actor keeps the count, enforces the attempt limit and applies the backoff as a due time. An expired lease or a passed deadline is a failed attempt that the job actor records itself. |
 | What the code receives | Key, arguments, creation (`JobContext`) | Also the effect key, the attempt number, the attempt id, the deadline and a cancellation signal. |
 | Completion | Published in memory, applied in the owner's next commit | In process: unchanged. Remote: a message from the gateway; the job actor's turn validates it and sends the result in its commit. |
@@ -339,7 +339,7 @@ the timer and its work would run again. The rule:
 
 - **Turn order decides.** Whichever of the completion's turn and the expiry timer's turn runs first wins. No timestamp
   from the worker or the gateway is trusted. When both are in the same turn's inbox (the same poll, or a poll and a
-  timer handed over together), the job actor handles the completion first, as the kernel already handles a result
+  timer handed over together), the job actor handles the completion first, as the engine already handles a result
   ahead of other messages.
 - **The expiry timer is due a grace after `LeaseUntil`, and the deadline timer a grace after `Deadline`.** The grace
   covers the gateway's insert-to-turn delay: the poll interval plus one mark-before-run commit (proposed default: twice
@@ -463,7 +463,7 @@ this contract:
   the request digest and answers duplicate or conflict.
 - A local `IJobHandler` takes grants in the job actor's own turn as a background job, with no gateway and no row per
   request. A remote worker takes them through the gateway. Both see the same attempt, effect key and result rules.
-- A workflow's awaited job stays the kernel's background job in the instance's partition. A workflow job meant for
+- A workflow's awaited job stays the engine's background job in the instance's partition. A workflow job meant for
   remote workers is a submission to a queue, sent in the instance's commit, with the instance as its continuation.
 
 ### A job actor's lifecycle
@@ -503,7 +503,7 @@ The November release scope covered local workflow jobs. The following records th
   never reads the old ticket, which a page may have cleared to a payload-free marker or the sweep removed. A kept
   ticket of an obsolete generation is cleared and never restored, since physical entry checks no generation
   ([observability](observability.md#recover)).
-- `StartJob` accepts an optional timeout. The kernel writes a timer message to the instance in the same commit and
+- `StartJob` accepts an optional timeout. The engine writes a timer message to the instance in the same commit and
   recalls it when the result arrives; on expiry it cancels the job and gives the model a timeout result. That costs one
   timer row per job that asks for a timeout.
 
@@ -515,7 +515,7 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
 - **Bounded overlap by default.** Independent activities that are already eligible for background placement can run
   concurrently. Placement and dependency rules still apply. Sequence stays ordered and workflow state changes are
   serialized through the owner.
-- **Several jobs on one workflow root.** Extend the existing kernel job protocol with provider-neutral behavior.
+- **Several jobs on one workflow root.** Extend the existing engine job protocol with provider-neutral behavior.
   Track job identity, deadlines, cancellation, recovery and the accepted result independently for every job. A
   newer job settling first leaves older jobs recoverable with their original identity and deadline.
 - **Host-controlled execution limit.** The host sets the limit per originating workflow instance without a second

@@ -18,7 +18,7 @@ internal static class JobTrialClearChecks
     {
         var target = InstanceRef.In(partition, "worker");
         var ticket = InboxKey.Ticket(target.Id, key);
-        return new Message(ticket.Id, target, Kinds.Job, KeepUntil: long.MaxValue).WithInboxScope(ticket.Scope).AsKernelTicket();
+        return new Message(ticket.Id, target, Kinds.Job, KeepUntil: long.MaxValue).WithInboxScope(ticket.Scope).AsEngineTicket();
     }
 
     private static CommitBatch Request(Lease lease, params InboxKey[] keys) =>
@@ -40,7 +40,7 @@ internal static class JobTrialClearChecks
         var old = Job("old");
         var foreign = Job("foreign", 1);
         var ordinary = Make.M(first.Id, 0);
-        var nonjob = Job("nonjob") with { Kind = "Kernel.Job" }; // Similar spelling still belongs to a different handler.
+        var nonjob = Job("nonjob") with { Kind = "Engine.Job" }; // Similar spelling still belongs to a different handler.
         var differentCase = Job("FIRST");
         var second = await c.Take(1);
         await c.Lands(() => Send(c, lease, first, other, settled, old, foreign, ordinary, nonjob, differentCase));

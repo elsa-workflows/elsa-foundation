@@ -7,7 +7,7 @@ if (args is ["--park-operator-demo"]) return await ParkOperatorDemo.RunAsync();
 // Usage:
 //   dotnet run -c Release --project engine/tests/Simulation -- --seeds 10000 [--from 1] [--actions 300] [--flaw Name[,Name]] [--count 1024|4096] [--digests file]
 //   dotnet run -c Release --project engine/tests/Simulation -- --seed 42 [--actions 300] [--flaw Name] [--trace file]      replay one seed; prints a shrunk trace if it fails
-//   dotnet run -c Release --project engine/tests/Simulation -- --mutations [--seeds 2000]                   break the kernel on purpose and see who notices
+//   dotnet run -c Release --project engine/tests/Simulation -- --mutations [--seeds 2000]                   break the engine on purpose and see who notices
 //   dotnet run -c Release --project engine/tests/Simulation -- --node-lease-mutations                       the node lease's mutations, each against its witnesses
 
 // A named mutation must select exactly its own bit. Aliases make unrelated controls run together.
@@ -22,7 +22,7 @@ var aliases = namedFlaws.GroupBy(name => Enum.Parse<Flaw>(name)).FirstOrDefault(
 if (aliases is not null) throw new InvalidOperationException($"Mutations share a bit: {string.Join(", ", aliases)}");
 if (args.Contains("--check-flaws"))
 {
-    Console.WriteLine($"{namedFlaws.Length} named kernel mutations have distinct individual bits");
+    Console.WriteLine($"{namedFlaws.Length} named engine mutations have distinct individual bits");
     return 0;
 }
 

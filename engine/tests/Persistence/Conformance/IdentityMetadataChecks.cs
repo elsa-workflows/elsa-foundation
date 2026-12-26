@@ -61,7 +61,7 @@ internal static class IdentityMetadataChecks
         // Unkeyed inline completion keeps its existing zero-store rule, including metadata models.
         foreach(IExecutionModel model in new IExecutionModel[]{new ValueProbe(),new StatefulValueProbe(),new StateFreeValueProbe(),new NullCheckpointProbe()})
         {
-            var store=System.Reflection.DispatchProxy.Create<IKernelStore,CountCalls>();var calls=(CountCalls)(object)store;calls.Inner=c.S;
+            var store=System.Reflection.DispatchProxy.Create<IWorkerStore,CountCalls>();var calls=(CountCalls)(object)store;calls.Inner=c.S;
             await using var owner=new Worker(Guid.NewGuid().ToString("N"),0,store,new WorkflowInstance([model]),new WorkerOptions{Monotonic=()=>0});
             await new DurableHost([owner]).ActivateAsync(0);await owner.PollAsync();calls.Calls=0;
             var id="0/inline-"+model.Key;
@@ -78,7 +78,7 @@ internal static class IdentityMetadataChecks
     }
     public class CountCalls:System.Reflection.DispatchProxy
     {
-        public IKernelStore Inner=null!;public int Calls;
+        public IWorkerStore Inner=null!;public int Calls;
         protected override object? Invoke(System.Reflection.MethodInfo? method,object?[]? args)
         {
             if(!method!.Name.StartsWith("get_",StringComparison.Ordinal))Calls++;

@@ -15,12 +15,12 @@ public static class WatchdogChecks
     // inner store's (the 5a wrapper bug); the owner-path table below holds the watched ones to the watchdog.
     private static (bool, string) Contract()
     {
-        var missing = typeof(WatchedStore).GetInterfaceMap(typeof(IKernelStore)).TargetMethods.Concat(typeof(WatchedStore).GetInterfaceMap(typeof(IMembership)).TargetMethods)
+        var missing = typeof(WatchedStore).GetInterfaceMap(typeof(IWorkerStore)).TargetMethods.Concat(typeof(WatchedStore).GetInterfaceMap(typeof(IMembership)).TargetMethods)
             .Where(m => m.DeclaringType != typeof(WatchedStore)).Select(m => m.Name).ToList();
         return (missing.Count == 0, $"the watched store implements the whole store contract itself: missing [{string.Join(", ", missing)}]");
     }
     // L1: each owner-path member, stuck in the store, is closed at twice the lease, and the call ends on it.
-    private static readonly (string What, Func<IKernelStore, Task> Call)[] OwnerPath =
+    private static readonly (string What, Func<IWorkerStore, Task> Call)[] OwnerPath =
     [
         ("commit", s => s.CommitAsync(null!).AsTask()), ("take", s => s.TakeAsync(0, "n", Lease).AsTask()),
         ("set take", s => s.TakeAsync([0], "n", Lease).AsTask()), ("retake", s => s.RetakeAsync(0, "n", 1, Lease).AsTask()),
@@ -37,7 +37,7 @@ public static class WatchdogChecks
         {
             long now = 0;
             var watchdog = new Watchdog(Lease, _ => { }, () => now);
-            var running = call(watchdog.Watch(DispatchProxy.Create<IKernelStore, HangingStore>()));
+            var running = call(watchdog.Watch(DispatchProxy.Create<IWorkerStore, HangingStore>()));
             now = (long)Lease.TotalMilliseconds * 2;
             var closed = watchdog.Check();
             if (closed != 1 || await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(2))) != running) unwatched.Add(what);
@@ -53,12 +53,12 @@ public static class WatchdogChecks
         var watchdog = new Watchdog(Lease, _ => throw failure);
         using var end = new CancellationTokenSource();
         var loop = watchdog.RunAsync(error => reported.TrySetResult(error), end.Token);
-        var store = DispatchProxy.Create<IKernelStore, HangingStore>();
+        var store = DispatchProxy.Create<IWorkerStore, HangingStore>();
         ((HangingStore)(object)store).BlocksCaller = true;
         new Thread(() => _ = watchdog.Watch(store).LoadAsync([])) { IsBackground = true }.Start();
         await Until(() => reported.Task.IsCompleted);
         var atOnce = reported.Task.IsCompletedSuccessfully && reported.Task.Result == failure && !loop.IsCompleted;
-        var later = watchdog.Watch(DispatchProxy.Create<IKernelStore, HangingStore>()).LoadAsync([]).AsTask();
+        var later = watchdog.Watch(DispatchProxy.Create<IWorkerStore, HangingStore>()).LoadAsync([]).AsTask();
         var closed = await Task.WhenAny(later, Task.Delay(TimeSpan.FromSeconds(5))) == later;
         await end.CancelAsync();
         await loop;
@@ -71,7 +71,7 @@ public static class WatchdogChecks
     {
         var ended = new List<string>();
         var watchdog = new Watchdog(Lease, ended.Add);
-        var host = new StuckHost(watchdog.Watch(DispatchProxy.Create<IKernelStore, HangingStore>()));
+        var host = new StuckHost(watchdog.Watch(DispatchProxy.Create<IWorkerStore, HangingStore>()));
         bool offNode = false, besideEnded = false, killEnded = false;
         var node = Node(host, async t => { offNode = TaskScheduler.Current == TaskScheduler.Default; await watchdog.RunAsync(_ => { }, t); besideEnded = true; });
         await node.StartAsync(host);
@@ -110,7 +110,7 @@ public static class WatchdogChecks
     }
     private sealed class All : IMembership { public ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken ct = default) => new(new ClusterView(1, [0], 0)); }
     /// <summary>One scope, whose first pass commits through the store; with no store, its passes do nothing.</summary>
-    private sealed class StuckHost(IKernelStore? store) : IScopeHost, IScopeActivation
+    private sealed class StuckHost(IWorkerStore? store) : IScopeHost, IScopeActivation
     {
         public volatile bool Stuck;
         public int Scope => 0; public bool Active => true;

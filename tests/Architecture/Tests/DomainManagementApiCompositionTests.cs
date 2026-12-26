@@ -484,9 +484,9 @@ public sealed class DomainManagementApiCompositionTests
             new ActivitiesDesignApiFeature().ConfigureServices(builder.Services);
             new WorkflowsDesignApiFeature().ConfigureServices(builder.Services);
             new WorkflowsPublishingApiFeature().ConfigureServices(builder.Services);
-            var runtimeApi = new WorkflowsRuntimeKernelRetainedApiFeature();
+            var runtimeApi = new WorkflowsRuntimeApiFeature();
             runtimeApi.ConfigureServices(builder.Services);
-            builder.Services.AddSingleton(new KernelRuns(EmbeddedTenant.Bind("default"),
+            builder.Services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind("default"),
                 _ => ValueTask.FromResult<IActorReads>(new EmptyActorReads())));
             runtimeApi.PostConfigureServices(builder.Services);
             new StructuredLogsFeature().ConfigureServices(builder.Services);

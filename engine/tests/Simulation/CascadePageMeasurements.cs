@@ -13,8 +13,8 @@ internal sealed class CascadePageMeasurements : IDisposable
     {
         _listener.InstrumentPublished = (instrument, sink) =>
         {
-            if (instrument is Counter<long> && instrument.Meter.Name == "Elsa.Kernel.Durable" &&
-                instrument.Name == "elsa.kernel.cascade.pages") sink.EnableMeasurementEvents(instrument);
+            if (instrument is Counter<long> && instrument.Meter.Name == "Elsa.Workflows.Engine" &&
+                instrument.Name == "elsa.engine.cascade.pages") sink.EnableMeasurementEvents(instrument);
         };
         _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
         {
@@ -29,23 +29,23 @@ internal sealed class CascadePageMeasurements : IDisposable
     internal static void CheckFirstUse(Action<bool, string> check)
     {
         // A fresh instrument also exercises first use when a wider suite already enabled the cascade counter.
-        const string name = "elsa.kernel.sim.cascade.publication";
-        var firstUse = KernelMetrics.CreateCounter(name, "{page}", "Test publication.");
+        const string name = "elsa.engine.sim.cascade.publication";
+        var firstUse = EngineMetrics.CreateCounter(name, "{page}", "Test publication.");
         var observed = false;
         using (var failing = new MeterListener())
         {
             failing.InstrumentPublished = (instrument, _) =>
             {
-                if (instrument.Meter == KernelMetrics.Meter && instrument.Name == name)
+                if (instrument.Meter == EngineMetrics.Meter && instrument.Name == name)
                 {
                     observed = true;
                     throw new InvalidOperationException("Test publication listener failed.");
                 }
             };
             failing.Start();
-            KernelMetrics.Add(firstUse, 1, new("where", "instance"));
+            EngineMetrics.Add(firstUse, 1, new("where", "instance"));
         }
-        KernelMetrics.Add(firstUse, 1, new("where", "instance"));
+        EngineMetrics.Add(firstUse, 1, new("where", "instance"));
         check(observed && firstUse.IsValueCreated,
             "PC-1 a failing first publication returns normally and the counter can be initialized after the listener leaves");
     }

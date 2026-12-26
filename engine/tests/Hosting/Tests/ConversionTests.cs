@@ -17,7 +17,7 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// #6694: a kernel host applies the conversion plans publication pins (spec 1228), where an input is read and where a
+/// #6694: an engine host applies the conversion plans publication pins (spec 1228), where an input is read and where a
 /// capture is written. The value cases are those of the designer's <c>ValueConversionPlanTests</c>, which ran on the
 /// removed execution core (#6801): the same values in, the same JSON text out.
 /// </summary>

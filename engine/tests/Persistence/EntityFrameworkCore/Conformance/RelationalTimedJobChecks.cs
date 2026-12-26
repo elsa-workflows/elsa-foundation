@@ -19,7 +19,7 @@ internal static class RelationalTimedJobChecks
     private const string Unwinding = "unwinding";
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
 
-    internal static async Task<int> RunAsync(EfStore store, Func<KernelDb> open, string provider, bool trialWithdrawal = true)
+    internal static async Task<int> RunAsync(EfStore store, Func<EngineDb> open, string provider, bool trialWithdrawal = true)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;

@@ -36,7 +36,7 @@ internal sealed class HttpWorkflowEndpointsCapabilitySource(
                 CapabilityId,
                 1,
                 links,
-                KernelActivitiesHttpFeature.FeatureName)];
+                ActivitiesHttpFeature.FeatureName)];
 
         return ValueTask.FromResult(declarations);
     }

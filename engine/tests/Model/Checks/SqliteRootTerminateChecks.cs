@@ -140,7 +140,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { folder.Delete(recursive: true); }
     }
 
-    private static async Task<string> InsertLaterOperatorAsync(KernelDb db, string reference, string actor, CancellationToken token,
+    private static async Task<string> InsertLaterOperatorAsync(EngineDb db, string reference, string actor, CancellationToken token,
         string? replyTo = null)
     {
         var deadline = HostClock.Now + 60_000;

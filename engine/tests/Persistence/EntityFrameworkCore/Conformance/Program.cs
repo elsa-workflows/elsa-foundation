@@ -11,9 +11,9 @@ using Npgsql;
 
 // The store conformance suite against the Entity Framework store. EfStore.cs and Engines.cs are used as they are.
 //   dotnet ../../engine/tests/Persistence/EntityFrameworkCore/Conformance/bin/Release/net10.0/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll sqlite semantic
-//   dotnet ... postgres "Host=localhost;Port=<port>;Username=postgres;Password=kernel" [--fence-in-batch|--checked-fence] [--m5] semantic|stress|cost ...
+//   dotnet ... postgres "Host=localhost;Port=<port>;Username=postgres;Password=engine" [--fence-in-batch|--checked-fence] [--m5] semantic|stress|cost ...
 //   dotnet ... sqlserver "Server=localhost,<port>;User Id=sa;Password=...;TrustServerCertificate=True" [--fence-in-batch|--checked-fence] [--rcsi-off] semantic ...
-//   dotnet ... mysql "server=localhost;port=<port>;uid=root;pwd=kernel" [--fence-in-batch|--checked-fence] [--rc] semantic ...
+//   dotnet ... mysql "server=localhost;port=<port>;uid=root;pwd=engine" [--fence-in-batch|--checked-fence] [--rc] semantic ...
 // Without a fence flag the engine's default: the fence in the batch on every engine (with --ef-commit SQL Server keeps the checked fence).
 // --ef-commit | --owned-commit: who writes the commit, EF's SaveChanges or the store's own SQL; no flag: the engine's default.
 // --m5: the mutation that lets a definite error beat a fence that did not match.
@@ -24,8 +24,8 @@ switch (args)
 {
     case [var engine and ("sqlserver" or "mysql"), "provider-baseline", .. var options]:
     {
-        var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
-            ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
+        var connection = Environment.GetEnvironmentVariable("ELSA_ENGINE_BASELINE_CONNECTION")
+            ?? throw new ArgumentException("Supply the local disposable server through ELSA_ENGINE_BASELINE_CONNECTION.");
         await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, options.Length == 0 ? ["--owned-commit"] : options));
         return 0;
     }
@@ -180,9 +180,9 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         await CheckpointByteChecks.Run(engine, fixture.CreateContext, fixture.Store, fixture.NewClient());
     }
 
-    public Func<KernelDb> Factory(string connection, params IInterceptor[] interceptors)
+    public Func<EngineDb> Factory(string connection, params IInterceptor[] interceptors)
     {
-        var builder = new DbContextOptionsBuilder<KernelDb>();
+        var builder = new DbContextOptionsBuilder<EngineDb>();
         _ = engine switch
         {
             "postgres" => builder.UseNpgsql(connection),
@@ -191,16 +191,16 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             _ => builder.UseSqlite(connection),
         };
         var options = builder.AddInterceptors(interceptors).Options;
-        return () => new KernelDb(options);
+        return () => new EngineDb(options);
     }
 
-    private EfStore Store(Func<KernelDb> create, bool fenceInBatch, bool unfenced = false) => new(create, engine != "sqlite", fenceInBatch)
+    private EfStore Store(Func<EngineDb> create, bool fenceInBatch, bool unfenced = false) => new(create, engine != "sqlite", fenceInBatch)
     {
         Unfenced = unfenced,
         DefiniteBeatsFence = flags.Contains("--m5"),
         FenceIgnoresCount = flags.Contains("--fence-ignores-count"),
-        // KERNEL_VALUES_ROWS: row sets up to this many rows as VALUES lists (commit-bench measures the engine's default).
-        ValuesRows = Environment.GetEnvironmentVariable("KERNEL_VALUES_ROWS") is { Length: > 0 } valuesRows ? int.Parse(valuesRows, System.Globalization.CultureInfo.InvariantCulture) : null,
+        // ENGINE_VALUES_ROWS: row sets up to this many rows as VALUES lists (commit-bench measures the engine's default).
+        ValuesRows = Environment.GetEnvironmentVariable("ENGINE_VALUES_ROWS") is { Length: > 0 } valuesRows ? int.Parse(valuesRows, System.Globalization.CultureInfo.InvariantCulture) : null,
         CommitSql = Commit,
         Engine = Dialect(),
     };
@@ -252,8 +252,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             await using var fixture = (Provided)await CreateAsync(1, new StoreSetup());
             failures += await PooledSessionChecks.RunSupplied(fixture.Admin, kind, reset, pooling, (supplied, seen) =>
             {
-                var options = new DbContextOptionsBuilder<KernelDb>().UseMySQL(supplied, o => o.MaxBatchSize(1000)).AddInterceptors(seen).Options;
-                return Store(() => new KernelDb(options), FenceInBatch);
+                var options = new DbContextOptionsBuilder<EngineDb>().UseMySQL(supplied, o => o.MaxBatchSize(1000)).AddInterceptors(seen).Options;
+                return Store(() => new EngineDb(options), FenceInBatch);
             });
         }
         await using var busy = (Provided)await CreateAsync(2, new StoreSetup());
@@ -296,14 +296,14 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         switch (engine)
         {
             case "postgres":
-                worker = $"{server};Database={database};Application Name=kernel-worker;Maximum Pool Size=40";
-                outside = $"{server};Database={database};Application Name=kernel-outside";
-                admin = $"{server};Database={database};Application Name=kernel-admin";
+                worker = $"{server};Database={database};Application Name=engine-worker;Maximum Pool Size=40";
+                outside = $"{server};Database={database};Application Name=engine-outside";
+                admin = $"{server};Database={database};Application Name=engine-admin";
                 break;
             case "sqlserver":
-                worker = $"{server};Database={database};Application Name=kernel-worker;Max Pool Size=40";
-                outside = $"{server};Database={database};Application Name=kernel-outside";
-                admin = $"{server};Database={database};Application Name=kernel-admin";
+                worker = $"{server};Database={database};Application Name=engine-worker;Max Pool Size=40";
+                outside = $"{server};Database={database};Application Name=engine-outside";
+                admin = $"{server};Database={database};Application Name=engine-admin";
                 break;
             case "mysql":
                 worker = $"{server};database={database};maximumpoolsize=40";
@@ -311,7 +311,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
                 admin = $"{server};database={database};pooling=false";
                 break;
             default:
-                file = Path.Combine(Path.GetTempPath(), $"kernel-conformance-{Guid.NewGuid():N}.db");
+                file = Path.Combine(Path.GetTempPath(), $"engine-conformance-{Guid.NewGuid():N}.db");
                 worker = outside = admin = $"Data Source={file};Pooling=False";
                 break;
         }
@@ -322,9 +322,9 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
 
     internal sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
     {
-        internal KernelDb CreateContext() => provider.Factory(admin)();
+        internal EngineDb CreateContext() => provider.Factory(admin)();
         internal string Admin => admin;
-        public override IKernelStore Store => store;
+        public override IWorkerStore Store => store;
         public override bool ProbeUnpairedTopicUnits => provider.Engine == "sqlserver";
         public override bool CaseEquivalentTopic => provider.CaseEquivalentTopic;
         public override bool LargeEventKey => provider.Pg;
@@ -335,10 +335,10 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             _ => null
         };
         public override string MissingConsumeOutcome => "not landed";
-        public override IKernelStore NewClient() => outside;
+        public override IWorkerStore NewClient() => outside;
         public override ICostCounter? Counter => counter;
         public override Func<int, Task>? Reopen => partitions => outside.CreateAsync(partitions);
-        internal Func<KernelDb> CreateAdmin(params IInterceptor[] interceptors) => provider.Factory(admin, interceptors);
+        internal Func<EngineDb> CreateAdmin(params IInterceptor[] interceptors) => provider.Factory(admin, interceptors);
 
         // PostgreSQL refuses a NUL in text (22021), every time. SQLite, SQL Server and MySQL store any string the
         // instance row can hold: no refused row (the case is skipped).
@@ -432,7 +432,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             if (provider.Engine != "postgres") return 0;      // the semantic cases do not kill; the engines' stress is EngineRun.cs
             await using var connection = new NpgsqlConnection(admin);
             await connection.OpenAsync();
-            await using var command = new NpgsqlCommand("""SELECT pg_terminate_backend(pid) FROM (SELECT pid FROM pg_stat_activity WHERE application_name = 'kernel-worker' AND datname = current_database() AND state <> 'idle' ORDER BY random() LIMIT 1) busy""", connection);
+            await using var command = new NpgsqlCommand("""SELECT pg_terminate_backend(pid) FROM (SELECT pid FROM pg_stat_activity WHERE application_name = 'engine-worker' AND datname = current_database() AND state <> 'idle' ORDER BY random() LIMIT 1) busy""", connection);
             var killed = 0;
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync()) killed++;

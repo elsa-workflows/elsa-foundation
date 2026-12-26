@@ -272,7 +272,7 @@ internal static class CascadePageChecks
             await worker.LoadAsync();
             await worker.FlushAsync();
             var late = store.Messages[present];
-            late.Message = (late.Message with { Due = null }).AsKernelTicket();
+            late.Message = (late.Message with { Due = null }).AsEngineTicket();
             await worker.PollAsync();
             worker.RunTurn(address);
             await worker.FlushAsync();
@@ -305,7 +305,7 @@ internal static class CascadePageChecks
             await Step(worker, address);
             var outstanding = store.Instances[address].Cascade!;
             var control = store.Messages[outstanding.Control];
-            var stale = (control.Message with { Id = control.Message.Id + ":wrong-key" }).AsKernelTicket();
+            var stale = (control.Message with { Id = control.Message.Id + ":wrong-key" }).AsEngineTicket();
             store.Messages.Add(stale.InboxKey, new(stale, control.Seq - 1, 0));
             await Step(worker, address);
             check(!store.Messages.ContainsKey(stale.InboxKey) && store.Instances[address].Cascade == outstanding,
@@ -406,7 +406,7 @@ internal static class CascadePageChecks
             var message = new Message(ticket.Id, new(address), Kinds.Job, Json.Write(new JobTicket(probe.Type, name, null)),
                 address, Due: now + 100_000, TargetCreation: row.Creation, SenderCreation: row.Creation)
                 { JobGeneration = generation };
-            store.Messages.Add(ticket, new(message.WithInboxScope(ticket.Scope).AsKernelTicket(), generation, 0));
+            store.Messages.Add(ticket, new(message.WithInboxScope(ticket.Scope).AsEngineTicket(), generation, 0));
         }
     }
 

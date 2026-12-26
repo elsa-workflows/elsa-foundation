@@ -36,7 +36,7 @@ public sealed record EngineStoreHost(string Node, string ActorType, string Sched
 /// </summary>
 /// <remarks>
 /// Experimental in Elsa 4.0: it may change in a minor release, together with the storage contract behind it
-/// (<see cref="Elsa.Workflows.Engine.Durable.IKernelStore"/>).
+/// (<see cref="Elsa.Workflows.Engine.Durable.IWorkerStore"/>).
 /// </remarks>
 [Experimental("ELSAEXP001")]
 public interface IEngineStore

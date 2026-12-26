@@ -468,7 +468,7 @@ internal sealed partial class ActorAdapter
                     return "RootDispatchUnavailable";
             }
             else if (message.InboxScope != Elsa.Workflows.Engine.Durable.InboxKey.FoundationOccurrenceScope || message.StorageId is null ||
-                message.Kind.StartsWith("kernel.", StringComparison.Ordinal))
+                message.Kind.StartsWith("engine.", StringComparison.Ordinal))
                 return "RootDispatchUnavailable";
         }
         return null;
@@ -603,7 +603,7 @@ internal sealed partial class ActorAdapter
         {
             Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Elsa.Workflows.Engine.Durable.InboxKey.Issued(ticket.Timer!)],
             FoundationParkedJob = new(row.Revision,
-                new((original with { }).AsKernelTicket(), (delivery.Message with { }).AsKernelTicket(), delivery.CompletedAt))
+                new((original with { }).AsEngineTicket(), (delivery.Message with { }).AsEngineTicket(), delivery.CompletedAt))
         };
     }
 

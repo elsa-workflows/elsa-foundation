@@ -189,7 +189,7 @@ static class NodeLeaseRun
         return new Hold(db, transaction);
     }
 
-    private sealed class Hold(KernelDb db, IDbContextTransaction transaction) : IAsyncDisposable
+    private sealed class Hold(EngineDb db, IDbContextTransaction transaction) : IAsyncDisposable
     {
         private bool _done;
         public async ValueTask DisposeAsync()

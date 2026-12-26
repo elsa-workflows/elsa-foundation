@@ -140,7 +140,7 @@ public sealed class RegisteredParallelForEachTests
         {
             _runLeaf = runLeaf;
             var registry = _services.GetRequiredService<Activities.IActivityRegistry>();
-            Workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root), strategy ?? IncidentStrategyBuiltIns.FaultReference), KernelHostCapabilities.All, null, activityRegistry: registry);
+            Workflow = NativeExecutableMapper.Map(WithIncidentStrategy(Executable(root), strategy ?? IncidentStrategyBuiltIns.FaultReference), EngineHostCapabilities.All, null, activityRegistry: registry);
         }
 
         public Native.Workflow Workflow { get; }

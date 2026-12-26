@@ -11,7 +11,7 @@ internal static partial class RootEventAdmission
     internal sealed class HeldPublicEventExpired : Exception;
 
     /// <summary>Accepts an event. The owner of its partition delivers it afterwards, in pages.</summary>
-    internal static async Task<Contract.Admission> PublishOutsideAsync(KernelDb db, string tenant, string key, string id,
+    internal static async Task<Contract.Admission> PublishOutsideAsync(EngineDb db, string tenant, string key, string id,
         string? payload, long now, TimeSpan retention, TimeSpan receiptWindow, RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
@@ -39,7 +39,7 @@ internal static partial class RootEventAdmission
     }
 
     /// <summary>Delivers an event at once to the workflows that wait for it, for a caller who waits for their answers. It is not kept.</summary>
-    internal static async Task<HeldRootAdmission> PublishHeldPublicAsync(KernelDb db, HeldRootRequest request, string key,
+    internal static async Task<HeldRootAdmission> PublishHeldPublicAsync(EngineDb db, HeldRootRequest request, string key,
         string? payload, long now, TimeSpan receiptWindow, RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         if (!request.IsOpen) return HeldRootAdmission.Refused;

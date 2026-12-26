@@ -8,7 +8,7 @@ public sealed partial class EfStore
 {
     internal RootAdmissionPressure? AdmissionPressure { get; init; }
 
-    internal static async Task<RootAdmissionPressure> OpenStandalonePostgresPressureAsync(Func<KernelDb> create, CancellationToken token)
+    internal static async Task<RootAdmissionPressure> OpenStandalonePostgresPressureAsync(Func<EngineDb> create, CancellationToken token)
     {
         var pressure = RootAdmissionPressure.CreateDefault();
         var store = new EfStore(create, postgres: true) { AdmissionPressure = pressure };
@@ -24,7 +24,7 @@ public sealed partial class EfStore
         await RefreshAdmissionPressureAsync(db, cancellationToken);
     }
 
-    private async Task RefreshAdmissionPressureAsync(KernelDb db, CancellationToken cancellationToken)
+    private async Task RefreshAdmissionPressureAsync(EngineDb db, CancellationToken cancellationToken)
     {
         if (AdmissionPressure is not { } pressure) return;
         var depths = await db.Partitions.Where(partition => partition.Backlog >= pressure.Backlog.LowWater)

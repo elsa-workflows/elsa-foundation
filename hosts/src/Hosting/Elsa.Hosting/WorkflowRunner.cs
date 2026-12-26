@@ -36,7 +36,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
 
         var (runId, started) = await StartAsync(services, workflow, WorkflowRequestInputs.Read(request), correlationId, cancellationToken);
         return started
-            ? await WaitAsync<TResult>(services.GetRequiredService<KernelRuns>(), new ActorRef(runId), cancellationToken)
+            ? await WaitAsync<TResult>(services.GetRequiredService<EngineRuns>(), new ActorRef(runId), cancellationToken)
             : new() { RunId = runId, Status = WorkflowRunStatus.AlreadyRunning };
     }
 
@@ -99,7 +99,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
             throw new InvalidOperationException($"This instance cannot run the published version of workflow '{workflow}': {loaded.Diagnostic}");
     }
 
-    private static async Task<WorkflowRunResult<TResult>> WaitAsync<TResult>(KernelRuns runs, ActorRef run, CancellationToken cancellationToken)
+    private static async Task<WorkflowRunResult<TResult>> WaitAsync<TResult>(EngineRuns runs, ActorRef run, CancellationToken cancellationToken)
     {
         for (var pause = FirstCheck; ; pause = pause * 2 < LongestPause ? pause * 2 : LongestPause)
         {
@@ -116,7 +116,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
         }
     }
 
-    private static async Task<TResult?> ReadResultAsync<TResult>(KernelRuns runs, ActorRef run, long endedAt, CancellationToken cancellationToken)
+    private static async Task<TResult?> ReadResultAsync<TResult>(EngineRuns runs, ActorRef run, long endedAt, CancellationToken cancellationToken)
     {
         if ((await runs.ReadTerminalOutputAsync(run, endedAt, includeValues: true, cancellationToken))?.Values is not { } values)
             return default;

@@ -34,7 +34,7 @@ public static partial class Compiled
 
     private sealed class ContainerRegistry : Activities.IActivityRegistry
     {
-        private readonly Activities.IActivityRegistry _installed = FixtureActivityRegistry(KernelHostCapabilities.All);
+        private readonly Activities.IActivityRegistry _installed = FixtureActivityRegistry(EngineHostCapabilities.All);
 
         public IReadOnlyList<Activities.ActivityRegistration> All => [.. _installed.All, .. TestContainers.Values];
 

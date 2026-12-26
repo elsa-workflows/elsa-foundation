@@ -692,7 +692,7 @@ internal static partial class ParkHandoffCreditChecks
             var listener = new MeterListener();
             listener.InstrumentPublished = (instrument, sink) =>
             {
-                if (instrument.Meter.Name == "Elsa.Kernel.Durable" && instrument.Name.StartsWith("elsa.kernel.drain.", StringComparison.Ordinal))
+                if (instrument.Meter.Name == "Elsa.Workflows.Engine" && instrument.Name.StartsWith("elsa.engine.drain.", StringComparison.Ordinal))
                     sink.EnableMeasurementEvents(instrument);
             };
             listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
@@ -711,7 +711,7 @@ internal static partial class ParkHandoffCreditChecks
             Is("pending.bytes", "sum", bytes) && Is("pending.bytes", "max", bytes) && Is("held", "", held);
 
         private bool Is(string name, string aggregate, long expected) =>
-            values.TryGetValue(($"elsa.kernel.drain.{name}", aggregate), out var measured) && measured == expected;
+            values.TryGetValue(($"elsa.engine.drain.{name}", aggregate), out var measured) && measured == expected;
     }
 
     private sealed class Probe : Contract.IActorType

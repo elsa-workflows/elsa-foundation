@@ -16,8 +16,8 @@ public sealed partial class ActivityDraftTestRunServiceTests
     [InlineData(true, true)]
     public async Task Activity_run_reconciles_committed_result_and_distinguishes_retirement(bool draft, bool loseAcknowledgement)
     {
-        var kernel = new PublishedTestRuntime(loseAcknowledgement ? new IOException("Synthetic lost acknowledgement.") : null);
-        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel);
+        var engine = new PublishedTestRuntime(loseAcknowledgement ? new IOException("Synthetic lost acknowledgement.") : null);
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: engine);
         var version = fixture.PublishedVersion!.DefinitionVersionId;
         const string key = "activity-committed";
         Task<ActivityDraftTestRunView> StartAsync() => draft
@@ -30,10 +30,10 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Null(pending.WorkflowExecutionId);
         Assert.Null(pending.Outputs);
         Assert.Null(pending.Outcome);
-        Assert.Null(kernel.LastRequest!.WorkflowExecutionId);
-        Assert.Null(kernel.LastRequest.IdempotencyKey);
-        Assert.Equal(pending.TestRunId, kernel.LastRequest.TestScope!.ScopeId);
-        Assert.Equal(pending.TestRunId, kernel.LastRequest.SourceSelection!.SourceReferenceId);
+        Assert.Null(engine.LastRequest!.WorkflowExecutionId);
+        Assert.Null(engine.LastRequest.IdempotencyKey);
+        Assert.Equal(pending.TestRunId, engine.LastRequest.TestScope!.ScopeId);
+        Assert.Equal(pending.TestRunId, engine.LastRequest.SourceSelection!.SourceReferenceId);
 
         var source = Assert.Single(await fixture.References.ListAllAsync(), item => item.SourceReferenceId == pending.TestRunId);
         Assert.Equal(pending.RequestedAt, source.CreatedAt);
@@ -42,25 +42,25 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(draft ? fixture.Draft.Id : version, source.SourceId);
         Assert.Equal(draft ? "4" : fixture.PublishedVersion.Version, source.SourceVersion);
         Assert.Equal(new ActivityTestRunSource(source.SourceKind, source.SourceId!, pending.ArtifactId!, source.DefinitionId!, source.DefinitionVersionId!),
-            kernel.LastSource);
+            engine.LastSource);
 
         var artifact = await fixture.Artifacts.FindAsync(pending.ArtifactId!);
         Assert.True(IPublishedActivityTestRunReader.IsActivityScope(artifact!.CompatibilityMetadata["runtime.scope"]));
         var ended = fixture.Clock.GetUtcNow();
-        kernel.Evidence = new(new WorkflowExecutionState(
-            "actual-kernel-execution", artifact.Identity, WorkflowExecutionStatus.Completed, null, ended, ended,
+        engine.Evidence = new(new WorkflowExecutionState(
+            "actual-engine-execution", artifact.Identity, WorkflowExecutionStatus.Completed, null, ended, ended,
             ended, ended, null, null, null, new Dictionary<string, string>()),
             "committed-outer", Json("""{"echo":"example","optional":null}"""), "Accepted");
 
         var available = await StartAsync();
         Assert.Equal("Available", available.ResultStatus);
         Assert.Equal("Completed", available.Status);
-        Assert.Equal("actual-kernel-execution", available.WorkflowExecutionId);
+        Assert.Equal("actual-engine-execution", available.WorkflowExecutionId);
         Assert.Equal("committed-outer", available.OuterActivityExecutionId);
         Assert.Equal("Accepted", available.Outcome);
         Assert.Equal("example", available.Outputs!.Value.GetProperty("echo").GetString());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, available.Outputs.Value.GetProperty("optional").ValueKind);
-        Assert.Equal(1, kernel.DispatchCount);
+        Assert.Equal(1, engine.DispatchCount);
 
         fixture.Clock.Advance(ActivityDraftTestRunService.DefaultRetention);
         var retained = draft
@@ -70,7 +70,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.True(retained.Expiration.EvidenceRetained);
         Assert.Equal("Available", retained.ResultStatus);
 
-        kernel.Evidence = null;
+        engine.Evidence = null;
         var missing = await fixture.Service.GetAsync(pending.TestRunId);
         Assert.Equal("Unavailable", missing.ResultStatus);
         Assert.Null(missing.Outputs);
@@ -78,21 +78,21 @@ public sealed partial class ActivityDraftTestRunServiceTests
 
         Assert.Contains(pending.TestRunId,
             await fixture.References.DeleteExpiredOrRetiredAsync(new(), fixture.Clock.GetUtcNow()));
-        kernel.Retired = true;
+        engine.Retired = true;
         var retired = await StartAsync();
         Assert.Equal("Expired", retired.ResultStatus);
         Assert.False(retired.Expiration.EvidenceRetained);
         Assert.False(retired.Expiration.SourceReferenceRetained);
-        Assert.Equal(1, kernel.DispatchCount);
+        Assert.Equal(1, engine.DispatchCount);
     }
 
     [Fact]
     public async Task Draft_run_refuses_a_value_of_the_wrong_type_before_dispatch()
     {
-        var kernel = new PublishedTestRuntime();
+        var engine = new PublishedTestRuntime();
         var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1",
             [new("count", "Count", new("Int32"), IsRequired: false, IsNullable: false, null, "elsa.json")], [], []);
-        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), publicContract: contract, publishedRuntime: kernel);
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), publicContract: contract, publishedRuntime: engine);
 
         var refused = await fixture.Service.StartAsync(new(fixture.Draft.Id, fixture.Draft.Revision, "text-count",
             new Dictionary<string, ActivityDraftTestRunInput> { ["count"] = new("Present", Json("\"text\"")) }));
@@ -101,7 +101,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal("Failed", refused.ResultStatus);
         Assert.Equal("activity.test-run.input-invalid", refused.Failure!.Code);
         Assert.Equal("count", Assert.Single(refused.Failure.Diagnostics).Location?.ReferenceKey);
-        Assert.False(kernel.WasCalled);
+        Assert.False(engine.WasCalled);
     }
 
     [Theory]
@@ -132,9 +132,9 @@ public sealed partial class ActivityDraftTestRunServiceTests
     public async Task A_version_the_runtime_cannot_run_is_refused_with_its_reason_and_not_offered_again()
     {
         const string reason = "This host runs Acme.Lookup 1.1.0, not the selected version 1.0.0.";
-        var kernel = new PublishedTestRuntime(new WorkflowExecutableStartRejectedException(
+        var engine = new PublishedTestRuntime(new WorkflowExecutableStartRejectedException(
             WorkflowExecutableStartRejectionCategory.Policy, "activity-test.refused", reason));
-        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel);
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: engine);
         var request = new StartActivityVersionTestRun(fixture.PublishedVersion!.DefinitionVersionId, "not-installed");
 
         var refused = await fixture.Service.StartVersionAsync(request);
@@ -145,20 +145,20 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(reason, refused.Failure.Message);
         Assert.Null(refused.WorkflowExecutionId);
         Assert.Equal(refused.TestRunId, repeated.TestRunId);
-        Assert.Equal(1, kernel.DispatchCount);
+        Assert.Equal(1, engine.DispatchCount);
     }
 
     [Fact]
     public async Task An_activity_catalogued_for_the_shell_starts_from_any_tenant()
     {
-        var kernel = new PublishedTestRuntime();
-        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel,
+        var engine = new PublishedTestRuntime();
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: engine,
             cataloguedForShell: true);
 
         var started = await fixture.Service.StartVersionAsync(new(fixture.PublishedVersion!.DefinitionVersionId, "shell-catalogue"));
 
         Assert.Equal("DispatchAccepted", started.Status);
-        Assert.Equal(1, kernel.DispatchCount);
+        Assert.Equal(1, engine.DispatchCount);
     }
 
     private sealed class PublishedTestRuntime(Exception? dispatchFailure = null) : ITestRunDispatcher,

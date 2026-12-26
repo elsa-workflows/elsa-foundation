@@ -33,14 +33,14 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
         Assert.Equal("order-7", run.Workflow!.CorrelationId);
         Assert.Equal("Order 7", run.Workflow.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
-        // The kernel's timeline lists an intrinsic as a step of its own.
+        // The engine's timeline lists an intrinsic as a step of its own.
         Assert.Contains("set-draft", run.ExecutedNodeIds);
     }
 
     [Fact]
     public async Task SetDiscount_sets_its_variable_from_that_variable()
     {
-        // Spec 1244 US1 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
+        // Spec 1244 US1 on an engine host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
         // expression that reads Total (100 * 0.9), and the decision after it reads the new value. Only a read of the
         // first write followed by the second write gives 90.
         await using var host = await Elsa3ImportHost.StartAsync();

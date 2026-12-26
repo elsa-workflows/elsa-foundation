@@ -46,7 +46,7 @@ internal static class BatchIntegrityChecks
             var lease=await c.Take(0);
             var row=Make.Row(id,1,status:InstanceStatus.Finished) with {Model="counter"};
             await c.Lands(()=>c.Commit(lease,0,[Make.Turn(id,row)]));await c.S.ReleaseAsync(0,lease.Epoch);
-            var wrapped=System.Reflection.DispatchProxy.Create<IKernelStore,NoPhysical>();
+            var wrapped=System.Reflection.DispatchProxy.Create<IWorkerStore,NoPhysical>();
             var proxy=(NoPhysical)(object)wrapped;proxy.Inner=c.S;proxy.Positive=positive;
             await using var owner=new Worker("capability-"+positive,0,wrapped,new WorkflowInstance([new Elsa.Workflows.Engine.Simulation.Counter()]));
             await new DurableHost([owner]).ActivateAsync(0);
@@ -58,7 +58,7 @@ internal static class BatchIntegrityChecks
     }
     public class NoPhysical:System.Reflection.DispatchProxy
     {
-        public IKernelStore Inner=null!;public bool Positive;public int Markers;
+        public IWorkerStore Inner=null!;public bool Positive;public int Markers;
         protected override object? Invoke(System.Reflection.MethodInfo? method,object?[]? args)
         {
             if(method!.Name=="get_PhysicalRetirementAvailable")return false;

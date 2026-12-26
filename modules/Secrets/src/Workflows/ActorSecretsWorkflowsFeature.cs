@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Secrets.Workflows;
 
-/// <summary>Registers the workflow secret resolver in an Actor Foundation shell.</summary>
+/// <summary>Registers the workflow secret resolver in a workflow engine shell.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Secrets")]
 [ManifestFeatureCategory("Workflows")]

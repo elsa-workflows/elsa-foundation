@@ -18,10 +18,10 @@ internal static class SqliteChildWorkflowChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
         var folder = Directory.CreateTempSubdirectory("sqlite-child-workflows-");
-        var path = Path.Combine(folder.FullName, "kernel.db");
+        var path = Path.Combine(folder.FullName, "engine.db");
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
-        var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
-        KernelDb Open() => KernelDb.ForRoots(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).Options;
+        EngineDb Open() => EngineDb.ForRoots(options);
         var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
@@ -257,8 +257,8 @@ internal static class SqliteChildWorkflowChecks
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
-            var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => KernelDb.ForRoots(plannedOptions), postgres: false, fenceInBatch: fenceInBatch);
+            var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
+            var parentProbe = new EfStore(() => EngineDb.ForRoots(plannedOptions), postgres: false, fenceInBatch: fenceInBatch);
             await ParentReferenceReadChecks.VerifyAsync(postgres: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);

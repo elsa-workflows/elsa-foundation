@@ -28,7 +28,7 @@ public sealed class SecretFeatureSettingTests
         { typeof(RuntimeArtifactsEntityFrameworkCoreFeature), nameof(RuntimeArtifactsEntityFrameworkCoreFeature.ConnectionString) },
         { typeof(RuntimeWorkflowTestScopeEntityFrameworkCoreFeature), nameof(RuntimeWorkflowTestScopeEntityFrameworkCoreFeature.RecoveryContinuationSigningKey) },
         { typeof(RuntimeWorkflowTestScopeEntityFrameworkCoreFeature), nameof(RuntimeWorkflowTestScopeEntityFrameworkCoreFeature.ConnectionString) },
-        { typeof(WorkflowsRuntimeKernelHostingFeature), nameof(WorkflowsRuntimeKernelHostingFeature.PostgresConnectionString) },
+        { typeof(WorkflowsRuntimeHostingFeature), nameof(WorkflowsRuntimeHostingFeature.PostgresConnectionString) },
         { typeof(ActivitiesDesignApiFeature), nameof(ActivitiesDesignApiFeature.DependencyCursorSigningKey) },
         { typeof(AspNetCoreIdentityEntityFrameworkCoreFeature), nameof(AspNetCoreIdentityEntityFrameworkCoreFeature.SeedAdminPassword) },
         { typeof(OpenIddictIdentityFeature), nameof(OpenIddictIdentityFeature.SigningKey) },

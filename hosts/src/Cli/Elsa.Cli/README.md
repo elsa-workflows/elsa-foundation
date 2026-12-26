@@ -351,7 +351,7 @@ identical to every other file while being unsafe to re-run.
 
 ## The workflow engine's file
 
-The `ActorFoundation` file first checks the database, and stops without changes when:
+The `Engine` file first checks the database, and stops without changes when:
 
 - the history holds a migration the file does not know, such as one from a newer Elsa version;
 - the version marker in `elsa_engine_store_version` differs from what the latest applied migration wrote, or exists without a migration

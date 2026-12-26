@@ -39,15 +39,15 @@ internal static class WorkerAssignmentAdmissionChecks
         var directory = postgres ? null : Directory.CreateTempSubdirectory("worker-assignment-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
-            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+            var options = new DbContextOptionsBuilder<EngineDb>();
+            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db") }.ToString());
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
             var eventHost = new RootPublicEventHost(Kind);
-            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
+            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
             EfStore Store() => new(Open, postgres, fenceInBatch)
@@ -476,7 +476,7 @@ internal static class WorkerAssignmentAdmissionChecks
             (Grant Grant, Contract.ActorRef Target)? abortRetirement = null;
             (Identity Job, Func<Task> CheckRollback)? abortDeadline = null;
             Action? atIdleCutoff = null;
-            var proxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+            var proxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
             var control = (PostgresRootParkOpeningChecks.ObservedCommit)(object)proxy;
             control.Store = store;
             control.Write = async (batch, ct) =>
@@ -1191,7 +1191,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(reachedEnd && owner.Owns, "the terminal page committed under the original workflow owner");
                 await owner.ReleaseAsync(token);
                 var resumeStore = Store();
-                var resumeProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                var resumeProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                 var resumeControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)resumeProxy;
                 resumeControl.Store = resumeStore;
                 resumeControl.Write = (batch, ct) => resumeStore.CommitAsync(batch, ct);
@@ -1290,7 +1290,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
                         await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                     var replayStore = Store();
-                    var replayProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                    var replayProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                     var replayControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)replayProxy;
                     replayControl.Store = replayStore;
                     replayControl.Write = async (batch, ct) =>
@@ -1449,7 +1449,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
                             await Task.Delay(TimeSpan.FromMilliseconds(20), token);
                         var recovered = Store();
-                        var recoveryProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                        var recoveryProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                         var recoveryControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)recoveryProxy;
                         recoveryControl.Store = recovered;
                         await using var restoring = await TakeAsync(recovered, recoveryProxy, "parked-end-after-rollback");
@@ -1465,7 +1465,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await CheckParkedPageAsync(firstJobs, firstChildren, hasNext);
 
                     var successor = Store();
-                    var successorProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                    var successorProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                     var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
                     successorControl.Store = successor;
                     var finalPageCount = 0;
@@ -1563,7 +1563,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     }
                 }
 
-                Task<TimedRow[]> TimedAsync(KernelDb db) => db.Database.SqlQuery<TimedRow>($"""
+                Task<TimedRow[]> TimedAsync(EngineDb db) => db.Database.SqlQuery<TimedRow>($"""
                     SELECT "Id", "Kind", "Seq", "Due", "JobGeneration", "Payload" FROM "elsa_engine_message"
                     WHERE "Target" = {parent.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done" ORDER BY "Seq"
                     """).ToArrayAsync(token);
@@ -1683,7 +1683,7 @@ internal static class WorkerAssignmentAdmissionChecks
             }
 
             var replacementStore = Store();
-            var successorProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+            var successorProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
             var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
             successorControl.Store = replacementStore;
             successorControl.Write = async (batch, ct) =>
@@ -1802,7 +1802,7 @@ internal static class WorkerAssignmentAdmissionChecks
                             (await ReadTimedJobAsync(job)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                             "a result queued on the departing owner finishes without writing or hanging");
                         var successorStore = Store();
-                        var successorProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                        var successorProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                         var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
                         successorControl.Store = successorStore;
                         successorControl.Write = (batch, ct) => successorStore.CommitAsync(batch, ct);
@@ -2555,7 +2555,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     """).ToArrayAsync(token);
             }
 
-            async Task<Worker> TakeAsync(EfStore backing, IKernelStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null,
+            async Task<Worker> TakeAsync(EfStore backing, IWorkerStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null,
                 TimeSpan? lease = null)
             {
                 await backing.PrepareOwnerAsync(token);

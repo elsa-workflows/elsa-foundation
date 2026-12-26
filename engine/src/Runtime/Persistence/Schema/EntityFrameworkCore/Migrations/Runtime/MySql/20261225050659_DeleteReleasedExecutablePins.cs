@@ -13,13 +13,13 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
         {
             // The runs that the old pins protect are in the engine tables that this version creates anew, so the pins go with them.
             migrationBuilder.DropTable(
-                name: "elsa_runtime_kernel_executable_pin_scan");
+                name: "elsa_runtime_executable_pin_scan");
 
             migrationBuilder.DropTable(
-                name: "RuntimeKernelExecutablePins");
+                name: "RuntimeExecutablePins");
 
             migrationBuilder.CreateTable(
-                name: "RuntimeKernelExecutablePins",
+                name: "RuntimeExecutablePins",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
@@ -33,12 +33,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_RuntimeKernelExecutablePins", x => x.Id);
+                    table.PrimaryKey("PK_RuntimeExecutablePins", x => x.Id);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
-                name: "elsa_runtime_kernel_executable_pin_scan",
+                name: "elsa_runtime_executable_pin_scan",
                 columns: table => new
                 {
                     ScopeKeyHash = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
@@ -51,28 +51,28 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_elsa_runtime_kernel_executable_pin_scan", x => x.ScopeKeyHash);
+                    table.PrimaryKey("PK_elsa_runtime_executable_pin_scan", x => x.ScopeKeyHash);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateIndex(
-                name: "IX_KernelExecutablePin_Open",
-                table: "RuntimeKernelExecutablePins",
+                name: "IX_ExecutablePin_Open",
+                table: "RuntimeExecutablePins",
                 columns: new[] { "ScopeKeyHash", "Id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_RuntimeKernelExecutablePins_SchemaVersion",
-                table: "RuntimeKernelExecutablePins",
+                name: "IX_RuntimeExecutablePins_SchemaVersion",
+                table: "RuntimeExecutablePins",
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
-                name: "IX_KernelExecutablePin_Scan",
-                table: "RuntimeKernelExecutablePins",
+                name: "IX_ExecutablePin_Scan",
+                table: "RuntimeExecutablePins",
                 columns: new[] { "ScopeKeyHash", "InsertionOrdinal" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_runtime_kernel_executable_pin_scan_SchemaVersion",
-                table: "elsa_runtime_kernel_executable_pin_scan",
+                name: "IX_elsa_runtime_executable_pin_scan_SchemaVersion",
+                table: "elsa_runtime_executable_pin_scan",
                 column: "SchemaVersion");
         }
 
@@ -80,13 +80,13 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "elsa_runtime_kernel_executable_pin_scan");
+                name: "elsa_runtime_executable_pin_scan");
 
             migrationBuilder.DropTable(
-                name: "RuntimeKernelExecutablePins");
+                name: "RuntimeExecutablePins");
 
             migrationBuilder.CreateTable(
-                name: "RuntimeKernelExecutablePins",
+                name: "RuntimeExecutablePins",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
@@ -102,12 +102,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_RuntimeKernelExecutablePins", x => x.Id);
+                    table.PrimaryKey("PK_RuntimeExecutablePins", x => x.Id);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
-                name: "elsa_runtime_kernel_executable_pin_scan",
+                name: "elsa_runtime_executable_pin_scan",
                 columns: table => new
                 {
                     ScopeKeyHash = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
@@ -121,28 +121,28 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_elsa_runtime_kernel_executable_pin_scan", x => x.ScopeKeyHash);
+                    table.PrimaryKey("PK_elsa_runtime_executable_pin_scan", x => x.ScopeKeyHash);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateIndex(
-                name: "IX_KernelExecutablePin_Open",
-                table: "RuntimeKernelExecutablePins",
+                name: "IX_ExecutablePin_Open",
+                table: "RuntimeExecutablePins",
                 columns: new[] { "ScopeKeyHash", "ReleasedAtUtcTicks", "Id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_RuntimeKernelExecutablePins_SchemaVersion",
-                table: "RuntimeKernelExecutablePins",
+                name: "IX_RuntimeExecutablePins_SchemaVersion",
+                table: "RuntimeExecutablePins",
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
-                name: "IX_KernelExecutablePin_Scan",
-                table: "RuntimeKernelExecutablePins",
+                name: "IX_ExecutablePin_Scan",
+                table: "RuntimeExecutablePins",
                 columns: new[] { "ScopeKeyHash", "ReleasedAtUtcTicks", "InsertionOrdinal", "Id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_runtime_kernel_executable_pin_scan_SchemaVersion",
-                table: "elsa_runtime_kernel_executable_pin_scan",
+                name: "IX_elsa_runtime_executable_pin_scan_SchemaVersion",
+                table: "elsa_runtime_executable_pin_scan",
                 column: "SchemaVersion");
         }
     }

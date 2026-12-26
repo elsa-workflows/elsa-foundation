@@ -114,14 +114,14 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
             services.AddScoped<IWorkflowExecutableSourceReferenceStore>(p => p.GetRequiredService<EfWorkflowExecutableSourceReferenceStore>());
             services.AddScoped<IWorkflowExecutableSourceReferenceReader>(p => p.GetRequiredService<EfWorkflowExecutableSourceReferenceStore>());
             services.AddScoped<IWorkflowExecutableSourceReferenceWriter>(p => p.GetRequiredService<EfWorkflowExecutableSourceReferenceStore>());
-            services.AddScoped<IRuntimeKernelExecutableProtectionStore, EfRuntimeKernelExecutableProtectionStore>();
-            services.AddScoped<IRuntimeKernelExecutablePinStore, EfRuntimeKernelExecutablePinStore>();
+            services.AddScoped<IRuntimeExecutableProtectionStore, EfRuntimeExecutableProtectionStore>();
+            services.AddScoped<IRuntimeExecutablePinStore, EfRuntimeExecutablePinStore>();
             var waitAcknowledgments = ServiceDescriptor.Scoped<IRegisteredWaitAcknowledgments, EfRegisteredWaitAcknowledgments>();
             services.Add(waitAcknowledgments);
             ownedInfrastructure.Add(waitAcknowledgments);
             services.AddScoped<IUnusedRuntimeData, EfUnusedRuntimeData>();
             ownedInfrastructure.Add(services[^1]);
-            services.AddScoped<IRuntimeKernelExecutablePinScanStore, EfRuntimeKernelExecutablePinStore>();
+            services.AddScoped<IRuntimeExecutablePinScanStore, EfRuntimeExecutablePinStore>();
             ownedInfrastructure.Add(services[^1]);
             RuntimeArtifactStoreBackend.Register(services, new RuntimeArtifactStoreBackend(
                 RuntimeArtifactStoreBackend.EntityFramework,

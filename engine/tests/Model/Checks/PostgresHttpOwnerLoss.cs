@@ -205,7 +205,7 @@ internal static class PostgresHttpOwnerLoss
                 ? reference : throw new InvalidOperationException("The workflow start must be accepted.");
         }
 
-        async Task CheckReceiverResetAsync(KernelServing configured)
+        async Task CheckReceiverResetAsync(EngineServing configured)
         {
             var (host, worker) = await PostgresHeldDirectChecks.PrepareAsync(store, Receiver, configured.Registry,
                 new WorkerOptions { Lease = Lease, Transport = receiver }, stop);
@@ -345,14 +345,14 @@ internal static class PostgresHttpOwnerLoss
         }
     }
 
-    private static DbContextOptions<KernelDb> DatabaseOptions()
+    private static DbContextOptions<EngineDb> DatabaseOptions()
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
-        return new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        return new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
     }
 
-    private static Func<KernelDb> OpenDatabase(DbContextOptions<KernelDb> options) =>
+    private static Func<EngineDb> OpenDatabase(DbContextOptions<EngineDb> options) =>
         () => ProductStore.OpenPostgres(options);
 
     private static async Task<ShippedHttp> ServeEventsAsync(TimeSpan requestTimeout, CancellationToken stop)
@@ -375,7 +375,7 @@ internal static class PostgresHttpOwnerLoss
             [Literal("Path", path), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", start, "Boolean")];
     }
 
-    private static EfStore CreateStore(Func<KernelDb> open, string fence) =>
+    private static EfStore CreateStore(Func<EngineDb> open, string fence) =>
         new(open, postgres: true, fenceInBatch: fence == "in-batch") { CommitSql = CommitSql.Owned };
 
     private static string OwnerNode(int pid) => $"http-owner-{pid}";
@@ -396,7 +396,7 @@ internal static class PostgresHttpOwnerLoss
     {
         internal PostgresReplyRelay Relay => relay;
 
-        internal static async Task<LiveCarrier> OpenAsync(Func<KernelDb> open, string node, Action<Reply> receive, CancellationToken stop)
+        internal static async Task<LiveCarrier> OpenAsync(Func<EngineDb> open, string node, Action<Reply> receive, CancellationToken stop)
         {
             var faults = new ConcurrentQueue<Exception>();
             var relay = await PostgresReplyRelay.OpenAsync(open, node, receive, faults.Enqueue, stop);
@@ -452,7 +452,7 @@ internal static class PostgresHttpOwnerLoss
             return epoch;
         }
 
-        internal Task ObserveExitAsync(Func<KernelDb> open, long epoch, string successor, CancellationToken stop)
+        internal Task ObserveExitAsync(Func<EngineDb> open, long epoch, string successor, CancellationToken stop)
         {
             Require(!process.HasExited, "The original owner must still be live at the process-loss boundary.");
             return PostgresClusterExit.ObserveAsync(open, 0, OwnerNode(process.Id), epoch, successor, process, stop);

@@ -16,10 +16,10 @@ internal static class PostgresRootRetirementChecks
 {
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
@@ -204,7 +204,7 @@ internal static class PostgresRootRetirementChecks
             try
             {
                 await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_store_version" RENAME TO "SavedKernelVersions" """, stop);
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_store_version" RENAME TO "SavedEngineVersions" """, stop);
                 await RequiresFormatError(async () => _ = await cold.ReadFirstRootAsync(tenant.Tenant, neighbor.Id, stop));
                 await RequiresFormatError(async () => _ = await ingress.SendAsync(tenant, new Contract.Target.Ref(neighbor),
                     "unavailable-store", "ordinary", null, cancellationToken: stop));
@@ -215,9 +215,9 @@ internal static class PostgresRootRetirementChecks
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var db = Open();
                 if (await db.Database.SqlQueryRaw<bool>("""
-                    SELECT pg_catalog.to_regclass('"SavedKernelVersions"') IS NOT NULL AS "Value"
+                    SELECT pg_catalog.to_regclass('"SavedEngineVersions"') IS NOT NULL AS "Value"
                     """).SingleAsync(cleanup.Token))
-                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SavedKernelVersions" RENAME TO "elsa_engine_store_version" """, cleanup.Token);
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SavedEngineVersions" RENAME TO "elsa_engine_store_version" """, cleanup.Token);
             }
 
             static async Task RequiresFormatError(Func<Task> attempt)

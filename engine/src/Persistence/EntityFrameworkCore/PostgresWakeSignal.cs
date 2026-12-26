@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 public sealed class PostgresWakeSignal : IWakeSignal
 {
-    private const string Topic = "elsa_kernel_wake";
+    private const string Topic = "elsa_engine_wake";
     private static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(250);
     private readonly int _partitions;
     private readonly string _listener;
@@ -35,14 +35,14 @@ public sealed class PostgresWakeSignal : IWakeSignal
         _partitions = partitions;
         var connection = new NpgsqlConnectionStringBuilder(connectionString)
         {
-            ApplicationName = "elsa-kernel-wake-listener",
+            ApplicationName = "elsa-engine-wake-listener",
             Pooling = false,
             Multiplexing = false,
             Enlist = false,
             KeepAlive = 5,
         };
         _listener = connection.ConnectionString;
-        connection.ApplicationName = "elsa-kernel-wake-sender";
+        connection.ApplicationName = "elsa-engine-wake-sender";
         _sender = connection.ConnectionString;
     }
 

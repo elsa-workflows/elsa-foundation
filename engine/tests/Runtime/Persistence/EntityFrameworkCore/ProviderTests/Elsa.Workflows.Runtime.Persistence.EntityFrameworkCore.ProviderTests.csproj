@@ -37,14 +37,14 @@
     <Compile Include="..\Tests\PauseAfterSwitch.cs" Link="PauseAfterSwitch.cs" />
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
     <Compile Include="..\Tests\RecurringOccurrenceClaimContract.cs" Link="RecurringOccurrenceClaimContract.cs" />
-    <Compile Include="..\Tests\KernelExecutablePinContract.cs" Link="KernelExecutablePinContract.cs" />
+    <Compile Include="..\Tests\EngineExecutablePinContract.cs" Link="EngineExecutablePinContract.cs" />
     <Compile Include="..\Tests\HeldExecutables.cs" Link="HeldExecutables.cs" />
-    <Compile Include="..\Tests\KernelExecutableProtectionContract.cs" Link="KernelExecutableProtectionContract.cs" />
+    <Compile Include="..\Tests\EngineExecutableProtectionContract.cs" Link="EngineExecutableProtectionContract.cs" />
     <Compile Include="..\Tests\UnusedExecutableContract.cs" Link="UnusedExecutableContract.cs" />
-    <Compile Include="..\Tests\KernelScheduleOccurrenceContract.cs" Link="KernelScheduleOccurrenceContract.cs" />
-    <Compile Include="..\Tests\KernelScheduleOccurrenceContract.Adoption.cs" Link="KernelScheduleOccurrenceContract.Adoption.cs" />
-    <Compile Include="..\Tests\KernelScheduleOccurrenceContract.ControlScan.cs" Link="KernelScheduleOccurrenceContract.ControlScan.cs" />
-    <Compile Include="..\Tests\KernelEventPublicationScanContract.cs" Link="KernelEventPublicationScanContract.cs" />
+    <Compile Include="..\Tests\EngineScheduleOccurrenceContract.cs" Link="EngineScheduleOccurrenceContract.cs" />
+    <Compile Include="..\Tests\EngineScheduleOccurrenceContract.Adoption.cs" Link="EngineScheduleOccurrenceContract.Adoption.cs" />
+    <Compile Include="..\Tests\EngineScheduleOccurrenceContract.ControlScan.cs" Link="EngineScheduleOccurrenceContract.ControlScan.cs" />
+    <Compile Include="..\Tests\EngineEventPublicationScanContract.cs" Link="EngineEventPublicationScanContract.cs" />
     <Compile Include="..\Tests\RuntimeEventExecutableTestFixture.cs" Link="RuntimeEventExecutableTestFixture.cs" />
     <!-- The crash-repair contract's concurrent calls through real root-write leases (#2274). -->
     <Compile Include="..\Tests\WorkflowActivationCrashRepairContract.ConcurrentCalls.cs" Link="WorkflowActivationCrashRepairContract.ConcurrentCalls.cs" />

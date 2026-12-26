@@ -23,10 +23,10 @@ internal static class PostgresRootTerminateChecks
         const string definition = "before-upgraded-turn";
         const string instantDefinition = "instant\\u0000\0";
         const int payloadLength = 16_405_000;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
@@ -228,7 +228,7 @@ internal static class PostgresRootTerminateChecks
 
         async Task<WorkflowRuntime> SelectedRuntime(string route, IInterceptor interceptor)
         {
-            var testOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(route).AddInterceptors(interceptor).Options;
+            var testOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(route).AddInterceptors(interceptor).Options;
             var ingress = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(testOptions), PublicActor.ActorType,
                 (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized);
             return new(ingress, reads);

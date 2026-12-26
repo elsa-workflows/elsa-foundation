@@ -9,7 +9,7 @@ internal static class WorkbenchRuntimeProfile
     internal static void Configure(ConfigurationManager configuration, IHostEnvironment environment, string[] args)
     {
         var features = configuration.GetSection("CShells:Shells:default:Features");
-        var hosting = features.GetSection(WorkflowsRuntimeKernelHostingFeature.FeatureName);
+        var hosting = features.GetSection(WorkflowsRuntimeHostingFeature.FeatureName);
         var actors = IsSelected(hosting);
 
         if (environment.IsProduction())

@@ -60,10 +60,10 @@
           "StudioDashboardApi": {},
           "StudioDashboardEntityFrameworkCore": {},
           "StudioDashboardWeaver": {},
-          "KernelWorkflowDashboardQueries": {},
-          "KernelActivitiesHttp": {},
-          "WorkflowsRuntimeKernelRetainedApi": {},
-          "WorkflowsRuntimeKernelHosting": {
+          "WorkflowDashboardQueries": {},
+          "ActivitiesHttp": {},
+          "WorkflowsRuntimeApi": {},
+          "WorkflowsRuntimeHosting": {
             "Provider": "SQLite"
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
@@ -73,7 +73,7 @@
           },
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },

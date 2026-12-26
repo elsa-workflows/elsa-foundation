@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Runtime.Core.Exceptions;
 
 /// <summary>
 /// A host composes more than one <see cref="IRuntimeSecretMask"/>, a replacement contract with at most one
-/// implementation per container. Thrown at shell activation, or by the kernel's in-process hosting feature when it
+/// implementation per container. Thrown at shell activation, or by the engine's in-process hosting feature when it
 /// composes the shell, so the host does not start
 /// rather than masking through whichever registration came last.
 /// </summary>

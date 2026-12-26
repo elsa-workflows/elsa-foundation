@@ -492,15 +492,15 @@ internal static partial class SqliteHostLifetimeChecks
         await ProductStore.PrepareAsync(db, token, partitions);
     }
 
-    internal static KernelDb OpenDb(string path, IInterceptor? interceptor = null,
+    internal static EngineDb OpenDb(string path, IInterceptor? interceptor = null,
         RootPublicEventHost? publicEventHost = null)
     {
-        var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+        var builder = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
         {
             DataSource = path, Pooling = false
         }.ToString());
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return KernelDb.ForRoots(builder.Options, publicEventHost);
+        return EngineDb.ForRoots(builder.Options, publicEventHost);
     }
 
     private static async Task<Contract.ActorRef> AdmitStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,

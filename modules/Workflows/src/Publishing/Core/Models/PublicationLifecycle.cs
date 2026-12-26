@@ -118,7 +118,7 @@ public static class PublicationFailureCodes
     public const string TriggerConflict = "trigger_conflict";
 
     /// <summary>
-    /// The host does not run the definition: a kernel host could not map an activity or a binding onto its execution model.
+    /// The host does not run the definition: an engine host could not map an activity or a binding onto its execution model.
     /// The diagnostic starts with the refusal's own code (<c>activity-unsupported</c> or <c>binding-unsupported</c>) and
     /// names the node and input.
     /// </summary>

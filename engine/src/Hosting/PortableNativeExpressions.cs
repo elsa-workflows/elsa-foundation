@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Workflows.Engine.Hosting;
 
 /// <summary>
-/// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
+/// Host-evaluated expressions on the engine host (owner decision of 25 November): each one runs on the shell's
 /// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-readonly-v1 profile (spec 1223) and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
 /// parameters. A variable read that publishing pinned arrives as a parameter keyed <c>variables.&lt;name&gt;</c>
@@ -24,7 +24,7 @@ namespace Elsa.Workflows.Engine.Hosting;
 /// An evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
 /// not active, or that is going away, makes the evaluator unavailable: the turn rolls back and keeps its messages, so
 /// Recover runs it again without first committing a failed expression result.
-/// Release 1's kernel runs on the default shell only, and host expressions use that shell's JavaScript limits.
+/// Release 1's engine runs on the default shell only, and host expressions use that shell's JavaScript limits.
 /// </summary>
 public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
 {
@@ -86,7 +86,7 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 expression.Options is { } options ? JsonSerializer.SerializeToElement(options) : NoOptions,
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
             // Only an expression publication marked gets the lookup; any other reads its parameters alone (FR-013).
-            var reads = expression.VariableReads is { } candidates ? new KernelVariableReads(candidates, variables) : null;
+            var reads = expression.VariableReads is { } candidates ? new EngineVariableReads(candidates, variables) : null;
             var step = expression.Warn is { } warn ? new StepWarnings(warn) : null;
             var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reads, cancellationToken)
             {
@@ -162,20 +162,20 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
 }
 
 /// <summary>
-/// Serves a kernel expression's computed and opaque variable reads (spec 1222 FR-008): each candidate publication
-/// reported, by the name a script asks for, from the variables visible where the node runs. The kernel holds those in
+/// Serves an engine expression's computed and opaque variable reads (spec 1222 FR-008): each candidate publication
+/// reported, by the name a script asks for, from the variables visible where the node runs. The engine holds those in
 /// memory, so a read is a lookup, and a value is copied only when read. A declared variable with no value reads null
 /// (FR-006). A name that is no candidate is missing, and reads <c>undefined</c> (FR-011). A candidate the mapper could
 /// not map, such as a transient variable (FR-017), is refused, and the refusal is kept here on the host side.
 /// </summary>
-internal sealed class KernelVariableReads : IExpressionVariableReader
+internal sealed class EngineVariableReads : IExpressionVariableReader
 {
     private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
     private readonly Dictionary<string, HostVariableRead> _candidates = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, JsonNode?> _visible;
     private readonly List<string> _missing = [];
 
-    public KernelVariableReads(IReadOnlyList<HostVariableRead> candidates, IReadOnlyDictionary<string, JsonNode?> visible)
+    public EngineVariableReads(IReadOnlyList<HostVariableRead> candidates, IReadOnlyDictionary<string, JsonNode?> visible)
     {
         _visible = visible;
         // Candidates come nearest scope first, so the first of a name is the one a script reads.
@@ -224,7 +224,7 @@ internal sealed class StepWarnings(Action<NativeWarning> warn) : IExecutionWarni
 }
 
 /// <summary>
-/// Writes the names a kernel expression missed to the host's log, beside the record on the step. A line names no instance
+/// Writes the names an engine expression missed to the host's log, beside the record on the step. A line names no instance
 /// or node, which the sink is not given, and an expression evaluated again, such as a loop's condition, writes its line again.
 /// </summary>
 internal sealed class LoggedExecutionWarnings(ILogger logger) : IExecutionWarningSink
@@ -233,6 +233,6 @@ internal sealed class LoggedExecutionWarnings(ILogger logger) : IExecutionWarnin
     {
         ArgumentNullException.ThrowIfNull(warning);
         // The message starts with the code.
-        logger.LogWarning("A kernel expression reported {Message}", warning.Message);
+        logger.LogWarning("An engine expression reported {Message}", warning.Message);
     }
 }

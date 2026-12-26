@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
-/// <summary>The read-only Actor Foundation timer clock bound to one managed Runtime scope.</summary>
+/// <summary>The read-only workflow engine timer clock bound to one managed Runtime scope.</summary>
 public sealed class WorkflowScheduleCutoverClock(PersistenceScope scope, Func<CancellationToken, ValueTask<long>> readMilliseconds)
 {
     /// <summary>Reads the clock after the activation transaction holds the Runtime slot's write authority.</summary>

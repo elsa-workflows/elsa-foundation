@@ -185,7 +185,6 @@ public sealed class AuthoringCompositionHostEvidenceTests : IDisposable
             var provider = scope.ServiceProvider;
             Assert.Null(provider.GetService<IWorkflowStartDispatcher>());
             var settings = provider.GetRequiredService<ShellSettings>();
-            Assert.DoesNotContain("WorkflowsRuntimeApi", settings.EnabledFeatures);
             Assert.DoesNotContain("WorkflowsRuntimeTriggers", settings.EnabledFeatures);
 
             await SeedTriggerWorkflowsAsync(provider, IncidentStrategyBuiltIns.ContinueWithIncidentsReference, (definitionId, versionId, "start"));

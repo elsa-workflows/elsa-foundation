@@ -31,8 +31,8 @@ public sealed class JobPoolTests(ITestOutputHelper output)
     [InlineData(RequestServiceCall.Type, true)]
     public async Task Every_attempt_of_every_kind_of_job_runs_in_its_pool(string activity, bool detached)
     {
-        await using var cluster = await KernelWorkerClusterTests.Cluster.CreateAsync(output, TimeSpan.FromSeconds(60), workflows: 3,
-            (id, receiver) => KernelWorkerClusterNode.ServiceCall(id, receiver, PersistenceMode.Balanced, activity, detached));
+        await using var cluster = await EngineWorkerClusterTests.Cluster.CreateAsync(output, TimeSpan.FromSeconds(60), workflows: 3,
+            (id, receiver) => EngineWorkerClusterNode.ServiceCall(id, receiver, PersistenceMode.Balanced, activity, detached));
         cluster.Receiver.Answer = (call, earlier) => call.Branch == "service" && earlier == 0 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
         cluster.Receiver.ReleaseAll();
         var web = await StartAsync(cluster, "web", pools: null);
@@ -100,9 +100,9 @@ public sealed class JobPoolTests(ITestOutputHelper output)
         Assert.Equal(5, cluster.Receiver.Calls.Length);
     }
 
-    private Task<KernelWorkerClusterTests.Cluster> CreateAsync(int workflows, string[] services, string[] others) => KernelWorkerClusterTests.Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), workflows,
-        (id, receiver) => KernelWorkerClusterNode.ParallelPools(id, receiver, services, others));
+    private Task<EngineWorkerClusterTests.Cluster> CreateAsync(int workflows, string[] services, string[] others) => EngineWorkerClusterTests.Cluster.CreateAsync(output, TimeSpan.FromSeconds(90), workflows,
+        (id, receiver) => EngineWorkerClusterNode.ParallelPools(id, receiver, services, others));
 
-    private static Task<KernelWorkerClusterTests.HostProcess> StartAsync(KernelWorkerClusterTests.Cluster cluster, string name, params string[]? pools) =>
+    private static Task<EngineWorkerClusterTests.HostProcess> StartAsync(EngineWorkerClusterTests.Cluster cluster, string name, params string[]? pools) =>
         cluster.StartNodeAsync(new(name, cluster.Database, HostCapacity: 8, Pools: pools, ServicePool: "mail"));
 }

@@ -154,7 +154,7 @@ public sealed class PublicationActivationTests
     [Theory]
     [InlineData(WorkflowActivationStep.Mapping, "definition_unsupported", "activity-unsupported: Node 'compensate': CompensationScope does not run on this host in release 1.")]
     [InlineData(WorkflowActivationStep.ServingCheck, "trigger_conflict", "Definitions 'orders' and 'billing' both start on POST /orders; a route starts one workflow.")]
-    public async Task A_kernel_hosts_refusal_fails_the_candidate_with_its_own_code(WorkflowActivationStep step, string code, string diagnostic)
+    public async Task A_engine_hosts_refusal_fails_the_candidate_with_its_own_code(WorkflowActivationStep step, string code, string diagnostic)
     {
         var candidate = Candidate("publication-refused", expectedSlotRevision: 0);
         var activator = new PublicationActivator(new RefusingCoordinator(NewCoordinator(), step, diagnostic), _publications, _authority, _references, new FakeTimeProvider(_now));
@@ -166,7 +166,7 @@ public sealed class PublicationActivationTests
         Assert.Equal(PublicationStatus.Failed, (await _publications.FindAsync(candidate.PublicationId))!.Status);
     }
 
-    /// <summary>A coordinator that refuses each activation at <paramref name="step"/>, as a kernel host's does before anything is minted.</summary>
+    /// <summary>A coordinator that refuses each activation at <paramref name="step"/>, as an engine host's does before anything is minted.</summary>
     private sealed class RefusingCoordinator(IWorkflowActivationCoordinator inner, WorkflowActivationStep step, string diagnostic) : IWorkflowActivationCoordinator
     {
         public async ValueTask<WorkflowActivationResult> ActivateAsync(WorkflowActivationCommand command, CancellationToken cancellationToken = default) =>

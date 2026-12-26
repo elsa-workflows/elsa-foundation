@@ -87,7 +87,7 @@ public sealed record WorkflowRunInspectionDetails(
 
 /// <summary>
 /// The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing. <see cref="ActivityCount"/>
-/// and <see cref="IncidentCount"/> are null when the host does not count them (a kernel host).
+/// and <see cref="IncidentCount"/> are null when the host does not count them (an engine host).
 /// </summary>
 public sealed record WorkflowRunInspectionInstance(
     string WorkflowExecutionId,
@@ -136,7 +136,7 @@ public sealed record WorkflowRunInspectionIncident(
 
 /// <summary>
 /// One page of a Run's activity executions, in the run endpoints' order. <paramref name="TotalCount"/> is null when the host
-/// does not count a run's activities (a kernel host).
+/// does not count a run's activities (an engine host).
 /// </summary>
 public sealed record WorkflowRunInspectionActivityPage(
     IReadOnlyList<WorkflowRunInspectionActivitySummary> Items,

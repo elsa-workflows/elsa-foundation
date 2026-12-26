@@ -29,7 +29,7 @@ public sealed class InstalledCompositeFaultPropagationTests
         var root = Node("fork", Fork, descriptorType: ActivityRegistry.CatalogConsumer,
             slots: [Slot("Branches", children)]);
         var executable = WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.FaultReference);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
             activityRegistry: services.GetRequiredService<IActivityRegistry>());
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
         using var output = new StringWriter();
@@ -96,13 +96,13 @@ public sealed class InstalledCompositeFaultPropagationTests
         var child = Node("first", Types.Fault,
             [Literal("code", ChildFault.Code, "String"), Literal("message", ChildFault.Message, "String"),
              Literal("category", ChildFault.Category, "String"), Literal("faultType", ChildFault.FaultType, "String")]);
-        var leaf = NativeExecutableMapper.Map(Executable(child), KernelHostCapabilities.All, null, activityRegistry: registry);
+        var leaf = NativeExecutableMapper.Map(Executable(child), EngineHostCapabilities.All, null, activityRegistry: registry);
         var leafTurn = await NativeTurn.StartAsync(leaf);
         Assert.Equal(Contract.ActorStatus.Faulted, leafTurn.Status);
         Assert.Equal(ChildFault, Native.Values.To<Native.ActivityFault>(leafTurn.Output));
 
         var root = ForkNode("outer", ForkNode("fork", child));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, null, activityRegistry: registry);
         var runner = new FaultObservingComposites(new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

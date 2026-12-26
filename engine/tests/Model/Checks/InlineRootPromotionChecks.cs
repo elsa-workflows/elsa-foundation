@@ -22,9 +22,9 @@ internal static class InlineRootPromotionChecks
         var directory = postgres ? null : Directory.CreateTempSubdirectory("inline-promotion-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Supply a fresh PostgreSQL fixture."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -32,8 +32,8 @@ internal static class InlineRootPromotionChecks
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), Pooling = false
                 }.ToString());
             RootPublicEventHost host = new(WorkflowActorType.ActorType);
-            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, host)
-                : KernelDb.ForRoots(options.Options, publicEventHost: host);
+            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, host)
+                : EngineDb.ForRoots(options.Options, publicEventHost: host);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())

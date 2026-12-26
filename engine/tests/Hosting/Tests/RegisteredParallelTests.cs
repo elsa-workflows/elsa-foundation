@@ -121,8 +121,8 @@ public sealed class RegisteredParallelTests
         await store.SaveAsync(reordered);
         using var services = Host.BuildServices();
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        var target = NativeExecutableMapper.Map(reordered, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
+        var target = NativeExecutableMapper.Map(reordered, EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
         Native.NativeExecutionModel Reopen(Native.WorkflowRegistry? known = null) => new(known ?? new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
@@ -215,7 +215,7 @@ public sealed class RegisteredParallelTests
         {
             _services = BuildServices(SelectiveItemRetryTests.AddRetryableItems);
             var registry = _services.GetRequiredService<Activities.IActivityRegistry>();
-            Workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry);
+            Workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, null, activityRegistry: registry);
             Assert.Equal(typeof(Native.HostedComposite), Workflow.Nodes["parallel"].Type);
             Model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(Workflow), new FixtureNativeOptions
             {
@@ -241,8 +241,8 @@ public sealed class RegisteredParallelTests
                 var installed = provider.GetServices<Activities.ActivityRegistration>().ToArray();
                 // The shipped modules supply only what this fixture does not register itself, so that no activity has two versions.
                 var keys = installed.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
-                var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
-                return new KernelActivityRegistry([.. others, .. installed], [], provider);
+                var others = FixtureActivityRegistry(EngineHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
+                return new EngineActivityRegistry([.. others, .. installed], [], provider);
             });
             configure?.Invoke(services);
             return services.BuildServiceProvider();

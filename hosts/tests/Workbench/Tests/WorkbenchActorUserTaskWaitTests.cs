@@ -29,7 +29,7 @@ public sealed class WorkbenchActorUserTaskWaitTests
                     "workbench-task-fixture-recovery-signing-key",
                 ["ConnectionStrings:ElsaOpenTelemetry"] = platform!,
                 ["ConnectionStrings:ElsaElsa3Import"] = platform!,
-                ["CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:PostgresConnectionString"] = actor!,
+                ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:PostgresConnectionString"] = actor!,
                 ["CShells:Shells:default:Features:FoundationIdentityAspNetCoreIdentityEntityFrameworkCore:IsDevelopmentOrDemo"] = "true",
                 ["CShells:Shells:default:Features:FoundationIdentityAspNetCoreIdentityEntityFrameworkCore:SeedAdminUserName"] = "admin",
                 ["CShells:Shells:default:Features:FoundationIdentityAspNetCoreIdentityEntityFrameworkCore:SeedAdminPassword"] = "Password123!"
@@ -134,7 +134,7 @@ public sealed class WorkbenchActorUserTaskWaitTests
         Assert.Equal(note, (string?)ReadOutput(completed, "Data")?["note"]);
 
         var history = await ReadAsync(restartedClient, $"{runPath}/history?name=ActivityCompleted&limit=50");
-        Assert.Equal("kernel-activity-journal-v1", (string?)history["coverage"]?["policyId"]);
+        Assert.Equal("engine-activity-journal-v1", (string?)history["coverage"]?["policyId"]);
         Assert.True((bool?)history["scopeComplete"]);
         var committed = history["items"]!.AsArray();
         Assert.All(committed, entry =>

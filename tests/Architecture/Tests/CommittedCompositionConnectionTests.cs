@@ -137,7 +137,7 @@ public sealed class CommittedCompositionConnectionTests
     [Fact]
     public void The_workflow_engine_does_not_follow_the_host()
     {
-        var engine = EfProviderAgreement.Discover(RuntimeLibraries.Assemblies).Where(usage => usage.Modules.Contains("ActorFoundation")).ToArray();
+        var engine = EfProviderAgreement.Discover(RuntimeLibraries.Assemblies).Where(usage => usage.Modules.Contains("Engine")).ToArray();
 
         Assert.NotEmpty(engine);
         Assert.All(engine, usage => Assert.False(usage.FollowsHostProvider));

@@ -28,14 +28,14 @@ public sealed class DelayRegistrationBoundaryTests
         var delay = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Delay);
         var executable = DelayExecutable();
         Assert.Equal(composedTimers ? null : DelayUnavailable, delay.Unavailable);
-        var registry = new KernelActivityRegistry(installed, []);
+        var registry = new EngineActivityRegistry(installed, []);
         if (composedTimers)
-            Assert.NotNull(NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry).Root.Hosted);
+            Assert.NotNull(NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry).Root.Hosted);
         else
             Assert.Equal(DelayUnavailable, Assert.Throws<NativeMappingRefusedException>(() =>
-                NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry)).Reason);
+                NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry)).Reason);
 
-        var selected = new KernelHostCapabilities(Schedules: false, Timers: selectedTimers);
+        var selected = new EngineHostCapabilities(Schedules: false, Timers: selectedTimers);
         if (selectedTimers)
             Assert.NotNull(Map(executable, installed, selected).Root.Hosted);
         else
@@ -52,7 +52,7 @@ public sealed class DelayRegistrationBoundaryTests
         using var provider = Services();
         using var scope = provider.CreateScope();
         var installed = Installed(scope.ServiceProvider);
-        var schedulesOff = new KernelHostCapabilities(Schedules: false);
+        var schedulesOff = new EngineHostCapabilities(Schedules: false);
         Assert.NotNull(Map(DelayExecutable(), installed, schedulesOff).Root.Hosted);
         var timer = Executable(Node("timer", Types.Timer, [Literal("Interval", "00:00:02", "TimeSpan")]));
         var cron = Executable(Node("cron", "Elsa.Cron", [Literal("Expression", "0 * * * *", "String")]));
@@ -76,11 +76,11 @@ public sealed class DelayRegistrationBoundaryTests
         Assert.IsType<DelayActivity>(installed.Create(scope.ServiceProvider));
     }
 
-    private static ServiceProvider Services(KernelHostCapabilities? capabilities = null)
+    private static ServiceProvider Services(EngineHostCapabilities? capabilities = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton((capabilities ?? KernelHostCapabilities.All).ForActivities);
-        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        services.AddSingleton((capabilities ?? EngineHostCapabilities.All).ForActivities);
+        new ActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 
@@ -91,6 +91,6 @@ public sealed class DelayRegistrationBoundaryTests
         Executable(Node("delay", Types.Delay, [Literal("Duration", "00:00:02", "TimeSpan")]));
 
     private static Native.Workflow Map(WorkflowExecutable executable, IEnumerable<Activities.ActivityRegistration> installed,
-        KernelHostCapabilities capabilities) =>
-        NativeExecutableMapper.MapForRun(executable, capabilities, definition: null, activityRegistry: new KernelActivityRegistry(installed, []));
+        EngineHostCapabilities capabilities) =>
+        NativeExecutableMapper.MapForRun(executable, capabilities, definition: null, activityRegistry: new EngineActivityRegistry(installed, []));
 }

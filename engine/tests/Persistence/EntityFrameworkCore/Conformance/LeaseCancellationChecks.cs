@@ -11,7 +11,7 @@ internal static class LeaseCancellationChecks
     private static readonly TimeSpan Lease = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
-    internal static async Task Run(Func<KernelDb> create, Func<IInterceptor, EfStore> withInterceptor, EfStore store)
+    internal static async Task Run(Func<EngineDb> create, Func<IInterceptor, EfStore> withInterceptor, EfStore store)
     {
         await CheckIndependentDispatchAsync();
 

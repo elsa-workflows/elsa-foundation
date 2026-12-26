@@ -247,7 +247,7 @@ builder.AddFoundationShellHosting(shells =>
     shells
         .WithHostAssemblies()
         .WithAssemblies(
-            typeof(KernelActivitiesHttpFeature).Assembly,
+            typeof(ActivitiesHttpFeature).Assembly,
             typeof(WorkflowsRuntimeStandaloneHttpFeature).Assembly)
 
         // Delegates authentication-scheme and authorization-policy resolution to the shell scope at
@@ -299,7 +299,7 @@ builder.AddFoundationShellHosting(shells =>
             // HTTP endpoint authoring, standalone route projection and Actor HTTP intake.
             // Both assemblies are explicit because the dependency is feature-name based; it cannot make an assembly
             // absent from a clean host deployment discoverable.
-            typeof(KernelActivitiesHttpFeature).Assembly,
+            typeof(ActivitiesHttpFeature).Assembly,
             typeof(WorkflowsRuntimeStandaloneHttpFeature).Assembly,
             // Reconciliation (Design side): the universal pass + the CLR assembly scanner source, which
             // publish source-owned CLR activity definitions through the stable provider/runtime seam.
@@ -368,7 +368,7 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Studio.Dashboard.Api.DashboardResourcesApiFeature).Assembly,
             typeof(Elsa.Studio.Dashboard.Management.DashboardManagementFeature).Assembly,
             typeof(Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature).Assembly,
-            typeof(Elsa.Workflows.Dashboard.Queries.KernelWorkflowDashboardQueriesFeature).Assembly,
+            typeof(Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueriesFeature).Assembly,
             typeof(Elsa.Weaver.Dashboard.DashboardWeaverFeature).Assembly,
             typeof(StudioPreferencesFeature).Assembly,
             typeof(StudioPreferencesApiFeature).Assembly,

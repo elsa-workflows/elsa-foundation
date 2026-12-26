@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>
 /// A variable's version and the step that last changed it (spec 1221 FR-001, #6796). A variable that no step has
-/// written is at version 0. The kernel compares versions only: a write never compares digests, so a value that moved
+/// written is at version 0. The engine compares versions only: a write never compares digests, so a value that moved
 /// and came back is still a newer version.
 /// </summary>
 internal sealed record VariableVersion(long Version, string? Writer);

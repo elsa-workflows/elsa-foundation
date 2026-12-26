@@ -25,8 +25,8 @@ public static partial class Compiled
     public static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services)
     {
         using var scope = services.CreateScope();
-        var registry = FixtureActivityRegistry(KernelHostCapabilities.All, additional: [ScriptRegistration(scope.ServiceProvider)]);
-        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var registry = FixtureActivityRegistry(EngineHostCapabilities.All, additional: [ScriptRegistration(scope.ServiceProvider)]);
+        return NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, definition: null, activityRegistry: registry);
     }
 
     public static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> ScriptFixtureRunner(IServiceProvider services)

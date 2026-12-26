@@ -260,7 +260,7 @@ public sealed partial class EfStore
     }
 
     /// <summary>After a refused owned batch: whether one of its bound keys names a message row outside the fenced partitions (rows never change partition).</summary>
-    private async Task<bool> OutsideAsync(KernelDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
+    private async Task<bool> OutsideAsync(EngineDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
     {
         var exact = Engine is SqlServerEngine or MySqlEngine;
         var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).Select(k => MailKey(k)).ToList();
@@ -283,7 +283,7 @@ public sealed partial class EfStore
     private readonly record struct Ran(bool Landed, bool FenceHeld, long Now, List<long> Seqs);
 
     /// <summary>Runs one command and reads its result sets in order. Not landed when a count did not match.</summary>
-    private async Task<Ran> RunAsync(KernelDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
+    private async Task<Ran> RunAsync(EngineDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
     {
         var (text, parameters) = command.Render(dialect.Prelude);
         var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);

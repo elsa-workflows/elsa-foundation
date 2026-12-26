@@ -19,12 +19,12 @@ internal static class SqliteRootIngressChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = deadline.Token;
         var folder = Directory.CreateTempSubdirectory("sqlite-root-ingress");
-        var path = Path.Combine(folder.FullName, "kernel.db");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+        var path = Path.Combine(folder.FullName, "engine.db");
+        var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
         {
             DataSource = path, Pooling = false
         }.ToString()).Options;
-        KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(ActorType));
+        EngineDb Open() => EngineDb.ForRoots(options, publicEventHost: new(ActorType));
         var scope = EmbeddedTenant.Bind(Tenant);
 
         try
@@ -38,7 +38,7 @@ internal static class SqliteRootIngressChecks
             await ProductStore.PrepareAsync(db, token, 2);
             var foundation = await SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token);
             var start = new Contract.Target.Start(new(ActorType, "definition", Payload));
-            var aliasPath = Path.Combine(folder.FullName, "KERNEL.DB");
+            var aliasPath = Path.Combine(folder.FullName, "ENGINE.DB");
             var alias = File.Exists(aliasPath)
                 ? await SqliteEmbeddedHosting.OpenFoundationAsync(aliasPath, ActorType, cancellationToken: token)
                 : foundation;

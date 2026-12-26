@@ -48,9 +48,9 @@ internal static class RootState
 }
 
 // EF caches one model per key, and a context type has two stores.
-internal sealed class KernelModelCacheKeyFactory : IModelCacheKeyFactory
+internal sealed class EngineModelCacheKeyFactory : IModelCacheKeyFactory
 {
-    public object Create(DbContext context, bool designTime) => context is KernelDb db
+    public object Create(DbContext context, bool designTime) => context is EngineDb db
         ? (context.GetType(), db.HoldsRoots, designTime)
         : (context.GetType(), designTime);
 }
@@ -75,10 +75,10 @@ internal static class NodeAdvertisement
 
 public sealed partial class EfStore
 {
-    internal static async Task RequireStoreVersionsAsync(KernelDb db, CancellationToken cancellationToken) =>
+    internal static async Task RequireStoreVersionsAsync(EngineDb db, CancellationToken cancellationToken) =>
         RequireFormat(db, await ReadStoreFormatAsync(db, locked: false, cancellationToken));
 
-    internal static async Task LockCompatibleStoreFormatAsync(KernelDb db, CancellationToken cancellationToken)
+    internal static async Task LockCompatibleStoreFormatAsync(EngineDb db, CancellationToken cancellationToken)
     {
         var stored = await ReadStoreFormatAsync(db, locked: true, cancellationToken);
         // The locked read can wait for a migration. Read the row again after the lock on the same transaction.
@@ -86,19 +86,19 @@ public sealed partial class EfStore
         RequireFormat(db, stored);
     }
 
-    private static void RequireFormat(KernelDb db, StoreFormat stored) =>
+    private static void RequireFormat(EngineDb db, StoreFormat stored) =>
         RequireSnapshotFormat(db, stored.StoreSchema, stored.MessageProtocol, stored.JournalCodec);
 
-    internal static void RequireSnapshotFormat(KernelDb db, int? schema, int? protocol, int? codec)
+    internal static void RequireSnapshotFormat(EngineDb db, int? schema, int? protocol, int? codec)
     {
         if (schema is null || protocol is null || codec is null)
-            throw new StoreFormatException("The kernel store version marker is missing.");
+            throw new StoreFormatException("The engine store version marker is missing.");
         var stored = new StoreFormat(schema.Value, protocol.Value, codec.Value);
         if (stored != db.RequiredFormat)
-            throw new StoreFormatException($"Unsupported kernel store versions. Stored {stored}. This build reads {db.RequiredFormat}.");
+            throw new StoreFormatException($"Unsupported engine store versions. Stored {stored}. This build reads {db.RequiredFormat}.");
     }
 
-    private static async Task<StoreFormat> ReadStoreFormatAsync(KernelDb db, bool locked, CancellationToken cancellationToken)
+    private static async Task<StoreFormat> ReadStoreFormatAsync(EngineDb db, bool locked, CancellationToken cancellationToken)
     {
         List<StoreVersionEntity> rows;
         try
@@ -111,16 +111,16 @@ public sealed partial class EfStore
         }
         catch (Exception error) when (MissingVersionTable(error))
         {
-            throw new StoreFormatException("The kernel store version marker table is missing.", error);
+            throw new StoreFormatException("The engine store version marker table is missing.", error);
         }
 
         var stored = rows.SingleOrDefault(row => row.Id == StoreVersionEntity.MarkerId)
-            ?? throw new StoreFormatException("The kernel store version marker is missing.");
+            ?? throw new StoreFormatException("The engine store version marker is missing.");
         return stored.Format;
     }
 
     // SQLite holds its writer transaction, so it locks no row.
-    private static string? LockedFormatSql(KernelDb db)
+    private static string? LockedFormatSql(EngineDb db)
     {
         if (db.Database.IsSqlite()) return null;
         if (db.Database.IsSqlServer()) return """SELECT * FROM "elsa_engine_store_version" WITH (HOLDLOCK, ROWLOCK) WHERE "Id" = {0}""";

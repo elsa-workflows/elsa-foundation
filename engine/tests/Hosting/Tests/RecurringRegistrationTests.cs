@@ -21,7 +21,7 @@ public sealed class RecurringRegistrationTests
     public async Task The_registration_runs_as_a_leaf(
         string type, string input, string literal, string result)
     {
-        using var provider = Services(KernelHostCapabilities.All);
+        using var provider = Services(EngineHostCapabilities.All);
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
         var installed = Assert.Single(registry.All, item => item.Descriptor.Type == type);
@@ -29,7 +29,7 @@ public sealed class RecurringRegistrationTests
         Assert.Null(installed.KeyPrefix);
         Assert.Equal(exactType, installed.ImplementationType);
         var executable = Executable(Node("trigger", type, [Literal(input, literal, "String")]));
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.False(workflow.Root.Hosted!.Waiting);
         var calls = new List<Native.NativeHostedCall>();
         var runner = new RegisteredLeafInvocation();
@@ -49,12 +49,12 @@ public sealed class RecurringRegistrationTests
         Assert.Null(Assert.Single(calls).WaitCallback);
     }
 
-    private static ServiceProvider Services(KernelHostCapabilities capabilities)
+    private static ServiceProvider Services(EngineHostCapabilities capabilities)
     {
         var services = new ServiceCollection();
         services.AddSingleton(capabilities.ForActivities);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
+        new ActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 }

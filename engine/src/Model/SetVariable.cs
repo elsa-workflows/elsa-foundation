@@ -26,7 +26,7 @@ internal sealed record CorrelatedEventStart(string CorrelationId, JsonNode? Payl
     public static bool IsKey(string key) => key.StartsWith(Prefix, StringComparison.Ordinal);
 }
 
-/// <summary>The kernel key of a named event.</summary>
+/// <summary>The engine key of a named event.</summary>
 internal static class EventKey
 {
     private const string Prefix = "event:";

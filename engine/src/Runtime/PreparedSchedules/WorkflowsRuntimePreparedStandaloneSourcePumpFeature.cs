@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Runtime.Scheduling;
 [ShellFeature(
     name: "WorkflowsRuntimePreparedStandaloneSourcePump",
     DisplayName = "Workflows Runtime Prepared Standalone Source Pump",
-    Description = "Drains bounded pages of protected standalone source deliveries to Actor Foundation.",
+    Description = "Drains bounded pages of protected standalone source deliveries to the workflow engine.",
     DependsOn = new object[] { "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence", "Tasks" })]
 public sealed class WorkflowsRuntimePreparedStandaloneSourcePumpFeature : IShellFeature
 {

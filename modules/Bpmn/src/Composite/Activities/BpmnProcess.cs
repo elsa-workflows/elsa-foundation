@@ -7,7 +7,7 @@ namespace Elsa.Activities.Bpmn.Activities;
 /// A BPMN 2.0 process: an authored graph of events, gateways and sequence flows whose tasks are the workflow activities
 /// in the <c>Bpmn.Activities</c> slot.
 /// </summary>
-/// <remarks>The workflow kernel does not run BPMN yet (#2907), so a process can be authored but not published.</remarks>
+/// <remarks>The workflow engine does not run BPMN yet (#2907), so a process can be authored but not published.</remarks>
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
 [System.ComponentModel.Category("BPMN")]
 [Activity(BpmnActivityIdentities.ProcessType, Icon = "Workflow")]
@@ -17,7 +17,7 @@ namespace Elsa.Activities.Bpmn.Activities;
 [ActivityOutcome(ActivityOutcomes.Done)]
 public sealed class BpmnProcess : CompositeActivity
 {
-    internal const string Unavailable = "This host cannot execute BPMN activities on the workflow kernel. Choose a workflow activity instead.";
+    internal const string Unavailable = "This host cannot execute BPMN activities on the workflow engine. Choose a workflow activity instead.";
 
     /// <summary>
     /// Whether an event-defined start event may start a new workflow. A process bound as a child inside another workflow

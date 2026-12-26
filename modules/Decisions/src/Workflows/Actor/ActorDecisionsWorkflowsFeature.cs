@@ -15,15 +15,15 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Decisions.Workflows.Actor;
 
-/// <summary>Registers decision authoring, immutable workflow pins, execution and controlled disclosure for Actor Foundation.</summary>
+/// <summary>Registers decision authoring, immutable workflow pins, execution and controlled disclosure for the workflow engine.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "ActorDecisionsWorkflows", DisplayName = "Actor Decision Workflows",
-    Description = "Evaluates exact published decisions in Actor Foundation workflows.",
+    Description = "Evaluates exact published decisions in workflows.",
     DependsOn = new object[] { "DecisionsApi", "ActivitiesRuntimeHosting",
-        "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsPublishingApi" })]
+        "WorkflowsRuntimeHosting", "WorkflowsRuntimeApi", "WorkflowsPublishingApi" })]
 public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)

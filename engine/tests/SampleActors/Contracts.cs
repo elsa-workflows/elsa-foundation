@@ -28,7 +28,7 @@ public interface IExecutionModel
     object CreateState(StartSpec start);
 
     /// <summary>
-    /// A row written at an older version, in its stored form: the kernel cannot read it as a type it no longer knows.
+    /// A row written at an older version, in its stored form: the engine cannot read it as a type it no longer knows.
     /// Called on load; the next commit writes it at <see cref="StateVersion"/>.
     /// </summary>
     object UpgradeState(string state, int fromVersion);

@@ -65,7 +65,7 @@ internal sealed class InProcessRun : IAsyncDisposable
             // The file-system lock folder of this run, so runs never share one.
             [$"{Features}:FileSystemDistributedLocking:LocksFolderPath"] = Path.Combine(folder.Root, "locks"),
             // A loaded build machine commits each Durable step slowly; the sync HTTP response must not time out first.
-            [$"{Features}:KernelActivitiesHttp:SyncRequestTimeout"] = "00:03:00"
+            [$"{Features}:ActivitiesHttp:SyncRequestTimeout"] = "00:03:00"
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
             all[key] = value;
@@ -183,7 +183,7 @@ internal sealed class InProcessRun : IAsyncDisposable
 
 /// <summary>A temporary migrated folder and the root it, the data folder and the lock folder live in.</summary>
 /// <summary>
-/// Gives each request the target a real server records. The test server leaves <c>RawTarget</c> empty, and the kernel's HTTP
+/// Gives each request the target a real server records. The test server leaves <c>RawTarget</c> empty, and the engine's HTTP
 /// edge matches a workflow route on the path as the client sent it.
 /// </summary>
 internal sealed class SentRequestTarget : IStartupFilter

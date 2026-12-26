@@ -20,7 +20,7 @@ public sealed class StartValueMemberReadTests
     [Fact]
     public async Task A_net_start_value_is_read_by_the_names_an_activity_result_uses()
     {
-        // The two steps both kernel dispatchers apply to a start's inputs: conversion, then the executable's input contract.
+        // The two steps both engine dispatchers apply to a start's inputs: conversion, then the executable's input contract.
         var supplied = new Dictionary<string, JsonElement>
         {
             ["Order"] = JsonConversionContract.SerializeToElement(new Order("order-1", new Customer("cust-7", "Ada")))

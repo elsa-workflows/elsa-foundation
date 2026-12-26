@@ -26,12 +26,12 @@ public sealed record WorkbenchShell(
             ["DOTNET_USE_POLLING_FILE_WATCHER"] = "true",
             [$"{FeaturesPath}:ActorDecisionsWorkflows"] = "false",
             [$"{FeaturesPath}:ActorHttpConnections"] = "false",
-            [$"{FeaturesPath}:KernelActivitiesHttp"] = "false",
-            [$"{FeaturesPath}:KernelWorkflowDashboardQueries"] = "false",
+            [$"{FeaturesPath}:ActivitiesHttp"] = "false",
+            [$"{FeaturesPath}:WorkflowDashboardQueries"] = "false",
             [$"{FeaturesPath}:UserTasksRuntime"] = "false",
-            [$"{FeaturesPath}:WorkflowsRuntimeKernelHosting"] = "false",
-            [$"{FeaturesPath}:WorkflowsRuntimeKernelRetainedApi"] = "false",
-            [$"{FeaturesPath}:WorkflowsRuntimeKernelUserTasksApi"] = "false"
+            [$"{FeaturesPath}:WorkflowsRuntimeHosting"] = "false",
+            [$"{FeaturesPath}:WorkflowsRuntimeApi"] = "false",
+            [$"{FeaturesPath}:WorkflowsRuntimeUserTasksApi"] = "false"
         }
     };
 

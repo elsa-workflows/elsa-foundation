@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>
 /// The HTTP activities' results as the designer runtime serializes them (spec 1257), for <see cref="HttpEndpoint"/> and
-/// <see cref="WriteHttpResponse"/> with their <c>DesignerResult</c> input on. The kernel's HTTP rules still hold: header
+/// <see cref="WriteHttpResponse"/> with their <c>DesignerResult</c> input on. The engine's HTTP rules still hold: header
 /// names are in lower case, credentials are left out, and a repeated field is one joined value. The shapes are the
 /// designer's: each field is an array of values. The edge reads JSON and text bodies only, so the request has no form
 /// fields or files to hold.

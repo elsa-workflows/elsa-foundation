@@ -49,7 +49,7 @@ public sealed partial class EfStore
         internal bool Checked { get; private set; }
         internal string? AcceptedPayload { get; private set; }
 
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             Checked = true;
             await using var engine = EngineDialect.For(db).Open(db);

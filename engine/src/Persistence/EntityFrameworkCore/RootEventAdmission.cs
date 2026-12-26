@@ -23,7 +23,7 @@ internal static partial class RootEventAdmission
     /// The first <paramref name="limit"/> waits for <paramref name="key"/> of running workflows, without those that an operator resumed without this
     /// event. The workflows stay as they are until the transaction ends.
     /// </summary>
-    private static async Task<List<LiveWait>> HoldWaitsAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, string key, string eventId,
+    private static async Task<List<LiveWait>> HoldWaitsAsync(EngineDb db, EngineDbContext engine, string tenant, string key, string eventId,
         SubscriptionPosition? after, int limit, CancellationToken token)
     {
         var digest = FoundationRootCreator.OperationDigest(eventId);
@@ -85,7 +85,7 @@ internal static partial class RootEventAdmission
     /// <summary>
     /// Sends messages that bring one event to the workflows that wait for it. Saves everything else that changed in <paramref name="engine"/> too.
     /// </summary>
-    internal static async Task SendAsync(KernelDb db, ActorFoundationDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    internal static async Task SendAsync(EngineDb db, EngineDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         db.InboxWrites.UnionWith(messages.Select(message => message.Partition));
         await EngineDialect.For(db).NumberAsync(engine, messages, token);

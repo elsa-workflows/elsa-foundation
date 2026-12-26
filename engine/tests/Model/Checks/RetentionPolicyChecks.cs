@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class RetentionPolicyChecks
 {
     internal static async Task CheckAsync(Contract.IActorRetentionPolicies policies, Contract.BoundScope tenant,
-        Contract.BoundScope other, Func<KernelDb> open, long terminalAt, CancellationToken token)
+        Contract.BoundScope other, Func<EngineDb> open, long terminalAt, CancellationToken token)
     {
         var keep = new Contract.ActorRetentionWindows();
         var expire = keep with { Finished = TimeSpan.Zero };

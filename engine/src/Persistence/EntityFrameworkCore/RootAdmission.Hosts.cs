@@ -36,7 +36,7 @@ internal sealed partial class RootAdmission
     }
 
     /// <summary>Refuses a store whose partitions are not the numbers from 0 to <paramref name="count"/>.</summary>
-    internal static async Task RequirePartitionsAsync(ActorFoundationDbContext engine, int count, CancellationToken token)
+    internal static async Task RequirePartitionsAsync(EngineDbContext engine, int count, CancellationToken token)
     {
         var installed = await engine.Set<StoredPartition>().Select(partition => partition.Id).Order().ToListAsync(token);
         if (count == 0 || !installed.SequenceEqual(Enumerable.Range(0, count)))

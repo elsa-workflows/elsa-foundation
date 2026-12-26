@@ -38,7 +38,7 @@ public sealed partial class InMemoryStore
     private static Message StampAuthoredPublication(Message message, long now)
     {
         if (message.FoundationPublish is not { Authored: { } authored } work) return message;
-        return (message with { FoundationPublish = work with { Authored = authored with { AcceptedAt = now } } }).AsKernelTicket();
+        return (message with { FoundationPublish = work with { Authored = authored with { AcceptedAt = now } } }).AsEngineTicket();
     }
 
     internal FoundationPublicationReceipt AdmitFoundationPublication(string tenant, string correlation, string id, string? payload,
@@ -74,7 +74,7 @@ public sealed partial class InMemoryStore
             var address = InstanceRef.In(InstanceRef.Spread(ticketId, partitions), "publisher");
             var work = new FoundationPublishWork(publication.Key, publication.Id, incarnation);
             var ticket = new Message(ticketId, address, Kinds.Publish, KeepUntil: receiptUntil) { FoundationPublish = work }
-                .AsIssued().AsKernelTicket();
+                .AsIssued().AsEngineTicket();
             if (Messages.ContainsKey(ticket.InboxKey) || _seq == long.MaxValue)
                 throw new StoreException(Failure.Definite, "The publication ticket cannot be inserted.");
             publication = publication with { FoundationPublishTicket = ticket.InboxKey };
@@ -136,7 +136,7 @@ public sealed partial class InMemoryStore
                 FoundationAcceptedAt = accepted, FoundationIncarnation = incarnation, FoundationPublishTicket = exact,
                 KeepUntil = checked(accepted + authored.KeepFor)
             };
-            var continuation = (source with { Payload = null, FoundationPublish = work with { Incarnation = incarnation } }).AsKernelTicket();
+            var continuation = (source with { Payload = null, FoundationPublish = work with { Incarnation = incarnation } }).AsEngineTicket();
             return new(stored, [], _eventSerial, continuation, Insert: inserted);
         }
 
@@ -178,7 +178,7 @@ public sealed partial class InMemoryStore
 
         Message? next = null;
         if (cut || matched == ParkPageLimit)
-            next = (source with { FoundationPublish = work with { After = after } }).AsKernelTicket();
+            next = (source with { FoundationPublish = work with { After = after } }).AsEngineTicket();
         _ = checked(_seq + writes.Count + (serial - _eventSerial) + (next is null ? 0 : 1));
         return new(stored, writes, serial, next);
     }

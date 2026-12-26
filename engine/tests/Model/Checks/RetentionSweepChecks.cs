@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The retention sweep of one store: which ended runs a page deletes, and what it leaves behind.</summary>
 internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies policies, Contract.IActorType actor, Contract.BoundScope scope,
-    Func<KernelDb> open, CancellationToken token)
+    Func<EngineDb> open, CancellationToken token)
 {
     // What keeps an ended run. Each entry puts it there and takes it away again.
     private static readonly (string Leftover, string Plant, string Remove)[] Leftovers =
@@ -82,7 +82,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
     /// The row that says a run is deleted answers late questions about it for a week. Then <paramref name="store"/> removes the
     /// run's last rows, once no child needs them.
     /// </summary>
-    internal async Task CheckExpiryAsync(IKernelStore store, Contract.ActorRef run)
+    internal async Task CheckExpiryAsync(IWorkerStore store, Contract.ActorRef run)
     {
         await using var db = open();
         var actor = await ReadActorAsync(db, run);
@@ -119,7 +119,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
     }
 
     /// <summary>The last rows of a run that a schedule started go too, once the runs that came from it are deleted.</summary>
-    internal async Task CheckScheduledAsync(IKernelStore store, Contract.ActorRef run)
+    internal async Task CheckScheduledAsync(IWorkerStore store, Contract.ActorRef run)
     {
         await using var db = open();
         var actor = await ReadActorAsync(db, run);
@@ -144,13 +144,13 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
         Require(await CountLastRowsAsync(db, run, actor) == 0, "a week after its deletion nothing is left of a scheduled run");
     }
 
-    private async Task PassAsync(KernelDb db, string actor, TimeSpan time, string name) =>
+    private async Task PassAsync(EngineDb db, string actor, TimeSpan time, string name) =>
         Require(await db.Database.ExecuteSqlAsync($"""
             UPDATE "elsa_engine_actor" SET "KeepUntil" = "KeepUntil" - {(long)time.TotalMilliseconds + 1}
             WHERE "Id" = {actor} AND "KeepUntil" IS NOT NULL
             """, token) == 1, $"the fixture lets a {name} pass");
 
-    private Task<long> CountLastRowsAsync(KernelDb db, Contract.ActorRef run, string actor) =>
+    private Task<long> CountLastRowsAsync(EngineDb db, Contract.ActorRef run, string actor) =>
         db.Database.SqlQuery<long>($"""
             SELECT (SELECT count(*) FROM "elsa_engine_root" WHERE "Reference" = {run.Id})
                 + (SELECT count(*) FROM "elsa_engine_actor" WHERE "Id" = {actor})
@@ -166,13 +166,13 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
             "a deleted run keeps only the row that says so");
     }
 
-    internal async Task<bool> IsRetiredAsync(KernelDb db, Contract.ActorRef run)
+    internal async Task<bool> IsRetiredAsync(EngineDb db, Contract.ActorRef run)
     {
         var id = await ReadActorAsync(db, run);
         return await db.Instances.AsNoTracking().Where(row => row.Id == id).Select(row => row.Retired).SingleAsync(token);
     }
 
-    private Task<string> ReadActorAsync(KernelDb db, Contract.ActorRef run) =>
+    private Task<string> ReadActorAsync(EngineDb db, Contract.ActorRef run) =>
         db.Database.SqlQuery<string>($"""
             SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {scope.Tenant} AND "Reference" = {run.Id}
             """).SingleAsync(token);

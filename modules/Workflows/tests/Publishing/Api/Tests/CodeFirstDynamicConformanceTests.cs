@@ -66,8 +66,8 @@ public sealed class CodeFirstDynamicConformanceTests
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         new ActivitiesControlFlowFeature().ConfigureServices(services);
-        new KernelActivitiesHttpFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new ActivitiesHttpFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
@@ -128,7 +128,7 @@ public sealed class CodeFirstDynamicConformanceTests
         const string key = "Elsa.Break";
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var installed = scope.ServiceProvider;
@@ -204,7 +204,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var type = typeof(Elsa.Activities.Primitives.Activities.Inline);
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var installed = scope.ServiceProvider;

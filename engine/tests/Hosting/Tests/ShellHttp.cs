@@ -16,14 +16,14 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 /// <summary>Publishes workflows in a shell and sends requests to the endpoint that the shipped HTTP module maps, without a web server.</summary>
 internal static class ShellHttp
 {
-    private static readonly KernelActivitiesHttpFeature Module = new();
+    private static readonly ActivitiesHttpFeature Module = new();
 
     public static void Add(IServiceCollection services, TimeSpan requestTimeout)
     {
         services.AddRouting();
         services.AddSingleton(new ShellSettings { Id = new ShellId("tests") });
         services.AddSingleton<Elsa.Http.Core.Faults.IHttpEndpointFaultHandler, Elsa.Workflows.Runtime.Http.Faults.HttpEndpointFaultHandler>();
-        new KernelActivitiesHttpFeature { SyncRequestTimeout = requestTimeout }.ConfigureServices(services);
+        new ActivitiesHttpFeature { SyncRequestTimeout = requestTimeout }.ConfigureServices(services);
     }
 
     public static async Task<WorkflowActivationResult> PublishAsync(IServiceProvider scope, WorkflowExecutable executable, CancellationToken token)
@@ -35,7 +35,7 @@ internal static class ShellHttp
             identity.ArtifactVersion, identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion, now, now,
             WorkflowExecutableReferenceScope.Published);
         var published = await scope.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(executable, source,
-            KernelServing.DefaultSlotName, "publish-" + identity.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+            EngineServing.DefaultSlotName, "publish-" + identity.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
         Assert.True(published.Succeeded, published.Diagnostic);
         return published;
     }

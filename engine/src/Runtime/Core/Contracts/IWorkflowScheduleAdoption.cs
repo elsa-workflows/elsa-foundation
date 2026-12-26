@@ -2,7 +2,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
-/// <summary>Adds trusted Kernel schedule claims to an existing publication using its physical activation transaction.</summary>
+/// <summary>Adds trusted Engine schedule claims to an existing publication using its physical activation transaction.</summary>
 public interface IWorkflowScheduleAdoption
 {
     /// <summary>

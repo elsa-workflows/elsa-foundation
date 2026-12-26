@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// The rows that starts, messages, operator commands and schedules read and write. It runs their work in one transaction, and again when
 /// another transaction got in the way. After the commit it tells the owners of the inboxes that got a message.
 /// </summary>
-internal sealed partial class AdmissionStore(Func<KernelDb> create, OwnerWake? wake = null)
+internal sealed partial class AdmissionStore(Func<EngineDb> create, OwnerWake? wake = null)
     : IRootStartStore, IProtectedStartStore, IMessageStore, IOperatorStore, IRootScheduleStore
 {
     private const int Attempts = 3;

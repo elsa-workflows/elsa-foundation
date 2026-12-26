@@ -45,16 +45,16 @@ file static class RuntimeProviderModel
     {
         modelBuilder.Entity<UserTaskEntity>().Property(row => row.ContentJson).HasColumnType(type);
         modelBuilder.Entity<UserTaskFormEntity>().Property(row => row.ContentJson).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelScheduleOccurrenceEntity>().Property(row => row.ContentJson).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelScheduleOccurrenceEntity>().Property(row => row.ScopeKey).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelScheduleOccurrenceEntity>().Property(row => row.TenantKey).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelScheduleControlEntity>().Property(row => row.ContentJson).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelEventPublicationEntity>().Property(row => row.ContentJson).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelExecutablePinEntity>().Property(row => row.ContentJson).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelExecutablePinEntity>().Property(row => row.ScopeKey).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelExecutablePinEntity>().Property(row => row.ArtifactId).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelExecutableProtectionEntity>().Property(row => row.ScopeKey).HasColumnType(type);
-        modelBuilder.Entity<RuntimeKernelExecutableProtectionEntity>().Property(row => row.ArtifactId).HasColumnType(type);
+        modelBuilder.Entity<RuntimeScheduleOccurrenceEntity>().Property(row => row.ContentJson).HasColumnType(type);
+        modelBuilder.Entity<RuntimeScheduleOccurrenceEntity>().Property(row => row.ScopeKey).HasColumnType(type);
+        modelBuilder.Entity<RuntimeScheduleOccurrenceEntity>().Property(row => row.TenantKey).HasColumnType(type);
+        modelBuilder.Entity<RuntimeScheduleControlEntity>().Property(row => row.ContentJson).HasColumnType(type);
+        modelBuilder.Entity<RuntimeEventPublicationEntity>().Property(row => row.ContentJson).HasColumnType(type);
+        modelBuilder.Entity<RuntimeExecutablePinEntity>().Property(row => row.ContentJson).HasColumnType(type);
+        modelBuilder.Entity<RuntimeExecutablePinEntity>().Property(row => row.ScopeKey).HasColumnType(type);
+        modelBuilder.Entity<RuntimeExecutablePinEntity>().Property(row => row.ArtifactId).HasColumnType(type);
+        modelBuilder.Entity<RuntimeExecutableProtectionEntity>().Property(row => row.ScopeKey).HasColumnType(type);
+        modelBuilder.Entity<RuntimeExecutableProtectionEntity>().Property(row => row.ArtifactId).HasColumnType(type);
         foreach (var entity in new[] { typeof(WorkflowExecutableEntity), typeof(WorkflowExecutableCoordinationEntity), typeof(ExecutableActivityTemplateEntity), typeof(ExecutableActivityTemplateHashClaimEntity), typeof(WorkflowExecutableSourceReferenceEntity) })
         {
             modelBuilder.Entity(entity).Property("ContentJson").HasColumnType(type);

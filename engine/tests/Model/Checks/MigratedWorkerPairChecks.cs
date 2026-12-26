@@ -57,18 +57,18 @@ internal static class MigratedWorkerPairChecks
         return 0;
     }
 
-    private static Func<KernelDb> OpenStore(string provider, string path)
+    private static Func<EngineDb> OpenStore(string provider, string path)
     {
-        var options = new DbContextOptionsBuilder<KernelDb>();
+        var options = new DbContextOptionsBuilder<EngineDb>();
         var host = new RootPublicEventHost(Kind);
         if (provider == "postgres")
         {
-            options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
-            return () => KernelDb.ForRoots(options.Options, host);
+            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
+            return () => EngineDb.ForRoots(options.Options, host);
         }
         options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
-        return () => KernelDb.ForRoots(options.Options, publicEventHost: host);
+        return () => EngineDb.ForRoots(options.Options, publicEventHost: host);
     }
 
     private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
@@ -144,7 +144,7 @@ internal static class MigratedWorkerPairChecks
         finally { actor.Release.TrySetResult(); }
     }
 
-    private static Task<AssignmentRow[]> ReadAssignmentsAsync(KernelDb db, CancellationToken token) =>
+    private static Task<AssignmentRow[]> ReadAssignmentsAsync(EngineDb db, CancellationToken token) =>
         db.Database.SqlQuery<AssignmentRow>($"""
             SELECT "Actor", "Creation", "Generation", "JobKey", "Worker", "Attempt", "AttemptNumber",
                 "Deadline", "Slot", "EnteredAt", "ReceiptUntil", "ReceiptResult", "PendingResult" IS NOT NULL AS "Pending"

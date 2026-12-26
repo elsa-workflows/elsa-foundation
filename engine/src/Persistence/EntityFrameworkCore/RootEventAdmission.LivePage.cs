@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal static partial class RootEventAdmission
 {
     /// <summary>Delivers a kept event to the next workflows that wait for it, and records in <paramref name="dispatch"/> how far that came.</summary>
-    internal static async Task DeliverPageAsync(KernelDb db, ActorFoundationDbContext engine, EventPublicationEntity publication, EventDispatchEntity dispatch,
+    internal static async Task DeliverPageAsync(EngineDb db, EngineDbContext engine, EventPublicationEntity publication, EventDispatchEntity dispatch,
         CancellationToken token)
     {
         SubscriptionPosition? after = dispatch.LiveThroughActor is { } actor ? new(actor, dispatch.LiveThroughWait!) : null;
@@ -35,7 +35,7 @@ internal static partial class RootEventAdmission
     }
 
     /// <summary>Records these deliveries of an event, and returns those that had not been made before.</summary>
-    internal static async Task<List<StoredMessage>> ClaimAsync(ActorFoundationDbContext engine, string occurrence, List<StoredMessage> messages,
+    internal static async Task<List<StoredMessage>> ClaimAsync(EngineDbContext engine, string occurrence, List<StoredMessage> messages,
         CancellationToken token)
     {
         if (messages.Count == 0) return messages;

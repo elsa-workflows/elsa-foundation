@@ -89,10 +89,10 @@ public static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, mode ?? model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording, strategy);
 
-    public static Elsa.Workflows.Engine.Model.Workflow MapShipped(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null,
+    public static Elsa.Workflows.Engine.Model.Workflow MapShipped(WorkflowExecutable executable, EngineHostCapabilities? capabilities = null,
         params Elsa.Activities.ActivityRegistration[] additional) =>
-        NativeExecutableMapper.Map(executable, capabilities ?? KernelHostCapabilities.All, null,
-            activityRegistry: FixtureActivityRegistry(capabilities ?? KernelHostCapabilities.All, additional: additional));
+        NativeExecutableMapper.Map(executable, capabilities ?? EngineHostCapabilities.All, null,
+            activityRegistry: FixtureActivityRegistry(capabilities ?? EngineHostCapabilities.All, additional: additional));
 
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,

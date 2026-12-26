@@ -17,7 +17,7 @@ export interface NativeBlockResultRouting {
 
 /**
  * The type a transferred result variable and its capture Set take, so the Set reads the result without a conversion (the
- * kernel host applies only identity and numeric widening): the producer's advertised whole-result type for `$result`, or
+ * engine host applies only identity and numeric widening): the producer's advertised whole-result type for `$result`, or
  * its advertised output declaration for a named projection, found like promotion's `descriptorType`. Without one exact
  * typed declaration (no advertised result type, or no single available catalog version) the result stays `Elsa.Any`.
  */
@@ -114,7 +114,7 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
     }
     Object.entries(value).forEach(([key, child]) => inspectScopeReads(child, `${path}.${key}`));
   };
-  // A root block's result is declared on the workflow when the host has a workflow scope (the kernel maps
+  // A root block's result is declared on the workflow when the host has a workflow scope (the engine maps
   // workflow variables only); a nested block's result stays on its owning container.
   const declaredWorkflowVariables = Array.isArray(context.document.workflowVariables) ? context.document.workflowVariables : undefined;
   const workflowVariables = owner === context.document.rootActivity ? context.document.workflowVariables : undefined;

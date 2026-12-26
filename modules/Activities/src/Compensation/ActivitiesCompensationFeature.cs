@@ -11,7 +11,7 @@ namespace Elsa.Activities.Compensation;
 /// <summary>
 /// Adds the native <c>CompensationScope</c> activity with <c>Confirm</c> and <c>Compensate</c>: the scope's design-side
 /// structure handler, the Draft validators for scopes, for Confirm and Compensate targets, for the variables a
-/// handed-over compensation handler uses and for replay-safe steps and handlers (a warning). The workflow kernel does
+/// handed-over compensation handler uses and for replay-safe steps and handlers (a warning). The workflow engine does
 /// not run compensation yet (#6855), so publishing refuses these activities.
 /// Native compensation is separate from BPMN compensation (ADR 0086).
 /// </summary>

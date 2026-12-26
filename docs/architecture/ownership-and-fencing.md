@@ -114,7 +114,7 @@ Two commit paths exist, and SQL Server's default differs between them ([COMMIT-S
 | Owned commit SQL (the default writer on every engine) | Fence in the batch | The fence is the first statement of the one command, so the partition row is the commit's first lock, as it is the take's. A stale commit waits on the partition row before it holds any message row |
 | EF reference path (`commit=ef`) | Separate checked fence | EF orders the batch's statements by table and writes message rows (seen and trial marks, sent messages) before the partition row. Checking the fence first, as its own round trip, restores the take's order |
 
-E9 is the evidence for the distinction. A take locks the partition row, then message rows; EF's in-batch commit locked message rows, then the partition row, so the two could wait for each other. In the same 40-second SQL Server stress, EF with the fence in the batch had 74 deadlocks, every victim a take; the owned commit with the fence in the batch had none, and so did the checked fence ([COMMIT-SQL.md, E9](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md#e9-on-sql-server-the-owned-in-batch-fence)). Measured, on one machine. For the k-row fence of the Worker refactor, ascending lock order is enforced today on PostgreSQL only, whose statement locks the rows with `ORDER BY "Id" FOR UPDATE`. SQL Server's statement (`WITH (UPDLOCK, ROWLOCK)`) and MySQL's (`FOR UPDATE`) carry no ordering clause, so their lock order is left to the query plan and is unenforced; SQLite has one writer. The kernel fences one row today, so no run covers this. K1 and K4 must enforce ascending order on every engine and show two overlapping range commits completing with no deadlock.
+E9 is the evidence for the distinction. A take locks the partition row, then message rows; EF's in-batch commit locked message rows, then the partition row, so the two could wait for each other. In the same 40-second SQL Server stress, EF with the fence in the batch had 74 deadlocks, every victim a take; the owned commit with the fence in the batch had none, and so did the checked fence ([COMMIT-SQL.md, E9](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md#e9-on-sql-server-the-owned-in-batch-fence)). Measured, on one machine. For the k-row fence of the Worker refactor, ascending lock order is enforced today on PostgreSQL only, whose statement locks the rows with `ORDER BY "Id" FOR UPDATE`. SQL Server's statement (`WITH (UPDLOCK, ROWLOCK)`) and MySQL's (`FOR UPDATE`) carry no ordering clause, so their lock order is left to the query plan and is unenforced; SQLite has one writer. The engine fences one row today, so no run covers this. K1 and K4 must enforce ascending order on every engine and show two overlapping range commits completing with no deadlock.
 
 ## The node's heartbeat
 
@@ -282,9 +282,9 @@ The fence decides which commit lands. It does not reach the systems an activity 
 email handed to a mail server or a message put on a broker before the turn's commit stays sent when that commit is
 refused, and the replacement owner, the redelivery or the replayed burst sends it again. Side effects therefore run
 **at least once**, in every persistence mode. Durable mode narrows the window by committing an External activity's
-attempt before it runs; no mode closes it, and the kernel makes no exactly-once claim for anything outside its store.
+attempt before it runs; no mode closes it, and the engine makes no exactly-once claim for anything outside its store.
 
-What the kernel gives instead is a **stable effect key** per activity attempt, derived from committed facts only, in
+What the engine gives instead is a **stable effect key** per activity attempt, derived from committed facts only, in
 the shape the owner decided on 16 November: `{instance origin}/{node}/{iteration path}/{attempt}`. The
 [legacy EffectKey.For](../../engine/tests/SampleActors/EffectKey.cs) uses the instance's id and
 creation for its origin. The key is independent of partitions and positions. The node is the activity's stable id in
@@ -305,7 +305,7 @@ that deduplicates by it would drop a genuine effect as a repeat. The iteration p
 no extra commit is paid for it. The activity hands the key to the receiver where the receiver looks for a repeat: the
 built-in HTTP activity sends it as the `Idempotency-Key` header, the email activity as the local part of the
 `Message-ID`. **Deduplication is the receiving side's job**, and conditional: a receiver that keeps the keys it has seen
-drops the repeat, one that does not sees the effect twice. The kernel records no key and drops no repeat. The
+drops the repeat, one that does not sees the effect twice. The engine records no key and drops no repeat. The
 prototype's simulation (NATIVE.md, N7) checks that an outbound effect carries its key, that a resend after a lost turn
 result or a takeover carries the same key, that one key belongs to one activation, and that a key never leaves in two
 turns that both landed; a resend's content is not compared, since the receiver keeps the first. Its smoke replays one
@@ -314,14 +314,14 @@ committed state over a shorter and a longer inbox and asserts the same; five mut
 
 ## Alternatives considered
 
-| Alternative | Why the kernel does not use it as the ownership fence |
+| Alternative | Why the engine does not use it as the ownership fence |
 |---|---|
 | Lease only | It cannot stop a paused owner or a delayed write after a replacement takes over. |
 | External lock service | A lock does not itself fence writes in the data store. A separate service also adds an operational dependency and a failure boundary between lock ownership and the commit. |
 | Optimistic concurrency on every instance | Revision guards are useful and retained, but they do not give the partition one authority boundary for its inbox, journal and batched writes. Using them as the ownership mechanism spreads that coordination across the rows. |
 | Database locks held on a connection | A lock held across workflow waits ties ownership to a long-lived connection. Connection loss releases it while old work or effects may continue. It also restricts hosting and store implementations. Short transaction locks are still used for the fence. |
-| STONITH: kill or power off the old owner | Confirmed infrastructure fencing can be useful operationally, but the kernel must also work embedded and through pluggable runtimes without authority to power off their hosts. It cannot assume that an old process was killed. |
-| A consensus log as the kernel's store | It could order ownership and work, but introduces another replicated log or a different storage architecture. The chosen store already provides the atomic transaction and conditional row update needed here. A log also would not make external effects exactly once. |
+| STONITH: kill or power off the old owner | Confirmed infrastructure fencing can be useful operationally, but the engine must also work embedded and through pluggable runtimes without authority to power off their hosts. It cannot assume that an old process was killed. |
+| A consensus log as the engine's store | It could order ownership and work, but introduces another replicated log or a different storage architecture. The chosen store already provides the atomic transaction and conditional row update needed here. A log also would not make external effects exactly once. |
 
 ## Costs and limits
 

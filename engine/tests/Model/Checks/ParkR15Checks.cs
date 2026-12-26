@@ -3,7 +3,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 // Real store/trials behind a provider-equality adapter; no physical server alias-query qualification.
 internal static class ParkR15Checks
 {
-    internal sealed class AliasStore(IKernelStore inner) : IKernelStore
+    internal sealed class AliasStore(IWorkerStore inner) : IWorkerStore
     {
         public Func<long>? FoundationClock => inner.FoundationClock;
 

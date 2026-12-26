@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 internal abstract class EngineDialect
 {
-    internal static EngineDialect For(KernelDb db) =>
+    internal static EngineDialect For(EngineDb db) =>
         db.Database.IsNpgsql() ? PostgreSqlDialect.Instance
         : db.Database.IsSqlite() ? SqliteDialect.Instance
         : throw new NotSupportedException("The engine's store has no dialect for this database.");
@@ -75,7 +75,7 @@ internal abstract class EngineDialect
     internal abstract string AddEventHorizon { get; }
 
     /// <summary>A context on the engine's tables that takes part in the connection and the transaction of <paramref name="db"/>.</summary>
-    internal ActorFoundationDbContext Open(KernelDb db)
+    internal EngineDbContext Open(EngineDb db)
     {
         var context = Create(db.HostOptions);
         context.Database.SetDbConnection(db.Database.GetDbConnection());
@@ -90,11 +90,11 @@ internal abstract class EngineDialect
     /// The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. They don't change until the transaction ends, and
     /// others can hold them too.
     /// </summary>
-    internal IQueryable<T> HoldShared<T>(ActorFoundationDbContext context, string where, params object[] values) where T : class =>
+    internal IQueryable<T> HoldShared<T>(EngineDbContext context, string where, params object[] values) where T : class =>
         context.Set<T>().FromSqlRaw($"SELECT * FROM \"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\" WHERE {where} {ForShare}", values);
 
     /// <summary>The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. Nobody else holds or changes them until the transaction ends.</summary>
-    internal IQueryable<T> Hold<T>(ActorFoundationDbContext context, string where, params object[] values) where T : class
+    internal IQueryable<T> Hold<T>(EngineDbContext context, string where, params object[] values) where T : class
     {
         var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
         return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
@@ -104,14 +104,14 @@ internal abstract class EngineDialect
     /// The first <paramref name="count"/> rows of <typeparamref name="T"/> by <paramref name="order"/> that <paramref name="where"/> finds and nobody
     /// else holds. Nobody else holds or changes them until the transaction ends.
     /// </summary>
-    internal IQueryable<T> HoldFree<T>(ActorFoundationDbContext context, string where, string order, int count, params object[] values) where T : class
+    internal IQueryable<T> HoldFree<T>(EngineDbContext context, string where, string order, int count, params object[] values) where T : class
     {
         var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
         return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count} {ForUpdateFree}", values);
     }
 
     /// <summary>The rows of <typeparamref name="T"/> that belong to the workflows <paramref name="ids"/>, by its columns Partition and Actor.</summary>
-    internal virtual IQueryable<T> OfWorkflows<T>(ActorFoundationDbContext context, string[] ids) where T : class
+    internal virtual IQueryable<T> OfWorkflows<T>(EngineDbContext context, string[] ids) where T : class
     {
         var workflows = context.Set<StoredActor>().Where(workflow => ids.Contains(workflow.Id));
         return context.Set<T>().Where(row => workflows.Any(workflow =>
@@ -135,7 +135,7 @@ internal abstract class EngineDialect
     /// The first query of a snapshot: the time of the database, in Unix milliseconds. It refuses a store of another format.
     /// </summary>
     /// <param name="keepPlans">Whether the snapshot's queries keep one plan, whatever their parameters are.</param>
-    internal virtual async Task<long> ReadSnapshotTimeAsync(KernelDb db, bool keepPlans, CancellationToken token)
+    internal virtual async Task<long> ReadSnapshotTimeAsync(EngineDb db, bool keepPlans, CancellationToken token)
     {
         try
         {
@@ -148,7 +148,7 @@ internal abstract class EngineDialect
         }
         catch (DbException error) when (MissingVersionTable(error))
         {
-            throw new StoreFormatException("The kernel store version marker table is missing.", error);
+            throw new StoreFormatException("The engine store version marker table is missing.", error);
         }
     }
 
@@ -156,24 +156,24 @@ internal abstract class EngineDialect
 
     /// <summary>Begins a transaction in which each query sees what is committed by then.</summary>
     /// <param name="readOnly">Whether the transaction writes nothing.</param>
-    internal virtual Task<IDbContextTransaction> BeginAsync(KernelDb db, bool readOnly, CancellationToken token) =>
+    internal virtual Task<IDbContextTransaction> BeginAsync(EngineDb db, bool readOnly, CancellationToken token) =>
         db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
 
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
-    internal abstract Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token);
+    internal abstract Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token);
 
     /// <summary>Holds names that need not be rows, such as the key of an event, until the transaction ends.</summary>
-    internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
+    internal abstract Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token);
 
     /// <summary>The time of the database, in Unix milliseconds.</summary>
-    internal Task<long> ReadTimeAsync(KernelDb db, CancellationToken token) =>
+    internal Task<long> ReadTimeAsync(EngineDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
 
     /// <summary>
     /// Gives messages that are about to be added their place behind all others. A database that numbers rows itself does so in the order in which it
     /// gets them, and EF sends the rows of one save in any order.
     /// </summary>
-    internal abstract Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token);
+    internal abstract Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token);
 
     /// <summary>What the list keeps of a workflow's header.</summary>
     internal RootListHeader ReadListHeader(string header)
@@ -191,7 +191,7 @@ internal abstract class EngineDialect
     /// </summary>
     internal virtual Expression<Func<ActorListItemEntity, bool>> HasLabel(string label) => run => run.Labels.Contains(label);
 
-    protected abstract ActorFoundationDbContext Create(DbContextOptions<KernelDb> host);
+    protected abstract EngineDbContext Create(DbContextOptions<EngineDb> host);
 
     /// <summary>
     /// The options of the engine's context, with the interceptors and the logging of the host's context. They are made once for a host,
@@ -199,9 +199,9 @@ internal abstract class EngineDialect
     /// </summary>
     private sealed class SharedOptions<TContext>(Action<DbContextOptionsBuilder<TContext>> useDatabase) where TContext : DbContext
     {
-        private readonly ConditionalWeakTable<DbContextOptions<KernelDb>, DbContextOptions<TContext>> _options = new();
+        private readonly ConditionalWeakTable<DbContextOptions<EngineDb>, DbContextOptions<TContext>> _options = new();
 
-        internal DbContextOptions<TContext> For(DbContextOptions<KernelDb> host) => _options.GetValue(host, host =>
+        internal DbContextOptions<TContext> For(DbContextOptions<EngineDb> host) => _options.GetValue(host, host =>
         {
             var shared = host.FindExtension<CoreOptionsExtension>()!;
             var options = new DbContextOptionsBuilder<TContext>().UseLoggerFactory(shared.LoggerFactory);
@@ -218,7 +218,7 @@ internal abstract class EngineDialect
     {
         internal static readonly PostgreSqlDialect Instance = new();
 
-        private readonly SharedOptions<ActorFoundationPostgreSqlDbContext> _options = new(options => options.UseNpgsql());
+        private readonly SharedOptions<EnginePostgreSqlDbContext> _options = new(options => options.UseNpgsql());
 
         internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
@@ -256,10 +256,10 @@ internal abstract class EngineDialect
 
         protected override string ForUpdateFree => "FOR UPDATE SKIP LOCKED";
 
-        internal override Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
+        internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
 
         // Every transaction takes its locks in the order of their numbers, also when two names share one.
-        internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
+        internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) =>
             db.Database.ExecuteSqlInterpolatedAsync($"""
                 SELECT pg_catalog.pg_advisory_xact_lock(ordered.lock_id)
                 FROM (SELECT DISTINCT pg_catalog.hashtextextended(key COLLATE "C", 625728219) AS lock_id
@@ -267,7 +267,7 @@ internal abstract class EngineDialect
                 ORDER BY ordered.lock_id
                 """, token);
 
-        internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+        internal override async Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
         {
             // The order between workflows does not matter.
             if (messages.DistinctBy(message => message.Target).Count() == messages.Count) return;
@@ -295,7 +295,7 @@ internal abstract class EngineDialect
             WHERE a.ctid=due.ctid AND a."Tenant"={0} AND a."ReceiptUntil"<={1}
             """;
 
-        protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationPostgreSqlDbContext(_options.For(host));
+        protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EnginePostgreSqlDbContext(_options.For(host));
     }
 
     /// <summary>SQLite has one writer at a time, so that every row a transaction reads is held.</summary>
@@ -306,11 +306,11 @@ internal abstract class EngineDialect
 
         internal static readonly SqliteDialect Instance = new();
 
-        private readonly SharedOptions<ActorFoundationSqliteDbContext> _options = new(options => options.UseSqlite());
+        private readonly SharedOptions<EngineSqliteDbContext> _options = new(options => options.UseSqlite());
 
         internal override string ForUpdate(params string[] tables) => "";
 
-        internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+        internal override async Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
         {
             if (messages.Count == 0) return;
             var stored = await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0;
@@ -320,7 +320,7 @@ internal abstract class EngineDialect
         }
 
         // SQLite would read the whole table for the query of the other databases. This one uses the index on both columns.
-        internal override IQueryable<T> OfWorkflows<T>(ActorFoundationDbContext context, string[] ids)
+        internal override IQueryable<T> OfWorkflows<T>(EngineDbContext context, string[] ids)
         {
             var partitions = ids.Select(id => new InstanceRef(id).Partition).Distinct().ToArray();
             return context.Set<T>().Where(row => partitions.Contains(EF.Property<int>(row, nameof(JournalEntryEntity.Partition))) &&
@@ -339,7 +339,7 @@ internal abstract class EngineDialect
         internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
             new(((SqliteConnection)connection).BeginTransaction(deferred: true));
 
-        internal override async Task<long> ReadSnapshotTimeAsync(KernelDb db, bool keepPlans, CancellationToken token)
+        internal override async Task<long> ReadSnapshotTimeAsync(EngineDb db, bool keepPlans, CancellationToken token)
         {
             if (db.HoldsRoots) return (await ReadSqliteHeadAsync(db, token)).Now;
             // The snapshot begins when a query reads a table.
@@ -348,7 +348,7 @@ internal abstract class EngineDialect
             return now;
         }
 
-        internal override async Task<IDbContextTransaction> BeginAsync(KernelDb db, bool readOnly, CancellationToken token)
+        internal override async Task<IDbContextTransaction> BeginAsync(EngineDb db, bool readOnly, CancellationToken token)
         {
             await db.Database.OpenConnectionAsync(token);
             token.ThrowIfCancellationRequested();
@@ -358,13 +358,13 @@ internal abstract class EngineDialect
         }
 
         // No other connection can change the format while this one writes.
-        internal override Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token)
+        internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             return ReadSqliteHeadAsync(db, token);
         }
 
-        internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
+        internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
 
         internal override bool IsDuplicateKey(DbException error) => error is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
 
@@ -377,6 +377,6 @@ internal abstract class EngineDialect
             WHERE "Tenant"={0} AND "ReceiptUntil"<={1} ORDER BY "ReceiptUntil" LIMIT {2})
             """;
 
-        protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationSqliteDbContext(_options.For(host));
+        protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineSqliteDbContext(_options.For(host));
     }
 }

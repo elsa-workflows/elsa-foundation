@@ -33,12 +33,12 @@ internal static class PostgresRootStateFamilyChecks
 
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var ct = timeout.Token;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, ct), "the state-family fixture uses an empty PostgreSQL database");
         await RunSetAsync(options, inBatch, ct);
@@ -46,15 +46,15 @@ internal static class PostgresRootStateFamilyChecks
 
         // A real owner writes in its own schema, apart from the seeded rows.
         await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + JobsSchema, ct);
-        var jobbed = new DbContextOptionsBuilder<KernelDb>()
+        var jobbed = new DbContextOptionsBuilder<EngineDb>()
             .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = JobsSchema }.ConnectionString).Options;
         await DriveJobWritersAsync(() => ProductStore.OpenPostgres(jobbed), inBatch, ct);
         return 0;
     }
 
-    private static async Task RunSetAsync(DbContextOptions<KernelDb> options, bool inBatch, CancellationToken ct)
+    private static async Task RunSetAsync(DbContextOptions<EngineDb> options, bool inBatch, CancellationToken ct)
     {
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await using var db = Open();
         await ProductStore.PrepareAsync(Open, ct);
@@ -88,7 +88,7 @@ internal static class PostgresRootStateFamilyChecks
 
         // A row under another prefix is not of this encoding: it is neither terminal nor readable, and admission
         // gives it no new input.
-        const string otherPrefix = "!kernel-state/another-encoding:";
+        const string otherPrefix = "!engine-state/another-encoding:";
         var foreign = await Seed(db, "foreign", otherPrefix, """{"step":"foreign"}""", null, null, ct);
         Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == DirectResult.Accepted,
             "the running root of another encoding admits a direct input");
@@ -132,7 +132,7 @@ internal static class PostgresRootStateFamilyChecks
     // probed once, then written once exactly at the content budget with its job and once one byte over it, where the job bytes
     // alone push the row over the budget. The adapter's own envelope refuses a running row about 200 KB before the store's
     // budget, so the worker's prepared-checkpoint hook pads the issuing checkpoint after the adapter and before the store.
-    private static async Task DriveJobWritersAsync(Func<KernelDb> open, bool inBatch, CancellationToken ct)
+    private static async Task DriveJobWritersAsync(Func<EngineDb> open, bool inBatch, CancellationToken ct)
     {
         var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await ProductStore.PrepareAsync(open, ct);
@@ -276,7 +276,7 @@ internal static class PostgresRootStateFamilyChecks
 
     // A first checkpoint written as the first-root bind writes it: the family prefix before the stable-body marker,
     // the state in the wire column and the model in the header.
-    private static async Task<EfStore.WorkerRoot> Seed(KernelDb db, string name, string prefix, string state, string? jobs, long? nextJobGeneration,
+    private static async Task<EfStore.WorkerRoot> Seed(EngineDb db, string name, string prefix, string state, string? jobs, long? nextJobGeneration,
         CancellationToken ct)
     {
         var actor = "0/" + name;
@@ -297,7 +297,7 @@ internal static class PostgresRootStateFamilyChecks
         return new(Tenant, reference, actor, 0, "seed");
     }
 
-    private static async Task End(KernelDb db, string actor, InstanceStatus status, CancellationToken ct)
+    private static async Task End(EngineDb db, string actor, InstanceStatus status, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_actor" SET "Status" = {(int)status}, "Revision" = 2, "WriteRevision" = 2,

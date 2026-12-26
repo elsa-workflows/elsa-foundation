@@ -17,11 +17,11 @@ internal static partial class RootEventStarts
     /// Adds the starts that an event causes, as they are registered when it is accepted. The owner of its ticket makes the pending starts from them,
     /// in pages. Returns how many there are and how many bytes they take.
     /// </summary>
-    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(ActorFoundationDbContext engine, string tenant, RootPublicEventTicket ticket,
+    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(EngineDbContext engine, string tenant, RootPublicEventTicket ticket,
         int available, long availableBytes, CancellationToken token)
     {
         var matches = engine.Set<EventStartRegistrationEntity>().Where(row => row.Tenant == tenant && row.Key == ticket.QualifiedKey);
-        var sizes = await matches.Take(available + 1).Select(row => (long)ActorFoundationDbContext.ByteCount(row.Authority)).ToListAsync(token);
+        var sizes = await matches.Take(available + 1).Select(row => (long)EngineDbContext.ByteCount(row.Authority)).ToListAsync(token);
         if (sizes.Count == 0) return default;
         if (sizes.Count > available || sizes.Sum() > availableBytes)
         {
@@ -37,11 +37,11 @@ internal static partial class RootEventStarts
         return (sizes.Count, sizes.Sum());
     }
 
-    internal static Task<bool> HasStagedMatchesAsync(ActorFoundationDbContext engine, string occurrence, CancellationToken token) =>
+    internal static Task<bool> HasStagedMatchesAsync(EngineDbContext engine, string occurrence, CancellationToken token) =>
         engine.Set<PagedEventStartEntity>().AnyAsync(row => row.Occurrence == occurrence, token);
 
     /// <summary>Makes the next pending starts of an event. Returns whether these were the last.</summary>
-    internal static async Task<bool> DispatchStagedPageAsync(ActorFoundationDbContext engine, EventPublicationEntity publication, bool outside, CancellationToken token)
+    internal static async Task<bool> DispatchStagedPageAsync(EngineDbContext engine, EventPublicationEntity publication, bool outside, CancellationToken token)
     {
         // An event id from outside can be anything, so the start keeps it together with the occurrence.
         var publicId = DurableKeyJson.Read<string>(publication.EventId);
@@ -50,7 +50,7 @@ internal static partial class RootEventStarts
         long shared = Encoding.UTF8.GetByteCount(eventId) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload)) + StartOverheadBytes;
         var (staged, complete) = await BoundedPage.ReadAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
                 .OrderBy(row => row.Slot).ThenBy(row => row.Node)
-                .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = ActorFoundationDbContext.ByteCount(row.Authority) + shared }),
+                .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = EngineDbContext.ByteCount(row.Authority) + shared }),
             InMemoryStore.ParkPageLimit, ParkRecoveryCredit.LimitBytes, token);
         engine.AddRange(staged.Select(row => new EventStartTargetEntity
         {
@@ -61,6 +61,6 @@ internal static partial class RootEventStarts
         return complete;
     }
 
-    internal static Task DiscardStagedMatchesAsync(ActorFoundationDbContext engine, string occurrence, CancellationToken token) =>
+    internal static Task DiscardStagedMatchesAsync(EngineDbContext engine, string occurrence, CancellationToken token) =>
         engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == occurrence).ExecuteDeleteAsync(token);
 }

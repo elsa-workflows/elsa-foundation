@@ -38,13 +38,13 @@ internal static class LongHistoryReadChecks
         try
         {
             var work = new Work();
-            var builder = new DbContextOptionsBuilder<KernelDb>().AddInterceptors(work);
-            var file = Path.Combine(folder.FullName, "kernel.db");
+            var builder = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(work);
+            var file = Path.Combine(folder.FullName, "engine.db");
             var options = postgres
-                ? builder.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+                ? builder.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options
                 : builder.UseSqlite(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ConnectionString).Options;
-            KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options, "workflow") : KernelDb.ForRoots(options);
+            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options, "workflow") : EngineDb.ForRoots(options);
             if (postgres) await ProductStore.PrepareAsync(Open, token);
             else await new SqliteEmbeddedFoundation(file, "long-history", "workflow").InstallAsync(token);
             await using (var db = Open()) await WriteAsync(db, postgres, token);
@@ -97,7 +97,7 @@ internal static class LongHistoryReadChecks
     private static string Copy(int number) => $"copy-{100_000 + number}";
 
     /// <summary>One parked workflow with a long history among many finished ones.</summary>
-    private static async Task WriteAsync(KernelDb db, bool postgres, CancellationToken token)
+    private static async Task WriteAsync(EngineDb db, bool postgres, CancellationToken token)
     {
         var header = DurableKeyJson.Write(new EfStore.RootHeader("workflow", "", "", [], false));
         var type = EngineDialect.For(db).ToDocument("\"workflow\"");

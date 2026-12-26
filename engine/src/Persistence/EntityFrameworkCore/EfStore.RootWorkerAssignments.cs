@@ -15,7 +15,7 @@ public sealed partial class EfStore
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
     internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }
 
-    private async Task<bool> BindWorkerJobChangesAsync(KernelDb db, QualifiedRootCheckpoint? root,
+    private async Task<bool> BindWorkerJobChangesAsync(EngineDb db, QualifiedRootCheckpoint? root,
         IReadOnlyList<TurnCommit> turns, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);

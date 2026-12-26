@@ -28,7 +28,7 @@ public sealed record ActivityFault(string Code, string Message)
     [JsonIgnore] internal bool IsRetryable { get; init; }
 }
 
-/// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
+/// <summary>What a suspended activity waits for. The model turns each into an engine registration.</summary>
 public abstract record Trigger;
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
     DateTimeOffset? MatchDeadline = null) : Trigger;
@@ -46,7 +46,7 @@ public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode)
     public string? CorrelationId { get; init; }
     internal string? ReferenceInput { get; init; }
 }
-/// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
+/// <summary>What an activity does to the world besides its result. The model turns each into an engine call.</summary>
 public abstract record Effect;
 internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect
 {
@@ -136,7 +136,7 @@ public class ActivityContext
     /// The stable key of this attempt's external effect (instance, node,
     /// iteration path, attempt): the same string whenever this logical activation runs, on whichever owner and however a
     /// replay orders the agenda, and a different one for any other activation of this or another node. What an activity
-    /// hands a partner so that the partner can drop a repeat; the kernel itself drops nothing.
+    /// hands a partner so that the partner can drop a repeat; the engine itself drops nothing.
     /// </summary>
     public string EffectKey { get; }
     public CancellationToken CancellationToken { get; }
@@ -499,7 +499,7 @@ public static class Values
         _ => true,
     };
 
-    /// <summary>A message payload as a value: JSON when it parses, else the text itself (a kernel payload is any string).</summary>
+    /// <summary>A message payload as a value: JSON when it parses, else the text itself (an engine payload is any string).</summary>
     public static JsonNode? Parse(string? payload)
     {
         if (payload is null) return null;

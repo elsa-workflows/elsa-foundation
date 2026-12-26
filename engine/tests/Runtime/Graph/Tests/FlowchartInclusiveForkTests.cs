@@ -6,10 +6,10 @@ using static Elsa.Workflows.Runtime.Graph.Tests.GraphHarness;
 namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 /// <summary>
-/// Spec 1208 (FR-031, Q4) on the kernel Flowchart engine: a completion may select several outcomes, and two selected
+/// Spec 1208 (FR-031, Q4) on the engine Flowchart engine: a completion may select several outcomes, and two selected
 /// outcomes that lead to one node are two arrivals at its implicit join, which runs it once. Restored from the old core's
 /// <c>FlowchartInclusiveForkTests</c>, deleted around #6716 (#6726, #6801). The two tests that read the activity runtime's
-/// recorded outcomes are covered on the kernel by <c>SwitchMatchAnyKernelTests</c>.
+/// recorded outcomes are covered on the engine by <c>SwitchMatchAnyEngineTests</c>.
 /// </summary>
 public sealed class FlowchartInclusiveForkTests
 {

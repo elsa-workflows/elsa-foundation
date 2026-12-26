@@ -18,7 +18,7 @@ public sealed class ScriptClientTests
     private const string HistoryTable = "__EFMigrationsHistory_ElsaRuntime";
 
     // Neither table is in the first migration, and the last one is in a later migration than the other.
-    private const string LaterTable = "elsa_runtime_kernel_executable_protection";
+    private const string LaterTable = "elsa_runtime_executable_protection";
     private const string LastTable = "elsa_runtime_registered_wait_ack";
 
     [SkippableFact]

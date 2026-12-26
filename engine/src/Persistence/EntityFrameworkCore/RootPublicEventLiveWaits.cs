@@ -15,7 +15,7 @@ internal static class RootPublicEventLiveWaits
     internal sealed record Candidate(string Key, string Actor, string Wait, string Registration);
 
     /// <summary>The waits that are not stored yet. A wait that is there already does not get the kept events a second time.</summary>
-    internal static async Task<SubscriptionRow[]> NewAsync(KernelDb db, SubscriptionRow[] proposed, CancellationToken token)
+    internal static async Task<SubscriptionRow[]> NewAsync(EngineDb db, SubscriptionRow[] proposed, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var (keys, actors) = (Array.ConvertAll(proposed, wait => wait.Key), Array.ConvertAll(proposed, wait => wait.Instance));
@@ -25,7 +25,7 @@ internal static class RootPublicEventLiveWaits
     }
 
     /// <summary>Lets <paramref name="added"/>, which this transaction stored, look at the events that are kept now.</summary>
-    internal static async Task CaptureAsync(KernelDb db, IReadOnlyList<SubscriptionRow> added, long now, CancellationToken token)
+    internal static async Task CaptureAsync(EngineDb db, IReadOnlyList<SubscriptionRow> added, long now, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var publications = engine.Set<EventPublicationEntity>();
@@ -46,7 +46,7 @@ internal static class RootPublicEventLiveWaits
     }
 
     /// <summary>One wait that has kept events to look at.</summary>
-    internal static async Task<Candidate?> FindAsync(KernelDb db, CancellationToken token)
+    internal static async Task<Candidate?> FindAsync(EngineDb db, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await engine.Set<StoredWait>().Where(wait => wait.CatchThrough != null)
@@ -55,7 +55,7 @@ internal static class RootPublicEventLiveWaits
     }
 
     /// <summary>Looks at the next kept events for one wait, and delivers the first that it is entitled to. False when the wait is gone.</summary>
-    internal static async Task<bool> CatchUpAsync(KernelDb db, Candidate candidate, CancellationToken token)
+    internal static async Task<bool> CatchUpAsync(EngineDb db, Candidate candidate, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         // The workflow is held first, so that it cannot end or stop waiting meanwhile.

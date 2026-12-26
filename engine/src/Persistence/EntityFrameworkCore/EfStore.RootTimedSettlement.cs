@@ -50,7 +50,7 @@ public sealed partial class EfStore
     }
 
     private async Task<PreparedRoot?> PrepareRootTimedTurnAsync(WorkerRoot root, TurnCommit turn, InstanceRow row, string? state,
-        RootImage current, PartitionFence fence, Message[] wires, KernelDb? pinnedScope, CancellationToken token)
+        RootImage current, PartitionFence fence, Message[] wires, EngineDb? pinnedScope, CancellationToken token)
     {
         if (turn.Done.Count != 0 || turn.FoundationRootOperator is not null ||
             row.Suspended || current.Suspended || turn.Consumed.Count is < 1 or > 2 ||

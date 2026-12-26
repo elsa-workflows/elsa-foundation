@@ -38,7 +38,7 @@ internal static class ReadWitness
         NativeWorkflows.Registry.Add(Wf.Workflow("read-proof", root, ("counter", 3), ("workflowOnly", 13)));
         NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
-        void Apply(Act a) { world.Apply(a); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
+        void Apply(Act a) { world.Apply(a); if (world.Check() is { } error) throw new InvalidOperationException("Engine: " + error); }
         void Drain()
         {
             for (var i = 0; i < 100; i++)

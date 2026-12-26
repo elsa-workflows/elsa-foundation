@@ -25,7 +25,7 @@ internal static class PostgresFormatHold
     /// <summary>
     /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.
     /// </summary>
-    internal static Task<StoreHead> HoldAsync(KernelDb db, CancellationToken token) =>
+    internal static Task<StoreHead> HoldAsync(EngineDb db, CancellationToken token) =>
         HoldAsync(db, [], static (_, head, _) => Task.FromResult(head), token);
 
     /// <summary>
@@ -33,7 +33,7 @@ internal static class PostgresFormatHold
     /// With <paramref name="checkedFences"/> it also locks those unchanged fences and returns the database
     /// time, or null when one changed.
     /// </summary>
-    internal static Task<(IReadOnlyList<EfStore.WorkerRoot> Roots, long? FenceTime)> ReadMarkBindingsAsync(KernelDb db,
+    internal static Task<(IReadOnlyList<EfStore.WorkerRoot> Roots, long? FenceTime)> ReadMarkBindingsAsync(EngineDb db,
         string[] actors, string[] references, IReadOnlyList<PartitionFence>? checkedFences, CancellationToken token)
     {
         var bindings = new NpgsqlBatchCommand("""
@@ -78,7 +78,7 @@ internal static class PostgresFormatHold
     }
 
     /// <summary>Sends <paramref name="commands"/> in the round trip that holds the format. <paramref name="read"/> starts before the first of their results.</summary>
-    private static async Task<T> HoldAsync<T>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> commands,
+    private static async Task<T> HoldAsync<T>(EngineDb db, IReadOnlyList<NpgsqlBatchCommand> commands,
         Func<NpgsqlDataReader, StoreHead, CancellationToken, Task<T>> read, CancellationToken token)
     {
         var current = db.Database.CurrentTransaction!;
@@ -102,7 +102,7 @@ internal static class PostgresFormatHold
             if (db.Database.GetCommandTimeout() is { } timeout) batch.Timeout = timeout;
             await using var reader = await batch.ExecuteReaderAsync(token);
             if (!await reader.NextResultAsync(token) || !await reader.ReadAsync(token))
-                throw new StoreFormatException("The kernel store version marker is missing.");
+                throw new StoreFormatException("The engine store version marker is missing.");
             EfStore.RequireSnapshotFormat(db, reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
             var head = new StoreHead(reader.GetInt64(3), reader.IsDBNull(4) ? null : new(reader.GetFieldValue<byte[]>(4), reader.GetInt32(5)));
             return await read(reader, head, token);
@@ -112,7 +112,7 @@ internal static class PostgresFormatHold
             // A store of another format can lack the table. Report the format rather than the table.
             await current.RollbackAsync(token);
             await EfStore.RequireStoreVersionsAsync(db, token);
-            throw new StoreFormatException("The kernel store schema is unreadable.", error);
+            throw new StoreFormatException("The engine store schema is unreadable.", error);
         }
 
         static NpgsqlBatchCommand VersionCommand(string sql)

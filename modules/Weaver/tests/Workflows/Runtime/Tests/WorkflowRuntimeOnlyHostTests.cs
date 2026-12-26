@@ -115,7 +115,7 @@ public sealed class WorkflowRuntimeOnlyHostTests : IAsyncDisposable
         var inspection = Assert.Single(services.GetServices<IWorkflowRunInspection>());
         Assert.Equal("WorkflowRunInspection", inspection.GetType().Name);
         var actor = new ActorRef(TestWeaverInspectionFeature.RunId);
-        var (_, run) = await services.GetRequiredService<KernelRuns>().GetAsync(actor);
+        var (_, run) = await services.GetRequiredService<EngineRuns>().GetAsync(actor);
         Assert.Equal(actor, run?.View.Header.Ref);
 
         Assert.Null(await inspection.GetAsync(new(actor.Id)));
@@ -159,14 +159,14 @@ public sealed class TestWeaverInspectionFeature : IShellFeature, IPostConfigureS
 {
     internal const string RunId = "run-runtime-only";
     private const string Tenant = "tenant-1";
-    private readonly WorkflowsRuntimeKernelRetainedApiFeature runtime = new();
+    private readonly WorkflowsRuntimeApiFeature runtime = new();
 
     public void ConfigureServices(IServiceCollection services)
     {
         WorkflowPublicationDefaults.Add(services);
         services.AddFoundationIdentityAbstractions();
         services.AddSingleton<IPersistenceAccessContextAccessor, Access>();
-        services.AddSingleton(new KernelRuns(EmbeddedTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(new Reads())));
+        services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(new Reads())));
         runtime.ConfigureServices(services);
 
         services.Replace(ServiceDescriptor.Scoped<IWeaverToolAuthorizer>(_ => new WorkflowRuntimeWeaverTestHost.Authorizer()));

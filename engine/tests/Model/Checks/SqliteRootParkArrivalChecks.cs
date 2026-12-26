@@ -29,8 +29,8 @@ internal static partial class SqliteHostLifetimeChecks
                 DataSource = Path.Combine(directory.FullName, "park.db"), Pooling = false
             }.ToString();
             var rollback = new RecoverReleaseFailure();
-            var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(rollback).Options;
-            KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture));
+            var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection).AddInterceptors(rollback).Options;
+            EngineDb Open() => EngineDb.ForRoots(options, publicEventHost: new(fixture));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
             await ProductStore.PrepareAsync(db, token, partitions);
@@ -182,8 +182,8 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckReparkFifoAsync(recoveryOwner);
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
-                var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = KernelDb.ForRoots(guardOptions, publicEventHost: new(fixture));
+                var guardOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(guardFile.ConnectionString).Options;
+                await using var guards = EngineDb.ForRoots(guardOptions, publicEventHost: new(fixture));
                 await ProductStore.PrepareAsync(guards, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;

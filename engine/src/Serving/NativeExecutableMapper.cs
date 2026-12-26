@@ -17,11 +17,11 @@ using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Ru
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// Maps a compiled <see cref="WorkflowExecutable"/>, as publishing stores it, to the Native workflow a kernel host runs. The
+/// Maps a compiled <see cref="WorkflowExecutable"/>, as publishing stores it, to the Native workflow an engine host runs. The
 /// workflow's id is the executable's artifact id and its definition is the executable's definition id, so instance reads
 /// and schedules key on the definition and an instance runs the artifact it started on. Anything this host does not run
 /// is refused with a <see cref="NativeMappingRefusedException"/> that names the node, before anything is minted or served.
-/// The rules are those of <c>docs/architecture/definitions-on-the-kernel.md</c>, "Mapping rules".
+/// The rules are those of <c>docs/architecture/definitions-on-the-engine.md</c>, "Mapping rules".
 /// </summary>
 public static partial class NativeExecutableMapper
 {
@@ -38,7 +38,7 @@ public static partial class NativeExecutableMapper
         binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy);
 
     /// <summary>
-    /// Reopens an artifact that uses only kernel intrinsics and graph boundaries, or returns null when the store has no match.
+    /// Reopens an artifact that uses only engine intrinsics and graph boundaries, or returns null when the store has no match.
     /// A host with activities supplies its registry when it reopens an artifact.
     /// </summary>
     /// <exception cref="NativeMappingRefusedException">The artifact holds an activity or a binding this host does not run.</exception>
@@ -55,20 +55,20 @@ public static partial class NativeExecutableMapper
         ArgumentNullException.ThrowIfNull(executables);
         ArgumentNullException.ThrowIfNull(activityRegistry);
         return await executables.FindAsync(artifactId, cancellationToken) is { } executable
-            ? Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: activityRegistry)
+            ? Map(executable, EngineHostCapabilities.All, definition: null, activityRegistry: activityRegistry)
             : null;
     }
 
     /// <summary>The Native workflow for <paramref name="executable"/>, or a refusal naming the node (and input) it cannot map.</summary>
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
-    public static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, KernelHostCapabilities.All);
+    public static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, EngineHostCapabilities.All);
 
     /// <summary>
-    /// Maps the kernel intrinsics and graph boundaries of <paramref name="executable"/> on a foundation with
+    /// Maps the engine intrinsics and graph boundaries of <paramref name="executable"/> on a foundation with
     /// <paramref name="capabilities"/>. Activities require the host's registry.
     /// </summary>
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
-    public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
+    public static Native.Workflow Map(WorkflowExecutable executable, EngineHostCapabilities capabilities) =>
         Map(executable, capabilities, definition: null);
 
     /// <summary>The Native variable that holds the inputs a run was started with, as one object.</summary>
@@ -91,17 +91,17 @@ public static partial class NativeExecutableMapper
     }
 
     /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
-    internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
+    internal static Native.Workflow Map(WorkflowExecutable executable, EngineHostCapabilities capabilities, string? definition,
         Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
         MapCore(executable, capabilities, definition, activityRegistry);
 
     // Test Runs and actor reconstruction keep the installed registrations and apply only the run's capability selection.
-    internal static Native.Workflow MapForRun(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
+    internal static Native.Workflow MapForRun(WorkflowExecutable executable, EngineHostCapabilities capabilities, string? definition,
         Elsa.Activities.IActivityRegistry? activityRegistry) =>
         MapCore(executable, capabilities, definition, activityRegistry, registrationCapabilities: capabilities);
 
-    private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        Elsa.Activities.IActivityRegistry? activityRegistry, KernelHostCapabilities? registrationCapabilities = null)
+    private static Native.Workflow MapCore(WorkflowExecutable executable, EngineHostCapabilities capabilities, string? definition,
+        Elsa.Activities.IActivityRegistry? activityRegistry, EngineHostCapabilities? registrationCapabilities = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -112,7 +112,7 @@ public static partial class NativeExecutableMapper
                 return RefusedInstalledActivityTest(executable, definition, unavailable);
 
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
-            var mapping = new Mapping(executable, capabilities, registrations, activityRegistry as KernelActivityRegistry);
+            var mapping = new Mapping(executable, capabilities, registrations, activityRegistry as EngineActivityRegistry);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -152,7 +152,7 @@ public static partial class NativeExecutableMapper
         }
     }
 
-    private static void RequireStorageDrivers(WorkflowExecutable executable, KernelHostCapabilities capabilities)
+    private static void RequireStorageDrivers(WorkflowExecutable executable, EngineHostCapabilities capabilities)
     {
         var missing = executable.StorageDriverRequirements.Select(requirement => requirement.DriverKey).FirstOrDefault(driver =>
             driver is not (WellKnownRuntimeDurableValueStorageDrivers.Json or WellKnownRuntimeDurableValueStorageDrivers.Memory) &&
@@ -163,7 +163,7 @@ public static partial class NativeExecutableMapper
     }
 
     private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,
-        Elsa.Activities.IActivityRegistry activityRegistry, KernelHostCapabilities? capabilities)
+        Elsa.Activities.IActivityRegistry activityRegistry, EngineHostCapabilities? capabilities)
     {
         var registry = new Elsa.Activities.ActivityRegistry(activityRegistry.All);
         var selections = new Dictionary<string, Registration>(StringComparer.Ordinal);
@@ -331,8 +331,8 @@ public static partial class NativeExecutableMapper
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables,
         IReadOnlyDictionary<string, Native.NativeValueStorage?> VariableStorage);
 
-    private sealed class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities,
-        IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry)
+    private sealed class Mapping(WorkflowExecutable executable, EngineHostCapabilities capabilities,
+        IReadOnlyDictionary<string, Registration>? registrations, EngineActivityRegistry? engineRegistry)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -362,7 +362,7 @@ public static partial class NativeExecutableMapper
             executable.WorkflowVariables.ToDictionary(variable => variable.VariableKey, StringComparer.Ordinal);
 
         // Every node's Native type, resolved up front so a result read can find its producer's shape wherever it sits, and
-        // so the first node in document order that the kernel does not run is the one refused.
+        // so the first node in document order that the engine does not run is the one refused.
         private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations), StringComparer.Ordinal);
         private readonly ILookup<string, WorkflowExecutableDependency> _dependencies = executable.Dependencies
             .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
@@ -508,7 +508,7 @@ public static partial class NativeExecutableMapper
             var type = _types[id];
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
-            if (registration is not null) kernelRegistry?.ValidateInputs(source);
+            if (registration is not null) engineRegistry?.ValidateInputs(source);
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
@@ -549,7 +549,7 @@ public static partial class NativeExecutableMapper
                 var children = new Children(source);
                 MapStructure(source, node, children, scope);
                 children.RequireAllPlaced();
-                if (composite is not null && kernelRegistry is not null)
+                if (composite is not null && engineRegistry is not null)
                     PrepareComposite(source, node, registration!);
                 if (type != typeof(Native.GraphActivity)) MapInputs(source, node, scope);
             }
@@ -566,8 +566,8 @@ public static partial class NativeExecutableMapper
             try
             {
                 var placements = source.ChildSlots.SelectMany(slot => slot.Activities.Select(child => (slot.Name, child.ExecutableNodeId))).ToArray();
-                entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys, placements, out refusal);
-                preparation = kernelRegistry.Prepare(source);
+                entries = engineRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys, placements, out refusal);
+                preparation = engineRegistry.Prepare(source);
             }
             catch (StructuralPreparationException invalid)
             {
@@ -1440,7 +1440,7 @@ public static partial class NativeExecutableMapper
             return new Native.ResultBinding(producer, projectionPath) { Member = Member(picked, node, input) };
         }
 
-        /// <summary>The Native path of a producer's result projection, and apart from it the member names a member read selects, as the kernel stores them.</summary>
+        /// <summary>The Native path of a producer's result projection, and apart from it the member names a member read selects, as the engine stores them.</summary>
         private (string Path, IReadOnlyList<string>? Picked) ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)
         {
             if (!_types.TryGetValue(producer, out var type))

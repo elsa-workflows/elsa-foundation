@@ -17,10 +17,10 @@ internal static class PostgresDiscoveryChecks
         var limit = TimeSpan.FromSeconds(60);
         using var timeout = new CancellationTokenSource(limit);
         var stop = timeout.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a dedicated preview database.");
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a dedicated preview database.");
         var meter = new Counting();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(meter).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(meter).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (birth)

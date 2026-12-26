@@ -24,7 +24,7 @@ public static class Defaults
 /// The built-in actor runtime: partitions placed on the nodes of one process each. It activates and gives up scopes
 /// through layer 2's <see cref="IScopeHost"/>, holds a node's fair share (<see cref="BalanceAsync"/>), calls each
 /// scope one pass at a time (<see cref="PassAsync"/>) and turns wake hints into <see cref="IScopeActivation.WokenAsync"/>.
-/// Like the rest of the kernel it has no clock, thread, timer or random number of its own: its host decides when a
+/// Like the rest of the engine it has no clock, thread, timer or random number of its own: its host decides when a
 /// round or a pass happens.
 /// </summary>
 public sealed class PartitionRuntime(string node, IMembership membership, int partitions, TimeSpan window, IWakeSignal? wake = null, Flaw flaws = Flaw.None) : IActorRuntime

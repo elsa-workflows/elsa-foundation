@@ -2,7 +2,7 @@ using System.Linq.Expressions;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
-using Db = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.ActorFoundationDbContext;
+using Db = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

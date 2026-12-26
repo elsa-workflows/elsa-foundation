@@ -2186,7 +2186,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.ToTable("elsa_runtime_ingress_reservations", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelEventPublicationEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeEventPublicationEntity", b =>
                 {
                     b.Property<string>("ScopeHash")
                         .HasMaxLength(64)
@@ -2235,30 +2235,30 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal")
                         .IsUnique()
-                        .HasDatabaseName("UX_KernelEventPublication_InsertionOrdinal");
+                        .HasDatabaseName("UX_EventPublication_InsertionOrdinal");
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "InsertionOrdinal")
-                        .HasDatabaseName("IX_KernelEventPublication_RetainScan");
+                        .HasDatabaseName("IX_EventPublication_RetainScan");
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "Applied", "InsertionOrdinal")
-                        .HasDatabaseName("IX_KernelEventPublication_ApplyScan");
+                        .HasDatabaseName("IX_EventPublication_ApplyScan");
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_KernelEventPublication_Retain");
+                        .HasDatabaseName("IX_EventPublication_Retain");
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "Applied", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_KernelEventPublication_Apply");
+                        .HasDatabaseName("IX_EventPublication_Apply");
 
                     b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_KernelEventPublication_RetainLegacy");
+                        .HasDatabaseName("IX_EventPublication_RetainLegacy");
 
                     b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "Applied", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_KernelEventPublication_ApplyLegacy");
+                        .HasDatabaseName("IX_EventPublication_ApplyLegacy");
 
-                    b.ToTable("elsa_runtime_kernel_event_publication", (string)null);
+                    b.ToTable("elsa_runtime_event_publication", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelExecutablePinEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeExecutablePinEntity", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(64)
@@ -2304,15 +2304,15 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("SchemaVersion");
 
                     b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks", "Id")
-                        .HasDatabaseName("IX_KernelExecutablePin_Open");
+                        .HasDatabaseName("IX_ExecutablePin_Open");
 
                     b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks", "InsertionOrdinal", "Id")
-                        .HasDatabaseName("IX_KernelExecutablePin_Scan");
+                        .HasDatabaseName("IX_ExecutablePin_Scan");
 
-                    b.ToTable("RuntimeKernelExecutablePins", (string)null);
+                    b.ToTable("RuntimeExecutablePins", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelExecutablePinScanEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeExecutablePinScanEntity", b =>
                 {
                     b.Property<string>("ScopeKeyHash")
                         .HasMaxLength(64)
@@ -2349,10 +2349,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
-                    b.ToTable("elsa_runtime_kernel_executable_pin_scan", (string)null);
+                    b.ToTable("elsa_runtime_executable_pin_scan", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelExecutableProtectionEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeExecutableProtectionEntity", b =>
                 {
                     b.Property<string>("ScopeKeyHash")
                         .HasMaxLength(64)
@@ -2393,12 +2393,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("SchemaVersion");
 
                     b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks")
-                        .HasDatabaseName("IX_KernelExecutableProtection_Unreleased");
+                        .HasDatabaseName("IX_ExecutableProtection_Unreleased");
 
-                    b.ToTable("elsa_runtime_kernel_executable_protection", (string)null);
+                    b.ToTable("elsa_runtime_executable_protection", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelScheduleControlEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeScheduleControlEntity", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(64)
@@ -2439,18 +2439,18 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("SchemaVersion");
 
                     b.HasIndex("ScopeKeyHash", "OwnerSlotHash")
-                        .HasDatabaseName("IX_KernelScheduleControl_Owner");
+                        .HasDatabaseName("IX_ScheduleControl_Owner");
 
                     b.HasIndex("ScopeKeyHash", "TenantKeyHash", "Id")
-                        .HasDatabaseName("IX_KernelScheduleControl_Tenant");
+                        .HasDatabaseName("IX_ScheduleControl_Tenant");
 
                     b.HasIndex("ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal", "Id")
-                        .HasDatabaseName("IX_KernelScheduleControl_Scan");
+                        .HasDatabaseName("IX_ScheduleControl_Scan");
 
-                    b.ToTable("elsa_runtime_kernel_schedule_control", (string)null);
+                    b.ToTable("elsa_runtime_schedule_control", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelScheduleControlScanEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeScheduleControlScanEntity", b =>
                 {
                     b.Property<string>("ScopeKeyHash")
                         .HasMaxLength(64)
@@ -2490,10 +2490,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
-                    b.ToTable("elsa_runtime_kernel_schedule_control_scan", (string)null);
+                    b.ToTable("elsa_runtime_schedule_control_scan", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelScheduleCutoverEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeScheduleCutoverEntity", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(64)
@@ -2511,10 +2511,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
-                    b.ToTable("elsa_runtime_kernel_schedule_cutover", (string)null);
+                    b.ToTable("elsa_runtime_schedule_cutover", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelScheduleOccurrenceEntity", b =>
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeScheduleOccurrenceEntity", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(64)
@@ -2571,15 +2571,15 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("SchemaVersion");
 
                     b.HasIndex("ScopeKeyHash", "RetiredAtUtcTicks", "ArtifactId")
-                        .HasDatabaseName("IX_KernelScheduleOccurrence_ArtifactPin");
+                        .HasDatabaseName("IX_ScheduleOccurrence_ArtifactPin");
 
                     b.HasIndex("ScopeKeyHash", "TenantKeyHash", "ActorReference", "AcceptedAtUtcTicks", "Id")
-                        .HasDatabaseName("IX_KernelScheduleOccurrence_Pending");
+                        .HasDatabaseName("IX_ScheduleOccurrence_Pending");
 
                     b.HasIndex("ScopeKeyHash", "TenantKeyHash", "RetiredAtUtcTicks", "AcceptedAtUtcTicks", "Id")
-                        .HasDatabaseName("IX_KernelScheduleOccurrence_Open");
+                        .HasDatabaseName("IX_ScheduleOccurrence_Open");
 
-                    b.ToTable("elsa_runtime_kernel_schedule_occurrence", (string)null);
+                    b.ToTable("elsa_runtime_schedule_occurrence", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeModelExecutionEntity", b =>

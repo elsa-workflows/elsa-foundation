@@ -90,7 +90,7 @@ static class EngineRun
         }
         var ef = target.Store(create);
         var tally = new Tally(ef);
-        IKernelStore store = tally;
+        IWorkerStore store = tally;
         Console.WriteLine($"{target.Engine}: {await target.DescribeAsync()}; fence {(target.Has("unfenced") ? "BROKEN ON PURPOSE" : target.FenceInBatch ? "in the batch" : "checked")}; commit {target.CommitWriter}{(target.Has("stalelease") ? "; lease check OFF (stale owners commit)" : "")}; {nodes} nodes, {partitions} partitions{(workersOnly ? "; workers only, as " + name : "")}");
 
         var (calm, stopped) = (false, false);
@@ -320,8 +320,8 @@ static class EngineRun
         foreach (var (id, count) in sequences)
             if (rows.TryGetValue(id, out var row) && !Json.Read<SequenceState>(row.State).Done.SequenceEqual(Enumerable.Range(1, count))) wrong.Add($"I4 {id} did [{string.Join(", ", Json.Read<SequenceState>(row.State).Done)}] of {count}");
         foreach (var row in rows.Values.Where(r => r.Status == InstanceStatus.Faulted).Take(5)) wrong.Add($"I14 {row.Id} was parked: {row.Fault}");
-        var kernelRows = rows.Values.ToDictionary(i => i.Id, i => new InstanceRow(i.Id, i.Model, i.Definition, i.Status, i.State, i.Revision, i.Parent));
-        wrong.AddRange(RoundThree(kernelRows, lifecycles, deleted, onEvents));
+        var engineRows = rows.Values.ToDictionary(i => i.Id, i => new InstanceRow(i.Id, i.Model, i.Definition, i.Status, i.State, i.Revision, i.Parent));
+        wrong.AddRange(RoundThree(engineRows, lifecycles, deleted, onEvents));
         Console.WriteLine($"round 3: {lifecycles.Count} trees terminated ({deleted.Count} deleted), {onEvents.Count} instances started by an event");
 
         Console.WriteLine($"{messages} outside messages, {rows.Count} instances, {turns} turns run, {journal.Count} commits of instances, {expected.Sum(e => e.Value.Count)} counter tokens checked");
@@ -397,7 +397,7 @@ static class EngineRun
     private static TurnCommit NewRow(int partition, string name) =>
         new($"{partition}/{name}", new InstanceRow($"{partition}/{name}", "m", "d", InstanceStatus.Running, "{}", 1, null), null, [], [], [], [], [], "[]");
 
-    private static async Task<string> PositionsAsync(Func<KernelDb> admin)
+    private static async Task<string> PositionsAsync(Func<EngineDb> admin)
     {
         await using var db = admin();
         return string.Join(" ", await db.Partitions.AsNoTracking().OrderBy(p => p.Id).Select(p => p.Position).ToListAsync());
@@ -472,16 +472,16 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
 
     private string Worker => engine switch
     {
-        "postgres" => connection + ";Application Name=kernel-worker;Maximum Pool Size=40",
-        "sqlserver" => connection + ";Application Name=kernel-worker;Max Pool Size=" + Get("pool", "40"),
-        "mysql" => connection + ";uid=kernel_worker;pwd=kernel;maximumpoolsize=" + Get("pool", "40"),
+        "postgres" => connection + ";Application Name=engine-worker;Maximum Pool Size=40",
+        "sqlserver" => connection + ";Application Name=engine-worker;Max Pool Size=" + Get("pool", "40"),
+        "mysql" => connection + ";uid=engine_worker;pwd=engine;maximumpoolsize=" + Get("pool", "40"),
         _ => connection + (options.TryGetValue("timeout", out var timeout) ? ";Default Timeout=" + timeout : ""),
     };
 
     private string Admin => engine switch
     {
-        "postgres" or "sqlserver" => connection + ";Application Name=kernel-admin",
-        "mysql" => connection + ";uid=root;pwd=kernel",
+        "postgres" or "sqlserver" => connection + ";Application Name=engine-admin",
+        "mysql" => connection + ";uid=root;pwd=engine",
         _ => connection,
     };
 
@@ -492,12 +492,12 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         _ => [],
     };
 
-    public Func<KernelDb> Workers(params IInterceptor[] interceptors) => Factory(Worker, workerDiagnostics, interceptors);
-    public Func<KernelDb> Admins() => Factory(Admin, adminDiagnostics);
+    public Func<EngineDb> Workers(params IInterceptor[] interceptors) => Factory(Worker, workerDiagnostics, interceptors);
+    public Func<EngineDb> Admins() => Factory(Admin, adminDiagnostics);
 
-    private Func<KernelDb> Factory(string to, IInterceptor[] diagnostics, params IInterceptor[] interceptors)
+    private Func<EngineDb> Factory(string to, IInterceptor[] diagnostics, params IInterceptor[] interceptors)
     {
-        var builder = new DbContextOptionsBuilder<KernelDb>();
+        var builder = new DbContextOptionsBuilder<EngineDb>();
         _ = engine switch
         {
             "postgres" => builder.UseNpgsql(to),
@@ -509,10 +509,10 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
             _ => throw new ArgumentException(engine),
         };
         var built = builder.AddInterceptors([.. interceptors, .. Session, .. diagnostics]).Options;
-        return () => new KernelDb(built);
+        return () => new EngineDb(built);
     }
 
-    public EfStore Store(Func<KernelDb> create) =>
+    public EfStore Store(Func<EngineDb> create) =>
         new(create, postgres: engine != "sqlite", FenceInBatch)
     {
         Unfenced = Has("unfenced"), DefiniteBeatsFence = Has("m5"), FenceIgnoresCount = Get("fencecount", "1") == "0", UnorderedFenceLocks = Has("unordered"),
@@ -544,8 +544,8 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
             case "sqlserver":
                 break;      // READ_COMMITTED_SNAPSHOT: SqlServerEngine.CreatedAsync
             case "mysql":
-                await settings.Database.ExecuteSqlRawAsync("CREATE USER IF NOT EXISTS 'kernel_worker'@'%' IDENTIFIED BY 'kernel'");
-                await settings.Database.ExecuteSqlRawAsync("GRANT ALL ON *.* TO 'kernel_worker'@'%'");
+                await settings.Database.ExecuteSqlRawAsync("CREATE USER IF NOT EXISTS 'engine_worker'@'%' IDENTIFIED BY 'engine'");
+                await settings.Database.ExecuteSqlRawAsync("GRANT ALL ON *.* TO 'engine_worker'@'%'");
                 break;
             case "sqlite":
                 await settings.Database.ExecuteSqlRawAsync($"PRAGMA journal_mode = {(Get("wal", "1") == "1" ? "WAL" : "DELETE")}");
@@ -560,12 +560,12 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         {
             "postgres" => "isolation " + await Text(db, "SHOW transaction_isolation"),
             "sqlserver" => $"READ COMMITTED, {(await Text(db, "SELECT CAST(is_read_committed_snapshot_on AS int) FROM sys.databases WHERE name = DB_NAME()") == "1" ? "READ_COMMITTED_SNAPSHOT ON" : "locking")}{(Has("xactabort") ? ", XACT_ABORT ON" : "")}",
-            "mysql" => (Get("isolation", "") == "rc" ? "READ COMMITTED for the kernel's transactions" : "REPEATABLE READ") + $" (server default {await Text(db, "SELECT @@global.transaction_isolation")})",
+            "mysql" => (Get("isolation", "") == "rc" ? "READ COMMITTED for the engine's transactions" : "REPEATABLE READ") + $" (server default {await Text(db, "SELECT @@global.transaction_isolation")})",
             _ => $"journal_mode {await Text(db, "PRAGMA journal_mode")}{(options.TryGetValue("busy", out var busy) ? ", busy_timeout " + busy + " ms" : "")}{(options.TryGetValue("timeout", out var timeout) ? ", command timeout " + timeout + " s" : "")}",
         };
     }
 
-    public static async Task<string> Text(KernelDb db, string sql)
+    public static async Task<string> Text(EngineDb db, string sql)
     {
         var connection = db.Database.GetDbConnection();
         if (connection.State != System.Data.ConnectionState.Open) await db.Database.OpenConnectionAsync();
@@ -578,20 +578,20 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
     }
 
     /// <summary>Ends one busy worker session, whatever it is doing. SQLite has no sessions to end.</summary>
-    public async Task<int> KillAsync(Func<KernelDb> admin)
+    public async Task<int> KillAsync(Func<EngineDb> admin)
     {
         await using var db = admin();
         switch (engine)
         {
             case "postgres":
-                return await db.Database.SqlQueryRaw<bool>("""SELECT pg_terminate_backend(pid) AS "Value" FROM (SELECT pid FROM pg_stat_activity WHERE application_name = 'kernel-worker' AND state <> 'idle' ORDER BY random() LIMIT 1) busy""").CountAsync();
+                return await db.Database.SqlQueryRaw<bool>("""SELECT pg_terminate_backend(pid) AS "Value" FROM (SELECT pid FROM pg_stat_activity WHERE application_name = 'engine-worker' AND state <> 'idle' ORDER BY random() LIMIT 1) busy""").CountAsync();
             case "sqlserver":
-                var sessions = await Text(db, "SELECT TOP 1 s.session_id FROM sys.dm_exec_sessions s WHERE s.program_name = 'kernel-worker' AND (s.open_transaction_count > 0 OR s.status = 'running') ORDER BY NEWID()");
+                var sessions = await Text(db, "SELECT TOP 1 s.session_id FROM sys.dm_exec_sessions s WHERE s.program_name = 'engine-worker' AND (s.open_transaction_count > 0 OR s.status = 'running') ORDER BY NEWID()");
                 if (sessions == "") return 0;
                 await Text(db, "KILL " + int.Parse(sessions));
                 return 1;
             case "mysql":
-                var threads = await Text(db, "SELECT p.ID FROM information_schema.PROCESSLIST p WHERE p.USER = 'kernel_worker' AND (p.COMMAND <> 'Sleep' OR p.ID IN (SELECT trx_mysql_thread_id FROM information_schema.INNODB_TRX)) ORDER BY RAND() LIMIT 1");
+                var threads = await Text(db, "SELECT p.ID FROM information_schema.PROCESSLIST p WHERE p.USER = 'engine_worker' AND (p.COMMAND <> 'Sleep' OR p.ID IN (SELECT trx_mysql_thread_id FROM information_schema.INNODB_TRX)) ORDER BY RAND() LIMIT 1");
                 if (threads == "") return 0;
                 await Text(db, "KILL CONNECTION " + long.Parse(threads));
                 return 1;
@@ -614,7 +614,7 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         return new Held(db, transaction);
     }
 
-    private sealed class Held(KernelDb db, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction) : IAsyncDisposable
+    private sealed class Held(EngineDb db, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction) : IAsyncDisposable
     {
         private bool _done;
         public async ValueTask DisposeAsync()
@@ -644,7 +644,7 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
     }
 
     /// <summary>The engine's own count of deadlocks so far.</summary>
-    public async Task<long> DeadlocksAsync(Func<KernelDb> admin)
+    public async Task<long> DeadlocksAsync(Func<EngineDb> admin)
     {
         await using var db = admin();
         var text = engine switch
@@ -695,7 +695,7 @@ sealed class OnOpen(string sql) : DbConnectionInterceptor
 }
 
 /// <summary>Counts what every store call came to: landed, fenced, or failed and with which of the engine's errors.</summary>
-sealed class Tally(IKernelStore inner) : IKernelStore
+sealed class Tally(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
 

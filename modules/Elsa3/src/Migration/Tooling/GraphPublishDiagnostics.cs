@@ -108,7 +108,7 @@ internal static partial class HostRefusal
         "When it cannot, no change in the Elsa 3 workflow lifts this: leave the definition as it is, and run the migration again on an Elsa 4 host that runs this step.";
 
     /// <summary>
-    /// The node and the text of the host's refusal, as the kernel host writes it:
+    /// The node and the text of the host's refusal, as the engine host writes it:
     /// <c>binding-unsupported: Node 'Name' (nodeId), input 'x': reason</c>, or <c>Node 'nodeId': reason</c> for a
     /// step without a name. The host writes the name as it is, so a name may hold a quote: the node id in brackets
     /// ends the name. A step without a name is read first, so a quote and brackets later in the reason are not taken

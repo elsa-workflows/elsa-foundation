@@ -894,7 +894,7 @@
       {
         "name": "ef-1",
         "suites": [
-          "actor-foundation-schema",
+          "workflow-engine-schema",
           "hosting",
           "cluster-membership",
           "migrations",
@@ -961,9 +961,9 @@
       "require": "ELSA_ACTIVITIES_DESIGN_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
-      "suite": "actor-foundation-schema",
+      "suite": "workflow-engine-schema",
       "project": "engine/tests/Persistence/Schema/Tests/Elsa.Workflows.Engine.Persistence.Schema.Tests.csproj",
-      "require": "ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES"
+      "require": "ELSA_ENGINE_REQUIRE_DATABASES"
     },
     {
       "suite": "cluster-membership",

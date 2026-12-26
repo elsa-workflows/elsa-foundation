@@ -24,7 +24,7 @@ public static partial class SqliteEmbeddedHosting
         var window = deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         using var file = AcquireFile(databasePath);
-        using var db = KernelDb.ForRoots(file.Options);
+        using var db = EngineDb.ForRoots(file.Options);
         pressure ??= RootAdmissionPressure.CreateDefault();
         var publicEventHost = new RootPublicEventHost(actorType) { AuthoredStandaloneTenant = authoredStandaloneTenant };
         return new(file.Path, node, actorType, window, publicEventHost,
@@ -344,7 +344,7 @@ public static partial class SqliteEmbeddedHosting
             public async ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token)
             {
                 using var file = AcquireFile(path);
-                var store = new EfStore(() => KernelDb.ForRoots(file.Options), postgres: false);
+                var store = new EfStore(() => EngineDb.ForRoots(file.Options), postgres: false);
                 return (Contract.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
             }
 

@@ -14,7 +14,7 @@ internal static class SharedStartWriter
     /// False when a start is late, or when its operation has a receipt, also an expired one. The caller then rolls back and starts the workflow in
     /// the ordinary way, which reads that receipt.
     /// </summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, InlineRootCheckpoint[] starts, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(EngineDb db, InlineRootCheckpoint[] starts, CancellationToken token)
     {
         var issuer = db.SharedInlineIssuerKey ?? throw new StoreFormatException("The first-turn checkpoint has not read the root issuer.");
         // The deadline was issued from this host's clock, so it is checked against this host's clock. Comparing it with the database clock would

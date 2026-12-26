@@ -100,7 +100,7 @@ internal sealed class MigratedHostRun : IAsyncDisposable
     private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(45);
 
     /// <summary>
-    /// Stops what the shells run (#6799), best effort. The app is never started, so disposing it stops nothing: the kernel
+    /// Stops what the shells run (#6799), best effort. The app is never started, so disposing it stops nothing: the engine
     /// runtime, its periodic workers and the EF backfill loops stop when the shell is drained, through its terminators.
     /// Without this each test left a running runtime behind, with its database files open. A drain that fails or overruns
     /// its budget must not hide the test's own outcome, nor keep the app from being disposed.

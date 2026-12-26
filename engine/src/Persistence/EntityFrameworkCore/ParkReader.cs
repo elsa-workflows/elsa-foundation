@@ -15,17 +15,17 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// Reads what a parked workflow keeps, for the operator's command that resumes, ends or deletes it. Everything that changes what the workflow
 /// keeps also raises its revision. So the revision is read first, and a commit at that revision needs to compare nothing else.
 /// </summary>
-internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, StoredActor workflow)
+internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActor workflow)
 {
-    private static readonly Expression<Func<StoredMessage, long>> StoredSize = row => (long)ActorFoundationDbContext.ByteCount(row.Id) +
-        ActorFoundationDbContext.ByteCount(row.Kind) + ActorFoundationDbContext.ByteCount(row.Start ?? "") + ActorFoundationDbContext.ByteCount(row.Payload ?? "");
+    private static readonly Expression<Func<StoredMessage, long>> StoredSize = row => (long)EngineDbContext.ByteCount(row.Id) +
+        EngineDbContext.ByteCount(row.Kind) + EngineDbContext.ByteCount(row.Start ?? "") + EngineDbContext.ByteCount(row.Payload ?? "");
 
     private readonly WorkflowInbox _inbox = new(db, engine, workflow);
 
     private FoundationParkMark? Mark => workflow is { ParkAt: { } at, ParkRevision: { } revision } ? new(revision, at) : null;
 
     /// <summary>Adds to each command on a parked workflow what that workflow keeps now.</summary>
-    internal static async Task<Polled> WithParkFactsAsync(KernelDb db, Polled polled, FoundationSelfIssuer? issuer, CancellationToken token)
+    internal static async Task<Polled> WithParkFactsAsync(EngineDb db, Polled polled, FoundationSelfIssuer? issuer, CancellationToken token)
     {
         if (!polled.Messages.Any(item => NeedsFacts(item.Message))) return polled;
         await using var engine = EngineDialect.For(db).Open(db);
@@ -36,7 +36,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
     }
 
     /// <summary>Whether a workflow that failed on one message can be resumed by delivering that message again.</summary>
-    internal static async Task<bool> CanRetryAsync(KernelDb db, string tenant, string reference, FoundationParkMark mark, CancellationToken token)
+    internal static async Task<bool> CanRetryAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await FindAsync(db, engine, tenant, reference, mark, token) is { } park && await park.ReadFailedDeliveryAsync(token) is { } failed &&
@@ -44,7 +44,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
     }
 
     /// <summary>The one message on which the workflow failed, when it can be delivered again. A batch cannot, and neither can a call that waits for an answer.</summary>
-    internal static async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(KernelDb db, string tenant, string reference, FoundationParkMark mark,
+    internal static async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark,
         CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
@@ -53,7 +53,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
 
     private static bool NeedsFacts(Message message) => message.Operator?.RootParkMark is not null || IsRootChildTerminate(message);
 
-    private static async Task<Message> WithParkFactsAsync(KernelDb db, ActorFoundationDbContext engine, Message message, FoundationSelfIssuer? issuer,
+    private static async Task<Message> WithParkFactsAsync(EngineDb db, EngineDbContext engine, Message message, FoundationSelfIssuer? issuer,
         CancellationToken token)
     {
         var workflow = await ReadAsync(engine, message.Target.Id, message.Target.Partition, token);
@@ -71,7 +71,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
         return message with { Operator = command with { RootParkFacts = facts } };
     }
 
-    private static async Task<ParkReader?> FindAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, string reference, FoundationParkMark mark,
+    private static async Task<ParkReader?> FindAsync(EngineDb db, EngineDbContext engine, string tenant, string reference, FoundationParkMark mark,
         CancellationToken token)
     {
         var birth = await engine.Set<RootBirthEntity>().Where(row => row.Tenant == tenant && row.Reference == reference)
@@ -81,7 +81,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
         return park.Mark == mark ? park : null;
     }
 
-    private static Task<StoredActor?> ReadAsync(ActorFoundationDbContext engine, string actor, int partition, CancellationToken token) =>
+    private static Task<StoredActor?> ReadAsync(EngineDbContext engine, string actor, int partition, CancellationToken token) =>
         engine.Set<StoredActor>().Where(row => row.Id == actor && row.Partition == partition && !row.Retired)
             .Select(row => new StoredActor
             {
@@ -165,7 +165,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
         if (sizes.Count > InMemoryStore.MaxRestoreWaits || sizes.Sum(size => size + InMemoryStore.RestoreWaitAllowance) > InMemoryStore.MaxRestoreBytes)
             return null;
         var rows = await timers.AsNoTracking().ToListAsync(token);
-        return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToKernel(row), issuer));
+        return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer));
     }
 
     /// <summary>The first turn of a workflow that failed while its caller waited. The input is null when the workflow failed on it again.</summary>
@@ -174,7 +174,7 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
         if (issuer is null) return default;
         var id = FoundationInlineRetry.Key(issuer, workflow.Id).Id;
         var row = await _inbox.Kept.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id && row.InboxScope == RootSelfScope, token);
-        return row is null ? default : (true, row.KeptBy == (short)ParkKeepReason.Arrived ? DecodeRootSelf(WorkflowInbox.ToKernel(row), issuer) : null);
+        return row is null ? default : (true, row.KeptBy == (short)ParkKeepReason.Arrived ? DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer) : null);
     }
 
     private async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(CancellationToken token)

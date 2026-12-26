@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Graph.Models;
 namespace Elsa.Workflows.Runtime.Graph;
 
 // The host (the Flowchart activity, a test harness) passes in what the engine reads and gets back what it decided: a
-// pure step, (graph, state, one callback) -> (state, schedules, continuation). Nothing in this library knows a kernel,
+// pure step, (graph, state, one callback) -> (state, schedules, continuation). Nothing in this library knows an engine,
 // a store or an activity.
 
 /// <summary>The outcome names the engine itself reacts to.</summary>

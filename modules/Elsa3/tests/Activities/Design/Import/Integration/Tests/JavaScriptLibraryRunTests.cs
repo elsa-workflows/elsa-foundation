@@ -14,9 +14,9 @@ using Xunit.Abstractions;
 namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
 /// <summary>
-/// Spec 1252 on the kernel host: the operator's JavaScript library, configured in the shell's settings as an operator
+/// Spec 1252 on the engine host: the operator's JavaScript library, configured in the shell's settings as an operator
 /// does, and the two places a script runs: a Run JavaScript body and a JavaScript input expression. The real path:
-/// import or submit, publish, and a run on the kernel. Each script throws unless the library function ran on the
+/// import or submit, publish, and a run on the engine. Each script throws unless the library function ran on the
 /// script's own object (FR-010) and gave its value, so a completed run is the proof.
 /// </summary>
 public sealed class JavaScriptLibraryRunTests(ITestOutputHelper output)

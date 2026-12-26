@@ -26,13 +26,13 @@ internal static class RuntimePublicationEntityFrameworkCoreRegistration
             services.AddRuntimeWorkflowActivationAuthorityEntityFrameworkCore();
             UseActivationSwitch(services);
 
-            services.TryAddScoped<EfRuntimeKernelScheduleOccurrenceStore>();
-            services.TryAddScoped<IRuntimeKernelScheduleOccurrenceStore>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
-            services.TryAddScoped<IRuntimeKernelScheduleOccurrenceDeliveryStore>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
-            services.TryAddScoped<IRuntimeKernelScheduleOccurrenceRetirementStore>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
-            services.TryAddScoped<IRuntimeKernelScheduleControlReader, EfRuntimeKernelScheduleControlStore>();
-            services.TryAddScoped<IRuntimeKernelScheduleControlScanStore, EfRuntimeKernelScheduleControlStore>();
-            services.TryAddScoped<IRuntimeKernelEventPublicationStore, EfRuntimeKernelEventPublicationStore>();
+            services.TryAddScoped<EfRuntimeScheduleOccurrenceStore>();
+            services.TryAddScoped<IRuntimeScheduleOccurrenceStore>(provider => provider.GetRequiredService<EfRuntimeScheduleOccurrenceStore>());
+            services.TryAddScoped<IRuntimeScheduleOccurrenceDeliveryStore>(provider => provider.GetRequiredService<EfRuntimeScheduleOccurrenceStore>());
+            services.TryAddScoped<IRuntimeScheduleOccurrenceRetirementStore>(provider => provider.GetRequiredService<EfRuntimeScheduleOccurrenceStore>());
+            services.TryAddScoped<IRuntimeScheduleControlReader, EfRuntimeScheduleControlStore>();
+            services.TryAddScoped<IRuntimeScheduleControlScanStore, EfRuntimeScheduleControlStore>();
+            services.TryAddScoped<IRuntimeEventPublicationStore, EfRuntimeEventPublicationStore>();
         }
         catch
         {

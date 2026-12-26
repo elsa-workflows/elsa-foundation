@@ -173,7 +173,7 @@ internal static class ParkKeptChecks
         var publication = Json.Write(new EventRow("key", "event", "undelivered", now + 1));
         // Seed the result of a failed publish step. The paged publisher itself has its own K3 cases.
         var ticket = new Message("parked-publication", new(id), Kinds.Publish, publication, id,
-            TargetCreation: parked.Row.Creation, SenderCreation: parked.Row.Creation).AsIssued().AsKernelTicket();
+            TargetCreation: parked.Row.Creation, SenderCreation: parked.Row.Creation).AsIssued().AsEngineTicket();
         var fence = first.Fences.Single();
         var staged = new TurnCommit(id, null, null, [], [], [ticket], [], [], null);
         await Commit(staged);
@@ -597,7 +597,7 @@ internal static class ParkKeptChecks
         var probe = new Probe(withholdFaulted: takeover) { FaultOnAdvance = true, HoldTerminalInput = !takeover };
         var scope = ContractScopes.Bind("terminal-recovery");
         var cleared = 0;
-        Worker MakeWorker(string node, int limit, IKernelStore? actual = null) => new(node, 0, actual ?? store, new ActorAdapter(store, probe),
+        Worker MakeWorker(string node, int limit, IWorkerStore? actual = null) => new(node, 0, actual ?? store, new ActorAdapter(store, probe),
             new WorkerOptions
             {
                 Monotonic = () => now - initial, PollLimit = limit,
@@ -1664,7 +1664,7 @@ internal static class ParkKeptChecks
 
         // A row inserted below producers uses the actor's own identity and matching Park payload, but was never armed.
         var drain = ParkDrainEnvelope.For(parked.Row, mark).Issue(parked.Row, serial: 1);
-        var unarmed = (drain with { Kind = Kinds.ParkExpiry, Due = now }).AsKernelTicket();
+        var unarmed = (drain with { Kind = Kinds.ParkExpiry, Due = now }).AsEngineTicket();
         store.Messages.Add(unarmed.InboxKey, new(unarmed, long.MaxValue - 1, 0));
         var retained = store.Messages.Values.Count(row => row.KeptBy is not null);
         await Pump(owner);

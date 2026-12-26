@@ -138,7 +138,7 @@ public sealed class EndpointSecurityTests
         new ExpressionsApiFeature().ConfigureServices(services);
         new WorkflowsDesignApiFeature().ConfigureServices(services);
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelRetainedApiFeature().ConfigureServices(services);
+        new WorkflowsRuntimeApiFeature().ConfigureServices(services);
         new Elsa3ImportActivitiesFeature().ConfigureServices(services);
         using var provider = services.AddElsaEndpoints().BuildServiceProvider();
         var contributors = provider.GetServices<IPermissionContributor>().ToArray();

@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Engine.Durable;
 public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScopeSetRelease, IScopeSetGain
 {
     private NodeHeartbeat? _beat;       // The node's heartbeat over this host's Workers, made at the first heartbeat
-    private (IKernelStore Store, int Placed, bool Part)? _counted;     // a node's host (ForNode): what its start checks
+    private (IWorkerStore Store, int Placed, bool Part)? _counted;     // a node's host (ForNode): what its start checks
     private string? _name;              // ForNode and the constructor are the only writers; the node, for the heartbeat before any Worker exists
     private TimeSpan? _lease;           // ForNode and the constructor are the only writers; independent of Workers
     private readonly Dictionary<int, Worker> _workers = [];
@@ -62,7 +62,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     /// <see cref="WorkerOptions.Partitions"/>, which spread placement hashes over. Options that say another count are refused.</param>
     /// <param name="placesPart">The simulation's worlds only: the node places the first of the store's partitions, fewer
     /// than it has, and the rest are left unserved on purpose. A database-backed node places every one.</param>
-    public static DurableHost ForNode(string node, IKernelStore store, IActorType type, int partitions, WorkerOptions? options = null, bool placesPart = false)
+    public static DurableHost ForNode(string node, IWorkerStore store, IActorType type, int partitions, WorkerOptions? options = null, bool placesPart = false)
     {
         if (partitions <= 0) throw new ArgumentException("A node's host needs the partition count it places.", nameof(partitions));
         if (options is not null && options.Partitions != partitions)
@@ -172,7 +172,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
         }
     }
 
-    private IKernelStore? Store => _counted?.Store ?? Workers.FirstOrDefault()?.Store;
+    private IWorkerStore? Store => _counted?.Store ?? Workers.FirstOrDefault()?.Store;
 
     /// <summary>The node lease when the host has a store.</summary>
     public TimeSpan? NodeLease => Store is null ? null : _lease;

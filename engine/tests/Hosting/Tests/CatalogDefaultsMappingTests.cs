@@ -14,8 +14,8 @@ public sealed class CatalogDefaultsMappingTests
     [Fact]
     public void A_send_http_request_with_the_catalogs_timeout_waits_as_long_as_one_without_it()
     {
-        // Spec 1256 FR-002: the catalog's 00:01:00 reaches the kernel as a 60 second timeout, and a node published before,
-        // without a Timeout, still takes the kernel's own 60 seconds.
+        // Spec 1256 FR-002: the catalog's 00:01:00 reaches the engine as a 60 second timeout, and a node published before,
+        // without a Timeout, still takes the engine's own 60 seconds.
         var withDefault = MapRegisteredHttp(Executable(SendHttp("send",
             [Literal("Url", "https://partner.example", "Uri"), Literal("Timeout", "00:01:00", "TimeSpan")])));
         var without = MapRegisteredHttp(Executable(SendHttp("send", [Literal("Url", "https://partner.example", "Uri")])));

@@ -62,29 +62,29 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 [assembly: EfSchemaContent(StandaloneTriggersEfModule.SchemaFamily, typeof(TriggerMutationEntity), nameof(TriggerMutationEntity.ContentJson))]
 [assembly: EfSchemaContent(StandaloneTriggersEfModule.SchemaFamily, typeof(RuntimeIngressReservationEntity), nameof(RuntimeIngressReservationEntity.ContentJson))]
 
-[assembly: EfSchemaFamily(RuntimeKernelScheduleOccurrenceEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelScheduleOccurrenceEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeKernelScheduleOccurrenceEntity)],
-    Upcasters = [typeof(RuntimeKernelScheduleOccurrenceV1Upcaster), typeof(RuntimeKernelScheduleOccurrenceRetirementUpcaster), typeof(RuntimeKernelScheduleOccurrenceRenewalUpcaster)])]
-[assembly: EfSchemaContent(RuntimeKernelScheduleOccurrenceEfModule.SchemaFamily, typeof(RuntimeKernelScheduleOccurrenceEntity),
-    nameof(RuntimeKernelScheduleOccurrenceEntity.ContentJson))]
-[assembly: EfSchemaFamily(RuntimeKernelScheduleControlEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelScheduleControlEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeKernelScheduleControlEntity), typeof(RuntimeKernelScheduleControlScanEntity), typeof(RuntimeKernelScheduleCutoverEntity)],
-    Upcasters = [typeof(RuntimeKernelScheduleControlV1Upcaster)])]
-[assembly: EfSchemaContent(RuntimeKernelScheduleControlEfModule.SchemaFamily, typeof(RuntimeKernelScheduleControlEntity),
-    nameof(RuntimeKernelScheduleControlEntity.ContentJson))]
-[assembly: EfSchemaFamily(RuntimeKernelExecutablePinEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelExecutablePinEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeKernelExecutablePinEntity), typeof(RuntimeKernelExecutablePinScanEntity)])]
-[assembly: EfSchemaContent(RuntimeKernelExecutablePinEfModule.SchemaFamily, typeof(RuntimeKernelExecutablePinEntity),
-    nameof(RuntimeKernelExecutablePinEntity.ContentJson))]
-[assembly: EfSchemaFamily(RuntimeKernelExecutableProtectionEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelExecutableProtectionEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeKernelExecutableProtectionEntity)])]
+[assembly: EfSchemaFamily(RuntimeScheduleOccurrenceEfModule.SchemaFamily, "Workflows.Runtime", RuntimeScheduleOccurrenceEfModule.SchemaVersion,
+    Entities = [typeof(RuntimeScheduleOccurrenceEntity)],
+    Upcasters = [typeof(RuntimeScheduleOccurrenceV1Upcaster), typeof(RuntimeScheduleOccurrenceRetirementUpcaster), typeof(RuntimeScheduleOccurrenceRenewalUpcaster)])]
+[assembly: EfSchemaContent(RuntimeScheduleOccurrenceEfModule.SchemaFamily, typeof(RuntimeScheduleOccurrenceEntity),
+    nameof(RuntimeScheduleOccurrenceEntity.ContentJson))]
+[assembly: EfSchemaFamily(RuntimeScheduleControlEfModule.SchemaFamily, "Workflows.Runtime", RuntimeScheduleControlEfModule.SchemaVersion,
+    Entities = [typeof(RuntimeScheduleControlEntity), typeof(RuntimeScheduleControlScanEntity), typeof(RuntimeScheduleCutoverEntity)],
+    Upcasters = [typeof(RuntimeScheduleControlV1Upcaster)])]
+[assembly: EfSchemaContent(RuntimeScheduleControlEfModule.SchemaFamily, typeof(RuntimeScheduleControlEntity),
+    nameof(RuntimeScheduleControlEntity.ContentJson))]
+[assembly: EfSchemaFamily(RuntimeExecutablePinEfModule.SchemaFamily, "Workflows.Runtime", RuntimeExecutablePinEfModule.SchemaVersion,
+    Entities = [typeof(RuntimeExecutablePinEntity), typeof(RuntimeExecutablePinScanEntity)])]
+[assembly: EfSchemaContent(RuntimeExecutablePinEfModule.SchemaFamily, typeof(RuntimeExecutablePinEntity),
+    nameof(RuntimeExecutablePinEntity.ContentJson))]
+[assembly: EfSchemaFamily(RuntimeExecutableProtectionEfModule.SchemaFamily, "Workflows.Runtime", RuntimeExecutableProtectionEfModule.SchemaVersion,
+    Entities = [typeof(RuntimeExecutableProtectionEntity)])]
 
-[assembly: EfSchemaFamily(RuntimeKernelEventPublicationEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelEventPublicationEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeKernelEventPublicationEntity)])]
+[assembly: EfSchemaFamily(RuntimeEventPublicationEfModule.SchemaFamily, "Workflows.Runtime", RuntimeEventPublicationEfModule.SchemaVersion,
+    Entities = [typeof(RuntimeEventPublicationEntity)])]
 [assembly: EfSchemaFamily(RuntimeRegisteredWaitAcknowledgmentEfModule.SchemaFamily, "Workflows.Runtime", RuntimeRegisteredWaitAcknowledgmentEfModule.SchemaVersion,
     Entities = [typeof(RegisteredWaitAcknowledgmentEntity)])]
-[assembly: EfSchemaContent(RuntimeKernelEventPublicationEfModule.SchemaFamily, typeof(RuntimeKernelEventPublicationEntity),
-    nameof(RuntimeKernelEventPublicationEntity.ContentJson))]
+[assembly: EfSchemaContent(RuntimeEventPublicationEfModule.SchemaFamily, typeof(RuntimeEventPublicationEntity),
+    nameof(RuntimeEventPublicationEntity.ContentJson))]
 
 [assembly: EfSchemaFamily(RuntimeAuthoredEventCohortEfModule.SchemaFamily, "Workflows.Runtime", RuntimeAuthoredEventCohortEfModule.SchemaVersion,
     Entities = [typeof(RuntimeAuthoredEventCohortEntity)])]

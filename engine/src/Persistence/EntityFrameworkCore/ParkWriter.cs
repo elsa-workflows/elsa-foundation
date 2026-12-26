@@ -13,10 +13,10 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// Parks a workflow that failed, in the open transaction of <paramref name="db"/>: the workflow keeps its state from before the failure, and the
 /// messages that it failed on, until an operator resumes or ends it. A parked workflow also keeps the messages that arrive later.
 /// </summary>
-internal sealed class ParkWriter(KernelDb db, ActorFoundationDbContext engine, RootParkOpening park)
+internal sealed class ParkWriter(EngineDb db, EngineDbContext engine, RootParkOpening park)
 {
     /// <summary>False when the workflow or its messages are no longer what it failed on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, RootParkOpening park, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(EngineDb db, RootParkOpening park, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new ParkWriter(db, engine, park).TrySaveAsync(token);
@@ -59,7 +59,7 @@ internal sealed class ParkWriter(KernelDb db, ActorFoundationDbContext engine, R
             row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish && row.Target == park.Root.Actor &&
             row.Partition == park.Root.Partition && row.Seq == publication.Sequence && row.Attempts == publication.Attempts && !row.Done, token);
         if (row is null || !publication.Input.HasIssuedTicket ||
-            RootPublicEventTicket.Decode(WorkflowInbox.ToKernel(row)).ToMessage().WithoutTicketAuthority() != publication.Input.WithoutTicketAuthority())
+            RootPublicEventTicket.Decode(WorkflowInbox.ToEngine(row)).ToMessage().WithoutTicketAuthority() != publication.Input.WithoutTicketAuthority())
             return false;
         WorkflowInbox.Keep(row, ParkKeepReason.Consumed);
         return true;

@@ -148,7 +148,7 @@ internal enum ParkKeepReason { Consumed, Arrived, Selected }
 /// <c>Delete</c> requires a present <c>Expected</c> matching an existing row. With <c>Row</c> null it is a trusted
 /// raw deletion; otherwise <c>Row</c> must be the canonical retirement marker with a non-null deletion journal. Both remove positive journal history;
 /// the delete's own journal item records removal. Missing actors never acquire a default revision.
-/// <c>Unsubscribe</c> deletes every subscription of the instance: it was ended by force and the kernel holds no list of them.
+/// <c>Unsubscribe</c> deletes every subscription of the instance: it was ended by force and the engine holds no list of them.
 /// <c>Subscribed</c> and <c>Unsubscribed</c> are idempotent: a wait that is there already stays one wait,
 /// and removing one that is not there changes nothing; neither is a count that does not match. Within a turn its
 /// subscribes apply before its unsubscribes.
@@ -361,7 +361,7 @@ internal interface IDueBacklogStore
 /// at once, which a store that spreads partitions over several databases cannot keep.
 /// </remarks>
 [Experimental("ELSAEXP001")]
-public interface IKernelStore : IMembership
+public interface IWorkerStore : IMembership
 {
     /// <summary>The shared Unix-millisecond source, when the built-in foundation can read it locally.</summary>
     Func<long>? FoundationClock { get; }
@@ -667,7 +667,7 @@ public static class EventRouting
         return at < 3 ? null : (m.Id[3..at], m.Id[(at + marker.Length)..]);
     }
 
-    /// <summary>Both sides of the match insert the same kernel-derived envelope. An HTTP waiter may attach its response handle.</summary>
+    /// <summary>Both sides of the match insert the same engine-derived envelope. An HTTP waiter may attach its response handle.</summary>
     public static EventDelivery Route(EventRow e, SubscriptionRow s, int partitions = 1, string? replyTo = null)
     {
         if (e.Key != s.Key) throw new ArgumentException("The event and subscription must name the same key.", nameof(s));
@@ -675,7 +675,7 @@ public static class EventRouting
     }
 
     /// <summary>The publisher's side: insert the event, and only then read who waits for it.</summary>
-    public static async ValueTask PublishAsync(IKernelStore store, EventRow e, int partitions = 1, CancellationToken cancellationToken = default, Action<EventRoute, EventAcceptance>? matched = null)
+    public static async ValueTask PublishAsync(IWorkerStore store, EventRow e, int partitions = 1, CancellationToken cancellationToken = default, Action<EventRoute, EventAcceptance>? matched = null)
     {
         await store.PublishAsync(e, cancellationToken);
         foreach (var match in await store.PublishedMatchesAsync(e, cancellationToken))
@@ -689,13 +689,13 @@ public static class EventRouting
     /// The registrar's side of a start subscription: insert it, and only then read the events of its key that are still
     /// kept. Like a publisher, the registrar retries until both are done.
     /// </summary>
-    public static async ValueTask SubscribeAsync(IKernelStore store, SubscriptionRow start, int partitions, CancellationToken cancellationToken = default, Action<EventRoute, EventAcceptance>? matched = null)
+    public static async ValueTask SubscribeAsync(IWorkerStore store, SubscriptionRow start, int partitions, CancellationToken cancellationToken = default, Action<EventRoute, EventAcceptance>? matched = null)
     {
         await store.SubscribeAsync(start, cancellationToken);
         await CatchUpAsync(store, start, partitions, cancellationToken, matched);
     }
 
-    public static async ValueTask CatchUpAsync(IKernelStore store, SubscriptionRow start, int partitions, CancellationToken cancellationToken = default, Action<EventRoute, EventAcceptance>? matched = null)
+    public static async ValueTask CatchUpAsync(IWorkerStore store, SubscriptionRow start, int partitions, CancellationToken cancellationToken = default, Action<EventRoute, EventAcceptance>? matched = null)
     {
         foreach (var match in await store.KeptMatchesAsync([start], cancellationToken))
         {

@@ -20,8 +20,8 @@ using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activi
 namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
 /// <summary>
-/// Spec 1255 on the kernel host: a Dispatch Workflow whose target an expression gives when the step runs. The real
-/// path: import or submit, publish, and a run on the kernel. The target is the <c>dispatch-target</c> fixture, which no
+/// Spec 1255 on the engine host: a Dispatch Workflow whose target an expression gives when the step runs. The real
+/// path: import or submit, publish, and a run on the engine. The target is the <c>dispatch-target</c> fixture, which no
 /// caller here names literally: each computes its definition id.
 /// </summary>
 public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
@@ -93,7 +93,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
 
         Assert.True(run.Workflow!.Status == WorkflowExecutionStatus.Faulted, run.Describe());
         Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "start-target").Status);
-        var runs = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(definition: null).ToListAsync();
+        var runs = await host.Shell.ServiceProvider.GetRequiredService<EngineRuns>().ListAsync(definition: null).ToListAsync();
         Assert.Equal(run.Workflow.WorkflowExecutionId, Assert.Single(runs).View.Header.Ref.Id);
         Assert.NotNull(fault);
         Assert.Contains(WorkflowTargetFault.Code, fault, StringComparison.Ordinal);
@@ -196,7 +196,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     private async Task AssertTargetRefusedAsync(Elsa3ImportHost host, RunState run, string reason, string? id)
     {
         var fault = await ReadStepFaultAsync(host, run);
-        var runs = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(definition: null).ToListAsync();
+        var runs = await host.Shell.ServiceProvider.GetRequiredService<EngineRuns>().ListAsync(definition: null).ToListAsync();
         var described = $"{run.Describe()}; fault: {fault}; runs: {string.Join(", ", runs.Select(item => $"{item.Run.Definition}@{item.Run.Workflow}={item.View.Header.Status}"))}";
         output.WriteLine(described);
 
@@ -307,7 +307,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     /// <summary>Exactly one run of the target's definition exists, on the published target, and it finishes. A dispatch that does not wait may still be running when its parent settles.</summary>
     private static async Task AssertOneFinishedChildAsync(Elsa3ImportHost host, PublishedWorkflow target)
     {
-        var runs = host.Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var runs = host.Shell.ServiceProvider.GetRequiredService<EngineRuns>();
         var deadline = Stopwatch.StartNew();
         while (true)
         {

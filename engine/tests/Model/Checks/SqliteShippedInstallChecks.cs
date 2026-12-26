@@ -20,11 +20,11 @@ internal static class SqliteShippedInstallChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = deadline.Token;
         var folder = Directory.CreateTempSubdirectory("sqlite-shipped-install");
-        var path = Path.Combine(folder.FullName, "kernel.db");
-        DbContextOptions<KernelDb> Options() =>
-            new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+        var path = Path.Combine(folder.FullName, "engine.db");
+        DbContextOptions<EngineDb> Options() =>
+            new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, Pooling = false }.ToString()).Options;
-        KernelDb New() => KernelDb.ForRoots(Options(), publicEventHost: new("workflow"));
+        EngineDb New() => EngineDb.ForRoots(Options(), publicEventHost: new("workflow"));
 
         try
         {
@@ -48,7 +48,7 @@ internal static class SqliteShippedInstallChecks
                 VALUES ('tenant-test', {invalidTenant}, 'tenant-test', 0, 1, 'creator', 'fingerprint')
                 """, token), "SQLite refuses an embedded NUL in a tenant name", CheckConstraint);
             await CheckStoredRulesAsync(db, token);
-            var ordinary = new EfStore(() => new KernelDb(Options()), postgres: false);
+            var ordinary = new EfStore(() => new EngineDb(Options()), postgres: false);
             (string Name, Func<EfStore, Task> Run)[] operations =
             [
                 ("generic install", store => store.CreateAsync(2)),
@@ -64,9 +64,9 @@ internal static class SqliteShippedInstallChecks
             ];
             foreach (var (name, run) in operations)
                 await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the plain SQLite store refuses {name} on the shipped file");
-            var plain = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={Path.Combine(folder.FullName, "plain.db")};Pooling=False").Options;
-            await new EfStore(() => new KernelDb(plain), postgres: false).CreateAsync(2);
-            await using (var shipped = KernelDb.ForRoots(plain))
+            var plain = new DbContextOptionsBuilder<EngineDb>().UseSqlite($"Data Source={Path.Combine(folder.FullName, "plain.db")};Pooling=False").Options;
+            await new EfStore(() => new EngineDb(plain), postgres: false).CreateAsync(2);
+            await using (var shipped = EngineDb.ForRoots(plain))
                 await RefusedAsync<StoreFormatException>(() => EfStore.ReadSqliteHeadAsync(shipped, token),
                     "the shipped SQLite store refuses a file of the plain store, which has no issuer table");
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
@@ -79,7 +79,7 @@ internal static class SqliteShippedInstallChecks
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still reads the live protocol marker");
             var tenant = ContractScopes.Bind("retention-compatibility");
-            var policy = new EfStore(() => KernelDb.ForRoots(Options()), postgres: false);
+            var policy = new EfStore(() => EngineDb.ForRoots(Options()), postgres: false);
             await RefusedAsync<StoreFormatException>(() => policy.ReadRootRetentionPolicyAsync(tenant, "workflow", token),
                 "the SQLite retention policy reader refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
@@ -134,7 +134,7 @@ internal static class SqliteShippedInstallChecks
     }
 
     // What the tables themselves refuse, and the list rows the writer projects from a checkpoint.
-    internal static async Task CheckStoredRulesAsync(KernelDb db, CancellationToken token)
+    internal static async Task CheckStoredRulesAsync(EngineDb db, CancellationToken token)
     {
         await SeedAsync("direct", InstanceStatus.Running, qualified: false);
         await SeedAsync("atomic", InstanceStatus.Running);
@@ -225,13 +225,13 @@ internal static class SqliteShippedInstallChecks
     {
         var options = SqliteEmbeddedHosting.HostingOptions(new SqliteConnectionStringBuilder
             { DataSource = Path.Combine(folder, "synchronous.db"), Pooling = true }.ToString());
-        await using (var lowered = new KernelDb(options))
+        await using (var lowered = new EngineDb(options))
         {
             await lowered.Database.OpenConnectionAsync(token);
             await lowered.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 731", token);
             Require(await SynchronousAsync(lowered) == 1, "the fixture lowers the pooled connection to synchronous NORMAL");
         }
-        await using var reopened = new KernelDb(options);
+        await using var reopened = new EngineDb(options);
         await reopened.Database.OpenConnectionAsync(token);
         Require(await SynchronousAsync(reopened) == 2, "the SQLite hosting options pin synchronous FULL on a reused pooled connection");
         Require(await BusyTimeoutAsync(reopened) == 10, "an asynchronous open restores the short SQLite writer wait");
@@ -243,10 +243,10 @@ internal static class SqliteShippedInstallChecks
         reopened.Database.CloseConnection();
         SqliteConnection.ClearPool((SqliteConnection)reopened.Database.GetDbConnection());
 
-        Task<long> BusyTimeoutAsync(KernelDb db) =>
+        Task<long> BusyTimeoutAsync(EngineDb db) =>
             db.Database.SqlQueryRaw<long>("""SELECT timeout AS "Value" FROM pragma_busy_timeout""").SingleAsync(token);
 
-        Task<long> SynchronousAsync(KernelDb db) =>
+        Task<long> SynchronousAsync(EngineDb db) =>
             db.Database.SqlQueryRaw<long>("""SELECT synchronous AS "Value" FROM pragma_synchronous""").SingleAsync(token);
     }
 

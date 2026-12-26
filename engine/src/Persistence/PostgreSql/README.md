@@ -1,6 +1,6 @@
 # Elsa.Workflows.Engine.Persistence.PostgreSql
 
-Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Actor Foundation.
+Opt-in PostgreSQL node composition and Generic Host lifetime for the workflow engine.
 
 - `PostgresEngineStoreProvider` starts the nodes of a host together with its job workers. Nodes cannot be started without it,
   because their background jobs would wait forever. On a store with held replies
@@ -25,14 +25,14 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
 - `PostgresPreviewHosting.OpenFoundationWithOperatorsAsync` lets a host authorize one-way operator commands for a
   bound scope and exact actor reference. Recover uses the selection from the Park read. A suspended Park refuses Recover
   and still accepts a selected Terminate.
-- `PostgresPreviewHosting.PrepareStoreAsync` readies the store that Elsa ships, after `ActorFoundationMigrations` created or
+- `PostgresPreviewHosting.PrepareStoreAsync` readies the store that Elsa ships, after `EngineMigrations` created or
   validated its tables. It writes the starting rows of a new store, or checks that an existing one belongs to this host.
   Open this store with `PostgresPreviewHosting.CreateShippedContext`, and pass that context to `OpenFoundationAsync`.
   The tables may share a database with other modules.
 - The store takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow
   history. Timer and Cron start triggers require a schedule-actor host.
 
-The shipped store's tables come from the EF migrations of the `ActorFoundation` module, and its marker holds one format
+The shipped store's tables come from the EF migrations of the `Engine` module, and its marker holds one format
 number, `StoreFormat.Shipped`. A host refuses a store with another number, with pending migrations, or with
 a missing or altered [worker index](../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes).
 

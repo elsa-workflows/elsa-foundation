@@ -7,7 +7,7 @@ public sealed partial class EfStore
 {
     // The caller still owns the transaction and has checked all its fences. A count mismatch
     // rolls back the whole clear, including any matching tickets and the fence write.
-    private async Task<bool> ClearJobTrialsAsync(KernelDb db, CommitBatch batch, CancellationToken cancellationToken)
+    private async Task<bool> ClearJobTrialsAsync(EngineDb db, CommitBatch batch, CancellationToken cancellationToken)
     {
         var physicalKeys = batch.ClearJobTrials.Select(key => MailKey(key));
         var keys = Engine is SqlServerEngine or MySqlEngine

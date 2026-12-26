@@ -85,13 +85,13 @@ public static class Kinds
     public const string JobFinished = "job-finished";
     public const string Event = "event";
     public const string ChildFinished = "child-finished";
-    public const string Suspend = "kernel.suspend";
-    public const string Resume = "kernel.resume";
-    public const string Terminate = "kernel.terminate";
-    public const string Delete = "kernel.delete";
-    public const string Recover = "kernel.recover";
-    public const string Discard = "kernel.discard";
-    public const string Migrate = "kernel.migrate";
+    public const string Suspend = "engine.suspend";
+    public const string Resume = "engine.resume";
+    public const string Terminate = "engine.terminate";
+    public const string Delete = "engine.delete";
+    public const string Recover = "engine.recover";
+    public const string Discard = "engine.discard";
+    public const string Migrate = "engine.migrate";
 
     public static bool IsCommand(string kind) =>
         kind is Suspend or Resume or Terminate or Delete or Recover or Discard or Migrate;

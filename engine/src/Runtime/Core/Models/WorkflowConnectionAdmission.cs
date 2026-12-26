@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>
 /// Whether the run a service scope serves may have its host tenant's connections applied (#6396). A connection applicator
-/// resolves under the scope's partition, which on a kernel shell is the shell's tenant for every run. The host that creates
+/// resolves under the scope's partition, which on an engine shell is the shell's tenant for every run. The host that creates
 /// the run's scope closes it for a run of another tenant, and a connection applicator then refuses any connection, however
 /// the activity built the reference. A direct Test Run of the shell belongs to the shell's tenant and keeps it open (spec 1261).
 /// </summary>

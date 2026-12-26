@@ -30,16 +30,16 @@ internal static partial class PlaybackChecks
 
         async Task CheckAsync()
         {
-        var sqlite = postgres ? null : Path.Combine(folder.FullName, "kernel.db");
+        var sqlite = postgres ? null : Path.Combine(folder.FullName, "engine.db");
         var options = postgres
-            ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+            ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
-            : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+            : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
-        KernelDb OpenWith(DbContextOptions<KernelDb> with) => postgres
+        EngineDb OpenWith(DbContextOptions<EngineDb> with) => postgres
             ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type)
-            : KernelDb.ForRoots(with);
-        KernelDb Open() => OpenWith(options);
+            : EngineDb.ForRoots(with);
+        EngineDb Open() => OpenWith(options);
         var reads = new EfStore(Open, postgres);
         var query = new ActorPlaybackQuery(2, 0, null, null);
         var sqliteHost = sqlite is null ? null : new SqliteEmbeddedFoundation(sqlite, node, actor.Type);

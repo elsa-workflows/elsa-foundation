@@ -48,15 +48,15 @@ internal static class ShippedDelayRecoveryChecks
         try
         {
             var path = Path.Combine(directory?.FullName ?? "", "delays.db");
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
-            KernelDb Open() => OpenWith(options.Options);
-            KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
+            EngineDb Open() => OpenWith(options.Options);
+            EngineDb OpenWith(DbContextOptions<EngineDb> configuration) => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType)
-                : KernelDb.ForRoots(configuration);
+                : EngineDb.ForRoots(configuration);
 
             var cold = new EfStore(Open, postgres);
             if (postgres)
@@ -85,12 +85,12 @@ internal static class ShippedDelayRecoveryChecks
                 reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
             }
 
-            var capabilities = new KernelHostCapabilities(Schedules: false,
+            var capabilities = new EngineHostCapabilities(Schedules: false,
                 Timers: true,
                 Children: false,
                 SelfSends: true,
                 RequestWaits: false);
-            var serving = new KernelServing(capabilities: capabilities);
+            var serving = new EngineServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
                 TestWf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
             var flowchart = MapShipped(ExecutableOf(FlowDefinition, FlowDefinition,
@@ -116,7 +116,7 @@ internal static class ShippedDelayRecoveryChecks
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");
 
             var runtime = new WorkflowRuntime(ingress, reads);
-            var runs = new KernelRuns(scope, _ => ValueTask.FromResult(reads));
+            var runs = new EngineRuns(scope, _ => ValueTask.FromResult(reads));
             var timers = new ConcurrentQueue<(Contract.ActorRef Actor, string Id, long Now)>();
             var failures = new ConcurrentQueue<string>();
             var loop = new LoopOptions
@@ -241,7 +241,7 @@ internal static class ShippedDelayRecoveryChecks
             {
                 // A poll interval longer than the check: every whole-set poll in it comes from a wake or a forced re-read.
                 var polls = new WholeSetPolls();
-                var counted = new DbContextOptionsBuilder<KernelDb>(options.Options).AddInterceptors(polls).Options;
+                var counted = new DbContextOptionsBuilder<EngineDb>(options.Options).AddInterceptors(polls).Options;
                 await using var quiet = await StartOwnerAsync("delay-quiet-poll", () => OpenWith(counted),
                     loop with { PollInterval = TimeSpan.FromMinutes(5) });
                 await CheckFinishedEndAsync(polls, quiet);
@@ -250,7 +250,7 @@ internal static class ShippedDelayRecoveryChecks
             Check(failures.IsEmpty, "the retained provider owners stop cleanly");
             return 0;
 
-            async Task<RuntimeNode> StartOwnerAsync(string node, Func<KernelDb>? open = null, LoopOptions? with = null)
+            async Task<RuntimeNode> StartOwnerAsync(string node, Func<EngineDb>? open = null, LoopOptions? with = null)
             {
                 open ??= Open;
                 with ??= loop;
@@ -480,7 +480,7 @@ internal static class ShippedDelayRecoveryChecks
                 var roots = postgres ? keeper.BindWorkerNode(actor.Withholds) : keeper.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
                     rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-                var observed = System.Reflection.DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                 var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)observed;
                 proxy.Store = keeper;
                 var sampled = false;

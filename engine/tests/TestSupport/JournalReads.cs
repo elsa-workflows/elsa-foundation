@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.TestSupport;
 public static class JournalReads
 {
     /// <summary>The rows of one instance past a position, in order.</summary>
-    public static async ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(this IKernelStore store, int partition, string instance, long after,
+    public static async ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(this IWorkerStore store, int partition, string instance, long after,
         CancellationToken cancellationToken = default) =>
         [.. (await store.ReadJournalAsync(partition, after, int.MaxValue, cancellationToken)).Where(row => row.Instance == instance)];
 }

@@ -89,7 +89,7 @@ public sealed class SendNotification : Activity
     protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Complete());
 }
 
-/// <summary>Slow external work. Background: it runs as the kernel's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
+/// <summary>Slow external work. Background: it runs as the engine's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
 public sealed class CallService : Activity<string>
 {
     [Input] public string Service { get; set; } = "";
@@ -108,7 +108,7 @@ public static partial class TestWf
     public static Node Call(string id, Binding service, long milliseconds = 0) =>
         Job<CallService>(id, null, ("Service", service), ("Milliseconds", milliseconds));
 
-    /// <summary>The timeout rule the kernel host gives the model.</summary>
+    /// <summary>The timeout rule the engine host gives the model.</summary>
     public static TimeSpan? ReadTimeout(JsonNode value) =>
         BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null;
 }

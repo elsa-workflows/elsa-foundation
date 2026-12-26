@@ -69,7 +69,7 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             Assert.DoesNotContain("on-fail", run.ExecutedNodeIds);
             Assert.DoesNotContain("on-done", run.ExecutedNodeIds);
             var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
-            // This host keeps no terminal output for a faulted run, so the read gives the fault's code only; the kernel's
+            // This host keeps no terminal output for a faulted run, so the read gives the fault's code only; the engine's
             // Native.Run graph checks read its message there.
             if (fault == code) continue;
             Assert.Contains(message, fault, StringComparison.Ordinal);
@@ -82,7 +82,7 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
     /// <summary>
     /// A plain workflow's root Complete becomes <c>finish</c> with the script as its outcome: any non-empty name finishes
     /// it, null is Done, and a value that is not one name (a one-element list counts as its name) stops the run with a clear
-    /// message. The kernel host has no retryable incident, so the Finish faults and the run with it, as any failing input
+    /// message. The engine host has no retryable incident, so the Finish faults and the run with it, as any failing input
     /// does there (#6798). Its activity timeline carries no outcome names (see ExplicitOutcomesRunTests), so the name a
     /// run finished with is read from the run's journal, where Finish records it.
     /// </summary>

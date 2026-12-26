@@ -55,7 +55,7 @@ public sealed class Harness : IAsyncDisposable
     public long Turns => Interlocked.Read(ref _turns);
 
     /// <summary>The store as the outside world and the checks see it: not stalled, not faulty, not recorded.</summary>
-    public IKernelStore Outside => _provided.NewClient();
+    public IWorkerStore Outside => _provided.NewClient();
 
     /// <summary>Names the runtime used twice: a restarted process must have a new name (finding F9).</summary>
     public List<string> Reused { get; } = [];

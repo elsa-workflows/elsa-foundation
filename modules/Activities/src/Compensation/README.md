@@ -1,7 +1,7 @@
 # Elsa.Activities.Compensation
 
 The authoring half of native compensation: the `CompensationScope`, `Confirm` and `Compensate` activities, their
-structure handler and their Draft validators. The workflow kernel does not run them yet
+structure handler and their Draft validators. The workflow engine does not run them yet
 ([#6855](https://github.com/elsa-workflows/elsa-foundation/issues/6855)), so a workflow that contains one can be drafted
 but publishing refuses it.
 

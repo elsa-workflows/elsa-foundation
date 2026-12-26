@@ -138,7 +138,7 @@ internal static class SetGainTimingChecks
             $"the late {(countingRetake ? "counting retake" : "fixed-host take")} stays pending across a newer heartbeat until the peer's ownership is confirmed");
     }
 
-    private static async Task CheckPendingPassGate(Worker worker, IKernelStore store, Action<bool, string> check, string request)
+    private static async Task CheckPendingPassGate(Worker worker, IWorkerStore store, Action<bool, string> check, string request)
     {
         var gate = new NodeHeartbeat(worker.Node, store, [worker], Defaults.Lease, Defaults.Lease);
         var withheld = await gate.BeatAsync() is null && gate.Withheld == 1;

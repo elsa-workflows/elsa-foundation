@@ -22,7 +22,7 @@ internal sealed class PostgresPreviewHostedService : IEngineNode
     /// <param name="auxiliaryActor">A second, distinct actor that the same node owns.</param>
     /// <param name="protectChildBirths">Protects every prepared child birth before its parent's checkpoint commits.</param>
     /// <param name="inlineStarts">The starts this node may run before their first commit.</param>
-    public PostgresPreviewHostedService(Func<KernelDb> create, string node, IActorType actor, Action<string> endProcess,
+    public PostgresPreviewHostedService(Func<EngineDb> create, string node, IActorType actor, Action<string> endProcess,
         LoopOptions? options = null, ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null,
         IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
     {
@@ -44,7 +44,7 @@ internal sealed class PostgresPreviewHostedService : IEngineNode
     }
 
     /// <summary>Confirms an exact protected child using the same installed store as the owner.</summary>
-    public static ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Func<KernelDb> create, BoundScope scope,
+    public static ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Func<EngineDb> create, BoundScope scope,
         ActorRef child, string issuance, CancellationToken cancellationToken = default) =>
         EfStore.ConfirmRootChildBirthAsync(create, scope, child, issuance, cancellationToken);
 

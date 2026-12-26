@@ -25,9 +25,9 @@ internal sealed class MySqlSessionAbort : IDisposable
 
     // Connector/NET can keep waiting for a pooled connection after cancellation. The opening operation
     // must finish with its own context. No transaction or user code runs in the abandoned operation.
-    internal readonly struct Context(KernelDb db, MySqlSessionAbort? owner) : IAsyncDisposable
+    internal readonly struct Context(EngineDb db, MySqlSessionAbort? owner) : IAsyncDisposable
     {
-        internal KernelDb Database => db;
+        internal EngineDb Database => db;
 
         public ValueTask DisposeAsync()
         {
@@ -36,7 +36,7 @@ internal sealed class MySqlSessionAbort : IDisposable
             return ValueTask.CompletedTask;
         }
 
-        private static async Task DisposeAfterOpenAsync(Task opening, KernelDb database)
+        private static async Task DisposeAfterOpenAsync(Task opening, EngineDb database)
         {
             try { await opening.ConfigureAwait(false); }
             catch (Exception) { } // The caller already observed cancellation or expiry.
@@ -63,7 +63,7 @@ internal sealed class MySqlSessionAbort : IDisposable
     /// Opens the context's connection and covers its session until the result is disposed. Dispose it after the transaction
     /// and before the context: the connection stays checked out until then, so a late KILL cannot reach the pool's next user.
     /// </summary>
-    internal async Task<IAsyncDisposable> CoverAsync(KernelDb db, CancellationToken cancellationToken)
+    internal async Task<IAsyncDisposable> CoverAsync(EngineDb db, CancellationToken cancellationToken)
     {
         var ownPool = MySqlSessionLimits.UseOwnPool(db);
         var connection = (MySqlConnection)db.Database.GetDbConnection();
@@ -184,7 +184,7 @@ internal sealed class MySqlSessionAbort : IDisposable
         _deadline.Dispose();
     }
 
-    private sealed class Cover(MySqlSessionAbort owner, KernelDb db) : IAsyncDisposable
+    private sealed class Cover(MySqlSessionAbort owner, EngineDb db) : IAsyncDisposable
     {
         internal MySqlSessionLimits? Limits { get; set; }
 

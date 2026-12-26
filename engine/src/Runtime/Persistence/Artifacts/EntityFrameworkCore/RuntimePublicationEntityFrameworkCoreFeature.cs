@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 [ShellFeature(
     name: "WorkflowsRuntimePublicationEntityFrameworkCorePersistence",
     DisplayName = "Workflows Runtime EF Core Publication Persistence",
-    Description = "Persists activation slots, workflow trigger and recurring schedule projections, and Kernel Event and schedule state in the Runtime artifact database.",
+    Description = "Persists activation slots, workflow trigger and recurring schedule projections, and Engine Event and schedule state in the Runtime artifact database.",
     DependsOn = new object[] { "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence" })]
 [UsesEfModule("Workflows.Runtime")]
 public sealed class RuntimePublicationEntityFrameworkCoreFeature : IShellFeature

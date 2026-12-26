@@ -12,7 +12,7 @@ internal static class PostgresClusterExit
     private sealed record Change(string? PreviousOwner, long PreviousEpoch, string? NextOwner, long NextEpoch,
         bool Died, long LeaseUntil, long StatementAt, long TriggerAt);
 
-    internal static async Task ObserveAsync(Func<KernelDb> open, int partition, string peer, long epoch, string survivor,
+    internal static async Task ObserveAsync(Func<EngineDb> open, int partition, string peer, long epoch, string survivor,
         Process child, CancellationToken stop)
     {
         var run = Guid.NewGuid().ToString("N");

@@ -95,7 +95,7 @@ public sealed class RetriedItemFaultTests : IDisposable
         Executable(Sequence("root",
             SelectiveItemRetryTests.Retryable(Node("item", Types.Event, [Literal("EventName", "acme.ready", "String")])),
             WriteLine("after", Literal("text", text)))),
-        KernelHostCapabilities.All, null, activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
+        EngineHostCapabilities.All, null, activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
 
     private NativeExecutionModel Open(Workflow workflow)
     {

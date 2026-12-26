@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// <summary>
 /// The results of the designer's activities, as the designer runtime serializes them (spec 1257): camelCase member names,
 /// null members written unless the designer's type leaves them out. A Native activity completes with one of these when
-/// its <c>DesignerResult</c> input is on, which the kernel host's mapper sets on every published node, so a workflow reads
+/// its <c>DesignerResult</c> input is on, which the engine host's mapper sets on every published node, so a workflow reads
 /// the result Studio describes. Without it the activity keeps its Native result, which Native-authored workflows read.
 /// </summary>
 internal static class DesignerResults

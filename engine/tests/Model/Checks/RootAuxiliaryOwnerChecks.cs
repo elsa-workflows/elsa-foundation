@@ -38,11 +38,11 @@ internal static class RootAuxiliaryOwnerChecks
         var primary = new TimedActor(workflowType, [scheduleType, "unregistered-model"]);
         var auxiliary = new TimedActor(scheduleType, [workflowType]);
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
-        var options = new DbContextOptionsBuilder<KernelDb>();
+        var options = new DbContextOptionsBuilder<EngineDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
         if (postgres)
         {
-            options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."));
             await using var db = Open();
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
@@ -135,9 +135,9 @@ internal static class RootAuxiliaryOwnerChecks
         Require((owner as SqliteEmbeddedHostedService)?.LastError is null && (owner as PostgresPreviewHostedService)?.LastError is null,
             "the shared owner drains cleanly");
 
-        KernelDb Open() => postgres
+        EngineDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflowType)
-            : KernelDb.ForRoots(options.Options);
+            : EngineDb.ForRoots(options.Options);
 
         async Task<Contract.ScheduleControlResult> SetAsync(string actorType, string key, string authority)
         {

@@ -12,11 +12,11 @@ internal static class PostgresMultiRootClient
 {
     internal const string Primary = "preview-a", Secondary = "preview-b";
 
-    internal static Func<KernelDb> Database()
+    internal static Func<EngineDb> Database()
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
         return () => ProductStore.OpenPostgres(options);
     }
 

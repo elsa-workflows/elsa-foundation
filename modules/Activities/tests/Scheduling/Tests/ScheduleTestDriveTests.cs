@@ -19,15 +19,15 @@ public sealed class ScheduleTestDriveTests
     [InlineData("Elsa.Timer", "Interval", " PT5M ", "2026-10-16T12:05:00+00:00")]
     [InlineData("Elsa.Timer", "Interval", "PT1S", "2026-10-16T12:00:01+00:00")]
     [InlineData("Elsa.Cron", "Expression", "0 9 * * *", "2026-10-17T09:00:00+00:00")]
-    public async Task Kernel_feature_drives_authored_schedules_without_legacy_schedulers(string activity, string input, string expression, string next)
+    public async Task Engine_feature_drives_authored_schedules_without_legacy_schedulers(string activity, string input, string expression, string next)
     {
-        await using var host = CreateKernelHost();
-        var shell = await host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(KernelShellName);
+        await using var host = CreateEngineHost();
+        var shell = await host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(EngineShellName);
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var provider = scope.ServiceProvider;
 
         var settings = provider.GetRequiredService<ShellSettings>();
-        Assert.Equal(new[] { "KernelActivitiesScheduling", "WorkflowsRuntimeScheduleCalculation" },
+        Assert.Equal(new[] { "ActivitiesScheduling", "WorkflowsRuntimeScheduleCalculation" },
             settings.EnabledFeatures.Order(StringComparer.Ordinal));
         Assert.IsType<RecurringScheduleCalculator>(provider.GetRequiredService<IRecurringScheduleCalculator>());
         Assert.Null(provider.GetService<IRecurringTriggerScheduleStore>());
@@ -37,11 +37,11 @@ public sealed class ScheduleTestDriveTests
     }
 
     [Fact]
-    public async Task Kernel_timer_checks_its_interval_before_using_the_selected_calculator()
+    public async Task Engine_timer_checks_its_interval_before_using_the_selected_calculator()
     {
         var calculator = new RecordingCalculator();
-        await using var host = CreateKernelHost(calculator);
-        var shell = await host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(KernelShellName);
+        await using var host = CreateEngineHost(calculator);
+        var shell = await host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(EngineShellName);
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var provider = scope.ServiceProvider;
         var invalid = TestRunTriggerFixture.Create("Elsa.Timer", "Interval", "PT0.5S");
@@ -57,9 +57,9 @@ public sealed class ScheduleTestDriveTests
         Assert.All(calculator.Expressions, expression => Assert.Equal("PT5M", expression));
     }
 
-    private const string KernelShellName = "kernel-scheduling";
+    private const string EngineShellName = "engine-scheduling";
 
-    private static ServiceProvider CreateKernelHost(IRecurringScheduleCalculator? calculator = null)
+    private static ServiceProvider CreateEngineHost(IRecurringScheduleCalculator? calculator = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -67,9 +67,9 @@ public sealed class ScheduleTestDriveTests
         if (calculator is not null)
             services.AddSingleton(calculator);
         services.AddCShells(shells => shells
-            .WithAssemblyContaining<KernelActivitiesSchedulingFeature>()
+            .WithAssemblyContaining<ActivitiesSchedulingFeature>()
             .WithAssemblyContaining<WorkflowsRuntimeScheduleCalculationFeature>()
-            .AddShell(KernelShellName, shell => shell.WithFeature<KernelActivitiesSchedulingFeature>()));
+            .AddShell(EngineShellName, shell => shell.WithFeature<ActivitiesSchedulingFeature>()));
         return services.BuildServiceProvider(validateScopes: true);
     }
 

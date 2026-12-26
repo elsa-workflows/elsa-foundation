@@ -35,23 +35,23 @@ internal static partial class WorkbenchChecks
 
         internal int Id => process.Id;
         internal static WorkbenchProcess Start(string executable, DirectoryInfo workspace, string? sqlitePath,
-            TimeSpan? requestTimeout = null, IReadOnlyDictionary<string, string>? kernelSettings = null)
+            TimeSpan? requestTimeout = null, IReadOnlyDictionary<string, string>? engineSettings = null)
         {
             const string features = "CShells__Shells__default__Features__";
-            const string kernel = features + "WorkflowsRuntimeKernelHosting__";
+            const string engine = features + "WorkflowsRuntimeHosting__";
             var settings = new Dictionary<string, string>();
             if (sqlitePath is not null)
             {
-                settings[kernel + "SqlitePath"] = sqlitePath;
+                settings[engine + "SqlitePath"] = sqlitePath;
             }
             else
             {
-                var actor = PostgresDatabase("KERNEL_WORKBENCH_ACTOR_POSTGRES");
-                var runtime = PostgresDatabase("KERNEL_WORKBENCH_RUNTIME_POSTGRES");
+                var actor = PostgresDatabase("ENGINE_WORKBENCH_ACTOR_POSTGRES");
+                var runtime = PostgresDatabase("ENGINE_WORKBENCH_RUNTIME_POSTGRES");
                 Require((actor.Host, actor.Port, actor.Database) != (runtime.Host, runtime.Port, runtime.Database),
                     "the Workbench check requires distinct disposable Actor and workflow-control databases");
-                settings[kernel + "Provider"] = "PostgreSql";
-                settings[kernel + "PostgresConnectionString"] = actor.ConnectionString;
+                settings[engine + "Provider"] = "PostgreSql";
+                settings[engine + "PostgresConnectionString"] = actor.ConnectionString;
                 foreach (var feature in new[]
                 {
                     "ActivitiesDesignEntityFrameworkCore", "WorkflowsDesignEntityFrameworkCore", "WorkflowsPublishingEntityFrameworkCore",
@@ -63,27 +63,27 @@ internal static partial class WorkbenchChecks
                 }
             }
 
-            if (kernelSettings is not null)
-                foreach (var (name, value) in kernelSettings) settings[kernel + name] = value;
+            if (engineSettings is not null)
+                foreach (var (name, value) in engineSettings) settings[engine + name] = value;
             if (requestTimeout is { } timeout)
-                settings[features + "KernelActivitiesHttp__SyncRequestTimeout"] = timeout.ToString("c");
+                settings[features + "ActivitiesHttp__SyncRequestTimeout"] = timeout.ToString("c");
 
             return Launch(executable, workspace, settings);
         }
 
         internal static async Task CheckPostgresStoresAsync(string publishedActor, string testActor, CancellationToken token)
         {
-            var actorDatabase = PostgresDatabase("KERNEL_WORKBENCH_ACTOR_POSTGRES");
-            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
+            var actorDatabase = PostgresDatabase("ENGINE_WORKBENCH_ACTOR_POSTGRES");
+            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
             var published = EmbeddedTenant.Bind("default");
             var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType, publisherScope: published);
+            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType, publisherScope: published);
             var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open, postgres: true), Open, token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
                     await reads.GetAsync(test, new(testActor), token) is { Header.Status: Contract.ActorStatus.Finished },
                 "the configured PostgreSQL Actor database contains both exact completed hosted workflow executions.");
 
-            await using var runtime = new NpgsqlConnection(PostgresDatabase("KERNEL_WORKBENCH_RUNTIME_POSTGRES").ConnectionString);
+            await using var runtime = new NpgsqlConnection(PostgresDatabase("ENGINE_WORKBENCH_RUNTIME_POSTGRES").ConnectionString);
             await runtime.OpenAsync(token);
             await using var migrations = new NpgsqlCommand("""SELECT EXISTS (SELECT 1 FROM "__EFMigrationsHistory_ElsaRuntime")""", runtime);
             Require(await migrations.ExecuteScalarAsync(token) is true,

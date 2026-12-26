@@ -49,7 +49,7 @@ public sealed partial class InMemoryStore
             foreach (var timer in recipes)
             {
                 var id = timer.Id;
-                if (!IsTimerHandleShape(id) || timer.Kind is null || timer.Kind.StartsWith("kernel.", StringComparison.Ordinal) ||
+                if (!IsTimerHandleShape(id) || timer.Kind is null || timer.Kind.StartsWith("engine.", StringComparison.Ordinal) ||
                     timer.Kind is Kinds.Start or Kinds.Event or Kinds.JobFinished or "child-finished")
                     return null;
                 var physical = origin + "#" + id;

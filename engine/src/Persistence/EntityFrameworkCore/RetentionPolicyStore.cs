@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// How long a tenant keeps its ended workflows, in the open transaction of <paramref name="db"/>. The row carries a keyed hash, so that a change
 /// that did not come through here deletes nothing.
 /// </summary>
-internal sealed class RetentionPolicyStore(KernelDb db, ActorFoundationDbContext engine, string tenant, string actorType)
+internal sealed class RetentionPolicyStore(EngineDb db, EngineDbContext engine, string tenant, string actorType)
 {
     private static readonly ActorRetentionPolicy KeepEverything = new(0, new());
 
@@ -95,7 +95,7 @@ internal sealed class RetentionPolicyStore(KernelDb db, ActorFoundationDbContext
     }
 
     /// <summary>The tenant's workflows that ended with <paramref name="status"/> until <paramref name="cutoff"/>. The list sorts them by their end.</summary>
-    internal static IQueryable<ActorListItemEntity> Expired(ActorFoundationDbContext engine, string tenant, InstanceStatus status, long cutoff) =>
+    internal static IQueryable<ActorListItemEntity> Expired(EngineDbContext engine, string tenant, InstanceStatus status, long cutoff) =>
         engine.Set<ActorListItemEntity>().Where(run => run.Tenant == tenant && run.Status == (int)status && run.SortAt <= cutoff &&
             run.EndedAt != null && run.ParkAt == null);
 

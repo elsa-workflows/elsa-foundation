@@ -4,14 +4,14 @@ using Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-// HTTP on the kernel's live output (merge): the model emits with ITurn.Emit, the kernel releases after the commit of the
+// HTTP on the engine's live output (merge): the model emits with ITurn.Emit, the engine releases after the commit of the
 // turn that wrote it and sends it to the reply addresses of the messages the instance consumed, and each node keeps its
-// open requests in the kernel's Requests, which take the first response and ignore whatever comes after. The native
-// branch's own channel (ILiveChannel, LiveNode) and the kernel hooks it needed (NATIVE N2: OnApplied, OnReset) are gone.
+// open requests in the engine's Requests, which take the first response and ignore whatever comes after. The native
+// branch's own channel (ILiveChannel, LiveNode) and the engine hooks it needed (NATIVE N2: OnApplied, OnReset) are gone.
 
 /// <summary>
 /// The transport between nodes, in process, for the tests: not durable, and what goes to a node that is gone is dropped.
-/// Between the workers of one node it is a call, as the kernel's transport is.
+/// Between the workers of one node it is a call, as the engine's transport is.
 /// </summary>
 public sealed class Network
 {
@@ -30,7 +30,7 @@ public sealed class Network
 
     public Requests Node(string name) => _nodes.GetOrAdd(name, static _ => new Requests());
 
-    /// <summary>The kernel's transport as the workers of <paramref name="from"/> see it.</summary>
+    /// <summary>The engine's transport as the workers of <paramref name="from"/> see it.</summary>
     public IReplyTransport From(string from) => new Link(this, from);
 
     private sealed class Link(Network network, string from) : IReplyTransport
@@ -54,7 +54,7 @@ public sealed class Network
 /// resolved route, wherever it is owned, by a delivery that carries this node's reply address. The host's <c>pump</c> runs
 /// the workers; a request still open when the pump returns times out.
 /// </summary>
-public sealed class HttpHost(string node, Requests requests, HttpRoutes routes, IKernelStore store)
+public sealed class HttpHost(string node, Requests requests, HttpRoutes routes, IWorkerStore store)
 {
     private long _requests;
 

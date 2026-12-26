@@ -26,9 +26,9 @@ internal static class PostgresClusterChecks
         var stop = timeout.Token;
         if (partitions < 2 || partitions > 1024 || partitions % 2 != 0)
             throw new ArgumentOutOfRangeException(nameof(partitions), "Use an even partition count between 2 and 1024.");
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a fresh dedicated preview database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a fresh dedicated preview database.");
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (!peer)
@@ -179,7 +179,7 @@ internal static class PostgresClusterChecks
                 before = await Placement(target);
             } while (before.Node != Peer);
 
-            async Task<string?> Pending(KernelDb db) =>
+            async Task<string?> Pending(EngineDb db) =>
                 await db.Database.SqlQuery<string>($"""
                     SELECT m."Id" AS "Value" FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i
                          ON i."Id" = m."Target" AND i."Partition" = m."Partition" AND i.xmin = m.xmin

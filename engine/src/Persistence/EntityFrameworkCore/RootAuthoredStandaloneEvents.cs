@@ -17,7 +17,7 @@ internal static class RootAuthoredStandaloneEvents
     // What an event takes besides its payload, at most.
     private const int EventOverheadBytes = 2048;
 
-    internal static async Task InstallAsync(KernelDb db, bool create, CancellationToken token)
+    internal static async Task InstallAsync(EngineDb db, bool create, CancellationToken token)
     {
         if (create)
         {
@@ -29,7 +29,7 @@ internal static class RootAuthoredStandaloneEvents
     }
 
     /// <summary>The tenant whose events are handed on, or null when none are. It stays so until the transaction ends.</summary>
-    internal static async Task<string?> ReadTenantAsync(KernelDb db, CancellationToken token)
+    internal static async Task<string?> ReadTenantAsync(EngineDb db, CancellationToken token)
     {
         var dialect = EngineDialect.For(db);
         await using var engine = dialect.Open(db);
@@ -43,7 +43,7 @@ internal static class RootAuthoredStandaloneEvents
         tenant.All(value => value is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
 
     /// <summary>Adds an event that <paramref name="publisher"/> published, for the host to hand on. The caller saves it.</summary>
-    internal static void Capture(ActorFoundationDbContext engine, EfStore.WorkerRoot publisher, RootPublicEventTicket ticket)
+    internal static void Capture(EngineDbContext engine, EfStore.WorkerRoot publisher, RootPublicEventTicket ticket)
     {
         var name = ticket.QualifiedKey[(publisher.Tenant.Length + 1)..];
         var committed = ticket.Author!.AcceptedAt!.Value;
@@ -56,7 +56,7 @@ internal static class RootAuthoredStandaloneEvents
         });
     }
 
-    internal static async Task<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(KernelDb db, Contract.BoundScope scope,
+    internal static async Task<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(EngineDb db, Contract.BoundScope scope,
         AuthoredStandaloneEventCursor? after, CancellationToken token)
     {
         await RequireScopeAsync(db, scope, token);
@@ -69,7 +69,7 @@ internal static class RootAuthoredStandaloneEvents
             .OrderBy(row => row.CommittedAt).ThenBy(row => row.Occurrence)
             .Select(row => new SizedRow<AuthoredEventTransferEntity>
             {
-                Row = row, Bytes = ActorFoundationDbContext.ByteCount(row.Payload ?? "") + (long)EventOverheadBytes
+                Row = row, Bytes = EngineDbContext.ByteCount(row.Payload ?? "") + (long)EventOverheadBytes
             });
         var page = await BoundedPage.ReadAsync(pending, PageSize, FoundationMetadataLimits.MessageContentBytes, token);
         return page.Rows.Select(row =>
@@ -82,7 +82,7 @@ internal static class RootAuthoredStandaloneEvents
         }).ToArray();
     }
 
-    internal static async Task<bool> AcknowledgeAsync(KernelDb db, Contract.BoundScope scope, string occurrence, string fingerprint, CancellationToken token)
+    internal static async Task<bool> AcknowledgeAsync(EngineDb db, Contract.BoundScope scope, string occurrence, string fingerprint, CancellationToken token)
     {
         await RequireScopeAsync(db, scope, token);
         if (!FoundationRootCreator.IsGeneratedReference(occurrence) || !FoundationRootCreator.IsGeneratedReference(fingerprint))
@@ -92,7 +92,7 @@ internal static class RootAuthoredStandaloneEvents
             .ExecuteDeleteAsync(token) == 1;
     }
 
-    private static async Task RequireScopeAsync(KernelDb db, Contract.BoundScope scope, CancellationToken token)
+    private static async Task RequireScopeAsync(EngineDb db, Contract.BoundScope scope, CancellationToken token)
     {
         if (scope.IsHostIsolated || await ReadTenantAsync(db, token) != scope.Tenant)
             throw new NotSupportedException("This actor scope cannot transfer authored standalone Events.");

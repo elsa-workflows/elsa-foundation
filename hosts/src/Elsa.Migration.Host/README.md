@@ -27,7 +27,7 @@ dotnet run --project hosts/src/Elsa.Migration.Host
   way (the built assembly, an IDE profile of your own), set `ASPNETCORE_ENVIRONMENT=Development` and pass absolute
   folder paths: without Development the identity features refuse to run in development mode and the shell doesn't
   activate.
-- Data is SQLite in `data/elsa.db` (git-ignored), migrated at startup. The kernel keeps its runs in `elsa-kernel.db`
+- Data is SQLite in `data/elsa.db` (git-ignored), migrated at startup. The engine keeps its runs in `elsa-engine.db`
   beside it. Delete `data/` to start from an empty store.
 
 ## Point it at your migrated folder

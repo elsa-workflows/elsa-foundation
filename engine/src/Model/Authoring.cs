@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace Elsa.Workflows.Engine.Model;
 
 // The authoring surface. A step returns a closed transition, which completes, faults, cancels or suspends it; a composite
-// schedules children and gets their callbacks. Activities never see the kernel, a store or another instance: what they
+// schedules children and gets their callbacks. Activities never see the engine, a store or another instance: what they
 // want from the world is a trigger or an effect in their transition.
 
 // ---- inputs --------------------------------------------------------------------------------------------------------

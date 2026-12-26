@@ -34,8 +34,8 @@ it("continues bounded catch-up after a settled prefix and queues late events wit
   await vi.advanceTimersByTimeAsync(2000); await settle(); expect(api.getWorkflowHistoryPage).toHaveBeenCalledTimes(3);
   flushSync(() => observed.showNew()); await settle(); expect(observed.value?.items.map(item => item.sequence)).toEqual([1, 4]);
 });
-it("invalidates the run summary once when the committed kernel head advances, before reveal", async () => {
-  const coverage = { ...historyPage().coverage, policyId: "kernel-activity-journal-v1" };
+it("invalidates the run summary once when the committed engine head advances, before reveal", async () => {
+  const coverage = { ...historyPage().coverage, policyId: "engine-activity-journal-v1" };
   api.getWorkflowHistoryPage.mockResolvedValueOnce(historyPage([historyEvent(1)], { coverage }))
     .mockResolvedValueOnce(historyPage([], { coverage }))
     .mockResolvedValue(historyPage([historyEvent(4)], { coverage, upperSequence: 4, scannedThroughSequence: 4, catchUpToken: "tail-4" }));

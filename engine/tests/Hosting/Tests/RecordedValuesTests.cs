@@ -28,7 +28,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     public Task InitializeAsync()
     {
         _store = new SqliteEmbeddedFoundation(DatabasePath, "recorded-values", WorkflowActor.ActorType);
-        return _store.PrepareStoreAsync((connection, stop) => ActorFoundationMigrations.ApplySqliteAsync(connection, new(), stop), CancellationToken.None);
+        return _store.PrepareStoreAsync((connection, stop) => EngineMigrations.ApplySqliteAsync(connection, new(), stop), CancellationToken.None);
     }
 
     public Task DisposeAsync()
@@ -210,7 +210,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
         using var services = RegisteredParallelTests.Host.BuildServices();
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null,
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, definition: null,
             activityRegistry: services.GetRequiredService<IActivityRegistry>());
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

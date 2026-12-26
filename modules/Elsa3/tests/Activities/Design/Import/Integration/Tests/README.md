@@ -1,7 +1,7 @@
 # Elsa 3 import integration tests
 
 The test host uses SQLite for the importer, Design, publication, and runtime
-artifact stores. It starts Actor Foundation against a separate SQLite file.
+artifact stores. It starts the workflow engine against a separate SQLite file.
 The tests exercise the normal migration and publishing endpoints through an
 authenticated default shell. HTTP workflow cases use loopback Kestrel to
 exercise the raw request target. Run and activity assertions use retained Actor

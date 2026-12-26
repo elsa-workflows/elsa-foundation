@@ -7,7 +7,7 @@ using static Elsa3.Activities.Design.Import.Integration.Tests.Support.Elsa3Json;
 
 namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
-/// <summary>An Elsa 3 flowchart that retries from two places in its middle imports, publishes and runs on the kernel host.</summary>
+/// <summary>An Elsa 3 flowchart that retries from two places in its middle imports, publishes and runs on the engine host.</summary>
 public sealed class FlowchartLoopRunTests
 {
     [Fact]

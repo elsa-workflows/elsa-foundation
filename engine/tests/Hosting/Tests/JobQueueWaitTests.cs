@@ -30,7 +30,7 @@ public sealed class JobQueueWaitTests : IDisposable
                 threshold = (int?)null
             }),
             slots: branches.Select(branch => Slot(Parallel.BranchSlotName(branch.ExecutableNodeId), branch)).ToArray());
-        return NativeExecutableMapper.Map(Executable(root, variables), KernelHostCapabilities.All, null,
+        return NativeExecutableMapper.Map(Executable(root, variables), EngineHostCapabilities.All, null,
             activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
 
         static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Branch(string id, string type) =>

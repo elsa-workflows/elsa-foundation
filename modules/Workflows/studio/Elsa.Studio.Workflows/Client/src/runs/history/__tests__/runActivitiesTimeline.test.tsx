@@ -153,7 +153,7 @@ describe("buildActivityTimelineEntries", () => {
     expect(meaningfulActivityOutcomes(execution({ outcomeNames: ["Done", "Approved"] }))).toEqual(["Done", "Approved"]);
   });
 
-  it("orders kernel siblings by committed sequence when the wall clock steps backward", () => {
+  it("orders engine siblings by committed sequence when the wall clock steps backward", () => {
     const parent = execution({ activityExecutionId: "parent", executionSequence: 1 });
     const first = execution({ activityExecutionId: "first", parentActivityExecutionId: "parent", executionSequence: 2,
       startedAt: "2026-11-23T10:00:01Z" });
@@ -161,9 +161,9 @@ describe("buildActivityTimelineEntries", () => {
       startedAt: "2026-11-23T09:59:59Z" });
     const activities = [later, parent, first];
 
-    const kernel = buildActivityTimelineEntries(activities, true);
-    expect(kernel.map(item => item.execution.activityExecutionId)).toEqual(["parent", "first", "later"]);
-    expect(kernel[2]!.execution.startedAt).toBe("2026-11-23T09:59:59Z");
+    const engine = buildActivityTimelineEntries(activities, true);
+    expect(engine.map(item => item.execution.activityExecutionId)).toEqual(["parent", "first", "later"]);
+    expect(engine[2]!.execution.startedAt).toBe("2026-11-23T09:59:59Z");
     expect(buildActivityTimelineEntries(activities).map(item => item.execution.activityExecutionId)).toEqual(["parent", "later", "first"]);
   });
 });

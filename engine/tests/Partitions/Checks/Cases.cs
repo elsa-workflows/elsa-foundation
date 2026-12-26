@@ -16,7 +16,7 @@ public sealed record RuntimeOutcome(RuntimeCase Case, bool Passed, string Detail
 public sealed class FenceException(string message) : Exception(message);
 
 /// <summary>
-/// The runtime's semantic cases. Each runs on a fresh cluster over a fresh store. Required: the kernel depends on it.
+/// The runtime's semantic cases. Each runs on a fresh cluster over a fresh store. Required: the engine depends on it.
 /// Reference: what the built-in runtime does where the seam is silent; a runtime that differs is reported, not failed.
 /// After every case the watcher's seam violations and the recorded commits' violations of invariant 1 fail it too.
 /// </summary>

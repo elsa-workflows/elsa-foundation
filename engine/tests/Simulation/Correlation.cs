@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Engine.Simulation;
 
-// Correlation as an ordinary instance per key: a model on the kernel, with no table, no kernel message and no rule of
+// Correlation as an ordinary instance per key: a model on the engine, with no table, no engine message and no rule of
 // its own. Subscribing and publishing are messages to it. It holds the waits and the events it keeps, and forwards.
 
 public sealed record Wait(string Instance, string Name, StartSpec? Start = null);

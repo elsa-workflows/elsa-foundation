@@ -330,7 +330,7 @@ internal static class EventIdentityChecks
         var framed = FoundationEventTicket.Decode(first);
         var publication = framed with { KeepUntil = now + framed.KeepUntil };
         var ticket = (first with { FoundationPublish = null,
-            Payload = doneDelivery ? Json.Write(publication) : FoundationEventTicket.Encode(publication) }).AsKernelTicket();
+            Payload = doneDelivery ? Json.Write(publication) : FoundationEventTicket.Encode(publication) }).AsEngineTicket();
         stored.Message = ticket;
         var key = (publication.Key, publication.Id);
         store.RecordFoundationPublication(publication);

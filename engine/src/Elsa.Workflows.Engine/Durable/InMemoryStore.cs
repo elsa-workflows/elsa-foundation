@@ -6,10 +6,10 @@ namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>
 /// The store in memory, with the semantics the SQL is meant to have: every operation is atomic, the conditional
-/// updates are honoured, keys are create-only. It also keeps <see cref="Ghost"/>: things a correct kernel never does,
+/// updates are honoured, keys are create-only. It also keeps <see cref="Ghost"/>: things a correct engine never does,
 /// seen from the one place that sees every write.
 /// </summary>
-public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IKernelStore, IFoundationSchedulingStore, IDueBacklogStore
+public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
     private readonly StringComparer _foundationEventEquality = StringComparer.Ordinal;
 
@@ -59,7 +59,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         {
             if (!Done || KeptBy is not null || ParkDeadLetter || Message is { Payload: null, Start: null, StoredEnvelope: null }) return;
             var stripped = Message with { Payload = null, Start = null, StoredEnvelope = null };
-            Message = Message.HasIssuedTicket ? stripped.AsKernelTicket() : stripped;
+            Message = Message.HasIssuedTicket ? stripped.AsEngineTicket() : stripped;
         }
 
         private static int PayloadBytes(string? value) => value is null ? 0 : Encoding.UTF8.GetByteCount(value);
@@ -214,7 +214,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     /// <summary>For tests: called with each fence row's partition as a commit locks it, in the order it locks them.</summary>
     public Action<int>? Locking { get; set; }
 
-    bool IKernelStore.SupportsCascadePages => true;
+    bool IWorkerStore.SupportsCascadePages => true;
     public bool SupportsJobTrialClear => true;
 
     // FenceSubset: the batch cut to the partitions whose fence matches, or null when none does or every one does.
@@ -627,17 +627,17 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     pages => pages.Key, pages => (IReadOnlyList<InboxKey>)pages.SelectMany(page => page.Value.All).Distinct().ToArray(), StringComparer.Ordinal)
             };
 
-            // A count that does not match: memory and rows have parted. At the current epoch and position that is a kernel bug.
+            // A count that does not match: memory and rows have parted. At the current epoch and position that is an engine bug.
             void Diverged(string what)
             {
                 if (epoch && position) Ghost.Add("I9 " + what);
                 throw new StoreException(Failure.Unknown, what);
             }
         }
-        if (instancePages > 0) KernelMetrics.Add(KernelMetrics.CascadePages, instancePages, new KeyValuePair<string, object?>("where", "instance"));
-        if (markerPages > 0) KernelMetrics.Add(KernelMetrics.CascadePages, markerPages, new KeyValuePair<string, object?>("where", "retirement-marker"));
-        if (meetFailures > 0) KernelMetrics.Add(KernelMetrics.EventTicketFailures, meetFailures, new KeyValuePair<string, object?>("kind", "meet"));
-        if (publishFailures > 0) KernelMetrics.Add(KernelMetrics.EventTicketFailures, publishFailures, new KeyValuePair<string, object?>("kind", "publish"));
+        if (instancePages > 0) EngineMetrics.Add(EngineMetrics.CascadePages, instancePages, new KeyValuePair<string, object?>("where", "instance"));
+        if (markerPages > 0) EngineMetrics.Add(EngineMetrics.CascadePages, markerPages, new KeyValuePair<string, object?>("where", "retirement-marker"));
+        if (meetFailures > 0) EngineMetrics.Add(EngineMetrics.EventTicketFailures, meetFailures, new KeyValuePair<string, object?>("kind", "meet"));
+        if (publishFailures > 0) EngineMetrics.Add(EngineMetrics.EventTicketFailures, publishFailures, new KeyValuePair<string, object?>("kind", "publish"));
         return new(committed);
     }
 

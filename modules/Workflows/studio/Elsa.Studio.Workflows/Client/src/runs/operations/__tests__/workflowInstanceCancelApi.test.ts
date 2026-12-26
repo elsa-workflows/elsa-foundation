@@ -61,7 +61,7 @@ describe("workflow run cancellation client", () => {
     await expect(cancelWorkflowInstance(context(refused, cancellationCapabilities), "run-1")).rejects.toThrow("This run has already ended.");
     await expect(cancelWorkflowInstance(context(failed, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
     await expect(cancelWorkflowInstance(context(lost, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
-    // The kernel answers 503 when a Terminate may already have been sent but the run did not settle.
+    // The engine answers 503 when a Terminate may already have been sent but the run did not settle.
     await expect(cancelWorkflowInstance(context(unsettled, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
     await expect(cancelWorkflowInstance(context(unsettled, cancellationCapabilities), "run-1")).rejects.toThrow("did not settle in time");
   });

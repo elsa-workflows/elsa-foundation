@@ -19,8 +19,8 @@ git -c core.fsmonitor=false worktree add --detach "$archive/source" 0866f6556068
 
 Current suites keep Sequence authoring, start-entry and child-result contracts,
 the typed Delay contract, authored Timer and Cron metadata and Test Run drivers,
-and prepared standalone schedule registration. Actor Foundation's Native and
-Kernel Host suites exercise supported workflow execution and restart behavior.
+and prepared standalone schedule registration. The workflow engine's Native and
+Engine Host suites exercise supported workflow execution and restart behavior.
 
 ## Control-flow execution and JavaScript input hydration
 
@@ -49,7 +49,7 @@ dotnet test modules/Activities/tests/Flowchart/Tests/Elsa.Activities.Flowchart.T
 ```
 
 Current Flowchart tests keep the authoring, routing, start-entry, policy and
-serialized state contracts. The Actor Foundation Workbench checks exercise
+serialized state contracts. The workflow engine Workbench checks exercise
 retained authored Flowcharts on SQLite and PostgreSQL.
 
 ## Classic full-library activity drives
@@ -85,7 +85,7 @@ git -c core.fsmonitor=false worktree add --detach "$archive/source" e1d66e87c230
 
 Current Behavioral tests keep activity contract and capability composition checks.
 They also exercise the real compiler's member selection and refusals and the
-validated supplied and default workflow inputs. The Native and Kernel Host
+validated supplied and default workflow inputs. The Native and Engine Host
 suites exercise Actor execution, including Graph boundary outcomes and scope,
 Flowchart trigger entry selection, authored HTTP entries and exact schedule identity.
 
@@ -101,4 +101,4 @@ dotnet test modules/Activities/tests/Graph/Tests/Elsa.Activities.Graph.Tests.csp
 
 Current Graph tests retain provider discovery, authored projection and validation,
 descriptor compatibility, boundary scope lookup and activation through the current
-registration. The Native and Kernel Host suites exercise the Actor Graph workflow path.
+registration. The Native and Engine Host suites exercise the Actor Graph workflow path.

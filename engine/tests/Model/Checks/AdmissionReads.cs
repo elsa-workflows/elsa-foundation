@@ -38,5 +38,5 @@ internal static class AdmissionReads
             where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == InboxKey.FoundationOccurrenceScope &&
                 message.EventMatch == null && !message.Done
             orderby message.Seq
-            select message).AsNoTracking().ToListAsync(ct), token, readOnly: true)).Select(WorkflowInbox.ToKernel);
+            select message).AsNoTracking().ToListAsync(ct), token, readOnly: true)).Select(WorkflowInbox.ToEngine);
 }

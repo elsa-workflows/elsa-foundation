@@ -2,7 +2,7 @@
 
 Checks of the workflow engine: which node owns a run, the durable runs themselves, and the stores they are kept in.
 Most of them are command-line programs, because they simulate, stress or break the engine on purpose. The
-[Kernel workflow](../../.github/workflows/kernel.yml) runs a fast selection on a pull request that changes the engine,
+[Engine workflow](../../.github/workflows/engine.yml) runs a fast selection on a pull request that changes the engine,
 and the rest every night.
 
 | Folder | What it checks |
@@ -23,7 +23,7 @@ dotnet run -c Release --project engine/tests/Persistence/EntityFrameworkCore/Con
 ```
 
 Use a disposable database server: the checks drop and create databases. The list of `Model/Checks` commands is in
-[engine-checks.json](../../tools/ci/actor-foundation/engine-checks.json), and
+[engine-checks.json](../../tools/ci/workflow-engine/engine-checks.json), and
 `python3 tools/ci/engine_checks.py verify` fails when a command runs nowhere.
 
 ## The simulation

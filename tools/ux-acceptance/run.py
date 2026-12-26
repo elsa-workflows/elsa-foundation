@@ -75,7 +75,7 @@ CAPTURES = {
     'insert Liquid activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
     'complete typed variable members in JavaScript': ['reference', 'typed-compact-completion', 'typed-member-applied', 'typed-member-hover', 'untyped-no-members', 'typed-expanded-completion', 'chooser-typed-variable', 'chooser-typed-variable-whole'],
     'complete typed collection items in JavaScript': ['reference', 'collection-item-completion', 'collection-item-applied', 'collection-item-hover', 'collection-callback-completion', 'collection-callback-hover', 'collection-member-picker'],
-    'hide installed activities the kernel host cannot run': ['reference', 'installed-hidden-toolbox', 'installed-hidden-availability', 'installed-hidden-details'],
+    'hide installed activities the engine host cannot run': ['reference', 'installed-hidden-toolbox', 'installed-hidden-availability', 'installed-hidden-details'],
     'preserve expression data without optional modules': ['reference', 'missing-javascript', 'missing-javascript-reopened', 'missing-liquid', 'missing-liquid-reopened', 'missing-native-control', 'missing-320'],
     'agent authoring and navigation': ['reference', 'agents-list', 'agent-create', 'agent-designer', 'agent-model', 'advanced-settings', 'inputs', 'outputs', 'input-general', 'input-presentation', 'input-advanced', 'output-general', 'output-presentation', 'output-advanced', 'completed'],
     # Supplementary journeys (studio/tests/acceptance/supplements.spec.ts) run once per their own project.
@@ -134,7 +134,7 @@ DATA_JOURNEYS = MEMBER_JOURNEYS | COPY_JOURNEYS | {'choose data for activity out
 # Journeys that need the fixture's proof variable types (a Customer type that admits lists) or its Observe Text activity.
 PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript', 'Double activity output binds to text', 'repair scoped JavaScript references'}
 # Journeys that need the fixture's installed activities and nothing else: the host hides the one it does not run.
-INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the kernel host cannot run'}
+INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the engine host cannot run'}
 COMPOSITIONS = {'normal', 'minimal', 'member-reads-off'}
 
 
@@ -191,7 +191,7 @@ ADDITIONAL_ARTIFACTS = {
     'exact published activity Test Run shows committed results': {'published-activity-test-proof.json'},
     'complete typed variable members in JavaScript': {'activity-data-proof.json', 'typed-completion-proof.json'},
     'complete typed collection items in JavaScript': {'activity-data-proof.json', 'typed-collection-proof.json'},
-    'hide installed activities the kernel host cannot run': {'activity-data-proof.json', 'installed-activity-catalog.json'},
+    'hide installed activities the engine host cannot run': {'activity-data-proof.json', 'installed-activity-catalog.json'},
     **{journey: {'activity-data-proof.json', 'activity-data-copy-proof.json'} for journey in COPY_JOURNEYS},
     **{journey: {'activity-data-proof.json'} for journey in DATA_JOURNEYS - COPY_JOURNEYS},
     **{journey: {'activity-data-proof.json', 'expression-data-proof.json'} for journey in EXPRESSION_JOURNEYS},
@@ -601,7 +601,7 @@ def activity_data_verdict(title, attachments, composition):
                                 item['producers'][0].get('status') != 'Completed' for item in runs):
             raise ValueError('Customer committed runtime/producer evidence incomplete')
     elif title == 'choose declared and scoped activity data':
-        # #6692: the kernel host cannot name a dotted or empty member, so the journey checks that Studio refuses one while
+        # #6692: the engine host cannot name a dotted or empty member, so the journey checks that Studio refuses one while
         # authoring and binds ordinary members instead.
         expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                     for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
@@ -1099,7 +1099,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                 if 'standalone HTTP trigger endpoint and delivery' in selected:
                     shell_file = item['backend'] / 'shells.json'
                     shell_config = json.loads(shell_file.read_text())
-                    shell_config['CShells']['Shells']['default']['Features']['KernelActivitiesHttp']['PublicBaseUrl'] = 'https://workflows.example.invalid/hooks'
+                    shell_config['CShells']['Shells']['default']['Features']['ActivitiesHttp']['PublicBaseUrl'] = 'https://workflows.example.invalid/hooks'
                     shell_file.write_text(json.dumps(shell_config))
                 # Activity-data modes belong only to the combined host. Never re-add Design to an API subset.
                 if item['name'] == 'combined':

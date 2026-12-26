@@ -14,8 +14,8 @@ internal static class PostgresWakeSenderChecks
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a PostgreSQL qualification database.");
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+            ?? throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a PostgreSQL qualification database.");
         var received = new ConcurrentQueue<int>();
         var signal = new PostgresWakeSignal(connection, Partitions);
         signal.Listen(actor => received.Enqueue(actor.Partition));
@@ -30,8 +30,8 @@ internal static class PostgresWakeSenderChecks
         {
             await using var command = new NpgsqlCommand("""
                 SELECT count(*) FROM pg_catalog.pg_stat_activity
-                WHERE datname = current_database() AND application_name = 'elsa-kernel-wake-listener'
-                    AND state = 'idle' AND query = 'LISTEN elsa_kernel_wake'
+                WHERE datname = current_database() AND application_name = 'elsa-engine-wake-listener'
+                    AND state = 'idle' AND query = 'LISTEN elsa_engine_wake'
                 """, observer);
             return (long)(await command.ExecuteScalarAsync(token))! == 1;
         }, "the listener session is listening");
@@ -41,7 +41,7 @@ internal static class PostgresWakeSenderChecks
 
         await Task.Delay(200, token);
         await SendAndReceiveAsync(2, "a later burst is delivered");
-        Require(await SenderAsync() == first && await CountAsync("elsa-kernel-wake-sender") == 1,
+        Require(await SenderAsync() == first && await CountAsync("elsa-engine-wake-sender") == 1,
             "a later burst reuses the open sender session");
 
         await using (var terminate = new NpgsqlCommand("SELECT pg_terminate_backend($1)", observer))
@@ -49,7 +49,7 @@ internal static class PostgresWakeSenderChecks
             terminate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = first!.Value });
             await terminate.ExecuteScalarAsync(token);
         }
-        await UntilAsync(async () => await CountAsync("elsa-kernel-wake-sender") == 0, "the sender session is terminated");
+        await UntilAsync(async () => await CountAsync("elsa-engine-wake-sender") == 0, "the sender session is terminated");
         await SendAndReceiveAsync(3, "the hint sent after the sender session died is delivered");
         var replaced = await SenderAsync();
         Require(replaced is not null && replaced != first, "a new sender session replaces the terminated one");
@@ -58,7 +58,7 @@ internal static class PostgresWakeSenderChecks
         await stop.CancelAsync();
         try { await running; }
         catch (OperationCanceledException) { }
-        await UntilAsync(async () => await CountAsync("elsa-kernel-wake-sender") == 0, "stopping closes the sender session");
+        await UntilAsync(async () => await CountAsync("elsa-engine-wake-sender") == 0, "stopping closes the sender session");
         Console.WriteLine("pg-wake-sender passed");
         return 0;
 
@@ -83,7 +83,7 @@ internal static class PostgresWakeSenderChecks
         {
             await using var command = new NpgsqlCommand("""
                 SELECT pid FROM pg_catalog.pg_stat_activity
-                WHERE datname = current_database() AND application_name = 'elsa-kernel-wake-sender'
+                WHERE datname = current_database() AND application_name = 'elsa-engine-wake-sender'
                 """, observer);
             return await command.ExecuteScalarAsync(token) as int?;
         }

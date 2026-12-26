@@ -62,7 +62,7 @@ internal static class TenantPassChecks
 
             async Task<IScopeActivation> Activate(string node)
             {
-                IKernelStore backend = cold ? new CountingStore(store, () => { }) : store;
+                IWorkerStore backend = cold ? new CountingStore(store, () => { }) : store;
                 return (await new DurableHost([new Worker(node, 0, backend, type, options)]).ActivateAsync(0))!;
             }
 

@@ -129,7 +129,7 @@ public sealed class RegistrationBindingParityTests
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var body = Node("body", selected.Descriptor.Type, [Literal(wireKey, JsonNode.Parse(input))],
             descriptorType: Activities.ActivityRegistry.CatalogConsumer, descriptor: descriptor, version: "1.0.0");
-        var workflow = NativeExecutableMapper.Map(Executable(body), KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(body), EngineHostCapabilities.All, null, activityRegistry: registry);
         var runner = new RegisteredLeafInvocation();
         Native.Transition? result = null;
         Exception? error = null;

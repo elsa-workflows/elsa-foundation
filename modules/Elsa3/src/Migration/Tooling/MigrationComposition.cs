@@ -34,7 +34,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
     private const string WorkflowReconciliation = "JsonWorkflowReconciliation";
     private const string ActivityReconciliation = "JsonActivityReconciliation";
     private const string Locking = "FileSystemDistributedLocking";
-    private const string KernelHosting = "WorkflowsRuntimeKernelHosting";
+    private const string EngineHosting = "WorkflowsRuntimeHosting";
     private const string DataProtectionStore = "Elsa:DataProtection:EntityFrameworkCore";
     private const string Elsa3Mapping = "Elsa3Mapping";
 
@@ -294,9 +294,9 @@ internal sealed class MigrationComposition : IAsyncDisposable
             overrides[$"{featuresPath}:Tasks:StartupTasksOnly"] = "true";
         if (listed.Contains(Locking))
             overrides[$"{featuresPath}:{Locking}:LocksFolderPath"] = Path.Combine(folders.Root, "locks");
-        // The kernel keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
-        if (listed.Contains(KernelHosting))
-            overrides[$"{featuresPath}:{KernelHosting}:SqlitePath"] = Path.Combine(folders.Root, "elsa-kernel.db");
+        // The engine keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
+        if (listed.Contains(EngineHosting))
+            overrides[$"{featuresPath}:{EngineHosting}:SqlitePath"] = Path.Combine(folders.Root, "elsa-engine.db");
         // Converter settings, so they go to the CLI's own Elsa3Mapping feature in this run's layer only.
         if (sourceTimeZone is not null)
         {
@@ -476,9 +476,9 @@ internal sealed class MigrationComposition : IAsyncDisposable
     private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(45);
 
     /// <summary>
-    /// Stops what the run's shells run. A shell stops its work when it is drained (the kernel runtime through its
+    /// Stops what the run's shells run. A shell stops its work when it is drained (the engine runtime through its
     /// terminator), not when the host is disposed: the tool never starts the host, so nothing stops it either. A run
-    /// that only disposed the host left the kernel runtime running, with its database file in the run folder open.
+    /// that only disposed the host left the engine runtime running, with its database file in the run folder open.
     /// </summary>
     private static async Task StopShellsAsync(IHost host)
     {

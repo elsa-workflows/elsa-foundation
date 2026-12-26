@@ -151,7 +151,7 @@ public sealed class ModuleFinalizationGateTests : IAsyncLifetime
             var stamped = context.Model.GetEntityTypes().Where(EfSchemaModuleFamilies.IsStamped).ToArray();
 
             // The engine versions its whole store in one marker row, so it declares no family and no table of its own has a stamp (ADR 0102).
-            if (families.Module == ActorFoundationEfModule.ModuleName)
+            if (families.Module == EngineEfModule.ModuleName)
             {
                 Assert.Empty(families.Chains);
                 Assert.Empty(stamped);

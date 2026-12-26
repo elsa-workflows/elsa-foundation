@@ -21,8 +21,8 @@ internal static class CommandAuthorityChecks
             "the owner's commit records an exact child in the parent's registry");
 
         var inputs = new[] { ("suspend", Kinds.Suspend, child, 7L), ("foreign", Kinds.Terminate, foreign, 7L),
-            ("stale", Kinds.Terminate, child, 6L), ("private", "kernel.cascade", child, 7L),
-            ("migrate", "kernel.migrate", child, 7L) };
+            ("stale", Kinds.Terminate, child, 6L), ("private", "engine.cascade", child, 7L),
+            ("migrate", "engine.migrate", child, 7L) };
 
         var cases = inputs.Select(input => (input.Item1, input.Item2, input.Item3, input.Item4, (string?)null)).Append(
             ("then-delete", Kinds.Terminate, child, 7L, """{"thenDelete":true}"""));
@@ -133,7 +133,7 @@ internal static class CommandAuthorityChecks
             check(refused && !store.Messages.ContainsKey(malformed.InboxKey),
                 "the store refuses a cascade without its original issuer or exact sender creation");
         }
-        check((await SendRaw(wrongIssuer)).Landed, "a valid kernel envelope can reach a child whose recorded parent differs");
+        check((await SendRaw(wrongIssuer)).Landed, "a valid engine envelope can reach a child whose recorded parent differs");
         await Pump();
         check(Row(children.Running) == child && !store.Messages.ContainsKey(wrongIssuer.InboxKey),
             "the real Worker consumes a cascade from an unrelated creation without entering or ending the child");

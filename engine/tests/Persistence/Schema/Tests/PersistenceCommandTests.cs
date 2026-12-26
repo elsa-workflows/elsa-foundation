@@ -22,7 +22,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 [Collection(nameof(TestServers))]
 public sealed class PersistenceCommandTests(TestServers servers)
 {
-    private const string Module = ActorFoundationEfModule.ModuleName;
+    private const string Module = EngineEfModule.ModuleName;
 
     public static IEnumerable<object[]> Providers => TestServers.Providers.Select(provider => new object[] { provider });
 
@@ -167,9 +167,9 @@ public sealed class PersistenceCommandTests(TestServers servers)
         var database = await servers.CreateAsync(provider);
         await database.ExecuteAsync($"""
             CREATE TABLE "elsa_engine_store_version" ("Id" integer NOT NULL PRIMARY KEY, "StoreSchema" integer NOT NULL, "MessageProtocol" integer NOT NULL, "JournalCodec" integer NOT NULL);
-            INSERT INTO "elsa_engine_store_version" VALUES (1, {ActorFoundationEfModule.StoreSchema}, {ActorFoundationEfModule.MessageProtocol}, {ActorFoundationEfModule.JournalCodec});
-            CREATE TABLE "{ActorFoundationEfModule.HistoryTableName}" ("MigrationId" varchar(150) NOT NULL PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
-            INSERT INTO "{ActorFoundationEfModule.HistoryTableName}" VALUES ('{TestMigrations.Initial}', '10.0.0');
+            INSERT INTO "elsa_engine_store_version" VALUES (1, {EngineEfModule.StoreSchema}, {EngineEfModule.MessageProtocol}, {EngineEfModule.JournalCodec});
+            CREATE TABLE "{EngineEfModule.HistoryTableName}" ("MigrationId" varchar(150) NOT NULL PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
+            INSERT INTO "{EngineEfModule.HistoryTableName}" VALUES ('{TestMigrations.Initial}', '10.0.0');
             """);
         await using var context = TestMigrations.Open(provider, database.ConnectionString);
 
@@ -298,7 +298,7 @@ public sealed class PersistenceCommandTests(TestServers servers)
             schema
         }));
         using var response = new MemoryStream();
-        var exitCode = await EfToolingHost.RunAsync(request, response, [typeof(ActorFoundationDbContext).Assembly], token);
+        var exitCode = await EfToolingHost.RunAsync(request, response, [typeof(EngineDbContext).Assembly], token);
         using var document = JsonDocument.Parse(response.ToArray());
         return (exitCode, document.RootElement.Clone());
     }
@@ -355,7 +355,7 @@ internal static class StoreDamage
 
     public static readonly string[] All = [NoHistory, OtherHistory, OtherVersion, NoVersion, NewerVersion];
 
-    private static readonly string History = ActorFoundationEfModule.HistoryTableName;
+    private static readonly string History = EngineEfModule.HistoryTableName;
 
     public static readonly string NewerMigration = $"""INSERT INTO "{History}" VALUES ('20990101000000_Newer', '10.0.0');""";
 
@@ -375,18 +375,18 @@ internal static class TestMigrations
 {
     public const string Initial = "20260101000000_Initial", Later = "20260101000001_Later";
 
-    public static ActorFoundationDbContext Open(string provider, string connectionString, Assembly? migrations = null) => provider switch
+    public static EngineDbContext Open(string provider, string connectionString, Assembly? migrations = null) => provider switch
     {
-        "Sqlite" => new ActorFoundationSqliteDbContext(Bind<ActorFoundationSqliteDbContext>(provider, connectionString, migrations)),
-        "PostgreSql" => new ActorFoundationPostgreSqlDbContext(Bind<ActorFoundationPostgreSqlDbContext>(provider, connectionString, migrations)),
-        "SqlServer" => new ActorFoundationSqlServerDbContext(Bind<ActorFoundationSqlServerDbContext>(provider, connectionString, migrations)),
-        _ => new ActorFoundationMySqlDbContext(Bind<ActorFoundationMySqlDbContext>(provider, connectionString, migrations))
+        "Sqlite" => new EngineSqliteDbContext(Bind<EngineSqliteDbContext>(provider, connectionString, migrations)),
+        "PostgreSql" => new EnginePostgreSqlDbContext(Bind<EnginePostgreSqlDbContext>(provider, connectionString, migrations)),
+        "SqlServer" => new EngineSqlServerDbContext(Bind<EngineSqlServerDbContext>(provider, connectionString, migrations)),
+        _ => new EngineMySqlDbContext(Bind<EngineMySqlDbContext>(provider, connectionString, migrations))
     };
 
     private static DbContextOptions<TContext> Bind<TContext>(string provider, string connectionString, Assembly? migrations) where TContext : DbContext
     {
         var builder = new DbContextOptionsBuilder<TContext>();
-        EfRelationalProviderBinding.UseMigrationsFrom(builder, provider, connectionString, ActorFoundationEfModule.HistoryTableName,
+        EfRelationalProviderBinding.UseMigrationsFrom(builder, provider, connectionString, EngineEfModule.HistoryTableName,
             migrations ?? typeof(TestMigrations).Assembly);
         return builder.Options;
     }
@@ -394,7 +394,7 @@ internal static class TestMigrations
 
 public abstract class TestMigration : Migration
 {
-    protected override void BuildTargetModel(ModelBuilder modelBuilder) => LaterMigration.BuildVersionModel(modelBuilder, ActorFoundationEfModule.MessageProtocol);
+    protected override void BuildTargetModel(ModelBuilder modelBuilder) => LaterMigration.BuildVersionModel(modelBuilder, EngineEfModule.MessageProtocol);
 }
 
 public abstract class TestInitialMigration : TestMigration
@@ -408,26 +408,26 @@ public abstract class TestLaterMigration : TestMigration
         migrationBuilder.CreateTable("AddedLater", table => new { Id = table.Column<int>() }, constraints: table => table.PrimaryKey("PK_AddedLater", row => row.Id));
 }
 
-[DbContext(typeof(ActorFoundationSqliteDbContext)), Migration(TestMigrations.Initial)]
+[DbContext(typeof(EngineSqliteDbContext)), Migration(TestMigrations.Initial)]
 public sealed class SqliteTestInitialMigration : TestInitialMigration;
 
-[DbContext(typeof(ActorFoundationSqliteDbContext)), Migration(TestMigrations.Later)]
+[DbContext(typeof(EngineSqliteDbContext)), Migration(TestMigrations.Later)]
 public sealed class SqliteTestLaterMigration : TestLaterMigration;
 
-[DbContext(typeof(ActorFoundationPostgreSqlDbContext)), Migration(TestMigrations.Initial)]
+[DbContext(typeof(EnginePostgreSqlDbContext)), Migration(TestMigrations.Initial)]
 public sealed class PostgreSqlTestInitialMigration : TestInitialMigration;
 
-[DbContext(typeof(ActorFoundationPostgreSqlDbContext)), Migration(TestMigrations.Later)]
+[DbContext(typeof(EnginePostgreSqlDbContext)), Migration(TestMigrations.Later)]
 public sealed class PostgreSqlTestLaterMigration : TestLaterMigration;
 
-[DbContext(typeof(ActorFoundationSqlServerDbContext)), Migration(TestMigrations.Initial)]
+[DbContext(typeof(EngineSqlServerDbContext)), Migration(TestMigrations.Initial)]
 public sealed class SqlServerTestInitialMigration : TestInitialMigration;
 
-[DbContext(typeof(ActorFoundationSqlServerDbContext)), Migration(TestMigrations.Later)]
+[DbContext(typeof(EngineSqlServerDbContext)), Migration(TestMigrations.Later)]
 public sealed class SqlServerTestLaterMigration : TestLaterMigration;
 
-[DbContext(typeof(ActorFoundationMySqlDbContext)), Migration(TestMigrations.Initial)]
+[DbContext(typeof(EngineMySqlDbContext)), Migration(TestMigrations.Initial)]
 public sealed class MySqlTestInitialMigration : TestInitialMigration;
 
-[DbContext(typeof(ActorFoundationMySqlDbContext)), Migration(TestMigrations.Later)]
+[DbContext(typeof(EngineMySqlDbContext)), Migration(TestMigrations.Later)]
 public sealed class MySqlTestLaterMigration : TestLaterMigration;

@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class StoredRunData
 {
     /// <summary>The number of list, history, output and recorded value rows of the run in <paramref name="reference"/>.</summary>
-    internal static Task<long> CountAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
+    internal static Task<long> CountAsync(EngineDb db, string tenant, string reference, CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
             WITH run AS (SELECT "Partition", "Actor" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference})
             SELECT (SELECT count(*) FROM "elsa_engine_actor_list" WHERE "Tenant" = {tenant} AND "Reference" = {reference})

@@ -44,7 +44,7 @@ public sealed partial class World
 {
     public readonly NativeOracle Native;
     public static long NativeReruns;        // External effects that ran again under the same committed attempt, over all runs
-    public static long NativeRerunsFlagged; // of those, the ones whose turn the kernel said may have run before (ITurn.Redelivered)
+    public static long NativeRerunsFlagged; // of those, the ones whose turn the engine said may have run before (ITurn.Redelivered)
     public static long NativeInstances;     // native instances compared with a run without faults, over all runs
     public static long NativeSameKeyReruns; // outbound effects (HTTP, email) sent again with the key of their first sending, over all runs
     public static long NativeReusedFrames;  // outbound effects whose frame number another activation had already sent under (a Balanced or Ephemeral replay over a longer inbox), over all runs

@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Engine.Partitions;
 
 /// <summary>
 /// An actor's address. The id embeds the partition, its scope under the built-in runtime: "3/order-17". The name keeps
-/// the kernel's word for the actors it has so far, workflow instances.
+/// the engine's word for the actors it has so far, workflow instances.
 /// </summary>
 public readonly record struct InstanceRef(string Id)
 {

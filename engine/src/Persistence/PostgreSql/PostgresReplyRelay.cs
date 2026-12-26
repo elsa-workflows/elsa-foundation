@@ -9,10 +9,10 @@ using Npgsql;
 namespace Elsa.Workflows.Engine.Persistence.PostgreSql;
 
 /// <summary>
-/// Live cross-node replies, carried through a PostgreSQL listener without storing a response in the kernel.
+/// Live cross-node replies, carried through a PostgreSQL listener without storing a response in the engine.
 /// The runtime calls Send only once the reply may be released. A disconnected receiver has no replay to catch up.
 /// </summary>
-internal sealed class PostgresReplyRelay(Func<KernelDb> create, string node, PostgresReplyFrames frames,
+internal sealed class PostgresReplyRelay(Func<EngineDb> create, string node, PostgresReplyFrames frames,
     Action<Reply> receive, Action<Exception>? onFault = null)
 {
     private sealed record Outbound(string Node, Reply Reply);
@@ -23,7 +23,7 @@ internal sealed class PostgresReplyRelay(Func<KernelDb> create, string node, Pos
     private readonly TaskCompletionSource _published = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _closing;
 
-    internal static async Task<PostgresReplyRelay> OpenAsync(Func<KernelDb> create, string node,
+    internal static async Task<PostgresReplyRelay> OpenAsync(Func<EngineDb> create, string node,
         Action<Reply> receive, Action<Exception>? onFault, CancellationToken token)
     {
         byte[] issuer;
@@ -31,7 +31,7 @@ internal sealed class PostgresReplyRelay(Func<KernelDb> create, string node, Pos
         try
         {
             if (issuer.Length != 32) throw new StoreFormatException("The live reply carrier needs a valid store issuer.");
-            var key = HMACSHA256.HashData(issuer, "elsa/kernel/postgresql/live-replies/v1"u8);
+            var key = HMACSHA256.HashData(issuer, "elsa/engine/postgresql/live-replies/v1"u8);
             return new(create, node, new(key), receive, onFault);
         }
         finally { CryptographicOperations.ZeroMemory(issuer); }

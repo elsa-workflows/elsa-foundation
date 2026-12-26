@@ -87,17 +87,17 @@ internal static partial class RootEventStarts
         return await HasBirthAsync(engine, row, token) ? (null, row.Reference) : throw RowsChanged();
     }
 
-    private static IQueryable<EventStartTargetEntity> Pending(ActorFoundationDbContext engine, string tenant) =>
+    private static IQueryable<EventStartTargetEntity> Pending(EngineDbContext engine, string tenant) =>
         engine.Set<EventStartTargetEntity>().AsNoTracking().Where(row => row.Tenant == tenant && row.Reference == null);
 
     private static async Task<List<EventStartTargetEntity>> ReadPageAsync(IQueryable<EventStartTargetEntity> ordered, int limit, CancellationToken token) =>
         (await BoundedPage.ReadAsync(ordered.Select(row => new SizedRow<EventStartTargetEntity>
         {
-            Row = row, Bytes = (long)ActorFoundationDbContext.ByteCount(row.Authority!) + ActorFoundationDbContext.ByteCount(row.Payload ?? "")
+            Row = row, Bytes = (long)EngineDbContext.ByteCount(row.Authority!) + EngineDbContext.ByteCount(row.Payload ?? "")
         }), limit, FoundationMetadataLimits.MessageContentBytes, token)).Rows;
 
     /// <summary>Whether the workflow that a settled start names was born with it. Unlike the receipt of an ordinary start, that never expires.</summary>
-    private static Task<bool> HasBirthAsync(ActorFoundationDbContext engine, EventStartTargetEntity row, CancellationToken token) =>
+    private static Task<bool> HasBirthAsync(EngineDbContext engine, EventStartTargetEntity row, CancellationToken token) =>
         engine.Set<RootBirthEntity>().AnyAsync(birth => birth.Tenant == row.Tenant && birth.Reference == row.Reference &&
             birth.Fingerprint == row.BirthFingerprint && birth.Creation == 1, token);
 

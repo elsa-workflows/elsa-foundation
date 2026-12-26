@@ -68,7 +68,7 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
 
     public void OnNext(KeyValuePair<string, object?> entry)
     {
-        if (_ignores.Value || entry.Value is not CommandEventData { Context: ActorFoundationDbContext, Command: { Transaction: not null } command } ||
+        if (_ignores.Value || entry.Value is not CommandEventData { Context: EngineDbContext, Command: { Transaction: not null } command } ||
             !command.CommandText.Contains("SELECT * FROM \"elsa_engine_actor\" WHERE \"Id\" =", StringComparison.Ordinal) ||
             !command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, _actor))) return;
         var read = Interlocked.Increment(ref _reads);

@@ -33,14 +33,14 @@ internal static class WorkerReceiptCleanupChecks
         {
             var path = directory is null ? null : Path.Combine(directory.FullName, "receipts.db");
             var probe = new HeldCleanup();
-            var options = new DbContextOptionsBuilder<KernelDb>().AddInterceptors(probe.Commands, probe);
+            var options = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(probe.Commands, probe);
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
             var eventHost = new RootPublicEventHost(Kind);
-            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
+            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             IWorkerJobStore jobs = store.WorkerJobs;
 
@@ -301,7 +301,7 @@ internal static class WorkerReceiptCleanupChecks
     private static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken _) =>
         ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
 
-    private static Task SeedReceiptsAsync(KernelDb db, string tenant, string prefix, long cutoff, int count,
+    private static Task SeedReceiptsAsync(EngineDb db, string tenant, string prefix, long cutoff, int count,
         CancellationToken token) => db.Database.ExecuteSqlInterpolatedAsync($"""
         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<{count})
         INSERT INTO "elsa_engine_worker_assignment" ("Tenant","Partition","Actor","Creation","Generation","JobKey","Deadline",
@@ -311,12 +311,12 @@ internal static class WorkerReceiptCleanupChecks
         FROM seq
         """, token);
 
-    private static Task<long> CountReceiptsAsync(KernelDb db, string tenant, long cutoff, CancellationToken token) =>
+    private static Task<long> CountReceiptsAsync(EngineDb db, string tenant, long cutoff, CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
             SELECT COUNT(*) AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Tenant"={tenant} AND "ReceiptUntil"={cutoff}
             """).SingleAsync(token);
 
-    private static async Task CheckPostgresStartupIndexGuardsAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
+    private static async Task CheckPostgresStartupIndexGuardsAsync(Func<EngineDb> open, EngineDb db, CancellationToken token)
     {
         (string Name, string Shape)[] indexes =
         [

@@ -21,7 +21,7 @@ public sealed class NativeOptions : NativeExecutionOptions
     public Func<IJob, CancellationToken, ValueTask>? Gate { get; init; }
     /// <summary>
     /// Called when an External activity's side effect happens: instance, frame, node, committed attempt, and whether the
-    /// turn may have run before (the kernel's <see cref="ITurn.Redelivered"/>, friction F-N6).
+    /// turn may have run before (the engine's <see cref="ITurn.Redelivered"/>, friction F-N6).
     /// </summary>
     public Action<InstanceRef, string, string, int, bool>? OnExternal { get; init; }
     /// <summary>

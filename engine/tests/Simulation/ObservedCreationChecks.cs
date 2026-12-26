@@ -268,7 +268,7 @@ public sealed partial class World
         _cancelledHttp?.Remove(before.Id);
     }
 
-    // The header facts the store refuses on every write and that need no creator or earlier commit prefix: the kernel's
+    // The header facts the store refuses on every write and that need no creator or earlier commit prefix: the engine's
     // own rule (CreationProtocol.HeaderError), not a second list that could drift from it. A cold row is judged as the
     // store would judge a birth: every row the store has born satisfied these facts then and kept them since.
     private static bool InvalidCreationMetadata(InstanceRow row) => CreationProtocol.HeaderError(row, born: true) is not null;

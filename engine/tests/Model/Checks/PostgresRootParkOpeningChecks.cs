@@ -57,11 +57,11 @@ internal static class PostgresRootParkOpeningChecks
         const string fault = "deliberate actor failure";
         const string original = "{\"before\":true}";
         const string payload = "{\"retain\":\"this input\"}";
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var recoveryQuote = new RecoveryQuoteObservation();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(recoveryQuote).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(recoveryQuote).Options;
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
             { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -274,7 +274,7 @@ internal static class PostgresRootParkOpeningChecks
         {
             var ownerStore = Store();
             var adapter = await ProductStore.BindOwnerAsync(ownerStore, probe, stop);
-            var observed = DispatchProxy.Create<IKernelStore, ObservedCommit>();
+            var observed = DispatchProxy.Create<IWorkerStore, ObservedCommit>();
             var proxy = (ObservedCommit)(object)observed;
             proxy.Store = ownerStore;
             proxy.Write = (batch, token) => Write(ownerStore, batch, token);
@@ -727,13 +727,13 @@ internal static class PostgresRootParkOpeningChecks
 
     public class ObservedCommit : DispatchProxy
     {
-        internal IKernelStore Store = null!;
+        internal IWorkerStore Store = null!;
         internal Func<CommitBatch, CancellationToken, ValueTask<Committed>> Write = null!;
         internal Func<int, long, TimeSpan, int, CancellationToken, ValueTask<Polled>>? Poll;
         protected override object? Invoke(MethodInfo? method, object?[]? args) =>
-            method!.Name == nameof(IKernelStore.CommitAsync)
+            method!.Name == nameof(IWorkerStore.CommitAsync)
                 ? Write((CommitBatch)args![0]!, (CancellationToken)args[1]!)
-                : method.Name == nameof(IKernelStore.PollAsync) && Poll is { } poll && args is
+                : method.Name == nameof(IWorkerStore.PollAsync) && Poll is { } poll && args is
                     [int partition, long epoch, TimeSpan horizon, int limit, CancellationToken token]
                     ? poll(partition, epoch, horizon, limit, token)
                     : method.Invoke(Store, args);

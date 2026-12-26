@@ -12,7 +12,7 @@ namespace Elsa.Activities.Primitives.Activities;
 /// published workflow that listens on the name and resumes every waiting catch.
 /// </summary>
 /// <remarks>
-/// The event is an effect of the step, so the kernel commits it with the step and delivers it after that commit. A
+/// The event is an effect of the step, so the engine commits it with the step and delivers it after that commit. A
 /// nonblank <see cref="CorrelationId"/> narrows the send to waits that kept the same value (#1001) and becomes the
 /// correlation id of every workflow the event starts (spec 1259). A null or blank value is a broadcast.
 /// </remarks>

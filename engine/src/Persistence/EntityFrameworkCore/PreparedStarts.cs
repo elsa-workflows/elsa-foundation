@@ -16,7 +16,7 @@ internal static class PreparedStarts
     private const int CleanupPage = 32;
 
     /// <param name="executable">The executable that the start selected, so that <see cref="HasLiveExecutableAsync"/> sees the start before its birth.</param>
-    internal static Task RecordAsync(ActorFoundationDbContext engine, PreparedRootStart prepared, string? executable, CancellationToken token)
+    internal static Task RecordAsync(EngineDbContext engine, PreparedRootStart prepared, string? executable, CancellationToken token)
     {
         engine.Add(new PreparedStartEntity
         {
@@ -28,20 +28,20 @@ internal static class PreparedStarts
     }
 
     /// <summary>Removes the exact preparation. False when it is gone.</summary>
-    internal static async Task<bool> TryRemoveAsync(ActorFoundationDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
+    internal static async Task<bool> TryRemoveAsync(EngineDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
         await Find(engine, prepared).Where(row => row.Deadline == prepared.Deadline).ExecuteDeleteAsync(token) == 1;
 
     /// <summary>The deadline of the preparation, or null when it is gone.</summary>
-    internal static Task<long?> ReadDeadlineAsync(ActorFoundationDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
+    internal static Task<long?> ReadDeadlineAsync(EngineDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
         Find(engine, prepared).Select(row => (long?)row.Deadline).SingleOrDefaultAsync(token);
 
-    private static IQueryable<PreparedStartEntity> Find(ActorFoundationDbContext engine, PreparedRootStart prepared) =>
+    private static IQueryable<PreparedStartEntity> Find(EngineDbContext engine, PreparedRootStart prepared) =>
         engine.Set<PreparedStartEntity>().Where(row => row.Tenant == prepared.Tenant && row.Reference == prepared.Reference &&
             row.Actor == prepared.Actor && row.Partition == prepared.Partition && row.Operation == prepared.Operation &&
             row.Fingerprint == prepared.Fingerprint && row.FirstRevision == prepared.FirstRevision);
 
     /// <summary>Removes some of the tenant's preparations whose deadline is at or before <paramref name="now"/>.</summary>
-    internal static async Task<int> RemoveExpiredAsync(ActorFoundationDbContext engine, string tenant, long now, CancellationToken token)
+    internal static async Task<int> RemoveExpiredAsync(EngineDbContext engine, string tenant, long now, CancellationToken token)
     {
         var expired = await engine.Set<PreparedStartEntity>().Where(row => row.Tenant == tenant && row.Deadline <= now)
             .OrderBy(row => row.Deadline).ThenBy(row => row.Reference).Take(CleanupPage).Select(row => row.Reference).ToArrayAsync(token);
@@ -50,10 +50,10 @@ internal static class PreparedStarts
     }
 
     /// <summary>Whether the exact prepared workflow was born. The birth stays until the last rows of the retired workflow go.</summary>
-    internal static Task<bool> IsBornAsync(ActorFoundationDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
+    internal static Task<bool> IsBornAsync(EngineDbContext engine, PreparedRootStart prepared, CancellationToken token) =>
         Birth(engine, prepared).AnyAsync(token);
 
-    private static IQueryable<RootBirthEntity> Birth(ActorFoundationDbContext engine, PreparedRootStart prepared)
+    private static IQueryable<RootBirthEntity> Birth(EngineDbContext engine, PreparedRootStart prepared)
     {
         var (creator, firstRevision) = (CreatorId(prepared), prepared.FirstRevision ?? 1);
         return engine.Set<RootBirthEntity>().Where(birth => birth.Tenant == prepared.Tenant && birth.Reference == prepared.Reference &&
@@ -62,7 +62,7 @@ internal static class PreparedStarts
     }
 
     /// <summary>Whether a workflow that has not retired, or a preparation, selects the executable.</summary>
-    internal static Task<bool> HasLiveExecutableAsync(ActorFoundationDbContext engine, string tenant, string executable, CancellationToken token) =>
+    internal static Task<bool> HasLiveExecutableAsync(EngineDbContext engine, string tenant, string executable, CancellationToken token) =>
         // One query, because a preparation becomes a birth.
         engine.Set<RootBirthEntity>()
             .Where(birth => birth.Tenant == tenant && birth.Executable == executable && !engine.Set<StoredActor>()
@@ -71,7 +71,7 @@ internal static class PreparedStarts
             .Concat(engine.Set<PreparedStartEntity>().Where(row => row.Tenant == tenant && row.Executable == executable).Select(row => row.Reference))
             .AnyAsync(token);
 
-    internal static async Task<RootStartProof> ReadProofAsync(ActorFoundationDbContext engine, PreparedRootStart prepared, CancellationToken token)
+    internal static async Task<RootStartProof> ReadProofAsync(EngineDbContext engine, PreparedRootStart prepared, CancellationToken token)
     {
         if (await Birth(engine, prepared).AnyAsync(birth => engine.Set<StoredActor>().Any(workflow =>
                 workflow.Id == birth.Actor && workflow.Partition == birth.Partition && workflow.Tenant == birth.Tenant &&
@@ -94,7 +94,7 @@ internal static class PreparedStarts
     /// Turns a preparation into the birth and the receipt of a workflow whose first turn already ran. False when the start is late, or when another
     /// start of the same operation holds the receipt. The transaction must then end without a commit.
     /// </summary>
-    internal static async Task<bool> TryCreateAsync(EngineDialect dialect, ActorFoundationDbContext engine, PreparedRootStart prepared, string? executable,
+    internal static async Task<bool> TryCreateAsync(EngineDialect dialect, EngineDbContext engine, PreparedRootStart prepared, string? executable,
         long now, long until, CancellationToken token)
     {
         if (now >= prepared.Deadline || !await TryRemoveAsync(engine, prepared, token)) return false;
@@ -110,10 +110,10 @@ internal static class PreparedStarts
         return true;
     }
 
-    internal static void AddReceipt(ActorFoundationDbContext engine, PreparedRootStart prepared, long until) =>
+    internal static void AddReceipt(EngineDbContext engine, PreparedRootStart prepared, long until) =>
         engine.Add(new StartReceiptEntity { Tenant = prepared.Tenant, Operation = prepared.Operation, Reference = prepared.Reference, Until = until });
 
-    internal static void AddBirth(ActorFoundationDbContext engine, PreparedRootStart prepared, string? executable) =>
+    internal static void AddBirth(EngineDbContext engine, PreparedRootStart prepared, string? executable) =>
         engine.Add(new RootBirthEntity
         {
             Tenant = prepared.Tenant, Reference = prepared.Reference, Actor = prepared.Actor, Partition = prepared.Partition, Creation = 1,

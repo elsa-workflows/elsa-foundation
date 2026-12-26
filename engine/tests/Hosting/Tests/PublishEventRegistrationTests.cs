@@ -99,8 +99,8 @@ public sealed class PublishEventRegistrationTests
         Assert.Single(provider.GetServices<Activities.ActivityRegistration>(), item => item.Descriptor.Type == Types.PublishEvent);
 
     private static Native.Workflow Map(WorkflowExecutable executable, Activities.ActivityRegistration registration) =>
-        NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
-            activityRegistry: new KernelActivityRegistry([registration], []));
+        NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: new EngineActivityRegistry([registration], []));
 
     private static Activities.IActivityImplementation NoActivation(IServiceProvider _) =>
         throw new InvalidOperationException("Mapping must not activate a registration.");

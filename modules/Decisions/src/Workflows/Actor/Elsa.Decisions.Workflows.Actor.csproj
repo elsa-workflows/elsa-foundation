@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Authorized authoring and execution of exactly published decisions in Actor Foundation workflows.</Description>
+    <Description>Authorized authoring and execution of exactly published decisions in workflows.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

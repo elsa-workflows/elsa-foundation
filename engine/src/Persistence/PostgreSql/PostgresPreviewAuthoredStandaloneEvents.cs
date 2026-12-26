@@ -9,7 +9,7 @@ public static partial class PostgresPreviewHosting
 {
 
     /// <summary>Binds a reader and acknowledgement edge to the installed ordinary publisher scope.</summary>
-    public static IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Func<KernelDb> open, Contract.BoundScope scope)
+    public static IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Func<EngineDb> open, Contract.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(scope);

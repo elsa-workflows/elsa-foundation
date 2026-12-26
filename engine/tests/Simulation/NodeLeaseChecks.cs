@@ -659,7 +659,7 @@ internal static class NodeLeaseChecks
         return (store, () => time, by => time += by);
     }
 
-    private static Worker Owner(IKernelStore store, int[] partitions, Func<long> clock) =>
+    private static Worker Owner(IWorkerStore store, int[] partitions, Func<long> clock) =>
         new("p", partitions, store, new WorkflowInstance([new Counter()]), new WorkerOptions { Monotonic = clock, Partitions = partitions.Length, Flaws = Flaws });
 
     /// <summary>The mutation these witnesses run under (sim --node-lease-mutations); None otherwise.</summary>

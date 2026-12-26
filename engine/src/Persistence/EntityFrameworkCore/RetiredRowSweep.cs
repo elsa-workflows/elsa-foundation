@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// <summary>
 /// Removes the last rows of deleted workflows whose time has passed, in the open transaction of <paramref name="db"/>. Hosts may sweep at the same time.
 /// </summary>
-internal sealed class RetiredRowSweep(KernelDb db, ActorFoundationDbContext engine)
+internal sealed class RetiredRowSweep(EngineDb db, EngineDbContext engine)
 {
     /// <summary>How long a row that something still needs is left alone, so that such rows don't slow every sweep.</summary>
     private static readonly TimeSpan NeededRowDelay = TimeSpan.FromDays(1);

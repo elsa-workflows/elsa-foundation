@@ -11,7 +11,7 @@ internal static class HeldExecutables
     public static Task<bool> IsPinnedAsync(this RuntimeDbContext context, string artifactId, CancellationToken cancellationToken = default)
     {
         var hash = EfRelationalIdentity.Hash(artifactId);
-        return context.KernelExecutablePins.AnyAsync(row => row.ArtifactIdHash == hash, cancellationToken);
+        return context.EngineExecutablePins.AnyAsync(row => row.ArtifactIdHash == hash, cancellationToken);
     }
 
     /// <summary>
@@ -22,8 +22,8 @@ internal static class HeldExecutables
     {
         var (hash, encoded) = (EfRelationalIdentity.Hash(artifactId), EfRelationalIdentity.Encode(artifactId));
         return await context.IsPinnedAsync(artifactId, cancellationToken) ||
-            await context.KernelExecutableProtections.AnyAsync(row => row.ArtifactIdHash == hash && row.ReleasedAtUtcTicks == null, cancellationToken) ||
-            await context.KernelEventPublications.AnyAsync(row => row.ArtifactId == artifactId, cancellationToken) ||
-            await context.KernelScheduleOccurrences.AnyAsync(row => row.ArtifactId == encoded && row.RetiredAtUtcTicks == null, cancellationToken);
+            await context.EngineExecutableProtections.AnyAsync(row => row.ArtifactIdHash == hash && row.ReleasedAtUtcTicks == null, cancellationToken) ||
+            await context.EngineEventPublications.AnyAsync(row => row.ArtifactId == artifactId, cancellationToken) ||
+            await context.EngineScheduleOccurrences.AnyAsync(row => row.ArtifactId == encoded && row.RetiredAtUtcTicks == null, cancellationToken);
     }
 }

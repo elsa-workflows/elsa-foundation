@@ -18,9 +18,9 @@ internal static class RootSelfTimedParkChecks
         var directory = postgres ? null : Directory.CreateTempSubdirectory("root-self-park-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use a dedicated PostgreSQL qualification database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -29,8 +29,8 @@ internal static class RootSelfTimedParkChecks
                 }.ConnectionString);
 
             var eventHost = new RootPublicEventHost(Probe.ActorType);
-            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, eventHost)
-                : KernelDb.ForRoots(options.Options, publicEventHost: eventHost);
+            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, eventHost)
+                : EngineDb.ForRoots(options.Options, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");

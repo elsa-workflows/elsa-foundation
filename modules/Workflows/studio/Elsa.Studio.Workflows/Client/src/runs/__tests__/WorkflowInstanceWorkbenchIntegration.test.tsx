@@ -1812,7 +1812,7 @@ it("shows workflow outputs in run details while preserving payload format and re
   expect(outputs.textContent).toContain("Hidden by policy"); expect(outputs.textContent).not.toContain("must-never-render");
 });
 
-// Spec 1266: a kernel host has no variable lifecycle reads, but its run details carry each variable's current value.
+// Spec 1266: an engine host has no variable lifecycle reads, but its run details carry each variable's current value.
 it("shows the current variable values in a Variables tab, with redacted, null and empty values told apart", async () => {
   api.getWorkflowInstance.mockResolvedValue({ ...workflowDetails(), variables: [
     { key: "total", name: "Total", value: 15, presence: "present", isRedacted: false },

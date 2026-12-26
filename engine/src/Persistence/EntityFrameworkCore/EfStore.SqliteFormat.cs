@@ -5,13 +5,13 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore
 {
-    internal static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
+    internal static Task RequireSqliteOperationalFormatAsync(EngineDb db, CancellationToken token) =>
         !db.Database.IsSqlite() ? Task.CompletedTask
         : db.HoldsRoots ? ReadSqliteHeadAsync(db, token) : RequireStoreVersionsAsync(db, token);
 
     private sealed record SqliteDefinition(string Type, string Name, string Table, string Sql);
 
-    private static async Task RequireSqliteFoundationShapeAsync(KernelDb db, int partitions, bool create, CancellationToken token)
+    private static async Task RequireSqliteFoundationShapeAsync(EngineDb db, int partitions, bool create, CancellationToken token)
     {
         await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, create, token);
         await RootAuthoredStandaloneEvents.InstallAsync(db, create, token);
@@ -39,7 +39,7 @@ public sealed partial class EfStore
         """);
 
     /// <summary>Refuses a store of another format or an unsafe connection. The time is that of the snapshot, when this is its first query.</summary>
-    internal static async Task<StoreHead> ReadSqliteHeadAsync(KernelDb db, CancellationToken token)
+    internal static async Task<StoreHead> ReadSqliteHeadAsync(EngineDb db, CancellationToken token)
     {
         if (!db.Database.IsSqlite())
             throw new NotSupportedException("The store is not a SQLite database.");
@@ -58,7 +58,7 @@ public sealed partial class EfStore
                 // A store of another format can lack a table. Report the connection or the format rather than the table.
                 await RequireSqliteInstallConnectionAsync(db, token);
                 await RequireStoreVersionsAsync(db, token);
-                throw new StoreFormatException("The kernel store schema is unreadable.", error);
+                throw new StoreFormatException("The engine store schema is unreadable.", error);
             }
 
             if (!head.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
@@ -79,13 +79,13 @@ public sealed partial class EfStore
     private const string SqliteConnectionRefusal =
         "The SQLite shipped store requires a durable journal with synchronous FULL or EXTRA, CHECK constraints, and a dedicated database without temporary objects or attachments.";
 
-    private static async Task RequireSqliteInstallConnectionAsync(KernelDb db, CancellationToken token)
+    private static async Task RequireSqliteInstallConnectionAsync(EngineDb db, CancellationToken token)
     {
         if (!await db.Database.SqlQueryRaw<bool>("SELECT " + SqliteConnectionPolicy + """ AS "Value" """).SingleAsync(token))
             throw new StoreFormatException(SqliteConnectionRefusal);
     }
 
-    private static Task<List<SqliteDefinition>> ReadSqliteDefinitionsAsync(KernelDb db, CancellationToken token) =>
+    private static Task<List<SqliteDefinition>> ReadSqliteDefinitionsAsync(EngineDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<SqliteDefinition>("""
             SELECT type AS "Type", name AS "Name", tbl_name AS "Table", sql AS "Sql"
             FROM main.sqlite_schema WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*'

@@ -11,9 +11,9 @@ namespace Elsa.Workflows.Engine.Actors;
 /// </summary>
 internal static class OperatorEnvelope
 {
-    internal const string Prefix = "!kernel-operator/1:";
-    internal const string HeldPrefix = "!kernel-held-operator/1:";
-    internal const string TerminateThenDeletePrefix = "!kernel-operator/2:";
+    internal const string Prefix = "!engine-operator/1:";
+    internal const string HeldPrefix = "!engine-held-operator/1:";
+    internal const string TerminateThenDeletePrefix = "!engine-operator/2:";
     internal const string OccurrencePrefix = "operator/";
 
     internal sealed record Stored(string Reference, string Operation, long Creation, string Kind, [property: JsonRequired] bool ExplicitZeroDue)

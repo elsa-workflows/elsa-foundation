@@ -119,7 +119,7 @@ public sealed partial class EfStore
         internal bool RetriesInitialTurn { get; init; }
         internal RootPublicationPark? Publication { get; init; }
 
-        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
             ParkWriter.TrySaveAsync(db, this, cancellationToken);
     }
 

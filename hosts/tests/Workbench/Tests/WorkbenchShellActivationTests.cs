@@ -26,13 +26,13 @@ public sealed class WorkbenchShellActivationTests
         "ActivitiesRuntimeHosting",
         "ActorSecretsWorkflows",
         // Publishing and serving HTTP-triggered workflows.
-        "KernelActivitiesHttp",
+        "ActivitiesHttp",
         "ActorHttpConnections",
         "WorkflowsPublishingApi",
         "WorkflowsPublishing",
         "WorkflowDesignValidations",
-        "WorkflowsRuntimeKernelHosting",
-        "WorkflowsRuntimeKernelRetainedApi",
+        "WorkflowsRuntimeHosting",
+        "WorkflowsRuntimeApi",
         "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence",
         "WorkflowsRuntimePublicationEntityFrameworkCorePersistence",
         "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence",
@@ -40,7 +40,7 @@ public sealed class WorkbenchShellActivationTests
         "WorkflowsDesignEntityFrameworkCore",
         "WorkflowsPublishingEntityFrameworkCore",
         "WorkflowsDashboardPortfolioEntityFrameworkCore",
-        "KernelWorkflowDashboardQueries"
+        "WorkflowDashboardQueries"
     ];
 
     /// <summary>Features a stock shell may leave unlisted that must still be in the runtime catalog.</summary>
@@ -117,11 +117,9 @@ public sealed class WorkbenchShellActivationTests
 
         Assert.False(Runs("ConnectionsWorkflows"));
         Assert.DoesNotContain("ActivitiesRuntime", catalog.Keys);
-        Assert.DoesNotContain("ActivitiesHttp", catalog.Keys);
         Assert.DoesNotContain("WorkflowsRuntimeHttp", catalog.Keys);
         Assert.False(Runs("ActivitiesGraphRuntime"));
         Assert.False(Runs("SecretsWorkflows"));
-        Assert.DoesNotContain("WorkflowsRuntimeApi", catalog.Keys);
         Assert.DoesNotContain("WorkflowsRuntimeCheckpointPersistence", catalog.Keys);
         Assert.DoesNotContain("WorkflowsRuntimeResumption", catalog.Keys);
         Assert.False(Runs("WorkflowsRuntimeDistributed"));
@@ -189,7 +187,7 @@ public sealed class WorkbenchShellActivationTests
             {
                 ["Elsa:Readiness:DefaultShellName"] = "health-probe",
                 ["Elsa:Readiness:WarmDefaultShell"] = "false",
-                ["CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:SqlitePath"] = "elsa-workbench-actors.db"
+                ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:SqlitePath"] = "elsa-workbench-actors.db"
             }
         };
         await using var workbench = await WorkbenchProcess.StartAsync(shell, waitForReady: false);

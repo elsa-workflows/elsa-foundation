@@ -25,7 +25,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         // The host's owners share its limits, so their number does not change what a tenant gets.
         private readonly RootAdmissionPressure _pressure;
         // Until a connection is bound, contexts serve capability reads only and never connect.
-        private DbContextOptions<KernelDb> _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options;
+        private DbContextOptions<EngineDb> _options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql().Options;
         private PostgresDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
 
@@ -37,20 +37,20 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
 
         public void UseConnection(string connectionString)
         {
-            if (ConnectionString is not null) throw new InvalidOperationException("The PostgreSQL kernel store has a connection string already.");
+            if (ConnectionString is not null) throw new InvalidOperationException("The PostgreSQL engine store has a connection string already.");
             ConnectionString = connectionString;
-            _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
+            _options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connectionString).Options;
         }
 
-        private KernelDb OpenDatabase() =>
+        private EngineDb OpenDatabase() =>
             PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, _host.PublisherScope);
 
         private PostgresDirectRequests Requests => _requests ??
-            throw new InvalidOperationException("Install the PostgreSQL kernel store before opening it.");
+            throw new InvalidOperationException("Install the PostgreSQL engine store before opening it.");
 
         public async Task PrepareAsync(CancellationToken token)
         {
-            await _migrate(ConnectionString ?? throw new InvalidOperationException("The PostgreSQL kernel store has no connection string."), token);
+            await _migrate(ConnectionString ?? throw new InvalidOperationException("The PostgreSQL engine store has no connection string."), token);
             await using var db = OpenDatabase();
             await EfStore.PrepareMigratedStoreAsync(db, Elsa.Workflows.Engine.Partitions.Defaults.ServerPartitions, token);
         }

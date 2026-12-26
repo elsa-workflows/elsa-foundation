@@ -69,7 +69,7 @@ public sealed class MappingBindingTests
     [InlineData(true)]
     public void The_executables_UndefinedAsNull_policy_maps_onto_the_workflow(bool undefinedAsNull)
     {
-        // Spec 1232: the kernel's expression and script requests read the policy from the workflow.
+        // Spec 1232: the engine's expression and script requests read the policy from the workflow.
         var executable = WithUndefinedAsNull(Executable(Sequence("root", WriteLine("w", Literal("text", "plain", "String")))), undefinedAsNull);
 
         Assert.Equal(undefinedAsNull, MapShipped(executable).UndefinedAsNull);

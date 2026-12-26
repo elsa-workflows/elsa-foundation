@@ -23,7 +23,7 @@ public sealed partial class EfStore
         var committed = await CommitAsync(batch with { HandOver = false, Trial = [], Turns = [], PublicationReservation = null },
             work, sentAt, token);
         if (committed.Landed && work.Exhausted == false)
-            KernelMetrics.Add(KernelMetrics.EventTicketFailures, 1, new("kind", "publish"));
+            EngineMetrics.Add(EngineMetrics.EventTicketFailures, 1, new("kind", "publish"));
         return committed;
     }
 
@@ -53,7 +53,7 @@ public sealed partial class EfStore
             return new(fence, key, sequence, attempts, turn.Instance, deadline, null);
         }
 
-        internal async Task PrepareAsync(KernelDb db, CancellationToken token)
+        internal async Task PrepareAsync(EngineDb db, CancellationToken token)
         {
             var source = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == Key.Id &&
                 message.InboxScope == Key.Scope && message.Partition == Fence.Partition && message.Seq == Sequence &&
@@ -65,7 +65,7 @@ public sealed partial class EfStore
                 await EngineDialect.For(db).LockKeysAsync(db, [page.QualifiedKey], token);
         }
 
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             if (_ticket is not { } ticket) return false;
             await using var engine = EngineDialect.For(db).Open(db);
@@ -87,7 +87,7 @@ public sealed partial class EfStore
         }
 
         /// <summary>Keeps the event of a workflow, which its ticket carried until now. The pages follow, so this is never the last step.</summary>
-        private static bool KeepAuthored(ActorFoundationDbContext engine, RootPublicEventTicket ticket)
+        private static bool KeepAuthored(EngineDbContext engine, RootPublicEventTicket ticket)
         {
             var author = ticket.Author!;
             var accepted = author.AcceptedAt!.Value;
@@ -98,7 +98,7 @@ public sealed partial class EfStore
         }
 
         /// <summary>Delivers the event to the next workflows: first to those that wait for it, then to those that it starts. True when it reached all.</summary>
-        private static async Task<bool> DeliverPageAsync(KernelDb db, ActorFoundationDbContext engine, RootPublicEventTicket ticket, CancellationToken token)
+        private static async Task<bool> DeliverPageAsync(EngineDb db, EngineDbContext engine, RootPublicEventTicket ticket, CancellationToken token)
         {
             var (dispatch, publication) = await ticket.PendingDispatch(engine)
                 .Join(engine.Set<EventPublicationEntity>(), row => row.Occurrence, row => row.Occurrence, (dispatch, publication) => new { dispatch, publication })

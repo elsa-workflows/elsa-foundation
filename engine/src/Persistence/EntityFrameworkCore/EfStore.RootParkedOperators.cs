@@ -80,7 +80,7 @@ public sealed partial class EfStore
     internal sealed record RecoveredParkRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, bool WithheldInputs,
         FoundationSelfIssuer? Issue) : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
     // S5b-3b: the backoff before a Delete's last page runs again after its protection could not be read: one second,
@@ -178,7 +178,7 @@ public sealed partial class EfStore
     {
         internal bool Stops => ProtectionRefusals >= FoundationRootParkFacts.MaxProtectionRefusals - 1;
 
-        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
     /// <summary>
@@ -188,6 +188,6 @@ public sealed partial class EfStore
     internal sealed record RootParkedTerminate(WorkerRoot Root, long Expected, Message Command, int Page, bool Ends, RootChildEffects? ChildEffects,
         FoundationSelfIssuer? SelfIssuer) : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => ParkEndWriter.TrySaveAsync(db, this, token);
+        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => ParkEndWriter.TrySaveAsync(db, this, token);
     }
 }

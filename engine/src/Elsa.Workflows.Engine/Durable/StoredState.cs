@@ -4,11 +4,11 @@ namespace Elsa.Workflows.Engine.Durable;
 /// Ordinary values using this family are escaped once, so no opaque caller value is a control header.</summary>
 public static class StoredState
 {
-    public const string Family="!kernel-state/";
-    public const string Identity="!kernel-state/2:identity-only";
-    public const string MetadataIdentity="!kernel-state/2:identity-metadata";
-    internal const string Absent = "!kernel-state/3:absent";
-    public const string Data="!kernel-state/1:data:";
+    public const string Family="!engine-state/";
+    public const string Identity="!engine-state/2:identity-only";
+    public const string MetadataIdentity="!engine-state/2:identity-metadata";
+    internal const string Absent = "!engine-state/3:absent";
+    public const string Data="!engine-state/1:data:";
     public static string Encode(InstanceRow row)
     {
         var (prefix, value) = EncodingParts(row);

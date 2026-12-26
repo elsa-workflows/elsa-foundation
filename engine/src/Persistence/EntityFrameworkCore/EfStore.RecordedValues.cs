@@ -12,7 +12,7 @@ public sealed partial class EfStore
     internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<ActorValueRecord> Values)
         : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             await using var engine = EngineDialect.For(db).Open(db);
             var recordedAt = db.FencedAt;

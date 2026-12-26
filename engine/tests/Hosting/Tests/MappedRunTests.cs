@@ -34,7 +34,7 @@ public sealed class MappedRunTests
         var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
-        var workflow = NativeExecutableMapper.Map(earlier, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(earlier, EngineHostCapabilities.All, null, activityRegistry: registry);
         using var output = new StringWriter();
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ConsoleOutput = output });
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -42,13 +42,13 @@ public sealed class MappedRunTests
 
         var differentMajor = Executable(Node("line", key, [Literal("text", "different major")], version: "2.0.0"));
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(differentMajor, KernelHostCapabilities.All, null, activityRegistry: registry));
+            NativeExecutableMapper.Map(differentMajor, EngineHostCapabilities.All, null, activityRegistry: registry));
         Assert.Equal("line", refused.Node);
         Assert.Contains("pinned version 2.0.0", refused.Reason, StringComparison.Ordinal);
 
         var incompatible = Executable(Node("line", key, [Literal("retiredText", "incompatible")], version: "1.2.0"));
         var invalidPin = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(incompatible, KernelHostCapabilities.All, null, activityRegistry: registry));
+            NativeExecutableMapper.Map(incompatible, EngineHostCapabilities.All, null, activityRegistry: registry));
         Assert.Contains("input 'retiredText'", invalidPin.Reason, StringComparison.Ordinal);
     }
 
@@ -66,7 +66,7 @@ public sealed class MappedRunTests
             _ => throw new InvalidOperationException("A rejected pin cannot activate a class."))]);
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+            NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null, activityRegistry: registry));
 
         Assert.Equal("producer", refused.Node);
         Assert.Contains("adds required input 'currency'", refused.Reason, StringComparison.Ordinal);
@@ -91,14 +91,14 @@ public sealed class MappedRunTests
         if (refuses)
         {
             var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
-                NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+                NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
             Assert.Equal("producer", refusal.Node);
             Assert.True(refusal.IsRegistrationRefusal);
             Assert.Contains("pinned replay-safe guarantee", refusal.Reason, StringComparison.Ordinal);
             return;
         }
 
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(installed == Activities.SideEffectProfile.External, workflow.Root.Hosted!.External);
     }
 
@@ -133,14 +133,14 @@ public sealed class MappedRunTests
         if (!literal)
         {
             var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
-                NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+                NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null, activityRegistry: registry));
             Assert.Equal("hook", refusal.Node);
             Assert.True(refusal.IsRegistrationRefusal);
             Assert.Contains("requires an authored literal collection", refusal.Reason, StringComparison.Ordinal);
             return;
         }
 
-        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null, activityRegistry: registry);
 
         Assert.Equal(outcomes.Order(StringComparer.Ordinal), workflow.Root.Hosted!.Outcomes!.Order(StringComparer.Ordinal));
         Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
@@ -160,7 +160,7 @@ public sealed class MappedRunTests
         const string scriptInput = "script";
         const string outcomesInput = "possibleOutcomes";
         var services = new ServiceCollection();
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         new Elsa.Activities.Scripting.ActivitiesScriptingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -183,7 +183,7 @@ public sealed class MappedRunTests
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);
         var executable = Executable(node);
 
-        Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
 
         if (missingOutcome is not null)
         {
@@ -228,8 +228,8 @@ public sealed class MappedRunTests
             activations++;
             return new ContactResultLeaf();
         });
-        var registry = new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, registration], [], InstalledServices());
-        Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, registration], [], InstalledServices());
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
 
         if (expectedName is null)
         {
@@ -312,7 +312,7 @@ public sealed class MappedRunTests
             return new NotifyLeaf();
         });
         var registry = new Activities.ActivityRegistry([registration]);
-        Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry);
 
         if (expectedRefusal is not null)
         {
@@ -347,7 +347,7 @@ public sealed class MappedRunTests
     [Fact]
     public void A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
     {
-        var installed = FixtureActivityRegistry(KernelHostCapabilities.All).All.Single(registration => registration.Descriptor.Type == Types.Switch);
+        var installed = FixtureActivityRegistry(EngineHostCapabilities.All).All.Single(registration => registration.Descriptor.Type == Types.Switch);
         var payload = JsonSerializer.SerializeToElement(new { type = Types.Switch });
         var activation = new ActivityActivationRequirement(Elsa.Activities.ActivityRegistry.CatalogConsumer, Types.Switch);
         var value = Literal("Value", "Approved", "String");
@@ -359,8 +359,8 @@ public sealed class MappedRunTests
             new Dictionary<string, RuntimeInputBinding> { [value.InputKey] = value }, new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract, structure: structure);
         var newer = new Activities.ActivityRegistration(installed.Descriptor with { Version = "1.1.0" }, installed.Create);
-        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null,
-            activityRegistry: new KernelActivityRegistry([newer], [], InstalledServices()));
+        var workflow = NativeExecutableMapper.Map(Executable(node), EngineHostCapabilities.All, null,
+            activityRegistry: new EngineActivityRegistry([newer], [], InstalledServices()));
 
         Assert.NotNull(workflow.Root.Hosted);
     }
@@ -375,14 +375,14 @@ public sealed class MappedRunTests
             [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
         var registration = new Activities.ActivityRegistration(descriptor,
             _ => throw new InvalidOperationException("Admission cannot invoke an activity."), unavailable);
-        var registry = new KernelActivityRegistry([registration], []);
+        var registry = new EngineActivityRegistry([registration], []);
         var entry = Assert.Single(registry.All);
         Assert.Equal(unavailable, entry.Unavailable);
 
         var executable = Executable(Node("invoice", "Acme.Invoice", descriptorType: Activities.ActivityRegistry.CatalogConsumer));
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => forRun
-            ? NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All, null, registry)
-            : NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+            ? NativeExecutableMapper.MapForRun(executable, EngineHostCapabilities.All, null, registry)
+            : NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
 
         Assert.Equal(entry.Unavailable, refusal.Reason);
     }
@@ -396,9 +396,9 @@ public sealed class MappedRunTests
         string type, string input, string value, string name, bool canSchedule)
     {
         var services = new ServiceCollection();
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-        new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
-        var shell = KernelHostCapabilities.All with { Schedules = canSchedule, Timers = false };
+        new WorkflowsEngineFeature().ConfigureServices(services);
+        new Elsa.Activities.Scheduling.ActivitiesSchedulingFeature().ConfigureServices(services);
+        var shell = EngineHostCapabilities.All with { Schedules = canSchedule, Timers = false };
         services.AddSingleton(shell.ForActivities);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -554,7 +554,7 @@ public sealed class MappedRunTests
     public void A_missing_handler_refuses_publication_at_the_exact_boundary_member(string defaultLanguage, string outputLanguage, string member)
     {
         var executable = ReusableExpressions(defaultLanguage, "default", "output", outputLanguage: outputLanguage);
-        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = language => language == "boundary-test" };
+        var capabilities = EngineHostCapabilities.All with { SupportsExpressionLanguage = language => language == "boundary-test" };
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(executable, capabilities));
 
         Assert.Equal("calculator", refusal.Node);
@@ -568,7 +568,7 @@ public sealed class MappedRunTests
     public void A_reusable_variables_initial_value_refuses_other_forms_and_says_why(string syntax, string reason)
     {
         var executable = ReusableExpressions("boundary-test", "default", "output", initialLanguage: syntax);
-        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = _ => true };
+        var capabilities = EngineHostCapabilities.All with { SupportsExpressionLanguage = _ => true };
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(executable, capabilities));
 
         Assert.Equal(("calculator", "local"), (refusal.Node, refusal.Input));
@@ -607,7 +607,7 @@ public sealed class MappedRunTests
             return (scope.ServiceProvider, scope);
         });
         await adapter.LoadLanguagesAsync();
-        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = adapter.SupportsLanguage };
+        var capabilities = EngineHostCapabilities.All with { SupportsExpressionLanguage = adapter.SupportsLanguage };
         return await NativeTurn.StartAsync(MapShipped(executable, capabilities), new FixtureNativeOptions { Expressions = adapter });
     }
 
@@ -689,7 +689,7 @@ public sealed class MappedRunTests
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
         {
-            ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
+            ValidateGraphOutput = (output, value) => EngineShellRuntime.IsValidGraphOutput(validator, output, value),
             Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), warnings),
             UseStructuralJournal = true,
         });
@@ -729,7 +729,7 @@ public sealed class MappedRunTests
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
         {
-            ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
+            ValidateGraphOutput = (output, value) => EngineShellRuntime.IsValidGraphOutput(validator, output, value),
             Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), new Warnings()),
         });
 
@@ -806,7 +806,7 @@ public sealed class MappedRunTests
     internal static Native.NativeExecutionOptions GraphOutputOptions()
     {
         var validator = new WorkflowExecutableInputValidator(new NumberTypes());
-        return new FixtureNativeOptions { ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value) };
+        return new FixtureNativeOptions { ValidateGraphOutput = (output, value) => EngineShellRuntime.IsValidGraphOutput(validator, output, value) };
     }
 
     private sealed class NumberTypes : IWellKnownTypeRegistry

@@ -613,7 +613,7 @@ public sealed class WorkflowDashboardQueryTests
             new EventsFeature().ConfigureServices(services);
             new DashboardManagementFeature().ConfigureServices(services);
             services.AddSingleton<IWorkflowRetainedRunSource>(retained ?? Runs);
-            new KernelWorkflowDashboardQueriesFeature().ConfigureServices(services);
+            new WorkflowDashboardQueriesFeature().ConfigureServices(services);
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateScope();
             Queries = _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>();

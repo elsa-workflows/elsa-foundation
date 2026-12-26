@@ -96,7 +96,7 @@ internal static class CommitBench
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("/* kernel owned commit */", StringComparison.Ordinal))
+            if (command.CommandText.Contains("/* engine owned commit */", StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref _count);
                 Interlocked.Add(ref _parameters, command.Parameters.Count);

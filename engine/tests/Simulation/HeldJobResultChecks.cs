@@ -398,7 +398,7 @@ internal static class HeldJobResultChecks
                     await using var takeover = (await new DurableHost([WorkerFor("successor")]).ActivateAsync(0))!;
                     await Pump(takeover);
                 }
-                check(actor.Offers.TakeLast(2).SequenceEqual(["job-finished,release", "kernel.terminate"]) &&
+                check(actor.Offers.TakeLast(2).SequenceEqual(["job-finished,release", "engine.terminate"]) &&
                     actor.Applied == 1 && actor.Entries == 1 && store.Instances[row.Id] is { State: "original", Status: InstanceStatus.Cancelled },
                     "the completion and its release precede the later terminate");
                 return;

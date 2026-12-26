@@ -16,10 +16,10 @@ internal static class PostgresRootOperatorChecks
 
     internal static async Task<int> RunAsync(string[]? previous, bool inBatch = false, bool resume = false)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore NewStore() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var store = NewStore();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));

@@ -38,7 +38,7 @@ Start the HTTP profile in one terminal and wait for readiness as shown in the qu
 dotnet run --no-build --project hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 ```
 
-In a second terminal, check readiness and submit a one-child Sequence workflow. The script verifies one completed Sequence root, one completed WriteLine child, and an empty incident collection. Measured counts must agree with the completed activities and zero incidents. The kernel can report an aggregate as unavailable when its paginated activity records provide the complete execution. The server terminal must separately show the exact line `Onboarding: Contributor exercise`.
+In a second terminal, check readiness and submit a one-child Sequence workflow. The script verifies one completed Sequence root, one completed WriteLine child, and an empty incident collection. Measured counts must agree with the completed activities and zero incidents. The engine can report an aggregate as unavailable when its paginated activity records provide the complete execution. The server terminal must separately show the exact line `Onboarding: Contributor exercise`.
 
 Linux or macOS, using PowerShell 7:
 

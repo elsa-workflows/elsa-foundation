@@ -16,7 +16,7 @@
 # CLI has no equivalent command (migration generation still needs a source project either way).
 #
 # `modules` selects by the CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated
-# or repeated; the default is every module (`--all`) except the engine, `ActorFoundation`: a host finds that
+# or repeated; the default is every module (`--all`) except the engine, `Engine`: a host finds that
 # database through settings of its own, so run it by name, with its own connection. This replaces a regex over
 # DbContext class names: the new CLI takes no such regex — a regex was never a name an operator could put in a
 # deployment manifest or a support ticket — and nothing in this repository passed one.

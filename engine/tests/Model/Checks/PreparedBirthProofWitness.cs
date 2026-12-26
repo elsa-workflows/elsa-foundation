@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class PreparedBirthProofWitness
 {
-    internal static async Task<string> DifferentDigestAsync(KernelDb db, Contract.BoundScope scope, PendingRootStart offer,
+    internal static async Task<string> DifferentDigestAsync(EngineDb db, Contract.BoundScope scope, PendingRootStart offer,
         CancellationToken token)
     {
         var (stage, key) = await ReadIssuanceAsync(db, scope, offer, token);
@@ -16,7 +16,7 @@ internal static class PreparedBirthProofWitness
         return PreparedStartRules.Offer(changed, new StartSpec(offer.Type, offer.TypeData), key).Issuance;
     }
 
-    internal static async Task ExpireReceiptAsync(KernelDb db, Contract.BoundScope scope, PendingRootStart offer,
+    internal static async Task ExpireReceiptAsync(EngineDb db, Contract.BoundScope scope, PendingRootStart offer,
         CancellationToken token)
     {
         var (stage, _) = await ReadIssuanceAsync(db, scope, offer, token);
@@ -33,7 +33,7 @@ internal static class PreparedBirthProofWitness
         await transaction.CommitAsync(token);
     }
 
-    private static async Task<(PreparedRootStart Stage, byte[] Key)> ReadIssuanceAsync(KernelDb db, Contract.BoundScope scope,
+    private static async Task<(PreparedRootStart Stage, byte[] Key)> ReadIssuanceAsync(EngineDb db, Contract.BoundScope scope,
         PendingRootStart offer, CancellationToken token)
     {
         var key = await db.Database.SqlQueryRaw<byte[]>("""SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" """).SingleAsync(token);

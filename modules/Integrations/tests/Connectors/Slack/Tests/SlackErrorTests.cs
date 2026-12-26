@@ -191,7 +191,7 @@ public sealed class SlackErrorTests
     }
 
     // Spec 1260: an applicator refuses a run not admitted to connections with its own code. The connector lets the refusal through
-    // unchanged, so the kernel host records that code and message on the step instead of a generic fault.
+    // unchanged, so the engine host records that code and message on the step instead of a generic fault.
     [Fact]
     public async Task A_not_admitted_refusal_of_the_connection_keeps_its_code_and_message()
     {

@@ -103,7 +103,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
 
     /// <summary>
     /// The committed checkpoint for inspection (spec 1266), of a root in the scope's own tenant. Unlike
-    /// <see cref="ReadCommittedStateAsync"/>, which answers only an isolated scope, it also answers an ordinary scope: the kernel's user
+    /// <see cref="ReadCommittedStateAsync"/>, which answers only an isolated scope, it also answers an ordinary scope: the engine's user
     /// task reconciliation reads ordinary roots.
     /// </summary>
     public async ValueTask<CommittedActorCheckpoint?> ReadInspectedStateAsync(BoundScope scope, ActorRef actor,

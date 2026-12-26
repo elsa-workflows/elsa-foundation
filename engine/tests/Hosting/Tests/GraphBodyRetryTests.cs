@@ -227,7 +227,7 @@ public sealed class GraphBodyRetryTests
                 SetOutput("after", "result", VariableRead("value", "v-out"))), Variable("v-out", "out"));
             if (continueWithIncidents)
                 executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-            Workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            Workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
                 activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
         }
 

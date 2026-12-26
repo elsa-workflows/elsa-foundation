@@ -21,7 +21,7 @@ internal static partial class RootEventAdmission
         static bool IsDigest(string value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
     }
 
-    internal static async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(KernelDb db, string tenant, string operation,
+    internal static async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(EngineDb db, string tenant, string operation,
         string sourceDigest, PreparedWaitDelivery[] deliveries, bool allowNew, long now, TimeSpan window, RootAdmissionPressure.Attempt? pressure, CancellationToken token)
     {
         if (db.Database.CurrentTransaction is null)

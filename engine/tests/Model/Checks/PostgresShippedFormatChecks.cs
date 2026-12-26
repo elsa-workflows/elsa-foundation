@@ -36,10 +36,10 @@ internal static class PostgresShippedFormatChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
         await CheckStartupWithActiveReadersAsync(connection, stop);
@@ -237,7 +237,7 @@ internal static class PostgresShippedFormatChecks
     {
         // The suite starts with an empty database. Use a separate schema so the public installer can use
         // its usual partition count and the remaining checks can still create their one-partition store.
-        var schema = "kernel_startup_fixture_" + Guid.NewGuid().ToString("N");
+        var schema = "engine_startup_fixture_" + Guid.NewGuid().ToString("N");
         await using var admin = new NpgsqlConnection(connection);
         await admin.OpenAsync(token);
         await using var create = new NpgsqlCommand($"CREATE SCHEMA {schema}", admin);
@@ -245,7 +245,7 @@ internal static class PostgresShippedFormatChecks
         try
         {
             var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
-            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(fixture.ConnectionString).Options;
             const string actorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType;
             await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType), token, Defaults.ServerPartitions);
             await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType);
@@ -276,7 +276,7 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
-    private static async Task CheckQueuedCreatorRecoveryAsync(Func<KernelDb> open, EfStore store, bool inBatch, CancellationToken token)
+    private static async Task CheckQueuedCreatorRecoveryAsync(Func<EngineDb> open, EfStore store, bool inBatch, CancellationToken token)
     {
         var actor = new QueuedCreatorActor();
         var scope = EmbeddedTenant.Bind("shipped");
@@ -353,7 +353,7 @@ internal static class PostgresShippedFormatChecks
     }
 
     // The rules live in C# (#7095), so an installed store has none of the engine's own triggers or functions.
-    private static async Task CheckNoTriggersAsync(Func<KernelDb> open, CancellationToken token)
+    private static async Task CheckNoTriggersAsync(Func<EngineDb> open, CancellationToken token)
     {
         await using var db = open();
         var installed = await db.Database.SqlQueryRaw<string>("""
@@ -366,7 +366,7 @@ internal static class PostgresShippedFormatChecks
         Require(installed.Count == 0, $"the shipped PostgreSQL store has no triggers and no trigger functions ({string.Join(", ", installed)})");
     }
 
-    private static async Task CheckFormatMarkerAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
+    private static async Task CheckFormatMarkerAsync(Func<EngineDb> open, EfStore store, CancellationToken token)
     {
         await using var db = open();
         var expected = await db.StoreVersions.AsNoTracking().SingleAsync(token);
@@ -430,14 +430,14 @@ internal static class PostgresShippedFormatChecks
 
     // What a migration that changes the format marker does first. It locks the marker table's store out of every pinned
     // operation: the advisory lock for those at READ COMMITTED, the marker row for those at a stricter level.
-    private static Task TakeMigrationLockAsync(KernelDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
+    private static Task TakeMigrationLockAsync(EngineDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
         SELECT pg_advisory_xact_lock(48602346, ('"elsa_engine_store_version"'::regclass::oid::bigint - 2147483648)::integer);
         SELECT 1 FROM "elsa_engine_store_version" FOR UPDATE;
         """, token);
 
     // A pinned operation at READ COMMITTED and a migration exclude each other through the advisory format lock. The
     // operation holds no row lock, so a read takes no transaction id. A stricter isolation level keeps the row locks.
-    private static async Task CheckFormatLockAsync(Func<KernelDb> open, CancellationToken token)
+    private static async Task CheckFormatLockAsync(Func<EngineDb> open, CancellationToken token)
     {
         await using var observer = open();
         await using var working = open();
@@ -480,7 +480,7 @@ internal static class PostgresShippedFormatChecks
         }
 
         // Returns when this waiter's session is blocked by that blocker's. A waiter that failed reports its own error.
-        async Task BlockedByAsync(Task waiter, KernelDb waiting, KernelDb blocker)
+        async Task BlockedByAsync(Task waiter, EngineDb waiting, EngineDb blocker)
         {
             var (waitingPid, blockerPid) = (((NpgsqlConnection)waiting.Database.GetDbConnection()).ProcessID,
                 ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID);
@@ -491,7 +491,7 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
-    private static async Task CheckCreatorWitnessRollbackAsync(Func<KernelDb> open, EfStore store, string tenant,
+    private static async Task CheckCreatorWitnessRollbackAsync(Func<EngineDb> open, EfStore store, string tenant,
         string reference, string actor, CancellationToken token)
     {
         var leaseTime = TimeSpan.FromSeconds(15);
@@ -541,7 +541,7 @@ internal static class PostgresShippedFormatChecks
         await store.ReleaseAsync(partition, lease.Epoch, token);
     }
 
-    private static async Task CheckRootTrialTakeoverAsync(Func<KernelDb> open, EfStore store, string actor, string neighbor,
+    private static async Task CheckRootTrialTakeoverAsync(Func<EngineDb> open, EfStore store, string actor, string neighbor,
         CancellationToken token)
     {
         const string departing = "trial-mark-departing";
@@ -578,7 +578,7 @@ internal static class PostgresShippedFormatChecks
     }
 
     // The receipt of a start refers to its birth, whatever the size of the input, and a start too large to store leaves neither.
-    private static async Task CheckLargeStartsAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress, CancellationToken token)
+    private static async Task CheckLargeStartsAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress, CancellationToken token)
     {
         async Task<Contract.Admission> StartAsync(string id, string input) => await ingress.SendAsync(scope,
             new Contract.Target.Start(new(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, "large", input)), id, Contract.Kinds.Start, cancellationToken: token);
@@ -604,7 +604,7 @@ internal static class PostgresShippedFormatChecks
         Require(after == (before.Receipts + 1, before.Births + 1, before.Messages + 1), "only the admitted start left rows");
     }
 
-    private static async Task RequireMarkerRefusedAsync(KernelDb db, string description, CancellationToken stop)
+    private static async Task RequireMarkerRefusedAsync(EngineDb db, string description, CancellationToken stop)
     {
         try { await EfStore.RequireStoreVersionsAsync(db, stop); }
         catch (StoreFormatException) { Console.WriteLine($"ok {description}"); return; }

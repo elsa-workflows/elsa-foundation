@@ -9,7 +9,7 @@ internal static class MessageWriter
     /// Adds messages behind all others, and saves everything else that changed in <paramref name="engine"/>. A workflow gets its messages in the
     /// order of <paramref name="messages"/>.
     /// </summary>
-    internal static async Task SaveAsync(KernelDb db, ActorFoundationDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    internal static async Task SaveAsync(EngineDb db, EngineDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {
         await EngineDialect.For(db).NumberAsync(engine, messages, token);
         engine.AddRange(messages);

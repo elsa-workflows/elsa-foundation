@@ -21,12 +21,12 @@ internal static class RootAdmissionWire
         catch (JsonException) { return null; }
     }
 
-    internal const string CreatorPrefix = "!kernel-root/1:";
-    internal const string DirectPrefix = "!kernel-direct/1:";
-    internal const string HeldDirectPrefix = "!kernel-held-direct/1:";
-    internal const string AuthoredEventDirectPrefix = "!kernel-authored-event/1:";
-    internal const string PublicEventDirectPrefix = "!kernel-public-event/1:";
-    internal const string HeldPublicEventDirectPrefix = "!kernel-held-public-event/1:";
+    internal const string CreatorPrefix = "!engine-root/1:";
+    internal const string DirectPrefix = "!engine-direct/1:";
+    internal const string HeldDirectPrefix = "!engine-held-direct/1:";
+    internal const string AuthoredEventDirectPrefix = "!engine-authored-event/1:";
+    internal const string PublicEventDirectPrefix = "!engine-public-event/1:";
+    internal const string HeldPublicEventDirectPrefix = "!engine-held-public-event/1:";
 
     internal static string AuthoredEventOccurrence(string reference, string id, string wait) =>
         $"{reference}/{FoundationRootCreator.OperationDigest(id)}/{FoundationRootCreator.OperationDigest(wait)}";

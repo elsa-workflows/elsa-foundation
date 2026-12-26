@@ -69,9 +69,9 @@ internal static class RetirementCascadeChecks
                 var stored = store.Messages[ticket];
                 store.Messages.Remove(deadline);
                 deadline = InboxKey.Issued($"{CreationProtocol.Origin(running.Id, running.Creation)}#{running.Revision}.0000");
-                store.Messages[deadline] = new((original.Message with { Id = deadline.Id }).AsKernelTicket(), original.Seq, original.Seen);
+                store.Messages[deadline] = new((original.Message with { Id = deadline.Id }).AsEngineTicket(), original.Seq, original.Seen);
                 var timing = stored.Message.Read<JobTicket>() with { Timer = deadline.Id };
-                store.Messages[ticket] = new((stored.Message with { Payload = Json.Write(timing) }).AsKernelTicket(), stored.Seq, stored.Seen);
+                store.Messages[ticket] = new((stored.Message with { Payload = Json.Write(timing) }).AsEngineTicket(), stored.Seq, stored.Seen);
             }
             await owner.WokenAsync(null);
             await owner.RunAsync();

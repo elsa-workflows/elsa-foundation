@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore.Migrations.Internal;
 
 [assembly: EfModule(
     Elsa.Workflows.Engine.Persistence.Schema.Tests.LaterDbContext.ModuleName,
-    typeof(ActorFoundationDbContext),
-    HistoryModule = ActorFoundationEfModule.HistoryModuleName,
+    typeof(EngineDbContext),
+    HistoryModule = EngineEfModule.HistoryModuleName,
     SqlServer = typeof(Elsa.Workflows.Engine.Persistence.Schema.Tests.LaterDbContext),
     PostgreSql = typeof(Elsa.Workflows.Engine.Persistence.Schema.Tests.LaterDbContext),
     MySql = typeof(Elsa.Workflows.Engine.Persistence.Schema.Tests.LaterDbContext),
@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 [Migration(Id)]
 internal sealed class LaterMigration : Migration
 {
-    public const int MessageProtocol = ActorFoundationEfModule.MessageProtocol + 1;
+    public const int MessageProtocol = EngineEfModule.MessageProtocol + 1;
     private const string Id = "20990101000000_Later";
 
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.UpdateData(
@@ -40,7 +40,7 @@ internal sealed class LaterMigration : Migration
         b.Property<int>(nameof(StoreVersionEntity.JournalCodec)).HasColumnType("integer");
         b.HasKey(nameof(StoreVersionEntity.Id));
         b.ToTable("elsa_engine_store_version");
-        b.HasData(new { Id = 1, ActorFoundationEfModule.StoreSchema, MessageProtocol = messageProtocol, ActorFoundationEfModule.JournalCodec });
+        b.HasData(new { Id = 1, EngineEfModule.StoreSchema, MessageProtocol = messageProtocol, EngineEfModule.JournalCodec });
     });
 }
 
@@ -48,15 +48,15 @@ internal sealed class LaterMigration : Migration
 /// The engine's module with <see cref="LaterMigration"/> added, so that the persistence tool generates its script as it does the
 /// engine's own.
 /// </summary>
-internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) : ActorFoundationDbContext(options), IEfMigrationPrecondition
+internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) : EngineDbContext(options), IEfMigrationPrecondition
 {
-    public const string ModuleName = "ActorFoundationLater";
+    public const string ModuleName = "EngineLater";
 
     string? IEfMigrationPrecondition.GetScriptSql() => Database.ProviderName switch
     {
-        EfProviderNames.SqlServer => ActorFoundationScriptPrecondition.SqlServer(this),
-        EfProviderNames.MySql => ActorFoundationScriptPrecondition.MySql(this),
-        _ => ActorFoundationScriptPrecondition.PostgreSql(this)
+        EfProviderNames.SqlServer => EngineScriptPrecondition.SqlServer(this),
+        EfProviderNames.MySql => EngineScriptPrecondition.MySql(this),
+        _ => EngineScriptPrecondition.PostgreSql(this)
     };
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
@@ -74,7 +74,7 @@ internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) :
         : MigrationsAssembly(currentContext, options, idGenerator, logger)
     {
         public override IReadOnlyDictionary<string, TypeInfo> Migrations { get; } = new SortedDictionary<string, TypeInfo>(
-            typeof(ActorFoundationDbContext).Assembly.DefinedTypes
+            typeof(EngineDbContext).Assembly.DefinedTypes
                 .Where(type => type.IsSubclassOf(typeof(Migration)) &&
                     type.GetCustomAttribute<DbContextAttribute>()?.ContextType == EngineContext(currentContext.Context.Database.ProviderName!))
                 .Append(typeof(LaterMigration).GetTypeInfo())
@@ -83,9 +83,9 @@ internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) :
 
         private static Type EngineContext(string providerName) => providerName switch
         {
-            EfProviderNames.SqlServer => typeof(ActorFoundationSqlServerDbContext),
-            EfProviderNames.MySql => typeof(ActorFoundationMySqlDbContext),
-            _ => typeof(ActorFoundationPostgreSqlDbContext)
+            EfProviderNames.SqlServer => typeof(EngineSqlServerDbContext),
+            EfProviderNames.MySql => typeof(EngineMySqlDbContext),
+            _ => typeof(EnginePostgreSqlDbContext)
         };
     }
 #pragma warning restore EF1001

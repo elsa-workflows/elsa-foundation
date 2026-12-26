@@ -37,11 +37,11 @@ internal static class RootScheduleControlChecks
         const string raceKey = "schedule:workflow-with-schedule:race";
         var scope = EmbeddedTenant.Bind(ContractScopes.LongestTenant("schedule-fixture"));
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
-        var options = new DbContextOptionsBuilder<KernelDb>();
+        var options = new DbContextOptionsBuilder<EngineDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         if (postgres)
         {
-            options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."));
             await using var db = Open();
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
@@ -152,9 +152,9 @@ internal static class RootScheduleControlChecks
         ValueTask<Contract.ScheduleControlResult> Apply(long revision, Control kind, string? header = null, string scheduleKey = key) =>
             writes.ApplyScheduleControlAsync(scope, definition, scheduleKey, revision, kind, header, token);
 
-        KernelDb Open() => postgres
+        EngineDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options.Options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType)
-            : KernelDb.ForRoots(options.Options);
+            : EngineDb.ForRoots(options.Options);
 
         async Task<bool> StoppedAsync()
         {

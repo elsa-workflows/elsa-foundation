@@ -11,7 +11,7 @@ namespace Elsa.Activities.Switch.Tests;
 /// <summary>
 /// Spec 1208 FR-031 and spec 1233: a Switch in <c>MatchAny</c> mode compiles with case bodies, keeps its mode when it is
 /// remapped, and refuses the reserved label <c>Done</c> on a body and an unknown mode. The compile half of the removed
-/// core's <c>SwitchMatchAnyTests</c>, restored as it was; its run half runs on the kernel host (#6801).
+/// core's <c>SwitchMatchAnyTests</c>, restored as it was; its run half runs on the engine host (#6801).
 /// </summary>
 public sealed class SwitchMatchAnyCompileTests
 {

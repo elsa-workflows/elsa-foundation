@@ -2,7 +2,7 @@
   "id": "set-discount-v1",
   "definitionId": "set-discount",
   "name": "SetDiscount",
-  "description": "Spec 1244 on a kernel host (#6737): a reusable that sets its own variable Total to 100 and then from that variable (Total = getTotal() * 0.9); its decision reads the discounted total.",
+  "description": "Spec 1244 on an engine host (#6737): a reusable that sets its own variable Total to 100 and then from that variable (Total = getTotal() * 0.9); its decision reads the discounted total.",
   "createdAt": "1970-01-01T00:00:00Z",
   "version": 1,
   "toolVersion": "3.6.0",

@@ -26,12 +26,12 @@ internal static class TerminalOutputEncodingChecks
         var folder = Directory.CreateTempSubdirectory("terminal-output-");
         try
         {
-            var sqlite = postgres ? null : new SqliteEmbeddedFoundation(Path.Combine(folder.FullName, "kernel.db"), node, actor.Type);
+            var sqlite = postgres ? null : new SqliteEmbeddedFoundation(Path.Combine(folder.FullName, "engine.db"), node, actor.Type);
             var options = postgres
-                ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+                ? new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
                 : null;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options!, actor.Type);
+            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options!, actor.Type);
             if (sqlite is not null) await sqlite.InstallAsync(token);
             else await ProductStore.PrepareAsync(Open, token);
             var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;

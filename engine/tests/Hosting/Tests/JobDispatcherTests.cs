@@ -185,11 +185,11 @@ public sealed class JobDispatcherTests
     }
 
     /// <summary>Host one offers the call of the service to the scheduler. Host two starts later, and is in the default pool alone.</summary>
-    private sealed class TwoHosts(PostgresTestDatabase database, KernelWorkerClusterTests.HeldReceiver receiver, CancellationTokenSource deadline) : IAsyncDisposable
+    private sealed class TwoHosts(PostgresTestDatabase database, EngineWorkerClusterTests.HeldReceiver receiver, CancellationTokenSource deadline) : IAsyncDisposable
     {
         private readonly List<WebApplication> _hosts = [];
         internal Scheduler Scheduler { get; } = new();
-        internal KernelWorkerClusterTests.HeldReceiver Receiver => receiver;
+        internal EngineWorkerClusterTests.HeldReceiver Receiver => receiver;
 
         /// <param name="pools">The pools of host one. When it names some, the service has the pool "mail".</param>
         internal static async Task<TwoHosts> StartAsync(string[]? pools)
@@ -197,7 +197,7 @@ public sealed class JobDispatcherTests
             PostgresTestDatabase.RequireServer();
             var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var hosts = new TwoHosts(await PostgresTestDatabase.CreateAsync("job_dispatcher", deadline.Token),
-                await KernelWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, deadline.Token), deadline);
+                await EngineWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, deadline.Token), deadline);
             hosts.Receiver.ReleaseAll();
             await hosts.StartOneAsync(new("one", hosts.Database, Pools: pools, ServicePool: pools is null ? null : "mail"));
             return hosts;
@@ -205,14 +205,14 @@ public sealed class JobDispatcherTests
 
         private string Database => database.ConnectionString;
 
-        private async Task StartOneAsync(KernelWorkerClusterNode.Settings settings)
+        private async Task StartOneAsync(EngineWorkerClusterNode.Settings settings)
         {
-            await KernelWorkerClusterNode.PublishAsync(settings, [KernelWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced)], deadline.Token);
-            _hosts.AddRange([KernelWorkerClusterNode.Build(settings, Scheduler), KernelWorkerClusterNode.Build(settings with { Name = "two", Pools = null }, Scheduler)]);
+            await EngineWorkerClusterNode.PublishAsync(settings, [EngineWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced)], deadline.Token);
+            _hosts.AddRange([EngineWorkerClusterNode.Build(settings, Scheduler), EngineWorkerClusterNode.Build(settings with { Name = "two", Pools = null }, Scheduler)]);
             await Shell(0).StartAsync(deadline.Token);
             await _hosts[0].StartAsync(deadline.Token);
             using var http = new HttpClient { BaseAddress = new(_hosts[0].Urls.Single()) };
-            await KernelWorkerClusterNode.ExecuteAsync(http, "jobs", deadline.Token);
+            await EngineWorkerClusterNode.ExecuteAsync(http, "jobs", deadline.Token);
         }
 
         internal Task StartTwoAsync() => Shell(1).StartAsync(deadline.Token);
@@ -220,7 +220,7 @@ public sealed class JobDispatcherTests
         internal Task RunOnTwoAsync(JobDelivery delivery) => RunAsync(1, delivery);
 
         private Task RunAsync(int host, JobDelivery delivery) => _hosts[host].Services.GetRequiredService<IJobRunner>().RunAsync(delivery.Reference, deadline.Token);
-        private KernelShellRuntime Shell(int host) => _hosts[host].Services.GetRequiredService<KernelShellRuntime>();
+        private EngineShellRuntime Shell(int host) => _hosts[host].Services.GetRequiredService<EngineShellRuntime>();
 
         public async ValueTask DisposeAsync()
         {

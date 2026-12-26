@@ -48,14 +48,14 @@ internal static class PostgresRootParkedOperatorChecks
         string? Payload, string? Sender, long? KeepUntil, string? ReplyTo, long Seen, int Attempts, long Trial, bool Done, short? KeptBy);
 
     // The product store, bound to this fixture's actor type.
-    private static KernelDb OpenStore(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, Probe.Type);
+    private static EngineDb OpenStore(DbContextOptions<EngineDb> options) => PostgresPreviewHosting.CreateShippedContext(options, Probe.Type);
 
     internal static async Task<int> RunAsync(bool inBatch, string? only = null)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => OpenStore(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => OpenStore(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var stop = timeout.Token;
         await using var db = Open();
@@ -397,8 +397,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA park_resolution", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "park_resolution" }.ConnectionString;
-            var projectionOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenProjection() => OpenStore(projectionOptions);
+            var projectionOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenProjection() => OpenStore(projectionOptions);
             await using var set = new Set("park-resolution", OpenProjection, inBatch, tenant, stop);
             await set.InstallAsync();
             var reads = await set.OpenReadsAsync();
@@ -489,8 +489,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA authored_withholding", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "authored_withholding" }.ConnectionString;
-            var ownOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenAuthored() => OpenStore(ownOptions);
+            var ownOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenAuthored() => OpenStore(ownOptions);
             await using var set = new Set("authored-withholding", OpenAuthored, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             const string operation = "terminate-author-withheld";
             const string ordinaryOperation = "terminate-deliverable";
@@ -588,8 +588,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA hosted_authored_withholding", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "hosted_authored_withholding" }.ConnectionString;
-            var hostOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenHosted() => PostgresPreviewHosting.CreateShippedContext(hostOptions, Probe.Type);
+            var hostOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenHosted() => PostgresPreviewHosting.CreateShippedContext(hostOptions, Probe.Type);
             await using var set = new Set("hosted-authored", OpenHosted, inBatch, tenant, stop);
             await set.InstallAsync();
 
@@ -621,8 +621,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA live_compound_refusal", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "live_compound_refusal" }.ConnectionString;
-            var ownOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenLive() => OpenStore(ownOptions);
+            var ownOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenLive() => OpenStore(ownOptions);
             await using var set = new Set("live-compound", OpenLive, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             const string operation = "compound-after-job";
             Contract.ActorRef root = default;
@@ -683,8 +683,8 @@ internal static class PostgresRootParkedOperatorChecks
             var schema = recovery ? "recorded_result_recovery" : "recorded_result_park";
             await db.Database.ExecuteSqlRawAsync(recovery ? "CREATE SCHEMA recorded_result_recovery" : "CREATE SCHEMA recorded_result_park", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
-            var resultOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenResult() => OpenStore(resultOptions);
+            var resultOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenResult() => OpenStore(resultOptions);
             await using var set = new Set(schema, OpenResult, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             EfStore.RootImage? before = null;
             set.Write = async (writer, batch, token) =>
@@ -771,8 +771,8 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
             var gate = new LiveJobCommitGate();
-            var jobOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(gate).Options;
-            KernelDb OpenJob() => OpenStore(jobOptions);
+            var jobOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).AddInterceptors(gate).Options;
+            EngineDb OpenJob() => OpenStore(jobOptions);
             await using var set = new Set(schema, OpenJob, inBatch, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
             await set.InstallAsync();
             var actor = "";
@@ -836,8 +836,8 @@ internal static class PostgresRootParkedOperatorChecks
                     await gate.Bound.Task.WaitAsync(stop);
                     // The second writer holds the same lease and position, read before the Park commits, and wants the same row.
                     var contended = new NpgsqlConnectionStringBuilder(settings) { ApplicationName = "park-contender" }.ConnectionString;
-                    var contenderOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(contended).Options;
-                    KernelDb OpenContender() => OpenStore(contenderOptions);
+                    var contenderOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(contended).Options;
+                    EngineDb OpenContender() => OpenStore(contenderOptions);
                     var contender = new EfStore(OpenContender, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
                     PartitionEntity fence;
                     await using (var read = OpenContender()) fence = await read.Partitions.AsNoTracking().SingleAsync(stop);
@@ -873,8 +873,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA joint_park_recovery", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "joint_park_recovery" }.ConnectionString;
-            var jointOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenJoint() => OpenStore(jointOptions);
+            var jointOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenJoint() => OpenStore(jointOptions);
             await using var set = new Set("joint-park-recovery", OpenJoint, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             await set.InstallAsync();
             var ingress = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(OpenJoint, Probe.Type,
@@ -1034,8 +1034,8 @@ internal static class PostgresRootParkedOperatorChecks
                 "the public operator grant returns the same actor's receipt and refuses a receipt for a different actor");
             const string raceId = "competing-exact-operator-id";
             var receiptBarrier = new OperatorReceiptInsertBarrier();
-            var raceOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(receiptBarrier).Options;
-            KernelDb OpenRace() => OpenStore(raceOptions);
+            var raceOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).AddInterceptors(receiptBarrier).Options;
+            EngineDb OpenRace() => OpenStore(raceOptions);
             var raceFirst = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(OpenRace, Probe.Type,
                 (caller, target, kind) => ReferenceEquals(caller, tenant) && target == suspending && kind == Contract.Kinds.Suspend,
                 cancellationToken: stop);
@@ -1105,8 +1105,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA withheld_arrival", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "withheld_arrival" }.ConnectionString;
-            var withheldOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenWithheld() => OpenStore(withheldOptions);
+            var withheldOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenWithheld() => OpenStore(withheldOptions);
             await using var set = new Set("withheld-arrival", OpenWithheld, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             await set.InstallAsync();
             var first = (Worker)await set.OwnAsync();
@@ -1143,8 +1143,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA withheld_progress", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "withheld_progress" }.ConnectionString;
-            var progressOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenProgress() => OpenStore(progressOptions);
+            var progressOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenProgress() => OpenStore(progressOptions);
             await using var set = new Set("withheld-progress", OpenProgress, inBatch, tenant, stop)
             {
                 UsesAuthoredWithholding = true, PollLimit = 1, PartitionCount = 2
@@ -1289,8 +1289,8 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + ClearingSchema, stop);
             var clearingConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = ClearingSchema }.ConnectionString;
             var clearingHold = new RaceHook(clearingConnection);
-            var clearingOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(clearingConnection).AddInterceptors(clearingHold).Options;
-            KernelDb OpenClearing() => OpenStore(clearingOptions);
+            var clearingOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(clearingConnection).AddInterceptors(clearingHold).Options;
+            EngineDb OpenClearing() => OpenStore(clearingOptions);
             EfStore? frozen = null;
             var pageChecked = false;
             var cleared = new List<long?>();
@@ -1559,7 +1559,7 @@ internal static class PostgresRootParkedOperatorChecks
             MessageEntity ControlRow(bool park)
             {
                 var occurrence = $"operator/{between.Id}/{FoundationRootCreator.OperationDigest("control")}/{Guid.NewGuid():N}";
-                var header = "!kernel-operator/1:" + DurableKeyJson.Write(new
+                var header = "!engine-operator/1:" + DurableKeyJson.Write(new
                 {
                     Reference = between.Id, Operation = "control", Creation = 1L, Kind = Contract.Kinds.Terminate, ExplicitZeroDue = false,
                     Park = park ? new FoundationParkMark(2, 1) : null, Window = park ? 1000L : (long?)null, Clear = true
@@ -1605,9 +1605,9 @@ internal static class PostgresRootParkedOperatorChecks
         async Task ThenDeleteSet()
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + ThenDeleteSchema, stop);
-            var options = new DbContextOptionsBuilder<KernelDb>()
+            var options = new DbContextOptionsBuilder<EngineDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = ThenDeleteSchema }.ConnectionString).Options;
-            KernelDb OpenThenDelete() => OpenStore(options);
+            EngineDb OpenThenDelete() => OpenStore(options);
             EfStore? frozen = null;
             var pageSeen = false;
             var arrivals = new[] { "td-during-1", "td-during-2" };
@@ -1782,9 +1782,9 @@ internal static class PostgresRootParkedOperatorChecks
         async Task DeleteSet()
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + DeleteSchema, stop);
-            var options = new DbContextOptionsBuilder<KernelDb>()
+            var options = new DbContextOptionsBuilder<EngineDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = DeleteSchema }.ConnectionString).Options;
-            KernelDb OpenDelete() => OpenStore(options);
+            EngineDb OpenDelete() => OpenStore(options);
             EfStore? frozen = null;
             var pageSeen = false;
             var during = new Dictionary<string, (Contract.ActorRef Root, string Park, string[] Arrivals)>();
@@ -2093,8 +2093,8 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
             var schemaConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
             var hold = new RaceHook(schemaConnection);
-            var schemaOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(schemaConnection).AddInterceptors(hold).Options;
-            KernelDb OpenRecovery() => OpenStore(schemaOptions);
+            var schemaOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(schemaConnection).AddInterceptors(hold).Options;
+            EngineDb OpenRecovery() => OpenStore(schemaOptions);
             await using var set = new Set("parked-" + schema, OpenRecovery, inBatch, tenant, stop);
             await set.InstallAsync();
             await set.OwnAsync();
@@ -2119,8 +2119,8 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA stale_park_selection", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "stale_park_selection" }.ConnectionString;
-            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenComposed() => OpenStore(options);
+            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(settings).Options;
+            EngineDb OpenComposed() => OpenStore(options);
             await using var set = new Set("stale-park-selection", OpenComposed, inBatch, tenant, stop);
             await set.InstallAsync();
             await set.OwnAsync();
@@ -2171,8 +2171,8 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + ArrivalsSchema, stop);
             var arrivalConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = ArrivalsSchema }.ConnectionString;
             var race = new RaceHook(arrivalConnection);
-            var arrivalOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(arrivalConnection).AddInterceptors(race).Options;
-            KernelDb OpenArrivals() => OpenStore(arrivalOptions);
+            var arrivalOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(arrivalConnection).AddInterceptors(race).Options;
+            EngineDb OpenArrivals() => OpenStore(arrivalOptions);
             await using var set = new Set("parked-arrivals", OpenArrivals, inBatch, tenant, stop);
             await set.InstallAsync();
             await set.OwnAsync();
@@ -2300,9 +2300,9 @@ internal static class PostgresRootParkedOperatorChecks
         async Task JobsInspection()
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + JobsSchema, stop);
-            var jobsOptions = new DbContextOptionsBuilder<KernelDb>()
+            var jobsOptions = new DbContextOptionsBuilder<EngineDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = JobsSchema }.ConnectionString).Options;
-            KernelDb OpenJobs() => OpenStore(jobsOptions);
+            EngineDb OpenJobs() => OpenStore(jobsOptions);
             await ProductStore.PrepareAsync(OpenJobs, stop);
             var store = new EfStore(OpenJobs, postgres: true);
             var jobsAdmission = new RootAdmission(OpenJobs, TimeSpan.FromHours(1));
@@ -2330,7 +2330,7 @@ internal static class PostgresRootParkedOperatorChecks
                 UPDATE "elsa_engine_message" SET "Done" = true, "KeptBy" = {(short)ParkKeepReason.Consumed}
                 WHERE "InboxScope" = -4 AND "Id" LIKE {root.Id + "/%"} AND "Seq" = (SELECT min("Seq") FROM "elsa_engine_message" WHERE "InboxScope" = -4 AND "Id" LIKE {root.Id + "/%"});
                 INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration")
-                SELECT -6, 'job/' || b."Actor" || '/0', b."Partition", b."Actor", 'kernel.job', 0, 0, 0, 0, false, 1
+                SELECT -6, 'job/' || b."Actor" || '/0', b."Partition", b."Actor", 'engine.job', 0, 0, 0, 0, false, 1
                 FROM "elsa_engine_root" b WHERE b."Reference" = {root.Id}
                 """, stop) >= 3, "the jobs fixture parks the root, keeps its first input and adds a job row");
             Check((await store.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows is
@@ -2351,7 +2351,7 @@ internal static class PostgresRootParkedOperatorChecks
         public void Send(string node, Reply reply) { lock (_sent) _sent.Add((node, reply)); }
     }
 
-    private sealed class Set(string name, Func<KernelDb> open, bool inBatch, Contract.BoundScope tenant, CancellationToken stop)
+    private sealed class Set(string name, Func<EngineDb> open, bool inBatch, Contract.BoundScope tenant, CancellationToken stop)
         : IAsyncDisposable
     {
         private Contract.IIngress _ingress = null!;
@@ -2397,10 +2397,10 @@ internal static class PostgresRootParkedOperatorChecks
             await store.PrepareOwnerAsync(stop);
             var scope = store.BindWorkerNode(UsesAuthoredWithholding ? Probe.Withholds : null);
             var adapter = ProductStore.Adapter(store, scope, Probe);
-            IKernelStore kernel = store;
+            IWorkerStore engine = store;
             if (Write is { } write)
             {
-                var observed = System.Reflection.DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
                 var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)(object)observed;
                 (proxy.Store, proxy.Write) = (store, (batch, token) => write(store, batch, token));
                 proxy.Poll = async (partition, epoch, horizon, limit, token) =>
@@ -2409,10 +2409,10 @@ internal static class PostgresRootParkedOperatorChecks
                     if (HoldPoll is { } hold) await hold(answer);
                     return answer;
                 };
-                kernel = observed;
+                engine = observed;
             }
             // One heartbeat covers the whole fixture: the default ten-second lease can lapse on a loaded machine.
-            var host = new DurableHost([new Worker(name, Enumerable.Range(0, PartitionCount).ToArray(), kernel, adapter,
+            var host = new DurableHost([new Worker(name, Enumerable.Range(0, PartitionCount).ToArray(), engine, adapter,
                 new WorkerOptions { Partitions = PartitionCount, Lease = FixtureLease, Transport = _replies, PollLimit = PollLimit })]);
             await host.HeartbeatAsync(FixtureLease, stop);
             _owner = await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");

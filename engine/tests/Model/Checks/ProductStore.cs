@@ -16,7 +16,7 @@ internal static class ProductStore
     private static readonly EfMigrateOptions Migrate = new() { Policy = EfMigratePolicy.AutoMigrate };
 
     /// <summary>The store a PostgreSQL host opens for workflow runs.</summary>
-    internal static KernelDb OpenPostgres(DbContextOptions<KernelDb> options) =>
+    internal static EngineDb OpenPostgres(DbContextOptions<EngineDb> options) =>
         PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
 
     /// <summary>Binds a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
@@ -56,26 +56,26 @@ internal static class ProductStore
         return message;
     }
 
-    internal static async Task PrepareAsync(KernelDb db, CancellationToken token, int partitions = 1)
+    internal static async Task PrepareAsync(EngineDb db, CancellationToken token, int partitions = 1)
     {
         var connection = db.Database.GetConnectionString() ?? throw new InvalidOperationException("The store has no connection string.");
-        if (db.Database.IsNpgsql()) await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Migrate, cancellationToken: token);
+        if (db.Database.IsNpgsql()) await EngineMigrations.ApplyPostgreSqlAsync(connection, Migrate, cancellationToken: token);
         else await MigrateSqliteAsync(connection, token);
         await EfStore.PrepareMigratedStoreAsync(db, partitions, token);
     }
 
-    internal static async Task PrepareAsync(Func<KernelDb> open, CancellationToken token, int partitions = 1)
+    internal static async Task PrepareAsync(Func<EngineDb> open, CancellationToken token, int partitions = 1)
     {
         await using var db = open();
         await PrepareAsync(db, token, partitions);
     }
 
     /// <summary>Public reads of an installed PostgreSQL store.</summary>
-    internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<KernelDb> open, CancellationToken token, int pageSize = 64) =>
+    internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<EngineDb> open, CancellationToken token, int pageSize = 64) =>
         new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
     /// <summary>Public ingress of an installed PostgreSQL store whose caller may use the authorized operator commands.</summary>
-    internal static PostgresRootIngress OpenIngress(Func<KernelDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
+    internal static PostgresRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
         Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
         new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);
 
@@ -87,7 +87,7 @@ internal static class ProductStore
     }
 
     /// <summary>Records which schedule actor the store belongs to, as the first owner to start does.</summary>
-    internal static async Task BindScheduleOwnerAsync(Func<KernelDb> open, string scheduleActorType, CancellationToken token)
+    internal static async Task BindScheduleOwnerAsync(Func<EngineDb> open, string scheduleActorType, CancellationToken token)
     {
         await using var db = open();
         await using var engine = EngineDialect.For(db).Open(db);
@@ -102,5 +102,5 @@ internal static class ProductStore
         SqliteEmbeddedHosting.PrepareStoreAsync(path, actorType, publisherScope: null, MigrateSqliteAsync, token);
 
     internal static Task MigrateSqliteAsync(string connection, CancellationToken token) =>
-        ActorFoundationMigrations.ApplySqliteAsync(connection, Migrate, token);
+        EngineMigrations.ApplySqliteAsync(connection, Migrate, token);
 }

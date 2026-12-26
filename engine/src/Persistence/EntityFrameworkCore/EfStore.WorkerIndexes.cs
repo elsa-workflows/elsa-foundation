@@ -23,7 +23,7 @@ public sealed partial class EfStore
     private static readonly WorkerIndex[] WorkerIndexes = [OriginSlotIndex, PendingResultIndex, QueuedIndex, ReceiptDueIndex];
 
     // The migrations create these indexes in every store.
-    internal static async Task RequireWorkerIndexesAsync(KernelDb db, CancellationToken token)
+    internal static async Task RequireWorkerIndexesAsync(EngineDb db, CancellationToken token)
     {
         if (db.Database.IsNpgsql())
         {
@@ -36,7 +36,7 @@ public sealed partial class EfStore
 
     // PostgreSQL renders each key with the order, collation and operator class that differ from its column's defaults. The columns
     // themselves must sort by "C", as the store's queries do. Storage options do not matter here.
-    private static async Task RequirePostgresWorkerIndexesAsync(KernelDb db, WorkerIndex[] expected, CancellationToken token)
+    private static async Task RequirePostgresWorkerIndexesAsync(EngineDb db, WorkerIndex[] expected, CancellationToken token)
     {
         var names = Array.ConvertAll(expected, index => index.Name);
         var installed = await db.Database.SqlQuery<WorkerIndex>($$"""

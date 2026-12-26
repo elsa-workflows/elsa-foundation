@@ -12,10 +12,10 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 internal sealed class MySqlSessionLimits : IAsyncDisposable
 {
-    private readonly KernelDb _db;
+    private readonly EngineDb _db;
     private readonly string _limits;
 
-    private MySqlSessionLimits(KernelDb db, string limits) => (_db, _limits) = (db, limits);
+    private MySqlSessionLimits(EngineDb db, string limits) => (_db, _limits) = (db, limits);
 
     /// <summary>
     /// Gives the context a connection of the store's own, from a pool of its own, before it opens one. Connector/NET keeps a
@@ -24,7 +24,7 @@ internal sealed class MySqlSessionLimits : IAsyncDisposable
     /// session may be the application's and its limits have to be put back: the host's connection is already open, or no longer
     /// shows the password a new one needs.
     /// </summary>
-    internal static bool UseOwnPool(KernelDb db)
+    internal static bool UseOwnPool(EngineDb db)
     {
         var connection = (MySqlConnection)db.Database.GetDbConnection();
         if (connection.State != ConnectionState.Closed) return false;
@@ -39,7 +39,7 @@ internal sealed class MySqlSessionLimits : IAsyncDisposable
     /// Opens the connection if it is not, and reads its session's limits before the store changes them. Disposing the result
     /// after the transaction puts them back, and closes the connection if this opened it.
     /// </summary>
-    internal static async Task<MySqlSessionLimits> SaveAsync(KernelDb db, CancellationToken cancellationToken)
+    internal static async Task<MySqlSessionLimits> SaveAsync(EngineDb db, CancellationToken cancellationToken)
     {
         await db.Database.OpenConnectionAsync(cancellationToken);
         try
@@ -98,7 +98,7 @@ internal sealed class MySqlSessionLimits : IAsyncDisposable
     /// Balances one open: the context does not close a connection it was given. The driver throws when it closes a session it
     /// lost, which must not replace the outcome of the store's call.
     /// </summary>
-    internal static async Task CloseAsync(KernelDb db)
+    internal static async Task CloseAsync(EngineDb db)
     {
         try { await db.Database.CloseConnectionAsync(); }
         catch (Exception) { }

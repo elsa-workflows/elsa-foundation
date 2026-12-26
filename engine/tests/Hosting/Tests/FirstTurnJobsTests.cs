@@ -39,35 +39,35 @@ public sealed class FirstTurnJobsTests
     {
         PostgresTestDatabase.RequireServer();
         await using var runtime = await PostgresTestDatabase.CreateAsync("first_turn_jobs", CancellationToken.None);
-        await using var kernel = shared ? null
-            : await PostgresTestDatabase.CreateAsync("first_turn_jobs_kernel", CancellationToken.None);
-        await RunAsync(new("host", runtime.ConnectionString, KernelDatabase: kernel?.ConnectionString), parallel, first, second);
+        await using var engine = shared ? null
+            : await PostgresTestDatabase.CreateAsync("first_turn_jobs_engine", CancellationToken.None);
+        await RunAsync(new("host", runtime.ConnectionString, EngineDatabase: engine?.ConnectionString), parallel, first, second);
     }
 
-    private static KernelWorkerClusterNode.Settings Sqlite(string directory) => new("host", $"Data Source={Path.Combine(directory, "runtime.db")};Pooling=False",
-        Provider: "Sqlite", KernelDatabase: Path.Combine(directory, "kernel.db"));
+    private static EngineWorkerClusterNode.Settings Sqlite(string directory) => new("host", $"Data Source={Path.Combine(directory, "runtime.db")};Pooling=False",
+        Provider: "Sqlite", EngineDatabase: Path.Combine(directory, "engine.db"));
 
-    private static async Task RunAsync(KernelWorkerClusterNode.Settings settings, bool parallel, string first, string second)
+    private static async Task RunAsync(EngineWorkerClusterNode.Settings settings, bool parallel, string first, string second)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
-        await using var receiver = await KernelWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, token);
+        await using var receiver = await EngineWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, token);
         var workflow = parallel
-            ? KernelWorkerClusterNode.ParallelJobs("jobs", receiver.Address, PersistenceMode.Ephemeral, "a", "b")
-            : KernelWorkerClusterNode.SequentialJobs("jobs", receiver.Address, PersistenceMode.Ephemeral, "a", "b");
-        await KernelWorkerClusterNode.PublishAsync(settings, [workflow], token);
-        await using var app = KernelWorkerClusterNode.Build(settings);
-        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+            ? EngineWorkerClusterNode.ParallelJobs("jobs", receiver.Address, PersistenceMode.Ephemeral, "a", "b")
+            : EngineWorkerClusterNode.SequentialJobs("jobs", receiver.Address, PersistenceMode.Ephemeral, "a", "b");
+        await EngineWorkerClusterNode.PublishAsync(settings, [workflow], token);
+        await using var app = EngineWorkerClusterNode.Build(settings);
+        var shell = app.Services.GetRequiredService<EngineShellRuntime>();
         await shell.StartAsync(token);
         try
         {
             await app.StartAsync(token);
-            Assert.Equal(settings is { Provider: "PostgreSql", KernelDatabase: null }, app.Services.GetRequiredService<KernelShellStorage>().AtomicFirstTurn);
+            Assert.Equal(settings is { Provider: "PostgreSql", EngineDatabase: null }, app.Services.GetRequiredService<EngineShellStorage>().AtomicFirstTurn);
             using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
-            var receipt = await KernelWorkerClusterNode.ExecuteAsync(http, "jobs", token);
+            var receipt = await EngineWorkerClusterNode.ExecuteAsync(http, "jobs", token);
             Assert.Equal(nameof(ActorStatus.Running), receipt.ActorStatus);
             var read = await shell.ReadAsync(token);
-            var (tenant, run) = (EmbeddedTenant.Bind(KernelWorkerClusterNode.Scope.Value), new ActorRef(receipt.WorkflowExecutionId!));
+            var (tenant, run) = (EmbeddedTenant.Bind(EngineWorkerClusterNode.Scope.Value), new ActorRef(receipt.WorkflowExecutionId!));
 
             await receiver.WaitForAsync(calls => calls.Length == (parallel ? 2 : 1));
             var revision = await RevisionAsync();

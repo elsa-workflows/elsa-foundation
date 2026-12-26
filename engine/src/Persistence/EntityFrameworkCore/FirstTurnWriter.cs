@@ -9,17 +9,17 @@ using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCo
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>
-/// Saves the first turn of a workflow in the open transaction of its <see cref="KernelDb"/>: it settles the message that started the
+/// Saves the first turn of a workflow in the open transaction of its <see cref="EngineDb"/>: it settles the message that started the
 /// workflow, and adds the workflow and its row in the list. The commit has already written the turn's journal, new messages and waits.
 /// </summary>
 internal static class FirstTurnWriter
 {
     /// <summary>False when the start is no longer what the turn ran on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, FirstRootCheckpoint first, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(EngineDb db, FirstRootCheckpoint first, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
-            !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToKernel(start), children: true))) return false;
+            !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToEngine(start), children: true))) return false;
         // A failed start stays, so that a recovery can run it again.
         if (first.Parks) WorkflowInbox.Keep(start, ParkKeepReason.Consumed);
         else engine.Remove(start);
@@ -29,7 +29,7 @@ internal static class FirstTurnWriter
         return await ChildWriter.TrySaveAsync(db, engine, first.Tenant, first.ChildEffects, token);
     }
 
-    private static Task<StoredMessage?> ReadStartAsync(KernelDb db, ActorFoundationDbContext engine, FirstRootCheckpoint first, CancellationToken token)
+    private static Task<StoredMessage?> ReadStartAsync(EngineDb db, EngineDbContext engine, FirstRootCheckpoint first, CancellationToken token)
     {
         var creator = first.Creator;
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
@@ -43,7 +43,7 @@ internal static class FirstTurnWriter
     }
 
     /// <summary>Adds the workflow and its row in the list, as they are after the first turn.</summary>
-    internal static void AddWorkflow(KernelDb db, ActorFoundationDbContext engine, FirstRootCheckpoint first)
+    internal static void AddWorkflow(EngineDb db, EngineDbContext engine, FirstRootCheckpoint first)
     {
         var row = first.Row;
         var ended = !first.Parks && RootState.Ends(row.Status);

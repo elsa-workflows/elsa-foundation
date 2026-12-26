@@ -42,9 +42,9 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
 
 - **Kind:** a host-side lookup passed with one `ExpressionEvaluationRequest`, not a registered service (spec 1222
   FR-008). An evaluator reads computed and opaque variable reads through it; the host records each read.
-- **Implementation:** `KernelVariableReads` (`Elsa.Workflows.Engine.Hosting`): the candidates of an
+- **Implementation:** `EngineVariableReads` (`Elsa.Workflows.Engine.Hosting`): the candidates of an
   expression publish marked with a `VariableReadFallback`, served from the variables visible to the node. It records no
-  read, since the kernel keeps no input read set.
+  read, since the engine keeps no input read set.
 - **Consumers:** the Jint evaluator's `variables` root, `getVariable` and, in a script body, `setVariable`, and the
   Liquid handler's `variables` root.
 
@@ -79,7 +79,7 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
 - **Where it comes from:** `ExpressionEvaluationRequest.Warnings` for an input expression (kept with the input snapshot,
   with the input key in `Details["input"]`), `JavaScriptScriptEvaluationRequest.Warnings` and
   `ActivityExecutionContext.Warnings` for a step (kept on the activity state; null outside a step body, where a
-  step drops its reports). On the kernel host, an activity whose registration selects an invocation service, such as
+  step drops its reports). On the engine host, an activity whose registration selects an invocation service, such as
   `UsesInvocationVariables`, takes the sink through its constructor. The activity execution inspection view
   lists both in `Warnings`, and Studio's run view shows them.
 - **Users:** `VF-PREC-002` (a lossy number read but not written). Next: S-7's C2 visibility warning and S-4's

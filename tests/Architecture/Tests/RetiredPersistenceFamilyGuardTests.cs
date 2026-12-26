@@ -135,7 +135,7 @@ public sealed class RetiredPersistenceFamilyGuardTests
         [
             ("Directory.Packages.props", $"""<Project><ItemGroup><PackageVersion Include="{retired}.Sqlite" Version="1.0.0" /></ItemGroup></Project>"""),
             ("NuGet.config", $"""<configuration><packageSources><add key="{retired}" value="https://feed.example/{retired}" /></packageSources></configuration>"""),
-            ("src/Module/Elsa.Module.csproj", $"""<Project><ItemGroup><PackageReference Include="{retired}.Kernel" /></ItemGroup></Project>"""),
+            ("src/Module/Elsa.Module.csproj", $"""<Project><ItemGroup><PackageReference Include="{retired}.Engine" /></ItemGroup></Project>"""),
             (".github/workflows/ci.yml", $"run: dotnet test tests/{retired}"),
             ("src/Module/Clean.csproj", """<Project><ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore" /></ItemGroup></Project>""")
         ];

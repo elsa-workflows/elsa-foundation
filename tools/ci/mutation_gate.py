@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a mutation check of the engine and compare its verdict with the documented one.
 
-`Elsa.Workflows.Engine.Simulation --mutations` and `--native-mutations` exit with the number of mutations they did not catch. Two kernel
+`Elsa.Workflows.Engine.Simulation --mutations` and `--native-mutations` exit with the number of mutations they did not catch. Two engine
 mutations, FenceWithoutPosition and DeleteWithoutCount, are documented as caught only together with the rule that covers
 them (engine/tests/README.md), so a plain exit code of 2 is the expected result, not a failure. This
 wrapper runs the command, prints its output and passes only when every mutation that is not caught is on the allowed

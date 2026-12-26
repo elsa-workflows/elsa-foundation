@@ -23,7 +23,7 @@ public sealed class ModulePayloadColumnTests
     {
         ["RuntimeDbContext"] = new(StringComparer.Ordinal)
         {
-            // Includes standalone triggers, kernel Event publications, schedule controls and occurrences, and executable pins.
+            // Includes standalone triggers, engine Event publications, schedule controls and occurrences, and executable pins.
             ["ContentJson"] = 23
         },
         ["WorkflowsDesignDbContext"] = new(StringComparer.Ordinal)

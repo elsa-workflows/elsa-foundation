@@ -22,7 +22,7 @@ internal static class RootScheduleOwnerMode
         });
     }
 
-    internal static async Task BindAsync(ActorFoundationDbContext engine, string? auxiliaryActor, CancellationToken token)
+    internal static async Task BindAsync(EngineDbContext engine, string? auxiliaryActor, CancellationToken token)
     {
         // Null is unbound; an empty actor type is a bound standalone owner. A contender never overwrites the winner.
         var expected = auxiliaryActor ?? "";
@@ -31,7 +31,7 @@ internal static class RootScheduleOwnerMode
         await RequireAsync(engine, expected, token);
     }
 
-    internal static async Task RequireAsync(ActorFoundationDbContext engine, string expected, CancellationToken token)
+    internal static async Task RequireAsync(EngineDbContext engine, string expected, CancellationToken token)
     {
         var saved = await engine.Set<ScheduleOwnerModeEntity>().AsNoTracking().SingleOrDefaultAsync(token);
         if (saved is null)

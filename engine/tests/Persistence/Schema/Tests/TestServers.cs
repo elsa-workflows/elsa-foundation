@@ -26,7 +26,7 @@ public sealed record TestDatabase(string Provider, string ConnectionString, stri
             "SqlServer" => "SELECT name FROM sys.tables",
             _ => "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
         });
-        var history = ActorFoundationEfModule.HistoryTableName;
+        var history = EngineEfModule.HistoryTableName;
         var applied = tables.Contains(history) ? await RowsAsync($"""SELECT "MigrationId" FROM "{history}" """) : [];
         return [.. tables.Concat(applied).Order(StringComparer.Ordinal)];
     }
@@ -143,7 +143,7 @@ public sealed class TestServers : IAsyncLifetime
             await container.StartAsync();
             return containers[provider] = container;
         }
-        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES") is not ("1" or "true"))
+        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ENGINE_REQUIRE_DATABASES") is not ("1" or "true"))
         {
             throw new SkipException($"{provider} unavailable: {exception.Message}");
         }

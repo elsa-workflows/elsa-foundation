@@ -1331,7 +1331,7 @@ describe("Choose data with member capability", () => {
     expect(changes.mock.calls[0]![0].customerId.expression.value).toBe(commitOffer!.value);
   });
 
-  // #6692: a host whose member paths split on '.' (the kernel) cannot name a dotted or empty member; any other host can.
+  // #6692: a host whose member paths split on '.' (the engine) cannot name a dotted or empty member; any other host can.
   function variableMemberHost(plainMemberNames: boolean, shape: ActivityDataShape) {
     const rootBinding = { expressionType: "Variable", value: { referenceKey: "stable-key", declaringScopeId: "scope" } };
     const rootSource = { id: "variable:scope:stable-key", displayName: "Payload", binding: rootBinding, reasonCode: null, availability: "definite",
@@ -1642,7 +1642,7 @@ describe("Expression insertion and member reads", () => {
   const memberNavigation = () => document.querySelector(".wf-data-chooser nav[aria-label='Member path'], .wf-data-chooser [role='listbox'][aria-label='Members'], .wf-data-chooser input[aria-label='Member name']");
 
   it("keeps dotted and empty member names in expression insertion on a host whose binding paths split on '.'", async () => {
-    // The expression reads the whole value and selects the member itself, which is the kernel's own guidance (#6692).
+    // The expression reads the whole value and selects the member itself, which is the engine's own guidance (#6692).
     const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery) => {
       const path = query?.memberPath ?? [];
       const open = memberShape({ state: "unknown", kind: "unknown", type: null });

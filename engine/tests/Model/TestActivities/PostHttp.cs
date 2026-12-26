@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// <summary>
 /// A fire-and-forget HTTP send for the tests: an External leaf with one outbound effect, its effect key in the
 /// <c>Idempotency-Key</c> header, as <see cref="SendHttpRequest"/> sent it before it became a background job whose response
-/// completes the activity (design card 2). The kernel's effect-key witnesses (the native simulation, the variant and
+/// completes the activity (design card 2). The engine's effect-key witnesses (the native simulation, the variant and
 /// replay checks, the tenant witnesses) keep exercising an External effect through it.
 /// </summary>
 [External]

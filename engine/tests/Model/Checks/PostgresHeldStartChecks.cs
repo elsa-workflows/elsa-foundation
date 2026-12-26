@@ -24,10 +24,10 @@ internal static class PostgresHeldStartChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
@@ -320,7 +320,7 @@ internal static class PostgresHeldStartChecks
         return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop);
     }
 
-    private static async Task<int> BirthsAsync(Func<KernelDb> open, CancellationToken stop)
+    private static async Task<int> BirthsAsync(Func<EngineDb> open, CancellationToken stop)
     {
         await using var db = open();
         return await db.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM "elsa_engine_root" """).SingleAsync(stop);
@@ -340,10 +340,10 @@ internal static class PostgresHeldStartChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(300));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
         await ProductStore.PrepareAsync(Open, stop);
@@ -428,7 +428,7 @@ internal static class PostgresHeldStartChecks
     }
 
     // The owner would find each message at its next poll, so only this check notices a lost wake hint.
-    private static async Task CheckOwnerWakesAsync(Func<KernelDb> open, string actorType, PostgresDirectRequests edge,
+    private static async Task CheckOwnerWakesAsync(Func<EngineDb> open, string actorType, PostgresDirectRequests edge,
         IProtectedRootStarts starts, Contract.BoundScope scope, Contract.StartSpec spec, CancellationToken stop)
     {
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(open, actorType, (_, _, _) => true, edge, cancellationToken: stop);
@@ -476,7 +476,7 @@ internal static class PostgresHeldStartChecks
     }
 
     // Another start removes an expired preparation while cleanup waits for that row. Cleanup must still remove the other one.
-    private static async Task PruneBesideAnotherRemovalAsync(Func<KernelDb> open, Contract.BoundScope scope, string reference, CancellationToken stop)
+    private static async Task PruneBesideAnotherRemovalAsync(Func<EngineDb> open, Contract.BoundScope scope, string reference, CancellationToken stop)
     {
         var second = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
         await using var other = open();
@@ -507,7 +507,7 @@ internal static class PostgresHeldStartChecks
 
     // Forwards each reply to the edge, and records, by the response's text, how many of its tenant's roots had committed
     // Finished when the owner sent it: a response released after its turn's commit counts its own root.
-    private sealed class CommitWitness(Func<KernelDb> open, IReplyTransport edge) : IReplyTransport
+    private sealed class CommitWitness(Func<EngineDb> open, IReplyTransport edge) : IReplyTransport
     {
         internal System.Collections.Concurrent.ConcurrentDictionary<string, int> Sends { get; } = new(StringComparer.Ordinal);
 

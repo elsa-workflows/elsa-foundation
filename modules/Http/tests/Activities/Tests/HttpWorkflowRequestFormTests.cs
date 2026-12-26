@@ -13,7 +13,7 @@ namespace Elsa.Activities.Http.Tests;
 
 /// <summary>
 /// #6954: the endpoint's <c>Request</c> declares <c>form</c>, so an author can pick it. A form request fills it on the
-/// kernel, live and in a Test Run, and it stays off the result of any other request.
+/// engine, live and in a Test Run, and it stays off the result of any other request.
 /// </summary>
 public sealed class HttpWorkflowRequestFormTests
 {
@@ -157,7 +157,7 @@ public sealed class HttpWorkflowRequestFormTests
         Assert.Equal("a.txt", Assert.Single(result.Files).FileName);
     }
 
-    // A submitted Test Run request as the driver hands it to the kernel.
+    // A submitted Test Run request as the driver hands it to the engine.
     private static HttpWorkflowRequest Encoded(HttpRequestModel submitted) =>
         new HttpTestRunDriver().EncodeStimulus(Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(submitted))
             .Deserialize<HttpWorkflowRequest>(JsonBaseline.Options)!;

@@ -49,7 +49,7 @@ internal static class NativeTerminalJobRecallChecks
         }
     }
 
-    internal static async Task<Ended[]> VerifyFirstOwnerAsync(Func<KernelDb> open, Contract.BoundScope scope,
+    internal static async Task<Ended[]> VerifyFirstOwnerAsync(Func<EngineDb> open, Contract.BoundScope scope,
         Contract.IIngress ingress, Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -101,7 +101,7 @@ internal static class NativeTerminalJobRecallChecks
         return [.. endedRuns];
     }
 
-    internal static async Task VerifyReopenAsync(Func<KernelDb> open, Contract.BoundScope scope,
+    internal static async Task VerifyReopenAsync(Func<EngineDb> open, Contract.BoundScope scope,
         Contract.IIngress ingress, Contract.IActorReads reads, Ended[] endedRuns, CancellationToken token)
     {
         var count = JobEntries.Count;
@@ -146,7 +146,7 @@ internal static class NativeTerminalJobRecallChecks
         ingress.SendAsync(scope, new Contract.Target.Ref(actor), operation, NativeKinds.Resume,
             Json.Write(new ResumeStimulus(name)), cancellationToken: token);
 
-    private static async Task<Checkpoint> ReadAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef actor,
+    private static async Task<Checkpoint> ReadAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef actor,
         CancellationToken token)
     {
         await using var db = open();

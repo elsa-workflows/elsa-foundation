@@ -20,7 +20,7 @@ public sealed partial class EfWorkflowActivationSwitch
         var onlySchedules = adoptedSchedules is not null && !repair;
         TriggerScope scope;
         IReadOnlyList<RuntimeIngressReservation> claims;
-        RuntimeKernelScheduleControl[] desired = [];
+        RuntimeScheduleControl[] desired = [];
         WorkflowExecutableSourceReference? source = null;
         WorkflowTriggerBinding[] eventEntries = [];
         var inheritEventTenant = false;
@@ -33,14 +33,14 @@ public sealed partial class EfWorkflowActivationSwitch
             scope = new(persistence, source.TenantId);
             var bindings = onlySchedules ? adoptedSchedules! : await _bindings.ListAllByActivationAsync(activation, ct);
             if (repair && adoptedSchedules is not null)
-                bindings = [.. bindings.Where(binding => binding.StimulusType != RuntimeKernelScheduleOccurrence.ReservationType), .. adoptedSchedules];
+                bindings = [.. bindings.Where(binding => binding.StimulusType != RuntimeScheduleOccurrence.ReservationType), .. adoptedSchedules];
             var descriptors = bindings.Where(binding => binding.Cardinality is TriggerCardinality.Exclusive or TriggerCardinality.ReservationOnly ||
                 _reservationPolicies.ContainsKey(binding.StimulusType))
                 .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
                     new RuntimeIngressReservationDescriptor(group.Key.StimulusType, group.Key.StimulusHash, group.First().Metadata)).ToArray();
             claims = RuntimeIngressReservationRules.Prepare(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId, slot.Revision, slot.Revision, descriptors);
-            desired = EfRuntimeKernelScheduleControlStore.Describe(scope, slot, source, bindings);
-            eventEntries = bindings.Where(binding => binding.StimulusType == RuntimeKernelEventPublication.ReservationType).ToArray();
+            desired = EfRuntimeScheduleControlStore.Describe(scope, slot, source, bindings);
+            eventEntries = bindings.Where(binding => binding.StimulusType == RuntimeEventPublication.ReservationType).ToArray();
             // Upgraded publication writers always compare semantics, including before standalone activation is finalized.
             foreach (var claim in claims)
                 if ((await RuntimeIngressReservationRules.ConflictingBindingsAsync(_bindings, claim, _reservationPolicies, ct, binding => binding.SlotId == slot.SlotId)).Any(binding => binding.SlotId != slot.SlotId))
@@ -57,14 +57,14 @@ public sealed partial class EfWorkflowActivationSwitch
             inheritEventTenant = tenants.Length == 0;
         }
         var previous = await store.StageOwnerAsync(scope, RuntimeIngressReservation.PublicationSlotOwner, slot.SlotId,
-            claims, ct, _reservationPolicies, onlySchedules ? RuntimeKernelScheduleOccurrence.ReservationType : null);
+            claims, ct, _reservationPolicies, onlySchedules ? RuntimeScheduleOccurrence.ReservationType : null);
         if (!onlySchedules)
-            await new EfRuntimeKernelEventPublicationStore(_context, _accessContextAccessor)
+            await new EfRuntimeEventPublicationStore(_context, _accessContextAccessor)
                 .StageAsync(scope, slot, source, eventEntries, inheritEventTenant, ct);
-        if (desired.Length == 0 && !previous.Any(claim => claim.StimulusType == RuntimeKernelScheduleOccurrence.ReservationType))
+        if (desired.Length == 0 && !previous.Any(claim => claim.StimulusType == RuntimeScheduleOccurrence.ReservationType))
             return null;
 
-        var controls = new EfRuntimeKernelScheduleControlStore(_context, _accessContextAccessor);
+        var controls = new EfRuntimeScheduleControlStore(_context, _accessContextAccessor);
         if (!desired.Any(control => control.Owner?.Continuity is not null))
         {
             await controls.StageAsync(persistence, slot.SlotId, desired, ct, adoptSchedules: adoptedSchedules is not null);
@@ -78,14 +78,14 @@ public sealed partial class EfWorkflowActivationSwitch
             await controls.StageAsync(persistence, slot.SlotId, desired, token, adoptSchedules: adoptedSchedules is not null,
                 readCutover: ReadCutoverAsync);
             if (!_context.ChangeTracker.HasChanges()) return;
-            var assignOrdinals = EfRuntimeKernelScheduleControlStore.AssignOrdinalsAfterSave(_context, persistence.Value);
+            var assignOrdinals = EfRuntimeScheduleControlStore.AssignOrdinalsAfterSave(_context, persistence.Value);
             await _context.SaveChangesAsync(token);
             if (assignOrdinals is not null) await assignOrdinals(token);
         };
 
         async ValueTask<DateTimeOffset> ReadCutoverAsync(CancellationToken token)
         {
-            var clock = _scheduleCutoverClock ?? throw new InvalidOperationException("Managed schedule publication requires the bound Actor Foundation clock.");
+            var clock = _scheduleCutoverClock ?? throw new InvalidOperationException("Managed schedule publication requires the bound workflow engine clock.");
             if (!slotFenced && !await EfAdmissionTargetFence.LockSlotAsync(_context, persistence.Value, slot.WorkflowDefinitionId,
                     slot.SlotName, slot, token))
                 throw new DbUpdateConcurrencyException("The schedule publication changed before its cutover clock could be sampled.");

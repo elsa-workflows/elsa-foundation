@@ -48,7 +48,7 @@ export function isActivityDataMemberPath(value: unknown, allowWhole = false): va
   return Array.isArray(value) && (allowWhole || value.length > 0) && value.length <= 64 &&
     Array.from(value).every(segment => typeof segment === "string") && value.reduce((size, segment) => size + segment.length, 0) <= 4096;
 }
-/** The guidance a host that splits member paths on '.' gives for a member it cannot name; the kernel says the same at publish. */
+/** The guidance a host that splits member paths on '.' gives for a member it cannot name; the engine says the same at publish. */
 export const plainMemberNameGuidance = "This host can't name a member that contains a dot or is empty. Read the whole value and select the member in an expression.";
 /** Whether a host that splits member paths on '.' can name this member segment. */
 export function isPlainMemberName(segment: string) {

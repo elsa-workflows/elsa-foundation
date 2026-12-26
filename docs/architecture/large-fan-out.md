@@ -7,7 +7,7 @@
 > [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
 
 A ForEach over 100,000 items, or an ETL job split into 100,000 partitions of work, starts many pieces of work and
-collects their results. On the kernel every piece that runs as a child instance reports to its parent with a message.
+collects their results. On the engine every piece that runs as a child instance reports to its parent with a message.
 If all of them report to one parent, that parent takes 100,000 messages and up to as many turns, one at a time, in one
 virtual partition. This page designs the aggregating pattern that removes the hot parent: a **tree of combiners** with
 **credits**. It ships with ETL after release 1. Release 1 caps a parallel ForEach at a documented size instead.
@@ -120,7 +120,7 @@ and notices are handed over in memory after each commit, with no poll, and their
 one flush. The spike spreads every level; the mixed placement is **unmeasured**.
 
 **Where it lives.** In layer 3, as a reusable combiner library on the turn contract. It uses only `Start`, the child
-notice, `SetStatus` and the kernel's terminate. Layer 2 needs no change for the tree itself: no new message kind, no
+notice, `SetStatus` and the engine's terminate. Layer 2 needs no change for the tree itself: no new message kind, no
 new table and no partition knowledge in the model. Decision 5 below changes the child registry of
 `WorkflowInstance`, layer 3's workflow actor type, which is a layer 3 change. ETL uses it for its partitions of work.
 Native gets it as a distributed form of ForEach, below.
@@ -146,7 +146,7 @@ fails the credit check (each exit 1 at `433c79341`). Recovery reloads the
 committed `Cursor`, `Outstanding` and `Partial`; the spike injects an unknown outcome after a landed commit, takes every
 partition with new owners, and checks that the reloaded checkpoint matches (measured, `ok` at `433c79341`).
 
-**Cancellation.** A cancel or terminate of the root uses the kernel's forced termination: each instance sends a
+**Cancellation.** A cancel or terminate of the root uses the engine's forced termination: each instance sends a
 terminate to the children it started that have not finished, and the terminate recurses. With credits, only
 outstanding children exist; sub-ranges past the cursor were never started and need nothing. A cancel of a
 100,000-item fan-out therefore sends at most C terminates per live combiner. An instance outside the pattern can
@@ -154,24 +154,24 @@ still hold many children that it started over many turns, one per turn being eno
 on its registries: 384 × children + 12,416 × jobs ≤ 16,441,344 bytes, so at most 42,816 children with no jobs
 (derived, measured at K4; [data lifecycle](data-lifecycle.md#proposed-the-qualified-delete)). A child start or a job
 arm past that bound fails its turn, and the instance parks; the same check counts the projected terminal row (the model's terminal growth, `CustomHandles`, which keeps a creator handle for each child start, and the other variable fields), so the terminate's ending commit always fits and a live row parks below 42,816 children, at a count measured at K3 ([observability](observability.md#every-park-operation-names-its-park), "The ending commit always fits", seventh review R7-B1). Its terminate does not send them all in one commit: the ending turn sends the first `P_cascade` = 1,000 (proposed), and layer 2 sends
-the rest in pages of at most `P_cascade`, each its own bounded kernel commit under a durable cursor, so 10,001
-children end in 11 commits; the send cap binds every turn unchanged, and each page is a kernel commit of at most
-`P_cascade` entries and one `kernel.cascade` (proposed, fifth review R5-B2;
+the rest in pages of at most `P_cascade`, each its own bounded engine commit under a durable cursor, so 10,001
+children end in 11 commits; the send cap binds every turn unchanged, and each page is an engine commit of at most
+`P_cascade` entries and one `engine.cascade` (proposed, fifth review R5-B2;
 [observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and
 idempotent"). Each job cancel in a cascade is idempotent: a ticket already consumed or `Done` is never counted as
 consumed, so one settled ticket cannot roll back the children's terminates (fifth review R5-B1). A child deleted while the terminate was
 on its way still ends its subtree: its retirement marker keeps its parent, child registry and job keys, and a
 parent-bound terminate refused there as `RetiredCreation` cascades from the marker (proposed, fourth review R4-B2;
 [data lifecycle](data-lifecycle.md#proposed-the-qualified-delete)). Each cancelled child still sends its
-Cancelled notice (built: `Terminate` adds it). Its combiner has already ended: the kernel consumes the notice, through
+Cancelled notice (built: `Terminate` adds it). Its combiner has already ended: the engine consumes the notice, through
 the creation protocol's refusal (`CreationProtocol.Refuse`) for a generation-tracked combiner, without a model turn.
 
 **Faults.** A leaf that faults reports status Faulted. The combiner applies its policy:
 
 - **FailFast:** the combiner sends a terminate to each outstanding child (at most C) and faults with the first fault,
   in one turn. Its parent receives a Faulted notice and does the same, so a fault reaches the root and cancels every
-  live subtree. A model may send the kernel's terminate kind through `ITurn.Send` (`Kinds.RequireApplicationSend`
-  refuses only job and event tickets today; the proposed reserved kinds leave `kernel.terminate` open). The send path
+  live subtree. A model may send the engine's terminate kind through `ITurn.Send` (`Kinds.RequireApplicationSend`
+  refuses only job and event tickets today; the proposed reserved kinds leave `engine.terminate` open). The send path
   stamps the sender and its creation from the committing actor, so
   a child accepts a terminate whose stamped sender and creation equal its recorded parent's, including when the child
   is parked ([observability](observability.md#every-park-operation-names-its-park)). FailFast is an application send
@@ -179,7 +179,7 @@ the creation protocol's refusal (`CreationProtocol.Refuse`) for a generation-tra
   then sends to its children carry the mark and are parent-bound in every state (fifth review R5-M5). FailFast is a
   model turn, so the send cap
   applies to it unchanged; its at most C terminates stay within the cap whenever C does, and each child's own
-  terminate then pages that child's subtree as kernel work. While a discard, expiry,
+  terminate then pages that child's subtree as engine work. While a discard, expiry,
   terminate or delete drain is open on the child, the terminate is refused as "resolution open", and the refusing
   commit still cascades to the child's children and jobs when the terminate has authority over it (the same section).
   A child deleted before the terminate arrived refuses it at its retirement marker and still cascades under the same
@@ -199,7 +199,7 @@ the creation protocol's refusal (`CreationProtocol.Refuse`) for a generation-tra
   faults only when the faults pass a threshold, as Native `Parallel` faults when its threshold can no longer be met
   (built). The root's result carries the count and the sample.
 
-The spike implements neither policy: a child fault throws in the coordinator, and the kernel parks it.
+The spike implements neither policy: a child fault throws in the coordinator, and the engine parks it.
 
 **Parked leaves.** A leaf whose turn throws is parked. As built, it ends Faulted and sends a Faulted notice to its
 combiner (`WorkflowInstance.Park` sends it), and the combiner's registry drops it. Release 1 lets an operator retry
@@ -232,7 +232,7 @@ for its receiver as well.
 
 ## Effect keys inside the tree
 
-Every external effect happens in a leaf. Combiners only send kernel messages, whose ids derive from sender and
+Every external effect happens in a leaf. Combiners only send engine messages, whose ids derive from sender and
 revision, so they need no effect keys.
 
 | Form | Effect key of an item's effect | Stable across replay and takeover | Distinct per item |
@@ -288,7 +288,7 @@ than its inputs, and returns its output through the reducer. That is why it stay
 ## Decisions (owner, 16–17 November 2026)
 
 The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them with
-the rest of the kernel's. Rejected options are kept for the record.
+the rest of the engine's. Rejected options are kept for the record.
 
 1. **Release 1 caps a parallel ForEach at 1,000 items, degree 16 by default and 64 at most (a),** confirmed or lowered
    by the state-size benchmark before release. Rejected: (b) 10,000 items.

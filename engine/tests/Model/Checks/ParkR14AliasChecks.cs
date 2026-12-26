@@ -3,7 +3,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 // Adapter witnesses provider-equal spellings using real InMemoryStore operations. It is not a server-provider run.
 internal static class ParkR14AliasChecks
 {
-    private sealed class AliasStore(IKernelStore inner) : IKernelStore
+    private sealed class AliasStore(IWorkerStore inner) : IWorkerStore
     {
         public Func<long>? FoundationClock => inner.FoundationClock;
 

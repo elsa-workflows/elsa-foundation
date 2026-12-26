@@ -25,11 +25,11 @@ public sealed class WorkbenchActorShellTests
     }
 
     [Fact]
-    public void The_kernel_registry_reads_availability_from_the_primitives_module()
+    public void The_engine_registry_reads_availability_from_the_primitives_module()
     {
         var services = new ServiceCollection();
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider(validateScopes: true);
         using var scope = provider.CreateScope();
 
@@ -65,7 +65,7 @@ public sealed class WorkbenchActorShellTests
         const string features = "CShells:Shells:default:Features";
         const string artifact = $"{features}:WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         using var configuration = new ConfigurationManager();
-        configuration[$"{features}:WorkflowsRuntimeKernelHosting:Provider"] = "PostgreSql";
+        configuration[$"{features}:WorkflowsRuntimeHosting:Provider"] = "PostgreSql";
         if (selection is not null)
             configuration[artifact] = selection;
         var environment = new HostingEnvironment { EnvironmentName = Environments.Production };

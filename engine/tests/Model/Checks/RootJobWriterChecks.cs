@@ -23,16 +23,16 @@ internal static class RootJobWriterChecks
         var directory = Directory.CreateTempSubdirectory("root-job-writer-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory.FullName, "jobs.db")
                 }.ConnectionString);
-            KernelDb Open() => KernelDb.ForRoots(options.Options, new(JobStarter.ActorType));
+            EngineDb Open() => EngineDb.ForRoots(options.Options, new(JobStarter.ActorType));
             await ProductStore.PrepareAsync(Open, token);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
@@ -42,7 +42,7 @@ internal static class RootJobWriterChecks
 
             IReadOnlyList<Message>? firstStart = null;
             var refusals = 0;
-            var transport = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+            var transport = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
             var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)transport;
             observed.Store = store;
             observed.Write = async (batch, ct) =>

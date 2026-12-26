@@ -10,7 +10,7 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 internal static class ContractBoundaryCheck
 {
     private static readonly string[] ImplementationWords =
-        ["Partition", "Epoch", "Fence", "Lease", "Position", "NodeRecord", "KernelStore", "TenantColumn", "Sql", "SQL"];
+        ["Partition", "Epoch", "Fence", "Lease", "Position", "NodeRecord", "EngineStore", "TenantColumn", "Sql", "SQL"];
 
     // Playback positions are actor-relative ranks. The Test Run partition identifies its Runtime persistence scope.
     private static readonly HashSet<MemberInfo> DomainVocabularyMembers = new[]

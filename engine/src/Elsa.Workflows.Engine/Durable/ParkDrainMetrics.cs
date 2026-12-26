@@ -7,9 +7,9 @@ internal readonly record struct ParkDrainSample(long Rows, long Bytes, long Held
 
 internal static class ParkDrainMetrics
 {
-    private static readonly Gauge<long> Pending = KernelMetrics.Meter.CreateGauge<long>("elsa.kernel.drain.pending", "{message}");
-    private static readonly Gauge<long> PendingBytes = KernelMetrics.Meter.CreateGauge<long>("elsa.kernel.drain.pending.bytes", "By");
-    private static readonly Gauge<long> Held = KernelMetrics.Meter.CreateGauge<long>("elsa.kernel.drain.held", "{message}");
+    private static readonly Gauge<long> Pending = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.drain.pending", "{message}");
+    private static readonly Gauge<long> PendingBytes = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.drain.pending.bytes", "By");
+    private static readonly Gauge<long> Held = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.drain.held", "{message}");
 
     internal static bool Enabled => Pending.Enabled || PendingBytes.Enabled || Held.Enabled;
 

@@ -50,7 +50,7 @@ public sealed class FlowchartSameTargetDecisionTests
     }
 
     // Spec 1208 Q4 and spec 1233 FR-006: two selected outcomes leading to one node are two arrivals at its implicit join,
-    // which runs it once after both (#6726). The kernel engine refused this before.
+    // which runs it once after both (#6726). The workflow engine refused this before.
     [Theory]
     [InlineData(FlowchartPolicyKinds.DeadPathJoin, false)]
     [InlineData(FlowchartPolicyKinds.DeadPathJoin, true)]

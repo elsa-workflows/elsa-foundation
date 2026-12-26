@@ -61,7 +61,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         var executable = CreateExecutable(now);
         var materials = Assert.IsType<EfWorkflowExecutableStore>(services.GetRequiredService<IWorkflowExecutableStore>());
         await materials.SaveAsync(executable);
-        var pins = services.GetRequiredService<IRuntimeKernelExecutablePinStore>();
+        var pins = services.GetRequiredService<IRuntimeExecutablePinStore>();
         Assert.True(await pins.TryPinAsync([new(tenant, tenant.Value, "actor", executable.Identity, "issuance")]));
         Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(executable.Identity.ArtifactId));
     }
@@ -84,7 +84,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         var persistence = new PersistenceScope(PersistenceScope.DefaultValue);
         var slotId = WorkflowActivationSlotIdentity.Create(identity.DefinitionId, slotName);
         var referenceId = WorkflowActivationReferenceIdentity.Create(activationId);
-        var claim = RuntimeKernelEventPublication.ReservationKey(slotId, node);
+        var claim = RuntimeEventPublication.ReservationKey(slotId, node);
 
         await using (var host = CreateHost(features))
         {
@@ -98,7 +98,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             Assert.Empty(await database.Database.GetPendingMigrationsAsync());
 
             await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable);
-            Assert.True(await services.GetRequiredService<IRuntimeKernelExecutablePinStore>()
+            Assert.True(await services.GetRequiredService<IRuntimeExecutablePinStore>()
                 .TryPinAsync([new(persistence, persistence.Value, "publication-actor", identity, "issuance")]));
             await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(new(referenceId,
                 identity.ArtifactId, "definition", identity.DefinitionId, "1", identity.DefinitionId,
@@ -108,8 +108,8 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             await bindings.PrepareActivationAsync(activationId,
                 [new(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, node, claim), identity.ArtifactId,
                     identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash, node,
-                    RuntimeKernelEventPublication.ReservationType, claim, null,
-                    new Dictionary<string, string> { [RuntimeKernelEventPublication.PublishKeyMetadata] = eventName },
+                    RuntimeEventPublication.ReservationType, claim, null,
+                    new Dictionary<string, string> { [RuntimeEventPublication.PublishKeyMetadata] = eventName },
                     now, activationId, slotId, TriggerCardinality.ReservationOnly, IsActive: false)]);
             var schedules = services.GetRequiredService<IRecurringTriggerScheduleStore>();
             await schedules.PrepareActivationAsync(activationId,
@@ -136,15 +136,15 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             Assert.Equal(WorkflowActivationProjectionState.Active,
                 await services.GetRequiredService<IRecurringTriggerScheduleStore>().FindActivationStateAsync(activationId));
             var triggerScope = new TriggerScope(persistence, TenantId: null);
-            var publication = await services.GetRequiredService<IRuntimeKernelEventPublicationStore>()
+            var publication = await services.GetRequiredService<IRuntimeEventPublicationStore>()
                 .FindAsync(triggerScope, slotId, slot.Revision);
             Assert.NotNull(publication);
-            Assert.Equal(new RuntimeKernelEventEntry(node, eventName), Assert.Single(publication.Entries));
+            Assert.Equal(new RuntimeEventEntry(node, eventName), Assert.Single(publication.Entries));
             Assert.Equal(identity, publication.Source?.Executable);
-            var occurrences = services.GetRequiredService<IRuntimeKernelScheduleOccurrenceStore>();
-            Assert.Same(occurrences, services.GetRequiredService<IRuntimeKernelScheduleOccurrenceDeliveryStore>());
-            Assert.Same(occurrences, services.GetRequiredService<IRuntimeKernelScheduleOccurrenceRetirementStore>());
-            Assert.NotNull(services.GetRequiredService<IRuntimeKernelScheduleControlReader>());
+            var occurrences = services.GetRequiredService<IRuntimeScheduleOccurrenceStore>();
+            Assert.Same(occurrences, services.GetRequiredService<IRuntimeScheduleOccurrenceDeliveryStore>());
+            Assert.Same(occurrences, services.GetRequiredService<IRuntimeScheduleOccurrenceRetirementStore>());
+            Assert.NotNull(services.GetRequiredService<IRuntimeScheduleControlReader>());
             Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(identity.ArtifactId));
         }
     }

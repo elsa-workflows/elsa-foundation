@@ -20,7 +20,7 @@ public sealed record WorkflowInstanceListView(
 
 /// <summary>
 /// One run in the Runs list or at the head of its details. <paramref name="ActivityCount"/> and <paramref name="IncidentCount"/>
-/// are null when the host does not count them for its run summaries (a kernel host), so a client never reads a missing count as 0.
+/// are null when the host does not count them for its run summaries (an engine host), so a client never reads a missing count as 0.
 /// </summary>
 public sealed record WorkflowInstanceSummaryView(
     string WorkflowExecutionId,
@@ -488,7 +488,7 @@ public sealed record WorkflowExecutionStartDispatchView(
     public static WorkflowExecutionStartDispatchView From(WorkflowExecutionStartDispatchResult result)
     {
         var metadata = result.CommandDispatch.Metadata;
-        var outcome = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelPersistenceOutcome);
+        var outcome = metadata.GetValueOrDefault(RuntimeMetadataKeys.EnginePersistenceOutcome);
         var hasAddress = outcome is null or "Committed";
         return new(
             hasAddress ? result.WorkflowExecutionId : null,
@@ -507,7 +507,7 @@ public sealed record WorkflowExecutionStartDispatchView(
             IsShed(metadata), ReadRetryAfterSeconds(metadata))
         {
             PersistenceOutcome = outcome,
-            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus),
+            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.EngineStartActorStatus),
             ActiveWorkflowExecutionId = metadata.GetValueOrDefault(RuntimeMetadataKeys.ActiveRunId)
         };
     }

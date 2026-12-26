@@ -86,7 +86,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
             FoundationPublish = new(QualifiedKey, EventId, Incarnation, Authored: Author),
             SenderCreation = Author is null ? 0 : 1,
             TargetCreation = Author is null ? null : 1
-        }.AsIssued().AsKernelTicket();
+        }.AsIssued().AsEngineTicket();
     }
 
     private string Header(bool initial, string? deadLetterAuthor = null) => Prefix + DurableKeyJson.Write(
@@ -108,21 +108,21 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     /// <summary>The record of how far this event has been delivered.</summary>
     internal EventDispatchEntity NewDispatch() => new() { Occurrence = Occurrence, Ticket = Id, Target = Target.Id, Partition = Target.Partition };
 
-    internal IQueryable<EventDispatchEntity> PendingDispatch(ActorFoundationDbContext engine) => engine.Set<EventDispatchEntity>()
+    internal IQueryable<EventDispatchEntity> PendingDispatch(EngineDbContext engine) => engine.Set<EventDispatchEntity>()
         .Where(row => row.Occurrence == Occurrence && row.Ticket == Id && row.Target == Target.Id && row.Partition == Target.Partition &&
             row.Status == (int)Contract.PublicationStatus.Pending);
 
     /// <summary>Marks the ticket as taken by the owner that holds the partition at <paramref name="epoch"/>. False when it already was.</summary>
-    internal async Task<bool> ReserveAsync(ActorFoundationDbContext engine, long epoch, CancellationToken token) =>
+    internal async Task<bool> ReserveAsync(EngineDbContext engine, long epoch, CancellationToken token) =>
         await Pending(engine).Where(row => row.Trial != epoch)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, epoch).SetProperty(row => row.Trial, epoch), token) == 1;
 
-    internal async Task<bool> RecordFailureAsync(ActorFoundationDbContext engine, long epoch, CancellationToken token) =>
+    internal async Task<bool> RecordFailureAsync(EngineDbContext engine, long epoch, CancellationToken token) =>
         await Pending(engine).Where(row => row.Trial == epoch)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Trial, 0).SetProperty(row => row.Attempts, row => row.Attempts + 1), token) == 1;
 
     /// <summary>Puts the ticket behind all other messages for the next page. The event itself is stored by then, so the ticket no longer carries it.</summary>
-    internal async Task<bool> RequeueAsync(KernelDb db, ActorFoundationDbContext engine, long epoch, CancellationToken token)
+    internal async Task<bool> RequeueAsync(EngineDb db, EngineDbContext engine, long epoch, CancellationToken token)
     {
         // PostgreSQL numbers a new row itself. For SQLite it is numbered here, while the old row still has its number.
         var next = (this with { Initial = false, Payload = default }).NewMessage();
@@ -135,7 +135,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
 
     /// <summary>Settles the ticket. It stays, without content, until a repeated one can no longer arrive.</summary>
     /// <param name="epoch">The epoch at which the owner took the ticket, or null when it gave up on it.</param>
-    internal async Task<bool> SettleAsync(ActorFoundationDbContext engine, long? epoch, CancellationToken token)
+    internal async Task<bool> SettleAsync(EngineDbContext engine, long? epoch, CancellationToken token)
     {
         var until = ReceiptUntil ?? checked(Author!.AcceptedAt!.Value + Author.KeepFor);
         return await Pending(engine).Where(row => epoch == null || row.Trial == epoch)
@@ -146,7 +146,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     /// <summary>
     /// Gives up on delivering the event. The ticket of a workflow stays for an hour, outside the inbox of that workflow, which can then be deleted.
     /// </summary>
-    internal async Task<bool> DeadLetterAsync(KernelDb db, ActorFoundationDbContext engine, bool fromPark, CancellationToken token)
+    internal async Task<bool> DeadLetterAsync(EngineDb db, EngineDbContext engine, bool fromPark, CancellationToken token)
     {
         if (DeadLettered) throw BadTicket();
         if (!Initial && await PendingDispatch(engine)
@@ -157,7 +157,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
         return true;
     }
 
-    private async Task<bool> PutAsideAsync(KernelDb db, ActorFoundationDbContext engine, bool fromPark, CancellationToken token)
+    private async Task<bool> PutAsideAsync(EngineDb db, EngineDbContext engine, bool fromPark, CancellationToken token)
     {
         var until = checked(await EngineDialect.For(db).ReadTimeAsync(db, token) + (long)AuthoredDeadLetterWindow.TotalMilliseconds);
         var (publisher, header) = (Publisher(Target.Partition).Id, Header(Initial, Target.Id));
@@ -167,11 +167,11 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
             .SetProperty(row => row.KeepUntil, until), token) == 1;
     }
 
-    private IQueryable<StoredMessage> Stored(ActorFoundationDbContext engine) => engine.Set<StoredMessage>()
+    private IQueryable<StoredMessage> Stored(EngineDbContext engine) => engine.Set<StoredMessage>()
         .Where(row => row.InboxScope == Scope && row.Id == Id && row.Target == Target.Id && row.Partition == Target.Partition && row.Seq == Sequence &&
             row.Attempts == Attempts && row.Kind == Kinds.Publish);
 
-    private IQueryable<StoredMessage> Pending(ActorFoundationDbContext engine) => Stored(engine).Where(row => !row.Done);
+    private IQueryable<StoredMessage> Pending(EngineDbContext engine) => Stored(engine).Where(row => !row.Done);
 
     private static StoreFormatException BadTicket() => new("The durable public Event publication ticket has an invalid shape.");
 }

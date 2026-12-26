@@ -115,7 +115,7 @@ public sealed partial class InMemoryStore
                         else
                         {
                             var reissued = new Message(oldTimer, new(row.Id), Kinds.JobDeadline, Json.Write(new JobDeadline(key)), row.Id,
-                                Due: deadline, TargetCreation: row.Creation, SenderCreation: row.Creation).AsIssued().AsKernelTicket();
+                                Due: deadline, TargetCreation: row.Creation, SenderCreation: row.Creation).AsIssued().AsEngineTicket();
                             if (!Charge(reissued.Payload!) || !FoundationMetadataLimits.FitsComposed(reissued)) return null;
                             deadlineRearms.Add(new(reissued, stored?.Seq));
                         }
@@ -134,13 +134,13 @@ public sealed partial class InMemoryStore
                 var newKey = InboxKey.Ticket(row.Id, key, row.Creation, nextGeneration);
                 var job = new Message(newKey.Id, new(row.Id), Kinds.Job, payload, row.Id,
                     TargetCreation: row.Creation, SenderCreation: row.Creation) { JobGeneration = nextGeneration };
-                writes.Add(job.WithInboxScope(newKey.Scope).AsKernelTicket());
+                writes.Add(job.WithInboxScope(newKey.Scope).AsEngineTicket());
                 if (timerId is not null)
                 {
                     var timeout = new Message(timerId, new(row.Id), Kinds.JobDeadline, Json.Write(new JobDeadline(key)), row.Id,
                         Due: recipe.Deadline, TargetCreation: row.Creation, SenderCreation: row.Creation);
                     if (!Charge(timeout.Payload!)) return null;
-                    writes.Add(timeout.AsIssued().AsKernelTicket());
+                    writes.Add(timeout.AsIssued().AsEngineTicket());
                 }
                 if (nextGeneration == long.MaxValue) return null;
                 registered[index] = new(key, nextGeneration);

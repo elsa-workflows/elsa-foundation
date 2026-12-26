@@ -1,40 +1,40 @@
-# Workflows runtime kernel host extension points
+# Workflows runtime engine host extension points
 
 The per-project catalog of `Elsa.Workflows.Engine.Serving`, which serves a shell's publications on the clean-slate
-kernel. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
+engine. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
 what it adds, and what it consumes. It also records what `Elsa.Workflows.Engine.Hosting` registers for
 the runner (the secret mask and the connection admission) and how it selects the engine store, since that project has no catalog of its own.
 
 ## Composition
 
-`WorkflowsRuntimeKernelFeature` (`WorkflowsRuntimeKernel`) is a public, inheritable shell feature with virtual
+`WorkflowsEngineFeature` (`WorkflowsEngine`) is a public, inheritable shell feature with virtual
 `ConfigureServices` and `PostConfigureServices`. It depends on `WorkflowsPublishing`. In
 `PostConfigureServices`, after every other feature has registered, it:
 
-- requires the host's `KernelServing` and `IScheduleActors`, registered by instance on the root container so that each
+- requires the host's `EngineServing` and `IScheduleActors`, registered by instance on the root container so that each
   shell resolves the host's own, and refuses the shell without them;
-- puts the kernel's implementations of the two replacement contracts below in the place of the old core's defaults, and
+- puts the engine's implementations of the two replacement contracts below in the place of the old core's defaults, and
   refuses a shell that registers any other implementation of either, naming it (constitution 2.6.2);
 - preserves independent publication observers, including Studio's workflow library observer.
 
-`WorkflowsRuntimeKernelFeature.IsComposedIn(shellServices)` tells a host whether a shell composes the feature. The
+`WorkflowsEngineFeature.IsComposedIn(shellServices)` tells a host whether a shell composes the feature. The
 feature also composes the activity registry. The catalog and the activation coordinator use its registrations and the
 module's availability reason for the pinned activity version.
 
 ## Implemented replacement contracts
 
-### `IWorkflowActivationCoordinator` *(Core contract — `Elsa.Workflows.Runtime.Core`; kernel implementation here)*
+### `IWorkflowActivationCoordinator` *(Core contract — `Elsa.Workflows.Runtime.Core`; engine implementation here)*
 - **Kind:** Replacement (one coordinator owns the activation lifecycle of every slot in a shell).
-- **Implementation:** `KernelActivationCoordinator`, scoped. It maps the executable (`NativeExecutableMapper`), checks
-  routes and schedules over the serving set (`KernelServing`), moves the slot through `IWorkflowActivationSwitch` with
+- **Implementation:** `EngineActivationCoordinator`, scoped. It maps the executable (`NativeExecutableMapper`), checks
+  routes and schedules over the serving set (`EngineServing`), moves the slot through `IWorkflowActivationSwitch` with
   schedule claims for adapters that require them, then serves. A mapping refusal fails at `Mapping`, a serving refusal at `ServingCheck`.
   `ServeActiveSlotsAsync` serves every active slot when a host starts.
 - **Replaces:** `WorkflowActivationCoordinator`, the [publication package's](../Runtime/Publications/Executables/WorkflowActivationCoordinator.cs) default, through the feature only.
 
-### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; kernel implementation here)*
+### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; engine implementation here)*
 - **Kind:** Replacement (one extractor derives trigger bindings from a published executable).
-- **Implementation:** `KernelTriggerBindingExtractor`, a singleton as the default is: it is stateless. It reports no
-  old-core triggers, since the kernel serves routes and schedules itself, so the publication preflight checks only the slot.
+- **Implementation:** `EngineTriggerBindingExtractor`, a singleton as the default is: it is stateless. It reports no
+  old-core triggers, since the engine serves routes and schedules itself, so the publication preflight checks only the slot.
 - **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
 
 ## Consumed contributions
@@ -45,7 +45,7 @@ module's availability reason for the pinned activity version.
 - **Built in:** `elsa.json`, the run's own state, is the default. `elsa.memory` is a key the runtime owns, not a driver:
   the running process keeps the value until the workflow waits.
 - **Depends on it:** publication refuses a member whose driver the host has not registered; `NativeExecutableMapper` refuses such an
-  executable that another host published; `HostValueStorage` gives the engine the drivers; `KernelRunInspection` decodes for the run details.
+  executable that another host published; `HostValueStorage` gives the engine the drivers; `EngineRunInspection` decodes for the run details.
 - **Extend:** `services.AddSingleton<IRuntimeDurableValueStorageDriver, MyDriver>()` on every host. Two drivers under one
   key fail the start. The [migration guide](../../../docs/migration/elsa3-storage-drivers.md#port-a-custom-driver) has an example.
 
@@ -53,10 +53,10 @@ module's availability reason for the pinned activity version.
 - **Kind:** Fan-in by alias. A workflow names one strategy in `strategyOptions.activationStrategyType`; without one, every start runs.
 - **Signature:** `Alias`, `DisplayName`, `Description`, `RequiresCorrelationId`, `GetExclusiveKey(context)`.
 - **Built in:** `Singleton`, `CorrelatedSingleton`, `Correlation`.
-- **Depends on it:** `KernelActivationCoordinator` refuses to publish a workflow whose strategy cannot hold (`activation-strategy-unsupported`)
+- **Depends on it:** `EngineActivationCoordinator` refuses to publish a workflow whose strategy cannot hold (`activation-strategy-unsupported`)
   and to serve one whose strategy the host does not have; a start through the Execute API, an HTTP request, a schedule, an event or
   a standalone trigger gives the key to the engine, which claims it in the transaction that creates the run. A run that another
-  workflow started claims its key before its first step (`KernelShellRuntime`), and ends as faulted when it cannot.
+  workflow started claims its key before its first step (`EngineShellRuntime`), and ends as faulted when it cannot.
   `GET runtime/workflows/activation-strategies` lists the host's strategies for Studio.
 - **Extend:** `services.AddSingleton<IWorkflowActivationStrategy, MyStrategy>()` on every host, or
   `AddElsa(elsa => elsa.AddActivationStrategy<MyStrategy>())` in an app that embeds Elsa. Two strategies under one alias
@@ -65,7 +65,7 @@ module's availability reason for the pinned activity version.
 ## Consumed replacement contracts
 
 ### `IJobDispatcher` *(Core contract — `Elsa.Workflows.Runtime.Core`; no default)*
-- **Kind:** Replacement, optional. Without one, `WorkflowsRuntimeKernelInProcessHosting` runs the background jobs that it takes.
+- **Kind:** Replacement, optional. Without one, `WorkflowsEngineHosting` runs the background jobs that it takes.
 - **Signature:** `DispatchAsync(delivery, cancellationToken)`. The scheduler passes `delivery.Reference` to `IJobRunner.RunAsync`,
   which the same feature registers.
 - **Extend:** `services.AddSingleton<IJobDispatcher, MyDispatcher>()`. A second registration fails the start. See
@@ -76,8 +76,8 @@ module's availability reason for the pinned activity version.
 ### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*
 - **Kind:** Replacement, declared by `RuntimeSecretMaskReplacementContractAttribute` (one mask per container).
 - **Signature:** `Register(activityExecutionId, referenceName, value)`, `HasRegistrations(activityExecutionId)`,
-  `Mask(activityExecutionId, text)`, `Release(activityExecutionId)`; the kernel runner passes the invocation as the id.
-- **Implementation:** `WorkflowsRuntimeKernelInProcessHosting` registers the scoped `DefaultRuntimeSecretMask` with
+  `Mask(activityExecutionId, text)`, `Release(activityExecutionId)`; the engine runner passes the invocation as the id.
+- **Implementation:** `WorkflowsEngineHosting` registers the scoped `DefaultRuntimeSecretMask` with
   `TryAdd`, so a host's own mask registered first is kept. Its `PostConfigureServices` fails composition with
   `MultipleRuntimeSecretMasksException`, naming each, when more than one is registered (constitution 2.6.2).
 - **Depends on it:** `RegisteredLeafInvocation`, which resolves it from each run's scope, registers each credential secret it
@@ -85,17 +85,17 @@ module's availability reason for the pinned activity version.
   releases the values (#6396); and `HttpConnectionApplicator`, which
   registers a connection's revealed credentials with it.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
-  the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
+  the engine does not resolve it: `EngineShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
 
 ### `IUnfinishedWorkflowRunReader` *(Core contract — `Elsa.Workflows.Runtime.Core`; implemented by `Elsa.Workflows.Engine.Hosting`)*
 - **Kind:** Replacement. Lists the runs of a workflow that have not ended, with the executable and version each started from.
-- **Implementation:** `KernelUnfinishedWorkflowRunReader`, scoped. It refuses a tenant whose runs this host does not hold,
+- **Implementation:** `EngineUnfinishedWorkflowRunReader`, scoped. It refuses a tenant whose runs this host does not hold,
   because an empty answer would say that nothing runs.
 - **Depends on it:** Publishing's `WorkflowVersionDeletionGuard`, which keeps a version that an unfinished run started from.
 
 ## Selected providers
 
-### `IEngineStoreProvider` *(Contract — `Elsa.Workflows.Engine`, namespace `Kernel.Foundation.Hosting`; selected by `Elsa.Workflows.Engine.Hosting`)*
+### `IEngineStoreProvider` *(Contract — `Elsa.Workflows.Engine`, namespace `Elsa.Workflows.Engine.Actors`; selected by `Elsa.Workflows.Engine.Hosting`)*
 - **Kind:** Named provider. A shell can register several and uses exactly one, chosen by the hosting feature's `Provider` setting.
 - **Signature:** `Name`, `Create(EngineStoreHost)`, which returns an `IEngineStore`. A store that can also write in the
   Runtime store's transaction returns an `ITransactionSharingEngineStore`. The store applies `EngineStoreHost.TenantRequestsPerSecond`
@@ -116,7 +116,7 @@ module's availability reason for the pinned activity version.
 ## Registered scoped state
 
 ### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Engine.Hosting`)*
-- **Kind:** scoped value, one per run scope, open by default. `WorkflowsRuntimeKernelInProcessHosting` registers it with
+- **Kind:** scoped value, one per run scope, open by default. `WorkflowsEngineHosting` registers it with
   `TryAdd`; `RegisteredLeafInvocation` closes it before it creates the activity when the run was admitted under neither the
   shell's tenant nor the shell's own Test Run namespace (spec 1261): a direct Test Run belongs to the shell's tenant.
 - **Depends on it:** every `IHttpConnectionApplicator` that resolves connections (today `HttpConnectionApplicator`), which
@@ -134,7 +134,7 @@ module's availability reason for the pinned activity version.
 - **Kind:** Replacement owned by the host (one per host, shared with its shells by instance).
 - **Signature:** `RequiresPublicationClaims` (default `false`), `SetAsync(key, revision, schedule, startKey)`,
   `StopAsync(key, revision)`.
-- **Usage:** how `KernelActivationCoordinator` reaches the kernel's schedule actors for a served Timer or Cron.
+- **Usage:** how `EngineActivationCoordinator` reaches the engine's schedule actors for a served Timer or Cron.
   An adapter that requires claims needs a switch that reserves each schedule key in the activation transaction.
   The coordinator verifies exact active claim bindings before it arms the schedule. Existing active
   slots need those bindings before such an adapter can serve them. Provider occurrence fencing is tracked in
@@ -142,21 +142,21 @@ module's availability reason for the pinned activity version.
 - **Implementations:** `RuntimeManagedScheduleActors`, on a host whose foundation hosts the schedule actor: the shell
   applies the schedules that the publication transaction committed. `UnavailableScheduleActors`, on a host that runs
   none: setting a schedule throws its reason, and stopping does nothing. Such a host also says `Schedules: false` in its
-  `KernelHostCapabilities`, so a Timer or Cron is refused where it is mapped first.
+  `EngineHostCapabilities`, so a Timer or Cron is refused where it is mapped first.
 
 ## Host-composed state and seams consumed
 
-- `KernelServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
+- `EngineServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
   `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
   `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` with its store and installed activity registry as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
-- `KernelHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
+- `EngineHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
   and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.
 - A registered leaf runs from the activity registry factory bound when its executable is mapped. The engine invokes
-  the bound leaf within the shell scope ([mapping rules](../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
+  the bound leaf within the shell scope ([mapping rules](../../../docs/architecture/definitions-on-the-engine.md#mapping-rules)).
 - Installed composites (spec 1265) are the activity registry's registrations of public-contract
-  `Elsa.Activities.CompositeActivity` classes. `KernelActivityRegistry` keeps them available, the mapper maps them to
+  `Elsa.Activities.CompositeActivity` classes. `EngineActivityRegistry` keeps them available, the mapper maps them to
   `Native.HostedComposite`, and `InstalledComposites`, which the in-process host passes as
   `NativeExecutionOptions.HostedComposites` (`INativeHostedComposites`), creates and calls the class for each callback.
   It is no extension point of its own: a module contributes a composite with `AddActivity<T>()`.
@@ -182,14 +182,14 @@ module's availability reason for the pinned activity version.
 A store that implements the optional `IActorRecordedValues` contract keeps the inputs, outputs and variable changes that a turn
 records ([ADR 0100](../../../docs/adr/0100-a-run-records-the-values-of-its-steps-when-asked.md)): it lists them for one
 activity execution, reads one payload with an audit record, and erases and expires payloads. The shipped SQLite and
-PostgreSQL profiles implement it. The kernel API checks the resource permissions before it calls it.
+PostgreSQL profiles implement it. The engine API checks the resource permissions before it calls it.
 
 ## Committed state for inspection
 
 The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one actor's committed state at its last
 commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
-and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
-offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
+and an ordinary scope only an ordinary root. `EngineRuns.ReadCommittedStateAsync` calls it when the host's reads
+offer it and returns nothing otherwise. Engine run inspection uses it to show a run's current workflow variable values;
 the retained API applies the sensitive-inspect permission to them, as it does to outputs. The registered User Tasks
 module reads its tracked waits through `IWorkflowWaits` and uses the exact resumed event receipt to settle the durable
 task journal.

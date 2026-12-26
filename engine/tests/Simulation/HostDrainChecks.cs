@@ -141,7 +141,7 @@ internal static class HostDrainChecks
             BalanceEvery = TimeSpan.FromMilliseconds(20), Window = TimeSpan.FromMilliseconds(100), PollInterval = TimeSpan.FromMilliseconds(20)
         });
 
-        ValueTask Start(RuntimeNode node, Action<Stored>? onObserved = null, IKernelStore? backing = null) =>
+        ValueTask Start(RuntimeNode node, Action<Stored>? onObserved = null, IWorkerStore? backing = null) =>
             node.StartAsync(DurableHost.ForNode(node.Node, backing ?? store, new ActorAdapter(store, probe), partitions,
                 new WorkerOptions { Partitions = partitions, Lease = lease, Horizon = TimeSpan.Zero,
                     Monotonic = () => Volatile.Read(ref now) - startTime, OnObservedDelivery = onObserved }));

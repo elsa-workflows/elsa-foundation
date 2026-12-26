@@ -8,17 +8,17 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.PostgreSql;
 
-/// <summary>Starts the Built-in Actor Foundation on an installed PostgreSQL Core Preview store.</summary>
+/// <summary>Starts the workflow engine on an installed PostgreSQL Core Preview store.</summary>
 public static partial class PostgresPreviewHosting
 {
-    /// <summary>Opens the PostgreSQL store that the EF migrations of the Actor Foundation create, for reads and requests.</summary>
-    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options) => KernelDb.ForRoots(options);
+    /// <summary>Opens the PostgreSQL store that the EF migrations of the workflow engine create, for reads and requests.</summary>
+    public static EngineDb CreateShippedContext(DbContextOptions<EngineDb> options) => EngineDb.ForRoots(options);
 
     /// <summary>
     /// Opens the store for the configured primary actor. Workflows of <paramref name="publisherScope"/> can also publish events on their own.
     /// </summary>
-    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, Contract.BoundScope? publisherScope = null) =>
-        KernelDb.ForRoots(options, CreateEventHost(actorType, publisherScope));
+    public static EngineDb CreateShippedContext(DbContextOptions<EngineDb> options, string actorType, Contract.BoundScope? publisherScope = null) =>
+        EngineDb.ForRoots(options, CreateEventHost(actorType, publisherScope));
 
     private static RootPublicEventHost CreateEventHost(string actorType, Contract.BoundScope? publisherScope)
     {
@@ -29,24 +29,24 @@ public static partial class PostgresPreviewHosting
     }
 
     /// <summary>Binds the trusted control transport to the host's chosen auxiliary schedule actor.</summary>
-    public static Contract.IScheduleRootControls BindScheduleControls(Func<KernelDb> create, string scheduleActorType)
+    public static Contract.IScheduleRootControls BindScheduleControls(Func<EngineDb> create, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(create);
         return new RootSchedules(new AdmissionStore(create), scheduleActorType);
     }
 
     /// <summary>
-    /// Writes the starting rows of a store whose tables the EF migrations of the Actor Foundation created, or checks that an
+    /// Writes the starting rows of a store whose tables the EF migrations of the workflow engine created, or checks that an
     /// existing store belongs to this host. Apply the migrations first. The tables may share a database with other modules.
     /// </summary>
     /// <param name="partitions">How many partitions a new store gets: at most 4,096, because a reference names its partition in three
     /// hexadecimal digits. An existing store keeps its own number.</param>
-    public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType,
+    public static async Task PrepareStoreAsync(DbContextOptions<EngineDb> options, string actorType,
         Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {
         ArgumentNullException.ThrowIfNull(options);
         await using var db = CreateShippedContext(options, actorType, publisherScope);
-        if (!db.Database.IsNpgsql()) throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
+        if (!db.Database.IsNpgsql()) throw new NotSupportedException("This workflow engine store format requires PostgreSQL.");
         await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
     }
 
@@ -56,7 +56,7 @@ public static partial class PostgresPreviewHosting
     /// its requests start a root or send to one and hold the caller; the node that owns the roots answers those callers when
     /// it is given the same requests. The deduplication window is the requests' when they are given.
     /// </summary>
-    public static Task<PostgresPreviewFoundation> OpenFoundationAsync(Func<KernelDb> create, string actorType,
+    public static Task<PostgresPreviewFoundation> OpenFoundationAsync(Func<EngineDb> create, string actorType,
         PostgresDirectRequests? requests = null, TimeSpan? deduplicationWindow = null, int pageSize = 64, CancellationToken cancellationToken = default) =>
         OpenFoundationCoreAsync(create, actorType, requests, deduplicationWindow, pageSize, cancellationToken, null);
 
@@ -64,7 +64,7 @@ public static partial class PostgresPreviewHosting
     /// Opens ingress and reads with selected operator commands. The host authorizes each command against its bound scope
     /// and exact actor reference. Held commands require the matching reply edge and a store that supports operator replies.
     /// </summary>
-    public static Task<PostgresPreviewFoundation> OpenFoundationWithOperatorsAsync(Func<KernelDb> create, string actorType,
+    public static Task<PostgresPreviewFoundation> OpenFoundationWithOperatorsAsync(Func<EngineDb> create, string actorType,
         Func<Contract.BoundScope, Contract.ActorRef, string, bool> authorizeOperator, PostgresDirectRequests? requests = null,
         TimeSpan? deduplicationWindow = null, int pageSize = 64, CancellationToken cancellationToken = default)
     {
@@ -72,7 +72,7 @@ public static partial class PostgresPreviewHosting
         return OpenFoundationCoreAsync(create, actorType, requests, deduplicationWindow, pageSize, cancellationToken, authorizeOperator);
     }
 
-    private static async Task<PostgresPreviewFoundation> OpenFoundationCoreAsync(Func<KernelDb> create, string actorType,
+    private static async Task<PostgresPreviewFoundation> OpenFoundationCoreAsync(Func<EngineDb> create, string actorType,
         PostgresDirectRequests? requests, TimeSpan? deduplicationWindow, int pageSize, CancellationToken cancellationToken,
         Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator)
     {
@@ -100,11 +100,11 @@ public static partial class PostgresPreviewHosting
     /// (<see cref="OpenFoundationAsync"/>).
     /// </summary>
     /// <param name="protectRootStart">Protects each exact prepared root before its creator is admitted.</param>
-    public static PostgresDirectRequests CreateRequests(Func<KernelDb> create, string node, string actorType,
+    public static PostgresDirectRequests CreateRequests(Func<EngineDb> create, string node, string actorType,
         TimeSpan? deduplicationWindow = null, ProtectRootStartAsync? protectRootStart = null) =>
         CreateRequests(create, node, actorType, deduplicationWindow, RootAdmissionPressure.CreateDefault(), protectRootStart);
 
-    internal static PostgresDirectRequests CreateRequests(Func<KernelDb> create, string node, string actorType,
+    internal static PostgresDirectRequests CreateRequests(Func<EngineDb> create, string node, string actorType,
         TimeSpan? deduplicationWindow, RootAdmissionPressure pressure, ProtectRootStartAsync? protectRootStart = null)
     {
         ArgumentNullException.ThrowIfNull(create);
@@ -128,7 +128,7 @@ public static partial class PostgresPreviewHosting
     /// The held callers this node answers, required on a store with held replies (<c>ReplyProtocol</c>) and refused on any
     /// other: <see cref="PostgresPreviewFoundation.Requests"/> of a Foundation opened with this node as its reply node.
     /// </param>
-    internal static Task<RuntimeNode> StartAsync(Func<KernelDb> create, string node, Contract.IActorType actor,
+    internal static Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, CancellationToken cancellationToken = default,
         Action<Exception>? onFault = null, PostgresDirectRequests? requests = null)
     {
@@ -138,7 +138,7 @@ public static partial class PostgresPreviewHosting
     }
 
     // The node with the transport its owner answers held callers through (a check may observe it on the way).
-    internal static async Task<RuntimeNode> StartAsync(Func<KernelDb> create, string node, Contract.IActorType actor,
+    internal static async Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, CancellationToken cancellationToken,
         Action<Exception>? onFault, IReplyTransport? replies, bool? fenceInBatch = null,
         Contract.IActorType? auxiliaryActor = null,

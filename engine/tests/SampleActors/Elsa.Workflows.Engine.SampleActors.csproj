@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Legacy workflow actor and execution-model contract used by the kernel's test fixtures. -->
+  <!-- Legacy workflow actor and execution-model contract used by the engine's test fixtures. -->
   <PropertyGroup>
     <RootNamespace>Elsa.Workflows.Engine.SampleActors</RootNamespace>
     <AssemblyName>Elsa.Workflows.Engine.SampleActors</AssemblyName>

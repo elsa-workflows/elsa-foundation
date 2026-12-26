@@ -42,7 +42,7 @@ public sealed class EventModuleRegistrationTests
         var workflow = NativeExecutableMapper.Map(Executable(Node("wait", Types.Event,
                 [Literal("EventName", "paid", "String"), Literal("CanStartWorkflow", false, "Boolean"),
                     Literal("CorrelationId", null, "String"), Literal("ExpiresAt", deadline, "DateTimeOffset")])),
-            KernelHostCapabilities.All, null, activityRegistry: new KernelActivityRegistry([registration], [], scope.ServiceProvider));
+            EngineHostCapabilities.All, null, activityRegistry: new EngineActivityRegistry([registration], [], scope.ServiceProvider));
         var invoker = new RegisteredLeafInvocation();
         var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions
         {
@@ -83,8 +83,8 @@ public sealed class EventModuleRegistrationTests
                 return invocation.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
             }
         };
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
-            activityRegistry: new KernelActivityRegistry([Registered(services)], [], services));
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: new EngineActivityRegistry([Registered(services)], [], services));
         Assert.Contains("EventName", workflow.Root.Hosted!.RequiredNullRefusals.Keys);
         var refused = await NativeTurn.StartAsync(workflow, options);
         Assert.Equal("VF-ACT-004", refused.SubStatus);
@@ -93,8 +93,8 @@ public sealed class EventModuleRegistrationTests
     }
 
     private static Native.Workflow Map(WorkflowExecutable executable, Activities.ActivityRegistration registration, IServiceProvider provider) =>
-        NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
-            activityRegistry: new KernelActivityRegistry([registration], [], provider));
+        NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: new EngineActivityRegistry([registration], [], provider));
 
     [Fact]
     public void Only_the_exact_declaration_refuses_a_required_null()

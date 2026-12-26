@@ -16,7 +16,7 @@ internal static class SafetyWitness
             var owner = TestWf.Node<EndedOwner>("owner");
             var root = nested ? TestWf.Flowchart("outer", [owner, Wf.Set("returned", "returned", true)], [new("owner", "returned")]) : owner;
             NativeWorkflows.Registry.Add(Wf.Workflow("ended-owner", root));
-            void Apply(Act action) { world.Apply(action); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
+            void Apply(Act action) { world.Apply(action); if (world.Check() is { } error) throw new InvalidOperationException("Engine: " + error); }
             Apply(new("take", actor.Id)); Apply(new("add", M: new("start", target, Kinds.Start, Start: NativeModel.Spec("ended-owner", mode))));
             for (var i = 0; i < 100; i++)
             {

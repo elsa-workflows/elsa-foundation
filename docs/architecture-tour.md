@@ -20,7 +20,7 @@ flowchart LR
     end
     D -->|publish| X[Published executable]
     X --> E[Elsa workflow actor]
-    E -->|turn contract| A[Built-in Actor Foundation]
+    E -->|turn contract| A[workflow engine]
 ```
 
 - [Workflows.Design](../modules/Workflows/src/Design/) owns authoring and saved workflow definitions.
@@ -46,7 +46,7 @@ or paths. See the [Essentials deployment settings](../docker/profiles/essentials
 
 A **shell** is a service container composed from selected features and their declared dependencies.
 The Workbench reads its selections from [`shells.json`](../hosts/src/Elsa.Workbench.Host/shells.json).
-`WorkflowsRuntimeKernelHosting` runs the Actor Foundation and supplies workflow execution to the
+`WorkflowsRuntimeHosting` runs the workflow engine and supplies workflow execution to the
 retained Runtime API. [Follow a workflow request](how-a-workflow-executes.md) or read the
 [execution architecture index](architecture/README.md).
 

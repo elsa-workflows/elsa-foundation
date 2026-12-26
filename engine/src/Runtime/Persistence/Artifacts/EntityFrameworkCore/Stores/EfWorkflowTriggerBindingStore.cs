@@ -246,7 +246,7 @@ public sealed class EfWorkflowTriggerBindingStore(
         foreach (var existing in current.Where(binding => binding.StimulusType == stimulusType))
             if (!missing.Remove(existing.TriggerBindingId, out var expected) ||
                 RuntimeArtifactJson.Serialize(existing) != RuntimeArtifactJson.Serialize(expected with { IsActive = true }))
-                throw new InvalidDataException("The existing Kernel trigger bindings differ from the selected publication.");
+                throw new InvalidDataException("The existing Engine trigger bindings differ from the selected publication.");
 
         if (missing.Count == 0) return;
         foreach (var claim in missing.Values)

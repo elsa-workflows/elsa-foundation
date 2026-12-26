@@ -267,7 +267,7 @@ public sealed class Runner(Func<IJob, CancellationToken, ValueTask<object?>> wor
         {
             if (message.Kind == Kinds.JobFinished)
             {
-                state.Log.Add("result " + message.Read<JobFinished>().Key);     // no guard: the kernel must not deliver it twice or after a cancel
+                state.Log.Add("result " + message.Read<JobFinished>().Key);     // no guard: the engine must not deliver it twice or after a cancel
                 continue;
             }
             var key = message.Read<string>();

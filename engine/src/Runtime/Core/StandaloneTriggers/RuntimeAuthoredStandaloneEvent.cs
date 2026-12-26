@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
-/// <summary>Exact authored Event read by an installed host from its committed Actor Foundation source.</summary>
+/// <summary>Exact authored Event read by an installed host from its committed workflow engine source.</summary>
 public sealed record RuntimeAuthoredStandaloneEvent(TriggerScope Scope, WorkflowExecutionPartition Partition,
     string Occurrence, string PublisherActor, string EventName, JsonElement Payload, DateTimeOffset CommittedAt,
     WorkflowExecutionAuthoritySnapshot Authority)
@@ -21,7 +21,7 @@ public interface IRuntimeAuthoredStandaloneEventIngress
     ValueTask AdmitAsync(RuntimeAuthoredStandaloneEvent source, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Proof supplied by the installed Actor Foundation Event relay for its ordinary publisher scope.</summary>
+/// <summary>Proof supplied by the installed workflow engine Event relay for its ordinary publisher scope.</summary>
 public interface IRuntimeAuthoredStandaloneEventAvailability
 {
     bool Supports(PersistenceScope scope);

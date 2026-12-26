@@ -49,9 +49,9 @@ public sealed partial class EfStore
         return await ParkReader.WithParkFactsAsync(snapshot.Db, new([.. page.Select(read => Decode(snapshot.Db, read))], snapshot.Now), RootSelfIssuer, token);
     }
 
-    private Stored Decode(KernelDb db, PolledMessage read)
+    private Stored Decode(EngineDb db, PolledMessage read)
     {
-        var row = WorkflowInbox.ToKernel(read.Message);
+        var row = WorkflowInbox.ToEngine(read.Message);
         if (RootPublicEventTicket.IsStored(row.InboxScope, row.Kind)) return Read(RootPublicEventTicket.Decode(row).ToMessage());
         if (read.Birth is not { } birth || new InstanceRef(row.Target).Partition != birth.Partition) throw RootShape();
         var root = new WorkerRoot(birth.Tenant, birth.Reference, birth.Actor, birth.Partition, birth.Fingerprint);

@@ -411,8 +411,8 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
 
     private IReadOnlyDictionary<string, string> ActorPostgreSql(IReadOnlyDictionary<string, string> settings) => new Dictionary<string, string>(settings)
     {
-        ["CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:Provider"] = "PostgreSql",
-        ["CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:PostgresConnectionString"] = targets.ActorConnectionString
+        ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:Provider"] = "PostgreSql",
+        ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:PostgresConnectionString"] = targets.ActorConnectionString
     };
 
     private static void AssertCompletedActor(JsonNode details, WorkflowJourney journey)

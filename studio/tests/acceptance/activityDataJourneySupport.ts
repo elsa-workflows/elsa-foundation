@@ -126,7 +126,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     version("Elsa.WriteLine")
   ]);
   const line = (): Node => ({ nodeId: "consumer", activityVersionId: lineVersion, inputs: [], outputs: [] });
-  // The kernel host keeps no activity input values, so a run is read back through a workflow output: the fixture's
+  // The engine host keeps no activity input values, so a run is read back through a workflow output: the fixture's
   // Observe Text consumer returns its Text input, and a Set Output after it hands that result to the output Observed.
   const observedDefinitions = new Set<string>();
   async function observer(): Promise<Node> {

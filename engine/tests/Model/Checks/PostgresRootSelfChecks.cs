@@ -10,11 +10,11 @@ internal static class PostgresRootSelfChecks
 {
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
         var clock = new DeadlineClock();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(clock).Options;
-        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(clock).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Client() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
@@ -23,7 +23,7 @@ internal static class PostgresRootSelfChecks
         var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         const string tenant = "issued-content";
         await ProductStore.PrepareAsync(Open, stop);
-        KernelDb Ordinary() => new(options);
+        EngineDb Ordinary() => new(options);
         var directOnly = new EfStore(Ordinary, postgres: true);
         await RequireFormatRefusal(() => directOnly.PartitionCountAsync(stop).AsTask());
         await RequireFormatRefusal(() => directOnly.TakeAsync(0, "old-reader", TimeSpan.FromMinutes(1), stop).AsTask());

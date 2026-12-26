@@ -27,7 +27,7 @@ internal static class SqliteDatabase
                 feature.ConnectionString = connectionString;
                 feature.RecoveryContinuationSigningKey = EmbeddedShell.PagingKey;
             })
-            .WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature =>
+            .WithFeature<WorkflowsEngineHostingFeature>(feature =>
             {
                 feature.Provider = "SQLite";
                 feature.SqlitePath = Path.ChangeExtension(file, "engine" + Path.GetExtension(file));

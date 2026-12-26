@@ -3,7 +3,7 @@
 This package owns the authored structure, child/outcome projection and executable lowering described by the approved
 [package boundary](../../../../specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
 It depends on [neutral Core](../Core/README.md), Workflows Design Core and Validations Core. A BPMN process can be
-authored but not published: the workflow kernel does not run BPMN yet (#2907). [Extension points](EXTENSION_POINTS.md) record
+authored but not published: the workflow engine does not run BPMN yet (#2907). [Extension points](EXTENSION_POINTS.md) record
 the owning contracts and registration lifetimes.
 
 Enable `ActivitiesBpmnDesign` in an authoring/publishing host. `ActivitiesBpmnInterchange` specializes

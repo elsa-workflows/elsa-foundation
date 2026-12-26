@@ -84,11 +84,11 @@ internal sealed partial class EfUnusedRuntimeData(RuntimeDbContext context, IPer
             !context.WorkflowExecutableSourceReferences.Any(source => source.ScopeKeyHash == scopeHash && source.ArtifactIdHash == row.ArtifactIdHash &&
                 !source.IsRetired && (source.ExpiresAtUtcTicks == null || source.ExpiresAtUtcTicks > nowTicks)) &&
             !context.WorkflowExecutableDependencies.Any(edge => edge.ScopeKeyHash == scopeHash && edge.ChildArtifactIdHash == row.ArtifactIdHash) &&
-            !context.KernelExecutableProtections.Any(protection => protection.ScopeKeyHash == scopeHash &&
+            !context.EngineExecutableProtections.Any(protection => protection.ScopeKeyHash == scopeHash &&
                 protection.ArtifactIdHash == row.ArtifactIdHash && protection.ReleasedAtUtcTicks == null) &&
             !context.WorkflowActivationSlots.Any(slot => slot.ScopeKeyHash == scopeHash && slot.UnpublishedArtifactIdHash == row.ArtifactIdHash) &&
-            !context.KernelExecutablePins.Any(pin => pin.ScopeKeyHash == scopeHash && pin.ArtifactIdHash == row.ArtifactIdHash) &&
-            !context.KernelScheduleOccurrences.Any(occurrence => occurrence.ScopeKeyHash == scopeHash &&
+            !context.EngineExecutablePins.Any(pin => pin.ScopeKeyHash == scopeHash && pin.ArtifactIdHash == row.ArtifactIdHash) &&
+            !context.EngineScheduleOccurrences.Any(occurrence => occurrence.ScopeKeyHash == scopeHash &&
                 occurrence.RetiredAtUtcTicks == null && occurrence.ArtifactId == row.ArtifactId));
     }
 
@@ -98,7 +98,7 @@ internal sealed partial class EfUnusedRuntimeData(RuntimeDbContext context, IPer
         if (!await Unused(scope).AnyAsync(row => row.ArtifactIdHash == artifactHash, cancellationToken)) return false;
         await context.WorkflowExecutableSourceReferences.Where(row => row.ScopeKeyHash == scopeHash && row.ArtifactIdHash == artifactHash)
             .ExecuteDeleteAsync(cancellationToken);
-        await context.KernelExecutableProtections.Where(row => row.ScopeKeyHash == scopeHash && row.ArtifactIdHash == artifactHash)
+        await context.EngineExecutableProtections.Where(row => row.ScopeKeyHash == scopeHash && row.ArtifactIdHash == artifactHash)
             .ExecuteDeleteAsync(cancellationToken);
         return true;
     }
@@ -110,7 +110,7 @@ internal sealed partial class EfUnusedRuntimeData(RuntimeDbContext context, IPer
     private async Task<bool> RemoveNamedInContentAsync(string scope, HashSet<string> candidates, CancellationToken cancellationToken)
     {
         var scopeHash = Hash(scope);
-        candidates.ExceptWith(await context.KernelEventPublications.AsNoTracking()
+        candidates.ExceptWith(await context.EngineEventPublications.AsNoTracking()
             .Where(row => row.ScopeHash == scopeHash && row.ArtifactId != null && candidates.Contains(row.ArtifactId))
             .Select(row => row.ArtifactId!).ToArrayAsync(cancellationToken));
         var read = 0;

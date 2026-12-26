@@ -3,8 +3,8 @@ using System.Diagnostics;
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 /// <summary>
-/// Required: the kernel depends on it. Reference: what <see cref="InMemoryStore"/> does where the contract is silent
-/// and the kernel never relies on it; a provider that differs is reported, not failed.
+/// Required: the engine depends on it. Reference: what <see cref="InMemoryStore"/> does where the contract is silent
+/// and the engine never relies on it; a provider that differs is reported, not failed.
 /// </summary>
 public enum Level { Required, Reference }
 
@@ -21,7 +21,7 @@ public sealed class SkipException(string message) : Exception(message);
 public sealed class Context(ProvidedStore provided)
 {
     public ProvidedStore Provided => provided;
-    public IKernelStore S => provided.Store;
+    public IWorkerStore S => provided.Store;
     public List<string> Notes { get; } = [];
 
     /// <summary>The defects the run switched on, for a case whose mutation lives in the case's own steps (<see cref="Flaw.StableNodeName"/>).</summary>
@@ -42,7 +42,7 @@ public sealed class Context(ProvidedStore provided)
         return taken!;
     }
 
-    /// <summary>A take as the kernel's host does it: a failure is tried again.</summary>
+    /// <summary>A take as the engine's host does it: a failure is tried again.</summary>
     public async Task<Lease> TakeRetrying(int partition, string node)
     {
         for (var attempt = 0; ; attempt++)
@@ -74,7 +74,7 @@ public sealed class Context(ProvidedStore provided)
     /// <summary>The partition's stored position: a commit with nothing in it lands only there, and moves nothing.</summary>
     public Task IsAt(int partition, long epoch, long position, string what) => Lands(() => Commit(partition, epoch, position, []), $"an empty commit at position {position} of partition {partition}, {what},");
 
-    /// <summary>A commit that must land. Transient failures are tried again, as the kernel does.</summary>
+    /// <summary>A commit that must land. Transient failures are tried again, as the engine does.</summary>
     public async Task<Committed> Lands(Func<Task<Committed>> commit, string what = "the commit")
     {
         for (var attempt = 0; ; attempt++)
@@ -133,7 +133,7 @@ public static class Make
         bool unsubscribe = false, IReadOnlyList<InboxKey>? held = null) =>
         new(instance, row, expected, consumed ?? [], done ?? [], sent ?? [], subscribed ?? [], unsubscribed ?? [], journal, unsubscribe, held);
 
-    /// <summary>A delete of an ended instance at its revision, as the kernel writes it: its waits go too, and its own journal row says so.</summary>
+    /// <summary>A delete of an ended instance at its revision, as the engine writes it: its waits go too, and its own journal row says so.</summary>
     public static TurnCommit Delete(string instance, long expected, IReadOnlyList<InboxKey>? consumed = null) =>
         new(instance, null, expected, consumed ?? [], [], [], [], [], "[\"deleted\"]", Unsubscribe: true, Delete: true);
 
@@ -141,7 +141,7 @@ public static class Make
     public static TurnCommit New(string instance, IReadOnlyList<Message>? sent = null) => Turn(instance, Row(instance, 1), sent: sent);
 }
 
-/// <summary>The semantic tests of each <see cref="IKernelStore"/> operation, as the contract and the in-memory store define them.</summary>
+/// <summary>The semantic tests of each <see cref="IWorkerStore"/> operation, as the contract and the in-memory store define them.</summary>
 public static class Semantics
 {
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
@@ -499,7 +499,7 @@ public static class Semantics
             await c.Take(0);
             await c.Refused(() => c.Commit(old, 0, []), "a beat at an old epoch");
         }),
-        new("commit: seqs of one commit follow the order sent (the kernel's fixed-width ids)", Level.Required, async c =>
+        new("commit: seqs of one commit follow the order sent (the engine's fixed-width ids)", Level.Required, async c =>
         {
             var lease = await c.Take(0);
             var sent = Enumerable.Range(0, 12).Select(i => Make.M($"0/a#1.{i:D4}", 1, target: "b")).ToList();
@@ -1048,7 +1048,7 @@ public static class Semantics
         }),
 
         // ---- round 3's operations (merge) ------------------------------------------------------------------------------
-        new("load: the kernel's columns of round 3 come back (history, suspended, children, state version)", Level.Required, async c =>
+        new("load: the engine's columns of round 3 come back (history, suspended, children, state version)", Level.Required, async c =>
         {
             var lease = await c.Take(0);
             var row = new InstanceRow("0/r", "model", "def", InstanceStatus.Running, "{}", 1, "0/p", null, "[\"k\"]", History.State, Suspended: true, Children: "[\"0/c\",\"1/d\"]", StateVersion: 3);

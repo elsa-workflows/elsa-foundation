@@ -105,11 +105,11 @@
           "WorkflowsDesignApi": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
-          "KernelActivitiesHttp": {},
-          "WorkflowsRuntimeKernelRetainedApi": {},
+          "ActivitiesHttp": {},
+          "WorkflowsRuntimeApi": {},
           "UserTasksRuntime": {},
-          "WorkflowsRuntimeKernelUserTasksApi": {},
-          "WorkflowsRuntimeKernelHosting": {
+          "WorkflowsRuntimeUserTasksApi": {},
+          "WorkflowsRuntimeHosting": {
             "Provider": "PostgreSql"
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
@@ -118,7 +118,7 @@
           },
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },

@@ -51,7 +51,7 @@ public static partial class SqliteEmbeddedHosting
             {
                 using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token, out _, holdReplyEdge)!;
                 requests?.RequireBinding(file.Path, workflowType);
-                IRootScheduleStore store = new AdmissionStore(() => KernelDb.ForRoots(file.Options));
+                IRootScheduleStore store = new AdmissionStore(() => EngineDb.ForRoots(file.Options));
                 return writing ? await store.WriteAsync(work, token) : await store.ReadAsync(work, token);
             }
             catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)

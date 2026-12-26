@@ -19,19 +19,19 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Hosting.TestSupport;
 
-/// <summary>The shipped HTTP module over any ingress, for checks that host the actor foundation without a shell.</summary>
+/// <summary>The shipped HTTP module over any ingress, for checks that host the workflow engine without a shell.</summary>
 public sealed class ShippedHttp
 {
     public const string BasePath = "/workflows/http";
     public const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";
 
     private readonly ServiceProvider _services;
-    private readonly KernelActivitiesHttpFeature _module;
+    private readonly ActivitiesHttpFeature _module;
     private readonly ServedEvents _events;
 
-    public ShippedHttp(KernelHostCapabilities capabilities, TimeSpan requestTimeout)
+    public ShippedHttp(EngineHostCapabilities capabilities, TimeSpan requestTimeout)
     {
-        _module = new KernelActivitiesHttpFeature { SyncRequestTimeout = requestTimeout };
+        _module = new ActivitiesHttpFeature { SyncRequestTimeout = requestTimeout };
         _events = new ServedEvents(this);
         var services = new ServiceCollection();
         services.AddLogging();
@@ -46,14 +46,14 @@ public sealed class ShippedHttp
         Serving = new(capabilities, null, [.. _services.GetKeyedServices<ITriggerIndex>(TriggerReach.Request)]);
     }
 
-    public KernelServing Serving { get; }
+    public EngineServing Serving { get; }
 
     /// <summary>Serves <paramref name="executable"/> and its routes.</summary>
     public async ValueTask ServeAsync(WorkflowExecutable executable, CancellationToken cancellationToken)
     {
         Serving.Serve(Compiled.MapShipped(executable, Serving.Capabilities));
         foreach (var index in _services.GetKeyedServices<ITriggerIndex>(TriggerReach.Request))
-            await index.ApplyAsync(Serving.Slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
+            await index.ApplyAsync(Serving.Slots.SelectMany(slot => EngineActivationCoordinator.DescribeTriggers(
                 slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray(), Serving.Generation, cancellationToken);
     }
 
@@ -71,7 +71,7 @@ public sealed class ShippedHttp
     }
 
     /// <summary>The endpoint that <paramref name="module"/> maps for the routes of workflows.</summary>
-    public static RequestDelegate WorkflowEndpoint(KernelActivitiesHttpFeature module, IServiceProvider services)
+    public static RequestDelegate WorkflowEndpoint(ActivitiesHttpFeature module, IServiceProvider services)
     {
         var endpoints = new Endpoints(services);
         module.MapEndpoints(endpoints, null);
@@ -93,11 +93,11 @@ public sealed class ShippedHttp
         ["routeValues"] = new JsonObject(routeValues.Select(value => KeyValuePair.Create(value.Name, (JsonNode?)value.Value)))
     };
 
-    private static Contract.StartSpec Start(KernelServedSlot slot, string node, JsonNode? payload) =>
+    private static Contract.StartSpec Start(EngineServedSlot slot, string node, JsonNode? payload) =>
         WorkflowActor.Start(NativeExecutionModel.Start(slot.Workflow.Id, slot.RequestStartMode, null, node, payload, slot.DefinitionId)
             with { ExecutableSelection = slot.Workflow.ExecutableSelection });
 
-    /// <summary>Sends the module's requests to an ingress as the kernel shell does, without a publication to protect.</summary>
+    /// <summary>Sends the module's requests to an ingress as the engine shell does, without a publication to protect.</summary>
     private sealed class ServedEvents(ShippedHttp http) : IWorkflowEvents
     {
         private (Contract.BoundScope Tenant, Contract.IIngress Ingress)? _target;
@@ -121,7 +121,7 @@ public sealed class ShippedHttp
                 (kind, input) = (Contract.Kinds.Start, null);
             }
 
-            return KernelWorkflowEvents.DescribeReply(await ingress.RequestAsync(tenant, target, options.EventId, kind, input, null,
+            return EngineWorkflowEvents.DescribeReply(await ingress.RequestAsync(tenant, target, options.EventId, kind, input, null,
                 new(null, options.Deadline.ToUnixTimeMilliseconds(), options.ReplyBeforeCommit), cancellationToken));
         }
     }

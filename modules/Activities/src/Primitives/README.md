@@ -38,7 +38,7 @@ correlation leave the wait unscoped, preserving broadcast delivery.
 `CorrelationId` (optional; narrows resume fan-in to waits retaining the same nonblank value, while null/blank
 remains broadcast), and `Payload` (optional `JsonElement`). A workflow that a correlated send starts gets that value
 as its own correlation id. The activity completes `Done` at once
-and returns the event as a `Publication` effect. The kernel commits that effect with the step and delivers it after
+and returns the event as a `Publication` effect. The engine commits that effect with the step and delivers it after
 the commit, so an event is never lost between the two. One send starts every published workflow that listens on the
 name and resumes every waiting `Event` with that name. `IsLocalEvent` limits it to waits in the publishing run.
 
@@ -48,5 +48,5 @@ single-Test-Run paths share the event payload contract but remain distinct from
 `PublishEvent`'s broadcast behavior. See the Runtime [trigger driver](../../../../engine/src/Runtime/Core/Contracts/ITestRunTriggerDriver.cs)
 and [wait driver](../../../../engine/src/Runtime/Core/Contracts/ITestRunWaitDriver.cs) contracts.
 
-The [Actor Flowchart event tests](../../../../engine/tests/Hosting/Tests/KernelInstalledEventStartsTests.cs)
+The [Actor Flowchart event tests](../../../../engine/tests/Hosting/Tests/EngineInstalledEventStartsTests.cs)
 cover event entry through Flowchart.

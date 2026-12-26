@@ -283,11 +283,11 @@ internal static class SqlitePreparedStartChecks
         finally { folder.Delete(recursive: true); }
     }
 
-    private static KernelDb Open(string path)
+    private static EngineDb Open(string path)
     {
-        var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+        var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, Pooling = false }.ToString()).Options;
-        return KernelDb.ForRoots(options);
+        return EngineDb.ForRoots(options);
     }
 
     private static async Task<string?> BirthExecutableAsync(string path, string reference, CancellationToken token)
@@ -313,10 +313,10 @@ internal static class SqlitePreparedStartChecks
     {
         var deadline = await foundation.ReadClockAsync(token) + 2_000;
         var pause = new WaitForEnqueueDeadline(deadline);
-        var options = new DbContextOptionsBuilder<KernelDb>()
+        var options = new DbContextOptionsBuilder<EngineDb>()
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
-        KernelDb Open() => KernelDb.ForRoots(options);
+        EngineDb Open() => EngineDb.ForRoots(options);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);

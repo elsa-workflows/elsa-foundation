@@ -25,17 +25,17 @@ internal static class TenantRunRuleChecks
         var directory = postgres ? null : Directory.CreateTempSubdirectory("tenant-run-rules-");
         try
         {
-            var options = new DbContextOptionsBuilder<KernelDb>();
+            var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty PostgreSQL qualification database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "rules.db")
                 }.ConnectionString);
-            KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType)
-                : KernelDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType));
+            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType)
+                : EngineDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType));
             EfStore NewStore(CommitSql writer = CommitSql.Owned) => new(Open, postgres, fenceInBatch) { CommitSql = writer };
 
             var store = NewStore();
@@ -56,7 +56,7 @@ internal static class TenantRunRuleChecks
 
             // The checkpoint writer itself refuses an outcome entry on a turn that carries no operator command.
             var refused = 0;
-            var transport = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+            var transport = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
             var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)transport;
             observed.Store = store;
             observed.Write = async (batch, ct) =>

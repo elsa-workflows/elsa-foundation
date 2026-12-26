@@ -235,7 +235,7 @@ public sealed partial class InMemoryStore
             var restores = !page.TerminalInputs && drain.Restores(row, checkpoint.Status);
             var authored = stored.Message.FoundationPublish?.Authored is not null;
             if (authored && restores)
-                stored.Message = (stored.Message with { KeepUntil = null }).AsKernelTicket();
+                stored.Message = (stored.Message with { KeepUntil = null }).AsEngineTicket();
             else stored.Message = stored.Message with { KeepUntil = until };
             stored.KeptBy = null;
             if (authored && !restores) stored.ParkDeadLetter = true;

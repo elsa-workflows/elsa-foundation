@@ -64,7 +64,7 @@ public sealed record WorkerOptions
 
     /// <summary>
     /// The host's monotonic clock in milliseconds. Only differences are used: the database tells the time. The default
-    /// is the one clock the kernel names, for hosts that pass none; the simulation always passes its own.
+    /// is the one clock the engine names, for hosts that pass none; the simulation always passes its own.
     /// </summary>
     public Func<long> Monotonic { get; init; } = static () => Environment.TickCount64;
 
@@ -171,7 +171,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly InMemoryStore.LifecycleObservation? _lifecycle;
     private enum Outcome { Landed, Refused, Lost }
 
-    private readonly IKernelStore _store;
+    private readonly IWorkerStore _store;
     private readonly Func<long>? _foundationClock;
     private readonly IActorType _type;
     private readonly WorkerOptions _options;
@@ -241,25 +241,25 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly HashSet<int> _broughtBack = [];    // Pending partitions an answer's retake took back, for the host's runtime to adopt
     private readonly HashSet<int> _givenUp = [];        // Partitions the host gave up while their gain or counting retake was in flight
 
-    public Worker(string node, int partition, IKernelStore store, IActorType type, WorkerOptions? options = null)
+    public Worker(string node, int partition, IWorkerStore store, IActorType type, WorkerOptions? options = null)
         : this(node, [partition], store, type, options) { }
 
     /// <summary>
     /// A worker for a set of virtual partitions: it takes, polls, flushes and releases them together, each under its
-    /// own fence row, epoch and position. A batch over several of them needs <see cref="IKernelStore.OwnedSetsAvailable"/>.
+    /// own fence row, epoch and position. A batch over several of them needs <see cref="IWorkerStore.OwnedSetsAvailable"/>.
     /// </summary>
-    public Worker(string node, IReadOnlyCollection<int> partitions, IKernelStore store, IActorType type, WorkerOptions? options = null)
+    public Worker(string node, IReadOnlyCollection<int> partitions, IWorkerStore store, IActorType type, WorkerOptions? options = null)
         : this(node, partitions, store, type, options, nodeSet: false) { }
 
     /// <summary>
     /// The one worker of a node (D1): it starts with no partition, and its host (<see cref="DurableHost.ForNode"/>) adds
     /// and removes them while it runs (<see cref="GainAsync"/>, <see cref="LoseAsync"/>). It needs owned sets.
     /// </summary>
-    internal static Worker ForNode(string node, IKernelStore store, IActorType type, WorkerOptions? options = null) =>
+    internal static Worker ForNode(string node, IWorkerStore store, IActorType type, WorkerOptions? options = null) =>
         store.OwnedSetsAvailable ? new(node, [], store, type, options, nodeSet: true)
             : throw new NotSupportedException("This store fences one partition per commit: a node runs one worker per partition on it.");
 
-    private Worker(string node, IReadOnlyCollection<int> partitions, IKernelStore store, IActorType type, WorkerOptions? options, bool nodeSet)
+    private Worker(string node, IReadOnlyCollection<int> partitions, IWorkerStore store, IActorType type, WorkerOptions? options, bool nodeSet)
     {
         Node = node;
         Assigned = [.. partitions.Distinct().Order()];
@@ -695,7 +695,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         return false;
     }
 
-    internal IKernelStore Store => _store;      // The host's heartbeat goes to the Workers' store
+    internal IWorkerStore Store => _store;      // The host's heartbeat goes to the Workers' store
     internal TimeSpan Lease => _options.Lease;
 
     /// <summary>
@@ -1976,7 +1976,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     /// <summary>
     /// An instance that cannot be given its messages now, as its actor type says (<see cref="IActorType.Withholds"/>).
-    /// Kernel messages still pass.
+    /// Engine messages still pass.
     /// </summary>
     private bool Withheld(Slot slot) => slot.CurrentRow is { } row &&
         (DeferWithholdingCheck(row) ? slot.WithheldAtCheckpoint != false : _type.Withholds(row, this));
@@ -2183,7 +2183,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             }
             if (command)
             {
-                // The kernel's, alone, after what came before it, except held messages, which wait for something new and
+                // The engine's, alone, after what came before it, except held messages, which wait for something new and
                 // would wait for ever behind it. A suspend waits while the instance has a message on trial, or the trial
                 // could never end.
                 if (due.TrueForAll(i => i.Held)) due = [item];
@@ -3705,7 +3705,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
                 (completed.JobDeadline is null || _type.RootTimedJobPublicationClock is not null)
-                    ? new((original with { }).AsKernelTicket(), (completed.Message with { }).AsKernelTicket(),
+                    ? new((original with { }).AsEngineTicket(), (completed.Message with { }).AsEngineTicket(),
                         completed.JobDeadline is null ? null : completed.CompletedAt) : null,
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
             FoundationRootChildSends = unit.FoundationRootChildSends,

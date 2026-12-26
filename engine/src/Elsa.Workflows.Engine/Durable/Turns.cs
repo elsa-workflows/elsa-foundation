@@ -160,7 +160,7 @@ public sealed class Delivery(Message message, long seq)
     internal bool DeferredJobTrial;   // durable fence retained while runtime trial isolation is yielded before entry
     internal long DeferredTrialObserved; // preserve the original cohort horizon when isolation is reacquired
     internal bool CompletedJob;       // only the Worker can turn a ticket into a result
-    internal bool Ticket;             // a kernel message, not (yet) for the model
+    internal bool Ticket;             // an engine message, not (yet) for the model
     internal bool Taken;              // a turn or a commit in flight has it
     internal string? Key;             // of a job
     internal CancellationTokenSource? Cancel;
@@ -456,7 +456,7 @@ public sealed class DurableTurn
         var message = (new Message(id.Id, target, kind, body, Id, options?.Start,
             due, TargetCreation: options?.TargetCreation ?? options?.Start?.Creation?.Generation ?? (target == Actor && _input.Creation > 0 ? _input.Creation : null), SenderCreation: _input.Creation)
             { JobGeneration = jobGeneration }).WithInboxScope(id.Scope);
-        _sent.Add(kind is Kinds.Job or Kinds.JobDeadline or Kinds.Meet or Kinds.Publish ? message.AsKernelTicket() : message);
+        _sent.Add(kind is Kinds.Job or Kinds.JobDeadline or Kinds.Meet or Kinds.Publish ? message.AsEngineTicket() : message);
         return id.Id;
     }
 
@@ -686,7 +686,7 @@ public sealed class DurableTurn
             var ticket = new Message(id[1..], Actor, Kinds.Publish, FoundationEventTicket.Encode(key, id, payload, duration), Id,
                 TargetCreation: _input.Creation, SenderCreation: _input.Creation)
                 { FoundationPublish = new(key, id, Guid.Empty, Authored: new(tenant, duration)) };
-            var authored = ticket.AsIssued().AsKernelTicket();
+            var authored = ticket.AsIssued().AsEngineTicket();
             if (issue is not null) FoundationSelfSend.RememberIssuance(authored, Revision, _ordinal);
             _sent.Add(authored);
             _ordinal++;

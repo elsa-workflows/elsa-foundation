@@ -87,7 +87,7 @@ public sealed class Actor(int id, int node, int partition)
     public int Partition => partition;
     public bool Set => partition < 0;
     public Worker Worker = null!;
-    public IKernelStore Wire = null!;      // the worker's store: the shared store behind this actor's wire
+    public IWorkerStore Wire = null!;      // the worker's store: the shared store behind this actor's wire
     public bool Passing;                    // A whole pass is in flight
     public CancellationTokenSource? PassCancel;     // cancelled when the process dies: no turn after that, and no flush
     public DurableHost? Host;           // a set world's node host (ForNode), whose worker this is
@@ -110,7 +110,7 @@ public sealed class Actor(int id, int node, int partition)
 }
 
 /// <summary>What a worker sees as its store: the shared in-memory store behind a wire the simulation controls.</summary>
-public sealed class Wire(World world, Actor actor) : IKernelStore
+public sealed class Wire(World world, Actor actor) : IWorkerStore
 {
     public Func<long>? FoundationClock => world.Store.FoundationClock;
     public bool SupportsJobTrialClear => world.Store.SupportsJobTrialClear;
@@ -259,9 +259,9 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
 
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
         Send("load", $"load [{string.Join(", ", ids)}]", () => world.Store.LoadAsync(ids));
-    public bool HasActorAliases => ((IKernelStore)world.Store).HasActorAliases;
+    public bool HasActorAliases => ((IWorkerStore)world.Store).HasActorAliases;
     public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
-        Send("load", $"load [{string.Join(", ", ids)}]", () => ((IKernelStore)world.Store).LoadActorsAsync(ids));
+        Send("load", $"load [{string.Join(", ", ids)}]", () => ((IWorkerStore)world.Store).LoadActorsAsync(ids));
 
     public ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default) =>
         Send("events", $"events for [{string.Join(", ", keys)}]", () => world.Store.FindEventsAsync(keys));
@@ -1031,7 +1031,7 @@ public sealed class Generator(int seed, World world)
         return open.Count == 0 ? new Act("tick", r.Next(50)) : new Act("disconnect", S: open[r.Next(open.Count)], Flag: r.Next(2) == 0);
     }
 
-    // The kernel's own commands, from outside: start a tree, terminate a tree node or a runner, suspend or resume anything.
+    // The engine's own commands, from outside: start a tree, terminate a tree node or a runner, suspend or resume anything.
     private Act Control(Random r)
     {
         var roll = r.Next(13);

@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 internal static class GeneratedScript
 {
     public static Task<string> WriteAsync(string provider, string? schema = null) =>
-        WriteAsync(provider, typeof(ActorFoundationEfModule).Assembly, ActorFoundationEfModule.ModuleName, schema);
+        WriteAsync(provider, typeof(EngineEfModule).Assembly, EngineEfModule.ModuleName, schema);
 
     /// <summary>The script of a build that also has <see cref="LaterMigration"/>.</summary>
     public static Task<string> WriteWithLaterMigrationAsync(string provider) =>

@@ -7,7 +7,7 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-internal sealed class ChildBirthProtectionChecks(Func<KernelDb> open, Contract.BoundScope scope)
+internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, Contract.BoundScope scope)
 {
     private readonly ConcurrentDictionary<Contract.ActorRef, PendingChildBirth> _protected = new();
     private readonly ConcurrentDictionary<Contract.ActorRef, int> _attempts = new();
@@ -85,7 +85,7 @@ internal sealed class ChildBirthProtectionChecks(Func<KernelDb> open, Contract.B
         }
     }
 
-    private async Task<string> ParentReferenceAsync(PendingChildBirth child, KernelDb db, CancellationToken token)
+    private async Task<string> ParentReferenceAsync(PendingChildBirth child, EngineDb db, CancellationToken token)
     {
         var key = (await StoreIssuer.ReadAsync(db, token)).Key;
         var issue = FoundationChildIssuance.Verify(key, scope.Tenant, child.Actor, child.Issuance)

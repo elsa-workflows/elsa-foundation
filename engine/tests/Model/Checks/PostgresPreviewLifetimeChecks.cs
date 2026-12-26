@@ -18,10 +18,10 @@ internal static class PostgresPreviewLifetimeChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WaitingActor.Name);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WaitingActor.Name);
         PostgresDirectRequests Requests(string node) => PostgresPreviewHosting.CreateRequests(Open, node, WaitingActor.Name);
         await using var observer = Open();
         if (!await PostgresFixtureDatabase.IsEmptyAsync(observer, token))
@@ -107,11 +107,11 @@ internal static class PostgresPreviewLifetimeChecks
             await replacement.StopAsync(token);
             Require((await ReadFenceAsync()).Owner is null, "the replacement also releases ownership through application shutdown");
         }
-        // KERNEL_LIFETIME_PROBES=name[,name]: run only these deadline probes after the main flow (for fail-before witnesses).
+        // ENGINE_LIFETIME_PROBES=name[,name]: run only these deadline probes after the main flow (for fail-before witnesses).
         string[] probes = ["turn-deadline", "startup-deadline", "startup-retry", "dispose-prompt", "dispose-stuck", "dispose-report", "dispose-joins", "negative-deadline", "shutdown-fault", "joined-stop-warning", "aggregate-once", "loop-error-repeat", "drain-fault-then-kill", "late-fault-warning", "joined-stop-no-escalation", "kill-warning-inline", "kill-window-warning", "release-fault-before-kill"];
-        var only = Environment.GetEnvironmentVariable("KERNEL_LIFETIME_PROBES")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var only = Environment.GetEnvironmentVariable("ENGINE_LIFETIME_PROBES")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (only is { Length: 0 } || only?.FirstOrDefault(name => !probes.Contains(name, StringComparer.Ordinal)) is { } unknown)
-            throw new InvalidOperationException($"KERNEL_LIFETIME_PROBES names no known probe ({string.Join(", ", probes)}).");
+            throw new InvalidOperationException($"ENGINE_LIFETIME_PROBES names no known probe ({string.Join(", ", probes)}).");
         bool Probe(string name) => only is null || only.Contains(name, StringComparer.Ordinal);
         if (Probe("turn-deadline")) await CheckTurnDeadlineAsync();
         if (Probe("startup-deadline")) await CheckStartupDeadlineAsync();
@@ -506,7 +506,7 @@ internal static class PostgresPreviewLifetimeChecks
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var blocks = false;
-                KernelDb OpenBlocked()
+                EngineDb OpenBlocked()
                 {
                     if (!Volatile.Read(ref blocks)) return Open();
                     entered.TrySetResult();
@@ -575,7 +575,7 @@ internal static class PostgresPreviewLifetimeChecks
             var escalation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var startupLog = new RecordingLogger();
             var blocks = false;
-            KernelDb OpenBlocked()
+            EngineDb OpenBlocked()
             {
                 if (!Volatile.Read(ref blocks)) return Open();
                 entered.TrySetResult();
@@ -607,7 +607,7 @@ internal static class PostgresPreviewLifetimeChecks
         {
             var attempts = 0;
             var fails = false;
-            KernelDb OpenOnRetry()
+            EngineDb OpenOnRetry()
             {
                 if (fails && Interlocked.Increment(ref attempts) == 1) throw new IOException("Fixture startup failure.");
                 return Open();

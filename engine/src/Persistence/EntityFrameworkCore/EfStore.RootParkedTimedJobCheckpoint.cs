@@ -9,7 +9,7 @@ public sealed partial class EfStore
     /// </summary>
     private sealed record ParkedTimedJobCheckpoint(WorkerRoot Root, ParkedRootJobCompletion Winner) : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             var dialect = EngineDialect.For(db);
             await using var engine = dialect.Open(db);

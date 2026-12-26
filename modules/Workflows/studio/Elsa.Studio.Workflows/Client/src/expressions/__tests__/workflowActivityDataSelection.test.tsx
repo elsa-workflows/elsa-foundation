@@ -153,8 +153,8 @@ describe("workflow Choose data host", () => {
     });
 
   it("drops the plain member-name flag as soon as the endpoint changes to a host that does not advertise it", async () => {
-    const kernel = endpoint(true, ["member-paths-split-on-dot"]), classic = endpoint(true, ["workflow-executables"]);
-    render(kernel.context, { draft: draft("C-1"), persistedDraft: draft("C-1", { authoringRevision: "base-1" }), enabled: true, validationErrors: [] });
+    const engine = endpoint(true, ["member-paths-split-on-dot"]), classic = endpoint(true, ["workflow-executables"]);
+    render(engine.context, { draft: draft("C-1"), persistedDraft: draft("C-1", { authoringRevision: "base-1" }), enabled: true, validationErrors: [] });
     await vi.waitFor(() => expect(current?.plainMemberNames).toBe(true));
     flushSync(() => rerender({ context: classic.context }));
     expect(current?.plainMemberNames ?? false).toBe(false);

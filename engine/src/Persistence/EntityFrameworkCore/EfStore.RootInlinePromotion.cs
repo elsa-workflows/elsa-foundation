@@ -342,9 +342,9 @@ public sealed partial class EfStore : IInlineRootStore
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
         internal PendingRootStart? SharedStart { get; init; }
-        internal override ValueTask CheckBeforeWriteAsync(KernelDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
+        internal override ValueTask CheckBeforeWriteAsync(EngineDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
 
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
+        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             if (LeaseRemaining?.Invoke() <= TimeSpan.Zero) return false;
             var dialect = EngineDialect.For(db);
@@ -371,7 +371,7 @@ public sealed partial class EfStore : IInlineRootStore
         /// <summary>
         /// Keeps the messages that the workflow took so far, in their order, for its recovery. One that is not due yet stays in the inbox as any other.
         /// </summary>
-        private async Task<bool> TrySaveParkAsync(KernelDb db, ActorFoundationDbContext engine, InlineParkOpening park, CancellationToken token)
+        private async Task<bool> TrySaveParkAsync(EngineDb db, EngineDbContext engine, InlineParkOpening park, CancellationToken token)
         {
             if (park.Inputs.Any(input => input.Failed && input.Wire.Due > db.FencedAt)) return false;
             var messages = park.Inputs.Select(input =>
@@ -384,17 +384,17 @@ public sealed partial class EfStore : IInlineRootStore
                 if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, ParkKeepReason.Arrived);
                 return message;
             }).ToArray();
-            if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToKernel(row), Stage.Reference, park.Issuer))
+            if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
                 .SequenceEqual(park.Inputs.Select(input => input.Input))) return false;
             await MessageWriter.SaveAsync(db, engine, messages, token);
             return true;
         }
     }
 
-    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(KernelDb db, CancellationToken token) =>
+    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(EngineDb db, CancellationToken token) =>
         ((await EngineDialect.For(db).HoldFormatAsync(db, token)).Issuer ?? throw StoreIssuer.Missing()).Key;
 
-    private static Task<long?> ReadInlineLeaseUntilAsync(KernelDb db, int partition, long epoch, long? position, CancellationToken token) =>
+    private static Task<long?> ReadInlineLeaseUntilAsync(EngineDb db, int partition, long epoch, long? position, CancellationToken token) =>
         (from placement in db.Partitions
          join node in db.Nodes on placement.Owner equals node.Id
          where placement.Id == partition && placement.Epoch == epoch && (position == null || placement.Position == position)

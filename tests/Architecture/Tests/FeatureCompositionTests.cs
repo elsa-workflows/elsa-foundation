@@ -185,14 +185,14 @@ public sealed class FeatureCompositionTests
         }
 
         var main = Alternatives.SelectMany(alternative => alternative.Second)
-            .Concat([WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName, EmbeddedWorkflows]);
+            .Concat([WorkflowsEngineHostingFeature.FeatureName, EmbeddedWorkflows]);
         var withoutHttp = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat(["KernelActivitiesHttp", WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName, EmbeddedWorkflows]);
+            .Concat(["ActivitiesHttp", WorkflowsEngineHostingFeature.FeatureName, EmbeddedWorkflows]);
         var inProcess = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat([WorkflowsRuntimeKernelHostingFeature.FeatureName, EmbeddedWorkflows]);
+            .Concat([WorkflowsRuntimeHostingFeature.FeatureName, EmbeddedWorkflows]);
         string[] addElsa =
         [
-            EmbeddedWorkflows, WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName,
+            EmbeddedWorkflows, WorkflowsEngineHostingFeature.FeatureName,
             "WorkflowsRuntimePublicationEntityFrameworkCorePersistence", "FileSystemDistributedLocking", "Serialization",
             // AddElsa() leaves these out: test runs and the publishing of authored workflows need them, and an embedded app has neither.
             "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence", "Mediator"
@@ -437,8 +437,8 @@ public sealed class FeatureCompositionTests
                 ["JsonWorkflowReconciliation"] = new() { ["Options:SourceId"] = "composition", ["Options:FolderPath"] = workflows },
                 ["Elsa3JsonReconciliation"] = new() { ["Options:SourceId"] = "composition", ["Options:FolderPath"] = Directory.CreateDirectory(Path.Join(directory, "elsa3")).FullName },
                 ["FileSystemDistributedLocking"] = new() { ["LocksFolderPath"] = Path.Join(directory, "locks") },
-                [WorkflowsRuntimeKernelHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
-                [WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
+                [WorkflowsRuntimeHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "engine.db") },
+                [WorkflowsEngineHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "engine.db") },
                 // Medallion's providers connect when a lock is taken, not when they are constructed, and nothing takes one here.
                 ["DatabaseDistributedLocking"] = new() { ["Provider"] = "PostgreSql", ["ConnectionString"] = "Host=127.0.0.1;Database=elsa" },
                 // Activation clones the remote, so the remote is a local repository and the clone stays in the directory.
@@ -566,14 +566,14 @@ public sealed class FeatureCompositionTests
             services.AddOpenIddict().AddCore(core => core.UseEntityFrameworkCore().UseDbContext<OpenIddictStoreContext>());
             // The Workbench shares Nuplane's admin operations with its shells; the module catalog reads packages through them.
             services.AddSingleton<INuplaneAdminOperations, NoPackageFeed>();
-            // The kernel's shell feature serves on the state a kernel host shares with its shells, by instance, as the
+            // The engine's shell feature serves on the state an engine host shares with its shells, by instance, as the
             // Workbench's Core Preview does with publications on.
-            services.AddSingleton(new Elsa.Workflows.Engine.Serving.KernelServing());
+            services.AddSingleton(new Elsa.Workflows.Engine.Serving.EngineServing());
             services.AddSingleton<Elsa.Workflows.Engine.Serving.IScheduleActors>(
                 new Elsa.Workflows.Engine.Serving.UnavailableScheduleActors("The composition test runs no schedule actor."));
-            // The kernel's run list reads the runs the host's foundation holds; the composition test opens none.
-            services.AddSingleton(new Elsa.Workflows.Engine.Serving.KernelRuns(Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind("default"),
-                _ => throw new NotSupportedException("The composition test reads no kernel run.")));
+            // The engine's run list reads the runs the host's foundation holds; the composition test opens none.
+            services.AddSingleton(new Elsa.Workflows.Engine.Serving.EngineRuns(Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind("default"),
+                _ => throw new NotSupportedException("The composition test reads no engine run.")));
         }
 
         private static void Compose(

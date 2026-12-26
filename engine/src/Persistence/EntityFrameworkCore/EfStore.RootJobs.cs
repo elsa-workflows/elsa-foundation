@@ -83,7 +83,7 @@ public sealed partial class EfStore
 
     private static Message EncodeRootTimedJob(Message message, long generation) =>
         (new Message(StoredJobId(message.InboxKey), message.Target, message.Kind, message.Payload, message.Sender, Due: message.Due)
-            { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsKernelTicket();
+            { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsEngineTicket();
 
     private void ValidateRootJobChange(RootImage? before, InstanceRow row, IReadOnlyList<Message> sends,
         RootJobCompletion? completion, long initialGeneration = 0)

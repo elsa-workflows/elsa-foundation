@@ -34,7 +34,7 @@ public sealed class BulkDispatchPublishedTargetTests
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Contains(run.Activities, state => state.AuthoredActivityId == "after" && state.Status == ActivityExecutionStatus.Completed);
         var targetDefinitionId = Elsa3ImportHost.Required(targetImport.Item("output-target-v1"), "workflowDefinitionId");
-        var children = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(targetDefinitionId).ToListAsync();
+        var children = await host.Shell.ServiceProvider.GetRequiredService<EngineRuns>().ListAsync(targetDefinitionId).ToListAsync();
         Assert.Equal(3, children.Count(child => child.Run.Workflow == target.ArtifactId && child.View.Header.Status == ActorStatus.Finished));
     }
 }

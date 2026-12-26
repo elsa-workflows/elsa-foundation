@@ -1,6 +1,6 @@
 # Elsa.Workflows.Engine.Persistence.EntityFrameworkCore
 
-Relational stores for the Built-in Actor Foundation, using Entity Framework Core for schema and cold paths.
+Relational stores for the workflow engine, using Entity Framework Core for schema and cold paths.
 
 ## Run history rows
 

@@ -19,7 +19,7 @@ using ConnectionReference = Elsa.Activities.ConnectionReference;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// A .NET activity a host or module installs publishes and runs on the kernel: the mapper makes it a hosted node, and the
+/// A .NET activity a host or module installs publishes and runs on the engine: the mapper makes it a hosted node, and the
 /// host creates it from its services, sets its inputs by key and answers with its result as its contract reads it.
 /// </summary>
 public sealed class InstalledActivityTests
@@ -41,12 +41,12 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<OwnedWait>(services, options => options.UsesKeys("orders"));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var wait = Node("wait", OwnedWaitAlias, [Literal("Key", key, "String")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var options = new FixtureNativeOptions
         {
@@ -101,11 +101,11 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<CancellationWait>(services, options => options.UsesKeys("orders"));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var wait = Node("wait", "Tests.CancellationWait", [],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", wait)), KernelHostCapabilities.All,
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", wait)), EngineHostCapabilities.All,
             definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var options = new FixtureNativeOptions
@@ -150,12 +150,12 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<WorkWait>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var input = timeoutMilliseconds is { } timeout ? new[] { Literal("TimeoutMilliseconds", timeout, "Int32") } : [];
         var wait = Node("wait", "Tests.WorkWait", input, descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var executed = 0;
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -217,11 +217,11 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<OpeningWait>(services, options => options.UsesKeys("orders"));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var node = Node("wait", "Tests.OpeningWait", [Literal("TrackOpening", trackOpening, "Boolean")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", node)), KernelHostCapabilities.All,
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", node)), EngineHostCapabilities.All,
             definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var physicalWorkId = "";
@@ -280,13 +280,13 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<RunWait>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var wait = Node("wait", "Tests.RunWait",
             [Literal("Target", "child", "String"), Literal("Reference", declared ? "child" : "unowned-child", "String")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var child = MapShipped(ExecutableOf("child", "child", Sequence("child-root")));
         var invoker = new RegisteredLeafInvocation();
         var options = new FixtureNativeOptions
@@ -373,13 +373,13 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<DetachedLeaf>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var dispatch = Node("dispatch", "Tests.DetachedLeaf",
             [Literal("Target", "child", "String"), Literal("ValidResult", validResult, "Boolean")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", dispatch, SetOutput("store", "result", Result("Value", "dispatch", "$result")));
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var child = MapShipped(ExecutableOf("child", "child", Sequence("child-root")));
         var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(child), new FixtureNativeOptions
@@ -442,15 +442,15 @@ public sealed class InstalledActivityTests
     public async Task Installed_Delay_uses_the_registered_wait_and_resumes_its_saved_timer()
     {
         var services = new ServiceCollection();
-        new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new Elsa.Activities.Scheduling.ActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>();
-        var registry = new KernelActivityRegistry(installed, []);
+        var registry = new EngineActivityRegistry(installed, []);
         var registration = Assert.Single(registry.All, candidate => candidate.Descriptor.Type == Types.Delay);
         Assert.IsType<Elsa.Activities.Scheduling.Activities.Delay>(registration.Create(scope.ServiceProvider));
         var delay = Node("delay", Types.Delay, [Literal("Duration", "00:00:02", "TimeSpan")]);
-        var workflow = NativeExecutableMapper.Map(Executable(delay), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(delay), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
@@ -514,12 +514,12 @@ public sealed class InstalledActivityTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registrations = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>();
-        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All.Concat(registrations), []);
+        var registry = new EngineActivityRegistry(FixtureActivityRegistry(EngineHostCapabilities.All).All.Concat(registrations), []);
         var leaf = Node("leaf", JsonInputAlias, json is null ? [] : [Literal(key, JsonNode.Parse(json), "JsonElement")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", leaf, SetOutput("store", "observed", Result("Value", "leaf", "$result")));
         var executable = WithValuePolicies(Executable(root), new WorkflowValuePolicies(DefaultOnNull: defaultOnNull));
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
@@ -569,10 +569,10 @@ public sealed class InstalledActivityTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<ProjectedLeaf>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registry = new KernelActivityRegistry(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>(), []);
+        var registry = new EngineActivityRegistry(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>(), []);
         var leaf = Node("leaf", RequiredProjectionAlias, [Literal("Json", result, "String")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
-        var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(leaf), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         Assert.Equal(["kind", "contact.name"], workflow.Nodes["leaf"].Hosted!.RequiredResultPaths.Select(path => path.Path));
         var invoker = new RegisteredLeafInvocation();
 
@@ -598,7 +598,7 @@ public sealed class InstalledActivityTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registration = Assert.Single(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>());
-        var registry = new KernelActivityRegistry([registration], []);
+        var registry = new EngineActivityRegistry([registration], []);
         var payload = JsonSerializer.SerializeToElement(new { type = RequiredProjectionAlias });
         var activation = new ActivityActivationRequirement(Declared.ActivityRegistry.CatalogConsumer, RequiredProjectionAlias);
         var text = new ValueTypeDescriptor("String");
@@ -610,7 +610,7 @@ public sealed class InstalledActivityTests
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract);
 
-        var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(leaf), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
 
         Assert.Equal(pin, workflow.Root.Hosted!.PinnedVersion);
         Assert.Equal(["kind", "contact.name"], workflow.Root.Hosted.RequiredResultPaths.Select(path => path.Path));
@@ -639,7 +639,7 @@ public sealed class InstalledActivityTests
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var value = JsonNode.Parse(json);
         var workflow = MapRegisteredPrimitive<Elsa.Activities.Primitives.Activities.Inline>(provider,
@@ -666,7 +666,7 @@ public sealed class InstalledActivityTests
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var input = Literal("Lines", JsonNode.Parse(json));
         if (valid)
@@ -698,8 +698,8 @@ public sealed class InstalledActivityTests
         var installed = scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>();
         var activity = Assert.Single(installed.All, candidate => candidate.ImplementationType == typeof(TActivity));
         var registration = activity.Descriptor;
-        var registry = new KernelActivityRegistry(
-            FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != registration.Type).Append(activity), []);
+        var registry = new EngineActivityRegistry(
+            FixtureActivityRegistry(EngineHostCapabilities.All).All.Where(item => item.Descriptor.Type != registration.Type).Append(activity), []);
         var clrKind = Declared.ActivityRegistry.CatalogConsumer;
         var descriptor = JsonSerializer.SerializeToElement(new { type = registration.Type });
         var contract = new ActivityContract(registration.Type, registration.Version, clrKind, descriptor,
@@ -709,7 +709,7 @@ public sealed class InstalledActivityTests
         var leaf = new ExecutableNode("leaf", "leaf", registration.Type, registration.Version,
             new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, "1", descriptor),
             new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input }, new Dictionary<string, string>(), activityContract: contract);
-        var workflow = NativeExecutableMapper.Map(Executable(arrange(leaf)), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(arrange(leaf)), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["leaf"].Type);
         return workflow;
     }
@@ -902,7 +902,7 @@ public sealed class InstalledActivityTests
     {
         var tenant = Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
-        var shell = new Elsa.Workflows.Engine.Hosting.KernelShellRuntime(null!, null!, expressions: null!, null!, null!,
+        var shell = new Elsa.Workflows.Engine.Hosting.EngineShellRuntime(null!, null!, expressions: null!, null!, null!,
             new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, null!, findJobDispatcher: () => null);
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
@@ -925,7 +925,7 @@ public sealed class InstalledActivityTests
     [InlineData(null, null, null)]
     public void A_shell_applies_its_tenants_connections_only_to_its_own_runs_and_its_own_Test_Runs(string? admitted, string? testTenant,
         string? applied) =>
-        Assert.Equal(applied, Elsa.Workflows.Engine.Hosting.KernelShellRuntime.ConnectionTenant(admitted, "default", testTenant));
+        Assert.Equal(applied, Elsa.Workflows.Engine.Hosting.EngineShellRuntime.ConnectionTenant(admitted, "default", testTenant));
 
     [Fact]
     public async Task A_run_of_the_hosts_tenant_leaves_its_scopes_admission_open()
@@ -1000,7 +1000,7 @@ public sealed class InstalledActivityTests
         Assert.False(scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>().HasRegistrations("producer"));
     }
 
-    // The kernel shell runs each activation in its own scope; a scoped service that throws while that scope is disposed is
+    // The engine shell runs each activation in its own scope; a scoped service that throws while that scope is disposed is
     // masked too, because the runner disposes the scope before it releases what the activity revealed.
     [Fact]
     public async Task What_an_installed_activity_revealed_is_masked_when_its_run_scope_fails_to_dispose()
@@ -1407,13 +1407,13 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
-    public void ReadLine_is_class_registered_and_always_refused_by_the_kernel()
+    public void ReadLine_is_class_registered_and_always_refused_by_the_engine()
     {
         const string activityKey = "Elsa.ReadLine";
         const string reason = "This host has no interactive console for Read Line. Choose an input or a form instead.";
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>();
@@ -1423,7 +1423,7 @@ public sealed class InstalledActivityTests
         var node = Node("read", activityKey, version: installed.Descriptor.Version);
         var executable = Executable(node);
         var publication = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+            NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
         Assert.True(publication.IsRegistrationRefusal);
         Assert.Equal(("read", reason), (publication.Node, publication.Reason));
         var run = Assert.Throws<NativeMappingRefusedException>(() =>
@@ -1451,10 +1451,10 @@ public sealed class InstalledActivityTests
     }
 
     /// <summary>Maps on a host that also installs these tests' own activities.</summary>
-    internal static Native.Workflow MapInstalled(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
+    internal static Native.Workflow MapInstalled(WorkflowExecutable executable, EngineHostCapabilities? capabilities = null) =>
         MapInstalled<GetCustomer>(executable, capabilities);
 
-    internal static Native.Workflow MapInstalled<TActivity>(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null)
+    internal static Native.Workflow MapInstalled<TActivity>(WorkflowExecutable executable, EngineHostCapabilities? capabilities = null)
         where TActivity : class, Declared.IActivityImplementation =>
         MapShipped(executable, capabilities,
             [.. executable.Nodes.Where(node => node.ActivityType == Alias).Take(1).Select(DeclaredAsPinned<TActivity>), RegistrationOf<Notify>()]);

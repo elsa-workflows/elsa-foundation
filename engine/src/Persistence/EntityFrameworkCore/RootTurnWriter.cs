@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// Saves the turn of a running workflow in the open transaction of <paramref name="db"/>: it settles the messages that the turn took,
 /// and updates the workflow and its row in the list. The commit has already written the turn's journal, new messages and waits.
 /// </summary>
-internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engine, RootTurnCheckpoint turn)
+internal sealed class RootTurnWriter(EngineDb db, EngineDbContext engine, RootTurnCheckpoint turn)
 {
     private readonly RootImage _before = turn.Current;
     private readonly string _actor = turn.Current.Actor.Id;
@@ -21,7 +21,7 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
     private readonly bool _ends = turn.Status != InstanceStatus.Running;
 
     /// <summary>False when the workflow or its messages are no longer what the turn ran on. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(EngineDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new RootTurnWriter(db, engine, turn).TrySaveAsync(token);
@@ -91,7 +91,7 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
         var ids = turn.Inputs.Select(input => StoredJobId(input.InboxKey)).ToArray();
         var rows = await inbox.Messages.Where(row => row.InboxScope == RootTimedJobScope && ids.Contains(row.Id) && !row.Done)
             .OrderBy(row => row.Seq).ToListAsync(token);
-        if (!rows.Select(row => DecodeRootTimedRow(WorkflowInbox.ToKernel(row))).SequenceEqual(turn.Inputs)) return false;
+        if (!rows.Select(row => DecodeRootTimedRow(WorkflowInbox.ToEngine(row))).SequenceEqual(turn.Inputs)) return false;
         rows.ForEach(row => WorkflowInbox.Settle(engine, row));
         return true;
     }

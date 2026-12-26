@@ -69,23 +69,23 @@ internal abstract class ScheduleTestRunDriver(
 }
 
 internal sealed class TimerTestRunDriver(IRecurringScheduleCalculator calculator, TimeProvider timeProvider,
-    KernelTimerTestRunIntervalPolicy? kernelIntervals = null)
+    EngineTimerTestRunIntervalPolicy? engineIntervals = null)
     : ScheduleTestRunDriver(calculator, timeProvider, Timer.ActivityType, RecurringScheduleKind.Interval, nameof(Timer.Interval))
 {
-    protected override string PrepareExpression(string expression) => kernelIntervals?.Prepare(expression) ?? expression;
+    protected override string PrepareExpression(string expression) => engineIntervals?.Prepare(expression) ?? expression;
 }
 
 internal sealed class CronTestRunDriver(IRecurringScheduleCalculator calculator, TimeProvider timeProvider)
     : ScheduleTestRunDriver(calculator, timeProvider, Cron.ActivityType, RecurringScheduleKind.Cron, nameof(Cron.Expression));
 
-internal sealed class KernelTimerTestRunIntervalPolicy
+internal sealed class EngineTimerTestRunIntervalPolicy
 {
     public string Prepare(string expression)
     {
         // The Native Timer trims its authored literal and requires at least one second.
         var normalized = expression.Trim();
         if (RecurringScheduleInterval.ParsePositive(normalized) < TimeSpan.FromSeconds(1))
-            throw new FormatException("An Actor Foundation Timer interval must be at least one second.");
+            throw new FormatException("A workflow engine Timer interval must be at least one second.");
         return normalized;
     }
 }

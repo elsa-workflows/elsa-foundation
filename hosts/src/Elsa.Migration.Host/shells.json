@@ -104,11 +104,11 @@
           "ActivitiesScripting": {},
           "JavaScriptWorkflowsDesign": {},
           "Http": {},
-          "KernelActivitiesHttp": {},
+          "ActivitiesHttp": {},
           "ActivitiesRuntimeHosting": {},
           "ActivitiesPrimitives": {},
           "ActivitiesControlFlow": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "ActivitiesSequence": {},
           "ActivitiesFlowchart": {},
           "ActivitiesGraphRuntimeHosting": {},
@@ -137,7 +137,7 @@
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
-          "WorkflowsRuntimeKernelRetainedApi": {},
+          "WorkflowsRuntimeApi": {},
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
             "Provider": "SQLite",
             "CacheWorkflowExecutables": true,
@@ -148,7 +148,7 @@
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {
             "Provider": "SQLite"
           },
-          "WorkflowsRuntimeKernelHosting": {
+          "WorkflowsRuntimeHosting": {
             "Provider": "SQLite"
           }
         },

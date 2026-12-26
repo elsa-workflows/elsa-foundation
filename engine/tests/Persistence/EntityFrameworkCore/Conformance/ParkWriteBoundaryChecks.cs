@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 
 internal static class ParkWriteBoundaryChecks
 {
-    internal static async Task Run(Func<KernelDb> open, IKernelStore store, IKernelStore reader)
+    internal static async Task Run(Func<EngineDb> open, IWorkerStore store, IWorkerStore reader)
     {
         const string actor = "0/park-boundary";
         const string other = "0/park-unrelated";

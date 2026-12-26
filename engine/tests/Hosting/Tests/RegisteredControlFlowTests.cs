@@ -440,7 +440,7 @@ public sealed class RegisteredControlFlowTests
         var definition = executable ?? Executable(root);
         if (continueWithIncidents)
             definition = WithIncidentStrategy(definition, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
-        var workflow = NativeExecutableMapper.Map(definition, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(definition, EngineHostCapabilities.All, null, activityRegistry: registry);
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             ConsoleOutput = output,

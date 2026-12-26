@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Elsa.Connections.Tests;
 
-/// <summary>What the Actor HTTP Connections feature registers for the kernel host.</summary>
+/// <summary>What the Actor HTTP Connections feature registers for the engine host.</summary>
 public sealed class ActorHttpConnectionsFeatureTests
 {
     // #6396: a connector activity applies its bound connection through IHttpConnectionApplicator in its run's scope.
@@ -46,9 +46,9 @@ public sealed class ActorHttpConnectionsFeatureTests
     public void The_named_client_follows_redirects_through_the_connection_redirect_handler(bool primaryFirst)
     {
         var services = new ServiceCollection().AddLogging();
-        if (primaryFirst) AddKernelPrimaryHandler(services);
+        if (primaryFirst) AddEnginePrimaryHandler(services);
         new ActorHttpConnectionsFeature().ConfigureServices(services);
-        if (!primaryFirst) AddKernelPrimaryHandler(services);
+        if (!primaryFirst) AddEnginePrimaryHandler(services);
         using var provider = services.BuildServiceProvider();
 
         var chain = Chain(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(HttpActivityConstants.HttpClientName)).ToList();
@@ -61,7 +61,7 @@ public sealed class ActorHttpConnectionsFeatureTests
     public void A_shell_that_also_composes_AddConnectionsWorkflows_gets_one_redirect_handler()
     {
         var services = new ServiceCollection().AddLogging();
-        AddKernelPrimaryHandler(services);
+        AddEnginePrimaryHandler(services);
         services.AddConnectionsWorkflows();
         new ActorHttpConnectionsFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
@@ -98,9 +98,9 @@ public sealed class ActorHttpConnectionsFeatureTests
         Assert.False(transport.AllowAutoRedirect);
     }
 
-    // The named client as the kernel's HTTP activities feature registers it: a primary handler that follows redirects itself.
-    private static void AddKernelPrimaryHandler(IServiceCollection services) =>
-        new KernelActivitiesHttpFeature().ConfigureServices(services);
+    // The named client as the engine's HTTP activities feature registers it: a primary handler that follows redirects itself.
+    private static void AddEnginePrimaryHandler(IServiceCollection services) =>
+        new ActivitiesHttpFeature().ConfigureServices(services);
 
     private sealed class OpaqueTransport : HttpMessageHandler
     {

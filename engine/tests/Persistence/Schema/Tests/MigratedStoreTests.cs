@@ -51,7 +51,7 @@ public sealed class MigratedStoreTests : IDisposable
 
         var refused = await Assert.ThrowsAsync<EfPendingMigrationsException>(() => PrepareSqliteAsync(path, Validate));
 
-        Assert.Contains(ActorFoundationEfModule.ModuleName, refused.Message, StringComparison.Ordinal);
+        Assert.Contains(EngineEfModule.ModuleName, refused.Message, StringComparison.Ordinal);
         await using var connection = new SqliteConnection($"Data Source={path};Pooling=False;Mode=ReadOnly");
         await connection.OpenAsync();
         Assert.Empty(await RowsAsync(connection, "SELECT name FROM sqlite_schema WHERE name NOT LIKE '\\_\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"));
@@ -77,10 +77,10 @@ public sealed class MigratedStoreTests : IDisposable
         {
             // Spread out, so that some hosts look while another one is creating the tables.
             await Task.Delay(host * 100);
-            await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
+            await EngineMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
         })));
 
-        await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), Validate);
+        await EngineMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), Validate);
     }
 
     [SkippableFact]
@@ -89,20 +89,20 @@ public sealed class MigratedStoreTests : IDisposable
         await using var container = await StartAsync();
         await container.ExecScriptAsync("CREATE TABLE someone_elses_orders (id integer PRIMARY KEY);");
         var connectionString = container.GetConnectionString();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connectionString).Options;
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
         const string engineTables = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_\\_%' AND tablename <> 'someone_elses_orders'";
 
-        await Assert.ThrowsAsync<EfPendingMigrationsException>(() => ActorFoundationMigrations.ApplyPostgreSqlAsync(connectionString, Validate));
+        await Assert.ThrowsAsync<EfPendingMigrationsException>(() => EngineMigrations.ApplyPostgreSqlAsync(connectionString, Validate));
         var refused = await Assert.ThrowsAsync<EfPendingMigrationsException>(() =>
-            ActorFoundationMigrations.ApplyPostgreSqlAsync(connectionString, Validate, "elsa"));
+            EngineMigrations.ApplyPostgreSqlAsync(connectionString, Validate, "elsa"));
         Assert.Contains(" --schema elsa ", refused.Command, StringComparison.Ordinal);
         Assert.Empty(await RowsAsync(connection, engineTables));
 
         foreach (var policy in new[] { AutoMigrate, Validate })
         {
-            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connectionString, policy);
+            await EngineMigrations.ApplyPostgreSqlAsync(connectionString, policy);
             await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
         }
 
@@ -124,8 +124,8 @@ public sealed class MigratedStoreTests : IDisposable
     public async Task PostgreSql_ends_an_engine_transaction_that_idles_for_a_lease()
     {
         await using var container = await StartAsync();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(container.GetConnectionString()).Options;
-        await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(container.GetConnectionString()).Options;
+        await EngineMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
         await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
         await using var snapshot = await StoreSnapshot.OpenAsync(() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant), default);
         await using var lost = PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant);
@@ -146,7 +146,7 @@ public sealed class MigratedStoreTests : IDisposable
     public async Task The_engine_maps_only_columns_that_the_migrations_create()
     {
         await using var engine = PostgresPreviewHosting.CreateShippedContext(
-            new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=localhost;Database=elsa").Options, ActorType, Tenant);
+            new DbContextOptionsBuilder<EngineDb>().UseNpgsql("Host=localhost;Database=elsa").Options, ActorType, Tenant);
         await using var schema = Schema();
         var created = Columns(schema).ToHashSet(StringComparer.Ordinal);
         var mapped = Columns(engine).ToArray();
@@ -162,11 +162,11 @@ public sealed class MigratedStoreTests : IDisposable
         let type = column.StoreType.StartsWith("character varying(", StringComparison.Ordinal) ? "text" : column.StoreType.Replace("bigserial", "bigint")
         select $"{table.Name}.{column.Name} {type}{(column.IsNullable ? "" : " not null")}";
 
-    private static ActorFoundationPostgreSqlDbContext Schema() =>
-        new(new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
+    private static EnginePostgreSqlDbContext Schema() =>
+        new(new DbContextOptionsBuilder<EnginePostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
 
     private static Task PrepareSqliteAsync(string path, EfMigrateOptions options) => SqliteEmbeddedHosting.PrepareStoreAsync(path, ActorType,
-        Tenant, (connection, token) => ActorFoundationMigrations.ApplySqliteAsync(connection, options, token));
+        Tenant, (connection, token) => EngineMigrations.ApplySqliteAsync(connection, options, token));
 
     private static async Task<IReadOnlyList<string>> RowsAsync(DbConnection connection, string sql)
     {
@@ -186,7 +186,7 @@ public sealed class MigratedStoreTests : IDisposable
             await container.StartAsync();
             return container;
         }
-        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES") is not ("1" or "true"))
+        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ENGINE_REQUIRE_DATABASES") is not ("1" or "true"))
         {
             throw new SkipException($"PostgreSQL unavailable: {exception.Message}");
         }

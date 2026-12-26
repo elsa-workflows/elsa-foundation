@@ -17,7 +17,7 @@ internal static class PrivateKindsChecks
         await store.AcceptAsync(new KeyRequest("known", "start", Kinds.Start, Start: new("model", "definition"), KeepForMillis: 10_000));
         store.AdmitFoundationKey("scope", "known", "start", Kinds.Start, null, new("model", "definition"), null, null);
         var before = store.Messages.Count;
-        foreach (var kind in new[] { "kernel.drain", "kernel.park-expiry", "kernel.cascade", "kernel.future-kind", "kernel.archive" })
+        foreach (var kind in new[] { "engine.drain", "engine.park-expiry", "engine.cascade", "engine.future-kind", "engine.archive" })
         {
             var message = new Message(kind, new(actor), kind, Sender: actor).AsIssued();
             await Refused(() => store.AddAsync(message).AsTask(), $"store add rejects {kind}");
@@ -50,8 +50,8 @@ internal static class PrivateKindsChecks
         var row = new InstanceRow(actor, "model", "definition", InstanceStatus.Running, "null", 1, null);
         var sealedTurn = turn.Seal(turn.Outcome(InstanceStatus.Running), row, null, null);
         var job = sealedTurn.Sent.Single(message => message.Kind == Kinds.Job);
-        var kernelOutcome = new TurnCommit(actor, null, null, [], [], [job], [], [], null);
-        var commit = await store.CommitAsync(new CommitBatch(0, lease.Epoch, lease.Position, TimeSpan.FromSeconds(10), false, [kernelOutcome], [], []));
+        var engineOutcome = new TurnCommit(actor, null, null, [], [], [job], [], [], null);
+        var commit = await store.CommitAsync(new CommitBatch(0, lease.Epoch, lease.Position, TimeSpan.FromSeconds(10), false, [engineOutcome], [], []));
         check(commit.Landed && store.Messages.ContainsKey(job.InboxKey), "the trusted StartJob ticket still lands");
         foreach (var returnsFromCommand in new[] { false, true })
         {
@@ -83,7 +83,7 @@ internal static class PrivateKindsChecks
         worker.Post(new("boot", new(address), Kinds.Start, Start: new("probe", "none", Ephemeral: true)), fresh: true);
         await active.RunAsync();
         var parked = store.Instances.GetValueOrDefault(address);
-        check(type.Outcomes == 1 && parked is { Status: InstanceStatus.Faulted, Fault: "The outcome includes a private kernel kind with no issuer." } &&
+        check(type.Outcomes == 1 && parked is { Status: InstanceStatus.Faulted, Fault: "The outcome includes a private engine kind with no issuer." } &&
             !store.Messages.Values.Any(row => row.Message.Id == "invalid") && !worker.Messages.Any(item => item.Id.Id == "invalid"),
             $"a directly composed volatile {(returnsFromCommand ? "command" : "authored turn")} parks before local handover (copied ticket: {copiesTicket})");
     }
@@ -98,7 +98,7 @@ internal static class PrivateKindsChecks
         private TurnOutcome Compose(TurnInput input)
         {
             Outcomes++;
-            var message = new Message("invalid", new(input.Actor), "kernel.future-kind", Sender: input.Actor).AsIssued();
+            var message = new Message("invalid", new(input.Actor), "engine.future-kind", Sender: input.Actor).AsIssued();
             if (copiesTicket)
             {
                 var turn = new DurableTurn(input);

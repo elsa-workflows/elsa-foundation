@@ -7,7 +7,7 @@ using static Elsa3.Activities.Design.Import.Integration.Tests.Support.Elsa3Json;
 
 namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
-/// <summary>An Elsa 3 flowchart that goes on with an approval or a deadline, whichever comes first, runs on the kernel host.</summary>
+/// <summary>An Elsa 3 flowchart that goes on with an approval or a deadline, whichever comes first, runs on the engine host.</summary>
 public sealed class FirstWinsJoinRunTests
 {
     [Fact]

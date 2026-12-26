@@ -88,7 +88,7 @@ public sealed class WorkflowPublicationPreflightPlanTests
         var executable = new WorkflowExecutable(new("artifact", DefinitionId, "version-1", "1", "hash"), node,
             Now, new Dictionary<string, string>(), new("default", "1"));
         await bindings.PrepareActivationAsync(activationId,
-            [new("schedule-claim", "artifact", DefinitionId, "1", "hash", "node", "kernel-schedule-publication-v1", "schedule-key", null,
+            [new("schedule-claim", "artifact", DefinitionId, "1", "hash", "node", "engine-schedule-publication-v1", "schedule-key", null,
                 new Dictionary<string, string>(), Now, activationId, slot.SlotId, TriggerCardinality.ReservationOnly)]);
         await bindings.ActivateAsync(activationId, null);
         var reader = new WorkflowPublicationPreflightReader(new InMemoryPublicationPolicyStore(), new PublicationPolicyResolver(),

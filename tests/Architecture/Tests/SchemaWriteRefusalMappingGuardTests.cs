@@ -56,7 +56,7 @@ public sealed class SchemaWriteRefusalMappingGuardTests
         typeof(Elsa.Secrets.SecretsApiFeature),
         typeof(WorkflowsDesignApiFeature),
         typeof(WorkflowsPublishingApiFeature),
-        typeof(WorkflowsRuntimeKernelRetainedApiFeature),
+        typeof(WorkflowsRuntimeApiFeature),
         typeof(Elsa3ImportActivitiesFeature)
     ];
 
@@ -147,14 +147,14 @@ public sealed class SchemaWriteRefusalMappingGuardTests
             .Where(type =>
             {
                 var services = new ServiceCollection();
-                DirectoryInfo? kernelDirectory = null;
+                DirectoryInfo? engineDirectory = null;
                 try
                 {
                     var feature = (IShellFeature)Activator.CreateInstance(type)!;
-                    if (feature is WorkflowsRuntimeKernelInProcessHostingFeature kernel)
+                    if (feature is WorkflowsEngineHostingFeature engine)
                     {
-                        kernelDirectory = Directory.CreateTempSubdirectory(nameof(SchemaWriteRefusalMappingGuardTests));
-                        kernel.SqlitePath = Path.Combine(kernelDirectory.FullName, "kernel.db");
+                        engineDirectory = Directory.CreateTempSubdirectory(nameof(SchemaWriteRefusalMappingGuardTests));
+                        engine.SqlitePath = Path.Combine(engineDirectory.FullName, "engine.db");
                     }
                     feature.ConfigureServices(services);
                 }
@@ -164,7 +164,7 @@ public sealed class SchemaWriteRefusalMappingGuardTests
                 }
                 finally
                 {
-                    kernelDirectory?.Delete(recursive: true);
+                    engineDirectory?.Delete(recursive: true);
                 }
                 return services.Any(registration => registration.IsKeyedService && failureContracts.Contains(registration.ServiceType));
             })
@@ -239,12 +239,12 @@ public sealed class SchemaWriteRefusalMappingGuardTests
         var builder = WebApplication.CreateSlimBuilder();
         var shellFeature = (IWebShellFeature)Activator.CreateInstance(feature)!;
         shellFeature.ConfigureServices(builder.Services);
-        if (shellFeature is WorkflowsRuntimeKernelRetainedApiFeature kernel)
+        if (shellFeature is WorkflowsRuntimeApiFeature engine)
         {
             builder.Services.AddSingleton<NormalizedPrincipalValidator>();
-            builder.Services.AddSingleton(new KernelRuns(EmbeddedTenant.Bind("default"),
+            builder.Services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind("default"),
                 _ => throw new NotSupportedException("The refusal mapping probe does not read runs.")));
-            kernel.PostConfigureServices(builder.Services);
+            engine.PostConfigureServices(builder.Services);
         }
         var app = builder.Build();
         shellFeature.MapEndpoints(app, null);

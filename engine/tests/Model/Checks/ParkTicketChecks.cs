@@ -57,7 +57,7 @@ internal static class ParkTicketChecks
     private sealed class Fixture(bool sqlite, bool qualified, Probe model) : IAsyncDisposable
     {
         public readonly InstanceRef Id = InstanceRef.In(0, "ticket-park");
-        public IKernelStore Store = null!;
+        public IWorkerStore Store = null!;
         public Worker Owner = null!;
         public long Generation => qualified ? 1 : 0;
         public InboxKey Ticket => InboxKey.Ticket(Id.Id, "sibling", Generation);
@@ -65,8 +65,8 @@ internal static class ParkTicketChecks
         {
             if (sqlite)
             {
-                var file = Path.Combine(Path.GetTempPath(), $"kernel-park-ticket-{Guid.NewGuid():N}.db");
-                var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite("Data Source=" + file).Options;
+                var file = Path.Combine(Path.GetTempPath(), $"engine-park-ticket-{Guid.NewGuid():N}.db");
+                var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite("Data Source=" + file).Options;
                 var ef = new EfStore(() => new(options), false);
                 await ef.CreateAsync(1);
                 Store = ef;

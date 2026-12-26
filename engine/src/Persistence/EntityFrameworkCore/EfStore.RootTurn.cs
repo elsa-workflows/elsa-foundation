@@ -16,11 +16,11 @@ public sealed partial class EfStore
         /// <summary>The registry of background jobs that the turn leaves.</summary>
         internal string? Jobs => JobState is null ? Current.Jobs : JobState.Jobs;
 
-        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
+        internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>
             RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
-    internal static Message DecodeRootInput(KernelDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
+    internal static Message DecodeRootInput(EngineDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
         row.InboxScope switch
         {
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),

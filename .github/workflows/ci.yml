@@ -1,6 +1,6 @@
 name: CI
 
-# The required gate and the test tiers. The heavy suites are in nightly.yml and the kernel's checks in kernel.yml.
+# The required gate and the test tiers. The heavy suites are in nightly.yml and the engine's checks in engine.yml.
 #
 #   pull request, merge queue   `Build & test`, the one required check: the PR-tier test shards, Architecture guards,
 #                               Generated maps and, when Studio changed, the Studio frontend checks.

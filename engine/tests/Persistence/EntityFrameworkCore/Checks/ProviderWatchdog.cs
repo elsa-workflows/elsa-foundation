@@ -10,7 +10,7 @@ static class ProviderWatchdog
 {
     private const string Actor = "0/watchdog";
     private const string OldOwner = "watchdog-old";
-    private const string ChildConnection = "KERNEL_WATCHDOG_TEST_CONNECTION";
+    private const string ChildConnection = "ENGINE_WATCHDOG_TEST_CONNECTION";
     private const int LeftBehind = 71;
     private static readonly TimeSpan LeaseTime = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ProcessExitBudget = TimeSpan.FromSeconds(3);
@@ -30,20 +30,20 @@ static class ProviderWatchdog
         {
             "postgres" => """
                 SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_stat_activity
-                WHERE datname = current_database() AND application_name = 'kernel-worker'
+                WHERE datname = current_database() AND application_name = 'engine-worker'
                   AND wait_event_type = 'Lock') THEN 1 ELSE 0 END
                 """,
             "sqlserver" => """
                 SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.dm_exec_requests r
                 JOIN sys.dm_exec_sessions s ON r.session_id = s.session_id
-                WHERE r.database_id = DB_ID() AND s.program_name = 'kernel-worker'
+                WHERE r.database_id = DB_ID() AND s.program_name = 'engine-worker'
                   AND r.blocking_session_id > 0 AND LEFT(r.wait_type, 4) = 'LCK_') THEN 1 ELSE 0 END
                 """,
             "mysql" => """
                 SELECT CASE WHEN EXISTS (SELECT 1 FROM performance_schema.data_lock_waits w
                 JOIN performance_schema.data_locks l ON l.ENGINE = w.ENGINE AND l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
                 JOIN performance_schema.threads t ON t.THREAD_ID = w.REQUESTING_THREAD_ID
-                WHERE l.OBJECT_SCHEMA = DATABASE() AND t.PROCESSLIST_USER = 'kernel_worker')
+                WHERE l.OBJECT_SCHEMA = DATABASE() AND t.PROCESSLIST_USER = 'engine_worker')
                 THEN 1 ELSE 0 END
                 """,
             _ => null
@@ -251,7 +251,7 @@ static class ProviderWatchdog
         while (!await observer.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
                 SELECT 1 FROM pg_stat_activity activity
-                WHERE activity.datname = current_database() AND activity.application_name = 'kernel-worker'
+                WHERE activity.datname = current_database() AND activity.application_name = 'engine-worker'
                     AND {blockerPid} = ANY(pg_blocking_pids(activity.pid))
             ) AS "Value"
             """).SingleAsync(token))
@@ -319,7 +319,7 @@ static class ProviderWatchdog
         }
     }
 
-    private static async Task VerifySuccessorAsync(IKernelStore store, Lease first, CancellationToken token)
+    private static async Task VerifySuccessorAsync(IWorkerStore store, Lease first, CancellationToken token)
     {
         var before = await store.ReadJournalAsync(0, 0, 10, token);
         Require(before.Count == 0 && (await store.LoadAsync([Actor], token)).Count == 0,

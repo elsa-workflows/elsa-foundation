@@ -146,7 +146,7 @@ first, as the sketch requires.
 ## Decisions (owner, 16–17 November 2026)
 
 The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them with the
-rest of the kernel's. Rejected options are kept for the record.
+rest of the engine's. Rejected options are kept for the record.
 
 1. **Values by reference live in the same database (a):** an immutable values row per instance and digest, written in
    the same fenced batch as the reference and removed with the instance

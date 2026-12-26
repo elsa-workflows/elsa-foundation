@@ -53,7 +53,7 @@ public sealed partial class InMemoryStore
                 return (OperatorAdmission.Unavailable, null);
             if (deleteTarget is not null && (kind != Kinds.Terminate || !StringComparer.Ordinal.Equals(reference, deleteTarget)))
                 return (OperatorAdmission.TargetMismatch, null);
-            var resolvesPark = kind is "kernel.discard" or "kernel.recover";
+            var resolvesPark = kind is "engine.discard" or "engine.recover";
             if (resolvesPark)
             {
                 if (selection is null || !NamesFoundationPark(tenant, reference, selection))

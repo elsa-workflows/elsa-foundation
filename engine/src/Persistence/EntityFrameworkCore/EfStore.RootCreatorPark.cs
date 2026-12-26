@@ -38,7 +38,7 @@ public sealed partial class EfStore
 
     /// <summary>The first message of a workflow that has not taken its first turn, or null.</summary>
     /// <param name="open">Where to read it, or null to read it on its own.</param>
-    private async Task<Message?> ReadPendingCreatorAsync(WorkerRoot root, KernelDb? open, CancellationToken token)
+    private async Task<Message?> ReadPendingCreatorAsync(WorkerRoot root, EngineDb? open, CancellationToken token)
     {
         if (open is not null)
         {

@@ -55,51 +55,51 @@ if (args is ["root-managed-schedules", var managedProvider and ("postgres" or "s
 if (args is ["root-schedule-lineage", var lineageProvider and ("postgres" or "sqlite"), var lineageFence and ("checked" or "in-batch")])
     return await RootScheduleLineageChecks.RunAsync(lineageProvider == "postgres", lineageFence == "in-batch");
 if (args is ["pg-live-remote-http"]) return await PostgresLiveRemoteHttpChecks.RunAsync();
-if (args is ["kernel-event-starts", var eventStartProvider and ("postgres" or "sqlite"), var eventStartFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunStartsAsync(eventStartProvider, eventStartFence == "in-batch");
-if (args is ["kernel-public-event-replies", var replyEventProvider and ("postgres" or "sqlite"), var replyEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPublicEventRepliesAsync(replyEventProvider, replyEventFence == "in-batch");
-if (args is ["kernel-public-event-remote-reply", var remoteEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunRemotePublicEventReplyAsync(remoteEventFence == "in-batch");
-if (args is ["kernel-protected-event-remote-observer"])
-    return await KernelAuthoredEventChecks.RunRemotePublicEventReplyAsync(inBatch: true, protectedObserver: true);
-if (args is ["kernel-public-event-publications", var publicEventProvider and ("postgres" or "sqlite"), var publicEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPublicEventPublicationsAsync(publicEventProvider, publicEventFence == "in-batch");
-if (args is ["kernel-public-event-host", var eventHostProvider and ("postgres" or "sqlite"),
+if (args is ["engine-event-starts", var eventStartProvider and ("postgres" or "sqlite"), var eventStartFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunStartsAsync(eventStartProvider, eventStartFence == "in-batch");
+if (args is ["engine-public-event-replies", var replyEventProvider and ("postgres" or "sqlite"), var replyEventFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPublicEventRepliesAsync(replyEventProvider, replyEventFence == "in-batch");
+if (args is ["engine-public-event-remote-reply", var remoteEventFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunRemotePublicEventReplyAsync(remoteEventFence == "in-batch");
+if (args is ["engine-protected-event-remote-observer"])
+    return await EngineAuthoredEventChecks.RunRemotePublicEventReplyAsync(inBatch: true, protectedObserver: true);
+if (args is ["engine-public-event-publications", var publicEventProvider and ("postgres" or "sqlite"), var publicEventFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPublicEventPublicationsAsync(publicEventProvider, publicEventFence == "in-batch");
+if (args is ["engine-public-event-host", var eventHostProvider and ("postgres" or "sqlite"),
     var eventHostFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPublicEventHostAsync(eventHostProvider, eventHostFence == "in-batch");
-if (args is ["kernel-protected-event-observer"])
-    return await KernelAuthoredEventChecks.RunPublicEventHostAsync("postgres", inBatch: true, observeReplies: true);
-if (args is ["kernel-sb7-broadcast", var sb7Provider and ("postgres" or "sqlite"), var sb7Fence and ("checked" or "in-batch"),
+    return await EngineAuthoredEventChecks.RunPublicEventHostAsync(eventHostProvider, eventHostFence == "in-batch");
+if (args is ["engine-protected-event-observer"])
+    return await EngineAuthoredEventChecks.RunPublicEventHostAsync("postgres", inBatch: true, observeReplies: true);
+if (args is ["engine-sb7-broadcast", var sb7Provider and ("postgres" or "sqlite"), var sb7Fence and ("checked" or "in-batch"),
     var sb7Source and ("outside" or "authored")])
-    return await KernelAuthoredEventChecks.RunSb7BroadcastAsync(sb7Provider, sb7Fence == "in-batch", sb7Source == "authored");
-if (args is ["kernel-paged-event-publication", var pagedEventProvider and ("postgres" or "sqlite"), var pagedEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPagedEventPublicationAsync(pagedEventProvider, pagedEventFence == "in-batch");
-if (args is ["kernel-paged-event-owner-replacement", var replacementProvider and ("postgres" or "sqlite"),
+    return await EngineAuthoredEventChecks.RunSb7BroadcastAsync(sb7Provider, sb7Fence == "in-batch", sb7Source == "authored");
+if (args is ["engine-paged-event-publication", var pagedEventProvider and ("postgres" or "sqlite"), var pagedEventFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPagedEventPublicationAsync(pagedEventProvider, pagedEventFence == "in-batch");
+if (args is ["engine-paged-event-owner-replacement", var replacementProvider and ("postgres" or "sqlite"),
     var replacementFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPagedEventPublicationAsync(replacementProvider, replacementFence == "in-batch", replaceOwner: true);
-if (args is ["kernel-paged-event-paused-owner", var pausedProvider and ("postgres" or "sqlite"),
+    return await EngineAuthoredEventChecks.RunPagedEventPublicationAsync(replacementProvider, replacementFence == "in-batch", replaceOwner: true);
+if (args is ["engine-paged-event-paused-owner", var pausedProvider and ("postgres" or "sqlite"),
     var pausedFence and ("checked" or "in-batch"), var pausedPath, var pausedBoundary and ("first-page" or "producer")])
-    return await KernelAuthoredEventChecks.RunPausedPagedEventOwnerAsync(pausedProvider, pausedFence == "in-batch", pausedPath,
+    return await EngineAuthoredEventChecks.RunPausedPagedEventOwnerAsync(pausedProvider, pausedFence == "in-batch", pausedPath,
         afterProducer: pausedBoundary == "producer");
-if (args is ["kernel-paged-protected-authority-snapshot", var snapshotProvider and ("postgres" or "sqlite"),
+if (args is ["engine-paged-protected-authority-snapshot", var snapshotProvider and ("postgres" or "sqlite"),
     var snapshotFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunProtectedSnapshotAsync(snapshotProvider, snapshotFence == "in-batch");
-if (args is ["kernel-paged-event-cleanup", var cleanupProvider and ("postgres" or "sqlite")])
-    return await KernelAuthoredEventChecks.RunPagedEventCleanupAsync(cleanupProvider);
-if (args is ["kernel-paged-authored-event", var pagedAuthoredProvider and ("postgres" or "sqlite"), var pagedAuthoredFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPagedEventPublicationAsync(pagedAuthoredProvider, pagedAuthoredFence == "in-batch", authored: true);
-if (args is ["kernel-paged-authored-park", var pagedParkProvider and ("postgres" or "sqlite"), var pagedParkFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPagedEventPublicationAsync(pagedParkProvider, pagedParkFence == "in-batch", parkPublication: true);
-if (args is ["kernel-paged-authored-dead-letter", var deadLetterProvider and ("postgres" or "sqlite"), var deadLetterFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPagedAuthoredDeadLettersAsync(deadLetterProvider, deadLetterFence == "in-batch");
-if (args is ["kernel-physical-event-pages", var eventPageProvider and ("postgres" or "sqlite"), var eventPageFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPagedEventPublicationAsync(eventPageProvider, eventPageFence == "in-batch", physicalPages: true);
-if (args is ["kernel-authored-events", var authoredEventProvider and ("postgres" or "sqlite"), var authoredEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunAsync(authoredEventProvider, authoredEventFence == "in-batch");
-if (args is ["kernel-http-waits"]) return await KernelHttpWaitChecks.RunAsync();
-if (args is ["kernel-http-waits", var httpWaitProvider and ("postgres" or "sqlite"), var httpWaitFence and ("checked" or "in-batch")])
-    return await KernelHttpWaitChecks.RunAsync(httpWaitProvider, httpWaitFence == "in-batch");
+    return await EngineAuthoredEventChecks.RunProtectedSnapshotAsync(snapshotProvider, snapshotFence == "in-batch");
+if (args is ["engine-paged-event-cleanup", var cleanupProvider and ("postgres" or "sqlite")])
+    return await EngineAuthoredEventChecks.RunPagedEventCleanupAsync(cleanupProvider);
+if (args is ["engine-paged-authored-event", var pagedAuthoredProvider and ("postgres" or "sqlite"), var pagedAuthoredFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPagedEventPublicationAsync(pagedAuthoredProvider, pagedAuthoredFence == "in-batch", authored: true);
+if (args is ["engine-paged-authored-park", var pagedParkProvider and ("postgres" or "sqlite"), var pagedParkFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPagedEventPublicationAsync(pagedParkProvider, pagedParkFence == "in-batch", parkPublication: true);
+if (args is ["engine-paged-authored-dead-letter", var deadLetterProvider and ("postgres" or "sqlite"), var deadLetterFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPagedAuthoredDeadLettersAsync(deadLetterProvider, deadLetterFence == "in-batch");
+if (args is ["engine-physical-event-pages", var eventPageProvider and ("postgres" or "sqlite"), var eventPageFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPagedEventPublicationAsync(eventPageProvider, eventPageFence == "in-batch", physicalPages: true);
+if (args is ["engine-authored-events", var authoredEventProvider and ("postgres" or "sqlite"), var authoredEventFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunAsync(authoredEventProvider, authoredEventFence == "in-batch");
+if (args is ["engine-http-waits"]) return await EngineHttpWaitChecks.RunAsync();
+if (args is ["engine-http-waits", var httpWaitProvider and ("postgres" or "sqlite"), var httpWaitFence and ("checked" or "in-batch")])
+    return await EngineHttpWaitChecks.RunAsync(httpWaitProvider, httpWaitFence == "in-batch");
 if (args is ["pg-root-poll-plan"]) return await PostgresRootPollPlanChecks.RunAsync();
 if (args is ["root-due-backlog", var backlogProvider and ("postgres" or "sqlite"), var backlogFence and ("checked" or "in-batch")])
     return await RootDueBacklogChecks.RunAsync(backlogProvider == "postgres", backlogFence == "in-batch");
@@ -120,10 +120,10 @@ if (args is ["pg-root-operators", "owned", var operatorFence and ("in-batch" or 
         return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorFence == "in-batch", operatorPhase == "resume");
 }
 if (args is ["sqlite-plan-projection", ..]) return await SqlitePlanFixtureCommand.RunAsync(args);
-if (args is ["kernel-public-event-failed-delivery", var eventRetryProvider and ("postgres" or "sqlite"), var eventRecovery and ("resume" or "retry")])
-    return await KernelAuthoredEventChecks.RunFailedPublicEventRecoveryAsync(eventRetryProvider, eventRecovery == "retry");
-if (args is ["kernel-public-event-recover", var recoverEventProvider and ("postgres" or "sqlite"), var recoverEventFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunPublicEventRecoverAsync(recoverEventProvider, recoverEventFence == "in-batch");
+if (args is ["engine-public-event-failed-delivery", var eventRetryProvider and ("postgres" or "sqlite"), var eventRecovery and ("resume" or "retry")])
+    return await EngineAuthoredEventChecks.RunFailedPublicEventRecoveryAsync(eventRetryProvider, eventRecovery == "retry");
+if (args is ["engine-public-event-recover", var recoverEventProvider and ("postgres" or "sqlite"), var recoverEventFence and ("checked" or "in-batch")])
+    return await EngineAuthoredEventChecks.RunPublicEventRecoverAsync(recoverEventProvider, recoverEventFence == "in-batch");
 if (args is ["pg-k12-ownership", .. var k12Args])
 {
     if (k12Args is [var run, var scenario and ("crash" or "wedge"), var role and ("survivor" or "victim" or "revive"),
@@ -131,7 +131,7 @@ if (args is ["pg-k12-ownership", .. var k12Args])
         return await PostgresNetworkOwnershipChecks.RunAsync(runId, scenario, role, local: topology == "local");
 
     Console.Error.WriteLine("Usage: pg-k12-ownership <run-uuid> <crash|wedge> <survivor|victim|revive> <network|local>");
-    Console.Error.WriteLine("Use the same Release binaries, run UUID and fresh dedicated KERNEL_PREVIEW_POSTGRES database for all roles.");
+    Console.Error.WriteLine("Use the same Release binaries, run UUID and fresh dedicated ENGINE_PREVIEW_POSTGRES database for all roles.");
     Console.Error.WriteLine("Start survivor first. Launch victim when survivor logs start-victim and revive on that same host when it logs revive.");
     return 2;
 }
@@ -148,7 +148,7 @@ if (args is ["tenant-run-rules", var ruleProvider and ("postgres" or "sqlite"), 
 if (args is ["root-job-writer", var jobWriterProvider and ("postgres" or "sqlite"), var jobWriterFence and ("checked" or "in-batch")])
     return await RootJobWriterChecks.RunAsync(jobWriterProvider == "postgres", jobWriterFence == "in-batch");
 if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var pagedEnd and ("operator" or "authored"), var pagedCut and ("normal" or "before" or "after" or "missing" or "miskeyed" or "retained" or "expired" or "park-attached" or "park-attached-rollback" or "park-attached-receipt" or "park-attached-result"), var pagedFence and ("checked" or "in-batch")])
-    return await WorkerAssignmentAdmissionChecks.RunAsync(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") is not null,
+    return await WorkerAssignmentAdmissionChecks.RunAsync(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") is not null,
         pagedFence == "in-batch", cascadeJobs: int.Parse(pagedJobs), cascadeChildren: int.Parse(pagedChildren),
         authoredCascade: pagedEnd == "authored", cascadeCut: pagedCut);
 if (args is ["worker-completion-staging", var stagingProvider and ("postgres" or "sqlite"), var stagingFence and ("checked" or "in-batch")])
@@ -378,7 +378,7 @@ if (args is ["expr", var text, .. var vars])
 }
 if (args is ["cost", "sqlite"])
 {
-    var file = Path.Combine(Path.GetTempPath(), $"kernel-native-{Guid.NewGuid():N}.db");
+    var file = Path.Combine(Path.GetTempPath(), $"engine-native-{Guid.NewGuid():N}.db");
     var failures = 0;
     foreach (var inBatch in new[] { false, true }) failures += await Cost.RunAsync(false, $"Data Source={file}", inBatch);
     File.Delete(file);
@@ -406,11 +406,11 @@ internal static class Cost
     public static async Task<int> RunAsync(bool postgres, string connection, bool fenceInBatch)
     {
         var counter = new Counting();
-        var builder = new DbContextOptionsBuilder<KernelDb>();
+        var builder = new DbContextOptionsBuilder<EngineDb>();
         if (postgres) builder.UseNpgsql(connection);
         else builder.UseSqlite(connection);
         var options = builder.AddInterceptors(counter, counter.Transactions).Options;
-        KernelDb Create() => new(options);
+        EngineDb Create() => new(options);
         await using (var db = Create()) await db.Database.EnsureDeletedAsync();
         var ef = new EfStore(Create, postgres, fenceInBatch);
         await ef.CreateAsync(2);
@@ -588,7 +588,7 @@ internal static class Memory
         Message Start(string workflow, string mode, int i) => new($"{workflow}-{mode}-{i}#start", InstanceRef.In(0, $"{workflow}-{mode}-{i}"), Kinds.Start, Start: NativeModel.Spec(workflow, mode, Wf.Object(("event", "ev"))));
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
-            await Measure("toy model: ten no-ops (the kernel alone)", mode, async (o, _, i) =>
+            await Measure("toy model: ten no-ops (the engine alone)", mode, async (o, _, i) =>
             {
                 var toy = mode switch { Modes.Ephemeral => Elsa.Workflows.Engine.Simulation.Sequence.Ephemeral, Modes.Durable => Elsa.Workflows.Engine.Simulation.Sequence.Durable, _ => Elsa.Workflows.Engine.Simulation.Sequence.Balanced };
                 o.Worker.Post(new Message($"toy-{mode}-{i}", InstanceRef.In(0, $"toy-{mode}-{i}"), Kinds.Start, Start: Elsa.Workflows.Engine.Simulation.Sequence.Spec(10, toy)), fresh: true);

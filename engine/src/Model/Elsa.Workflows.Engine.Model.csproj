@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Description>The rules of a workflow turn, for structured workflows and flowcharts, without I/O.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <KernelContractOnly>true</KernelContractOnly>
+    <EngineContractOnly>true</EngineContractOnly>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
@@ -23,5 +23,5 @@
   <ItemGroup>
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
-  <Import Project="../../../tools/architecture/check-kernel-model-references.targets" />
+  <Import Project="../../../tools/architecture/check-engine-model-references.targets" />
 </Project>

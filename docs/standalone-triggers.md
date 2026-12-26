@@ -14,8 +14,8 @@ Install the following features in the shell that owns the resources. Feature nam
 | HTTP configuration metadata and validation | `StandaloneHttpTriggerAuthoring` |
 | Event configuration metadata and validation | `StandaloneEventTriggerAuthoring` |
 | Timer/Cron configuration metadata and validation | `StandaloneScheduleTriggerAuthoring` |
-| HTTP request intake | `KernelActivitiesHttp`, with its `WorkflowsRuntimeStandaloneHttp` dependency and the selected prepared Actor persistence |
-| Timer/Cron intake on Actor Foundation | `PreparedStandaloneScheduleTriggers`, with `WorkflowsRuntimePreparedStandaloneRecurringTriggers` and the selected prepared Actor persistence |
+| HTTP request intake | `ActivitiesHttp`, with its `WorkflowsRuntimeStandaloneHttp` dependency and the selected prepared Actor persistence |
+| Timer/Cron intake on the workflow engine | `PreparedStandaloneScheduleTriggers`, with `WorkflowsRuntimePreparedStandaloneRecurringTriggers` and the selected prepared Actor persistence |
 | Workflow-origin broadcast Events | `ActivitiesPrimitives` and the ordinary durable `PublishEvent`/Runtime delivery composition |
 | Application-origin Event producer | `AddStandaloneEventIngress<TSource>` plus the application's trusted scoped source context; see the [Event module example](../modules/Activities/src/Primitives/StandaloneTriggers/README.md#application-owned-event-producer) |
 | Restart-surviving storage candidate | The complete `WorkflowsRuntimeEntityFrameworkCore` provider, including its resource, ingress, publication, material, queue and checkpoint participants |

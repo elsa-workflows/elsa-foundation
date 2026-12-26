@@ -33,7 +33,7 @@ internal static class NativeLeafCancelChecks
             TestWf.Parallel("branches", null, TimedJob("job"), TestWf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts the runs on the first owner. The returned run leaves two durable waits.</summary>
-    internal static async Task<Contract.ActorRef> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    internal static async Task<Contract.ActorRef> StartAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
         Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -75,7 +75,7 @@ internal static class NativeLeafCancelChecks
     }
 
     /// <summary>On a fresh owner: the cancelling branch resumes and cancels, which withdraws the sibling's wait.</summary>
-    internal static async Task VerifyAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    internal static async Task VerifyAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
         Contract.IActorReads reads, Contract.ActorRef waiting, CancellationToken token)
     {
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-go", token);
@@ -112,7 +112,7 @@ internal static class NativeLeafCancelChecks
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }
 
-    private static async Task RequireCancelledAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
+    private static async Task RequireCancelledAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
         Contract.ActorRef run, string description, CancellationToken token)
     {
         var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not Contract.ActorStatus.Running } ended
@@ -125,7 +125,7 @@ internal static class NativeLeafCancelChecks
         Console.WriteLine($"ok {description} ends the run Cancelled with no output and no remaining wait");
     }
 
-    private static async Task<int> SubscriptionsAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -137,7 +137,7 @@ internal static class NativeLeafCancelChecks
     }
 
     // The run's unfinished inbox rows: its job ticket and deadline, and its timer.
-    private static async Task<int> PendingAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<int> PendingAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -148,7 +148,7 @@ internal static class NativeLeafCancelChecks
             """).SingleAsync(token);
     }
 
-    private static async Task<long> RevisionAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<long> RevisionAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();

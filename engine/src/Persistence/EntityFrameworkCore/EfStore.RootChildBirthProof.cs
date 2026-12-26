@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 public sealed partial class EfStore
 {
     /// <summary>Whether a child that a workflow was about to start was deleted, or can never start any more.</summary>
-    internal static async ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<KernelDb> create, Contract.BoundScope scope,
+    internal static async ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<EngineDb> create, Contract.BoundScope scope,
         Contract.ActorRef child, string issuance, CancellationToken token)
     {
         try
@@ -37,7 +37,7 @@ public sealed partial class EfStore
     }
 
     // A missing parent says nothing, because the first turn of a workflow pins its children before its own rows exist.
-    private static async Task<bool> IsIssuanceFencedAsync(ActorFoundationDbContext engine, FoundationChildIssuance birth, string parent, CancellationToken token)
+    private static async Task<bool> IsIssuanceFencedAsync(EngineDbContext engine, FoundationChildIssuance birth, string parent, CancellationToken token)
     {
         var (partition, epoch) = birth.Fence();
         return await engine.Set<StoredPartition>().AnyAsync(row => row.Id == partition && row.Epoch > epoch, token) ||

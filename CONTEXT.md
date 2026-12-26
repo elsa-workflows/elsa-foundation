@@ -29,7 +29,7 @@ or in the module they belong to.
 
 ## Persistence
 
-`WorkflowsRuntimeKernelHosting` selects the built-in Actor store for the shell. Stock Workbench uses a dedicated
+`WorkflowsRuntimeHosting` selects the built-in Actor store for the shell. Stock Workbench uses a dedicated
 SQLite file for Actor execution. The Workbench Compose profile uses a separate PostgreSQL database for Actor
 execution. Other durable stores use their module's EF Core feature and control-plane connection, which defaults
 to `ConnectionStrings:Elsa` in Workbench. [ADR 0073](docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md)

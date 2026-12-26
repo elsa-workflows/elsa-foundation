@@ -10,7 +10,7 @@ public sealed record RuntimeSecretMaskComposition(IServiceCollection Services);
 
 /// <summary>
 /// Fails shell activation when the host composes more than one <see cref="IRuntimeSecretMask"/>, naming every
-/// registration, whatever order they were registered in. A host composes its mask itself; on the kernel host, the
+/// registration, whatever order they were registered in. A host composes its mask itself; on the engine host, the
 /// in-process hosting feature registers the default with <c>TryAdd</c> and runs the same count when it composes the shell.
 /// </summary>
 /// <remarks>

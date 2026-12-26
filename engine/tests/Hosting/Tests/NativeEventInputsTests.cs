@@ -13,8 +13,8 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// Spec 1259: Event correlation, the match deadline and local events on the kernel host. A publication reaches a wait the
-/// way the kernel routes it: by exact key, to the subscriptions the waiting instance's saved state restores, so every
+/// Spec 1259: Event correlation, the match deadline and local events on the engine host. A publication reaches a wait the
+/// way the engine routes it: by exact key, to the subscriptions the waiting instance's saved state restores, so every
 /// delivery here also crosses a restart.
 /// </summary>
 public sealed class NativeEventInputsTests : IDisposable
@@ -127,7 +127,7 @@ public sealed class NativeEventInputsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_local_publish_resumes_the_wait_of_its_own_instance_without_a_kernel_publish()
+    public async Task A_local_publish_resumes_the_wait_of_its_own_instance_without_a_engine_publish()
     {
         var (model, first) = await StartAsync(RegisteredParallelTests.Fork(null, Wait(), Publish(local: true)));
 
@@ -246,7 +246,7 @@ public sealed class NativeEventInputsTests : IDisposable
 
     private async Task<(NativeExecutionModel Model, NativeTurn Turn)> StartAsync(ExecutableNode root)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null,
+        var workflow = NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, null,
             activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
         var invocation = new RegisteredLeafInvocation();
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new NativeExecutionOptions
@@ -267,7 +267,7 @@ public sealed class NativeEventInputsTests : IDisposable
     private async Task<NativeTurn> PublishAsync(string? correlationId, string payload = "paid") =>
         (await StartAsync(Sequence("root", Publish(correlationId, payload: payload)))).Turn;
 
-    // The kernel delivers a publication to every subscription of its exact key.
+    // The engine delivers a publication to every subscription of its exact key.
     private static Contract.Message[] Deliveries(NativeExecutionModel model, NativeTurn waiting, NativeTurn publisher) =>
         [.. from publication in publisher.Published
             from subscription in model.RestoreWaits(waiting.Instance, waiting.Native).Subscriptions

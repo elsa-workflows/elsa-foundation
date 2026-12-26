@@ -27,7 +27,7 @@ namespace Elsa.Workflows.Engine.SampleActors;
 /// activation re-derives the same key on whichever owner replays it, and a different one never shares it. No extra
 /// commit is paid for this.
 ///
-/// The kernel promises no more than that. A side effect runs at least once (the design sketch's decision 1 and the
+/// The engine promises no more than that. A side effect runs at least once (the design sketch's decision 1 and the
 /// owner's defaults of 12 November); whether a repeat is dropped is the receiving side's business, with this key.
 /// The key is plain ASCII built from the ids it names, so it fits an HTTP header value and the local part of an RFC 5322
 /// Message-ID when those ids do (the prototype's do).

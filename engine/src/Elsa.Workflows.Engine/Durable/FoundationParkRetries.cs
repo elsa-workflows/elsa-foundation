@@ -201,7 +201,7 @@ public sealed partial class InMemoryStore
         // Pre-tag handles still have the stored issued timer as creation evidence before sweep.
         return stored?.Message is { ActorAuthored: true, Due: not null, Start: null, ReplyTo: null } message &&
             message.Id == id && message.Sender == row.Id && message.SenderCreation == row.Creation &&
-            !message.Kind.StartsWith("kernel.", StringComparison.Ordinal) &&
+            !message.Kind.StartsWith("engine.", StringComparison.Ordinal) &&
             message.Kind is not (Kinds.Start or Kinds.Event or Kinds.JobFinished or Kinds.ChildFinished);
     }
 

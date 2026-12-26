@@ -15,14 +15,14 @@ internal static class CreatorRows
     internal static bool IsCreator(string? start) => start?.StartsWith(CreatorPrefix, StringComparison.Ordinal) == true;
 
     /// <summary>The first message of a workflow that has not taken its first turn, or null.</summary>
-    internal static async Task<Message?> ReadPendingAsync(ActorFoundationDbContext engine, string tenant, string reference, CancellationToken token)
+    internal static async Task<Message?> ReadPendingAsync(EngineDbContext engine, string tenant, string reference, CancellationToken token)
     {
         var row = await (
             from birth in engine.Set<RootBirthEntity>()
             join message in engine.Set<StoredMessage>() on birth.Creator equals message.Id
             where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == 0 && message.Target == birth.Actor && !message.Done
             select message).AsNoTracking().SingleOrDefaultAsync(token);
-        return row is null ? null : Decode(WorkflowInbox.ToKernel(row), children: true);
+        return row is null ? null : Decode(WorkflowInbox.ToEngine(row), children: true);
     }
 
     /// <param name="children">Whether the workflow may be a child.</param>

@@ -190,7 +190,7 @@ public sealed class RegisteredActivityCatalogTests
     }
 
     [Fact]
-    public async Task HttpEndpoint_offers_its_methods_and_shows_the_kernels_defaults()
+    public async Task HttpEndpoint_offers_its_methods_and_shows_the_engines_defaults()
     {
         var model = await ReadAsync<HttpEndpoint>();
         var inputs = model.Inputs.ToDictionary(input => input.ReferenceKey);
@@ -206,7 +206,7 @@ public sealed class RegisteredActivityCatalogTests
     }
 
     [Fact]
-    public async Task SendHttpRequest_shows_the_kernels_timeout_and_one_outcome_per_expected_status()
+    public async Task SendHttpRequest_shows_the_engines_timeout_and_one_outcome_per_expected_status()
     {
         var model = await ReadAsync<SendHttpRequest>();
         var inputs = model.Inputs.ToDictionary(input => input.ReferenceKey);

@@ -4,7 +4,7 @@
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- KernelWorkerClusterTests starts this assembly as a process per host. -->
+    <!-- EngineWorkerClusterTests starts this assembly as a process per host. -->
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>

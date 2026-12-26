@@ -14,7 +14,7 @@ public sealed partial class EfStore
     /// Writes the starting rows of a new store, or checks that an existing store belongs to this host. It creates no database
     /// objects, so a host that validates its migrations needs no permission to.
     /// </summary>
-    internal static async Task PrepareMigratedStoreAsync(KernelDb db, int partitions, CancellationToken token)
+    internal static async Task PrepareMigratedStoreAsync(EngineDb db, int partitions, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(partitions, FoundationRootCreator.MaxPartitions);

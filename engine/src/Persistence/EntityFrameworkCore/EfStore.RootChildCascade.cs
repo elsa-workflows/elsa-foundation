@@ -50,7 +50,7 @@ public sealed partial class EfStore
     }
 
     /// <summary>The live child occurrences a turn consumes, decoded from their stored rows; null when one of them is gone.</summary>
-    private async Task<Message[]?> ReadConsumedChildInputsAsync(WorkerRoot root, IReadOnlyList<InboxKey> consumed, KernelDb? pinnedScope,
+    private async Task<Message[]?> ReadConsumedChildInputsAsync(WorkerRoot root, IReadOnlyList<InboxKey> consumed, EngineDb? pinnedScope,
         CancellationToken token)
     {
         var ids = consumed.Where(key => IsChildOccurrence(root, key)).Select(key => key.Id).Distinct().ToArray();

@@ -19,9 +19,9 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
 {
     private const string SourceVersionId = "foreach-literal-items-v1";
 
-    // The kernel host serves no workflow variable values, so 'seen' (each pass's index, value and type) cannot be read
+    // The engine host serves no workflow variable values, so 'seen' (each pass's index, value and type) cannot be read
     // there. The run's timeline carries one 'remember' step for each pass, so this checks the number of passes Elsa 3.6.3
-    // ran for each collection. A pass's value and type are not checked on the kernel host.
+    // ran for each collection. A pass's value and type are not checked on the engine host.
     [Theory]
     [InlineData("Literal", "\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "0:acme-a (string);1:acme-b (string);")]
     [InlineData("Literal", "\"acme\"", "0:a (string);1:c (string);2:m (string);3:e (string);")]
@@ -45,7 +45,7 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
     /// <summary>
     /// A loop without a body ran no pass on Elsa 3.6.3 and went on from Done: with each of these, the activity after the
     /// loop recorded <c>after-ran</c>. Items Elsa 4 cannot hold, or that depended on the host's culture, convert to an
-    /// empty list, and the converted workflow runs on the same way. The kernel host serves no workflow variable values,
+    /// empty list, and the converted workflow runs on the same way. The engine host serves no workflow variable values,
     /// so the test reads the run's timeline: the activity after the loop completed.
     /// </summary>
     [Theory]

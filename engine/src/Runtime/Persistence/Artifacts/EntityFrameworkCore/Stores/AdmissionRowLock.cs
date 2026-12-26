@@ -10,26 +10,26 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>
 /// How an admission transaction holds the Runtime rows that authorise a start until it commits, per engine (#6350), and
-/// how it lends that transaction to the kernel's write. Engines with row locks read the slot, source, protection row and
+/// how it lends that transaction to the engine's write. Engines with row locks read the slot, source, protection row and
 /// material coordination row under READ COMMITTED with a lock clause. The others run SERIALIZABLE: the slot and source
 /// are fenced with an update that leaves them unchanged, and the protection row is read under that isolation.
 /// </summary>
 internal sealed class AdmissionRowLock
 {
     private static readonly AdmissionRowLock Postgres = new(IsolationLevel.ReadCommitted, " FOR SHARE", " FOR UPDATE",
-        sharesKernelTransaction: true, restoresSearchPath: true);
+        sharesEngineTransaction: true, restoresSearchPath: true);
     private static readonly AdmissionRowLock Serializable = new(IsolationLevel.Serializable, null, null,
-        sharesKernelTransaction: false, restoresSearchPath: false);
+        sharesEngineTransaction: false, restoresSearchPath: false);
 
     private readonly string? _share, _update;
     private readonly bool _restoresSearchPath;
 
-    private AdmissionRowLock(IsolationLevel isolation, string? share, string? update, bool sharesKernelTransaction, bool restoresSearchPath)
+    private AdmissionRowLock(IsolationLevel isolation, string? share, string? update, bool sharesEngineTransaction, bool restoresSearchPath)
     {
         Isolation = isolation;
         _share = share;
         _update = update;
-        SharesKernelTransaction = sharesKernelTransaction;
+        SharesEngineTransaction = sharesEngineTransaction;
         _restoresSearchPath = restoresSearchPath;
     }
 
@@ -39,8 +39,8 @@ internal sealed class AdmissionRowLock
     /// <summary>The isolation level of an admission transaction on this engine.</summary>
     internal IsolationLevel Isolation { get; }
 
-    /// <summary>Whether the kernel store on this engine can write a start on the admission transaction (#6350): PostgreSQL today.</summary>
-    internal bool SharesKernelTransaction { get; }
+    /// <summary>Whether the engine store on this engine can write a start on the admission transaction (#6350): PostgreSQL today.</summary>
+    internal bool SharesEngineTransaction { get; }
 
     /// <summary>Whether the engine locks the rows it reads; false means SERIALIZABLE with fence updates.</summary>
     internal bool LocksRows => _share is not null;
@@ -79,7 +79,7 @@ internal sealed class AdmissionRowLock
         ((forUpdate ? _update : _share) ?? throw new NotSupportedException("This engine fences admission rows with updates."));
 
     /// <summary>
-    /// Calls the Actor Foundation write on the admission transaction. On PostgreSQL the borrowed Actor DbContext pins its
+    /// Calls the workflow engine write on the admission transaction. On PostgreSQL the borrowed Actor DbContext pins its
     /// own namespace with SET LOCAL, so the Runtime path is restored before any Runtime row is resolved again, also when the
     /// modules use different schemas.
     /// </summary>

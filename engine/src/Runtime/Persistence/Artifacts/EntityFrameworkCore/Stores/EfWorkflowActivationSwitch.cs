@@ -315,7 +315,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 try
                 {
                     return await _context.TryCommitAndClearAsync(transaction, Commits, operation, cancellationToken,
-                            step.AfterSave ?? EfRuntimeKernelScheduleControlStore.AssignOrdinalsAfterSave(_context, scope)) is { } conflict
+                            step.AfterSave ?? EfRuntimeScheduleControlStore.AssignOrdinalsAfterSave(_context, scope)) is { } conflict
                         ? EfWriteAttempt<T>.Retry(conflict)
                         : step.Value;
                 }

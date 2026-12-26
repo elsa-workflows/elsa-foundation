@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 /// <summary>
 /// What a storage provider plugs into the conformance suite. The suite reads and writes only through
-/// <see cref="IKernelStore"/>; everything here is the part it cannot do in a provider-neutral way.
+/// <see cref="IWorkerStore"/>; everything here is the part it cannot do in a provider-neutral way.
 /// </summary>
 public interface IStoreProvider
 {
@@ -25,7 +25,7 @@ public sealed record StoreSetup(bool BrokenFence = false, bool Counting = false,
 public abstract class ProvidedStore : IAsyncDisposable
 {
     /// <summary>The store the workers use. Its connections are the ones <see cref="KillAsync"/> breaks.</summary>
-    public abstract IKernelStore Store { get; }
+    public abstract IWorkerStore Store { get; }
 
     public virtual bool CaseEquivalentTopic => false;
     public virtual bool ProbeUnpairedTopicUnits => Store is InMemoryStore;
@@ -36,7 +36,7 @@ public abstract class ProvidedStore : IAsyncDisposable
     /// A store on its own client (its own connections), for the outside world and for reading the end state. Each call
     /// may return a new client, so that adds come "from another node".
     /// </summary>
-    public virtual IKernelStore NewClient() => Store;
+    public virtual IWorkerStore NewClient() => Store;
 
     /// <summary>Break one connection of <see cref="Store"/> that is in use, whatever it is doing. Returns how many broke.</summary>
     public virtual Task<int> KillAsync(Random random) => Task.FromResult(0);
@@ -123,7 +123,7 @@ public sealed class InMemoryProvider : IStoreProvider
     {
         private const string Refuse = "\u0000refuse";
 
-        public override IKernelStore Store => store;
+        public override IWorkerStore Store => store;
         public override string MissingConsumeOutcome => "unknown";
         public override IReadOnlyList<string> Ghosts { get { lock (store.Ghost) return store.Ghost.ToList(); } }
         public override Func<string, Task>? DeleteNodeRecord => node => { store.Nodes.Remove(node); return Task.CompletedTask; };   // the cases call it with no store call in flight

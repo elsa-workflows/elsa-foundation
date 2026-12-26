@@ -38,8 +38,8 @@ public sealed class StudioEssentialsDriftGuardTests
     {
         ["Elsa.Workflows.Runtime.Api.csproj"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["elsa.api.runtime"] = ["WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelHosting"],
-            ["elsa.api.user-tasks"] = ["WorkflowsRuntimeKernelUserTasksApi"]
+            ["elsa.api.runtime"] = ["WorkflowsRuntimeApi", "WorkflowsRuntimeHosting"],
+            ["elsa.api.user-tasks"] = ["WorkflowsRuntimeUserTasksApi"]
         },
         ["Elsa.Secrets.csproj"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
@@ -218,9 +218,9 @@ public sealed class StudioEssentialsDriftGuardTests
     }
 
     [Theory]
-    [InlineData("WorkflowsRuntimeKernelRetainedApi", "elsa.api.runtime")]
-    [InlineData("WorkflowsRuntimeKernelHosting", "elsa.api.runtime")]
-    [InlineData("WorkflowsRuntimeKernelUserTasksApi", "elsa.api.user-tasks")]
+    [InlineData("WorkflowsRuntimeApi", "elsa.api.runtime")]
+    [InlineData("WorkflowsRuntimeHosting", "elsa.api.runtime")]
+    [InlineData("WorkflowsRuntimeUserTasksApi", "elsa.api.user-tasks")]
     [InlineData("StandaloneTriggersApi", "elsa.api.standalone-triggers")]
     public void Runtime_API_capabilities_are_selected_independently(string feature, params string[] capabilities) =>
         Assert.Equal(capabilities.Order(StringComparer.Ordinal),

@@ -15,16 +15,16 @@ using MinimalEndpoints;
 
 namespace Elsa.Workflows.Runtime.Api;
 
-/// <summary>Serves the retained task journal and reusable task forms on a kernel shell.</summary>
+/// <summary>Serves the retained task journal and reusable task forms on an engine shell.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("API")]
 [ShellFeature(
-    name: "WorkflowsRuntimeKernelUserTasksApi",
+    name: "WorkflowsRuntimeUserTasksApi",
     DisplayName = "Workflows Runtime User Tasks and Forms API",
     Description = "Views the task inbox, edits reusable task forms, and serves actions on actor-owned tasks when task execution is selected.",
-    DependsOn = new object[] { "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
+    DependsOn = new object[] { "WorkflowsRuntimeApi", "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
 public sealed class WorkflowsRuntimeUserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
 {
     public void ConfigureServices(IServiceCollection services)
@@ -50,7 +50,7 @@ public sealed class WorkflowsRuntimeUserTasksApiFeature : IWebShellFeature, IPos
         ApiCapabilityLink[] links = participantActions
             ? [.. UserTaskHttpApi.ArchiveLinks, .. UserTaskHttpApi.ParticipantLinks]
             : UserTaskHttpApi.ArchiveLinks;
-        services.AddApiCapability(new ApiCapabilityDeclaration("elsa.api.user-tasks", 1, links, "WorkflowsRuntimeKernelUserTasksApi"));
+        services.AddApiCapability(new ApiCapabilityDeclaration("elsa.api.user-tasks", 1, links, "WorkflowsRuntimeUserTasksApi"));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment)

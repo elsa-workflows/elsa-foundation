@@ -37,16 +37,16 @@ internal static class ShippedWriteBudget
         using var timeout = new CancellationTokenSource(forEach is null ? TimeSpan.FromSeconds(90) : TimeSpan.FromMinutes(8));
         var token = timeout.Token;
         var directory = postgres ? null : Directory.CreateTempSubdirectory(Node);
-        var path = directory is null ? null : Path.Combine(directory.FullName, "kernel.db");
+        var path = directory is null ? null : Path.Combine(directory.FullName, "engine.db");
         var counter = new Counting();
         using var sqlite = path is null ? null : new SqliteMeter(path);
-        var options = new DbContextOptionsBuilder<KernelDb>();
-        var observerOptions = new DbContextOptionsBuilder<KernelDb>();
+        var options = new DbContextOptionsBuilder<EngineDb>();
+        var observerOptions = new DbContextOptionsBuilder<EngineDb>();
         Wire? wire = null;
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh disposable PostgreSQL database.");
+            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh disposable PostgreSQL database.");
             var settings = new NpgsqlConnectionStringBuilder(connection);
             if (settings.Host != "127.0.0.1" || settings.SslMode != SslMode.Disable ||
                 settings.GssEncryptionMode == GssEncryptionMode.Require)
@@ -69,11 +69,11 @@ internal static class ShippedWriteBudget
         }
 
         IDisposable? sqliteFile = null;
-        DbContextOptions<KernelDb>? hostedOptions = null;
-        KernelDb At(DbContextOptions<KernelDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType)
-            : KernelDb.ForRoots(settings);
-        KernelDb Open() => At(hostedOptions ?? options.Options);
-        KernelDb Observe() => At(observerOptions.Options);
+        DbContextOptions<EngineDb>? hostedOptions = null;
+        EngineDb At(DbContextOptions<EngineDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType)
+            : EngineDb.ForRoots(settings);
+        EngineDb Open() => At(hostedOptions ?? options.Options);
+        EngineDb Observe() => At(observerOptions.Options);
         var observer = new EfStore(Observe, postgres);
         var previousOutput = WriteLine.Out;
         try
@@ -328,7 +328,7 @@ internal static class ShippedWriteBudget
     }
 
     // The stepped owner shares the shipped host's file lease, and options with its public edge.
-    private static (IDisposable Lease, DbContextOptions<KernelDb> Options) HoldSqliteFile(string path,
+    private static (IDisposable Lease, DbContextOptions<EngineDb> Options) HoldSqliteFile(string path,
         CancellationToken token)
     {
         const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -337,7 +337,7 @@ internal static class ShippedWriteBudget
         var type = lease.GetType();
         try
         {
-            return (lease, (DbContextOptions<KernelDb>)type.GetProperty("Options", instance)!.GetValue(lease)!);
+            return (lease, (DbContextOptions<EngineDb>)type.GetProperty("Options", instance)!.GetValue(lease)!);
         }
         catch
         {

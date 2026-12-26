@@ -45,7 +45,7 @@ public sealed class EfCoreDependencyGuardTests
     /// <c>Elsa.Migration.Host</c>, the Elsa 3 migration host (spec 1236), compiles
     /// in the EF modules of the features it composes, the Data Protection key store and the OpenIddict token store with its
     /// in-memory demo store. It references no EF package itself: this closure is what those projects bring. No design-time
-    /// package. Since main removed the old execution core the host composes the kernel engine, whose store package carries
+    /// package. Since main removed the old execution core the host composes the workflow engine, whose store package carries
     /// all four provider engines (ADR 0099, #4229), so the MySQL engine arrives with it; no composed module selects it.
     /// </summary>
     private static readonly string[] AllowedMigrationHostEfPackages =
@@ -91,7 +91,7 @@ public sealed class EfCoreDependencyGuardTests
     ];
     private const string EfPackageToken = "EntityFrameworkCore";
 
-    private static readonly string[] BuiltInActorFoundationEfPackages =
+    private static readonly string[] BuiltInEngineEfPackages =
     [
         "Microsoft.EntityFrameworkCore",
         "Microsoft.EntityFrameworkCore.Abstractions",
@@ -106,11 +106,11 @@ public sealed class EfCoreDependencyGuardTests
 
     // ADR 0099 and #4229 admit these provider packages and the opt-in host composition that selects them.
     // The Built-in runtime and layer 3 contracts and engine retain no EF edge.
-    private static readonly IReadOnlyDictionary<string, string[]> BuiltInActorFoundationEfClosures =
+    private static readonly IReadOnlyDictionary<string, string[]> BuiltInEngineEfClosures =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj"] =
-                BuiltInActorFoundationEfPackages,
+                BuiltInEngineEfPackages,
             // ADR 0102: the EF model and migrations of the same tables. The provider is bound at run time.
             ["engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"] =
             [
@@ -120,17 +120,17 @@ public sealed class EfCoreDependencyGuardTests
                 "Microsoft.EntityFrameworkCore.Relational"
             ],
             ["engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"] =
-                BuiltInActorFoundationEfPackages,
+                BuiltInEngineEfPackages,
             ["engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj"] =
-                BuiltInActorFoundationEfPackages,
+                BuiltInEngineEfPackages,
             ["modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj"] =
-                BuiltInActorFoundationEfPackages,
+                BuiltInEngineEfPackages,
             // #6591 extracts the existing provider selection into in-process hosting. The compatibility web host still uses it.
             ["engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj"] =
-                BuiltInActorFoundationEfPackages,
+                BuiltInEngineEfPackages,
             // #6544: AddElsa() chooses the database for an app that embeds Elsa.
             ["hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj"] =
-                BuiltInActorFoundationEfPackages
+                BuiltInEngineEfPackages
         };
 
     [Fact]
@@ -481,9 +481,9 @@ public sealed class EfCoreDependencyGuardTests
     [Fact]
     public void Every_admitted_built_in_actor_foundation_project_resolves_only_its_reviewed_EF_closure()
     {
-        var offenders = DriftFromReviewedClosures(BuiltInActorFoundationEfClosures);
+        var offenders = DriftFromReviewedClosures(BuiltInEngineEfClosures);
 
-        Assert.True(offenders.Length == 0, Report("drift from the reviewed Built-in Actor Foundation EF closure", offenders));
+        Assert.True(offenders.Length == 0, Report("drift from the reviewed workflow engine EF closure", offenders));
     }
 
     /// <summary>Every EF package each project resolves that its reviewed closure lacks, and every reviewed one it no longer resolves.</summary>
@@ -805,7 +805,7 @@ public sealed class EfCoreDependencyGuardTests
                     Spec183ReadabilityEf.IsProjectPath(relativePath) ||
                     Adr0078ClusterMembershipEf.IsProjectPath(relativePath) ||
                     Adr0076DataProtectionKeyStoreEf.IsProjectPath(relativePath) ||
-                    BuiltInActorFoundationEfClosures.ContainsKey(relativePath)));
+                    BuiltInEngineEfClosures.ContainsKey(relativePath)));
         }
         return projects;
     }

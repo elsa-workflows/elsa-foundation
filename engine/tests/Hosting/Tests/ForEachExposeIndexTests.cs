@@ -14,7 +14,7 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// Spec 1256 FR-007 to FR-009: the kernel's ForEach honours Expose index. With it off, the body sees no currentIndex,
+/// Spec 1256 FR-007 to FR-009: the engine's ForEach honours Expose index. With it off, the body sees no currentIndex,
 /// and each pass is still its own iteration.
 /// </summary>
 public sealed class ForEachExposeIndexTests

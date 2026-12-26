@@ -27,7 +27,7 @@ public sealed class WriteLineBoundInputExecutionTests
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new WorkflowsEngineFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         using var fresh = provider.CreateScope();
@@ -88,7 +88,7 @@ public sealed class WriteLineBoundInputExecutionTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", steps)), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", steps)), EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var options = new NativeExecutionOptions
         {

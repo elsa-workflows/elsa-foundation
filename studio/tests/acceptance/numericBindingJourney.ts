@@ -37,7 +37,7 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   };
   const caller = await s.seed("numeric binding", s.root([
     { nodeId: "producer", activityVersionId: sum.outcome.definitionVersionId, inputs: [literal("a", 10), literal("b", 9.25)], outputs: [] },
-    // Observe Text returns the text it received, and its Set Output hands that to Observed: the kernel host keeps no
+    // Observe Text returns the text it received, and its Set Output hands that to Observed: the engine host keeps no
     // activity input values (#5647).
     await s.observer(), s.observed(), callerOutput
   ]), [], [], [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }, s.observedOutput]);
@@ -95,7 +95,7 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expectNoIssues(page);
   await capture(page, info, "recovered-conversion");
   const { instance, consumerInput, publication, run } = await s.publishRun(caller, "19.25");
-  // The kernel host returns a workflow output's raw JSON value.
+  // The engine host returns a workflow output's raw JSON value.
   const completed = await s.api<{ outputs: { CallerSum: { value: unknown } } }>(instance);
   expect(completed.outputs.CallerSum.value).toBe(19.25);
   expect(consumerInput).toMatchObject({ kind: "string", preview: "19.25" });

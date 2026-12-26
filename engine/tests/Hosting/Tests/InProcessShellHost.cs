@@ -36,8 +36,8 @@ internal static class InProcessShellHost
 
     internal static readonly Assembly[] Assemblies =
     [
-        typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
-        typeof(WorkflowsRuntimeKernelFeature).Assembly,
+        typeof(WorkflowsEngineHostingFeature).Assembly,
+        typeof(WorkflowsEngineFeature).Assembly,
         typeof(InProcessShellHost).Assembly,
         typeof(WorkflowsPublishingFeature).Assembly,
         typeof(WorkflowDesignValidationsFeature).Assembly,
@@ -116,7 +116,7 @@ internal static class InProcessShellHost
             new(artifactId, "fixture", runKind: WorkflowRunKind.PublishedRun,
                 provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference), cancellationToken: token);
         Assert.Equal(WorkflowExecutionCommandDispatchStatus.Accepted, receipt.CommandDispatch.Status);
-        var runs = services.GetRequiredService<KernelRuns>();
+        var runs = services.GetRequiredService<EngineRuns>();
         var actor = new ActorRef(receipt.WorkflowExecutionId);
         ActorHeader? ended;
         while ((ended = (await runs.GetAsync(actor, token)).Run?.View.Header)?.EndedAt is null)

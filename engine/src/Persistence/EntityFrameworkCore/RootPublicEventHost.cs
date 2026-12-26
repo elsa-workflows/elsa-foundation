@@ -17,7 +17,7 @@ internal sealed record RootPublicEventHost(string ActorType)
             throw new ArgumentException("Invalid public Event host actor type.", nameof(actorType));
     }
 
-    internal static async Task InstallAsync(KernelDb db, RootPublicEventHost? expected, bool create, CancellationToken token)
+    internal static async Task InstallAsync(EngineDb db, RootPublicEventHost? expected, bool create, CancellationToken token)
     {
         if (create)
         {
@@ -30,14 +30,14 @@ internal sealed record RootPublicEventHost(string ActorType)
         await ReadAsync(db, token);
     }
 
-    internal static async Task RequireAsync(KernelDb db, RootPublicEventHost expected,
+    internal static async Task RequireAsync(EngineDb db, RootPublicEventHost expected,
         CancellationToken token)
     {
         if (!expected.MatchesEventAuthority(await ReadAsync(db, token)))
             throw new StoreFormatException("The public Event host authority differs from the configured actor type.");
     }
 
-    internal static async Task<RootPublicEventHost> ReadAsync(KernelDb db, CancellationToken token)
+    internal static async Task<RootPublicEventHost> ReadAsync(EngineDb db, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var installed = await engine.Set<PublicEventHostEntity>().Where(row => row.Singleton).Select(row => new RootPublicEventHost(row.ActorType))

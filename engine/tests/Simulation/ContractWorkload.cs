@@ -282,7 +282,7 @@ internal static class ContractWorkload
         private const long Initial = 1_702_000_000_000;
         private const long Lease = 50;
         private readonly InMemoryStore _store;
-        private readonly IKernelStore _wire;
+        private readonly IWorkerStore _wire;
         private readonly WorkerOptions _options;
         private readonly bool _mixedTypes;
         private readonly IReadOnlyList<Contract.IActorType> _alsoTypes;

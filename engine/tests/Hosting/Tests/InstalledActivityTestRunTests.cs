@@ -56,7 +56,7 @@ public sealed class InstalledActivityTestRunTests
     {
         using var host = new Host();
         var executable = Published<Lookup>("{}");
-        host.Registry = new KernelActivityRegistry([], []);
+        host.Registry = new EngineActivityRegistry([], []);
 
         Assert.Contains("Tests.Lookup is not installed", NativeExecutableMapper.InstalledActivityTestRefusal(executable, host.Registry), StringComparison.Ordinal);
         Assert.Equal(NativeExecutableMapper.InstalledActivityTestRefusedCode, (await host.RunAsync(executable)).SubStatus);
@@ -114,15 +114,15 @@ public sealed class InstalledActivityTestRunTests
             Declared.ActivityServiceCollectionExtensions.AddActivity<SendsMail>(services);
             Declared.ActivityServiceCollectionExtensions.AddActivity<WaitsForReply>(services);
             _provider = services.BuildServiceProvider();
-            Registry = new KernelActivityRegistry(_provider.GetServices<Declared.ActivityRegistration>(), []);
+            Registry = new EngineActivityRegistry(_provider.GetServices<Declared.ActivityRegistration>(), []);
         }
 
-        public KernelActivityRegistry Registry { get; set; }
+        public EngineActivityRegistry Registry { get; set; }
         public int Calls { get; private set; }
 
         public async Task<NativeTurn> RunAsync(WorkflowExecutable executable)
         {
-            var workflow = NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All, definition: null, Registry);
+            var workflow = NativeExecutableMapper.MapForRun(executable, EngineHostCapabilities.All, definition: null, Registry);
             var invoker = new RegisteredLeafInvocation();
             var options = new FixtureNativeOptions
             {

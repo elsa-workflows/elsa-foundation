@@ -89,7 +89,7 @@ sealed class ClockSchedule(string scenario)
     private void Apply(Act act)
     {
         _world.Apply(act);
-        if (_world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error);
+        if (_world.Check() is { } error) throw new InvalidOperationException("Engine: " + error);
     }
     private void Send(string kind, string? input = null, bool reply = false)
     {

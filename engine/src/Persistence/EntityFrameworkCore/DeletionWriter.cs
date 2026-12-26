@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// Deletes a workflow that ended, that an operator ends with the same command, or that is parked, in the open transaction of <paramref name="db"/>.
 /// Its row stays for a while without content, to answer late questions about it.
 /// </summary>
-internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engine, RootRetirement deletion)
+internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRetirement deletion)
 {
     /// <summary>
     /// How long the row of a deleted run answers late questions, such as whether a start that nobody confirmed took place. The Runtime database can
@@ -25,7 +25,7 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
     private readonly WorkerRoot _root = deletion.Root;
 
     /// <summary>False when the workflow is no longer what the command was decided on, or still has work. The caller then rolls back.</summary>
-    internal static async Task<bool> TrySaveAsync(KernelDb db, RootRetirement deletion, CancellationToken token)
+    internal static async Task<bool> TrySaveAsync(EngineDb db, RootRetirement deletion, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await new DeletionWriter(db, engine, deletion).TrySaveAsync(token);
@@ -35,7 +35,7 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
     /// Deletes what the ended workflows <paramref name="ids"/> leave behind. Of their own rows only the identity, status and end remain, until
     /// <paramref name="now"/> plus a week.
     /// </summary>
-    internal static async Task RetireAsync(EngineDialect dialect, ActorFoundationDbContext engine, string tenant, string[] ids, string[] references, long now,
+    internal static async Task RetireAsync(EngineDialect dialect, EngineDbContext engine, string tenant, string[] ids, string[] references, long now,
         CancellationToken token)
     {
         var until = now + (long)RetiredRowWindow.TotalMilliseconds;
@@ -117,7 +117,7 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
             row.Partition, row.Id, InboxKey.FoundationOccurrenceScope).AsNoTracking().ToListAsync(token);
         foreach (var message in waiting.OrderBy(message => message.Seq))
         {
-            var stored = WorkflowInbox.ToKernel(message);
+            var stored = WorkflowInbox.ToEngine(message);
             var decoded = OperatorEnvelope.IsOccurrence(new(message.Id, message.InboxScope))
                 ? OperatorRows.Decode(stored, _root.Reference)
                 : DirectRows.Decode(stored, _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,

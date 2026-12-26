@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Compares the tables the engine's installer creates with those its EF migrations create (ADR 0102, slice 1).
-       Set ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES to make a missing container fail instead of skip. -->
+       Set ELSA_ENGINE_REQUIRE_DATABASES to make a missing container fail instead of skip. -->
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>

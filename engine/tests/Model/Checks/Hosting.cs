@@ -10,7 +10,7 @@ public sealed class Owner
 {
     private readonly ConcurrentDictionary<string, JsonNode?> _faults = new(StringComparer.Ordinal);
 
-    public Owner(string node, int partition, IKernelStore store, WorkflowRegistry registry, Network network, Func<long>? monotonic = null, NativeOptions? native = null, TimeSpan? lease = null)
+    public Owner(string node, int partition, IWorkerStore store, WorkflowRegistry registry, Network network, Func<long>? monotonic = null, NativeOptions? native = null, TimeSpan? lease = null)
     {
         Requests = network.Node(node);
         Model = new NativeModel(registry, new NativeOptions { Flaws = native?.Flaws ?? NativeFlaw.None, Gate = native?.Gate, OnExternal = native?.OnExternal, OnOutbound = native?.OnOutbound, Http = native?.Http, Expressions = native?.Expressions, OnFaulted = (run, fault) => _faults[run.Id] = fault });
@@ -102,7 +102,7 @@ public sealed class Counting : DbCommandInterceptor
 }
 
 /// <summary>Passes everything through; counts commits and the bytes of instance state they write.</summary>
-public sealed class Sizing(IKernelStore inner) : IKernelStore
+public sealed class Sizing(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
 

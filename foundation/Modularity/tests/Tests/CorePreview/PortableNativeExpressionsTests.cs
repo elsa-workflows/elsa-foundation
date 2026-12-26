@@ -15,7 +15,7 @@ using Xunit;
 namespace Elsa.Modularity.Tests.CorePreview;
 
 /// <summary>
-/// Host-evaluated expressions on the kernel host: JavaScript and Liquid through the shell's portable evaluator, in one
+/// Host-evaluated expressions on the engine host: JavaScript and Liquid through the shell's portable evaluator, in one
 /// service scope per session. A variable the source names is a parameter; only an expression marked with a computed
 /// or opaque read gets a lookup over its candidates.
 /// </summary>

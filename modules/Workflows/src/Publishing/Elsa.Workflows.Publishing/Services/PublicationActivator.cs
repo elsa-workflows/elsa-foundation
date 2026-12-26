@@ -290,7 +290,7 @@ public sealed class PublicationActivator(
     {
         WorkflowActivationStep.ChannelValidation => PublicationFailureCodes.ChannelNotDeclared,
         WorkflowActivationStep.Mapping or WorkflowActivationStep.ActivityRegistration => PublicationFailureCodes.DefinitionUnsupported,
-        // A kernel host's route or schedule clash with what it serves is a trigger conflict.
+        // An engine host's route or schedule clash with what it serves is a trigger conflict.
         WorkflowActivationStep.ServingCheck => PublicationFailureCodes.TriggerConflict,
         WorkflowActivationStep.ProjectionPreparation => PublicationFailureCodes.ProjectionPreparationFailed,
         WorkflowActivationStep.ProjectionActivation or WorkflowActivationStep.TriggerObserverNotification =>

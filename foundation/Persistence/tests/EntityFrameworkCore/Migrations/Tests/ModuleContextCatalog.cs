@@ -31,7 +31,7 @@ internal static class ModuleContextCatalog
     internal static readonly Assembly[] Modules =
     [
         typeof(ActivitiesDesignDbContext).Assembly,
-        typeof(ActorFoundationDbContext).Assembly,
+        typeof(EngineDbContext).Assembly,
         typeof(WeaverDbContext).Assembly,
         typeof(ClusterMembershipDbContext).Assembly,
         typeof(ConnectionsDbContext).Assembly,
@@ -82,7 +82,7 @@ internal static class ModuleContextCatalog
     /// </summary>
     public static readonly string[] OrdinalModules =
     [
-        "ExternalAuthentication", "ActivitiesDesign", "ActorFoundation", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
+        "ExternalAuthentication", "ActivitiesDesign", "Engine", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
         "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
     ];
 

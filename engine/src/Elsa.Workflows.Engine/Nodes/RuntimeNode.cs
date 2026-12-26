@@ -34,7 +34,7 @@ public sealed record LoopOptions
 }
 
 /// <summary>
-/// One node of the built-in runtime, on a clock: a <see cref="PartitionRuntime"/> and the loops that the kernel leaves to
+/// One node of the built-in runtime, on a clock: a <see cref="PartitionRuntime"/> and the loops that the engine leaves to
 /// its host. The pass loop runs a pass of every scope it holds when the last pass asked for one (at once, or after a
 /// timer's delay), runs one at once when a hint comes, tells every held scope to read its inbox every
 /// <see cref="LoopOptions.PollInterval"/>, and runs the passes no active scope gives (a Worker whose partitions are all
@@ -687,7 +687,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
             catch (OperationCanceledException) when (kill.IsCancellationRequested) { break; }
             catch (Exception e)
             {
-                // The kernel catches what its store throws; anything else is a bug the loop must survive and count.
+                // The engine catches what its store throws; anything else is a bug the loop must survive and count.
                 RecordLoopError(e);
                 try { await Task.Delay(TimeSpan.FromMilliseconds(100), exit); }      // no spin on a bug that throws every time
                 catch (OperationCanceledException) { break; }

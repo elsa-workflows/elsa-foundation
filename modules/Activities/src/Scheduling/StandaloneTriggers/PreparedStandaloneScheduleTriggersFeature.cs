@@ -14,7 +14,7 @@ namespace Elsa.Activities.Scheduling.StandaloneTriggers;
 [ShellFeature(
     name: "PreparedStandaloneScheduleTriggers",
     DisplayName = "Prepared standalone schedule triggers",
-    Description = "Enables standalone Timer and Cron producers for prepared Actor Foundation delivery.",
+    Description = "Enables standalone Timer and Cron producers for prepared workflow engine delivery.",
     DependsOn = new object[] { "WorkflowsRuntimePreparedStandaloneRecurringTriggers" })]
 public sealed class PreparedStandaloneScheduleTriggersFeature : IShellFeature
 {

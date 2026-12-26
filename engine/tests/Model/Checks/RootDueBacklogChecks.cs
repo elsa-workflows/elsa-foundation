@@ -14,9 +14,9 @@ internal static class RootDueBacklogChecks
         var directory = Directory.CreateTempSubdirectory("root-due-backlog-");
         try
         {
-            var builder = new DbContextOptionsBuilder<KernelDb>();
+            var builder = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                builder.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+                builder.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else
             {
@@ -27,7 +27,7 @@ internal static class RootDueBacklogChecks
             }
 
             RootPublicEventHost host = new("backlog");
-            KernelDb Open() => KernelDb.ForRoots(builder.Options, host);
+            EngineDb Open() => EngineDb.ForRoots(builder.Options, host);
             await using var db = Open();
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");

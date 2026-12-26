@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 /// </summary>
 public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<PsqlServer>
 {
-    private const string History = "\"__EFMigrationsHistory_ElsaActorFoundation\"";
+    private const string History = "\"__EFMigrationsHistory_ElsaEngine\"";
     private const string UnknownMigration = "has migrations this script does not know";
     private const string OtherVersion = "store has version";
 

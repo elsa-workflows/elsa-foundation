@@ -2594,7 +2594,7 @@ internal static class HostJobDrainChecks
             PollInterval = TimeSpan.FromMilliseconds(20)
         });
 
-        internal DurableHost Host(RuntimeNode node, JobProbe model, IKernelStore store, bool ownedSet, WorkerOptions? options = null)
+        internal DurableHost Host(RuntimeNode node, JobProbe model, IWorkerStore store, bool ownedSet, WorkerOptions? options = null)
         {
             var adapter = new ActorAdapter(Store, model);
             return ownedSet ? DurableHost.ForNode(node.Node, store, adapter, Store.Partitions.Length, options ?? Options) :

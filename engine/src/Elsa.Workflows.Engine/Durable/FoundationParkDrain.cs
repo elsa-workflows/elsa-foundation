@@ -28,7 +28,7 @@ internal sealed record ParkDrainEnvelope(long Creation, long ParkRevision, long 
                 Due: expiryAt ?? drainAt, TargetCreation: row.Creation,
                 SenderCreation: row.Creation)
             .WithInboxScope(key.Scope)
-            .AsKernelTicket();
+            .AsEngineTicket();
     }
 
     private InboxKey Key(InstanceRow row, long serial)
@@ -214,7 +214,7 @@ public sealed partial class InMemoryStore
                     throw InvalidDrain();
             }
             else if (after.Kind is not (ParkClearKind.Discard or ParkClearKind.Delete) ||
-                input.Kind != (after.Kind == ParkClearKind.Delete ? Kinds.Delete : "kernel.discard") ||
+                input.Kind != (after.Kind == ParkClearKind.Delete ? Kinds.Delete : "engine.discard") ||
                 input.Operator?.Selection is not { } selection ||
                 !_referenceBirths.TryGetValue(new(next.Id, next.Creation), out var binding) ||
                 !MatchesFoundationSelection(binding.Tenant, binding.Reference, selection, requireTerminal: after.Kind == ParkClearKind.Delete))

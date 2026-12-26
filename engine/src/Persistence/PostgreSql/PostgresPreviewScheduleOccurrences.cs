@@ -10,7 +10,7 @@ public static partial class PostgresPreviewHosting
 {
     /// <summary>Binds the trusted occurrence relay to an installed tenant, workflow type and schedule actor type.</summary>
     /// <remarks>Shared requests must come from the same database factory and primary actor type.</remarks>
-    public static async Task<Contract.IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(Func<KernelDb> create, Contract.BoundScope tenant,
+    public static async Task<Contract.IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(Func<EngineDb> create, Contract.BoundScope tenant,
         string workflowType, string scheduleActorType, PostgresDirectRequests? requests = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(create);

@@ -34,7 +34,7 @@ public sealed partial class EfStore
     /// pool resets the session's LOCK_TIMEOUT when the connection is next taken; MySQL's session keeps its setting, so the
     /// take puts it back (<see cref="Reset"/>). Both read back by <c>x locktimeout</c> (slice 6a).
     /// </summary>
-    private async Task<(IDbContextTransaction Transaction, IAsyncDisposable? Reset)> BeginNodeTakeAsync(KernelDb db, TimeSpan lease, CancellationToken cancellationToken)
+    private async Task<(IDbContextTransaction Transaction, IAsyncDisposable? Reset)> BeginNodeTakeAsync(EngineDb db, TimeSpan lease, CancellationToken cancellationToken)
     {
         db.Database.SetCommandTimeout(Math.Max(1, (int)lease.TotalSeconds));
         var transaction = await (RepeatableReadTake && (Engine is not null || postgres) ? db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken) : BeginReadCommittedAsync(db, cancellationToken));
@@ -65,7 +65,7 @@ public sealed partial class EfStore
     /// for a 9 s lease, against the default 50). The take sets it back to the default as its last step, before its
     /// transaction ends whether it committed or not; a reset that fails is on a broken session, which leaves the pool.
     /// </summary>
-    private sealed class Reset(KernelDb db) : IAsyncDisposable
+    private sealed class Reset(EngineDb db) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -94,7 +94,7 @@ public sealed partial class EfStore
             ? new(cancellationToken, Timeout.InfiniteTimeSpan, containCallbacks: true)
             : null;
 
-    private Task<IDbContextTransaction> BeginReadCommittedAsync(KernelDb db, CancellationToken cancellationToken) =>
+    private Task<IDbContextTransaction> BeginReadCommittedAsync(EngineDb db, CancellationToken cancellationToken) =>
         Engine is null && !postgres ? db.Database.BeginTransactionAsync(cancellationToken) : db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
     /// <summary>
@@ -104,7 +104,7 @@ public sealed partial class EfStore
     /// record counts as expired. 2: this node's own record (<c>SeenAt</c>, <c>LeaseUntil</c>), whatever the take gets.
     /// Returns the expired owners, which step 3 may take from.
     /// </summary>
-    private async Task<List<string>> ReadAndRenewAsync(KernelDb db, string? ids, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
+    private async Task<List<string>> ReadAndRenewAsync(EngineDb db, string? ids, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
         await using var deadline = new LeaseIoDeadline(cancellationToken, lease / 3, Engine is MySqlEngine);
         using var ended = abort?.On(deadline.Token);
@@ -144,11 +144,11 @@ public sealed partial class EfStore
         }
     }
 
-    private static Task RequireNodeStoreFormatAsync(KernelDb db, CancellationToken token) =>
+    private static Task RequireNodeStoreFormatAsync(EngineDb db, CancellationToken token) =>
         !db.HoldsRoots ? LockCompatibleStoreFormatAsync(db, token) : EngineDialect.For(db).HoldFormatAsync(db, token);
 
     /// <summary>The node record's write: <c>SeenAt</c> at database time, <c>LeaseUntil</c> at that time plus the lease. Returns the time.</summary>
-    private async Task<long> RenewAsync(KernelDb db, string node, TimeSpan lease, CancellationToken cancellationToken) =>
+    private async Task<long> RenewAsync(EngineDb db, string node, TimeSpan lease, CancellationToken cancellationToken) =>
         Engine is not null ? await Engine.HeartbeatAsync(db, node, cancellationToken, (long)lease.TotalMilliseconds) : (await db.Database.SqlQueryRaw<long>(
             // Database time read once, so LeaseUntil is exactly SeenAt plus the lease (as SQL Server's MERGE). SQLite needs
             // the WHERE before ON CONFLICT after a SELECT.

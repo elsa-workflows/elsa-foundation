@@ -1124,9 +1124,9 @@ public sealed class EfToolingHostTests : IDisposable
     [Fact]
     public async Task Selecting_many_modules_leaves_out_one_that_finds_its_own_database_and_naming_it_runs_it()
     {
-        const string module = ActorFoundationEfModule.ModuleName;
+        const string module = EngineEfModule.ModuleName;
         // The module says so itself: the shared tooling host has its migrations and none of the features that use it.
-        Assembly[] tooling = [typeof(ActorFoundationDbContext).Assembly, typeof(SecretsDbContext).Assembly];
+        Assembly[] tooling = [typeof(EngineDbContext).Assembly, typeof(SecretsDbContext).Assembly];
         Assembly[] closure = [.. tooling, SyntheticEfModules.BuildModuleFeature("Acme.SelfConnecting", "AcmeEngine", module)];
         object[] shells = [new { Shell = "default", Feature = "AcmeEngine" }, new { Shell = "default", Feature = "SecretsEntityFrameworkCore", Provider = "Sqlite" }];
         async Task<(string[] Planned, string[] Skipped)> PlanAsync(object selection, bool features = true)
@@ -1153,8 +1153,8 @@ public sealed class EfToolingHostTests : IDisposable
     {
         Assembly[] closure =
         [
-            typeof(ActorFoundationDbContext).Assembly,
-            SyntheticEfModules.BuildModuleFeature("Acme.OnlySelfConnecting", "AcmeOnlyEngine", ActorFoundationEfModule.ModuleName)
+            typeof(EngineDbContext).Assembly,
+            SyntheticEfModules.BuildModuleFeature("Acme.OnlySelfConnecting", "AcmeOnlyEngine", EngineEfModule.ModuleName)
         ];
 
         foreach (var kind in new[] { "all", "from-host" })
@@ -1163,7 +1163,7 @@ public sealed class EfToolingHostTests : IDisposable
 
             AssertExit(EfToolingExitCode.ResolutionFailure, run);
             Assert.Equal("module-connects-itself", run.Response.GetProperty("error").GetProperty("code").GetString());
-            Assert.Contains($"--modules {ActorFoundationEfModule.ModuleName}", Assert.Single(Details(run.Response)), StringComparison.Ordinal);
+            Assert.Contains($"--modules {EngineEfModule.ModuleName}", Assert.Single(Details(run.Response)), StringComparison.Ordinal);
         }
     }
 
@@ -1174,9 +1174,9 @@ public sealed class EfToolingHostTests : IDisposable
         var host = SyntheticEfModules.BuildHost(Path.GetDirectoryName(typeof(EfToolingHostTests).Assembly.Location)!, "Acme.Host", typeof(EfToolingHostTestDefaults));
         Assembly[] closure =
         [
-            typeof(ActorFoundationDbContext).Assembly, typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+            typeof(EngineDbContext).Assembly, typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
             typeof(RuntimeDbContext).Assembly, typeof(Elsa.Tasks.TasksFeature).Assembly, host,
-            SyntheticEfModules.BuildModuleFeature("Acme.ResourceSelfConnecting", "AcmeResourceEngine", ActorFoundationEfModule.ModuleName)
+            SyntheticEfModules.BuildModuleFeature("Acme.ResourceSelfConnecting", "AcmeResourceEngine", EngineEfModule.ModuleName)
         ];
         using var context = ToolingContextForTestAssembly("""
             {
@@ -1193,7 +1193,7 @@ public sealed class EfToolingHostTests : IDisposable
         using var document = JsonDocument.Parse(response.ToArray());
         Assert.True(exitCode == EfToolingExitCode.Success, document.RootElement.ToString());
         Assert.Equal(["Workflows.Runtime"], document.RootElement.GetProperty("plan").GetProperty("modules").EnumerateArray().Select(module => module.GetProperty("module").GetString()));
-        Assert.StartsWith("'ActorFoundation' has database settings of its own.",
+        Assert.StartsWith("'Engine' has database settings of its own.",
             Assert.Single(document.RootElement.GetProperty("skipped").EnumerateArray()).GetString(), StringComparison.Ordinal);
     }
 

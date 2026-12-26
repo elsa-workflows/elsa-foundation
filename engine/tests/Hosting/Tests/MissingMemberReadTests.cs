@@ -61,7 +61,7 @@ public sealed class MissingMemberReadTests
         var turn = await NativeTurn.StartAsync(workflow, Answering(new() { ["customer"] = new JsonObject { ["name"] = "Ada" } }, []));
 
         AssertFailed(turn, "VF-SEL-001", "result of 'producer'", "'nam'");
-        // Where the run is read, both steps are shown by name (#6959): the kernel's own wording is what that reads.
+        // Where the run is read, both steps are shown by name (#6959): the engine's own wording is what that reads.
         var shown = Elsa.Workflows.Runtime.Api.IncidentStepNames.Show(turn.Output!["Message"]!.GetValue<string>(),
             new Dictionary<string, string> { ["output"] = "Report", ["producer"] = "Look up" });
         Assert.StartsWith("Node 'Report' (output)", shown, StringComparison.Ordinal);
@@ -184,8 +184,8 @@ public sealed class MissingMemberReadTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>().ToArray();
-        var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], [], InstalledServices());
+        var registry = new EngineActivityRegistry(
+            [.. FixtureActivityRegistry(EngineHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], [], InstalledServices());
         var wait = Node("wait", Types.Event, [VariableMember("EventName", "v-order", "customerId"), Literal("CanStartWorkflow", false, "Boolean")]);
         var replace = Set("replace", "v-order", Literal("value", JsonSerializer.Deserialize<JsonElement>(replacement)));
         var executable = Executable(Sequence("root", Set("set", "v-order", Request("value", "order")),
@@ -196,7 +196,7 @@ public sealed class MissingMemberReadTests
                 }),
                 slots: [Slot("Parallel.Branch[first]", wait), Slot("Parallel.Branch[second]", replace)]),
             SetOutput("output", "received", Result("value", "wait", "Result"))), Variable("v-order", "current"));
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["wait"].Type);
         var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -348,7 +348,7 @@ public sealed class MissingMemberReadTests
     [Theory]
     [InlineData("routeData", "orderId")]
     [InlineData("headers", "X-Order")]
-    public async Task A_request_key_the_kernel_keeps_in_lower_case_is_found_as_it_was_declared(string member, string key)
+    public async Task A_request_key_the_engine_keeps_in_lower_case_is_found_as_it_was_declared(string member, string key)
     {
         var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root",
             Node("http", Types.HttpEndpoint, [Literal("Path", "orders/{orderId}", "String"), Literal("CanStartWorkflow", true, "Boolean")]),
@@ -410,9 +410,9 @@ public sealed class MissingMemberReadTests
         using var declared = services.BuildServiceProvider();
         using var scope = declared.CreateScope();
         Declared.ActivityRegistration[] installed = [.. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()];
-        Declared.IActivityRegistry registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], [], InstalledServices());
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        Declared.IActivityRegistry registry = new EngineActivityRegistry(
+            [.. FixtureActivityRegistry(EngineHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], [], InstalledServices());
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, definition: null, activityRegistry: registry);
         var received = new List<JsonObject>();
         return (new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

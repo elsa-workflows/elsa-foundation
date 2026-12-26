@@ -36,7 +36,7 @@ public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNo
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
 }
 
-/// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the kernel's publish, ticketed in the commit.</summary>
+/// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the engine's publish, ticketed in the commit.</summary>
 public sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
@@ -85,7 +85,7 @@ public sealed class DispatchBatch : Activity
 
 /// <summary>
 /// Elsa 4 read the parent's state, executable and node pin from stores and staged a dispatch record. Here: without a
-/// wait, a detached start effect; with a wait, a child trigger (the kernel's Start) and its child-finished message.
+/// wait, a detached start effect; with a wait, a child trigger (the engine's Start) and its child-finished message.
 /// </summary>
 public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>
 {

@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class PostgresFixtureDatabase
 {
     // Objects in a later search-path schema can be resolved by unqualified fixture SQL.
-    internal static Task<bool> IsEmptyAsync(KernelDb database, CancellationToken cancellationToken) =>
+    internal static Task<bool> IsEmptyAsync(EngineDb database, CancellationToken cancellationToken) =>
         database.Database.SqlQueryRaw<bool>("""
             WITH user_schema AS (
                 SELECT oid, nspname FROM pg_catalog.pg_namespace

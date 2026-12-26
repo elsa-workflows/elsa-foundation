@@ -15,12 +15,12 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
-/// <summary>Starts one Embedded node against an installed SQLite kernel qualification store.</summary>
+/// <summary>Starts one Embedded node against an installed SQLite engine qualification store.</summary>
 public static partial class SqliteEmbeddedHosting
 {
     /// <summary>
     /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
-    /// new store or checks that an existing one belongs to this host. The EF migrations of the Actor Foundation create its tables.
+    /// new store or checks that an existing one belongs to this host. The EF migrations of the workflow engine create its tables.
     /// </summary>
     public static Task PrepareStoreAsync(string databasePath, string actorType, Contract.BoundScope? publisherScope,
         Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
@@ -42,7 +42,7 @@ public static partial class SqliteEmbeddedHosting
         // Create a missing file without opening SQLite or changing an existing store before acquiring the host lock.
         using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
         using var file = await AcquireRuntimeFileAsync(path, requests: null, cancellationToken);
-        await using var db = KernelDb.ForRoots(file.Options, publicEventHost);
+        await using var db = EngineDb.ForRoots(file.Options, publicEventHost);
         await migrate(db.Database.GetConnectionString()!, cancellationToken);
         await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
@@ -83,7 +83,7 @@ public static partial class SqliteEmbeddedHosting
         {
             requests?.RequireBinding(file.Path, actor.Type, node);
             var eventHost = requests is null ? new RootPublicEventHost(actor.Type) : requests.PublicEventHost;
-            KernelDb Open() => KernelDb.ForRoots(file.Options, eventHost);
+            EngineDb Open() => EngineDb.ForRoots(file.Options, eventHost);
 
             if (jobWorkers is not null) workerResults ??= new();
             var partitions = await new RootAdmission(Open, TimeSpan.Zero).VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken);
@@ -169,7 +169,7 @@ public static partial class SqliteEmbeddedHosting
                     RecordLoopError, options.PollInterval, stop);
             }
 
-            KernelDb OpenMaintenance()
+            EngineDb OpenMaintenance()
             {
                 var db = Open();
                 ((SqliteConnection)db.Database.GetDbConnection()).DefaultTimeout = 2;
@@ -184,20 +184,20 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    private static async Task UseWalAsync(KernelDb db, CancellationToken token)
+    private static async Task UseWalAsync(EngineDb db, CancellationToken token)
     {
         await db.Database.OpenConnectionAsync(token);
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText = "PRAGMA journal_mode = WAL";
         if (await command.ExecuteScalarAsync(token) is not string mode || !mode.Equals("wal", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("The SQLite kernel database could not enable WAL.");
+            throw new InvalidOperationException("The SQLite engine database could not enable WAL.");
     }
 
     // Balanced persistence acknowledges a commit only once it survives power loss. Under WAL that takes
     // synchronous = FULL, which syncs the WAL at every commit; NORMAL can lose the latest commits. The level is
     // per connection and a pooled connection keeps whatever a previous user set, so pin it at every open.
-    internal static DbContextOptions<KernelDb> HostingOptions(string connectionString) =>
-        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(HostedConnectionSettings.Instance).Options;
+    internal static DbContextOptions<EngineDb> HostingOptions(string connectionString) =>
+        new DbContextOptionsBuilder<EngineDb>().UseSqlite(connectionString).AddInterceptors(HostedConnectionSettings.Instance).Options;
 
     internal sealed class HostedConnectionSettings : DbConnectionInterceptor
     {
@@ -227,7 +227,7 @@ public static partial class SqliteEmbeddedHosting
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         var path = Path.GetFullPath(databasePath);
         if (!File.Exists(path))
-            throw new FileNotFoundException("An installed SQLite kernel database is required.", path);
+            throw new FileNotFoundException("An installed SQLite engine database is required.", path);
         return OperatingSystem.IsWindows() ? ResolveWindowsPath(path) : ResolveUnixPath(path);
     }
 
@@ -302,12 +302,12 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    private sealed class ActiveFile(string path, string connectionString, DbContextOptions<KernelDb> options, FileStream sidecar,
+    private sealed class ActiveFile(string path, string connectionString, DbContextOptions<EngineDb> options, FileStream sidecar,
         LinuxFileIdentity? linuxIdentity)
     {
         internal string Path => path;
         internal string ConnectionString => connectionString;
-        internal DbContextOptions<KernelDb> Options => options;
+        internal DbContextOptions<EngineDb> Options => options;
         internal FileStream Lock => sidecar;
         internal LinuxFileIdentity? LinuxIdentity => linuxIdentity;
         internal int Users { get; set; }
@@ -329,7 +329,7 @@ public static partial class SqliteEmbeddedHosting
     {
         private ActiveFile? _file = file;
         internal string Path => Current.Path;
-        internal DbContextOptions<KernelDb> Options => Current.Options;
+        internal DbContextOptions<EngineDb> Options => Current.Options;
         internal SemaphoreSlim ReplyWrites => Current.ReplyWrites;
         internal SemaphoreSlim ReplyOperatorWrites => Current.ReplyOperatorWrites;
         private ActiveFile Current => _file ?? throw new ObjectDisposedException(nameof(FileLease));

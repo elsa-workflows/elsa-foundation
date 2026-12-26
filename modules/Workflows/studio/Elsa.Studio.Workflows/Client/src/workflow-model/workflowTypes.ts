@@ -883,9 +883,9 @@ export interface WorkflowInstanceSummary {
   sourceKind?: string | null;
   sourceId?: string | null;
   sourceVersion?: string | null;
-  /** Null when the host does not count a run's activities (a kernel host); never read that as 0. */
+  /** Null when the host does not count a run's activities (an engine host); never read that as 0. */
   activityCount?: number | null;
-  /** Null when the host does not count a run's incidents (a kernel host); never read that as 0. */
+  /** Null when the host does not count a run's incidents (an engine host); never read that as 0. */
   incidentCount?: number | null;
   /** The run faulted, or it is running with a failed activity that waits for somebody to retry it. */
   needsAttention?: boolean;

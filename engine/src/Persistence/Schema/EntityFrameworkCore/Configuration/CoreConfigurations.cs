@@ -17,9 +17,9 @@ internal sealed class StoreVersionConfiguration : IEntityTypeConfiguration<Store
     internal static StoreVersionEntity Version(int id) => new()
     {
         Id = id,
-        StoreSchema = ActorFoundationEfModule.StoreSchema,
-        MessageProtocol = ActorFoundationEfModule.MessageProtocol,
-        JournalCodec = ActorFoundationEfModule.JournalCodec
+        StoreSchema = EngineEfModule.StoreSchema,
+        MessageProtocol = EngineEfModule.MessageProtocol,
+        JournalCodec = EngineEfModule.JournalCodec
     };
 }
 
@@ -55,7 +55,7 @@ internal sealed class InstanceConfiguration : IEntityTypeConfiguration<InstanceE
     {
         b.ToTable("elsa_engine_actor", t =>
         {
-            t.HasCheckConstraint("CK_elsa_engine_actor_ParkClearing", "(\"ParkClearing\" IS NULL) = (\"ParkCleared\" IS NULL) AND (\"ParkClearing\" IS NULL) = (\"ParkClearingKind\" IS NULL) AND (\"ParkClearing\" IS NULL OR \"Status\" = 2 AND \"ParkAt\" IS NOT NULL AND \"ParkCleared\" > 0 AND \"ParkClearingKind\" IN ('kernel.terminate', 'kernel.delete'))");
+            t.HasCheckConstraint("CK_elsa_engine_actor_ParkClearing", "(\"ParkClearing\" IS NULL) = (\"ParkCleared\" IS NULL) AND (\"ParkClearing\" IS NULL) = (\"ParkClearingKind\" IS NULL) AND (\"ParkClearing\" IS NULL OR \"Status\" = 2 AND \"ParkAt\" IS NOT NULL AND \"ParkCleared\" > 0 AND \"ParkClearingKind\" IN ('engine.terminate', 'engine.delete'))");
             t.HasCheckConstraint("CK_elsa_engine_actor_ParkRevision", "\"ParkRevision\" > 0");
         });
         b.HasKey(x => x.Id);

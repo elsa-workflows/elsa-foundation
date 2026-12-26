@@ -77,7 +77,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
 
     public static Workflow Map(Options options, WorkflowExecutable executable) =>
         NativeExecutableMapper.Map(executable,
-            KernelHostCapabilities.All with { HasStorageDriver = key => options.Drivers.Any(driver => driver.DriverKey == key) },
+            EngineHostCapabilities.All with { HasStorageDriver = key => options.Drivers.Any(driver => driver.DriverKey == key) },
             definition: null, activityRegistry: Registry);
 
     /// <summary>Delivers the event the run waits for, and runs its next burst to its end.</summary>
@@ -91,9 +91,9 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
     }
 
     // The host's own Sequence, which declares variables; the fixtures' stand-in does not.
-    private static IActivityRegistry Registry { get; } = new KernelActivityRegistry(
+    private static IActivityRegistry Registry { get; } = new EngineActivityRegistry(
     [
-        .. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => fixture.Descriptor.Type != Types.Sequence),
+        .. FixtureActivityRegistry(EngineHostCapabilities.All).All.Where(fixture => fixture.Descriptor.Type != Types.Sequence),
         .. new ServiceCollection().AddActivity<Elsa.Activities.Sequence.Activities.Sequence>().BuildServiceProvider().GetRequiredService<IActivityRegistry>().All
     ], []);
 

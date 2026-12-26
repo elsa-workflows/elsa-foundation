@@ -20,11 +20,11 @@
   "ActivitiesScripting": "JTest suites: RunJavaScript",
   "JavaScriptWorkflowsDesign": "Studio designer: JavaScript type definitions for the expression editor",
   "Http": "HTTP suites: the HTTP request and response model",
-  "KernelActivitiesHttp": "HTTP suites and most others: HttpEndpoint and WriteHttpResponse, served under /workflows/http",
+  "ActivitiesHttp": "HTTP suites and most others: HttpEndpoint and WriteHttpResponse, served under /workflows/http",
   "ActivitiesRuntimeHosting": "JTest suites: the activity catalog and descriptors every activity is authored and published against",
   "ActivitiesPrimitives": "JTest suites: WriteLine, PublishEvent and the Event trigger (events suite)",
   "ActivitiesControlFlow": "JTest suites: If, Switch, For, ForEach, ParallelForEach, While and Parallel",
-  "KernelActivitiesScheduling": "built-in Elsa 3 map targets: Delay, and the Timer and Cron start triggers (#6308)",
+  "ActivitiesScheduling": "built-in Elsa 3 map targets: Delay, and the Timer and Cron start triggers (#6308)",
   "ActivitiesSequence": "JTest suites: Sequence roots",
   "ActivitiesFlowchart": "JTest suites: Flowchart roots and their decision, fork, join and switch nodes",
   "ActivitiesGraphRuntimeHosting": "JTest suites: the graph runtime the roots execute on, with Complete and the step intrinsics converted SetVariable, SetOutput, SetName and Correlate become",
@@ -42,9 +42,9 @@
   "WorkflowsPublishing": "migrated folder: publish on reconcile; required by ActivitiesGraphDesign and ActivitiesDispatchWorkflowDesign",
   "WorkflowsPublishingApi": "Studio designer: publish from Studio",
   "WorkflowsPublishingEntityFrameworkCore": "host need: the publication store (SQLite)",
-  "WorkflowsRuntimeKernelRetainedApi": "JTest templates elsa-api-workflow-execution, elsa-api-workflow-instance and elsa-api-activity-instance: /runtime/workflows executables, instances, activity executions and diagnostics settings",
+  "WorkflowsRuntimeApi": "JTest templates elsa-api-workflow-execution, elsa-api-workflow-instance and elsa-api-activity-instance: /runtime/workflows executables, instances, activity executions and diagnostics settings",
   "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": "host need: the published executables and run artifacts store (SQLite) the instance and activity execution reads come from",
-  "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": "required by WorkflowsPublishing on a kernel host: the publication records the kernel starts workflows from",
+  "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": "required by WorkflowsPublishing on an engine host: the publication records the engine starts workflows from",
   "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": "required by WorkflowsPublishingApi: the test-run scope store",
-  "WorkflowsRuntimeKernelHosting": "host need: the Actor Foundation kernel that runs every workflow, with its own SQLite file"
+  "WorkflowsRuntimeHosting": "host need: the engine that runs every workflow, with its own SQLite file"
 }

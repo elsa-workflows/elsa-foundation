@@ -14,24 +14,24 @@ internal sealed class StoreSnapshot : IAsyncDisposable
 {
     private readonly DbTransaction _transaction;
 
-    private StoreSnapshot(KernelDb db, DbTransaction transaction, EngineDialect dialect, long now)
+    private StoreSnapshot(EngineDb db, DbTransaction transaction, EngineDialect dialect, long now)
     {
         (Db, _transaction, Dialect, Now) = (db, transaction, dialect, now);
         Engine = dialect.Open(db);
     }
 
-    internal KernelDb Db { get; }
+    internal EngineDb Db { get; }
 
     internal EngineDialect Dialect { get; }
 
-    internal ActorFoundationDbContext Engine { get; }
+    internal EngineDbContext Engine { get; }
 
     /// <summary>The time of the database at that moment, in Unix milliseconds.</summary>
     internal long Now { get; }
 
     /// <summary>Takes a snapshot, and refuses a store of another format.</summary>
     /// <param name="keepPlans">Whether the same queries run so often that planning them costs more than a better plan saves.</param>
-    internal static async Task<StoreSnapshot> OpenAsync(Func<KernelDb> create, CancellationToken token, bool keepPlans = false)
+    internal static async Task<StoreSnapshot> OpenAsync(Func<EngineDb> create, CancellationToken token, bool keepPlans = false)
     {
         var db = create();
         DbTransaction? transaction = null;

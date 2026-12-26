@@ -1,9 +1,9 @@
 # Elsa.Workflows.Runtime.Api
 
-Serves the workflow runtime API's Runs list, run summaries and activity timelines on a kernel shell.
+Serves the workflow runtime API's Runs list, run summaries and activity timelines on an engine shell.
 
-- `WorkflowsRuntimeKernelRetainedApi` serves the Actor routes with the shared Runtime HTTP package.
-- The host registers `KernelRuns` with the selected Actor store and tenant. An ordinary Runs list
+- `WorkflowsRuntimeApi` serves the Actor routes with the shared Runtime HTTP package.
+- The host registers `EngineRuns` with the selected Actor store and tenant. An ordinary Runs list
   shows that tenant's Actor runs, filtered by definition, status, date and run kind. The shared Runtime
   HTTP projection applies paging and per-run authorization.
 - Each run maps to a `WorkflowExecutionState`. Its actor reference is the execution id. The executable it pins comes
@@ -38,7 +38,7 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 
 `POST runtime/workflows/instances/{workflowExecutionId}/cancel` cancels a running or suspended run. The host advertises it
 as the runtime capability link `workflow-instance-cancel`, beside `workflow-instance-delete` and
-`workflow-instance-recovery`, when it serves the kernel's operator ingress.
+`workflow-instance-recovery`, when it serves the engine's operator ingress.
 
 - The caller needs the runtime manage permission (`workflows/runtime:manage`) and the run's resource policy must let it
   manage the run, in its own tenant. A caller without the permission gets `403`. A caller the run's policy refuses, a
@@ -76,7 +76,7 @@ A run without a source reference, a reference of another executable (a Test Run'
 step without a name read as stored. An id is read whole, among every step of the run's executable, before its name is
 looked up: a named id inside a longer one that has no name is not named.
 
-The kernel run details defer activities. Workbench retains named JSON results at the terminal
+The engine run details defer activities. Workbench retains named JSON results at the terminal
 workflow history checkpoint, up to the checkpoint byte and JSON depth limits. Final results are available even when
 the workflow records no step values. The run details authorize inspection before reading values. Structure-only
 callers see redacted output names. Retirement removes the result with its history. Actor headers and journal reads carry

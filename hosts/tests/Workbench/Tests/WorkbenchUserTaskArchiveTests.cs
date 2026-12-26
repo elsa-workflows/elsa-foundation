@@ -72,7 +72,7 @@ public sealed class WorkbenchUserTaskArchiveTests
             Settings = new Dictionary<string, string>(WorkbenchShell.Development.Settings)
             {
                 ["CShells:Shells:default:Features:UserTasksRuntime"] = "false",
-                ["CShells:Shells:default:Features:WorkflowsRuntimeKernelUserTasksApi"] = "false"
+                ["CShells:Shells:default:Features:WorkflowsRuntimeUserTasksApi"] = "false"
             }
         });
         using var client = await SignInAsync(host);

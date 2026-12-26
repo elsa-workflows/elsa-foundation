@@ -9,7 +9,7 @@ using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
-/// <summary>What the kernel does not run is refused with its code, naming the node and, for a binding, the input.</summary>
+/// <summary>What the engine does not run is refused with its code, naming the node and, for a binding, the input.</summary>
 public sealed class MappingRefusalTests
 {
     private static NativeMappingRefusedException Refused(ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
@@ -29,14 +29,14 @@ public sealed class MappingRefusalTests
     [Fact]
     public void A_module_refusal_reaches_publication_with_the_node_named()
     {
-        const string reason = "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow.";
+        const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
         var descriptor = new Elsa.Activities.ActivityDescriptor(Types.CompensationScope, BuiltInVersion, Elsa.Activities.ActivityKind.Composite,
             [], [], ["Done"], [], null, false, Elsa.Activities.SideEffectProfile.External, false, false, null, new("Compensation Scope"));
         var registry = new Elsa.Activities.ActivityRegistry([new Elsa.Activities.ActivityRegistration(descriptor,
             _ => throw new InvalidOperationException("Publication must not create activities."), reason)]);
         var executable = Executable(Node("compensate", Types.CompensationScope));
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+            NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
 
         AssertActivity(refused, "compensate");
         Assert.Equal(reason, refused.Reason);
@@ -75,8 +75,8 @@ public sealed class MappingRefusalTests
     {
         var task = Executable(Node("review", "Elsa.CreateUserTask",
             [Literal("Actions", new[] { "Approve", "Reject" }), Literal("Title", "Review purchase")]));
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task, KernelHostCapabilities.All,
-            definition: null, activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All)));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task, EngineHostCapabilities.All,
+            definition: null, activityRegistry: FixtureActivityRegistry(EngineHostCapabilities.All)));
         AssertActivity(refused, "review");
         Assert.Contains("Elsa.CreateUserTask", refused.Message, StringComparison.Ordinal);
     }
@@ -141,7 +141,7 @@ public sealed class MappingRefusalTests
     public void An_expression_language_without_an_installed_handler_is_refused() =>
         AssertBinding(Assert.Throws<NativeMappingRefusedException>(() =>
             MapShipped(Executable(Reading(Expression("text", "CSharp", "1", "String"))),
-                KernelHostCapabilities.All with { SupportsExpressionLanguage = _ => false })), "reader", "text");
+                EngineHostCapabilities.All with { SupportsExpressionLanguage = _ => false })), "reader", "text");
 
     [Fact]
     public async Task An_unknown_registered_primitive_input_faults_before_execution()
@@ -154,7 +154,7 @@ public sealed class MappingRefusalTests
     }
 
     [Fact]
-    public void A_flowchart_policy_the_kernel_does_not_have_is_refused_naming_the_node()
+    public void A_flowchart_policy_the_engine_does_not_have_is_refused_naming_the_node()
     {
         var structure = Structure("elsa.flowchart.structure", new
         {
@@ -167,7 +167,7 @@ public sealed class MappingRefusalTests
     }
 
     [Fact]
-    public void A_result_read_of_a_projection_the_kernel_does_not_produce_is_refused() =>
+    public void A_result_read_of_a_projection_the_engine_does_not_produce_is_refused() =>
         AssertBinding(Refused(Sequence("root",
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", "child", "String")]),
             WriteLine("reader", Result("text", "dispatch", "Terminal")))), "reader", "text");
@@ -203,7 +203,7 @@ public sealed class MappingRefusalTests
         var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")], metadata: metadata)),
             Variable("v-total", "total"));
 
-        var node = MapShipped(executable, KernelHostCapabilities.All).Nodes["script"];
+        var node = MapShipped(executable, EngineHostCapabilities.All).Nodes["script"];
 
         Assert.Equal(typeof(Elsa.Workflows.Engine.Model.RegisteredLeaf), node.Type);
         Assert.Equal(new Elsa.Workflows.Engine.Model.HostVariableRead("total", "total"), Assert.Single(node.Script!.Variables));
@@ -258,7 +258,7 @@ public sealed class MappingRefusalTests
         Assert.Equal("Log the order", refused.DisplayName);
         Assert.StartsWith("Node 'Log the order' (w), input 'text': Variable 'order' is transient", refused.Message, StringComparison.Ordinal);
         Assert.EndsWith("Make the variable persistent.", refused.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("kernel", refused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("engine", refused.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -274,7 +274,7 @@ public sealed class MappingRefusalTests
         using var services = RegisteredParallelTests.Host.BuildServices();
         var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry));
+            NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, null, activityRegistry: registry));
 
         AssertActivity(refused, "par");
         Assert.EndsWith("Remove the empty branch or the threshold.", refused.Message, StringComparison.Ordinal);

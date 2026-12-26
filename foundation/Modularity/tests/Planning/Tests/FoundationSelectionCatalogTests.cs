@@ -15,7 +15,7 @@ public sealed class FoundationSelectionCatalogTests
         var profile = Assert.Single(catalog.Profiles);
         var plan = SelectionPlanner.Plan(catalog, Authored(catalog, profile, profile.Members));
 
-        Assert.Equal("actor-foundation", profile.Id);
+        Assert.Equal("workflow-engine", profile.Id);
         Assert.Equal(profile.Members.ToArray(), plan.SelectedFeatureIds.ToArray());
         Assert.Equal(profile.Members.Length, plan.Reasons.Length);
         Assert.All(plan.Reasons, reason =>
@@ -121,7 +121,7 @@ public sealed class FoundationSelectionCatalogTests
     public void Bundled_catalog_reader_rejects_modified_same_version_content()
     {
         var catalog = FoundationSelectionCatalog.Load();
-        var profile = Assert.Single(catalog.Profiles, x => x.Id == "actor-foundation");
+        var profile = Assert.Single(catalog.Profiles, x => x.Id == "workflow-engine");
         var changedProfile = profile with { Description = profile.Description + " changed" };
         var changedCatalog = catalog with
         {

@@ -10,8 +10,8 @@ using MySql.Data.MySqlClient;
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 
 /// <summary>
-/// #6509: the kernel's MySQL sessions carry a short idle limit, and an application in the same process may use the same
-/// connection string. Every pool here holds one connection, so a session the kernel gives back is the one the application gets.
+/// #6509: the engine's MySQL sessions carry a short idle limit, and an application in the same process may use the same
+/// connection string. Every pool here holds one connection, so a session the engine gives back is the one the application gets.
 /// </summary>
 internal static class PooledSessionChecks
 {
@@ -23,7 +23,7 @@ internal static class PooledSessionChecks
     private static readonly TimeSpan Short = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Idle = TimeSpan.FromMilliseconds(2200);
 
-    /// <summary>The application and the kernel are given the same connection string.</summary>
+    /// <summary>The application and the engine are given the same connection string.</summary>
     internal static async Task<int> RunShared(string connection, bool? reset, Func<string, IInterceptor, EfStore> open)
     {
         var what = reset is null ? "default reset" : $"reset={reset}";
@@ -44,10 +44,10 @@ internal static class PooledSessionChecks
         var seen = new Session();
         await foreach (var (operation, limit) in OperateAsync(open(shared, seen), seen))
         {
-            failures += Check(seen.Limit == limit, $"{what}: {operation} ran under the kernel's idle limit of {limit} s (session {seen.Id})");
+            failures += Check(seen.Limit == limit, $"{what}: {operation} ran under the engine's idle limit of {limit} s (session {seen.Id})");
             await app.OpenAsync();
             var limits = await ReadAsync(app, Limits);
-            failures += Check(limits == expected, $"{what}: after {operation} the application has limits {limits}, expected {expected} (application session {app.ServerThread}, kernel session {seen.Id})");
+            failures += Check(limits == expected, $"{what}: after {operation} the application has limits {limits}, expected {expected} (application session {app.ServerThread}, engine session {seen.Id})");
             if (operation == LastCommit)
             {
                 failures += Check(app.ServerThread == appSession, $"{what}: the application still reuses its pooled session {appSession}");
@@ -58,7 +58,7 @@ internal static class PooledSessionChecks
         return failures;
     }
 
-    /// <summary>The host's factory hands the kernel a connection object of its own: never opened, opened before, or open.</summary>
+    /// <summary>The host's factory hands the engine a connection object of its own: never opened, opened before, or open.</summary>
     internal static async Task<int> RunSupplied(string connection, string kind, bool? reset, bool pooling, Func<DbConnection, IInterceptor, EfStore> open)
     {
         var what = $"supplied {kind} connection, " + (pooling ? reset is null ? "default reset" : $"reset={reset}" : "no pooling");
@@ -82,12 +82,12 @@ internal static class PooledSessionChecks
         var seen = new Session();
         await foreach (var (operation, limit) in OperateAsync(open(supplied, seen), seen))
         {
-            failures += Check(seen.Limit == limit, $"{what}: {operation} ran under the kernel's idle limit of {limit} s (session {seen.Id})");
+            failures += Check(seen.Limit == limit, $"{what}: {operation} ran under the engine's idle limit of {limit} s (session {seen.Id})");
             failures += Check(supplied.State == state && supplied.ConnectionString == text, $"{what}: {operation} left its state and settings alone");
             if (supplied.State != ConnectionState.Open) await supplied.OpenAsync();
             var limits = await ReadAsync(supplied, Limits);
             var expected = original ?? (reset is true || !pooling ? await ReadAsync(supplied, Limits.Replace("SESSION", "GLOBAL")) : Own);
-            failures += Check(limits == expected, $"{what}: after {operation} it has limits {limits}, expected {expected} (its session {supplied.ServerThread}, kernel session {seen.Id})");
+            failures += Check(limits == expected, $"{what}: after {operation} it has limits {limits}, expected {expected} (its session {supplied.ServerThread}, engine session {seen.Id})");
             if (kind == "open") failures += Check(supplied.ServerThread == session, $"{what}: {operation} kept its session {session}");
             if (operation == LastCommit) return failures + await IdleTransactionAsync(supplied, what);
             if (state != ConnectionState.Open) await supplied.CloseAsync();
@@ -103,10 +103,10 @@ internal static class PooledSessionChecks
         var observer = new Checkout();
         var store = open(settings.ConnectionString, [observer]);
         var warm = await store.TakeAsync(0, "warm", Steady);
-        Require(warm is not null && observer.Pool is not null, "an ordinary take opened the kernel pool");
+        Require(warm is not null && observer.Pool is not null, "an ordinary take opened the engine pool");
         await using var held = new MySqlConnection(observer.Pool!);
         await held.OpenAsync();
-        Require(held.ServerThread == observer.Session, "the only kernel session is held");
+        Require(held.ServerThread == observer.Session, "the only engine session is held");
         var waits = new List<Checkout>();
         foreach (var cancel in new[] { false, true })
         {
@@ -183,7 +183,7 @@ internal static class PooledSessionChecks
         }
     }
 
-    /// <summary>The server ends the kernel's idle pooled session; the next owner gets another one from the same pool.</summary>
+    /// <summary>The server ends the engine's idle pooled session; the next owner gets another one from the same pool.</summary>
     internal static async Task RunExpiry(string connection, Func<string, IInterceptor, EfStore> open)
     {
         var shared = new MySqlConnectionStringBuilder(connection) { Pooling = true, MaximumPoolSize = 1 }.ConnectionString;
@@ -204,7 +204,7 @@ internal static class PooledSessionChecks
     }
 
     /// <summary>
-    /// Every kernel operation that limits its session, one at a time. The expected limit is in seconds. The idle transaction
+    /// Every engine operation that limits its session, one at a time. The expected limit is in seconds. The idle transaction
     /// follows the last commit, because losing it ends the connection under observation.
     /// </summary>
     private static async IAsyncEnumerable<(string Operation, long Limit)> OperateAsync(EfStore store, Session seen)
@@ -273,7 +273,7 @@ internal static class PooledSessionChecks
         if (Check(condition, expectation) != 0) throw new InvalidOperationException(expectation);
     }
 
-    /// <summary>The server session the kernel last committed on, and that session's idle limit at that moment.</summary>
+    /// <summary>The server session the engine last committed on, and that session's idle limit at that moment.</summary>
     private sealed class Session : DbTransactionInterceptor
     {
         internal int Id { get; private set; }

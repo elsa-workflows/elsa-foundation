@@ -26,7 +26,7 @@ internal static partial class RootPublicEventPublications
     /// The receipt of an earlier event with this id, or null when the id can be used. A receipt that expired goes, unless its event is still
     /// being delivered.
     /// </summary>
-    internal static async Task<Contract.PublicationReceipt?> FindReplayAsync(ActorFoundationDbContext engine, string tenant, string key, string id,
+    internal static async Task<Contract.PublicationReceipt?> FindReplayAsync(EngineDbContext engine, string tenant, string key, string id,
         string operation, long now, CancellationToken token)
     {
         var dispatches = engine.Set<EventDispatchEntity>();
@@ -50,7 +50,7 @@ internal static partial class RootPublicEventPublications
     }
 
     /// <summary>Adds an event. Its payload is kept only when <paramref name="keepUntil"/> says until when.</summary>
-    internal static EventPublicationEntity Add(ActorFoundationDbContext engine, string tenant, string key, string id, string operation, Guid incarnation,
+    internal static EventPublicationEntity Add(EngineDbContext engine, string tenant, string key, string id, string operation, Guid incarnation,
         string occurrence, string? payload, long now, long? receiptUntil, long? keepUntil)
     {
         var (text, escaped) = RootAdmissionWire.EncodePayload(keepUntil is not null ? payload : null);
@@ -66,7 +66,7 @@ internal static partial class RootPublicEventPublications
     /// The earliest retention that an event needs for a new wait of <paramref name="tenant"/> to get it. The clock of the database can move back
     /// after a cleanup, so this never lies before what was deleted.
     /// </summary>
-    internal static async Task<long> RetentionThresholdAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, long now, CancellationToken token)
+    internal static async Task<long> RetentionThresholdAsync(EngineDb db, EngineDbContext engine, string tenant, long now, CancellationToken token)
     {
         var dialect = EngineDialect.For(db);
         // Held, so that a cleanup that raises it waits until the new wait can be seen.
@@ -80,7 +80,7 @@ internal static partial class RootPublicEventPublications
         return Math.Max(now, checked(through!.Value + 1));
     }
 
-    private static async Task RaiseHorizonAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, long through, CancellationToken token)
+    private static async Task RaiseHorizonAsync(EngineDb db, EngineDbContext engine, string tenant, long through, CancellationToken token)
     {
         var horizon = engine.Set<EventHorizonEntity>().Where(row => row.Tenant == tenant && row.Through < through);
         if (await RaiseAsync() == 1) return;

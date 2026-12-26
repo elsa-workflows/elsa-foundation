@@ -78,11 +78,11 @@ internal static class PostgresRootPollPlanChecks
 
     internal static async Task<int> RunAsync()
     {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var plans = new PollPlans();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(plans).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(plans).Options;
+        EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var stop = timeout.Token;
         await using var db = Open();
@@ -126,11 +126,11 @@ internal static class PostgresRootPollPlanChecks
         var arrived = await db.Database.SqlQueryRaw<long>("""SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value" """).SingleAsync(stop);
         await db.Database.ExecuteSqlRawAsync($"""
             INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
-            VALUES (-1, 'order-timer', 0, 1, '1/order', 'kernel.publish', 'P', {arrived} - 1000, 0, 0, 0, false),
-                   (-1, 'order-later', 0, 1, '1/order', 'kernel.publish', 'P', 0, 0, 0, 0, false),
-                   (-1, 'stall-head', 0, 2, '2/stall', 'kernel.publish', 'P', {arrived} - 1000, 0, 0, 0, false);
+            VALUES (-1, 'order-timer', 0, 1, '1/order', 'engine.publish', 'P', {arrived} - 1000, 0, 0, 0, false),
+                   (-1, 'order-later', 0, 1, '1/order', 'engine.publish', 'P', 0, 0, 0, 0, false),
+                   (-1, 'stall-head', 0, 2, '2/stall', 'engine.publish', 'P', {arrived} - 1000, 0, 0, 0, false);
             INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
-            SELECT -1, 'stall-' || n, 0, 2, '2/stall', 'kernel.publish', 'P', {arrived} - 700000 + n, 0, 0, 0, false
+            SELECT -1, 'stall-' || n, 0, 2, '2/stall', 'engine.publish', 'P', {arrived} - 700000 + n, 0, 0, 0, false
             FROM generate_series(1, {limit + 5}) AS n;
             """, stop);
         var ordered = await PageIds();
@@ -178,9 +178,9 @@ internal static class PostgresRootPollPlanChecks
             const int count = 1_024;
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA wide_owner", stop);
             var idle = new PollPlans();
-            var wideOptions = new DbContextOptionsBuilder<KernelDb>()
+            var wideOptions = new DbContextOptionsBuilder<EngineDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = "wide_owner" }.ConnectionString).AddInterceptors(idle).Options;
-            KernelDb OpenWide() => PostgresPreviewHosting.CreateShippedContext(wideOptions, PublicActor.ActorType);
+            EngineDb OpenWide() => PostgresPreviewHosting.CreateShippedContext(wideOptions, PublicActor.ActorType);
             var owner = new EfStore(OpenWide, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
             await ProductStore.PrepareAsync(OpenWide, stop, count);
             await owner.PrepareOwnerAsync(stop);
@@ -254,7 +254,7 @@ internal static class PostgresRootPollPlanChecks
         {
             await db.Database.ExecuteSqlRawAsync($"""
                 INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
-                SELECT -1, 'due-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/due-' || n, 'kernel.publish', 'P',
+                SELECT -1, 'due-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/due-' || n, 'engine.publish', 'P',
                     floor(extract(epoch from clock_timestamp()) * 1000)::bigint - 600000 + n, 0, 0, 0, false
                 FROM generate_series((SELECT count(*) FROM "elsa_engine_message" WHERE "Id" LIKE 'due-%') + 1, {due}) AS n
                 """, stop);

@@ -16,17 +16,17 @@ internal sealed class StoreTransaction : IAsyncDisposable
     private readonly IDbContextTransaction _transaction;
     private readonly RootIssuer? _issuer;
 
-    private StoreTransaction(KernelDb db, IDbContextTransaction transaction, EngineDialect dialect, StoreHead head)
+    private StoreTransaction(EngineDb db, IDbContextTransaction transaction, EngineDialect dialect, StoreHead head)
     {
         (Db, _transaction, Dialect, Now, _issuer) = (db, transaction, dialect, head.Now, head.Issuer);
         Engine = dialect.Open(db);
     }
 
-    internal KernelDb Db { get; }
+    internal EngineDb Db { get; }
 
     internal EngineDialect Dialect { get; }
 
-    internal ActorFoundationDbContext Engine { get; }
+    internal EngineDbContext Engine { get; }
 
     /// <summary>The time of the database when the transaction began, in Unix milliseconds.</summary>
     internal long Now { get; }
@@ -35,18 +35,18 @@ internal sealed class StoreTransaction : IAsyncDisposable
 
     /// <summary>Begins a transaction, and refuses a store of another format.</summary>
     /// <param name="readOnly">Whether the work writes nothing. On a database with one writer at a time, it then does not wait for its turn.</param>
-    internal static Task<StoreTransaction> OpenAsync(Func<KernelDb> create, CancellationToken token, bool readOnly = false) =>
+    internal static Task<StoreTransaction> OpenAsync(Func<EngineDb> create, CancellationToken token, bool readOnly = false) =>
         OpenAsync(create, (db, dialect) => dialect.BeginAsync(db, readOnly, token), token);
 
     /// <summary>Takes part in <paramref name="shared"/>. Whoever began that transaction ends it.</summary>
-    internal static Task<StoreTransaction> JoinAsync(Func<KernelDb> create, DbTransaction shared, CancellationToken token) =>
+    internal static Task<StoreTransaction> JoinAsync(Func<EngineDb> create, DbTransaction shared, CancellationToken token) =>
         OpenAsync(create, async (db, _) =>
         {
             db.Database.SetDbConnection(shared.Connection ?? throw new InvalidOperationException("The shared transaction has ended."));
             return (await db.Database.UseTransactionAsync(shared, token))!;
         }, token);
 
-    private static async Task<StoreTransaction> OpenAsync(Func<KernelDb> create, Func<KernelDb, EngineDialect, Task<IDbContextTransaction>> begin,
+    private static async Task<StoreTransaction> OpenAsync(Func<EngineDb> create, Func<EngineDb, EngineDialect, Task<IDbContextTransaction>> begin,
         CancellationToken token)
     {
         var db = create();

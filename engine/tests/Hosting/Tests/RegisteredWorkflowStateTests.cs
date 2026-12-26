@@ -222,7 +222,7 @@ public sealed class RegisteredWorkflowStateTests
         var registrations = new Activity.ActivityRegistry([factory]);
         var executable = Executable(Node("probe", Keyed, descriptorType: Activity.ActivityRegistry.CatalogConsumer,
             descriptor: new { accessesWorkflowState = declared }));
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registrations);
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registrations);
         var turn = await NativeTurn.StartAsync(Model(workflow, services), workflow);
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
@@ -252,9 +252,9 @@ public sealed class RegisteredWorkflowStateTests
     {
         using var scope = services.CreateScope();
         var registrations = new Activity.ActivityRegistry([
-            .. FixtureActivityRegistry(KernelHostCapabilities.All).All,
+            .. FixtureActivityRegistry(EngineHostCapabilities.All).All,
             .. scope.ServiceProvider.GetServices<Activity.ActivityRegistration>()]);
-        return NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registrations);
+        return NativeExecutableMapper.Map(Executable(root), EngineHostCapabilities.All, null, activityRegistry: registrations);
     }
 
     private static Native.NativeExecutionModel Model(Native.Workflow workflow, ServiceProvider services)

@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// <summary>Lists a workflow whose row a check wrote itself.</summary>
 internal static class RootListFixture
 {
-    internal static async Task WriteAsync(KernelDb db, string actor, CancellationToken token)
+    internal static async Task WriteAsync(EngineDb db, string actor, CancellationToken token)
     {
         var dialect = EngineDialect.For(db);
         await using var engine = dialect.Open(db);

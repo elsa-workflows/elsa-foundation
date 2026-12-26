@@ -74,7 +74,7 @@ public static class LandedChecks
             for (var i = 0; i < 10 && !actor.Worker.Ready.Contains(target.Id); i++)
             {
                 Apply(new("poll", actor.Id)); if (actor.Worker.NeedsLoad) Apply(new("load", actor.Id));
-                if (actor.Worker.NeedsFlush) Apply(new("flush", actor.Id));     // the kernel's own marks; no sendings ride on them
+                if (actor.Worker.NeedsFlush) Apply(new("flush", actor.Id));     // the engine's own marks; no sendings ride on them
                 if (actor.Worker.NeedsMeet) Apply(new("meet", actor.Id));
             }
             if (actor.Worker.Ready.Contains(target.Id)) Apply(new("turn", actor.Id, S: target.Id));

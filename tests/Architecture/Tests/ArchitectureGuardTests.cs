@@ -322,10 +322,10 @@ public sealed partial class ArchitectureGuardTests
     }
 
     [Fact]
-    public void Actor_kernel_does_not_depend_on_activity_implementation_packages()
+    public void Actor_engine_does_not_depend_on_activity_implementation_packages()
     {
         var projects = ProjectFiles().ToDictionary(project => project.Name, StringComparer.Ordinal);
-        string[] kernelProjects =
+        string[] engineProjects =
         [
             "Elsa.Workflows.Runtime.Core",
             "Elsa.Workflows.Engine",
@@ -338,7 +338,7 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Workflows.Engine.Serving",
             "Elsa.Workflows.Runtime.Api"
         ];
-        var violations = kernelProjects.Select(name => projects[name])
+        var violations = engineProjects.Select(name => projects[name])
             .SelectMany(root => ReachableProjects(root).Prepend(root)
                 .SelectMany(project => PackageReferences(project).Prepend(project.Name))
                 .Where(dependency => dependency.StartsWith("Elsa.Activities.", StringComparison.OrdinalIgnoreCase) &&

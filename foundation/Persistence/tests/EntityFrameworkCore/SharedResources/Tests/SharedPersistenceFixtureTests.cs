@@ -244,7 +244,7 @@ public sealed class SharedPersistenceFixtureTests(PostgreSqlTargetFixture target
         Assert.False(catalog.TryGetValue("WorkflowsRuntimeEntityFrameworkCore", out var comprehensive) && comprehensive.Runs);
         foreach (var feature in new[]
         {
-            "WorkflowsRuntimeKernelHosting",
+            "WorkflowsRuntimeHosting",
             artifacts,
             "WorkflowsRuntimePublicationEntityFrameworkCorePersistence",
             testScope,

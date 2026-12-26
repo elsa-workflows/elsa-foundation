@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 
 internal static class VersionServiceChecks
 {
-    internal static async Task Run(Func<KernelDb> create, IKernelStore store)
+    internal static async Task Run(Func<EngineDb> create, IWorkerStore store)
     {
         const string actor = "0/versioned-actor";
         var journal = new JournalRow(0, 1, actor, 1, "[]");

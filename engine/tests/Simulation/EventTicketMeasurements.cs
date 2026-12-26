@@ -10,7 +10,7 @@ internal sealed class EventTicketMeasurements : IDisposable
     {
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (instrument.Meter.Name == "Elsa.Kernel.Durable" && instrument.Name == "elsa.kernel.events.ticket_failures")
+            if (instrument.Meter.Name == "Elsa.Workflows.Engine" && instrument.Name == "elsa.engine.events.ticket_failures")
                 listener.EnableMeasurementEvents(instrument);
         };
         _listener.SetMeasurementEventCallback<long>((_, count, tags, _) =>

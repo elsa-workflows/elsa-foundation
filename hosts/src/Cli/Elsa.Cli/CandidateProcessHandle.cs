@@ -271,7 +271,7 @@ public sealed class CandidateProcessHandle : ICandidateProcessHandle
         [StructLayout(LayoutKind.Sequential)]
         private struct Accounting
         {
-            public long TotalUserTime, TotalKernelTime, PeriodUserTime, PeriodKernelTime;
+            public long TotalUserTime, TotalEngineTime, PeriodUserTime, PeriodEngineTime;
             public uint PageFaults, TotalProcesses, ActiveProcesses, TerminatedProcesses;
         }
 

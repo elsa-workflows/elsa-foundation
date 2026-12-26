@@ -11,7 +11,7 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// The composites a host or module installs, run on the kernel (spec 1265, ADR 0101 slice 4): each registration whose class
+/// The composites a host or module installs, run on the engine (spec 1265, ADR 0101 slice 4): each registration whose class
 /// derives from <see cref="Activities.CompositeActivity"/>. For every callback of an installed composite's node the engine
 /// asks this runner, which resolves the registration the node pins through the activity registry, creates the class in a
 /// service scope of its own (a fresh object per callback), sets its <see cref="Activities.ActivityInputAttribute"/> properties

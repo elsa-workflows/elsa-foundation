@@ -246,8 +246,8 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
             // An active Actor runtime owns host-lifetime resources and refuses shell replacement.
             foreach (var feature in new[]
             {
-                "ActorDecisionsWorkflows", "ActorHttpConnections", "KernelActivitiesHttp", "KernelWorkflowDashboardQueries",
-                "UserTasksRuntime", "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelUserTasksApi"
+                "ActorDecisionsWorkflows", "ActorHttpConnections", "ActivitiesHttp", "WorkflowDashboardQueries",
+                "UserTasksRuntime", "WorkflowsRuntimeHosting", "WorkflowsRuntimeApi", "WorkflowsRuntimeUserTasksApi"
             })
                 settings[$"CShells:Shells:default:Features:{feature}"] = "false";
         }

@@ -96,7 +96,7 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
     }
     private void Signal(string name) => Add(new("signal-" + ++_serial, _target, NativeKinds.Resume, Gate.Open("next-phase", name), TargetCreation: 1));
     private void Add(Message message) => Apply(new("add", M: message));
-    private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
+    private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Engine: " + error); }
     private void Drain()
     {
         for (var i = 0; i < 300; i++)

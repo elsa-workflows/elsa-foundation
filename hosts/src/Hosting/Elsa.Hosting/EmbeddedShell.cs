@@ -51,14 +51,14 @@ internal static class EmbeddedShell
         typeof(FileSystemLockingFeature).Assembly,
         typeof(JintFeature).Assembly,
         typeof(JavaScriptFeature).Assembly,
-        typeof(KernelActivitiesSchedulingFeature).Assembly,
+        typeof(ActivitiesSchedulingFeature).Assembly,
         typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
         typeof(SerializationFeature).Assembly,
         typeof(TasksFeature).Assembly,
         typeof(WorkflowDesignValidationsFeature).Assembly,
         typeof(WorkflowsPublishingFeature).Assembly,
-        typeof(WorkflowsRuntimeKernelFeature).Assembly,
-        typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
+        typeof(WorkflowsEngineFeature).Assembly,
+        typeof(WorkflowsEngineHostingFeature).Assembly,
         typeof(WorkflowsRuntimeScheduleCalculationFeature).Assembly
     ];
 
@@ -72,6 +72,6 @@ internal static class EmbeddedShell
         .WithFeature<ActivitiesSequenceFeature>()
         .WithFeature<ActivitiesControlFlowFeature>()
         .WithFeature<ActivitiesFlowchartFeature>()
-        .WithFeature<KernelActivitiesSchedulingFeature>()
+        .WithFeature<ActivitiesSchedulingFeature>()
         .WithFeature<EmbeddedWorkflowsFeature>(feature => feature.Workflows = workflows);
 }

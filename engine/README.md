@@ -13,7 +13,7 @@ them, and one database commit saves the new state, the timers, the jobs and the 
 | `Elsa.Workflows.Runtime.Graph` | The rules of a flowchart, which the model uses |
 | `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` | The stores, in EF Core, for every database |
 | `Elsa.Workflows.Engine.Persistence.{PostgreSql,Sqlite}` | What one database needs, with its driver |
-| `Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore` | The tables and their migrations, as the EF module `ActorFoundation` |
+| `Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore` | The tables and their migrations, as the EF module `Engine` |
 | `Elsa.Workflows.Engine.Serving` | Turns a published executable into a workflow of the model, and holds what a host serves |
 | `Elsa.Workflows.Engine.Hosting` | The shell feature that runs the engine in a host |
 

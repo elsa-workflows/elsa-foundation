@@ -38,7 +38,7 @@ internal static class FoundationMetadataLimits
     internal static bool IsOutsideMessageId(string id) => !ReservedMessageId(id) && FitsName(id);
 
     internal static bool FitsKind(string value) => Fits(value, KindBytes, preservesCodeUnits: false);
-    internal static bool IsReservedKind(string kind) => kind.StartsWith("kernel.", StringComparison.Ordinal) ||
+    internal static bool IsReservedKind(string kind) => kind.StartsWith("engine.", StringComparison.Ordinal) ||
         kind is Kinds.Start or Kinds.JobFinished or Kinds.Event or Kinds.ChildFinished;
     internal static bool IsOrdinaryKind(string kind) => FitsKind(kind) && !IsReservedKind(kind);
     internal static bool FitsTarget(string value) => Fits(value, TargetBytes, preservesCodeUnits: false);

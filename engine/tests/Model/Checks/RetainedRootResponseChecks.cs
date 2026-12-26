@@ -28,10 +28,10 @@ internal static class RetainedRootResponseChecks
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
-            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
+            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+            EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
             await using (var db = Open())
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
             await ProductStore.PrepareAsync(Open, token);
@@ -82,7 +82,7 @@ internal static class RetainedRootResponseChecks
         return 0;
     }
 
-    private static async Task CheckExactPostgresBirthAsync(Func<KernelDb> open, IPreparedRootStartHandoff handoff,
+    private static async Task CheckExactPostgresBirthAsync(Func<EngineDb> open, IPreparedRootStartHandoff handoff,
         PendingRootStart accepted, CancellationToken token)
     {
         await using var db = open();

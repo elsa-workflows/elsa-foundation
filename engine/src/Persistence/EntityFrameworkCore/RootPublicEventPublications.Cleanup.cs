@@ -15,7 +15,7 @@ internal static partial class RootPublicEventPublications
 
     internal sealed record CleanupKey(string Key, long Ordinal);
 
-    internal static async Task<List<CleanupKey>> FindCleanupAsync(KernelDb db, long now, CancellationToken token)
+    internal static async Task<List<CleanupKey>> FindCleanupAsync(EngineDb db, long now, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         return await Expired(engine, now).OrderBy(row => row.CleanupAt).ThenBy(row => row.Ordinal).Take(CleanupPage)
@@ -26,7 +26,7 @@ internal static partial class RootPublicEventPublications
     /// Deletes those of <paramref name="candidates"/> that are still expired, and only the payload of an event whose receipt is not. The caller
     /// holds the locks of their keys, so no workflow starts to wait for them meanwhile.
     /// </summary>
-    internal static async Task<bool> CleanupAsync(KernelDb db, IReadOnlyCollection<CleanupKey> candidates, long now, CancellationToken token)
+    internal static async Task<bool> CleanupAsync(EngineDb db, IReadOnlyCollection<CleanupKey> candidates, long now, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var ordinals = candidates.Select(candidate => candidate.Ordinal).ToArray();
@@ -72,7 +72,7 @@ internal static partial class RootPublicEventPublications
     /// The events whose time is over, except one that is still being delivered, one that a waiting workflow has yet to look at, and one that could
     /// not be delivered while its receipt says so.
     /// </summary>
-    private static IQueryable<EventPublicationEntity> Expired(ActorFoundationDbContext engine, long now)
+    private static IQueryable<EventPublicationEntity> Expired(EngineDbContext engine, long now)
     {
         const int pending = (int)Contract.PublicationStatus.Pending, deadLettered = (int)Contract.PublicationStatus.DeadLettered;
         var (waits, dispatches) = (engine.Set<StoredWait>(), engine.Set<EventDispatchEntity>());

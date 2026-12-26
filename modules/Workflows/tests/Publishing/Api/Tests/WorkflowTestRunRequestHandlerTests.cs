@@ -1078,8 +1078,8 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var services = new ServiceCollection();
         services.AddLogging();
         WorkflowPublicationDefaults.Add(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelHostingFeature
+        new WorkflowsEngineFeature().ConfigureServices(services);
+        new WorkflowsRuntimeHostingFeature
         {
             Provider = "Sqlite",
             SqlitePath = Path.Combine(Path.GetTempPath(), $"publishing-test-transport-{Guid.NewGuid():N}.sqlite")

@@ -17,7 +17,7 @@ internal static class StalledCommitChecks
     private static readonly TimeSpan Steady = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Slack = TimeSpan.FromSeconds(3);
 
-    internal static async Task Run(Func<KernelDb> create, Func<IInterceptor, EfStore> withInterceptor, EfStore store, EfStore other)
+    internal static async Task Run(Func<EngineDb> create, Func<IInterceptor, EfStore> withInterceptor, EfStore store, EfStore other)
     {
         await using (var admin = create())
             await admin.Database.ExecuteSqlRawAsync("SET GLOBAL innodb_lock_wait_timeout = 50");
@@ -83,7 +83,7 @@ internal static class StalledCommitChecks
     }
 
     /// <summary>The same stall in a take, a retake and a heartbeat, which hold the node's record and any partition they reached.</summary>
-    internal static async Task RunTakes(Func<KernelDb> create, EfStore store)
+    internal static async Task RunTakes(Func<EngineDb> create, EfStore store)
     {
         await using (var admin = create())
             await admin.Database.ExecuteSqlRawAsync("SET GLOBAL innodb_lock_wait_timeout = 50");
@@ -163,9 +163,9 @@ internal static class StalledCommitChecks
     }
 
     /// <summary>Holds the server's global read lock from just before COMMIT, which waits for it without any row lock.</summary>
-    private sealed class BlockCommit(Func<KernelDb> create) : DbTransactionInterceptor, IAsyncDisposable
+    private sealed class BlockCommit(Func<EngineDb> create) : DbTransactionInterceptor, IAsyncDisposable
     {
-        private readonly KernelDb _db = create();
+        private readonly EngineDb _db = create();
         internal bool Blocked { get; private set; }
 
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
