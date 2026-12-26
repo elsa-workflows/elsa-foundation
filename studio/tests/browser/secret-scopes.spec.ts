@@ -102,8 +102,8 @@ test("keeps the list's search, filters and focus through editing a secret, also 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const [text, chip, menu] = await Promise.all([link, page.locator("tbody .studio-status-chip"), page.getByRole("button", { name: `Actions for ${name}` })]
     .map(async locator => (await locator.boundingBox())!));
-  expect(text.x + text.width).toBeLessThanOrEqual(chip.x);
-  expect(chip.x + chip.width).toBeLessThanOrEqual(menu.x);
+  expect(text.y + text.height).toBeLessThanOrEqual(chip.y);
+  expect(Math.max(text.x + text.width, chip.x + chip.width)).toBeLessThanOrEqual(menu.x);
 
   await scope.selectOption("");
   await search.fill("missing search");
