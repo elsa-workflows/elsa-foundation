@@ -182,7 +182,6 @@
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
-		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/Attention/Elsa.Workflows.Runtime.Attention.csproj" />
 		<ProjectReference Include="../../../extensions/ConsoleStream/src/Elsa.Diagnostics.ConsoleLogStreaming/Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
 		<ProjectReference Include="../../../extensions/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/Elsa.Diagnostics.OpenTelemetry.csproj" />
 		<ProjectReference Include="../../../extensions/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/Elsa.Diagnostics.StructuredLogs.csproj" />

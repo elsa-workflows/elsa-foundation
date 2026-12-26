@@ -26,7 +26,6 @@ using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Validations;
-using Elsa.Workflows.Runtime.Attention;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -48,7 +47,6 @@ public sealed class RetainedWorkflowOverviewCompositionTests
     private const string Tenant = "default";
     private const string PortfolioPath = "/_elsa/workflows/dashboard/definitions";
     private const string RunHealthPath = "/_elsa/workflows/dashboard/runs?from=2026-11-27T00%3A00%3A00Z&to=2026-11-28T00%3A00%3A00Z&bucket=day&timeZone=Etc%2FUTC";
-    private const string AttentionPath = "/_elsa/attention/items?contributorId=workflows.runtime";
 
     [Fact]
     public async Task Retained_overview_serves_the_portfolio_and_reports_unavailable_actor_metrics_without_the_runner()
@@ -98,13 +96,6 @@ public sealed class RetainedWorkflowOverviewCompositionTests
             var health = await client.GetFromJsonAsync<WorkflowRunHealthSnapshot>(RunHealthPath);
             Assert.Equal(WorkflowRunHealthStatus.Unavailable, health!.Status);
             Assert.Equal("WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE", health.ErrorCode);
-
-            var attention = await client.GetFromJsonAsync<AttentionAggregationResult>(AttentionPath);
-            var runtime = Assert.Single(attention!.Contributors);
-            Assert.Equal("workflows.runtime", runtime.ContributorId);
-            Assert.Equal(AttentionContributorStatus.Unavailable, runtime.Status);
-            Assert.Equal("RUNTIME_ATTENTION_QUERY_UNAVAILABLE", runtime.ErrorCode);
-            Assert.Equal("/workflows/instances", runtime.DiagnosticDestination?.Path);
         }
         finally
         {
@@ -124,7 +115,6 @@ public sealed class RetainedWorkflowOverviewCompositionTests
             ["CShells:Shells:default:Configuration:WebRouting:Path"] = "",
             [$"{features}:WorkflowsDashboardRetained"] = null,
             [$"{features}:WorkflowsDashboardPortfolioEntityFrameworkCore"] = null,
-            [$"{features}:WorkflowsRuntimeRetainedAttention"] = null,
             [$"{features}:ModularityAttention"] = null,
             [$"{features}:FoundationIdentityAbstractions"] = null,
             [$"{features}:Serialization"] = null,
@@ -138,7 +128,6 @@ public sealed class RetainedWorkflowOverviewCompositionTests
         builder.Services.AddSingleton<IDistributedLockProvider, OverviewLockProvider>();
         builder.Services.AddCShellsAspNetCore(shells => shells
             .WithAssemblies(typeof(WorkflowsDashboardRetainedFeature).Assembly, typeof(WorkflowsDashboardPortfolioEntityFrameworkCoreFeature).Assembly,
-                typeof(WorkflowsRuntimeRetainedAttentionFeature).Assembly,
                 typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly, typeof(RuntimeDbContext).Assembly,
                 typeof(WorkflowsDesignEntityFrameworkCoreFeature).Assembly,
                 typeof(WorkflowsDesignApiFeature).Assembly, typeof(WorkflowDesignValidationsFeature).Assembly, typeof(TasksFeature).Assembly,
