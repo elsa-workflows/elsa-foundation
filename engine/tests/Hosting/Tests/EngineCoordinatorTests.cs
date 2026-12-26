@@ -748,6 +748,35 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
+    public async Task A_peer_serves_a_publication_it_is_asked_for_and_keeps_what_it_serves_when_it_cannot()
+    {
+        using var host = new Host();
+        var serving = InstalledServing();
+        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving, strategies: []);
+        var orders = Orders("orders@1");
+        await host.ActivateAsync(orders, "orders-1");
+        await host.ActivateAsync(ExecutableOf("ship@1", "ship", HttpWorkflow("ship", "ok")), "ship-1");
+        await ServeAsync("orders-1");
+        AssertStarts(serving, "orders", "orders@1", "in");
+        Assert.Null(serving.HttpStart("POST", "ship"));
+
+        // The peer lacks the strategy of the first one. The second one took a route that the peer still serves.
+        await host.ActivateAsync(WithActivationStrategy(ExecutableOf("single@1", "single", HttpWorkflow("single", "ok")), "Singleton"), "single-1");
+        await host.DeactivateAsync(orders);
+        await host.ActivateAsync(ExecutableOf("taken@1", "taken", HttpWorkflow("orders", "ok")), "taken-1");
+        var generation = serving.Generation;
+        await ServeAsync("single-1");
+        await ServeAsync("taken-1");
+        await ServeAsync("orders-1");
+        Assert.Equal(generation, serving.Generation);
+
+        Assert.True(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
+        AssertStarts(serving, "orders", "taken@1", "in");
+
+        async Task ServeAsync(string activation) => await peer.ServePeerPublicationAsync((await host.ReferenceAsync(activation))!, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task A_peer_can_publish_a_route_freed_since_its_last_refresh()
     {
         using var host = new Host();

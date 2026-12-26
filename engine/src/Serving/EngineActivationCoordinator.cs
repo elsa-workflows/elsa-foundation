@@ -760,7 +760,8 @@ public sealed class EngineActivationCoordinator(
                 return false;
             }
 
-            await ApplyTriggerIndexesAsync(cancellationToken);
+            // It is served now, so no refresh would apply its triggers later.
+            await ApplyTriggerIndexesAsync(CancellationToken.None);
             return true;
         }, cancellationToken);
 
