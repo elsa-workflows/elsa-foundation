@@ -67,7 +67,6 @@ public sealed class PublishingSerializationContractTests
         typeof(IncidentStrategiesResponse),
         typeof(ValueConversionProfilesResponse),
         typeof(PublicationPreflightView),
-        typeof(PublicationSnapshotPreflightView),
         typeof(PublicationSlotOwnerView),
         typeof(PublicationSlotView),
         typeof(PublicationView),
@@ -287,33 +286,24 @@ public sealed class PublishingSerializationContractTests
     [InlineData(WorkflowActivationSource.ArtifactReconciliationKind, "mounted-artifacts")]
     [InlineData("operator-import", null)]
     [InlineData(null, null)]
-    public void Both_preflight_views_write_the_target_slot_owner_or_an_explicit_null(string? sourceKind, string? sourceId)
+    public void The_preflight_view_writes_the_target_slot_owner_or_an_explicit_null(string? sourceKind, string? sourceId)
     {
         var owner = sourceKind is null ? null : PublicationSlotOwnerView.From(new WorkflowActivationSource(sourceKind, sourceId));
-        var version = new PublicationPreflightView("definition-1", "version-1", "default", PublicationActionView.Replace,
-            PublicationPolicySourceView.Host, null, owner is null, [], [], owner);
-        var snapshot = new PublicationSnapshotPreflightView("token-1", "sha256:candidate", "definition-1", null, "default",
-            PublicationActionView.Replace, PublicationPolicySourceView.Host, null, owner is null, [], [], [], owner);
+        var json = Serialize(new PublicationPreflightView("token-1", "sha256:candidate", "definition-1", null, "default",
+            PublicationActionView.Replace, PublicationPolicySourceView.Host, null, owner is null, [], [], [], owner));
 
-        foreach (var document in new[] { Serialize(version), Serialize(snapshot) }.Select(json => JsonDocument.Parse(json)))
+        using var document = JsonDocument.Parse(json);
+        var written = document.RootElement.GetProperty("targetSlotOwner");
+        Assert.Equal(owner, Deserialize<PublicationPreflightView>(json).TargetSlotOwner);
+        if (owner is null)
         {
-            using (document)
-            {
-                var written = document.RootElement.GetProperty("targetSlotOwner");
-                if (owner is null)
-                {
-                    Assert.Equal(JsonValueKind.Null, written.ValueKind);
-                    continue;
-                }
-
-                Assert.Equal(["sourceKind", "sourceId"], written.EnumerateObject().Select(property => property.Name));
-                Assert.Equal(sourceKind, written.GetProperty("sourceKind").GetString());
-                Assert.Equal(sourceId, written.GetProperty("sourceId").GetString());
-            }
+            Assert.Equal(JsonValueKind.Null, written.ValueKind);
+            return;
         }
 
-        Assert.Equal(owner, Deserialize<PublicationPreflightView>(Serialize(version)).TargetSlotOwner);
-        Assert.Equal(owner, Deserialize<PublicationSnapshotPreflightView>(Serialize(snapshot)).TargetSlotOwner);
+        Assert.Equal(["sourceKind", "sourceId"], written.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(sourceKind, written.GetProperty("sourceKind").GetString());
+        Assert.Equal(sourceId, written.GetProperty("sourceId").GetString());
     }
 
     private static JsonSerializerContext Context => (JsonSerializerContext)ContextType

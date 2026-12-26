@@ -20,7 +20,7 @@ public sealed class Endpoint(
     TimeProvider timeProvider,
     IWorkflowExecutableCompiler compiler,
     WorkflowPublicationPreflightReader preflightReader,
-    NormalizedPrincipalValidator principalValidator) : ApiEndpoint<PreflightWorkflowPublicationSnapshot, PublicationSnapshotPreflightView>
+    NormalizedPrincipalValidator principalValidator) : ApiEndpoint<PreflightWorkflowPublicationSnapshot, PublicationPreflightView>
 {
     public override void Configure(ApiEndpointOptions options)
     {
@@ -29,7 +29,7 @@ public sealed class Endpoint(
         options.BodyMode = EndpointBodyMode.RequiredWithContentType;
     }
 
-    public override async Task<PublicationSnapshotPreflightView> HandleAsync(PreflightWorkflowPublicationSnapshot request, CancellationToken cancellationToken)
+    public override async Task<PublicationPreflightView> HandleAsync(PreflightWorkflowPublicationSnapshot request, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.DefinitionId);
         ArgumentNullException.ThrowIfNull(request.State);
@@ -52,14 +52,6 @@ public sealed class Endpoint(
         var issued = await reviews.IssueAsync(candidateHash, plan,
             request.Action is { } action ? PublicationIntentContract.ToModel(action) : null,
             request.SlotName, request.ExpectedPublicationId, tenantId, cancellationToken);
-        var resolved = plan.ResolvedAction;
-        return new PublicationSnapshotPreflightView(
-            issued.PreflightToken, issued.CandidateHash, resolved.WorkflowDefinitionId, VersionId: null,
-            resolved.SlotName, PublicationContract.ToView(resolved.Action), PublicationContract.ToView(resolved.PolicySource),
-            resolved.PolicyRevision, plan.CanActivate,
-            plan.CandidateClaims.Select(PublicationTriggerClaimView.From).ToArray(),
-            plan.Result.Changes.Select(PublicationTriggerChangeView.From).ToArray(),
-            plan.Result.Conflicts.Select(PublicationTriggerConflictView.From).ToArray(),
-            PublicationSlotOwnerView.From(plan.TargetSlotOwner));
+        return PublicationPreflightView.From(issued, plan, versionId: null);
     }
 }
