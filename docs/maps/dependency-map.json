@@ -15548,6 +15548,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Design.Api",
+          "path": "essentials/src/Workflows/Design/Api/Elsa.Workflows.Design.Api.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
           "path": "essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj"
         },
@@ -15560,6 +15565,11 @@
           "type": "internal",
           "id": "Elsa.Serialization.Testing",
           "path": "essentials/tests/Serialization/Testing/Elsa.Serialization.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Testing",
+          "path": "essentials/tests/Testing/Elsa.Testing.csproj"
         },
         {
           "type": "internal",
@@ -15647,6 +15657,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Design.Api",
+          "path": "essentials/src/Workflows/Design/Api/Elsa.Workflows.Design.Api.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
           "path": "essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj"
         },
@@ -15659,6 +15674,11 @@
           "type": "internal",
           "id": "Elsa.Serialization.Testing",
           "path": "essentials/tests/Serialization/Testing/Elsa.Serialization.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Testing",
+          "path": "essentials/tests/Testing/Elsa.Testing.csproj"
         },
         {
           "type": "external",
