@@ -15,7 +15,7 @@ test.describe("list of task forms", () => {
     await row(page).press("Enter");
     await expect(page.getByRole("heading", { name: "Contact form", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Task forms", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Task forms", exact: true }).first()).toBeFocused();
+    await expect(row(page)).toBeFocused();
   });
 
   test("deletes a form only after a confirmation, and keeps the focus in the list", async ({ page }) => {

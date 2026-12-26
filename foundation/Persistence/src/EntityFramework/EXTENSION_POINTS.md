@@ -49,7 +49,7 @@ A host must supply the complete matching capability; the worker refuses old or p
 using the live configuration reader. The CLI remains EF-free and invokes the capability inside the
 installed host closure. The Elsa-owned inspection path does not activate a shell or execute migration
 actions; the declared composer remains arbitrary trusted code, without a sandbox. The private protocol, bounds and evidence limits are defined in
-[the candidate contract](../../../../specs/187-effective-persistence-preview/contracts/candidate-inspection-v1.md);
+[the candidate contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/187-effective-persistence-preview/contracts/candidate-inspection-v1.md);
 operators use [`composition inspect`](../../../../hosts/src/Cli/Elsa.Cli/README.md#inspecting-an-accepted-runtime-candidate).
 
 ### Explicit environment inspection capability
@@ -78,8 +78,8 @@ migration readiness and activation remain unverified or unobserved.
 The original private file remains operator-owned. Captured bytes travel over bounded private streams;
 the path, values and input-derived fingerprints are not public evidence. Selected composer code remains
 trusted code, without a sandbox or physical-memory-erasure claim. See the
-[explicit-input contracts](../../../../specs/189-explicit-environment-inputs/contracts/environment-input-v1.md)
-and [acceptance proof matrix](../../../../specs/189-explicit-environment-inputs/contracts/acceptance-proof-matrix.md)
+[explicit-input contracts](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/189-explicit-environment-inputs/contracts/environment-input-v1.md)
+and [acceptance proof matrix](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/189-explicit-environment-inputs/contracts/acceptance-proof-matrix.md)
 for bounds, compatibility and required delivery evidence.
 
 ## Module descriptor
@@ -326,7 +326,7 @@ The backfill itself is not an extension point: beside each module's gate, `EfMod
 has adopted as finalized, waits until every counted member reports observing it and the settle margin has passed,
 proves in a verification pass that no row below it remains, and records the family complete in its finish record; while
 a completion stands it audits the family on its interval, and withdraws the completion, before rewriting it, when a row
-below it turns up ([spec 186](../../../../specs/186-post-finalization-backfill/spec.md)). It is not an
+below it turns up ([spec 186](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/186-post-finalization-backfill/spec.md)). It is not an
 `IEfPostMigrationAction`, whose audit at Prepare would refuse the module finalization needs active. The gate's status
 carries the backfill's through an internal seam; neither exposes the other.
 

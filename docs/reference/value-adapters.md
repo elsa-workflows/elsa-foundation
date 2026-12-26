@@ -2,7 +2,7 @@
 
 A value crosses a boundary only through an adapter with a written contract ([ADR 0046](../adr/0046-output-binding-coercion-uses-pinned-value-representations.md) V3,
 amended by [#3422](https://github.com/elsa-workflows/elsa-foundation/pull/3422)). This page is that contract for
-JavaScript, activity inputs and outputs, and Liquid ([spec 1228](../../specs/1228-value-model-conversion/spec.md)
+JavaScript, activity inputs and outputs, and Liquid ([spec 1228](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1228-value-model-conversion/spec.md)
 FR-027). The core value is valid JSON with a type and a presence (V1). An adapter rule never changes in place: a
 change after 4.0 comes with its own plan for executables already published (FR-028). Today there is one version of each
 adapter; nothing is stamped into an executable or checked at run time.

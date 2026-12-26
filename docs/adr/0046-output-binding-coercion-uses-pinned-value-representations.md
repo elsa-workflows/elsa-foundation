@@ -165,7 +165,7 @@ replacement and precision handling:
   behaves identically.
 
 This changes the frozen-value contract of spec 095
-(`specs/095-value-flow-redesign/contracts/expression-and-import-contract.md`, lines 105-107) and the note in ADR 0090
+([expression and import contract](../reference/expression-and-import-contract.md)) and the note in ADR 0090
 that a loop item is frozen. Approving this amendment approves that change; `ScriptValueIsolationTests` changes with it.
 
 **V10. Live .NET objects in scripts are opt-in.** By default a script sees JSON and registered .NET functions that
@@ -360,7 +360,7 @@ today. Its date-heavy scripts are already refused.
   too. JSON names exactly what it holds, and anyone with the smallest technical background knows it. The `Object` alias
   and its mapping to `object` go, and a definition that names `Object` reads it as `Any`. This
   **supersedes part of spec 264**
-  ([Elsa 3 workflow variables](../../specs/264-elsa3-workflow-variable-publish/spec.md)). Spec 264 converts an Elsa 3
+  ([Elsa 3 workflow variables](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/264-elsa3-workflow-variable-publish/spec.md)). Spec 264 converts an Elsa 3
   type that Elsa 4 does not know, and `ObjectDictionary` and `HttpHeaders`, to `Object`, and keeps an `Object`
   variable's text starting value as text. Under this amendment those become `Any`: a JSON starting value stays that
   JSON, and text becomes a JSON string with the same text, so converted workflows keep the behaviour spec 264 chose.

@@ -144,7 +144,7 @@ remains unsandboxed. Its separate `configurationResolution` projection exposes l
 checked scopes, keeps legacy targets unprojected, and labels connectivity, physical target, migration
 readiness and running-host parity as unverified or unobserved. It does not replace the live migration
 connection match or the dedicated layout/database evidence above. See
-[spec 187](../../../../specs/187-effective-persistence-preview/spec.md) for the capture and trust boundary.
+[spec 187](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/187-effective-persistence-preview/spec.md) for the capture and trust boundary.
 
 ## Retry policy
 

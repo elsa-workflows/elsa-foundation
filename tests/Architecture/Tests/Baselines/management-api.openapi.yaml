@@ -734,8 +734,7 @@ paths:
       tags: [Publishing]
       operationId: listIncidentStrategies
       description: >-
-        Lists safe incident-strategy descriptors and the effective publishing default (see also the
-        Incident Strategy Discovery contract, specs/140-incident-strategies). Requires the
+        Lists safe incident-strategy descriptors and the effective publishing default. Requires the
         workflow-publishing.read permission.
       responses:
         '200':
